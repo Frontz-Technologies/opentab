@@ -13,13 +13,7 @@ const boundaries = require("eslint-plugin-boundaries");
 // it currently imports sub-paths of lib/country/ and lib/logging/ which
 // haven't been migrated. Once those are migrated (or business-lookup is
 // itself reshaped to use only their indexes), add it here.
-const STRICT_LIB_MODULES = [
-  "logging",
-  "security",
-  "sentry",
-  "storage",
-  "fx",
-];
+const STRICT_LIB_MODULES = ["logging", "security", "sentry", "storage", "fx"];
 
 const eslintConfig = [
   ...nextConfig,
@@ -45,6 +39,19 @@ const eslintConfig = [
     // the production action refuses them. Excluding the rule keeps the
     // signal-to-noise ratio of the lint pass meaningful.
     ignores: ["__tests__/**"],
+  },
+  {
+    // Turbo strict env mode drops env vars missing from turbo.json under
+    // `pnpm dev`. See the running-local-stack skill.
+    plugins: {
+      "opentab-env": {
+        rules: {
+          "env-in-turbo-passthrough": require("./eslint-rules/env-in-turbo-passthrough.cjs"),
+        },
+      },
+    },
+    ignores: ["__tests__/**", "e2e/**"],
+    rules: { "opentab-env/env-in-turbo-passthrough": "error" },
   },
   // ============================================================
   // Deep-module boundary enforcement (#291) — eslint-plugin-boundaries v6
