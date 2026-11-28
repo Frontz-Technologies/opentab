@@ -245,6 +245,7 @@ describe("discardPreview", () => {
     const stateAfterAccept: CurrentFormState = {
       contactId: "contact-1",
       supplierName: "",
+      supplierVat: "",
       expenseDate: "2026-04-15",
       currencyCode: "GBP",
       description: "Coffee receipt",
@@ -302,6 +303,7 @@ describe("discardPreview", () => {
     const state: CurrentFormState = {
       contactId: "user-typed",
       supplierName: "User Inc",
+      supplierVat: "",
       expenseDate: "2026-04-27",
       currencyCode: "EUR",
       description: "user note",

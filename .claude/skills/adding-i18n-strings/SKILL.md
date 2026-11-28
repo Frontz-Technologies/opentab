@@ -14,7 +14,7 @@ Every user-visible string goes through `next-intl`. A key missing from one local
 3. Use it in code:
    - Server component or server code: `const t = await getTranslations("ns")` from `next-intl/server`.
    - Client component (`"use client"`): `const t = useTranslations("ns")` from `next-intl`.
-4. Run the parity check below. Fix anything it reports for your keys. Fix anything it reports for your keys.
+4. Run `pnpm test`. `apps/web/__tests__/i18n-messages.test.ts` fails on missing keys, em-dashes and mismatched `{placeholders}`. The parity check below is a quicker check of keys only. Fix anything it reports for your keys.
 
 ## Easy-to-miss strings
 

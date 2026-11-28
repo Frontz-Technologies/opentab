@@ -5,6 +5,8 @@ description: Add or modify shadcn/ui components in apps/web/components/ui/ and b
 
 # Adding or changing a UI component
 
+`pnpm lint` fails on native `<select>` and `<input type="date|checkbox">` outside `components/ui/` (`opentab-forms/no-native-form-controls`).
+
 Components in `apps/web/components/ui/` are owned by this repo, not upstream dependencies. Edit them freely (see `docs/CONVENTIONS.md`, "shadcn Customisation"). For colours, surfaces and tokens, follow the applying-design-system skill.
 
 ## Adding a shadcn component
