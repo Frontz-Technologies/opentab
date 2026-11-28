@@ -25,11 +25,14 @@ export default defineConfig({
   // "apiRequestContext.post: Target page, context or browser has been
   // closed" on /api/auth/sign-in/email. See #179 tester follow-up.
   timeout: 60_000,
-  reporter: process.env.CI ? "github" : "html",
+  // CI keeps an HTML report too, uploaded as a workflow artifact.
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "html",
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
+    // CI records every test so the report doubles as review evidence.
+    video: process.env.CI ? "on" : "off",
   },
   projects: [
     {
