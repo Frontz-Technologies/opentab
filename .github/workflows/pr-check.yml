@@ -60,6 +60,11 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Typecheck
+        run: |
+          pnpm --filter @opentab/web exec tsc --noEmit
+          pnpm --filter @opentab/db exec tsc --noEmit
+
       - name: Run tests
         run: pnpm test
         env:

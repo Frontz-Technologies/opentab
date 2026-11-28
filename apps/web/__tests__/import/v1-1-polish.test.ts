@@ -134,7 +134,7 @@ describe("import v1.1 polish — auto-create + empty-number", () => {
       },
     );
 
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true });
     expect(result.created).toBe(1);
 
     const [contact] = await dbHolder.current
@@ -235,7 +235,7 @@ describe("import v1.1 polish — auto-create + empty-number", () => {
       },
     );
 
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true });
     expect(result.created).toBe(1);
 
     const drafts = await dbHolder.current
@@ -325,7 +325,7 @@ describe("import v1.1 polish — auto-create + empty-number", () => {
       },
     );
 
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true });
     expect(result.created).toBe(1);
 
     const [draft] = await dbHolder.current
