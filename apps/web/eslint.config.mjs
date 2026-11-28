@@ -160,6 +160,18 @@ const eslintConfig = [
       ],
     },
   },
+  // "use server" files export async functions only. See the
+  // adding-feature-page skill.
+  {
+    plugins: {
+      "opentab-actions": {
+        rules: {
+          "use-server-async-exports": require("./eslint-rules/use-server-async-exports.cjs"),
+        },
+      },
+    },
+    rules: { "opentab-actions/use-server-async-exports": "error" },
+  },
 ];
 
 export default eslintConfig;
