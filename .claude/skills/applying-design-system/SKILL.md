@@ -16,7 +16,7 @@ description: Applies the OpenTab design system when writing or reviewing any UI 
 ## Colour
 
 - Use semantic token classes (`bg-surface-container`, `text-on-surface`, `text-primary`). Never `bg-[#...]`, raw hex in JSX, or raw palette classes like `amber-*`. Hardcoded values do not switch with the theme.
-- Hex values live only in `globals.css`.
+- Hex values live only in `globals.css`. `pnpm lint` fails on arbitrary hex, raw palette classes and `btn-gradient` in `className` and `cn()` (`opentab-design/no-hardcoded-colors`).
 - Inline `style={{}}` is only for values computed at runtime. See `docs/CONVENTIONS.md` "No Inline Styles".
 - Chips and status badges: take the pair from the "Status chip canonical mapping" table in `docs/DESIGN.md`. Do not invent pairs.
 - Soft caution (partial, paused, myDATA pending) uses the `warning` token. Hard danger (overdue, rejected) uses `tertiary`. Inline form-error banners use `error`. Do not swap these roles.
