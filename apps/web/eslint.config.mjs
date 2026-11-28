@@ -24,6 +24,31 @@ const eslintConfig = [
     },
   },
   {
+    // Semantic design tokens only. See the applying-design-system skill.
+    plugins: {
+      "opentab-design": {
+        rules: {
+          "no-hardcoded-colors": require("./eslint-rules/no-hardcoded-colors.cjs"),
+        },
+      },
+    },
+    ignores: ["__tests__/**", "e2e/**"],
+    rules: { "opentab-design/no-hardcoded-colors": "error" },
+  },
+  {
+    // Legacy forms that still use `.btn-gradient`. Shrink-only list: remove
+    // a file when its button moves to the default Button; never add one.
+    files: [
+      "app/(app)/contacts/new/contact-form.tsx",
+      "app/(app)/products/new/product-form.tsx",
+      "app/(app)/settings/account/account-form.tsx",
+      "app/(app)/settings/appearance/appearance-form.tsx",
+      "app/(app)/settings/general/general-form.tsx",
+      "app/(app)/settings/organisation/company-form.tsx",
+    ],
+    rules: { "opentab-design/no-hardcoded-colors": "off" },
+  },
+  {
     plugins: {
       "cross-org-scope": {
         rules: {
