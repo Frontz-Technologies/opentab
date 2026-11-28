@@ -59,57 +59,50 @@ apps/web/
 │   ├── (app)/          # Authenticated pages
 │   │   ├── contacts/   # Contact CRUD + VAT lookup
 │   │   ├── products/   # Product/service CRUD
-│   │   ├── invoices/   # Invoice CRUD + myDATA actions
+│   │   ├── invoices/   # Invoice CRUD + country e-invoicing submission
 │   │   ├── quotes/     # Estimate CRUD + conversion
 │   │   ├── recurring/  # Recurring invoice management
 │   │   ├── recurring-expenses/ # Recurring expense management
 │   │   ├── reports/    # Reports overview, P&L, VAT, tax projection
-│   │   ├── settings/   # Company settings, myDATA credentials
+│   │   ├── settings/   # Company settings, country integrations + credentials
 │   │   └── dashboard/  # Dashboard with KPIs
 │   └── api/            # Auth handler, PDF route
 ├── components/
 │   ├── ui/             # shadcn components
-│   ├── layout/         # Sidebar, top bar, mobile nav, user menu
+│   ├── layout/         # Sidebar, page header, mobile nav, user menu
 │   ├── invoicing/      # Line items builder, PDF template
 │   ├── onboarding/     # Quick Setup widget
 │   └── reports/        # KPI cards, charts, period selector, tax tables
 ├── lib/
-│   ├── country/        # Country provider (GR, international)
+│   ├── country/        # Country providers: tax rules + e-invoicing integrations per country (e.g. providers/gr/integrations/mydata/)
 │   ├── expenses/       # AI extraction, category seeding, duplicate detection
 │   ├── invoicing/      # Calculations, numbering, PDF, email
-│   ├── mydata/         # ΑΑΔΕ API client, XML builder, encryption
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
 │   └── ...             # Auth, DB, session, utils
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
 packages/db/
-├── src/schema/         # Drizzle table definitions (20 tables)
+├── src/schema/         # Drizzle table definitions
 ├── src/test-utils.ts   # PGlite test helpers
 └── src/seed.ts         # Development seed data
 
-e2e/                    # Playwright end-to-end tests
-├── helpers.ts          # Shared test utilities
-├── 01-auth.spec.ts     # Authentication flows
-├── 02-contacts.spec.ts # Contact CRUD
-├── 03-products.spec.ts # Product CRUD
-├── 04-navigation.spec.ts # Sidebar navigation
-├── 05-invoices.spec.ts # Invoice creation
-└── 06-expenses.spec.ts # Expense creation
+e2e/                    # Playwright end-to-end tests (specs + helpers.ts shared utilities)
 ```
 
 ## Commands
 
-| Task             | Command                                                                                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Start everything | `docker compose -f docker/docker-compose.dev.yml up`                                                                                                         |
-| Dev server only  | `pnpm dev` (requires DB running separately)                                                                                                                  |
-| Build            | `pnpm build`                                                                                                                                                 |
-| Unit tests       | `pnpm test`                                                                                                                                                  |
-| E2E tests        | `pnpm e2e` (requires DB + server running)                                                                                                                    |
-| Format           | `pnpm format`                                                                                                                                                |
-| Lint             | `pnpm lint`                                                                                                                                                  |
-| DB schema sync   | `pnpm db:push` — diffs the Drizzle schema vs. the live DB and applies the necessary CREATE/ALTER. No migration files; schema-as-code is the source of truth. |
+| Task             | Command                                                                                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start everything | `docker compose -f docker/docker-compose.dev.yml up`                                                                                                                                    |
+| Dev server only  | `pnpm dev` (turbo: web + job worker; needs Postgres and Redis running separately)                                                                                                       |
+| Build            | `pnpm build`                                                                                                                                                                            |
+| Unit tests       | `pnpm test`                                                                                                                                                                             |
+| E2E tests        | `pnpm e2e` (locally Playwright builds and starts the app itself; needs Postgres + Redis)                                                                                                |
+| Format           | `pnpm format`                                                                                                                                                                           |
+| Lint             | `pnpm lint`                                                                                                                                                                             |
+| DB schema sync   | `pnpm db:push` — applies the Drizzle schema to the live DB. This is what the dev and prod docker entrypoints run on start.                                                              |
+| DB migration     | `pnpm db:generate` after a schema change — commit the generated SQL in `packages/db/migrations/`. Deploys still apply via `db:push`; `db:migrate` is available but not the deploy path. |
 
 ---
 
@@ -130,57 +123,18 @@ e2e/                    # Playwright end-to-end tests
 
 ---
 
-## Agent Playbooks
+## Project skills
 
-### Adding a new page
+Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically by description — invoke by name if one does not trigger.
 
-1. Create route in `apps/web/app/(app)/<page>/page.tsx` (server component)
-2. If client interactivity needed, extract into a client component in the same folder
-3. Add i18n strings to `apps/web/messages/en.json`
-4. Add nav item to `apps/web/components/layout/app-sidebar.tsx` and `mobile-nav.tsx`
-5. Use `TopBar` component with breadcrumbs
-6. Follow design system — see `docs/DESIGN.md`
-
-### Adding a database table
-
-1. Create schema in `packages/db/src/schema/<table>.ts` using Drizzle
-2. Export from `packages/db/src/schema/index.ts`
-3. Add raw SQL to `packages/db/src/test-utils.ts` `pushSchema()` function
-4. Write tests in `packages/db/src/__tests__/schema.test.ts`
-5. Run `pnpm db:push` to push to dev database
-
-### Adding a server action
-
-1. Create in `apps/web/app/(app)/<page>/actions.ts` with `"use server"`
-2. Always validate input with Zod schema
-3. Always check session via `getSession()` from `@/lib/session`
-4. Always check role authorization
-5. Use shared DB instance from `@/lib/db`
-6. Call `revalidatePath()` for affected routes
-
-### Adding a shadcn component
-
-1. Install via CLI: `pnpm dlx shadcn@latest add <component>` (from `apps/web/`)
-2. Component lands in `apps/web/components/ui/`
-3. Customise to match design system (dark theme, no borders, emerald accents)
-4. See `docs/DESIGN.md` for token values
-
-### Adding a report
-
-1. Add query function in `apps/web/lib/reports/queries.ts` (scoped by orgId + date range)
-2. If the report needs a dedicated page, create route in `apps/web/app/(app)/reports/<report>/page.tsx`
-3. For chart components, add to `apps/web/components/reports/charts/` using Recharts
-4. Add i18n strings to `apps/web/messages/en.json` under the `Reports` namespace
-5. Wire up the period selector (`components/reports/period-selector.tsx`) for date filtering
-6. If the query is expensive, add cache key to `apps/web/lib/reports/cache.ts`
-7. Add link to the report in the reports overview page (`apps/web/app/(app)/reports/page.tsx`)
-
-### Testing
-
-1. **Unit tests**: Vitest + PGlite — `pnpm test`
-2. **Visual verification**: Playwright MCP — navigate app in real browser, take screenshots
-3. PGlite tests use `pool: "forks"` with `singleFork: true` (WASM compatibility)
-4. Always run tests before committing
+- `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
+- `applying-design-system` — styling, theming, tokens, icons. `.claude/skills/applying-design-system/SKILL.md`
+- `adding-ui-component` — add or customise a shadcn/ui component. `.claude/skills/adding-ui-component/SKILL.md`
+- `adding-i18n-strings` — any user-facing string (next-intl). `.claude/skills/adding-i18n-strings/SKILL.md`
+- `writing-e2e-tests` — Playwright specs for user-visible features. `.claude/skills/writing-e2e-tests/SKILL.md`
+- `changing-db-schema` — tables/columns, PGlite test DDL, migrations. `.claude/skills/changing-db-schema/SKILL.md`
+- `adding-feature-page` — new page, server actions, reports. `.claude/skills/adding-feature-page/SKILL.md`
+- `adding-lib-module` — new `apps/web/lib/<module>/` deep module. `.claude/skills/adding-lib-module/SKILL.md`
 
 ---
 
@@ -217,7 +171,7 @@ Before completing any task:
 Before opening a PR on a user-visible feature:
 
 - [ ] Happy-path Playwright spec added in `e2e/` — don't defer to the tester agent
-- [ ] Feature verified via `docker compose -f docker/docker-compose.dev.yml up` or repo-root `pnpm dev` (both route through turbo). `pnpm --filter @opentab/web dev` bypasses turbo's strict env filter and can mask missing `turbo.json` `globalPassThroughEnv` entries
+- [ ] Feature verified via repo-root `pnpm dev` (runs through turbo). `pnpm --filter @opentab/web dev` bypasses turbo's strict env filter and can mask missing `turbo.json` `globalPassThroughEnv` entries. The docker dev stack also bypasses turbo (its entrypoint runs `next dev` directly), so it will not catch a missing allowlist entry
 - [ ] Seed / init / populate code throws loudly on unexpected empty dependencies — no silent `if (x.length === 0) return;`
 
 ---

@@ -1,0 +1,54 @@
+---
+name: running-local-stack
+description: Start, stop, restart and debug the OpenTab local dev stack - Docker dev compose (app, worker, postgres, redis, gotenberg, optional MinIO), host `pnpm dev`, DB schema push and psql shell, the job-queue worker, and runtime env-var problems. Use whenever the user says run/start/stop/restart the app or stack, `make dev`, docker compose, ports in use, "app won't start", db:push, worker not processing jobs, or a new env var is undefined/missing at runtime or works in one mode but not another, even if they do not name the stack explicitly.
+---
+
+# Running the local stack
+
+Two ways to run. Pick one; do not run both at once (both bind port 3000).
+
+## A. Docker dev stack (preferred, full stack)
+
+1. First time only: `cp docker/.env.dev.sample docker/.env`. Defaults work as-is. The compose file reads `docker/.env`, so compose fails without it.
+2. From repo root: `make dev` (runs `docker compose -f docker/docker-compose.dev.yml up --build`, foreground).
+3. Other targets (see `Makefile`): `make dev-down`, `make dev-build`, `make dev-logs` (app only), `make dev-ps`.
+4. Optional MinIO/S3: add `--profile s3` to the compose command and set the `S3_*` vars from `docker/.env.dev.sample`.
+5. Services and host ports are defined in `docker/docker-compose.dev.yml`; check there if a port is already in use.
+6. `make clean` runs `down -v` on dev and prod compose: it deletes volumes (DB data). Use only when a reset is intended.
+
+What the app container does on start (`docker/entrypoint.dev.sh`): waits for postgres, creates the DB if missing, runs `db:push`, then starts Next via `pnpm --filter @opentab/web dev`. It deliberately bypasses turbo (see the comment in that script). The worker is a separate container (`pnpm --filter @opentab/web worker`). Source is bind-mounted, so code edits hot-reload; dependency or Dockerfile changes need `make dev-build`.
+
+## B. Host `pnpm dev`
+
+- Run `pnpm dev` at repo root: turbo runs `dev` and `worker` in parallel.
+- Postgres and redis are not started for you. Start them separately (for example `docker compose -f docker/docker-compose.dev.yml up postgres redis -d`) and point `DATABASE_URL`/`REDIS_URL` at localhost via an env file (see `.env.example`, `apps/web/.env.example`). The sample in `docker/.env.dev.sample` uses container hostnames that do not resolve from the host.
+- Apply the schema to your local dev DB: `pnpm db:push`. Never point it at a shared or production DB.
+
+## Database
+
+- Docker: `make db-push` (runs db:push inside the app container), `make db-shell` (psql in the postgres container).
+- Schema is code (`packages/db/src/schema/`). `pnpm db:push` diffs and applies it. For schema changes follow the changing-db-schema skill.
+
+## Debugging checklist
+
+- App not up: `make dev-ps`, then `make dev-logs`. For the worker: `docker compose -f docker/docker-compose.dev.yml logs -f worker`.
+- Jobs not running: the worker is a separate process and needs `REDIS_URL`. In `pnpm dev` it starts alongside; in Docker confirm the worker container is up.
+- Stale DB volume or wrong DB name: the entrypoint creates the DB if absent; otherwise `make clean` (destructive) and restart.
+- After testing, stop everything: Ctrl-C or `make dev-down` for Docker, and kill any background `pnpm dev`. Leaving servers running holds ports 3000/5432/6379 and breaks the next run (AGENTS.md requires this).
+
+## Env vars: the silent-drop pitfall
+
+Turbo runs in strict env mode: a server-side env var that is not in `turbo.json` `globalPassThroughEnv` is silently dropped under `pnpm dev` / turbo tasks, while it may appear to work elsewhere. When adding a new env var:
+
+- Always add it to `turbo.json` `globalPassThroughEnv`.
+- Add it to the sample env files that apply: `.env.example` (host), `docker/.env.dev.sample` (Docker dev), `docker/.env.sample` (production compose). The samples are not complete today, so do not treat a var's absence there as proof it is unused.
+
+`NEXT_PUBLIC_*` values are inlined at build time by `next build`. For production images, add an `ARG`/`ENV` pair in `apps/web/Dockerfile` (see the existing `NEXT_PUBLIC_APP_URL`) and pass it from CI via `--build-arg`; setting it only at runtime has no effect on the client bundle. In dev (`next dev`) they are read from the environment at start, so restart after changing them.
+
+If a var is undefined at runtime: confirm it is in `docker/.env` (Docker) or your host env file (host), restart the stack (env is read at start), then check the turbo allowlist.
+
+Dev-vs-host quirk: the Docker dev entrypoint bypasses turbo, so a missing allowlist entry will not show up there but will under host `pnpm dev`. Verify new vars under both.
+
+## References
+
+- `AGENTS.md` (commands, validation checklist), `docs/CONVENTIONS.md`, `docs/ARCHITECTURE.md`
