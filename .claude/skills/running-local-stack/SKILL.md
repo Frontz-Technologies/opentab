@@ -40,7 +40,7 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 
 Turbo runs in strict env mode: a server-side env var that is not in `turbo.json` `globalPassThroughEnv` is silently dropped under `pnpm dev` / turbo tasks, while it may appear to work elsewhere. When adding a new env var:
 
-- Always add it to `turbo.json` `globalPassThroughEnv`.
+- Always add it to `turbo.json` `globalPassThroughEnv`. `pnpm lint` fails if you don't (`opentab-env/env-in-turbo-passthrough`).
 - Add it to the sample env files that apply: `.env.example` (host), `docker/.env.dev.sample` (Docker dev), `docker/.env.sample` (production compose). The samples are not complete today, so do not treat a var's absence there as proof it is unused.
 
 `NEXT_PUBLIC_*` values are inlined at build time by `next build`. For production images, add an `ARG`/`ENV` pair in `apps/web/Dockerfile` (see the existing `NEXT_PUBLIC_APP_URL`) and pass it from CI via `--build-arg`; setting it only at runtime has no effect on the client bundle. In dev (`next dev`) they are read from the environment at start, so restart after changing them.
