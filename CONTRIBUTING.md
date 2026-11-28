@@ -1,0 +1,30 @@
+# Contributing to OpenTab
+
+## Setup
+
+Follow the README to start the stack. The short version is `make dev` (Docker)
+or `pnpm dev` with Postgres and Redis running. Agents and humans share the same
+guide: [AGENTS.md](AGENTS.md), which links to the project skills in
+`.claude/skills/`.
+
+## Making a change
+
+1. Open or pick an issue. Feature issues list acceptance criteria.
+2. Branch from `main`: `feature/<issue>-<slug>` or `fix/<issue>-<slug>`.
+3. Keep the change small and focused on one thing.
+4. Commit with [Conventional Commits](https://www.conventionalcommits.org)
+   (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `refactor:`). The
+   commit-msg hook checks this.
+5. Before pushing, run `pnpm check` (lint, typecheck, tests).
+6. Open a PR with the template filled in. User-visible changes need a
+   happy-path Playwright spec in `e2e/` and screenshots in the PR.
+
+## What CI checks
+
+Every PR runs formatting, lint (including the project rules in
+`apps/web/eslint-rules/`), typecheck, unit tests with coverage thresholds, the
+build, the e2e suite, and security scans. A PR merges when all of them pass.
+
+## Security
+
+Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
