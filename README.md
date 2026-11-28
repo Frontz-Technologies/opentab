@@ -184,6 +184,35 @@ Services:
 - **redis** — Redis 7 with persistent volume
 - **caddy** — Reverse proxy with automatic HTTPS (ports 80/443)
 
+#### HTTPS
+
+Serve OpenTab over HTTPS. The recommended setup is a reverse proxy in front of the app that terminates TLS, with `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` set to the `https://` address.
+
+OpenTab still runs over plain HTTP, for example on a LAN at `http://homelab:3456`, but everything crosses the network unencrypted: passwords, session cookies and the tax-authority keys stored under Settings. In that case the app shows a warning banner on every page and logs a `[security]` warning at startup. `http://localhost` and `http://127.0.0.1` count as secure and show no warning.
+
+**Caddy** (bundled in `docker/docker-compose.yml`). Set `DOMAIN` in `docker/.env` to a public domain and Caddy gets a Let's Encrypt certificate. For a LAN-only host, Caddy can issue a certificate from its own local CA instead. Trust that CA on your devices:
+
+```caddyfile
+homelab.lan {
+	tls internal
+	reverse_proxy app:3000
+}
+```
+
+**Traefik**. If Traefik already fronts your other services, add labels to the `app` service instead of running Caddy:
+
+```yaml
+app:
+  labels:
+    - traefik.enable=true
+    - traefik.http.routers.opentab.rule=Host(`opentab.example.com`)
+    - traefik.http.routers.opentab.entrypoints=websecure
+    - traefik.http.routers.opentab.tls.certresolver=letsencrypt
+    - traefik.http.services.opentab.loadbalancer.server.port=3000
+```
+
+Session cookies follow `NEXT_PUBLIC_APP_URL`: an `https://` URL gives `Secure` cookies, an `http://` URL gives non-`Secure` cookies so login works over plain HTTP. Change the URL when you add or remove the proxy.
+
 ### Testing
 
 ```bash

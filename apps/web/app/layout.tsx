@@ -12,6 +12,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import { InsecureConnectionBanner } from "@/components/layout/insecure-connection-banner";
 import { getUserPreferences } from "@/lib/actions/user-preferences";
 import {
   resolveTheme,
@@ -103,6 +104,7 @@ export default async function RootLayout({
       </head>
       <body className="font-body antialiased bg-surface-dim text-on-surface">
         <NextIntlClientProvider messages={messages}>
+          <InsecureConnectionBanner />
           {children}
         </NextIntlClientProvider>
       </body>
