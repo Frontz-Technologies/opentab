@@ -53,7 +53,10 @@ vi.mock("@/lib/expenses/category-seed", () => ({
 }));
 
 import { createExpense } from "@/app/(app)/expenses/actions";
-import { createDraftExpense } from "@/lib/expenses/draft-expenses";
+import {
+  createDraftExpense,
+  type CreateDraftExpenseInput,
+} from "@/lib/expenses/draft-expenses";
 
 describe("expenses — contactName snapshot semantics", () => {
   let teardown: () => Promise<void>;
@@ -211,7 +214,7 @@ describe("expenses — contactName snapshot semantics", () => {
           taxRate: "0.00",
         },
       ],
-    });
+    } as CreateDraftExpenseInput);
 
     const [row] = await dbHolder.current
       .select({ contactName: expenses.contactName })
@@ -237,7 +240,7 @@ describe("expenses — contactName snapshot semantics", () => {
           taxRate: "0.00",
         },
       ],
-    });
+    } as CreateDraftExpenseInput);
 
     const [row] = await dbHolder.current
       .select({ contactName: expenses.contactName })

@@ -24,6 +24,31 @@ const eslintConfig = [
     },
   },
   {
+    // Semantic design tokens only. See the applying-design-system skill.
+    plugins: {
+      "opentab-design": {
+        rules: {
+          "no-hardcoded-colors": require("./eslint-rules/no-hardcoded-colors.cjs"),
+        },
+      },
+    },
+    ignores: ["__tests__/**", "e2e/**"],
+    rules: { "opentab-design/no-hardcoded-colors": "error" },
+  },
+  {
+    // Legacy forms that still use `.btn-gradient`. Shrink-only list: remove
+    // a file when its button moves to the default Button; never add one.
+    files: [
+      "app/(app)/contacts/new/contact-form.tsx",
+      "app/(app)/products/new/product-form.tsx",
+      "app/(app)/settings/account/account-form.tsx",
+      "app/(app)/settings/appearance/appearance-form.tsx",
+      "app/(app)/settings/general/general-form.tsx",
+      "app/(app)/settings/organisation/company-form.tsx",
+    ],
+    rules: { "opentab-design/no-hardcoded-colors": "off" },
+  },
+  {
     plugins: {
       "cross-org-scope": {
         rules: {
@@ -97,6 +122,19 @@ const eslintConfig = [
       ],
     },
   },
+  // Form controls come from components/ui. See the adding-ui-component skill.
+  {
+    plugins: {
+      "opentab-forms": {
+        rules: {
+          "no-native-form-controls": require("./eslint-rules/no-native-form-controls.cjs"),
+        },
+      },
+    },
+    // The shadcn primitives themselves wrap native controls.
+    ignores: ["components/ui/**", "__tests__/**", "e2e/**"],
+    rules: { "opentab-forms/no-native-form-controls": "error" },
+  },
   // Strict block: errors for files inside the strict-list modules.
   {
     files: STRICT_LIB_MODULES.flatMap((m) => [
@@ -121,6 +159,18 @@ const eslintConfig = [
         },
       ],
     },
+  },
+  // "use server" files export async functions only. See the
+  // adding-feature-page skill.
+  {
+    plugins: {
+      "opentab-actions": {
+        rules: {
+          "use-server-async-exports": require("./eslint-rules/use-server-async-exports.cjs"),
+        },
+      },
+    },
+    rules: { "opentab-actions/use-server-async-exports": "error" },
   },
 ];
 
