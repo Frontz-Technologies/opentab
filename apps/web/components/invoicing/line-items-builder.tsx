@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 
 export interface LineItem {
@@ -45,7 +46,7 @@ interface LineItemsBuilderProps {
 
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
-    id: crypto.randomUUID(),
+    id: randomUUID(),
     productId: "",
     sortOrder,
     name: "",
@@ -105,7 +106,7 @@ export function LineItemsBuilder({
   const addFromProduct = useCallback(
     (product: Product) => {
       const newItem: LineItem = {
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         productId: product.id,
         sortOrder: items.length,
         name: product.name,

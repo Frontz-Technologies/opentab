@@ -1,5 +1,6 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import { randomUUID } from "@/lib/random-uuid";
 
 export interface ExtractedLineItemInput {
   name: string;
@@ -48,7 +49,7 @@ export function buildAutofilledLineItems(
       usesInclusiveTax,
     });
     return {
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       productId: "",
       sortOrder,
       name: li.name,

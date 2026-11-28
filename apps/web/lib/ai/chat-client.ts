@@ -1,5 +1,6 @@
 import { readUIMessageStream, type UIMessage } from "ai";
 import type { ConfirmToolCall } from "@/lib/ai/types";
+import { randomUUID } from "@/lib/random-uuid";
 
 type FetchImplementation = typeof globalThis.fetch;
 
@@ -12,7 +13,7 @@ type SubmitAiChatMessageOptions = {
 
 function createUserMessage(text: string): UIMessage {
   return {
-    id: crypto.randomUUID(),
+    id: randomUUID(),
     role: "user",
     parts: [{ type: "text", text }],
   };
