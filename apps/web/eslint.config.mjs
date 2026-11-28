@@ -13,13 +13,7 @@ const boundaries = require("eslint-plugin-boundaries");
 // it currently imports sub-paths of lib/country/ and lib/logging/ which
 // haven't been migrated. Once those are migrated (or business-lookup is
 // itself reshaped to use only their indexes), add it here.
-const STRICT_LIB_MODULES = [
-  "logging",
-  "security",
-  "sentry",
-  "storage",
-  "fx",
-];
+const STRICT_LIB_MODULES = ["logging", "security", "sentry", "storage", "fx"];
 
 const eslintConfig = [
   ...nextConfig,
@@ -89,6 +83,19 @@ const eslintConfig = [
         },
       ],
     },
+  },
+  // Form controls come from components/ui. See the adding-ui-component skill.
+  {
+    plugins: {
+      "opentab-forms": {
+        rules: {
+          "no-native-form-controls": require("./eslint-rules/no-native-form-controls.cjs"),
+        },
+      },
+    },
+    // The shadcn primitives themselves wrap native controls.
+    ignores: ["components/ui/**", "__tests__/**", "e2e/**"],
+    rules: { "opentab-forms/no-native-form-controls": "error" },
   },
   // Strict block: errors for files inside the strict-list modules.
   {
