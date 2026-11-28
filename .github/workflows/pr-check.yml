@@ -74,8 +74,8 @@ jobs:
           pnpm --filter @opentab/web exec tsc --noEmit
           pnpm --filter @opentab/db exec tsc --noEmit
 
-      - name: Run tests
-        run: pnpm test
+      - name: Run tests with coverage
+        run: pnpm test -- --coverage
         env:
           DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
           REDIS_URL: redis://localhost:6379
