@@ -447,6 +447,7 @@
     "internalNotesHelp": "No visible para el cliente",
     "lineItems": "Partidas",
     "addItem": "Agregar partida",
+    "noLineItems": "Aún no hay partidas. Haz clic en «{action}» para empezar.",
     "addFromCatalogue": "Agregar del catálogo",
     "itemName": "Artículo",
     "itemDescription": "Descripción",
