@@ -13,13 +13,7 @@ const boundaries = require("eslint-plugin-boundaries");
 // it currently imports sub-paths of lib/country/ and lib/logging/ which
 // haven't been migrated. Once those are migrated (or business-lookup is
 // itself reshaped to use only their indexes), add it here.
-const STRICT_LIB_MODULES = [
-  "logging",
-  "security",
-  "sentry",
-  "storage",
-  "fx",
-];
+const STRICT_LIB_MODULES = ["logging", "security", "sentry", "storage", "fx"];
 
 const eslintConfig = [
   ...nextConfig,
@@ -114,6 +108,18 @@ const eslintConfig = [
         },
       ],
     },
+  },
+  // "use server" files export async functions only. See the
+  // adding-feature-page skill.
+  {
+    plugins: {
+      "opentab-actions": {
+        rules: {
+          "use-server-async-exports": require("./eslint-rules/use-server-async-exports.cjs"),
+        },
+      },
+    },
+    rules: { "opentab-actions/use-server-async-exports": "error" },
   },
 ];
 
