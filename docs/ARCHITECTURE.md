@@ -16,7 +16,7 @@ opentab/
 │       ├── components/       # Shared UI components
 │       ├── hooks/            # Custom React hooks
 │       ├── i18n/             # next-intl configuration
-│       ├── lib/              # Auth, utilities, server actions
+│       ├── lib/              # Auth, utilities, domain modules
 │       └── messages/         # i18n translation files
 ├── packages/
 │   └── db/                   # Drizzle ORM schema + client
@@ -113,31 +113,7 @@ const { user, session: sessionData } = session;
 
 ### Schema (packages/db)
 
-| Table                            | Purpose                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `users`                          | Authentication identity, profile data                                                      |
-| `organisations`                  | One per user — the financial entity                                                        |
-| `org_memberships`                | Links users to orgs with a role (owner/member)                                             |
-| `contacts`                       | Clients and suppliers with VAT, address, defaults                                          |
-| `products`                       | Product/service catalogue with tax categories                                              |
-| `invoices`                       | Sales invoices with status flow and denormalized contact                                   |
-| `invoice_items`                  | Line items per invoice (separate table, not JSON)                                          |
-| `quotes`                         | Estimates with conversion to invoice                                                       |
-| `quote_items`                    | Line items per quote                                                                       |
-| `recurring_invoices`             | Recurring invoice templates with frequency                                                 |
-| `recurring_invoice_items`        | Line items per recurring template                                                          |
-| `invoice_number_sequences`       | Auto-numbering configuration per org                                                       |
-| `expense_groups`                 | 16 universal expense groups (string PK)                                                    |
-| `expense_categories`             | Per-org categories linked to groups                                                        |
-| `expenses`                       | Expense records with status flow and category                                              |
-| `expense_items`                  | Line items per expense                                                                     |
-| `expense_attachments`            | File attachments with AI extraction status                                                 |
-| `recurring_expenses`             | Recurring expense templates with frequency                                                 |
-| `recurring_expense_items`        | Line items per recurring expense template                                                  |
-| `country_integration_credential` | Encrypted credentials per `(org, country, kind)` — e.g. GR myDATA, DE XRechnung            |
-| `country_integration_submission` | Outbound submission queue with retry, QR, external ID — country/kind-agnostic              |
-| `inbound_document`               | Inbound feed (e.g. AADE counterparty invoices, IT SDI arrivals) with expense/invoice match |
-| `ai_settings`                    | Encrypted AI API keys and model preferences per org                                        |
+Table definitions live in `packages/db/src/schema/` (one file per table or table group, exported from `schema/index.ts`). Line items are separate tables, not JSON. Expense groups are a global, string-keyed system table; expense categories are per-org.
 
 Better Auth manages its own session/account/verification tables alongside these. Drizzle schema types are exported and used throughout `apps/web` for type-safe queries.
 
@@ -178,12 +154,12 @@ Tests use `@electric-sql/pglite` — an in-process WebAssembly PostgreSQL build.
 
 ## Testing Strategy
 
-| Type        | Tool                | What it tests                                                      |
-| ----------- | ------------------- | ------------------------------------------------------------------ |
-| Unit        | Vitest              | Pure functions, utilities, schema types                            |
-| Integration | Vitest + PGlite     | DB queries, auth flows, server actions                             |
-| E2E         | Playwright (`e2e/`) | Full user journeys against the dev stack (login → create → verify) |
-| Visual      | Playwright MCP      | Ad-hoc UI inspection during review                                 |
+| Type        | Tool                | What it tests                                                  |
+| ----------- | ------------------- | -------------------------------------------------------------- |
+| Unit        | Vitest              | Pure functions, utilities, schema types                        |
+| Integration | Vitest + PGlite     | DB queries, auth flows, server actions                         |
+| E2E         | Playwright (`e2e/`) | Full user journeys in a real browser (login → create → verify) |
+| Visual      | Playwright MCP      | Ad-hoc UI inspection during review                             |
 
 **Philosophy:** TDD. Tests are written before implementation code. The test suite is the living specification of behaviour.
 
@@ -192,7 +168,7 @@ Run tests:
 ```bash
 pnpm test            # unit + integration across packages via Turborepo
 pnpm test --filter=web  # web app only
-pnpm e2e             # Playwright end-to-end suite (requires docker dev stack up)
+pnpm e2e             # Playwright end-to-end suite (locally builds + starts the app itself; needs Postgres + Redis running)
 ```
 
 ### E2E notes
@@ -222,7 +198,7 @@ Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=
 The factory layer lives in `apps/web/lib/demo/` and is composed of:
 
 - `rng.ts` — seeded mulberry32 PRNG so every populate is byte-identical for a given seed.
-- `data-pool.ts` — narrative data for "Δελφίνι Α.Ε.", a fictional Athens catering/events business (8 clients, 6 suppliers, 12 products).
+- `data-pool.ts` — narrative data for "Aegean Systems Ltd.", a fictional Athens tech consultancy (clients, suppliers, products, invoice/expense narratives).
 - `populate.ts` — `populateOrgDemo(db, orgId)` and `clearOrgData(db, orgId)` — order-aware inserts respecting FK/denormalised-snapshot invariants; uses the real `calculateLineTotal` helper so totals match the production code path.
 - `ensure.ts` — idempotent provisioning + reset.
 
@@ -252,16 +228,16 @@ No feature flags, no separate branches. The same `apps/web` build runs both vari
 `docker/` contains the Docker Compose configuration. This is the **source of truth for production and self-hosting** topology:
 
 - **PostgreSQL 16** — primary database with persistent volume
-- **Redis 7** — optional cache layer for report aggregations
+- **Redis 7** — backs the BullMQ job queue (`REDIS_URL` is required to enqueue jobs; the worker process consumes it)
 - **Caddy** — reverse proxy with automatic HTTPS (production only)
-- **Next.js app** — built from the monorepo, auto-migrates DB on start
+- **Next.js app** — built from the monorepo, runs `db:push` against the DB on start
 
 Two compose files are provided:
 
 - `docker-compose.dev.yml` — development mode with source mounting and hot reload
 - `docker-compose.yml` — production mode with Caddy, built image, and persistent volumes
 
-Environment variables are passed through Turbo to the Next.js dev process. Server-side variables (e.g. `DATABASE_URL`, `BETTER_AUTH_SECRET`) are configured in `turbo.json`'s `globalPassThroughEnv` to ensure they reach the app at runtime.
+Root `pnpm dev` runs through Turbo, which only passes env vars allowlisted in `turbo.json`'s `globalPassThroughEnv` to the Next.js dev process. The docker dev entrypoint bypasses Turbo and runs `next dev` directly (Turbo's env passthrough stripped server-only vars for persistent tasks), so the full container env reaches the app there.
 
 Local development can also use `pnpm dev` directly against a local PostgreSQL instance without Docker.
 
@@ -331,7 +307,7 @@ Each provider declares what the country supports. The interface covers:
 | `vatReport` / `taxProjection` / `returnSchedule` | Report-pipeline hooks (delegation targets for `/reports`)                    |
 | `aiTools` / `aiContext` / `aiKnowledgeSource`    | AI-agent surface: tools the LLM can call, system-prompt context, RAG source  |
 | `integrations`                                   | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
-| `mapGroupToTaxCode`                              | Map the 16 universal expense groups to the country's tax-code catalogue      |
+| `mapGroupToTaxCode`                              | Map the universal expense groups to the country's tax-code catalogue         |
 
 ### Integration contract
 
@@ -380,7 +356,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-See [country-provider onboarding guide](./country-provider-onboarding.md) (tracked in #147). In brief: create `providers/xx.ts`, register in `country/index.ts`, add `integrations.<kind>.*` translation keys, ship.
+Create `providers/xx.ts`, register in `country/index.ts`, add `integrations.<kind>.*` translation keys, ship.
 
 ### Plugin marketplace
 
@@ -390,7 +366,7 @@ Future / optional (#145). Phases 1-3 build a clean `CountryProvider` + `Integrat
 
 Expense categories use a universal-then-local architecture:
 
-1. **Expense groups** (`expense_groups` table) — 20 universal groups with string PKs (e.g. `office_supplies`, `travel`, `professional_services`, `purchases`, `salaries`). These are seeded once and shared across all organisations.
+1. **Expense groups** (`expense_groups` table) — universal groups with string PKs (e.g. `office_supplies`, `travel`, `professional_services`, `purchases`, `salaries`). These are seeded once and shared across all organisations.
 2. **Expense categories** (`expense_categories` table) — per-organisation categories linked to a group. Country-specific seed data creates localised category names and descriptions.
 
 Each country provider implements `mapGroupToTaxCode(groupId)` to map universal groups to country-specific tax deduction codes (e.g. Greek E3 codes, German SKR03/04). This allows the reporting and integration layers to derive tax treatment from the category without country-specific branching.
@@ -411,11 +387,11 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `tax/types.ts` — shared tax projection types (country-specific calculators live under `lib/country/providers/*`)
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
-- `cache.ts` — optional Redis cache layer for expensive aggregations
+- `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)
 
 ### Cache Strategy
 
-Report queries can be expensive for organisations with large transaction volumes. An optional Redis cache (`lib/reports/cache.ts`) stores aggregated results keyed by `org:period:report-type`. Cache is invalidated when invoices or expenses are created/updated. When Redis is not configured, queries run directly against PostgreSQL.
+Report queries can be expensive for organisations with large transaction volumes. `lib/reports/cache.ts` exposes `getCachedOrCompute` / `invalidateReportCache` as the seam for caching, but caching is not implemented yet: it calls `compute()` directly and invalidation is a no-op, so queries run against PostgreSQL.
 
 ### UI Components
 

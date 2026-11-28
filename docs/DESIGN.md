@@ -332,20 +332,12 @@ Never introduce blue (`#0070F3`, etc.) for status badges — keep all status col
 
 ## Icons
 
-Two icon systems, each for a distinct context:
+**Lucide React** is the only icon system (navigation, feature icons, and inline UI icons via shadcn). The Material Symbols font is not loaded.
 
-**Material Symbols Outlined** — navigation, feature icons, section markers
-
-- Use the `outlined` weight for consistency with the open, airy aesthetic
-- Size at 20px or 24px; never smaller than 16px
-
-**Lucide React** — small in-line UI icons (via shadcn)
-
+- Navigation, feature icons and section markers
 - Inline icons inside buttons, inputs, table cells
 - Stroke-based, pairs cleanly with Inter at small sizes
 - Sizes: `size-5` (20px) for sidebar / nav, `size-4` (16px) for inline action icons. The `SidebarMenuButton` cva pins descendant SVGs to `size-5`; do not rely on `h-5 w-5` on the `<Icon />` itself, since the descendant selector wins on specificity.
-
-Never mix the two systems within a single UI region. Navigation uses Material; inline UI uses Lucide.
 
 ---
 
@@ -376,7 +368,7 @@ OpenTab supports two themes: **Dark** (default) and **Light**. Dark is the prima
 
 ### Implementation
 
-- `darkMode: "class"` in `tailwind.config.ts` toggles between themes
+- The `dark` variant is `@custom-variant dark (&:is(.dark *))` in `apps/web/app/globals.css` (Tailwind v4 — no `tailwind.config.ts`)
 - The `dark` class on `<html>` activates dark mode (default)
 - Removing the `dark` class activates light mode
 - User preference is stored in the `user_preferences.theme` column and applied server-side

@@ -58,10 +58,10 @@ export function InvoiceList({ invoices }: InvoiceListProps) { ... }
 
 ### Server Actions
 
-Server actions live in `lib/actions/` and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createInvoice`, `deleteClient`, `updateOrganisation`.
+Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `lib/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createInvoice`, `deleteClient`, `updateOrganisation`.
 
 ```typescript
-// lib/actions/create-invoice.ts
+// app/(app)/invoices/actions.ts
 "use server";
 export async function createInvoice(data: CreateInvoiceInput) { ... }
 ```
@@ -306,8 +306,7 @@ Breaking changes: append `!` after the type and explain in the body:
 feat!: change org membership to support multiple roles
 
 BREAKING CHANGE: org_memberships.role is now an enum.
-The compose db-sync service runs `pnpm db:push` automatically on
-deploy — no manual migration step.
+The docker entrypoints run `pnpm db:push` automatically on start — no manual migration step.
 ```
 
 ---
@@ -383,7 +382,7 @@ Every user-visible feature ships with a Playwright spec that drives its primary 
 
 ### Verify Through the Prod Entry Chain
 
-Before opening a PR, run the feature through `docker compose -f docker/docker-compose.dev.yml up` or `pnpm dev` at the repo root — both route through turbo. The shortcut `pnpm --filter @opentab/web dev` bypasses turbo entirely. Turbo 2.x runs in strict env mode and only passes vars listed in `turbo.json`'s `globalPassThroughEnv` (plus the `NEXT_PUBLIC_*` variants Next.js framework inference auto-passes); a new server env var that isn't allowlisted will work under the shortcut and silently fail in docker/turbo.
+Before opening a PR, run the feature through `pnpm dev` at the repo root, which routes through turbo. The shortcut `pnpm --filter @opentab/web dev` bypasses turbo entirely. Turbo 2.x runs in strict env mode and only passes vars listed in `turbo.json`'s `globalPassThroughEnv` (plus the `NEXT_PUBLIC_*` variants Next.js framework inference auto-passes); a new server env var that isn't allowlisted will work under the shortcut and silently fail under `pnpm dev`. The docker dev stack (`docker compose -f docker/docker-compose.dev.yml up`) also bypasses turbo — its entrypoint runs `next dev` directly — so it does not exercise the allowlist.
 
 ### No Silent Empty-State Early Returns
 
@@ -412,7 +411,7 @@ Use Tailwind classes directly on JSX elements. Do not write custom CSS unless yo
 <div style={{ backgroundColor: "#201F1F", borderRadius: "0.75rem" }}>
 ```
 
-### Design Tokens from tailwind.config.ts
+### Design Tokens from globals.css
 
 Always use the named design tokens, never hardcoded hex values in JSX:
 
@@ -424,7 +423,7 @@ Always use the named design tokens, never hardcoded hex values in JSX:
 <div className="bg-[#201F1F] text-[#E5E2E1]">
 ```
 
-The only place hex values appear is `tailwind.config.ts` and `globals.css`.
+The only place hex values appear is the `@theme` / theme blocks in `apps/web/app/globals.css` (Tailwind v4 — there is no `tailwind.config.ts`).
 
 ### No Inline Styles
 
@@ -463,7 +462,7 @@ shadcn components are installed into `apps/web/components/ui/` and owned by this
 
 - Override defaults to match the design system (surfaces, fonts, colours)
 - Use the semantic tokens (`bg-surface-container`, `text-on-surface`, etc.) — they resolve per theme, so the component works in both dark and light mode without branching
-- Replace default buttons with surface variants; the solid emerald primary is the CTA (`.btn-gradient` is reserved per `docs/DESIGN.md:197`, do not use in new code)
+- Replace default buttons with surface variants; the solid emerald primary is the CTA (`.btn-gradient` is reserved per `docs/DESIGN.md` "Glass & Gradient Rule", do not use in new code)
 - Apply `backdrop-blur-[24px]` (dark) / `backdrop-blur-[16px]` (light) and theme-appropriate opacity to Dialog/Sheet overlays for the glassmorphic effect — see `docs/DESIGN.md` "Glass & Gradient Rule"
 - Use `font-label` (Space Grotesk) for component labels, `font-body` (Inter) for content
 
