@@ -49,7 +49,7 @@ describe("invoices importer descriptor", () => {
 
 describe("groupRowsByInvoice", () => {
   it("groups rows whose invoiceNumber repeats into one invoice with multiple lines", () => {
-    const rows = [
+    const rows: Parameters<typeof groupRowsByInvoice>[0] = [
       {
         invoiceNumber: "INV-0001",
         issueDate: "2026-04-25",
@@ -60,6 +60,8 @@ describe("groupRowsByInvoice", () => {
         quantity: "10",
         unitPrice: "10.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        unit: undefined,
       },
       {
         invoiceNumber: "INV-0001",
@@ -71,6 +73,8 @@ describe("groupRowsByInvoice", () => {
         quantity: "1",
         unitPrice: "50.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        unit: undefined,
       },
       {
         invoiceNumber: "INV-0002",
@@ -82,6 +86,8 @@ describe("groupRowsByInvoice", () => {
         quantity: "1",
         unitPrice: "200.00",
         taxRate: "24",
+        contactVatNumber: undefined,
+        unit: undefined,
       },
     ];
     const grouped = groupRowsByInvoice(rows);

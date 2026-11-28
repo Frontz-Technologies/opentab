@@ -156,7 +156,7 @@ describe("commitImport line-item insertion", () => {
       },
     );
 
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true });
     // Multi-row dedup means runner inserts 1 header (the second row's
     // idempotency hash collides on invoiceNumber). The post-pass then
     // inserts 2 items keyed on that header.
@@ -217,7 +217,7 @@ describe("commitImport line-item insertion", () => {
       },
     );
 
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true });
     const headers = await dbHolder.current
       .select()
       .from(creditNotes)

@@ -72,7 +72,7 @@ describe("credit-notes importer descriptor", () => {
 
 describe("groupRowsByCreditNote", () => {
   it("groups rows whose creditNoteNumber repeats into one credit note", () => {
-    const rows = [
+    const rows: Parameters<typeof groupRowsByCreditNote>[0] = [
       {
         creditNoteNumber: "CN-0001",
         issueDate: "2026-04-25",
@@ -84,6 +84,10 @@ describe("groupRowsByCreditNote", () => {
         quantity: "1",
         unitPrice: "50.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        reasonNote: undefined,
+        parentInvoiceNumber: undefined,
+        unit: undefined,
       },
       {
         creditNoteNumber: "CN-0001",
@@ -96,6 +100,10 @@ describe("groupRowsByCreditNote", () => {
         quantity: "1",
         unitPrice: "50.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        reasonNote: undefined,
+        parentInvoiceNumber: undefined,
+        unit: undefined,
       },
       {
         creditNoteNumber: "CN-0002",
@@ -108,6 +116,10 @@ describe("groupRowsByCreditNote", () => {
         quantity: "1",
         unitPrice: "200.00",
         taxRate: "24",
+        contactVatNumber: undefined,
+        reasonNote: undefined,
+        parentInvoiceNumber: undefined,
+        unit: undefined,
       },
     ];
     const grouped = groupRowsByCreditNote(rows);
