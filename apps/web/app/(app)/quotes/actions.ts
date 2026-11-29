@@ -202,51 +202,58 @@ export async function createQuote(formData: FormData) {
 
   const quoteNumber = await generateNextNumber(session.org.id, "quote");
 
-  const [quote] = await db
-    .insert(quotes)
-    .values({
-      orgId: session.org.id,
-      contactId: data.contactId,
-      quoteNumber,
-      issueDate: data.issueDate,
-      validUntil: data.validUntil || null,
-      currencyCode: data.currencyCode,
-      exchangeRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      contactName: data.contactName,
-      contactEmail: data.contactEmail || null,
-      contactVatNumber: data.contactVatNumber || null,
-      contactAddress: data.contactAddress || null,
-      notes: data.notes || null,
-      terms: data.terms || null,
-    })
-    .returning();
+  // Header + N item rows in a single transaction so a failing item
+  // insert rolls back the header instead of leaving a quote with
+  // missing items.
+  const quote = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(quotes)
+      .values({
+        orgId: session.org.id,
+        contactId: data.contactId,
+        quoteNumber,
+        issueDate: data.issueDate,
+        validUntil: data.validUntil || null,
+        currencyCode: data.currencyCode,
+        exchangeRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
+        contactName: data.contactName,
+        contactEmail: data.contactEmail || null,
+        contactVatNumber: data.contactVatNumber || null,
+        contactAddress: data.contactAddress || null,
+        notes: data.notes || null,
+        terms: data.terms || null,
+      })
+      .returning();
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(quoteItems).values({
-      quoteId: quote.id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(quoteItems).values({
+        quoteId: created.id,
+        productId: item.productId || null,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        taxCategory: item.taxCategory,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+
+    return created;
+  });
 
   revalidatePath("/quotes");
   return { success: true, quote };
@@ -342,51 +349,57 @@ export async function updateQuote(id: string, formData: FormData) {
     nextExchangeRate = fx.rate.toFixed(6);
   }
 
-  await db
-    .update(quotes)
-    .set({
-      contactId: data.contactId,
-      issueDate: data.issueDate,
-      validUntil: data.validUntil || null,
-      currencyCode: data.currencyCode,
-      exchangeRate: nextExchangeRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      contactName: data.contactName,
-      contactEmail: data.contactEmail || null,
-      contactVatNumber: data.contactVatNumber || null,
-      contactAddress: data.contactAddress || null,
-      notes: data.notes || null,
-      terms: data.terms || null,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+  // Header update + delete-then-reinsert items in one transaction so a
+  // failing item insert cannot leave the quote with its old items
+  // deleted. The delete comes BEFORE the inserts, which makes the edit
+  // path the more dangerous one.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(quotes)
+      .set({
+        contactId: data.contactId,
+        issueDate: data.issueDate,
+        validUntil: data.validUntil || null,
+        currencyCode: data.currencyCode,
+        exchangeRate: nextExchangeRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
+        contactName: data.contactName,
+        contactEmail: data.contactEmail || null,
+        contactVatNumber: data.contactVatNumber || null,
+        contactAddress: data.contactAddress || null,
+        notes: data.notes || null,
+        terms: data.terms || null,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
 
-  await db.delete(quoteItems).where(eq(quoteItems.quoteId, id));
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(quoteItems).values({
-      quoteId: id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
+    await tx.delete(quoteItems).where(eq(quoteItems.quoteId, id));
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(quoteItems).values({
+        quoteId: id,
+        productId: item.productId || null,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        taxCategory: item.taxCategory,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+  });
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
