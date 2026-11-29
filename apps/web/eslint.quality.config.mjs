@@ -13,16 +13,20 @@ if (!tsConfig) {
   throw new Error("TypeScript parser config not found in eslint-config-next");
 }
 
-export default [
+const config = [
   {
     ignores: [
       "components/ui/**",
       ".next/**",
+      "coverage/**",
       "node_modules/**",
       "**/*.d.ts",
       "next-env.d.ts",
       "__tests__/**",
       "e2e/**",
+      // Sample-data seeder and a Zod v3/v4 compat shim: long and branchy by nature.
+      "lib/demo/**",
+      "lib/country/schema-introspect.ts",
     ],
   },
   {
@@ -41,11 +45,14 @@ export default [
     },
     linterOptions: { reportUnusedDisableDirectives: "off" },
     rules: {
-      complexity: ["warn", 15],
+      // 20, not 15: `??` and `||` chains in form-data mapping inflate the score
+      // without real branching.
+      complexity: ["warn", 20],
       "max-lines": [
         "warn",
         { max: 500, skipBlankLines: true, skipComments: true },
       ],
+      // 120 for .ts: a long function there usually mixes concerns.
       "max-lines-per-function": [
         "warn",
         { max: 120, skipBlankLines: true, skipComments: true },
@@ -53,4 +60,16 @@ export default [
       "max-depth": ["warn", 4],
     },
   },
+  {
+    // 200 for .tsx: React pages and forms are long linear JSX.
+    files: ["**/*.tsx"],
+    rules: {
+      "max-lines-per-function": [
+        "warn",
+        { max: 200, skipBlankLines: true, skipComments: true },
+      ],
+    },
+  },
 ];
+
+export default config;

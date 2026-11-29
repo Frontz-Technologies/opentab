@@ -1,7 +1,7 @@
 {
   "path": ["apps/web", "packages/db/src"],
   "format": ["typescript", "tsx"],
-  "minTokens": 70,
+  "minTokens": 100,
   "ignore": [
     "**/__tests__/**",
     "**/*.test.ts",
@@ -10,6 +10,7 @@
     "**/.next/**",
     "**/node_modules/**",
     "**/migrations/**",
+    "**/packages/db/src/schema/**",
     "**/messages/*.json"
   ],
   "reporters": ["console", "markdown", "json"],
