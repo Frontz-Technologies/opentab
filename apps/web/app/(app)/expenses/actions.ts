@@ -128,7 +128,7 @@ import {
   expenseItems,
   createExpenseSchema,
   updateExpenseSchema,
-} from "@/lib/entities/expense";
+} from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -144,12 +144,12 @@ import {
   assertContactInOrg,
   assertExpenseCategoryInOrg,
   CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security/assert-same-org";
+} from "@/lib/security";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
+} from "@/lib/currency";
 import {
   generateTempId,
   storeTempFile,
@@ -161,7 +161,7 @@ import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/actions/ai-settings";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("expenses");
 

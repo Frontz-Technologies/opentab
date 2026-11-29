@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { Job } from "bullmq";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("backup");
 

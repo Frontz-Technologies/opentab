@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { z } from "zod";
 import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
 import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
 const log = createLogger("country-integration-credentials");

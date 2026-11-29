@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency/supported";
+import type { SupportedCurrencyCode } from "@/lib/currency";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Select,

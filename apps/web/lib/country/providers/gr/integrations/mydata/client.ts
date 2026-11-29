@@ -1,7 +1,7 @@
 import type { MyDataConfig, MyDataInvoice, SendInvoiceResult } from "./types";
 import { buildInvoicesDoc } from "./xml-builder";
 import { parseResponse } from "./xml-parser";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("mydata-client");
 

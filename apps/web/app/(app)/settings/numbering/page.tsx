@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
-import { invoiceSequences } from "@/lib/entities/invoice-sequence";
+import { invoiceSequences } from "@/lib/entities";
 import { PageHeader } from "@/components/layout/page-header";
 import { NumberingForm } from "./numbering-form";
 

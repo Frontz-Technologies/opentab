@@ -17,9 +17,9 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
-import { assertExpenseCategoryInOrg } from "@/lib/security/assert-same-org";
-import { createExpenseSchema } from "@/lib/entities/expense";
+} from "@/lib/currency";
+import { assertExpenseCategoryInOrg } from "@/lib/security";
+import { createExpenseSchema } from "@/lib/entities";
 import {
   moneyString,
   quantityString,

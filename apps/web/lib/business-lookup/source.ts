@@ -1,4 +1,4 @@
-import type { CompanyLookupResult } from "@/lib/country/types";
+import type { CompanyLookupResult } from "@/lib/country";
 
 export type { CompanyLookupResult };
 

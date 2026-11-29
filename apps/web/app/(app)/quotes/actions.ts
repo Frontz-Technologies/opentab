@@ -18,7 +18,7 @@ import {
   assertContactInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security/assert-same-org";
+} from "@/lib/security";
 import {
   calculateLineTotal,
   calculateInvoiceTotals,
@@ -27,7 +27,7 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
+} from "@/lib/currency";
 import {
   moneyString,
   quantityString,

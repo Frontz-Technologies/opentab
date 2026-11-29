@@ -1,4 +1,4 @@
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";

@@ -6,7 +6,7 @@ import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import {
   SUPPORTED_CURRENCIES,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
+} from "@/lib/currency";
 
 interface CurrencyComboboxProps {
   value: SupportedCurrencyCode;

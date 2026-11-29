@@ -15,7 +15,7 @@ import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import type { ConfirmToolCall } from "@/lib/ai/types";
 import { getSession } from "@/lib/session";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-chat");
 

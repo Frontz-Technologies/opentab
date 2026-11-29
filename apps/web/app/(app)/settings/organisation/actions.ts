@@ -6,7 +6,7 @@ import { organisations } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { db } from "@/lib/db";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency/supported";
+import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { z } from "zod";
 
 const companySettingsSchema = z.object({

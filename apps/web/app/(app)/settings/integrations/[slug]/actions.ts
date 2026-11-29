@@ -8,7 +8,7 @@ import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
 import type { Integration } from "@/lib/country/types";
 import { encryptConfig, decryptConfig } from "@/lib/country/crypto";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
 const log = createLogger("country-integration-credentials");

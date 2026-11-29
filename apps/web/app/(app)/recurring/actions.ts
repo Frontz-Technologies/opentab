@@ -15,7 +15,7 @@ import {
   assertContactInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security/assert-same-org";
+} from "@/lib/security";
 import {
   moneyString,
   quantityString,

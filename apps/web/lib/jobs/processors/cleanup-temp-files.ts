@@ -1,7 +1,7 @@
 import { readdir, stat, unlink } from "fs/promises";
 import { join } from "path";
 import { z } from "zod";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:cleanup-temp-files");
 
