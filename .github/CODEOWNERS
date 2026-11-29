@@ -1,0 +1,10 @@
+# Review routing. GitHub requests a review from the owner of every path a PR
+# touches. Add more specific lines below the default as the team grows.
+* @JohnFrontzos
+
+# Areas where a mistake leaks data across orgs or breaks every deploy.
+/packages/db/ @JohnFrontzos
+/apps/web/lib/security/ @JohnFrontzos
+/apps/web/eslint-rules/ @JohnFrontzos
+/.github/ @JohnFrontzos
+/docker/ @JohnFrontzos
