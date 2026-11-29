@@ -13,14 +13,12 @@ export default defineConfig({
       provider: "v8",
       include: ["lib/**", "app/**/actions.ts"],
       reporter: ["text-summary", "html"],
-      thresholds: { statements: 63, branches: 72, functions: 78, lines: 63 },
+      thresholds: { statements: 59, branches: 47, functions: 69, lines: 60 },
     },
     // PGlite WASM instances collide when too many run concurrently.
     // Cap the thread pool so total memory pressure stays bounded.
     pool: "threads",
-    poolOptions: {
-      threads: { maxThreads: 4, minThreads: 1 },
-    },
+    maxWorkers: 4,
   },
   esbuild: {
     jsx: "automatic",

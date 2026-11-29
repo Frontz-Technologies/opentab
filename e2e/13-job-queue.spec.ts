@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickSupplier,
+  pickFirstCategory,
+  fillLineItem,
+} from "./helpers";
 
 // Async-delete happy-path. Drives expense create with a file
 // attachment, then deletes the expense and asserts the worker
@@ -27,22 +34,16 @@ test.describe("Async job queue — delete-expense-files", () => {
   test("expense delete enqueues file deletion + worker processes it", async () => {
     // Seed a contact (suppliers can issue expenses against any
     // contact in the org)
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("supplier");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Job Queue Supplier");
-    await page.locator('input[name="email"]').fill("queue-supplier@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Job Queue Supplier",
+      email: "queue-supplier@test.com",
+      type: "supplier",
+    });
 
     // Create an expense with a file attachment
     await page.goto("/expenses/new");
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "Job Queue Supplier" });
+    await pickSupplier(page, "Job Queue Supplier");
+    await pickFirstCategory(page);
 
     // Attach a small dummy file
     const fileInput = page.locator('input[type="file"]');
@@ -53,16 +54,22 @@ test.describe("Async job queue — delete-expense-files", () => {
     });
 
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByPlaceholder("Item").fill("Job-queue smoke item");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("100");
+    await fillLineItem(page, {
+      name: "Job-queue smoke item",
+      qty: "1",
+      price: "100",
+    });
 
     await page.getByRole("button", { name: /Save/i }).click();
     await page.waitForURL("**/expenses", { timeout: 15000 });
 
     // Open the new row, find expense id from URL
-    await page.getByText("Job-queue smoke item").first().click();
+    // The list shows the supplier, not the line item.
+    await page
+      .getByRole("row")
+      .filter({ hasText: "Job Queue Supplier" })
+      .first()
+      .click();
     await page.waitForURL(/\/expenses\/[a-z0-9-]+/i, { timeout: 10000 });
     const match = page.url().match(/\/expenses\/([a-z0-9-]+)/i);
     if (!match) throw new Error("could not extract expense id");
@@ -76,8 +83,8 @@ test.describe("Async job queue — delete-expense-files", () => {
     // user-visible signal: row no longer in the list. The worker
     // side (file actually deleted) is covered by the unit test on
     // processDeleteExpenseFiles.
-    await expect(
-      page.getByText("Job-queue smoke item").first(),
-    ).not.toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("Job Queue Supplier").first()).not.toBeVisible({
+      timeout: 10000,
+    });
   });
 });

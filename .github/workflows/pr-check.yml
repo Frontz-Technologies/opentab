@@ -40,13 +40,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "pnpm"
@@ -59,6 +59,15 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      - name: Unused code report (knip)
+        # Report-only: findings go to the job summary. Flip to blocking once
+        # the current list is cleaned up.
+        continue-on-error: true
+        run: |
+          pnpm knip --reporter markdown > knip.md || true
+          cat knip.md >> "$GITHUB_STEP_SUMMARY"
+          pnpm knip --reporter compact
 
       - name: Typecheck
         run: |

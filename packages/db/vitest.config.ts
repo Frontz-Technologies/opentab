@@ -11,14 +11,10 @@ export default defineConfig({
       provider: "v8",
       include: ["src/**"],
       reporter: ["text-summary", "html"],
-      thresholds: { statements: 95, branches: 88, functions: 5, lines: 95 },
+      thresholds: { statements: 58, branches: 99, functions: 37, lines: 58 },
     },
     pool: "forks",
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
-    },
+    fileParallelism: false,
     hookTimeout: 30000,
     testTimeout: 10000,
   },

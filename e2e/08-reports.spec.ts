@@ -33,35 +33,18 @@ test.describe("Reports", () => {
     await page.waitForURL("**/reports");
   });
 
-  test("reports index page renders with heading", async () => {
+  test("reports landing redirects to the P&L report", async () => {
+    // /reports has no index page any more: it redirects to /reports/pnl and
+    // the report tab strip links between the reports.
     await page.goto("/reports");
-    await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
-    await page.screenshot({ path: "e2e/screenshots/reports-index.png" });
-  });
-
-  test("reports index shows all cards; regional ones link to settings when country unset", async () => {
-    // P&L is always unlocked. The previous regex `/P.*L/i` cross-matched
-    // sidebar items (e.g. "Products" + "Invoices") and the two locked
-    // report cards, blowing strict-mode. Pin to the exact accessible
-    // name instead.
+    await page.waitForURL("**/reports/pnl");
+    await expect(
+      page.getByRole("heading", { name: "Profit & Loss", level: 1 }),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Profit & Loss", exact: true }),
     ).toBeVisible();
-
-    // VAT and Tax Projection cards are always rendered. When the org has no
-    // country set they point at /settings/organisation (locked state);
-    // when set they point at their own routes.
-    const vat = page.getByRole("link", { name: /VAT/i });
-    const tax = page.getByRole("link", { name: /Tax.*Projection/i });
-    await expect(vat).toBeVisible();
-    await expect(tax).toBeVisible();
-
-    const vatHref = await vat.getAttribute("href");
-    expect(vatHref).toMatch(/^(\/reports\/vat|\/settings\/organisation)$/);
-    const taxHref = await tax.getAttribute("href");
-    expect(taxHref).toMatch(
-      /^(\/reports\/tax-projection|\/settings\/organisation)$/,
-    );
+    await page.screenshot({ path: "e2e/screenshots/reports-index.png" });
   });
 
   test("P&L report page loads", async () => {
@@ -84,7 +67,7 @@ test.describe("Reports", () => {
       page.locator("button").filter({ hasText: /Quarter/i }),
     ).toBeVisible();
     await expect(
-      page.locator("button").filter({ hasText: /Year/i }),
+      page.locator("button").filter({ hasText: /This Year/i }),
     ).toBeVisible();
   });
 
@@ -104,8 +87,8 @@ test.describe("Reports", () => {
       ).toBeVisible();
       await page.screenshot({ path: "e2e/screenshots/reports-vat.png" });
     } else {
-      // Non-GR org — should redirect to /reports
-      expect(url).toMatch(/\/reports$/);
+      // Non-GR org — redirected back to /reports, which lands on /reports/pnl
+      expect(url).toMatch(/\/reports(\/pnl)?$/);
     }
   });
 
@@ -120,7 +103,7 @@ test.describe("Reports", () => {
       });
     } else {
       // Non-GR org — should redirect to /reports
-      expect(url).toMatch(/\/reports$/);
+      expect(url).toMatch(/\/reports(\/pnl)?$/);
     }
   });
 
