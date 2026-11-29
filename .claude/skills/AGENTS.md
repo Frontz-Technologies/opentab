@@ -30,6 +30,8 @@ Use the gerund form: `running-local-stack`, `checking-changes`, `writing-e2e-tes
 
 ## Writing rules
 
+For full guidance on writing effective skills, see the official [Agent Skills best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.md). The rules below are the ones this repo cares about most.
+
 - Be concise. The context window is shared with the task.
 - State the goal and the few constraints that matter. Skip step-by-step scripts the agent can work out.
 - Only write what you verified in the code. Leave out what you can't verify.
@@ -52,9 +54,11 @@ Update a skill in the same PR as the code change that makes it wrong.
 
 ## Adding a skill
 
-1. Create the directory and `SKILL.md`.
-2. Keep it focused on one task.
-3. Add it to the "Project skills" list in the root `AGENTS.md`.
-4. Run the docs-references test and `pnpm format:check`.
+1. Read the [best practices for skill writing](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.md).
+2. Create the directory and `SKILL.md`.
+3. Keep it focused on one task.
+4. Review the skill against the best practices.
+5. Add it to the "Project skills" list in the root `AGENTS.md`.
+6. Run the docs-references test and `pnpm format:check`.
 
 Adapted from the Streamlit project's skills guide (Apache-2.0).
