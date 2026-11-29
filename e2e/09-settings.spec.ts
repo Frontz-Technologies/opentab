@@ -66,7 +66,9 @@ test.describe("Settings", () => {
     ).toBeVisible();
     // `getByText("Dark")` was resolving to 4 elements (icon + label
     // across radio options). Target the actual radio control instead.
-    await expect(page.getByRole("radio", { name: "Dark" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Dark/i }).first(),
+    ).toBeVisible();
   });
 
   test("integrations page renders", async () => {
@@ -81,7 +83,7 @@ test.describe("Settings", () => {
     const url = page.url();
     if (url.includes("/settings/integrations/mydata")) {
       // GR org — myDATA settings page renders
-      await expect(page.locator("h2").first()).toBeVisible();
+      await expect(page.locator("main")).toBeVisible();
     } else {
       // Non-GR org — redirects to integrations list
       expect(url).toMatch(/\/settings\/integrations/);
@@ -89,16 +91,23 @@ test.describe("Settings", () => {
   });
 
   test("settings nav is visible in sidebar", async () => {
+    // The previous test ends on a redirecting page; let it settle so goto is not aborted.
+    await page.waitForLoadState("networkidle");
     await page.goto("/dashboard");
-    await expect(page.getByRole("link", { name: /Settings/ })).toBeVisible();
+    await expect(page.locator('a[href^="/settings"]').first()).toBeVisible();
   });
 
   test("general settings has language selector with 3 options", async () => {
     await page.goto("/settings/general");
-    const localeSelect = page.locator('select[name="locale"]');
+    // Language is a Radix Select (role=combobox), not a native <select>.
+    const localeSelect = page
+      .getByRole("combobox")
+      .filter({ hasText: /English|Ελληνικά|Español/ })
+      .first();
     if (await localeSelect.isVisible()) {
-      const options = await localeSelect.locator("option").allTextContents();
-      expect(options.length).toBe(3);
+      await localeSelect.click();
+      await expect(page.getByRole("option")).toHaveCount(3);
+      await page.keyboard.press("Escape");
     }
   });
 

@@ -1,5 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
 // retries:1 mitigates a dev-server instability class (socket hang-up
 // / page-closed mid-navigation on the auth redirect chain).
@@ -19,24 +25,19 @@ test.describe("Invoices", () => {
     }
 
     // Ensure a client contact exists for invoice creation
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Invoice Test Client");
-    await page.locator('input[name="email"]').fill("client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Invoice Test Client",
+      email: "client@test.com",
+    });
 
     // Ensure a product exists for line items
     await page.goto("/products/new");
     await page.locator('input[name="name"]').fill("Test Service");
-    await page.locator('[name="unitPrice"]').fill("100");
-    await page.locator('select[name="unit"]').selectOption("hour");
-    await page.locator('select[name="taxCategory"]').selectOption("standard");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/products", { timeout: 10000 });
+    await page.getByLabel("Unit price", { exact: true }).fill("100");
+    await page
+      .getByRole("button", { name: "Add Product", exact: true })
+      .click();
+    await page.waitForURL("**/products", { timeout: 15000 });
   });
 
   test.afterAll(async () => {
@@ -45,9 +46,13 @@ test.describe("Invoices", () => {
 
   test("invoices list page shows empty state", async () => {
     await page.goto("/invoices");
-    await expect(page.getByRole("heading", { name: "Invoices" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Invoices", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("No invoices yet")).toBeVisible();
-    await expect(page.getByRole("link", { name: "New Invoice" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "New Invoice" }).first(),
+    ).toBeVisible();
   });
 
   test("invoices list has search and status filters", async () => {
@@ -60,7 +65,7 @@ test.describe("Invoices", () => {
   });
 
   test("navigate to create invoice page", async () => {
-    await page.getByRole("link", { name: "New Invoice" }).click();
+    await page.getByRole("link", { name: "New Invoice" }).first().click();
     await page.waitForURL("**/invoices/new");
     await expect(
       page.getByRole("heading", { name: "New Invoice" }),
@@ -77,22 +82,17 @@ test.describe("Invoices", () => {
 
   test("create a draft invoice with line items", async () => {
     // Select the test client
-    const clientSelect = page.locator("select").first();
-    await clientSelect.selectOption({ label: "Invoice Test Client" });
+    await pickClient(page, "Invoice Test Client");
 
     // Add a line item manually
     await page.getByRole("button", { name: "Add item" }).click();
 
     // Fill line item fields
-    const nameInput = page.getByPlaceholder("Item");
-    await nameInput.fill("Consulting work");
-
-    // Fill quantity and price — find inputs by their type=number in the line item row
-    const qtyInputs = page.locator('input[type="number"]');
-    // Quantity is the first number input in the line item
-    await qtyInputs.nth(0).fill("2");
-    // Unit price is the second number input
-    await qtyInputs.nth(1).fill("100");
+    await fillLineItem(page, {
+      name: "Consulting work",
+      qty: "2",
+      price: "100",
+    });
 
     await page.screenshot({ path: "e2e/screenshots/invoice-create-form.png" });
 
@@ -105,7 +105,7 @@ test.describe("Invoices", () => {
     if (!page.url().endsWith("/invoices")) {
       await page.goto("/invoices");
     }
-    await expect(page.getByText("Invoice Test Client")).toBeVisible({
+    await expect(page.getByText("Invoice Test Client").first()).toBeVisible({
       timeout: 10000,
     });
     await page.screenshot({ path: "e2e/screenshots/invoice-list-draft.png" });
@@ -125,8 +125,9 @@ test.describe("Invoices", () => {
     await expect(page.getByText("Consulting work")).toBeVisible();
   });
 
-  test("draft invoice has Send and Delete actions", async () => {
-    await expect(page.getByRole("button", { name: /Send/i })).toBeVisible();
+  test("draft invoice has Publish and Delete actions", async () => {
+    // Drafts are published first; Send only appears once published.
+    await expect(page.getByRole("button", { name: /Publish/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Delete/i })).toBeVisible();
   });
 
@@ -137,9 +138,14 @@ test.describe("Invoices", () => {
   });
 
   test("send invoice — transition from draft to sent", async () => {
-    // Click send and accept the confirmation dialog
-    page.on("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: /Send/i }).click();
+    // Publish the draft, then send it. Both use native confirm() dialogs.
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: /Publish/i }).click();
+    await expect(
+      page.getByRole("button", { name: /Send Invoice/i }),
+    ).toBeVisible({ timeout: 10000 });
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: /Send Invoice/i }).click();
 
     // Wait for status to update — the page refreshes
     await page.waitForTimeout(2000);
@@ -153,7 +159,7 @@ test.describe("Invoices", () => {
   });
 
   test("mark invoice as paid — transition from sent to paid", async () => {
-    page.on("dialog", (dialog) => dialog.accept());
+    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Mark as Paid|Paid/i }).click();
 
     await page.waitForTimeout(2000);
