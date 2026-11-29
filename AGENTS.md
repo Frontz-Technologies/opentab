@@ -131,6 +131,7 @@ Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically b
 - `adding-ui-component` — add or customise a shadcn/ui component. `.claude/skills/adding-ui-component/SKILL.md`
 - `adding-i18n-strings` — any user-facing string (next-intl). `.claude/skills/adding-i18n-strings/SKILL.md`
 - `writing-e2e-tests` — Playwright specs for user-visible features. `.claude/skills/writing-e2e-tests/SKILL.md`
+- `writing-unit-tests` — Vitest unit and integration tests, PGlite, cross-org isolation, mocks, coverage. `.claude/skills/writing-unit-tests/SKILL.md`
 - `changing-db-schema` — tables/columns, PGlite test DDL, migrations. `.claude/skills/changing-db-schema/SKILL.md`
 - `adding-feature-page` — new page, server actions, reports. `.claude/skills/adding-feature-page/SKILL.md`
 - `adding-lib-module` — new `apps/web/lib/<module>/` deep module. `.claude/skills/adding-lib-module/SKILL.md`

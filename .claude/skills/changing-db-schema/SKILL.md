@@ -40,6 +40,8 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 
 ## 6. Tests
 
+See the `writing-unit-tests` skill for the full test patterns.
+
 - Add tests in `packages/db/src/__tests__/` (one file per entity such as `products.test.ts`, or `schema.test.ts` for structural checks). Pattern: `createTestDb()` in `beforeAll`, `teardown()` in `afterAll`.
 - For org-owned tables, add a test that a row inserted for org B is not returned by an org A scoped query.
 - Run `pnpm test`, then `pnpm lint` (the ESLint rule) and `cd apps/web && npx tsc --noEmit`.

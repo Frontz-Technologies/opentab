@@ -60,5 +60,6 @@ Reports live under `apps/web/app/(app)/reports/<report>/` (examples: `pnl`, `vat
 
 ## 6. Verify
 
+- Write unit tests per the `writing-unit-tests` skill (every action needs a cross-org test).
 - `pnpm test`, then `cd apps/web && npx tsc --noEmit`.
 - For a user-visible feature add a happy-path Playwright spec (`writing-e2e-tests`) and check it in a running app via `pnpm dev` or the docker compose dev stack. Stop the dev server afterwards.
