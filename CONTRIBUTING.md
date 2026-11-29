@@ -25,6 +25,27 @@ Every PR runs formatting, lint (including the project rules in
 `apps/web/eslint-rules/`), typecheck, unit tests with coverage thresholds, the
 build, the e2e suite, and security scans. A PR merges when all of them pass.
 
+## Releases
+
+Versions and the changelog come from commit types, so write commits as
+Conventional Commits. While the version is below 1.0, `feat` bumps the minor
+version, `fix` bumps the patch version, and a breaking change (`feat!:` or a
+`BREAKING CHANGE:` footer) bumps the minor version. See the
+[default versioning strategy](https://github.com/googleapis/release-please/blob/main/src/versioning-strategies/default.ts)
+and [how to write commits](https://github.com/googleapis/release-please-action#how-should-i-write-my-commits).
+`release-please-config.json` decides which other types show in the changelog:
+`feat`, `fix`, `perf` and `refactor` are listed, while `chore`, `docs`, `test`,
+`ci` and `build` are hidden.
+
+release-please keeps one open release PR on `main` with the next version and
+the changelog entries. Merging that PR creates the `vX.Y.Z` tag and the GitHub
+release. Never edit `CHANGELOG.md` by hand: release-please writes it.
+
+The release PR only gets CI checks, and the tag only triggers a deploy, when the
+workflow uses the `RELEASE_PLEASE_TOKEN` secret instead of the default token.
+Scope that token to this repository only, with just Contents and Pull requests
+write access. Use either a fine-grained PAT or a GitHub App installation token.
+
 ## Security
 
 Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
