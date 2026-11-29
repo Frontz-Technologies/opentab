@@ -69,6 +69,19 @@ jobs:
           cat knip.md >> "$GITHUB_STEP_SUMMARY"
           pnpm knip --reporter compact
 
+      - name: Migrations match the schema
+        # A schema change must ship with its generated migration. If
+        # db:generate writes anything, run `pnpm db:generate` and commit it.
+        run: |
+          pnpm --filter @opentab/db exec drizzle-kit generate
+          if [ -n "$(git status --porcelain packages/db/migrations)" ]; then
+            git status --short packages/db/migrations
+            echo "::error::Schema changed without a migration. Run 'pnpm db:generate' and commit packages/db/migrations."
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
+
       - name: Typecheck
         run: |
           pnpm --filter @opentab/web exec tsc --noEmit
