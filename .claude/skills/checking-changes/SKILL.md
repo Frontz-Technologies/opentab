@@ -20,6 +20,8 @@ pnpm check
 2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
 3. Run again until both pass. Work is only done when they pass.
 
+`pnpm lint:count` prints one line with the warning and error counts against the `--max-warnings` ceiling (`--by-rule` adds counts per rule) and exits 1 when over. Use it to see how close lint is to the ceiling.
+
 ## Quality reports
 
 `pnpm quality` lists overly complex functions, oversized files and functions, deep nesting (ESLint, config in `apps/web/eslint.quality.config.mjs`) and duplicated code (jscpd, config in `.jscpd.json`, report in `work-tmp/jscpd/`). It is report-only: CI shows the worst offenders in the job summary and never fails on them. `pnpm --filter @opentab/web lint:quality` shows the ESLint findings on their own, because `pnpm quality` prints them above the jscpd output. In files you touch, don't make the numbers worse: don't add a function over the limits, and don't copy a block that already exists elsewhere.
