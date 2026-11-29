@@ -88,7 +88,7 @@ test.describe("Reports", () => {
       await page.screenshot({ path: "e2e/screenshots/reports-vat.png" });
     } else {
       // Non-GR org — redirected back to /reports, which lands on /reports/pnl
-      expect(url).toMatch(/\/reports$/);
+      expect(url).toMatch(/\/reports(\/pnl)?$/);
     }
   });
 
@@ -103,7 +103,7 @@ test.describe("Reports", () => {
       });
     } else {
       // Non-GR org — should redirect to /reports
-      expect(url).toMatch(/\/reports$/);
+      expect(url).toMatch(/\/reports(\/pnl)?$/);
     }
   });
 

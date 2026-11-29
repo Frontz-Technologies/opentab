@@ -46,7 +46,7 @@ test.describe("Expenses", () => {
   });
 
   test("navigate to create expense page", async () => {
-    await page.getByRole("link", { name: "Add Expense" }).click();
+    await page.getByRole("link", { name: "New Expense" }).first().click();
     await page.waitForURL("**/expenses/new");
     await expect(
       page.getByRole("heading", { name: "New Expense" }),

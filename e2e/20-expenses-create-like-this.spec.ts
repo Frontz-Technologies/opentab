@@ -58,8 +58,10 @@ test.describe("Expenses — Create like this", () => {
     if (!/\/expenses\/[a-z0-9-]+$/i.test(page.url())) {
       await page.goto("/expenses");
       await page
-        .getByRole("link")
+        .getByRole("row")
         .filter({ hasText: /Clone-Source Supplier/ })
+        .first()
+        .getByRole("link")
         .first()
         .click();
     }
@@ -86,7 +88,7 @@ test.describe("Expenses — Create like this", () => {
     // 6. List should have ≥ 2 rows referencing the supplier.
     await page.goto("/expenses");
     const rows = page
-      .getByRole("link")
+      .getByRole("row")
       .filter({ hasText: /Clone-Source Supplier/ });
     expect(await rows.count()).toBeGreaterThanOrEqual(2);
   });

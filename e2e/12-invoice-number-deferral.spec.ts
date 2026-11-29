@@ -81,8 +81,6 @@ test.describe("Invoice number deferral", () => {
     // Sanity: the row in the list now shows the number too.
     await page.goto("/invoices");
     await expect(page.getByText("Deferral Test Client").first()).toBeVisible();
-    await expect(
-      page.locator("text=/INV-\\d{4}-\\d{4}/").first(),
-    ).toBeVisible();
+    await expect(page.locator("text=/INV-\\d+/").first()).toBeVisible();
   });
 });

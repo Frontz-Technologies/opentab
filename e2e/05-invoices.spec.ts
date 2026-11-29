@@ -50,7 +50,9 @@ test.describe("Invoices", () => {
       page.getByRole("heading", { name: "Invoices", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("No invoices yet")).toBeVisible();
-    await expect(page.getByRole("link", { name: "New Invoice" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "New Invoice" }).first(),
+    ).toBeVisible();
   });
 
   test("invoices list has search and status filters", async () => {

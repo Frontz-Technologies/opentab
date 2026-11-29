@@ -95,7 +95,7 @@ test.describe("Multi-currency expense happy path", () => {
     await expect(
       page
         .locator('button[aria-haspopup="listbox"]')
-        .filter({ hasText: /^USDs*—/ })
+        .filter({ hasText: /^USD\s*—/ })
         .first(),
     ).toBeVisible();
 

@@ -61,7 +61,7 @@ test.describe("Credit notes happy path", () => {
     await page.getByRole("button", { name: /^Publish$/i }).click();
     await page.waitForLoadState("networkidle");
     page.once("dialog", (d) => d.accept());
-    await page.getByRole("button", { name: /^Send$/i }).click();
+    await page.getByRole("button", { name: /^Send Invoice$/i }).click();
     await page.waitForLoadState("networkidle");
   });
 

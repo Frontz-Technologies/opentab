@@ -38,6 +38,7 @@ test.describe("Invoice numbering settings", () => {
       .getByText("Prefix", { exact: true })
       .locator("xpath=..")
       .locator("input")
+      .first()
       .fill("ACME-");
     await page
       .getByRole("button", { name: /Save numbering settings/i })

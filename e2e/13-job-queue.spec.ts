@@ -66,8 +66,10 @@ test.describe("Async job queue — delete-expense-files", () => {
     // Open the new row, find expense id from URL
     // The list shows the supplier, not the line item.
     await page
-      .getByRole("link")
+      .getByRole("row")
       .filter({ hasText: "Job Queue Supplier" })
+      .first()
+      .getByRole("link")
       .first()
       .click();
     await page.waitForURL(/\/expenses\/[a-z0-9-]+/i, { timeout: 10000 });

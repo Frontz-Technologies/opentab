@@ -79,9 +79,10 @@ test.describe("Navigation", () => {
 
   test("settings page is accessible", async () => {
     await page.getByRole("link", { name: /Settings/ }).click();
-    await page.waitForURL("**/settings/company");
+    // /settings redirects to the organisation page.
+    await page.waitForURL("**/settings/organisation");
     await expect(
-      page.getByRole("heading", { name: "Company Information" }),
+      page.getByRole("heading", { name: "Organisation Settings" }),
     ).toBeVisible();
   });
 

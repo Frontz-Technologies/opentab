@@ -36,7 +36,7 @@ test.describe("Credit notes CSV import", () => {
 
     await page.goto("/import/credit-notes");
     const csv =
-      "creditNoteNumber,issueDate,contactName,total,reason,itemName,quantity,unitPrice,taxRate\n" +
+      "credit note number,issue date,client,total,reason,item name,quantity,unit price,tax rate\n" +
       "CN-IMPORT-0001,2026-04-25,CN Import Co,50.00,return,Refund,1,50.00,24\n";
 
     const fileInput = page.locator('input[type="file"]');

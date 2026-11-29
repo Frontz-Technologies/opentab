@@ -58,7 +58,6 @@ test.describe("Contacts CSV import", () => {
       buffer: Buffer.from(csv),
     });
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
     await expect(page.getByText(/Skipped \(duplicate\)/i)).toBeVisible({
       timeout: 10000,
     });
