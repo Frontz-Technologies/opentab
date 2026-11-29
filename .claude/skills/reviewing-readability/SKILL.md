@@ -21,7 +21,7 @@ A TypeScript and React developer who knows the stack but not this codebase or th
 6. Names stand alone: a function, hook, component or test title says what it does without reading the body. Test titles describe behaviour ("rejects an invoice without line items"), not internals.
 7. Comment non-obvious logic, never the obvious. Flag complex logic, workarounds and magic numbers with no comment, and exported functions whose purpose isn't clear from name and signature with no JSDoc.
 8. Describe the code as it is now, not the story of the change: no "added to fix", "previously", "now we", "see PR #nnn". History belongs in the commit message.
-9. Keep an issue or PR reference only when a reader needs it to understand the code and can reach it (a public issue). Otherwise drop it.
+9. Keep an issue or PR reference only when the code is hard to follow without it and the reader can reach it (a public issue). A reference that only records where the change came from is history: drop it.
 10. "No-op", "unreachable" and "fallback" comments say why.
 11. Use active voice and name the actor ("the worker retries the job", not "the job is retried").
 
@@ -31,7 +31,7 @@ Collect the items in scope. For each, ask: does a newcomer get it on first read?
 
 ## How much to flag
 
-Rewording is cheap, so flag every change that makes the code clearer or shorter. Skip only lateral, taste-only rewrites. No severity levels.
+Rewording is cheap, so flag every change that makes the code clearer or shorter. Skip only lateral, taste-only rewrites. No severity levels. When one problem repeats in a file (for example several history comments), report it once with all its locations.
 
 ## Output
 

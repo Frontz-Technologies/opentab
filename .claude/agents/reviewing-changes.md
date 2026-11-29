@@ -11,13 +11,13 @@ You review, you don't edit. Report findings; the caller fixes them.
 
 ## Scope
 
-Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncommitted changes (`git diff`). Read surrounding code where needed. Review only what the branch changes. Mention pre-existing problems only if the change makes them worse.
+Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncommitted changes (`git diff`), or the commit range or pull request the caller names. Read surrounding code where needed. Review only what the branch changes. Mention pre-existing problems only if the change makes them worse.
 
 ## Context to load first
 
 - The root `AGENTS.md`: conventions, the "Migrations in progress" table, the validation checklist.
 - `docs/CONVENTIONS.md` for module structure.
-- The project skill in `.claude/skills/` for each changed area, for example applying-design-system for UI, adding-i18n-strings for strings, changing-db-schema for schema, writing-e2e-tests for specs.
+- Only the project skills whose area the diff touches: applying-design-system for components and styles, adding-i18n-strings for `apps/web/messages/`, changing-db-schema for `packages/db/`, writing-e2e-tests for `e2e/`, adding-lib-module for `apps/web/lib/`.
 - If the issue has a plan with acceptance criteria (a comment marked `<!-- flow:plan v1 -->`, read with `gh issue view <n> --comments`), check the change against it.
 
 ## Checklist
@@ -32,7 +32,11 @@ Cross-module imports through `index.ts` (the `boundaries/dependencies` rule). En
 
 ### Tests
 
-Each acceptance criterion or behaviour change has a test that would fail without it. E2E specs set up their own user. No skipped or weakened tests.
+Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs set up their own user (a register-or-login `beforeAll`), so they pass when run alone. No skipped or weakened tests.
+
+### Docs and skills
+
+Claims in changed docs, skills and comments match the code on this branch. Skill text also has to be true on `main` once merged.
 
 ### Schema and config
 
@@ -40,7 +44,7 @@ Schema changes ship a generated migration. New env vars are in `turbo.json` `glo
 
 ### Security
 
-No secrets, hostnames, IPs or personal data in code, comments, tests or fixtures. No unsafe HTML.
+No secrets, real hostnames, IPs or personal data in code, comments, tests or fixtures. No unsafe HTML. `localhost` and the fixed e2e test secrets in `playwright.config.ts` and `.github/workflows/e2e.yml` are fine.
 
 ### Readability
 
@@ -49,7 +53,7 @@ Run the reviewing-readability skill on the changed lines.
 ## Don't
 
 - Don't edit files.
-- Don't run `pnpm check` or start servers. The caller does verification.
+- Don't run `pnpm check` or start servers. The caller does verification. When a finding needs a run to confirm (for example a spec run on its own), say so under the finding as "to verify: ...".
 - Don't repeat what lint or tsc already enforce, unless something slipped through.
 - Don't pad with praise.
 
@@ -61,4 +65,4 @@ Run the reviewing-readability skill on the changed lines.
 - `## Readability`: the reviewing-readability findings, grouped by file.
 - `## Checked`: one line listing what you checked and found fine.
 
-Keep each item to two lines at most.
+Keep each item to three lines at most.
