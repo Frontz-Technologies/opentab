@@ -8,6 +8,9 @@ import {
   INVOICE_STATUS,
   createInvoiceSchema,
   updateInvoiceSchema,
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  activities,
 } from "@/lib/entities";
 import {
   submitInvoiceThroughPlugins,
@@ -28,7 +31,6 @@ import {
 } from "@/lib/currency";
 import { createLogger } from "@/lib/logging";
 import { recordActivity } from "@/lib/activities/record";
-import { ACTIVITY_TYPE, ENTITY_TYPE, activities } from "@/lib/entities";
 import {
   assertContactInOrg,
   assertProductsInOrg,

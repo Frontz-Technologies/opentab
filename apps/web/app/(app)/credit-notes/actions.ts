@@ -10,8 +10,10 @@ import {
   CREDIT_NOTE_STATUS,
   createCreditNoteSchema,
   updateCreditNoteSchema,
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  activities,
 } from "@/lib/entities";
-import { ACTIVITY_TYPE, ENTITY_TYPE, activities } from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
 import {
   calculateInvoiceTotals,
