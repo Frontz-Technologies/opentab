@@ -18,7 +18,7 @@ Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncom
 - The root `AGENTS.md`: conventions, the "Migrations in progress" table, the validation checklist.
 - `docs/CONVENTIONS.md` for module structure.
 - Only the project skills whose area the diff touches: applying-design-system for components and styles, adding-i18n-strings for `apps/web/messages/`, changing-db-schema for `packages/db/`, writing-e2e-tests for `e2e/`, adding-lib-module for `apps/web/lib/`.
-- If the issue has a plan with acceptance criteria (a comment marked `<!-- flow:plan v1 -->`, read with `gh issue view <n> --comments`), check the change against it.
+- If the issue lists acceptance criteria, in its body or a comment (`gh issue view <n> --comments`), check the change against them.
 
 ## Checklist
 
