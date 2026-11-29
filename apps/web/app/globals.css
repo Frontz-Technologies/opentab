@@ -271,6 +271,12 @@ body {
   /* Mobile bottom nav height incl. the iOS home-indicator inset. Drives the nav,
      the page bottom padding and the AI button offset. */
   --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
+  /* Mobile page bottom padding: the nav plus a 1rem gap. */
+  --mobile-content-clearance: calc(var(--mobile-nav-height) + 1rem);
+  /* The AI button sits 1rem above the nav. With it shown, pages also clear
+     the button: offset + its 3.5rem height (size-14) + a 1rem gap. */
+  --ai-fab-offset: calc(var(--mobile-nav-height) + 1rem);
+  --ai-fab-clearance: calc(var(--ai-fab-offset) + 3.5rem + 1rem);
   --background: #fafaf9;
   --foreground: #1a1a1a;
   --card: #eeeee8;

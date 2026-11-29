@@ -49,6 +49,11 @@ async function postAuth(
   return response;
 }
 
+/**
+ * Creates the shared test user and signs in. Safe to call again: sign-up
+ * fails when the user exists and the login still runs. Call it in `beforeAll`
+ * of any spec that may run on its own.
+ */
 export async function registerTestUser(page: Page): Promise<void> {
   const response = await postAuth(page, "/api/auth/sign-up/email", {
     name: TEST_USER.name,
@@ -71,6 +76,11 @@ export async function registerTestUser(page: Page): Promise<void> {
   await loginTestUser(page);
 }
 
+/**
+ * Signs the shared test user in through the API and opens /dashboard. Throws
+ * if the credentials are rejected, for example when the user was never
+ * registered.
+ */
 export async function loginTestUser(page: Page): Promise<void> {
   const response = await postAuth(page, "/api/auth/sign-in/email", {
     email: TEST_USER.email,
@@ -94,6 +104,10 @@ export async function loginTestUser(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 10000 });
 }
 
+/**
+ * Opens /dashboard and signs in if redirected to /login. Does not create the
+ * user: call registerTestUser first when the spec can run on its own.
+ */
 export async function ensureLoggedIn(page: Page): Promise<void> {
   await page.goto("/dashboard", { timeout: 15000 });
   if (page.url().includes("/login")) {

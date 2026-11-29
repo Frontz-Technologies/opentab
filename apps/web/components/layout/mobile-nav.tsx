@@ -41,6 +41,7 @@ export function MobileNav({
 
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-(--mobile-nav-height) pb-[env(safe-area-inset-bottom)] bg-surface-container/70 backdrop-blur-[24px] border-t border-outline-variant/15">
+      {/* The row stays 4rem; the nav adds the safe-area inset below it. */}
       <div className="flex h-16 items-stretch gap-2 px-2">
         {navItems.map((item) => {
           const isActive =

@@ -14,6 +14,7 @@ import { NumberFormatProvider } from "@/components/providers/number-format-provi
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
+import { isFeatureEnabled } from "@/lib/ai";
 
 export default async function AppLayout({
   children,
@@ -67,10 +68,11 @@ export default async function AppLayout({
           />
           <SidebarInset
             className={
-              process.env.NEXT_PUBLIC_FEATURE_AI_CHAT === "on"
-                ? // Room for the nav plus the AI button (56px) above it.
-                  "min-h-screen pb-[calc(var(--mobile-nav-height)+5.5rem)] md:pb-0"
-                : "min-h-screen pb-[calc(var(--mobile-nav-height)+1rem)] md:pb-0"
+              // Bottom padding clears the mobile nav, and the AI button too
+              // when it is shown (tokens in globals.css).
+              isFeatureEnabled("chat")
+                ? "min-h-screen pb-(--ai-fab-clearance) md:pb-0"
+                : "min-h-screen pb-(--mobile-content-clearance) md:pb-0"
             }
           >
             {session.org.isDemo && <DemoBanner />}
