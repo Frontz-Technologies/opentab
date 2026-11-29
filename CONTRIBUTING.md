@@ -25,6 +25,18 @@ Every PR runs formatting, lint (including the project rules in
 `apps/web/eslint-rules/`), typecheck, unit tests with coverage thresholds, the
 build, the e2e suite, and security scans. A PR merges when all of them pass.
 
+## Releases
+
+Versions and the changelog come from commit types, so write commits as
+Conventional Commits. While the version is below 1.0, `feat` bumps the minor
+version and `fix`, `perf` and `refactor` bump the patch version. A breaking
+change (`feat!:` or a `BREAKING CHANGE:` footer) also bumps the minor version.
+`chore`, `docs`, `test`, `ci` and `build` commits are left out of the changelog.
+
+release-please keeps one open release PR on `main` with the next version and
+the changelog entries. Merging that PR creates the `vX.Y.Z` tag and the GitHub
+release. Never edit `CHANGELOG.md` by hand: release-please writes it.
+
 ## Security
 
 Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
