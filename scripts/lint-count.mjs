@@ -5,6 +5,10 @@
 // Usage: pnpm lint:count [--by-rule] [--from <eslint-json>] [--package <package.json>]
 //   --from     read an ESLint `-f json` report instead of running ESLint (tests)
 //   --package  read the ceiling from another package.json (tests)
+//   --by-rule  also list warnings per rule (warnings only, so it adds up to the headline)
+//
+// Exit codes: 0 ok, 1 errors found or warnings over the ceiling, 2 tool error
+// (no --max-warnings, ESLint gave no usable output).
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -24,8 +28,12 @@ function summarize(results) {
   const rules = new Map();
   for (const file of results) {
     for (const msg of file.messages) {
-      if (msg.severity === 1) warnings++;
-      else if (msg.severity === 2) errors++;
+      if (msg.severity === 2) {
+        errors++;
+        continue;
+      }
+      if (msg.severity !== 1) continue;
+      warnings++;
       const rule = msg.ruleId ?? "(no rule)";
       rules.set(rule, (rules.get(rule) ?? 0) + 1);
     }

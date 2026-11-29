@@ -87,13 +87,16 @@ describe("lint-count", () => {
           { ruleId: "no-unused-vars", severity: 1 },
           { ruleId: "no-unused-vars", severity: 1 },
           { ruleId: "react/foo", severity: 1 },
-          { ruleId: null, severity: 2 },
+          { ruleId: null, severity: 1 },
+          { ruleId: "an-error-rule", severity: 2 },
         ],
         10,
       ),
       "--by-rule",
     ]);
-    expect(r.stdout.split("\n").slice(1, 4)).toEqual([
+    // Errors are not listed, so the rule counts add up to the warnings.
+    expect(r.stdout.trimEnd().split("\n")).toEqual([
+      "lint: 4 warnings, 1 errors (ceiling 10)",
       "  2 no-unused-vars",
       "  1 (no rule)",
       "  1 react/foo",
