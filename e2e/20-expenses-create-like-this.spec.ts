@@ -77,7 +77,9 @@ test.describe("Expenses — Create like this", () => {
     const today = new Date().toISOString().slice(0, 10);
     // The expenseDate input is rendered via DatePicker which mirrors via a
     // hidden <input name="expenseDate"> for FormData round-trip.
-    await expect(page.locator('input[name="expenseDate"]')).toHaveValue(today);
+    await expect(
+      page.getByRole("button", { name: /expense date/i }).first(),
+    ).toContainText(today);
 
     // 5. Save the clone unmodified.
     await page.getByRole("button", { name: /^Save$/i }).click();

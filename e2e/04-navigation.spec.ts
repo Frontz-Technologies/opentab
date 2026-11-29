@@ -102,7 +102,8 @@ test.describe("Navigation", () => {
       await expect(sidebar).toHaveAttribute("data-state", "collapsed");
     }
 
-    await sidebar.getByRole("link", { name: /Invoices/ }).hover();
+    // Collapsed links are icon-only, so match by href rather than name.
+    await sidebar.locator('a[href="/invoices"]').hover();
     const tooltip = page
       .locator('[data-slot="tooltip-content"]')
       .filter({ hasText: /^Invoices$/ });

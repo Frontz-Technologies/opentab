@@ -105,7 +105,7 @@ test.describe("Invoices", () => {
     if (!page.url().endsWith("/invoices")) {
       await page.goto("/invoices");
     }
-    await expect(page.getByText("Invoice Test Client")).toBeVisible({
+    await expect(page.getByText("Invoice Test Client").first()).toBeVisible({
       timeout: 10000,
     });
     await page.screenshot({ path: "e2e/screenshots/invoice-list-draft.png" });

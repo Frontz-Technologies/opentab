@@ -84,10 +84,8 @@ test.describe("Credit notes happy path", () => {
     // The credit-note form starts with one empty line item.
     await fillLineItem(page, { name: "Refunded line", qty: "1", price: "100" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/credit-notes", { timeout: 15000 });
-
-    await page.getByText("Credit Note Client").first().click();
-    await page.waitForURL(/\/credit-notes\/[a-z0-9-]+/i, { timeout: 10000 });
+    // Saving redirects straight to the new credit note's detail page.
+    await page.waitForURL(/\/credit-notes\/[a-z0-9-]+/i, { timeout: 15000 });
     const match = page.url().match(/\/credit-notes\/([a-z0-9-]+)/i);
     if (!match)
       throw new Error(`could not extract credit-note id from ${page.url()}`);
