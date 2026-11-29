@@ -94,7 +94,7 @@ test.describe("Settings", () => {
     // The previous test ends on a redirecting page; let it settle so goto is not aborted.
     await page.waitForLoadState("networkidle");
     await page.goto("/dashboard");
-    await expect(page.getByRole("link", { name: /Settings/ })).toBeVisible();
+    await expect(page.locator('a[href^="/settings"]').first()).toBeVisible();
   });
 
   test("general settings has language selector with 3 options", async () => {

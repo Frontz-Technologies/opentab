@@ -85,8 +85,11 @@ test.describe("Credit notes happy path", () => {
     await fillLineItem(page, { name: "Refunded line", qty: "1", price: "100" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     // Saving redirects straight to the new credit note's detail page.
-    await page.waitForURL(/\/credit-notes\/[a-z0-9-]+/i, { timeout: 15000 });
-    const match = page.url().match(/\/credit-notes\/([a-z0-9-]+)/i);
+    // Exclude /credit-notes/new, which also matches a bare id pattern.
+    await page.waitForURL(/\/credit-notes\/(?!new)[a-z0-9-]+/i, {
+      timeout: 15000,
+    });
+    const match = page.url().match(/\/credit-notes\/(?!new)([a-z0-9-]+)/i);
     if (!match)
       throw new Error(`could not extract credit-note id from ${page.url()}`);
     creditNoteId = match[1];

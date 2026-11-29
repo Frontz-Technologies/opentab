@@ -139,11 +139,12 @@ test.describe("Invoices", () => {
 
   test("send invoice — transition from draft to sent", async () => {
     // Publish the draft, then send it. Both use native confirm() dialogs.
-    page.on("dialog", (dialog) => dialog.accept());
+    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Publish/i }).click();
     await expect(
       page.getByRole("button", { name: /Send Invoice/i }),
     ).toBeVisible({ timeout: 10000 });
+    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Send Invoice/i }).click();
 
     // Wait for status to update — the page refreshes
@@ -158,7 +159,7 @@ test.describe("Invoices", () => {
   });
 
   test("mark invoice as paid — transition from sent to paid", async () => {
-    page.on("dialog", (dialog) => dialog.accept());
+    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Mark as Paid|Paid/i }).click();
 
     await page.waitForTimeout(2000);
