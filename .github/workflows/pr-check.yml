@@ -69,6 +69,18 @@ jobs:
           cat knip.md >> "$GITHUB_STEP_SUMMARY"
           pnpm knip --reporter compact
 
+      - name: Complexity, size and duplication reports
+        # Report-only: worst offenders go to the job summary. Rules live in
+        # apps/web/eslint.quality.config.mjs and .jscpd.json, not in `pnpm lint`.
+        continue-on-error: true
+        run: |
+          {
+            echo "## Code quality (report-only)"
+            pnpm --filter @opentab/web --silent exec eslint -c eslint.quality.config.mjs . -f json | node scripts/quality-summary.mjs eslint
+            pnpm --silent dup > /dev/null
+            node scripts/quality-summary.mjs jscpd
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Migrations match the schema
         # A schema change must ship with its generated migration. If
         # db:generate writes anything, run `pnpm db:generate` and commit it.

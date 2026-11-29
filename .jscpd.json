@@ -1,0 +1,18 @@
+{
+  "path": ["apps/web", "packages/db/src"],
+  "format": ["typescript", "tsx"],
+  "minTokens": 70,
+  "ignore": [
+    "**/__tests__/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/components/ui/**",
+    "**/.next/**",
+    "**/node_modules/**",
+    "**/migrations/**",
+    "**/messages/*.json"
+  ],
+  "reporters": ["console", "markdown", "json"],
+  "output": "work-tmp/jscpd",
+  "gitignore": true
+}

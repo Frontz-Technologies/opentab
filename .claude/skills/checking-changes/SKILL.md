@@ -20,6 +20,10 @@ pnpm check
 2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
 3. Run again until both pass. Work is only done when they pass.
 
+## Quality reports
+
+`pnpm quality` lists overly complex functions, oversized files and functions, deep nesting (ESLint, config in `apps/web/eslint.quality.config.mjs`) and duplicated code (jscpd, config in `.jscpd.json`, report in `work-tmp/jscpd/`). It is report-only: CI shows the worst offenders in the job summary and never fails on them. In files you touch, don't make the numbers worse: don't add a function over the limits, and don't copy a block that already exists elsewhere.
+
 ## Notes
 
 - Unit tests use in-process PGlite and are slow on small machines. Don't run them while a dev server or a `pnpm qa` session is running on the same machine; stop it first (see the debugging-opentab skill).
