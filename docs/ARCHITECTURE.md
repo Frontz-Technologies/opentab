@@ -93,7 +93,7 @@ Better Auth is used **as a library**, not a hosted service. The auth logic runs 
 
 **Auth files:**
 
-- `apps/web/lib/auth.ts` — server-side Better Auth configuration
+- `apps/web/lib/auth-server.ts` — server-side Better Auth configuration
 - `apps/web/lib/auth-client.ts` — client-side Better Auth hooks/methods
 
 **Getting the session in a server component:**
