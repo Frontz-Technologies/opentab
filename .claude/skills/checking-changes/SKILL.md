@@ -1,0 +1,29 @@
+---
+name: checking-changes
+description: Runs the project's checks (format, lint, typecheck, unit tests) before committing or declaring work done, and fixes what fails. Use after changing code, before a commit, before opening or updating a pull request, or when asked to check, validate or verify changes.
+---
+
+# Checking changes
+
+## Run
+
+```
+pnpm format:check
+pnpm check
+```
+
+`pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. If formatting fails, run `pnpm format` and run both again.
+
+## Workflow
+
+1. Run both commands.
+2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
+3. Run again until both pass. Work is only done when they pass.
+
+## Notes
+
+- Unit tests use in-process PGlite and are slow on small machines. Don't run them while a dev server or a `pnpm qa` session is running on the same machine; stop it first (see the debugging-opentab skill).
+- Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
+- E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
+- Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.
+- In Claude Code, a Stop hook already lints and typechecks changed files. It doesn't replace this full run.

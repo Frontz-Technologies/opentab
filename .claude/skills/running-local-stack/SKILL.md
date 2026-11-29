@@ -7,6 +7,8 @@ description: Start, stop, restart and debug the OpenTab local dev stack - Docker
 
 Two ways to run. Pick one; do not run both at once (both bind port 3000).
 
+This skill is about the stack itself. To check that a change passes, use the checking-changes skill.
+
 To run a branch in a throwaway session with its own database and logs, use the debugging-opentab skill (`pnpm qa`).
 
 ## A. Docker dev stack (preferred, full stack)
