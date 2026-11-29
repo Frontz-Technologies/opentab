@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1.7
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 RUN apk add --no-cache postgresql16-client age curl
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+# Node 26 images no longer ship corepack; install the pinned pnpm directly.
+RUN npm install -g pnpm@10.33.0
 
 # --- Deps stage ---
 FROM base AS deps
