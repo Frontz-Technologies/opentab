@@ -32,7 +32,7 @@ Say in the PR which tests you saw fail first.
 
 To test that an action rolls back, don't mock the db. Create a Postgres trigger in the test's PGlite database that raises on a marker value, for example an item named `FAIL-INSERT`, and send that value as the second item. The first item inserts, the second fails, and you assert that nothing was kept. This covers both the `db.insert` and the `tx.insert` paths.
 
-`createTestDb` builds the schema from raw SQL, so the trigger uses the real table names (`quote_item`, `recurring_invoice_item` and so on). The quotes actions test (`quotes-actions.test.ts` in `apps/web/__tests__/`, added with the quotes actions PR) is the example.
+`createTestDb` builds the schema from raw SQL, so the trigger uses the real table names (`quote_item`, `recurring_invoice_item` and so on).
 
 ## Cross-org isolation
 
