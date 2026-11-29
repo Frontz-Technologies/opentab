@@ -12,6 +12,8 @@ coverage/
 .vercel/
 docs/superpowers/
 test-results/
+# Per-session QA logs and screenshots (pnpm qa)
+work-tmp/
 playwright-report/
 .test-user.json
 *.tsbuildinfo
