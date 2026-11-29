@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("file-storage");
 

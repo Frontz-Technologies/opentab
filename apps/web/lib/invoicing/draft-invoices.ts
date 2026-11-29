@@ -15,8 +15,8 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
-import { assertProductsInOrg } from "@/lib/security/assert-same-org";
+} from "@/lib/currency";
+import { assertProductsInOrg } from "@/lib/security";
 import {
   moneyString,
   quantityString,

@@ -1,5 +1,5 @@
 import { detectCountryFromTaxId } from "@/lib/utils";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { businessLookupSources } from "./registry";
 import type { CompanyLookupResult } from "./source";
 

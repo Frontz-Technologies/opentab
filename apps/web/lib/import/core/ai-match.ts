@@ -1,8 +1,8 @@
 import { generateObject, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
-import { isFeatureEnabled } from "@/lib/ai/features";
+import { isFeatureEnabled } from "@/lib/ai";
 import { createAiProvider } from "@/lib/ai/provider";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("import:ai-match");
 

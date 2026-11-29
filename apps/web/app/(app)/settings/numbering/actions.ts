@@ -3,11 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
-import {
-  invoiceSequences,
-  updateInvoiceNumberingSchema,
-} from "@/lib/entities/invoice-sequence";
-import { createLogger } from "@/lib/logging/logger";
+import { invoiceSequences, updateInvoiceNumberingSchema } from "@/lib/entities";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("invoice-numbering");
 

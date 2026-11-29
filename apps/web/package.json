@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . --max-warnings 231",
+    "lint": "eslint . --max-warnings 161",
     "lint:quality": "eslint -c eslint.quality.config.mjs .",
     "test": "vitest run",
     "worker": "tsx ./worker.ts",

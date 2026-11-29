@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { deleteTempFile } from "@/lib/expenses/file-storage";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:delete-expense-files");
 

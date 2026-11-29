@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency/supported";
+import type { SupportedCurrencyCode } from "@/lib/currency";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Select,

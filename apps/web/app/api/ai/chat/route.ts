@@ -8,14 +8,14 @@ import {
   getAiSettingsSecret,
   isAiChatEnabled,
 } from "@/lib/actions/ai-settings";
-import { isFeatureEnabled } from "@/lib/ai/features";
+import { isFeatureEnabled } from "@/lib/ai";
 import { createAiProvider } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import type { ConfirmToolCall } from "@/lib/ai/types";
 import { getSession } from "@/lib/session";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-chat");
 

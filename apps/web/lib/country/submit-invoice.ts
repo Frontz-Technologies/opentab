@@ -10,9 +10,9 @@ import {
 import { and, asc, desc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { recordActivity } from "@/lib/activities/record";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities/activity";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
 const log = createLogger("country-submit");
 

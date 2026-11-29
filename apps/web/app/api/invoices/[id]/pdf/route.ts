@@ -13,7 +13,7 @@ import { eq, and, asc, desc } from "drizzle-orm";
 import { generatePdfFromHtml } from "@/lib/invoicing/pdf";
 import { renderInvoicePdfHtml } from "@/components/invoicing/invoice-pdf-template";
 import { getCountryProvider } from "@/lib/country";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("invoice-pdf-route");
 

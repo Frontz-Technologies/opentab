@@ -6,14 +6,14 @@ import {
   contacts,
   createContactSchema,
   updateContactSchema,
-} from "@/lib/entities/contact";
+} from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { lookupCompany } from "@/lib/business-lookup/orchestrator";
 import type { CompanyLookupResult } from "@/lib/business-lookup/source";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("contacts");
 

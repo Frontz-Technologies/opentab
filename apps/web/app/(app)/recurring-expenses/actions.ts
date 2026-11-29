@@ -15,7 +15,7 @@ import {
   assertContactInOrg,
   assertExpenseCategoryInOrg,
   CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security/assert-same-org";
+} from "@/lib/security";
 
 const lineItemSchema = z.object({
   sortOrder: z.coerce.number().int().min(0),

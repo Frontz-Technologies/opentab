@@ -22,8 +22,8 @@ import {
   creditNoteItems,
 } from "@opentab/db/schema";
 import { recordActivity } from "@/lib/activities/record";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities/activity";
-import { createLogger } from "@/lib/logging/logger";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
 import { validateRows } from "@/lib/import/core/validator";

@@ -11,7 +11,7 @@ import {
 import { eq, and, asc } from "drizzle-orm";
 import { generatePdfFromHtml } from "@/lib/invoicing/pdf";
 import { renderCreditNotePdfHtml } from "@/components/invoicing/credit-note-pdf-template";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("credit-note-pdf-route");
 

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 // Explicit allow-list of icons referenced by data structures that cross
 // the Server Component → Client Component boundary. RSC payloads cannot

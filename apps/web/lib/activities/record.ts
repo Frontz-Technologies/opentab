@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { activities } from "@opentab/db/schema";
-import { createLogger } from "@/lib/logging/logger";
-import type { ActivityType, EntityType } from "@/lib/entities/activity";
+import { createLogger } from "@/lib/logging";
+import type { ActivityType, EntityType } from "@/lib/entities";
 
 const log = createLogger("activities");
 

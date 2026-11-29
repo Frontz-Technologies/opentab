@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency/supported";
+import type { SupportedCurrencyCode } from "@/lib/currency";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { updateCompanySettings } from "./actions";
 

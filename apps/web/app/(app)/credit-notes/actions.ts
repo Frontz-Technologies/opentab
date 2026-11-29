@@ -10,12 +10,10 @@ import {
   CREDIT_NOTE_STATUS,
   createCreditNoteSchema,
   updateCreditNoteSchema,
-} from "@/lib/entities/credit-note";
-import {
   ACTIVITY_TYPE,
   ENTITY_TYPE,
   activities,
-} from "@/lib/entities/activity";
+} from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
 import {
   calculateInvoiceTotals,
@@ -25,17 +23,17 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
+} from "@/lib/currency";
 import { assignCreditNoteNumberIfMissing } from "@/lib/invoicing/credit-note-numbering";
 import { recordActivity } from "@/lib/activities/record";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import {
   assertContactInOrg,
   assertInvoiceInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security/assert-same-org";
+} from "@/lib/security";
 
 const log = createLogger("credit-notes");
 

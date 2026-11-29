@@ -5,7 +5,7 @@ import {
   getModelCapabilities,
   type ModelCapabilities,
 } from "@/lib/actions/ai-settings";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { normalizeMoneyString } from "@/lib/validation/money";
 import { isFeatureEnabled } from "../ai/features";
 

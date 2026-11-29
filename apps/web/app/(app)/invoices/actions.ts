@@ -8,7 +8,10 @@ import {
   INVOICE_STATUS,
   createInvoiceSchema,
   updateInvoiceSchema,
-} from "@/lib/entities/invoice";
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  activities,
+} from "@/lib/entities";
 import {
   submitInvoiceThroughPlugins,
   cancelInvoiceOnPlugins,
@@ -25,19 +28,14 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
-} from "@/lib/currency/supported";
-import { createLogger } from "@/lib/logging/logger";
+} from "@/lib/currency";
+import { createLogger } from "@/lib/logging";
 import { recordActivity } from "@/lib/activities/record";
-import {
-  ACTIVITY_TYPE,
-  ENTITY_TYPE,
-  activities,
-} from "@/lib/entities/activity";
 import {
   assertContactInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security/assert-same-org";
+} from "@/lib/security";
 
 const log = createLogger("invoices");
 

@@ -20,7 +20,7 @@ import {
   MYDATA_VAT_CATEGORIES,
 } from "./classification-codes";
 import type { MyDataConfig, MyDataInvoice } from "./types";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("mydata");
 
