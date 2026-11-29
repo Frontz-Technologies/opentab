@@ -22,6 +22,45 @@ function getAge(birthDate: string, atDate: Date): number {
   return age;
 }
 
+type IncomeTaxBracket = (typeof GREEK_INCOME_TAX_BRACKETS_2026)[number];
+
+function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
+  if (age === null) return bracket.rate;
+  // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
+  if (age < 25) return bracket.max <= 20000 ? 0 : bracket.rate;
+  // 26 to 30: second bracket at 9% instead of 20%. Age 25 gets no discount.
+  if (age >= 26 && age <= 30 && bracket.min === 10001) return 0.09;
+  return bracket.rate;
+}
+
+function sumBracketTax(
+  taxableIncome: number,
+  age: number | null,
+): { incomeTax: number; bracketBreakdown: BracketBreakdown[] } {
+  let incomeTax = 0;
+  let taxed = 0;
+  const bracketBreakdown: BracketBreakdown[] = [];
+  for (const bracket of GREEK_INCOME_TAX_BRACKETS_2026) {
+    if (taxed >= taxableIncome) break;
+    const bracketCeiling =
+      bracket.max === Infinity ? taxableIncome : bracket.max;
+    const taxable = Math.min(taxableIncome, bracketCeiling) - taxed;
+    if (taxable <= 0) continue;
+
+    const effectiveRate = getBracketRate(bracket, age);
+    const taxAmount = Math.round(taxable * effectiveRate * 100) / 100;
+    incomeTax += taxAmount;
+    bracketBreakdown.push({
+      from: bracket.min,
+      to: bracketCeiling,
+      rate: effectiveRate,
+      taxAmount,
+    });
+    taxed += taxable;
+  }
+  return { incomeTax, bracketBreakdown };
+}
+
 export function calculateGreekTax(
   input: TaxProjectionInput,
 ): TaxProjectionResult {
@@ -40,40 +79,9 @@ export function calculateGreekTax(
       ? getAge(input.birthDate, new Date(new Date().getFullYear(), 11, 31))
       : null;
 
-    let taxed = 0;
-    for (const bracket of GREEK_INCOME_TAX_BRACKETS_2026) {
-      if (taxed >= taxableIncome) break;
-      const bracketCeiling =
-        bracket.max === Infinity ? taxableIncome : bracket.max;
-      const taxable = Math.min(taxableIncome, bracketCeiling) - taxed;
-      if (taxable <= 0) continue;
-
-      let effectiveRate = bracket.rate;
-      // Youth discount
-      if (age !== null) {
-        if (age < 25) {
-          // First two brackets (0-10000 and 10001-20000) at 0%
-          if (bracket.max <= 20000) {
-            effectiveRate = 0;
-          }
-        } else if (age >= 26 && age <= 30) {
-          // Second bracket at 9% instead of 20%
-          if (bracket.min === 10001) {
-            effectiveRate = 0.09;
-          }
-        }
-      }
-
-      const taxAmount = Math.round(taxable * effectiveRate * 100) / 100;
-      incomeTax += taxAmount;
-      bracketBreakdown.push({
-        from: bracket.min,
-        to: bracket.max === Infinity ? taxableIncome : bracket.max,
-        rate: effectiveRate,
-        taxAmount,
-      });
-      taxed += taxable;
-    }
+    const result = sumBracketTax(taxableIncome, age);
+    incomeTax = result.incomeTax;
+    bracketBreakdown.push(...result.bracketBreakdown);
   } else {
     // Corporate: IKE, EPE, AE
     incomeTax =
