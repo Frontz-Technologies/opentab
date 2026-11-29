@@ -125,8 +125,9 @@ test.describe("Invoices", () => {
     await expect(page.getByText("Consulting work")).toBeVisible();
   });
 
-  test("draft invoice has Send and Delete actions", async () => {
-    await expect(page.getByRole("button", { name: /Send/i })).toBeVisible();
+  test("draft invoice has Publish and Delete actions", async () => {
+    // Drafts are published first; Send only appears once published.
+    await expect(page.getByRole("button", { name: /Publish/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Delete/i })).toBeVisible();
   });
 
@@ -137,9 +138,13 @@ test.describe("Invoices", () => {
   });
 
   test("send invoice — transition from draft to sent", async () => {
-    // Click send and accept the confirmation dialog
+    // Publish the draft, then send it. Both use native confirm() dialogs.
     page.on("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: /Send/i }).click();
+    await page.getByRole("button", { name: /Publish/i }).click();
+    await expect(
+      page.getByRole("button", { name: /Send Invoice/i }),
+    ).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: /Send Invoice/i }).click();
 
     // Wait for status to update — the page refreshes
     await page.waitForTimeout(2000);

@@ -91,6 +91,8 @@ test.describe("Settings", () => {
   });
 
   test("settings nav is visible in sidebar", async () => {
+    // The previous test ends on a redirecting page; let it settle so goto is not aborted.
+    await page.waitForLoadState("networkidle");
     await page.goto("/dashboard");
     await expect(page.getByRole("link", { name: /Settings/ })).toBeVisible();
   });

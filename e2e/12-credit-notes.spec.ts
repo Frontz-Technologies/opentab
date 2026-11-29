@@ -91,7 +91,9 @@ test.describe("Credit notes happy path", () => {
       throw new Error(`could not extract credit-note id from ${page.url()}`);
     creditNoteId = match[1];
 
-    await expect(page.getByText(/Draft/i)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Draft Credit Note/i }),
+    ).toBeVisible();
   });
 
   test("publish flips status and assigns CN-NNNN number", async () => {

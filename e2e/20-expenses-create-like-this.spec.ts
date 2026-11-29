@@ -81,7 +81,9 @@ test.describe("Expenses — Create like this", () => {
       page.getByRole("button", { name: /expense date/i }).first(),
     ).toContainText(today);
 
-    // 5. Save the clone unmodified.
+    // 5. Save the clone. The clone does not carry line items over, so add one.
+    await page.getByRole("button", { name: /Add item/i }).click();
+    await fillLineItem(page, { name: "Cloned item", qty: "1", price: "50" });
     await page.getByRole("button", { name: /^Save$/i }).click();
     await page.waitForURL(/\/expenses$/, { timeout: 15000 });
 
