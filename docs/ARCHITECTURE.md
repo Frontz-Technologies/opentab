@@ -41,7 +41,7 @@ opentab/
 | Layer                | Technology          | Version      |
 | -------------------- | ------------------- | ------------ |
 | Framework            | Next.js App Router  | 15.x         |
-| Runtime              | Node.js             | >=22         |
+| Runtime              | Node.js             | >=26         |
 | Language             | TypeScript          | 5.8 (strict) |
 | Auth                 | Better Auth         | 1.x          |
 | ORM                  | Drizzle ORM         | latest       |

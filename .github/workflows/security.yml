@@ -42,7 +42,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
       - name: Audit production dependencies
         # Report-only until the known high/critical advisories are fixed.
         # Then remove continue-on-error so new ones block the PR.
