@@ -154,6 +154,23 @@ Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically b
 
 ---
 
+## Migrations in progress
+
+Older code in the repo still uses patterns we are moving away from. Agents copy nearby code, so when you touch or add code, follow the target pattern below, not the legacy code next to it. Do not start a bulk migration as a side effect of an unrelated task.
+
+| Legacy pattern (don't copy)                                                            | Do this instead                                                                                                                                          | Enforced by                                                                                             |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Lib module without an `index.ts`, imported by deep path (e.g. `@/lib/reports/queries`) | Import through the module's `index.ts`. New modules follow the deep-module pattern in `docs/CONVENTIONS.md#module-structure` and copy `apps/web/lib/fx/` | `boundaries/dependencies` ESLint rule (error for modules in `STRICT_LIB_MODULES`, warning for the rest) |
+| Zod schemas declared inline in a server action file                                    | One file per entity in `apps/web/lib/entities/<name>.ts`, exported as `create*Schema` / `update*Schema`. Actions and forms import it                     | Review                                                                                                  |
+| Hardcoded English in server action results (`error: "Not found"`) or JSX               | Strings through next-intl (`adding-i18n-strings` skill). Actions return a message key or code that the UI translates                                     | Review                                                                                                  |
+| `btn-gradient` buttons in six legacy settings and entity forms                         | Design-system `Button` variants (`applying-design-system` skill)                                                                                         | `opentab-design/no-hardcoded-colors`, with a shrink-only exemption list in `apps/web/eslint.config.mjs` |
+| Very large files (some forms and `actions.ts` files are over 600 lines)                | Keep new files small. Split an action file by operation when you add to it                                                                               | Review                                                                                                  |
+| Money formatted with ad hoc `Intl.NumberFormat` or local `formatEur` helpers           | One shared formatter from `@/lib/currency` (add it there if missing)                                                                                     | Review                                                                                                  |
+
+When you finish migrating something, remove its row, or tighten the rule that enforces it (for example add the module to `STRICT_LIB_MODULES`).
+
+---
+
 ## Validation Checklist
 
 Before completing any task:
