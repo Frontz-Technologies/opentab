@@ -49,7 +49,8 @@ function alphaOf(color: string): number {
     const v = parseFloat(slash[1]);
     return slash[2] ? v / 100 : v;
   }
-  return /^rgb\(/.test(color) ? 1 : 0;
+  if (/^rgb\(/.test(color)) return 1;
+  throw new Error(`unrecognised colour format: ${color}`);
 }
 
 test.describe("Mobile bottom nav", () => {
@@ -165,6 +166,23 @@ test.describe("Mobile bottom nav", () => {
         expect(contentBottom).toBeLessThanOrEqual(navBox.y - 16);
         expect(aiBox.y + aiBox.height).toBeLessThanOrEqual(navBox.y);
         expect(contentBottom).toBeLessThanOrEqual(aiBox.y);
+        // The AI button stays fully on screen and is the topmost element at
+        // its centre, so the nav never covers it.
+        expect(aiBox.x).toBeGreaterThanOrEqual(0);
+        expect(aiBox.y).toBeGreaterThanOrEqual(0);
+        expect(aiBox.x + aiBox.width).toBeLessThanOrEqual(phone.width);
+        expect(aiBox.y + aiBox.height).toBeLessThanOrEqual(phone.height);
+        const onTop = await page
+          .getByRole("button", { name: "Open AI assistant" })
+          .evaluate((btn) => {
+            const r = btn.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              r.x + r.width / 2,
+              r.y + r.height / 2,
+            );
+            return hit !== null && btn.contains(hit);
+          });
+        expect(onTop).toBe(true);
       });
     }
   }
