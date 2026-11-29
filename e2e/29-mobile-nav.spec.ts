@@ -3,7 +3,7 @@
 // or the AI assistant button. CI runs desktop chromium only, so the spec
 // sets its own phone viewport.
 import { test, expect, type Locator } from "@playwright/test";
-import { ensureLoggedIn } from "./helpers";
+import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -24,6 +24,17 @@ function intersects(a: Box, b: Box): boolean {
 
 test.describe("Mobile bottom nav", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  // Make the shared test user exist even when this spec runs on its own.
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    try {
+      await registerTestUser(page);
+    } catch {
+      await loginTestUser(page);
+    }
+    await page.close();
+  });
 
   test("has four primary links plus More, and Products lives in More", async ({
     page,
