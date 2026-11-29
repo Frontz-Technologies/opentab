@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import {
+  createWriteStream,
   existsSync,
   mkdirSync,
   openSync,
@@ -344,17 +345,44 @@ async function e2e(opts, args) {
       "Warning: dev mode compiles routes on first hit; prefer --prod for e2e.",
     );
   }
+  // Tee the output to e2e.log and write the exit code to e2e-exit when the run
+  // ends, so a long run can be checked by reading one file (see the
+  // debugging-opentab skill). A stale marker from an earlier run is removed
+  // first, so the marker only exists once this run is finished.
+  const dir = join(QA_DIR, s.id);
+  const marker = join(dir, "e2e-exit");
+  rmSync(marker, { force: true });
+  const log = createWriteStream(join(dir, "e2e.log"));
+  const finish = (code) => {
+    log.end(() => {
+      writeFileSync(
+        marker,
+        `${code}
+`,
+      );
+      process.exit(code);
+    });
+  };
   const child = spawn(
     "pnpm",
     ["exec", "playwright", "test", "--project=chromium", ...args],
     {
       cwd: ROOT,
       shell: IS_WIN,
-      stdio: "inherit",
+      stdio: ["inherit", "pipe", "pipe"],
       env: { ...process.env, CI: "1", E2E_BASE_URL: s.url },
     },
   );
-  child.on("close", (code) => process.exit(code ?? 1));
+  child.stdout.on("data", (d) => {
+    process.stdout.write(d);
+    log.write(d);
+  });
+  child.stderr.on("data", (d) => {
+    process.stderr.write(d);
+    log.write(d);
+  });
+  child.on("error", () => finish(1));
+  child.on("close", (code) => finish(code ?? 1));
 }
 
 async function stop(opts, { quiet = false } = {}) {
