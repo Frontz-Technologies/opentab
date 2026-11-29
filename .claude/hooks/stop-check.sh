@@ -22,11 +22,11 @@ done < <({ git diff --name-only HEAD; git ls-files --others --exclude-standard; 
 
 errors=""
 if [ ${#web_files[@]} -gt 0 ]; then
-  out=$(pnpm --filter @opentab/web exec eslint --no-warn-ignored -- "${web_files[@]}" 2>&1) || errors+="$out"$'\n'
-  out=$(pnpm --filter @opentab/web exec tsc --noEmit 2>&1) || errors+="$out"$'\n'
+  out=$(cd apps/web && npx eslint --no-warn-ignored -- "${web_files[@]}" 2>&1) || errors+="$out"$'\n'
+  out=$(cd apps/web && npx tsc --noEmit 2>&1) || errors+="$out"$'\n'
 fi
 if [ "$db_changed" = true ]; then
-  out=$(pnpm --filter @opentab/db exec tsc --noEmit 2>&1) || errors+="$out"$'\n'
+  out=$(cd packages/db && npx tsc --noEmit 2>&1) || errors+="$out"$'\n'
 fi
 
 if [ -n "$errors" ]; then
