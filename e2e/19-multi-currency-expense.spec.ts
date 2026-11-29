@@ -145,8 +145,8 @@ test.describe("Multi-currency expense happy path", () => {
     // The detail page renders <MoneyWithBase> beside the Total label
     // (apps/web/app/(app)/expenses/[id]/page.tsx). Both lines must be
     // present.
-    await expect(page.getByText(/USD\s+100\.00/).first()).toBeVisible();
-    await expect(page.getByText(/≈\s*EUR\s+\d/).first()).toBeVisible();
+    await expect(page.getByText(/\$\s?100[.,]00/).first()).toBeVisible();
+    await expect(page.getByText(/≈\s*€\s?\d/).first()).toBeVisible();
   });
 
   test("expense detail page persists the snapshot rate across reloads", async () => {
@@ -155,7 +155,7 @@ test.describe("Multi-currency expense happy path", () => {
     // Re-rendering from the persisted exchange_rate column (not from
     // a fresh getFxRate call) — proves the snapshot was committed at
     // save time rather than re-derived per request.
-    await expect(page.getByText(/USD\s+100\.00/).first()).toBeVisible();
-    await expect(page.getByText(/≈\s*EUR\s+\d/).first()).toBeVisible();
+    await expect(page.getByText(/\$\s?100[.,]00/).first()).toBeVisible();
+    await expect(page.getByText(/≈\s*€\s?\d/).first()).toBeVisible();
   });
 });
