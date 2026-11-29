@@ -126,6 +126,7 @@ Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically b
 - `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
 - `checking-changes` — format, lint, typecheck and unit tests before a commit or PR. `.claude/skills/checking-changes/SKILL.md`
 - `debugging-opentab` — isolated QA session of a branch (`pnpm qa`): fresh DB, logs, screenshots, e2e. `.claude/skills/debugging-opentab/SKILL.md`
+- `reviewing-readability` — comments, JSDoc and names in changed code; findings with rewrites, no edits. `.claude/skills/reviewing-readability/SKILL.md`
 - `applying-design-system` — styling, theming, tokens, icons. `.claude/skills/applying-design-system/SKILL.md`
 - `adding-ui-component` — add or customise a shadcn/ui component. `.claude/skills/adding-ui-component/SKILL.md`
 - `adding-i18n-strings` — any user-facing string (next-intl). `.claude/skills/adding-i18n-strings/SKILL.md`
@@ -133,6 +134,8 @@ Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically b
 - `changing-db-schema` — tables/columns, PGlite test DDL, migrations. `.claude/skills/changing-db-schema/SKILL.md`
 - `adding-feature-page` — new page, server actions, reports. `.claude/skills/adding-feature-page/SKILL.md`
 - `adding-lib-module` — new `apps/web/lib/<module>/` deep module. `.claude/skills/adding-lib-module/SKILL.md`
+
+Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against main (bugs, conventions, tests, readability) and reports findings without editing. Run it after implementing, before QA or a pull request.
 
 ---
 
