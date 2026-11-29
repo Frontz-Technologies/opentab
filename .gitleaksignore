@@ -1,0 +1,2 @@
+# False positive: i18n label key in the report period selector, not a secret.
+2e14c5f4aeaac78b412c550daab0f0933605b4eb:apps/web/components/reports/period-selector.tsx:generic-api-key:8
