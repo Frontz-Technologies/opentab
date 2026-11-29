@@ -1,0 +1,6 @@
+[before] origin http://opentab-qa.test:3000
+sign-up 200 (generated throwaway user, starts a session)
+isSecureContext=false typeof crypto.randomUUID=undefined
+PAGEERROR: crypto.randomUUID is not a function
+after Add item #1: 0 row(s) (was 0)
+RESULT: FAILED - Add item did not add a row

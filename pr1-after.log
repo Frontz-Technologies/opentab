@@ -1,0 +1,6 @@
+[after] origin http://opentab-qa.test:3000
+sign-up 200 (generated throwaway user, starts a session)
+isSecureContext=false typeof crypto.randomUUID=undefined
+after Add item #1: 1 row(s) (was 0)
+after Add item #2: 2 row(s) (was 1)
+RESULT: invoice saved with 2 line items -> http://opentab-qa.test:3000/invoices/8fa3e147-17dd-4676-be8f-f6b77f57960f
