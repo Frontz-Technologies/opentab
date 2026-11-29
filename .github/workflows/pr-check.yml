@@ -60,6 +60,15 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Unused code report (knip)
+        # Report-only: findings go to the job summary. Flip to blocking once
+        # the current list is cleaned up.
+        continue-on-error: true
+        run: |
+          pnpm knip --reporter markdown > knip.md || true
+          cat knip.md >> "$GITHUB_STEP_SUMMARY"
+          pnpm knip --reporter compact
+
       - name: Typecheck
         run: |
           pnpm --filter @opentab/web exec tsc --noEmit
