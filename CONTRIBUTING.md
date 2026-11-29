@@ -37,6 +37,11 @@ release-please keeps one open release PR on `main` with the next version and
 the changelog entries. Merging that PR creates the `vX.Y.Z` tag and the GitHub
 release. Never edit `CHANGELOG.md` by hand: release-please writes it.
 
+The release PR only gets CI checks, and the tag only triggers a deploy, when the
+workflow uses the `RELEASE_PLEASE_TOKEN` secret instead of the default token.
+Scope that token to this repository only, with just Contents and Pull requests
+write access. Use either a fine-grained PAT or a GitHub App installation token.
+
 ## Security
 
 Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
