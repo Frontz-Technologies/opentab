@@ -36,11 +36,12 @@ test.describe("Contacts CSV import", () => {
       buffer: Buffer.from(csv),
     });
 
+    // Continue commits the import and lands on the Done step.
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
-    await expect(page.getByText(/Created/i)).toBeVisible({ timeout: 10000 });
-    await page.getByRole("button", { name: /^Done$/i }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await expect(page.getByText(/Import complete/i)).toBeVisible({
+      timeout: 15000,
+    });
+    await page.goto("/contacts");
 
     await expect(page.getByText("ImportTestCo").first()).toBeVisible();
     await expect(page.getByText("ImportSecondCo").first()).toBeVisible();

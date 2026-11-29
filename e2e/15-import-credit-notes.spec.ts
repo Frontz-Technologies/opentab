@@ -46,11 +46,12 @@ test.describe("Credit notes CSV import", () => {
       buffer: Buffer.from(csv),
     });
 
+    // Continue commits the import and lands on the Done step.
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
-    await expect(page.getByText(/Created/i)).toBeVisible({ timeout: 10000 });
-    await page.getByRole("button", { name: /^Done$/i }).click();
-    await page.waitForURL("**/credit-notes", { timeout: 10000 });
+    await expect(page.getByText(/Import complete/i)).toBeVisible({
+      timeout: 15000,
+    });
+    await page.goto("/credit-notes");
 
     await expect(page.getByText("CN-IMPORT-0001").first()).toBeVisible();
 
@@ -62,7 +63,6 @@ test.describe("Credit notes CSV import", () => {
       buffer: Buffer.from(csv),
     });
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
     await expect(page.getByText(/Skipped \(duplicate\)/i)).toBeVisible({
       timeout: 10000,
     });

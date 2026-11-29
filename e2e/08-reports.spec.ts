@@ -67,7 +67,7 @@ test.describe("Reports", () => {
       page.locator("button").filter({ hasText: /Quarter/i }),
     ).toBeVisible();
     await expect(
-      page.locator("button").filter({ hasText: /Year/i }),
+      page.locator("button").filter({ hasText: /This Year/i }),
     ).toBeVisible();
   });
 

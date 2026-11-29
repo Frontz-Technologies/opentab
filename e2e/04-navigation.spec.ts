@@ -64,8 +64,11 @@ test.describe("Navigation", () => {
     ).toBeVisible();
 
     await sidebar.getByRole("link", { name: /Reports/ }).click();
-    await page.waitForURL("**/reports");
-    await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
+    // /reports redirects to the P&L report.
+    await page.waitForURL("**/reports/pnl");
+    await expect(
+      page.getByRole("heading", { name: "Profit & Loss", level: 1 }),
+    ).toBeVisible();
 
     await sidebar.getByRole("link", { name: /Dashboard/ }).click();
     await page.waitForURL("**/dashboard");

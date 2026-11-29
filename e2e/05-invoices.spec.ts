@@ -46,7 +46,9 @@ test.describe("Invoices", () => {
 
   test("invoices list page shows empty state", async () => {
     await page.goto("/invoices");
-    await expect(page.getByRole("heading", { name: "Invoices" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Invoices", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("No invoices yet")).toBeVisible();
     await expect(page.getByRole("link", { name: "New Invoice" })).toBeVisible();
   });

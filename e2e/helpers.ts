@@ -109,6 +109,7 @@ export async function chooseSelectOption(
       name: optionName,
       exact: typeof optionName === "string",
     })
+    .first()
     .click();
 }
 

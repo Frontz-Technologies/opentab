@@ -57,7 +57,7 @@ test.describe("Expense form polish", () => {
     // Sidebar lives outside the form. Clicking a sidebar link should be
     // intercepted by the UnsavedChangesGuard component.
     const sidebar = page.locator('[data-slot="sidebar"]');
-    const dashboardLink = sidebar.getByRole("link", { name: /Dashboard/ });
+    const dashboardLink = sidebar.locator('a[href="/dashboard"]');
     await dashboardLink.click();
 
     await expect(

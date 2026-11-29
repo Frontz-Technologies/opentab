@@ -66,7 +66,9 @@ test.describe("Settings", () => {
     ).toBeVisible();
     // `getByText("Dark")` was resolving to 4 elements (icon + label
     // across radio options). Target the actual radio control instead.
-    await expect(page.getByRole("radio", { name: "Dark" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Dark/i }).first(),
+    ).toBeVisible();
   });
 
   test("integrations page renders", async () => {

@@ -33,7 +33,12 @@ test.describe("Invoice numbering settings", () => {
 
   test("changing the prefix in Settings flows through to a published invoice's number", async () => {
     await page.goto("/settings/numbering");
-    await page.getByLabel(/Prefix/i).fill("ACME-");
+    // Labels are not linked to inputs; the Prefix input follows its label.
+    await page
+      .getByText("Prefix", { exact: true })
+      .locator("xpath=..")
+      .locator("input")
+      .fill("ACME-");
     await page
       .getByRole("button", { name: /Save numbering settings/i })
       .click();

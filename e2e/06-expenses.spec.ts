@@ -35,7 +35,9 @@ test.describe("Expenses", () => {
 
   test("expenses list page renders", async () => {
     await page.goto("/expenses");
-    await expect(page.getByRole("heading", { name: "Expenses" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Expenses", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("No expenses yet")).toBeVisible();
   });
 

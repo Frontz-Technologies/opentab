@@ -119,7 +119,7 @@ test.describe("Business Lookup", () => {
   test("integrations page shows Business Lookup card", async () => {
     await page.goto("/settings/integrations");
 
-    await expect(page.getByText("Business Lookup")).toBeVisible();
+    await expect(page.getByText("Business Lookup").first()).toBeVisible();
 
     await page.getByText("Business Lookup").first().click();
     await page.waitForURL("**/settings/integrations/business-lookup");

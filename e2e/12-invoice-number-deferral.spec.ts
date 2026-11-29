@@ -67,9 +67,9 @@ test.describe("Invoice number deferral", () => {
   });
 
   test("publish assigns a number atomically and flips the heading", async () => {
+    // confirm() dialog: register the handler before the click.
+    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Publish/i }).click();
-    // confirm() dialog: accept it.
-    page.on("dialog", (dialog) => dialog.accept());
     await page.waitForLoadState("networkidle");
 
     // After publish: heading is the assigned number (matches INV-…

@@ -106,7 +106,9 @@ test.describe("Contacts", () => {
     await expect(page.getByRole("link", { name: "Acme Corp" })).toBeVisible({
       timeout: 10000,
     });
-    await expect(page.getByText("john@acme.com")).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "john@acme.com" }),
+    ).toBeVisible();
   });
 
   test("create a supplier contact", async () => {

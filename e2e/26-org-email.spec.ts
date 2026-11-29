@@ -25,6 +25,8 @@ test.describe("Organisation contact email", () => {
     const emailInput = page.locator('input[name="email"]').first();
     await emailInput.fill("ops@example-org.test");
     await page.getByRole("button", { name: /save/i }).click();
+    // Wait for the server action to finish before reloading.
+    await expect(page.getByText(/saved successfully/i)).toBeVisible();
     await page.reload();
     await expect(page.locator('input[name="email"]').first()).toHaveValue(
       "ops@example-org.test",

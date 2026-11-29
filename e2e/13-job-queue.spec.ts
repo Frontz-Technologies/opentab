@@ -64,7 +64,12 @@ test.describe("Async job queue — delete-expense-files", () => {
     await page.waitForURL("**/expenses", { timeout: 15000 });
 
     // Open the new row, find expense id from URL
-    await page.getByText("Job-queue smoke item").first().click();
+    // The list shows the supplier, not the line item.
+    await page
+      .getByRole("link")
+      .filter({ hasText: "Job Queue Supplier" })
+      .first()
+      .click();
     await page.waitForURL(/\/expenses\/[a-z0-9-]+/i, { timeout: 10000 });
     const match = page.url().match(/\/expenses\/([a-z0-9-]+)/i);
     if (!match) throw new Error("could not extract expense id");
@@ -78,8 +83,8 @@ test.describe("Async job queue — delete-expense-files", () => {
     // user-visible signal: row no longer in the list. The worker
     // side (file actually deleted) is covered by the unit test on
     // processDeleteExpenseFiles.
-    await expect(
-      page.getByText("Job-queue smoke item").first(),
-    ).not.toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("Job Queue Supplier").first()).not.toBeVisible({
+      timeout: 10000,
+    });
   });
 });

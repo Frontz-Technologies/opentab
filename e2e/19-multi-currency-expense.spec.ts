@@ -92,7 +92,12 @@ test.describe("Multi-currency expense happy path", () => {
     await page.getByRole("option", { name: /USD\s+—\s+US Dollar/ }).click();
 
     // The trigger label should now read "USD — US Dollar".
-    await expect(currencyTrigger).toContainText("USD");
+    await expect(
+      page
+        .locator('button[aria-haspopup="listbox"]')
+        .filter({ hasText: /^USDs*—/ })
+        .first(),
+    ).toBeVisible();
 
     // 3. Pick the supplier (free-text combobox) and the required category.
     await pickSupplier(page, "FX Test Supplier (USD)");

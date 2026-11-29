@@ -40,7 +40,9 @@ test.describe("Supplier combobox", () => {
 
     await expect(page.getByText(SEED_NAME)).toBeVisible();
     await expect(page.getByText(SEED_VAT)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Clear" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Clear", exact: true }),
+    ).toBeVisible();
   });
 
   test("free-text + new VAT shows Add-as-contact prompt", async () => {
@@ -79,6 +81,8 @@ test.describe("Supplier combobox", () => {
       page.getByText(/VAT matches existing contact, switching to/i),
     ).toBeVisible({ timeout: 4000 });
     await expect(page.getByText(SEED_NAME)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Clear" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Clear", exact: true }),
+    ).toBeVisible();
   });
 });
