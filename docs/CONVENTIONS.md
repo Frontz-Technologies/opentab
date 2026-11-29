@@ -199,7 +199,7 @@ A module is ready to be flipped from warn to strict when:
 
 ### Recipe for adding a new module
 
-Copy `apps/web/lib/business-lookup/` (the canonical reference, post-migration). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. No scaffolding tool — the reference module is the scaffold.
+Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. No scaffolding tool — the reference module is the scaffold.
 
 ### Breaking the rule
 

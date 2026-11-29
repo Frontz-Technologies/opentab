@@ -114,10 +114,6 @@ e2e/                    # Playwright end-to-end tests (specs + helpers.ts shared
 | System architecture and data flow               | `docs/ARCHITECTURE.md`                 |
 | Code conventions and patterns                   | `docs/CONVENTIONS.md`                  |
 | Module structure (deep-module pattern)          | `docs/CONVENTIONS.md#module-structure` |
-| Product specification                           | `.research/PRODUCT_SPEC.md`            |
-| Data model design                               | `.research/BRAINSTORM_DATA_MODEL.md`   |
-| Tech stack decisions                            | `.research/BRAINSTORM_TECH_STACK.md`   |
-| Hosting and auth strategy                       | `.research/BRAINSTORM_HOSTING_AUTH.md` |
 | Report queries and aggregation                  | `apps/web/lib/reports/`                |
 | Country provider architecture                   | `apps/web/lib/country/`                |
 
