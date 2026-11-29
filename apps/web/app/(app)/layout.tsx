@@ -65,7 +65,14 @@ export default async function AppLayout({
             orgName={session.org.name}
             integrationNav={integrationNav}
           />
-          <SidebarInset className="min-h-screen pb-24 md:pb-0">
+          <SidebarInset
+            className={
+              process.env.NEXT_PUBLIC_FEATURE_AI_CHAT === "on"
+                ? // Room for the nav plus the AI button (56px) above it.
+                  "min-h-screen pb-[calc(var(--mobile-nav-height)+5.5rem)] md:pb-0"
+                : "min-h-screen pb-[calc(var(--mobile-nav-height)+1rem)] md:pb-0"
+            }
+          >
             {session.org.isDemo && <DemoBanner />}
             {children}
           </SidebarInset>

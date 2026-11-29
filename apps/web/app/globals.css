@@ -268,6 +268,9 @@ body {
 /* Shadcn compatibility tokens — brand-aligned light values.
    The .dark override below kicks in when the html.dark class is applied. */
 :root {
+  /* Mobile bottom nav height incl. the iOS home-indicator inset. Drives the nav,
+     the page bottom padding and the AI button offset. */
+  --mobile-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
   --background: #fafaf9;
   --foreground: #1a1a1a;
   --card: #eeeee8;
