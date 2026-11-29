@@ -7,6 +7,8 @@ description: Start, stop, restart and debug the OpenTab local dev stack - Docker
 
 Two ways to run. Pick one; do not run both at once (both bind port 3000).
 
+This skill is about the stack itself. To check that a change passes, use the checking-changes skill.
+
 ## A. Docker dev stack (preferred, full stack)
 
 1. First time only: `cp docker/.env.dev.sample docker/.env`. Defaults work as-is. The compose file reads `docker/.env`, so compose fails without it.
