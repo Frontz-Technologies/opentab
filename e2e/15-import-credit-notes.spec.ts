@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import { registerTestUser, loginTestUser, createContact } from "./helpers";
 
 // Credit-note CSV import happy-path. Credit-note imports require a
 // contact to already exist (matching invoice import behaviour).
@@ -29,15 +29,10 @@ test.describe("Credit notes CSV import", () => {
   test("import + re-import produces 1 created then 1 duplicate", async () => {
     // Seed a client first — credit-notes import requires the contact
     // to already exist (auto-create-missing-contact is v1.1).
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("CN Import Co");
-    await page.locator('input[name="email"]').fill("cn-import@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "CN Import Co",
+      email: "cn-import@test.com",
+    });
 
     await page.goto("/import/credit-notes");
     const csv =

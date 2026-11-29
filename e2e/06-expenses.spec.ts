@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickSupplier,
+  pickFirstCategory,
+  fillLineItem,
+} from "./helpers";
 
 // retries:1 mitigates a dev-server instability class (socket hang-up
 // / page-closed mid-navigation on the auth redirect chain).
@@ -15,12 +22,11 @@ test.describe("Expenses", () => {
     await registerTestUser(page);
 
     // Ensure a supplier contact exists for expense creation
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("supplier");
-    await page.locator('input[name="company"]').fill("Expense Test Supplier");
-    await page.locator('input[name="email"]').fill("supplier@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Expense Test Supplier",
+      email: "supplier@test.com",
+      type: "supplier",
+    });
   });
 
   test.afterAll(async () => {
@@ -49,9 +55,10 @@ test.describe("Expenses", () => {
     await expect(
       page.getByRole("heading", { name: /Supplier/i }),
     ).toBeVisible();
-    // The supplier dropdown should list our test supplier
-    const supplierSelect = page.locator("select").first();
-    await expect(supplierSelect).toBeVisible();
+    // The supplier is a free-text combobox that suggests existing contacts.
+    await expect(
+      page.getByPlaceholder("Select or type a supplier"),
+    ).toBeVisible();
   });
 
   test("expense form has category Combobox", async () => {
@@ -86,18 +93,17 @@ test.describe("Expenses", () => {
 
   test("create an expense with a line item", async () => {
     // Select supplier
-    const supplierSelect = page.locator("select").first();
-    await supplierSelect.selectOption({ label: "Expense Test Supplier" });
+    await pickSupplier(page, "Expense Test Supplier");
+    await pickFirstCategory(page);
 
     // Add a line item
     await page.getByRole("button", { name: "Add item" }).click();
 
-    const nameInput = page.getByPlaceholder("Item");
-    await nameInput.fill("Office supplies purchase");
-
-    const qtyInputs = page.locator('input[type="number"]');
-    await qtyInputs.nth(0).fill("1");
-    await qtyInputs.nth(1).fill("50");
+    await fillLineItem(page, {
+      name: "Office supplies purchase",
+      qty: "1",
+      price: "50",
+    });
 
     await page.screenshot({ path: "e2e/screenshots/expense-create-form.png" });
 

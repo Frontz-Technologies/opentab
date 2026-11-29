@@ -1,5 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
 // Smoke test: change the prefix in Settings, then create + publish
 // an invoice, and assert the assigned number reflects the new
@@ -38,26 +44,19 @@ test.describe("Invoice numbering settings", () => {
     await expect(page.getByTestId("numbering-preview")).toContainText(/^ACME-/);
 
     // Seed minimum data: one client, one invoice, publish it.
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Numbering Test Client");
-    await page.locator('input[name="email"]').fill("numbering-client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Numbering Test Client",
+      email: "numbering-client@test.com",
+    });
 
     await page.goto("/invoices/new");
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "Numbering Test Client" });
+    await pickClient(page, "Numbering Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByPlaceholder("Item").fill("Numbering smoke item");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("60");
+    await fillLineItem(page, {
+      name: "Numbering smoke item",
+      qty: "1",
+      price: "60",
+    });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/invoices", { timeout: 15000 });
 

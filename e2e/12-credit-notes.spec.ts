@@ -1,5 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
 // Happy-path coverage for credit notes.
 //
@@ -27,26 +33,19 @@ test.describe("Credit notes happy path", () => {
       await loginTestUser(page);
     }
 
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Credit Note Client");
-    await page.locator('input[name="email"]').fill("cn-client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Credit Note Client",
+      email: "cn-client@test.com",
+    });
 
     await page.goto("/invoices/new");
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "Credit Note Client" });
+    await pickClient(page, "Credit Note Client");
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByPlaceholder("Item").fill("Original line item");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("500");
+    await fillLineItem(page, {
+      name: "Original line item",
+      qty: "1",
+      price: "500",
+    });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/invoices", { timeout: 15000 });
 
@@ -83,10 +82,7 @@ test.describe("Credit notes happy path", () => {
   test("creates a draft credit note with a single line", async () => {
     await page.goto(`/credit-notes/new?invoiceId=${invoiceId}`);
     await page.getByRole("button", { name: /Add item/i }).click();
-    await page.getByPlaceholder("Item").fill("Refunded line");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("100");
+    await fillLineItem(page, { name: "Refunded line", qty: "1", price: "100" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/credit-notes", { timeout: 15000 });
 

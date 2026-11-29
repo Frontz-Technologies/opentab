@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickSupplier,
+  pickFirstCategory,
+  fillLineItem,
+} from "./helpers";
 
 test.describe.configure({ mode: "serial", retries: 1 });
 
@@ -15,12 +22,11 @@ test.describe("Expenses — Create like this", () => {
     }
 
     // Seed a supplier contact so the source expense can reference it.
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("supplier");
-    await page.locator('input[name="company"]').fill("Clone-Source Supplier");
-    await page.locator('input[name="email"]').fill("clone-src@test.com");
-    await page.getByRole("button", { name: /Save changes/i }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Clone-Source Supplier",
+      email: "clone-src@test.com",
+      type: "supplier",
+    });
   });
 
   test.afterAll(async () => {
@@ -31,30 +37,18 @@ test.describe("Expenses — Create like this", () => {
     // 1. Create the source expense.
     await page.goto("/expenses/new");
 
-    // Pick supplier (first <select> on the page).
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "Clone-Source Supplier" });
-
-    // Pick a category (Combobox button).
-    const categoryTrigger = page
-      .getByRole("button", { name: /category|κατηγορία|categoría/i })
-      .first();
-    await categoryTrigger.click();
-    await page.getByRole("option").first().click();
+    await pickSupplier(page, "Clone-Source Supplier");
+    await pickFirstCategory(page);
 
     // Add a line item.
     await page
       .getByRole("button", { name: /Add item|Προσθήκη|Añadir/i })
       .click();
-    await page
-      .getByPlaceholder(/^Item$|^Είδος$|^Artículo$/)
-      .first()
-      .fill("Cloud subscription");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1"); // qty
-    await numberInputs.nth(1).fill("50"); // unit price
+    await fillLineItem(page, {
+      name: "Cloud subscription",
+      qty: "1",
+      price: "50",
+    });
 
     // Save the source expense.
     await page.getByRole("button", { name: /^Save$/i }).click();

@@ -20,6 +20,12 @@ test.describe("Business Lookup", () => {
   });
 
   test("contacts/new — VIES button autofills company name", async () => {
+    // The lookup is a server action that calls VIES from the Node server, so
+    // page.route() cannot mock it. CI has no stable route to the live service.
+    test.skip(
+      !!process.env.CI,
+      "VIES lookup runs server-side and is not mockable in CI",
+    );
     await page.route(
       "**/taxation_customs/vies/rest-api/check-vat-number",
       async (route) => {
@@ -70,6 +76,11 @@ test.describe("Business Lookup", () => {
   });
 
   test("contacts/new — Greek AFM via GEMI public lookup autofills name", async () => {
+    // Server-side GEMI call: page.route() cannot mock it and CI should not hit the live service.
+    test.skip(
+      !!process.env.CI,
+      "GEMI lookup runs server-side and is not mockable in CI",
+    );
     await page.route(
       "https://publicity.businessportal.gr/api/autocomplete/802315517",
       async (route) => {

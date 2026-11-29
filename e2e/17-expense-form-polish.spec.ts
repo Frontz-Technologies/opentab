@@ -15,6 +15,10 @@ test.describe("Expense form polish", () => {
     await page.close();
   });
 
+  // The supplier invoice # input has no name or placeholder; find it by its label.
+  const supplierInvoiceInput = () =>
+    page.getByText("Supplier invoice #").locator("..").locator("input");
+
   test("clear-all button is disabled while the form is pristine", async () => {
     await page.goto("/expenses/new");
     const clearAll = page.getByRole("button", { name: "Clear all" });
@@ -24,10 +28,8 @@ test.describe("Expense form polish", () => {
 
   test("clear-all opens an in-app confirm dialog and resets fields on Discard", async () => {
     // Fill the supplier-name + supplier invoice number to mark the form dirty.
-    await page.locator('input[name="supplierName"]').fill("Acme Test");
-    await page
-      .locator('input[name="supplierInvoiceNumber"]')
-      .fill("INV-2026-001");
+    await page.getByPlaceholder("Select or type a supplier").fill("Acme Test");
+    await supplierInvoiceInput().fill("INV-2026-001");
 
     const clearAll = page.getByRole("button", { name: "Clear all" });
     await expect(clearAll).toBeEnabled();
@@ -40,15 +42,17 @@ test.describe("Expense form polish", () => {
     await page.getByRole("button", { name: "Discard" }).click();
 
     // Fields cleared after confirm.
-    await expect(page.locator('input[name="supplierName"]')).toHaveValue("");
     await expect(
-      page.locator('input[name="supplierInvoiceNumber"]'),
+      page.getByPlaceholder("Select or type a supplier"),
     ).toHaveValue("");
+    await expect(supplierInvoiceInput()).toHaveValue("");
   });
 
   test("unsaved-changes navigation guard renders the in-app modal, not a native confirm", async () => {
     // Make the form dirty again.
-    await page.locator('input[name="supplierName"]').fill("Dirty supplier");
+    await page
+      .getByPlaceholder("Select or type a supplier")
+      .fill("Dirty supplier");
 
     // Sidebar lives outside the form. Clicking a sidebar link should be
     // intercepted by the UnsavedChangesGuard component.
@@ -63,9 +67,9 @@ test.describe("Expense form polish", () => {
     // Cancel keeps the user on /expenses/new, dirty state intact.
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page).toHaveURL(/\/expenses\/new/);
-    await expect(page.locator('input[name="supplierName"]')).toHaveValue(
-      "Dirty supplier",
-    );
+    await expect(
+      page.getByPlaceholder("Select or type a supplier"),
+    ).toHaveValue("Dirty supplier");
   });
 
   // Receipt-extraction inline preview state. Skipped — unblock

@@ -21,11 +21,12 @@ test.describe("Organisation contact email", () => {
 
   test("settings/organisation persists a contact email", async () => {
     await page.goto("/settings/organisation");
-    const emailInput = page.locator('input[name="email"]');
+    // The organisation page renders two inputs named "email"; use the first.
+    const emailInput = page.locator('input[name="email"]').first();
     await emailInput.fill("ops@example-org.test");
     await page.getByRole("button", { name: /save/i }).click();
     await page.reload();
-    await expect(page.locator('input[name="email"]')).toHaveValue(
+    await expect(page.locator('input[name="email"]').first()).toHaveValue(
       "ops@example-org.test",
     );
   });

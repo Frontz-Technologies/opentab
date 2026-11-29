@@ -1,5 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
 // retries:1 mitigates a dev-server instability class (socket hang-up
 // / page-closed mid-navigation on the auth redirect chain).
@@ -19,24 +25,19 @@ test.describe("Invoices", () => {
     }
 
     // Ensure a client contact exists for invoice creation
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Invoice Test Client");
-    await page.locator('input[name="email"]').fill("client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Invoice Test Client",
+      email: "client@test.com",
+    });
 
     // Ensure a product exists for line items
     await page.goto("/products/new");
     await page.locator('input[name="name"]').fill("Test Service");
-    await page.locator('[name="unitPrice"]').fill("100");
-    await page.locator('select[name="unit"]').selectOption("hour");
-    await page.locator('select[name="taxCategory"]').selectOption("standard");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/products", { timeout: 10000 });
+    await page.getByLabel("Unit price", { exact: true }).fill("100");
+    await page
+      .getByRole("button", { name: "Add Product", exact: true })
+      .click();
+    await page.waitForURL("**/products", { timeout: 15000 });
   });
 
   test.afterAll(async () => {
@@ -77,22 +78,17 @@ test.describe("Invoices", () => {
 
   test("create a draft invoice with line items", async () => {
     // Select the test client
-    const clientSelect = page.locator("select").first();
-    await clientSelect.selectOption({ label: "Invoice Test Client" });
+    await pickClient(page, "Invoice Test Client");
 
     // Add a line item manually
     await page.getByRole("button", { name: "Add item" }).click();
 
     // Fill line item fields
-    const nameInput = page.getByPlaceholder("Item");
-    await nameInput.fill("Consulting work");
-
-    // Fill quantity and price — find inputs by their type=number in the line item row
-    const qtyInputs = page.locator('input[type="number"]');
-    // Quantity is the first number input in the line item
-    await qtyInputs.nth(0).fill("2");
-    // Unit price is the second number input
-    await qtyInputs.nth(1).fill("100");
+    await fillLineItem(page, {
+      name: "Consulting work",
+      qty: "2",
+      price: "100",
+    });
 
     await page.screenshot({ path: "e2e/screenshots/invoice-create-form.png" });
 

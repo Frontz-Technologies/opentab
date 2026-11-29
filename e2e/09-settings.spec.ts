@@ -95,10 +95,15 @@ test.describe("Settings", () => {
 
   test("general settings has language selector with 3 options", async () => {
     await page.goto("/settings/general");
-    const localeSelect = page.locator('select[name="locale"]');
+    // Language is a Radix Select (role=combobox), not a native <select>.
+    const localeSelect = page
+      .getByRole("combobox")
+      .filter({ hasText: /English|Ελληνικά|Español/ })
+      .first();
     if (await localeSelect.isVisible()) {
-      const options = await localeSelect.locator("option").allTextContents();
-      expect(options.length).toBe(3);
+      await localeSelect.click();
+      await expect(page.getByRole("option")).toHaveCount(3);
+      await page.keyboard.press("Escape");
     }
   });
 

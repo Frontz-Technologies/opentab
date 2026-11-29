@@ -1,5 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
 // Smoke test for the invoice-number-deferred-to-publish behaviour.
 // Failure-surface coverage (idempotency + concurrent-publish race
@@ -23,27 +29,20 @@ test.describe("Invoice number deferral", () => {
     }
 
     // Seed a client.
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Deferral Test Client");
-    await page.locator('input[name="email"]').fill("deferral-client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Deferral Test Client",
+      email: "deferral-client@test.com",
+    });
 
     // Create draft invoice.
     await page.goto("/invoices/new");
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "Deferral Test Client" });
+    await pickClient(page, "Deferral Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByPlaceholder("Item").fill("Deferral smoke item");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("75");
+    await fillLineItem(page, {
+      name: "Deferral smoke item",
+      qty: "1",
+      price: "75",
+    });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/invoices", { timeout: 15000 });
 

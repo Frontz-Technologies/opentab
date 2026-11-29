@@ -35,8 +35,8 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
-    // CI keeps video only for failures to keep the artifact small.
-    video: process.env.CI ? "retain-on-failure" : "off",
+    // Video needs the Playwright ffmpeg binary, which CI does not install (system Chrome is used). Failures keep screenshots and a retry trace.
+    video: "off",
   },
   projects: [
     {

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import { registerTestUser, loginTestUser, createContact } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -17,15 +17,11 @@ test.describe("Supplier combobox", () => {
       await loginTestUser(page);
     }
 
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("supplier");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill(SEED_NAME);
-    await page.locator('input[name="vatNumber"]').fill(SEED_VAT);
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: SEED_NAME,
+      vatNumber: SEED_VAT,
+      type: "supplier",
+    });
   });
 
   test.afterAll(async () => {

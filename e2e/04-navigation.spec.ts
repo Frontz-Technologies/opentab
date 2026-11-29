@@ -105,10 +105,8 @@ test.describe("Navigation", () => {
     await expect(tooltip).toBeHidden({ timeout: 2000 });
   });
 
-  test("sidebar expanded state persists across navigation and reload", async ({
-    context,
-  }) => {
-    await context.addCookies([
+  test("sidebar expanded state persists across navigation and reload", async () => {
+    await page.context().addCookies([
       {
         name: "sidebar_state",
         value: "true",
