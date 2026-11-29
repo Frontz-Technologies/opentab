@@ -3,7 +3,7 @@ import { isInsecureAppUrl } from "../lib/insecure-app-url";
 
 describe("isInsecureAppUrl", () => {
   it.each([
-    "http://homelab:3456",
+    "http://nas.lan:3000",
     "http://192.168.1.20:3000",
     "http://opentab.example.com",
   ])("flags plain HTTP on a non-loopback host: %s", (url) => {
@@ -15,7 +15,7 @@ describe("isInsecureAppUrl", () => {
     "http://127.0.0.1:3000",
     "http://[::1]:3000",
     "http://opentab.localhost:3000",
-    "https://homelab:3456",
+    "https://nas.lan:3000",
     "https://opentab.example.com",
     "",
     undefined,
