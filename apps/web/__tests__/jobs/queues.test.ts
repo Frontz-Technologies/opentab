@@ -3,9 +3,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { addMock, ConnectionMock, QueueMock } = vi.hoisted(() => ({
   addMock: vi.fn().mockResolvedValue({ id: "job-1" }),
   ConnectionMock: vi.fn(),
-  QueueMock: vi.fn().mockImplementation(() => ({
-    add: vi.fn().mockResolvedValue({ id: "job-1" }),
-  })),
+  QueueMock: vi.fn().mockImplementation(function () {
+    return {
+      add: vi.fn().mockResolvedValue({ id: "job-1" }),
+    };
+  }),
 }));
 
 vi.mock("ioredis", () => ({ default: ConnectionMock }));
@@ -19,7 +21,9 @@ beforeEach(() => {
   vi.resetModules();
   process.env.REDIS_URL = "redis://localhost:6379";
   // Re-wire the QueueMock to return a fresh add() spy that the test can read
-  QueueMock.mockImplementation(() => ({ add: addMock }));
+  QueueMock.mockImplementation(function () {
+    return { add: addMock };
+  });
 });
 
 describe("enqueue", () => {
