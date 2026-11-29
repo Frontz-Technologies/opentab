@@ -3,7 +3,7 @@
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // True when the app URL is plain HTTP on a host other than loopback, e.g.
-// http://homelab:3456. OpenTab still works there, but passwords, session
+// http://nas.lan:3000. OpenTab still works there, but passwords, session
 // cookies and tax-authority keys cross the network unencrypted.
 export function isInsecureAppUrl(appUrl: string | undefined): boolean {
   if (!appUrl) return false;

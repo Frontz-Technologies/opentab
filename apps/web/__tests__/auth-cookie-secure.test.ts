@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Pins how Better Auth derives the cookie Secure flag from our static
 // baseURL (NEXT_PUBLIC_APP_URL in lib/auth-server.ts). Plain-HTTP LAN
-// installs (http://homelab:3456) need non-Secure cookies or the browser
+// installs (http://nas.lan:3000) need non-Secure cookies or the browser
 // drops them and login silently fails; HTTPS installs must get Secure,
 // __Secure- prefixed cookies. If a Better Auth upgrade or an
 // `advanced.useSecureCookies` override changes this, this test fails.
@@ -23,7 +23,7 @@ describe("Better Auth session cookie Secure flag", () => {
   });
 
   it("is not Secure when NEXT_PUBLIC_APP_URL is plain HTTP", async () => {
-    const cookie = await sessionCookieFor("http://homelab:3456");
+    const cookie = await sessionCookieFor("http://nas.lan:3000");
     expect(cookie.attributes.secure).toBe(false);
     expect(cookie.name).toBe("better-auth.session_token");
   });

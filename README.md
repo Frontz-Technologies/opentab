@@ -188,12 +188,12 @@ Services:
 
 Serve OpenTab over HTTPS. The recommended setup is a reverse proxy in front of the app that terminates TLS, with `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` set to the `https://` address.
 
-OpenTab still runs over plain HTTP, for example on a LAN at `http://homelab:3456`, but everything crosses the network unencrypted: passwords, session cookies and the tax-authority keys stored under Settings. In that case the app shows a warning banner on every page and logs a `[security]` warning at startup. `http://localhost` and `http://127.0.0.1` count as secure and show no warning.
+OpenTab still runs over plain HTTP, for example on a LAN at `http://nas.lan:3000`, but everything crosses the network unencrypted: passwords, session cookies and the tax-authority keys stored under Settings. In that case the app shows a warning banner on every page and logs a `[security]` warning at startup. `http://localhost` and `http://127.0.0.1` count as secure and show no warning.
 
 **Caddy** (bundled in `docker/docker-compose.yml`). Set `DOMAIN` in `docker/.env` to a public domain and Caddy gets a Let's Encrypt certificate. For a LAN-only host, Caddy can issue a certificate from its own local CA instead. Trust that CA on your devices:
 
 ```caddyfile
-homelab.lan {
+nas.lan {
 	tls internal
 	reverse_proxy app:3000
 }
