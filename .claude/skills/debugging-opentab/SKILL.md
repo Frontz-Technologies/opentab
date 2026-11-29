@@ -16,6 +16,7 @@ pnpm qa start --prod --flag NEXT_PUBLIC_FEATURE_AI_CHAT=on
 
 - It reads `apps/web/.env.local` (needs `DATABASE_URL` and `REDIS_URL`; Postgres and Redis must be running, see the running-local-stack skill).
 - It creates a database `opentab_qa_<session>`, pushes the schema, picks the first free port from 3001 (3000 stays free for your own `pnpm dev`), starts the app and the worker, and waits for `/api/healthz`. `--prod` builds and runs `next start` instead of `next dev`.
+- Dev mode is ready in under a minute, but each route compiles on its first visit (30 s or more), so give the first page load a long timeout. `--prod` builds first and takes a few minutes.
 - It prints the URL and the session folder, `work-tmp/qa/<id>/` (gitignored): `app.log`, `worker.log`, `db-push.log`, `build.log`, `state.json` and `screenshots/`.
 - `--url <origin>` sets `NEXT_PUBLIC_APP_URL`. Auth checks the request origin against it, so set it to the address the browser really uses, for example a tunnel. With `--prod` it is baked into the build.
 - `--flag KEY=VALUE` passes env overrides. Demo login: `--flag DEMO_SAMPLE_DATA_ENABLED=true --flag NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true`, then "Try the demo" on /login, no password.
