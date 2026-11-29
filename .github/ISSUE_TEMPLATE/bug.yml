@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in OpenTab does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to /invoices/new
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Page URL or feature, and the browser or device if it matters.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or logs
+      description: Do not paste real customer data, VAT numbers or credentials.
