@@ -71,14 +71,14 @@ test.describe("Invoice numbering settings", () => {
     await page.getByText("Numbering Test Client").first().click();
     await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
 
-    // Publish if the action is exposed; otherwise the invoice already
-    // has a number from creation.
+    // Wait for Publish with the default timeout: `isVisible()` ignores its
+    // timeout argument and returns at once, so a slow render skipped the publish.
     const publishBtn = page.getByRole("button", { name: /^Publish/i });
-    if (await publishBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-      page.on("dialog", (d) => d.accept());
-      await publishBtn.click();
-      await page.waitForLoadState("networkidle");
-    }
+    await expect(publishBtn).toBeVisible();
+    page.once("dialog", (d) => d.accept());
+    await publishBtn.click();
+    // The button disappears once the invoice leaves draft.
+    await expect(publishBtn).toBeHidden();
 
     // The list should now show a number starting with ACME-.
     await page.goto("/invoices");

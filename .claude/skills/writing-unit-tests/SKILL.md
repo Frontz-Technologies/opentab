@@ -28,6 +28,12 @@ Say in the PR which tests you saw fail first.
 - Pattern: `createTestDb` in `beforeAll`, insert organisations (and users if needed), `teardown` in `afterAll`. Examples: `packages/db/src/__tests__/products.test.ts`, `apps/web/__tests__/cross-org/assert-row-in-org.test.ts`.
 - To run a server action against the test db, mock `@/lib/db` so its `db` getter returns a holder object (created with `vi.hoisted`). Also mock `@/lib/session` (`getSession`) and `next/cache` (`revalidatePath`). Import the action after the `vi.mock` calls. Example: `apps/web/__tests__/cross-org/products.test.ts`.
 
+### Simulating a failed write
+
+To test that an action rolls back, don't mock the db. Create a Postgres trigger in the test's PGlite database that raises on a marker value, for example an item named `FAIL-INSERT`, and send that value as the second item. The first item inserts, the second fails, and you assert that nothing was kept. This covers both the `db.insert` and the `tx.insert` paths.
+
+`createTestDb` builds the schema from raw SQL, so the trigger uses the real table names (`quote_item`, `recurring_invoice_item` and so on).
+
 ## Cross-org isolation
 
 Every server action that reads or writes org data needs a test in `apps/web/__tests__/cross-org/`, one file per entity. Copy `products.test.ts`.

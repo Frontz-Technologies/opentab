@@ -29,7 +29,9 @@ pnpm qa start --prod --flag NEXT_PUBLIC_FEATURE_AI_CHAT=on
 
 ## E2E on a clean database
 
-Start a `--prod` session, then `pnpm qa e2e e2e/NN-name.spec.ts` (chromium, `CI=1`, against the session URL). Run a new spec alone once, not only in the full suite.
+Start a `--prod` session, then `pnpm qa e2e e2e/NN-name.spec.ts` (chromium, `CI=1`, against the session URL). Run a new spec alone once, not only in the full suite. The run tees its output to `work-tmp/qa/<id>/e2e.log` and writes the exit code to `work-tmp/qa/<id>/e2e-exit` when it ends, so for a long run over SSH start it in the background and poll that one file: no file means still running, `0` means passed.
+
+The mobile nav spec needs the session started with `--flag NEXT_PUBLIC_FEATURE_AI_CHAT=on`, as CI does. Without it those tests time out (one run took 33 minutes instead of 5).
 
 ## Other commands
 
