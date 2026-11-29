@@ -36,7 +36,9 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 
 ## Web server and env
 
-- Outside CI, Playwright runs `pnpm --filter @opentab/web build` then `start` (a production build, not `next dev`) with env set inline in `playwright.config.ts`, and reuses a server already on `http://localhost:3000`. With `CI` set it starts no server and expects one running. No GitHub workflow runs the e2e suite today, so e2e runs locally.
+- Outside CI, Playwright runs `pnpm --filter @opentab/web build` then `start` (a production build, not `next dev`) with env set inline in `playwright.config.ts`, and reuses a server already on `http://localhost:3000`. With `CI` set it starts no server and expects one running.
+- `.github/workflows/e2e.yml` (job "Playwright e2e") runs on every pull request to main and is a required check. It starts Postgres, Redis and Gotenberg as services, builds and starts the app, then runs `pnpm e2e` with `CI` set, chromium project only. A spec that needs a phone layout in CI sets its own viewport with `test.use({ viewport: ... })`.
+- The e2e build sets `NEXT_PUBLIC_FEATURE_AI_CHAT=on` (in both `playwright.config.ts` commands and `e2e.yml`), so the AI assistant button renders in e2e.
 - `NEXT_PUBLIC_*` values are baked in at build time. If your feature needs a new one, add it to both the build and the start command in `playwright.config.ts`. A server already running with an old build will not see your change: stop it so Playwright rebuilds.
 - Other server env your feature needs must also be added to that inline env.
 
@@ -52,4 +54,5 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 - Timeout in `beforeAll` or on first navigation: check the route is in `WARMUP_ROUTES`.
 - Works on desktop, fails on `mobile-chromium`: a label or control is hidden at narrow width; assert on what the phone layout shows.
 - Strict-mode violation on a locator: scope or filter it, as with the alert above.
-- `retries` is 0 locally and 2 in CI; do not rely on retries to hide a real race.
+- `retries` is 0 locally and 1 in CI; do not rely on retries to hide a real race.
+- Run a new spec on its own once (`pnpm e2e e2e/NN-name.spec.ts --project=chromium`). A spec that only passes after another spec created the user or data is broken: use the register-or-login `beforeAll` from `e2e/02-contacts.spec.ts`.
