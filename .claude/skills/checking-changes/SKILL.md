@@ -22,7 +22,7 @@ pnpm check
 
 ## Notes
 
-- Unit tests use in-process PGlite and are slow on small machines. Don't run them while a dev server is running on the same machine; stop it first.
+- Unit tests use in-process PGlite and are slow on small machines. Don't run them while a dev server or a `pnpm qa` session is running on the same machine; stop it first (see the debugging-opentab skill).
 - Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
 - Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.

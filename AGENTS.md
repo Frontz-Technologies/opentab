@@ -125,6 +125,7 @@ Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically b
 
 - `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
 - `checking-changes` — format, lint, typecheck and unit tests before a commit or PR. `.claude/skills/checking-changes/SKILL.md`
+- `debugging-opentab` — isolated QA session of a branch (`pnpm qa`): fresh DB, logs, screenshots, e2e. `.claude/skills/debugging-opentab/SKILL.md`
 - `applying-design-system` — styling, theming, tokens, icons. `.claude/skills/applying-design-system/SKILL.md`
 - `adding-ui-component` — add or customise a shadcn/ui component. `.claude/skills/adding-ui-component/SKILL.md`
 - `adding-i18n-strings` — any user-facing string (next-intl). `.claude/skills/adding-i18n-strings/SKILL.md`

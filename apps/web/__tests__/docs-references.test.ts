@@ -11,6 +11,8 @@ const root = path.resolve(__dirname, "../../..");
 const IGNORED = new Set<string>([
   // Created locally by copying docker/.env.dev.sample; gitignored.
   "docker/.env",
+  // Created locally from apps/web/.env.example; gitignored.
+  "apps/web/.env.local",
 ]);
 
 const PREFIXES = [
