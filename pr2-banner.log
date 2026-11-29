@@ -1,0 +1,5 @@
+http-lan: http://opentab-qa.test:3000 isSecureContext=false bannerVisible=true
+  text: This connection is not encrypted. Passwords and tax-authority keys can be intercepted. Use HTTPS.
+  after dismiss + reload: bannerVisible=false
+  new session: bannerVisible=true
+localhost: http://localhost:3999 isSecureContext=true bannerVisible=false
