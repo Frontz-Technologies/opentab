@@ -8,6 +8,7 @@ import {
   BarChart3,
   FileText,
   MoreHorizontal,
+  Package,
   RefreshCw,
   Settings,
   Undo2,
@@ -26,6 +27,7 @@ type MoreItem =
   | { icon: LucideIcon; literalLabel: string; href: string };
 
 const baseItems: MoreItem[] = [
+  { icon: Package, labelKey: "products", href: "/products" },
   { icon: Undo2, labelKey: "creditNotes", href: "/credit-notes" },
   { icon: FileText, labelKey: "quotes", href: "/quotes" },
   { icon: BarChart3, labelKey: "reports", href: "/reports" },
@@ -59,7 +61,7 @@ export function MobileMoreSheet({ integrationNav }: MobileMoreSheetProps) {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
-        className={`flex-1 flex flex-col items-center justify-center gap-1 transition-colors ${
+        className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 transition-colors ${
           isActive
             ? "text-primary"
             : "text-on-surface/40 hover:text-on-surface/70"
@@ -67,7 +69,7 @@ export function MobileMoreSheet({ integrationNav }: MobileMoreSheetProps) {
       >
         <MoreHorizontal className="h-[22px] w-[22px]" />
         <span
-          className={`font-label text-[10px] uppercase tracking-widest leading-none ${
+          className={`font-label text-[10px] uppercase tracking-wider leading-none ${
             isActive ? "font-bold" : ""
           }`}
         >

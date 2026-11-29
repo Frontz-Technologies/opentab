@@ -294,6 +294,12 @@ OpenTab's copy should sound like a confident colleague, not a press release. Dir
 - Nav items: `font-label text-sm`, `on-surface-variant` at rest, `on-surface` + `surface-container-high` background when active
 - Active indicator: 2px left border in `primary`
 
+### Mobile bottom nav
+
+- Shown below `md`, fixed to the bottom. Height comes from the `--mobile-nav-height` token in `globals.css` (4rem plus the iOS safe-area inset). The page bottom padding and the AI button offset use the same token, so never hard-code the nav height.
+- Style: same glass as the sidebar, `bg-surface-container/70 backdrop-blur-[24px]` with a `border-t border-outline-variant/15` ghost edge.
+- Four primary items (Dashboard, Invoices, Expenses, Contacts) plus More. Everything else lives in the More sheet.
+
 ### Status Badges
 
 Implemented via `.status-badge` utility class:
