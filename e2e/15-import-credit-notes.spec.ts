@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import { registerTestUser, loginTestUser, createContact } from "./helpers";
 
 // Credit-note CSV import happy-path. Credit-note imports require a
 // contact to already exist (matching invoice import behaviour).
@@ -29,19 +29,14 @@ test.describe("Credit notes CSV import", () => {
   test("import + re-import produces 1 created then 1 duplicate", async () => {
     // Seed a client first — credit-notes import requires the contact
     // to already exist (auto-create-missing-contact is v1.1).
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("CN Import Co");
-    await page.locator('input[name="email"]').fill("cn-import@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "CN Import Co",
+      email: "cn-import@test.com",
+    });
 
     await page.goto("/import/credit-notes");
     const csv =
-      "creditNoteNumber,issueDate,contactName,total,reason,itemName,quantity,unitPrice,taxRate\n" +
+      "credit note number,issue date,client,total,reason,item name,quantity,unit price,tax rate\n" +
       "CN-IMPORT-0001,2026-04-25,CN Import Co,50.00,return,Refund,1,50.00,24\n";
 
     const fileInput = page.locator('input[type="file"]');
@@ -51,11 +46,12 @@ test.describe("Credit notes CSV import", () => {
       buffer: Buffer.from(csv),
     });
 
+    // Continue commits the import and lands on the Done step.
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
-    await expect(page.getByText(/Created/i)).toBeVisible({ timeout: 10000 });
-    await page.getByRole("button", { name: /^Done$/i }).click();
-    await page.waitForURL("**/credit-notes", { timeout: 10000 });
+    await expect(page.getByText(/Import complete/i)).toBeVisible({
+      timeout: 15000,
+    });
+    await page.goto("/credit-notes");
 
     await expect(page.getByText("CN-IMPORT-0001").first()).toBeVisible();
 
@@ -67,7 +63,6 @@ test.describe("Credit notes CSV import", () => {
       buffer: Buffer.from(csv),
     });
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
     await expect(page.getByText(/Skipped \(duplicate\)/i)).toBeVisible({
       timeout: 10000,
     });

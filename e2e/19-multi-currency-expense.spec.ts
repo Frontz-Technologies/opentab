@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  fillLineItem,
+  pickSupplier,
+  pickFirstCategory,
+} from "./helpers";
 
 // Happy-path coverage for the multi-currency expense flow.
 //
@@ -50,12 +57,11 @@ test.describe("Multi-currency expense happy path", () => {
     // app's UX — the supplier select is mandatory unless free-text
     // supplierName is filled, but the saved e2e supplier mirrors how
     // 06-expenses.spec.ts proves the happy path).
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("supplier");
-    await page.locator('input[name="company"]').fill("FX Test Supplier (USD)");
-    await page.locator('input[name="email"]').fill("fx-supplier@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "FX Test Supplier (USD)",
+      email: "fx-supplier@test.com",
+      type: "supplier",
+    });
   });
 
   test.afterAll(async () => {
@@ -86,21 +92,24 @@ test.describe("Multi-currency expense happy path", () => {
     await page.getByRole("option", { name: /USD\s+—\s+US Dollar/ }).click();
 
     // The trigger label should now read "USD — US Dollar".
-    await expect(currencyTrigger).toContainText("USD");
+    await expect(
+      page
+        .locator('button[aria-haspopup="listbox"]')
+        .filter({ hasText: /^USD\s*—/ })
+        .first(),
+    ).toBeVisible();
 
-    // 3. Pick the supplier (first <select> on the page is the supplier
-    //    Select; the Combobox triggers are <button>s, not <select>s).
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "FX Test Supplier (USD)" });
+    // 3. Pick the supplier (free-text combobox) and the required category.
+    await pickSupplier(page, "FX Test Supplier (USD)");
+    await pickFirstCategory(page);
 
     // 4. Add a single line item priced in USD.
     await page.getByRole("button", { name: /Add item/i }).click();
-    await page.getByPlaceholder("Item").fill("Cloud hosting (USD)");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1"); // qty
-    await numberInputs.nth(1).fill("100"); // unit price = 100.00 USD
+    await fillLineItem(page, {
+      name: "Cloud hosting (USD)",
+      qty: "1",
+      price: "100",
+    });
 
     // 5. The expense_date default is today; the form's debounced
     //    /api/fx/preview fetch fires 300 ms after the form mounts and
@@ -124,20 +133,20 @@ test.describe("Multi-currency expense happy path", () => {
       .getByRole("row")
       .filter({ hasText: "FX Test Supplier (USD)" })
       .first();
-    await expect(listRow).toContainText(/USD\s+100\.00/);
-    await expect(listRow).toContainText(/≈\s*EUR/);
+    await expect(listRow).toContainText(/\$\s?100[.,]00/);
+    await expect(listRow).toContainText(/≈\s*€/);
 
     // 8. Drill into the expense detail page and assert the same
     //    composite render appears in the totals block.
-    await listRow.getByRole("link").first().click();
+    await listRow.click();
     await page.waitForURL(/\/expenses\/[a-z0-9-]+$/i, { timeout: 10_000 });
     expenseDetailUrl = page.url();
 
     // The detail page renders <MoneyWithBase> beside the Total label
     // (apps/web/app/(app)/expenses/[id]/page.tsx). Both lines must be
     // present.
-    await expect(page.getByText(/USD\s+100\.00/).first()).toBeVisible();
-    await expect(page.getByText(/≈\s*EUR\s+\d/).first()).toBeVisible();
+    await expect(page.getByText(/\$\s?100[.,]00/).first()).toBeVisible();
+    await expect(page.getByText(/≈\s*€\s?\d/).first()).toBeVisible();
   });
 
   test("expense detail page persists the snapshot rate across reloads", async () => {
@@ -146,7 +155,7 @@ test.describe("Multi-currency expense happy path", () => {
     // Re-rendering from the persisted exchange_rate column (not from
     // a fresh getFxRate call) — proves the snapshot was committed at
     // save time rather than re-derived per request.
-    await expect(page.getByText(/USD\s+100\.00/).first()).toBeVisible();
-    await expect(page.getByText(/≈\s*EUR\s+\d/).first()).toBeVisible();
+    await expect(page.getByText(/\$\s?100[.,]00/).first()).toBeVisible();
+    await expect(page.getByText(/≈\s*€\s?\d/).first()).toBeVisible();
   });
 });

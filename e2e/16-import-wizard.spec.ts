@@ -17,7 +17,7 @@ test.describe("Import wizard happy path", () => {
 
   test("contacts: upload CSV → review → continue → done", async () => {
     await page.goto("/contacts");
-    await page.getByRole("link", { name: /import/i }).click();
+    await page.getByRole("link", { name: "Import", exact: true }).click();
     await expect(page).toHaveURL(/\/import\/contacts/);
 
     // Headers chosen so autoMap resolves them via the contacts importer's

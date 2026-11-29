@@ -13,7 +13,7 @@ test.describe("Password reveal", () => {
 
   test("login page reveal toggle flips input type", async () => {
     await page.goto("/login");
-    const pwInput = page.locator('input[name="password"]');
+    const pwInput = page.locator("#password");
     await pwInput.fill("hunter2");
     await expect(pwInput).toHaveAttribute("type", "password");
 
