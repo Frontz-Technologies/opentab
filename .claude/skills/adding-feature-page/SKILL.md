@@ -36,7 +36,7 @@ Nav items are plain arrays inside client components. Add the entry where users s
 
 Put them in `apps/web/app/(app)/<page>/actions.ts`.
 
-1. First line `"use server";`. A `"use server"` file may export only async functions. Exporting constants, types-as-values, or a re-exported function breaks the build; wrap a re-export in an `async function` instead (fixed in `lookupVat` in the expenses actions).
+1. First line `"use server";`. A `"use server"` file may export only async functions. Exporting constants, types-as-values, or a re-exported function breaks the build; wrap a re-export in an `async function` instead (fixed in `lookupVat` in the expenses actions). `pnpm lint` fails on this (`opentab-actions/use-server-async-exports`).
 2. Validate input with Zod. Schemas live in `apps/web/lib/entities/<name>.ts` (`create*Schema` / `update*Schema`), re-exported from `lib/entities/index.ts`. Import them into actions and forms. Use `safeParse` and return `{ success: false, error: parsed.error.flatten().fieldErrors }`.
 3. Auth: `const session = await getSession(); if (!session) throw new Error("Unauthorized");`.
 4. Role: `session.role` is `"owner" | "admin" | "member" | "accountant"`. There is no shared helper; restricted actions use a small local guard that throws `Error("Forbidden")` for roles other than owner/admin (see `app/(app)/settings/integrations/[slug]/actions.ts`). Add one only if the action needs restricting.
