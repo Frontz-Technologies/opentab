@@ -26,17 +26,25 @@ export const TEST_USER = {
  * The production build throttles sign-in/sign-up (about 3 calls per 10 s per
  * IP), and the suite signs in once per spec file from one IP, so a 429 is
  * expected under load. Honour `x-retry-after` and retry.
+ *
+ * Better Auth validates the `Origin` header whenever the request carries a
+ * cookie. Right after sign-up the session cookie is already stored, so the
+ * next sign-in POST got a 403 without it. Always send the app origin.
  */
 async function postAuth(
   page: Page,
   path: string,
   data: Record<string, string>,
 ) {
-  let response = await page.request.post(path, { data });
+  // Mirrors `baseURL` in playwright.config.ts.
+  const origin = new URL(process.env.E2E_BASE_URL || "http://localhost:3000")
+    .origin;
+  const options = { data, headers: { origin } };
+  let response = await page.request.post(path, options);
   for (let attempt = 0; attempt < 4 && response.status() === 429; attempt++) {
     const waitS = Number(response.headers()["x-retry-after"]) || 10;
     await page.waitForTimeout((waitS + 1) * 1000);
-    response = await page.request.post(path, { data });
+    response = await page.request.post(path, options);
   }
   return response;
 }
