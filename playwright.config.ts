@@ -16,7 +16,9 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  retries: process.env.CI ? 1 : 0,
+  // Stop slightly before the CI job timeout (45 min) so the report is always written.
+  globalTimeout: process.env.CI ? 40 * 60_000 : undefined,
   workers: 1,
   // Raise the default per-test/hook timeout from 30s. Specs 05–09
   // beforeAll hooks do a full sign-in redirect chain on first compile;
@@ -25,21 +27,31 @@ export default defineConfig({
   // "apiRequestContext.post: Target page, context or browser has been
   // closed" on /api/auth/sign-in/email. See #179 tester follow-up.
   timeout: 60_000,
-  reporter: process.env.CI ? "github" : "html",
+  // CI keeps an HTML report too, uploaded as a workflow artifact.
+  reporter: process.env.CI
+    ? [["list"], ["github"], ["html", { open: "never" }]]
+    : "html",
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
+    // Video needs the Playwright ffmpeg binary, which CI does not install (system Chrome is used). Failures keep screenshots and a retry trace.
+    video: "off",
   },
   projects: [
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], channel: "chrome", headless: true },
     },
-    {
-      name: "mobile-chromium",
-      use: { ...devices["Pixel 5"], channel: "chrome", headless: true },
-    },
+    // CI runs desktop only for now; mobile-chromium is a follow-up.
+    ...(process.env.CI
+      ? []
+      : [
+          {
+            name: "mobile-chromium",
+            use: { ...devices["Pixel 5"], channel: "chrome", headless: true },
+          },
+        ]),
   ],
   webServer: process.env.CI
     ? undefined

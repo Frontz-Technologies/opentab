@@ -1,5 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser, TEST_USER } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  chooseSelectOption,
+  TEST_USER,
+} from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -63,20 +68,20 @@ test.describe("Contacts", () => {
   });
 
   test("contact form has type and classification dropdowns", async () => {
-    const typeSelect = page.locator('select[name="type"]');
-    await expect(typeSelect).toBeVisible();
-    await expect(typeSelect.locator("option")).toHaveCount(3); // client, supplier, both
-
-    const classSelect = page.locator('select[name="classification"]');
-    await expect(classSelect).toBeVisible();
-    await expect(classSelect.locator("option")).toHaveCount(3); // individual, business, government
+    // Type and classification are Radix Selects (role=combobox) backed by
+    // hidden inputs, so assert the defaults on the triggers.
+    const form = page.locator("form");
+    await expect(form.getByRole("combobox").nth(0)).toHaveText("Client");
+    await expect(form.getByRole("combobox").nth(1)).toHaveText("Business");
+    await form.getByRole("combobox").nth(0).click();
+    await expect(page.getByRole("option")).toHaveCount(3); // client, supplier, both
+    await page.keyboard.press("Escape");
+    await form.getByRole("combobox").nth(1).click();
+    await expect(page.getByRole("option")).toHaveCount(3); // individual, business, government
+    await page.keyboard.press("Escape");
   });
 
   test("create a client contact", async () => {
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
     await page.locator('input[name="company"]').fill("Acme Corp");
     await page.locator('input[name="firstName"]').fill("John");
     await page.locator('input[name="lastName"]').fill("Doe");
@@ -85,11 +90,11 @@ test.describe("Contacts", () => {
     await page.locator('input[name="addressLine1"]').fill("Ermou 25");
     await page.locator('input[name="city"]').fill("Athens");
     await page.locator('input[name="postalCode"]').fill("10563");
-    await page.locator('select[name="defaultCurrency"]').selectOption("EUR");
-    await page.locator('select[name="defaultLanguage"]').selectOption("en");
     await page.locator('input[name="defaultPaymentTerms"]').fill("30");
 
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page
+      .getByRole("button", { name: "Add Contact", exact: true })
+      .click();
     await page.waitForURL("**/contacts", { timeout: 10000 });
   });
 
@@ -101,18 +106,26 @@ test.describe("Contacts", () => {
     await expect(page.getByRole("link", { name: "Acme Corp" })).toBeVisible({
       timeout: 10000,
     });
-    await expect(page.getByText("john@acme.com")).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "john@acme.com" }),
+    ).toBeVisible();
   });
 
   test("create a supplier contact", async () => {
     await page.getByRole("link", { name: "Add Contact" }).first().click();
     await page.waitForURL("**/contacts/new");
 
-    await page.locator('select[name="type"]').selectOption("supplier");
+    await chooseSelectOption(
+      page,
+      page.locator("form").getByRole("combobox").first(),
+      "Supplier",
+    );
     await page.locator('input[name="company"]').fill("Office Supplies Ltd");
     await page.locator('input[name="email"]').fill("orders@officesupplies.com");
 
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page
+      .getByRole("button", { name: "Add Contact", exact: true })
+      .click();
     await page.waitForURL("**/contacts", { timeout: 10000 });
   });
 

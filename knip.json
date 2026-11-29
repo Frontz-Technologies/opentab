@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    "apps/web": {
+      "entry": [
+        "lib/*/index.ts",
+        "worker.ts",
+        "scripts/*.ts",
+        "instrumentation*.ts"
+      ],
+      "ignoreDependencies": ["shadcn", "postcss-load-config"],
+      "ignoreBinaries": ["age", "pg_dump"]
+    },
+    "packages/db": {
+      "entry": ["src/seed.ts", "src/test-utils.ts"]
+    }
+  }
+}
