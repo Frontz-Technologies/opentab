@@ -104,7 +104,7 @@ describe("calculateGreekTax", () => {
     });
   });
 
-  // Characterisation of current behaviour (issue #349): these pass on the
+  // Characterisation of current behaviour: these pass on the
   // code as it was before the bracket loop was split into helpers.
   describe("youth discount characterisation (fixed clock)", () => {
     // Age is measured at 31 Dec 2026. Mid-year birth dates avoid timezone
@@ -132,7 +132,7 @@ describe("calculateGreekTax", () => {
       expect(tax(30000, birthDate).incomeTax).toBe(expected);
     });
 
-    it("pins age 25 as identical to no birth date (AC-3)", () => {
+    it("age 25 gets no youth discount, same as no birth date", () => {
       const age25 = tax(30000, "2001-06-15");
       const none = tax(30000);
       expect(age25.incomeTax).toBe(none.incomeTax);

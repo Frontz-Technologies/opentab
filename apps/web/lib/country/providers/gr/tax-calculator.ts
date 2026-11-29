@@ -69,9 +69,9 @@ export function calculateGreekTax(
     input.annualRevenue - input.deductibleExpenses,
   );
 
-  let incomeTax = 0;
+  let incomeTax: number;
   let dividendTax: number | null = null;
-  const bracketBreakdown: BracketBreakdown[] = [];
+  let bracketBreakdown: BracketBreakdown[];
 
   if (input.entityType === "freelancer") {
     // Progressive brackets
@@ -79,21 +79,21 @@ export function calculateGreekTax(
       ? getAge(input.birthDate, new Date(new Date().getFullYear(), 11, 31))
       : null;
 
-    const result = sumBracketTax(taxableIncome, age);
-    incomeTax = result.incomeTax;
-    bracketBreakdown.push(...result.bracketBreakdown);
+    ({ incomeTax, bracketBreakdown } = sumBracketTax(taxableIncome, age));
   } else {
     // Corporate: IKE, EPE, AE
     incomeTax =
       Math.round(taxableIncome * GREEK_CORPORATE_TAX.corporateRate * 100) / 100;
     dividendTax =
       Math.round(taxableIncome * GREEK_CORPORATE_TAX.dividendRate * 100) / 100;
-    bracketBreakdown.push({
-      from: 0,
-      to: taxableIncome,
-      rate: GREEK_CORPORATE_TAX.corporateRate,
-      taxAmount: incomeTax,
-    });
+    bracketBreakdown = [
+      {
+        from: 0,
+        to: taxableIncome,
+        rate: GREEK_CORPORATE_TAX.corporateRate,
+        taxAmount: incomeTax,
+      },
+    ];
   }
 
   const prepaymentRate = input.isFirstYear
