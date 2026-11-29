@@ -21,13 +21,22 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  DB_PREFIX,
+  alive,
+  buildSessionIds,
+  isRunning,
+  parseArgs,
+  readEnvLocal as readEnvFile,
+  redact,
+  withDatabase,
+} from "./qa-lib.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QA_DIR = join(ROOT, "work-tmp", "qa");
 const LATEST_FILE = join(QA_DIR, "latest");
 const ENV_LOCAL = join(ROOT, "apps", "web", ".env.local");
 const IS_WIN = process.platform === "win32";
-const DB_PREFIX = "opentab_qa_";
 
 // `postgres` is a dependency of packages/db, not of the root. It ships as
 // ESM, so require() returns the module namespace: take its default export.
@@ -43,44 +52,8 @@ function die(msg) {
   process.exit(1);
 }
 
-function parseArgs(argv) {
-  const opts = { flags: {} };
-  const rest = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === "--prod") opts.prod = true;
-    else if (a === "--port") opts.port = Number(argv[++i]);
-    else if (a === "--url") opts.url = argv[++i];
-    else if (a === "--flag") {
-      const kv = argv[++i] ?? "";
-      const eq = kv.indexOf("=");
-      if (eq < 1) die(`--flag expects KEY=VALUE, got "${kv}"`);
-      opts.flags[kv.slice(0, eq)] = kv.slice(eq + 1);
-    } else if (a === "--no-worker") opts.noWorker = true;
-    else if (a === "--name") opts.name = argv[++i];
-    else if (a === "--id") opts.id = argv[++i];
-    else if (a === "--all") opts.all = true;
-    else if (a === "--errors") opts.errors = true;
-    else if (a === "--lines") opts.lines = Number(argv[++i]);
-    else if (a === "--keep-db") opts.keepDb = true;
-    else rest.push(a);
-  }
-  return { opts, rest };
-}
-
 function readEnvLocal() {
-  if (!existsSync(ENV_LOCAL)) return {};
-  const out = {};
-  for (const line of readFileSync(ENV_LOCAL, "utf8").split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t || t.startsWith("#")) continue;
-    const eq = t.indexOf("=");
-    if (eq < 0) continue;
-    let v = t.slice(eq + 1).trim();
-    if (/^(["']).*\1$/.test(v)) v = v.slice(1, -1);
-    out[t.slice(0, eq).trim()] = v;
-  }
-  return out;
+  return readEnvFile(ENV_LOCAL);
 }
 
 function sessionIds() {
@@ -110,20 +83,6 @@ function resolveId(id) {
   return chosen;
 }
 
-function alive(pid) {
-  if (!pid) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isRunning(state) {
-  return !state.stoppedAt && Object.values(state.pids ?? {}).some(alive);
-}
-
 function portFree(port) {
   return new Promise((res) => {
     const srv = createServer();
@@ -144,18 +103,6 @@ async function findFreePort() {
     if (!taken.has(p) && (await portFree(p))) return p;
   }
   die("No free port between 3001 and 3099.");
-}
-
-function withDatabase(url, name) {
-  const u = new URL(url);
-  u.pathname = `/${name}`;
-  return u.toString();
-}
-
-function redact(url) {
-  const u = new URL(url);
-  if (u.password) u.password = "***";
-  return u.toString();
 }
 
 async function adminSql(baseUrl, query) {
@@ -241,12 +188,6 @@ async function killTree(pid) {
   }
 }
 
-function stamp() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
 // ── commands ───────────────────────────────────────────────────────────────
 
 async function start(opts) {
@@ -254,7 +195,7 @@ async function start(opts) {
   if (!env.DATABASE_URL) die("DATABASE_URL is missing in apps/web/.env.local.");
   if (!env.REDIS_URL) die("REDIS_URL is missing in apps/web/.env.local.");
 
-  const id = `${(opts.name ?? "qa").replace(/[^a-zA-Z0-9-]/g, "-")}-${stamp()}`;
+  const { id, db } = buildSessionIds(opts.name);
   const dir = join(QA_DIR, id);
   // Validate before creating anything, so a refused start leaves no state.
   if (opts.port && !(await portFree(opts.port))) {
@@ -265,7 +206,6 @@ async function start(opts) {
   // Pass --url when the browser reaches the app through a tunnel or another
   // host: auth checks the request origin against NEXT_PUBLIC_APP_URL.
   const url = opts.url ?? `http://localhost:${port}`;
-  const db = `${DB_PREFIX}${id.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase()}`;
   const dbUrl = withDatabase(env.DATABASE_URL, db);
 
   const state = {
@@ -460,7 +400,13 @@ function help() {
 }
 
 const [command, ...argv] = process.argv.slice(2);
-const { opts, rest } = parseArgs(argv);
+let parsed;
+try {
+  parsed = parseArgs(argv);
+} catch (e) {
+  die(e.message);
+}
+const { opts, rest } = parsed;
 const commands = {
   start: () => start(opts),
   status,
