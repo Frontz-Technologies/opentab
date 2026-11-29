@@ -19,7 +19,7 @@ Every user-visible feature PR ships a happy-path Playwright spec. Do not defer i
 - Log in through the helpers, not the login form. `registerTestUser` signs up (an "already exists" response is tolerated) then logs in. `loginTestUser` posts to `/api/auth/sign-in/email` and lands on `/dashboard`.
 - Use one user for the whole run. The email derives from `OPENTAB_E2E_RUN_ID`, which `playwright.config.ts` sets once per invocation. Never generate your own run id or email in a spec: specs would stop sharing the user.
 - The suite is serial (`workers: 1`, `fullyParallel: false`) and specs share a database. Make your test data unique per spec, and do not assume a clean database.
-- Both projects, `chromium` and `mobile-chromium` (Pixel 5), run every spec. Assert things visible at phone width.
+- Locally both projects, `chromium` and `mobile-chromium` (Pixel 5), run every spec, so assert things visible at phone width. CI runs `chromium` only.
 - The default timeout is 60 s. Do not paper over slowness with huge per-step timeouts; find the cold route (see below).
 
 ## Selectors and assertions
@@ -36,7 +36,8 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 
 ## Web server and env
 
-- Outside CI, Playwright runs `pnpm --filter @opentab/web build` then `start` (a production build, not `next dev`) with env set inline in `playwright.config.ts`, and reuses a server already on `http://localhost:3000`. With `CI` set it starts no server and expects one running. No GitHub workflow runs the e2e suite today, so e2e runs locally.
+- Outside CI, Playwright runs `pnpm --filter @opentab/web build` then `start` (a production build, not `next dev`) with env set inline in `playwright.config.ts`, and reuses a server already on `http://localhost:3000`. With `CI` set it starts no server and expects one running.
+- `.github/workflows/e2e.yml` (job "Playwright e2e") runs on every pull request to `main`, `develop` and `feature/**` branches, and is a required check on `main`. It starts Postgres, Redis and Gotenberg as services, builds and starts the app, then runs `pnpm e2e` with `CI` set, chromium project only. A spec that needs a phone layout in CI sets its own viewport with `test.use({ viewport: ... })`.
 - `NEXT_PUBLIC_*` values are baked in at build time. If your feature needs a new one, add it to both the build and the start command in `playwright.config.ts`. A server already running with an old build will not see your change: stop it so Playwright rebuilds.
 - Other server env your feature needs must also be added to that inline env.
 
@@ -54,4 +55,5 @@ The e2e build turns on `NEXT_PUBLIC_FEATURE_AI_CHAT=on` (both commands in `playw
 - Timeout in `beforeAll` or on first navigation: check the route is in `WARMUP_ROUTES`.
 - Works on desktop, fails on `mobile-chromium`: a label or control is hidden at narrow width; assert on what the phone layout shows.
 - Strict-mode violation on a locator: scope or filter it, as with the alert above.
-- `retries` is 0 locally and 2 in CI; do not rely on retries to hide a real race.
+- `retries` is 0 locally and 1 in CI; do not rely on retries to hide a real race.
+- Run a new spec on its own once (`pnpm e2e e2e/NN-name.spec.ts --project=chromium`). A spec that only passes after another spec created the user or data is broken: use the register-or-login `beforeAll` from `e2e/02-contacts.spec.ts`.

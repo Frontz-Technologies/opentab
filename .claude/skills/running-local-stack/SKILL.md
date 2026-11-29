@@ -24,6 +24,12 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 - Postgres and redis are not started for you. Start them separately (for example `docker compose -f docker/docker-compose.dev.yml up postgres redis -d`) and point `DATABASE_URL`/`REDIS_URL` at localhost via an env file (see `.env.example`, `apps/web/.env.example`). The sample in `docker/.env.dev.sample` uses container hostnames that do not resolve from the host.
 - Apply the schema to your local dev DB: `pnpm db:push`. Never point it at a shared or production DB.
 
+## Feature flags and demo login
+
+- `NEXT_PUBLIC_FEATURE_AI_CHAT` defaults to `off`. With `on`, the floating AI assistant button and chat panel render. It is a `NEXT_PUBLIC_` value: a production build bakes it in at build time, and `pnpm dev` needs a restart after you change it. Set it in your env file.
+- "Try the demo" on /login signs in to a sample-data org without a password when `DEMO_SAMPLE_DATA_ENABLED=true` and `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` are set.
+- Env vars are documented in `apps/web/.env.example` (host) and `docker/.env.dev.sample` (Docker dev). The demo flags appear only in the Docker sample, commented out.
+
 ## Database
 
 - Docker: `make db-push` (runs db:push inside the app container), `make db-shell` (psql in the postgres container).
