@@ -29,10 +29,12 @@ const ENV_LOCAL = join(ROOT, "apps", "web", ".env.local");
 const IS_WIN = process.platform === "win32";
 const DB_PREFIX = "opentab_qa_";
 
-// `postgres` is a dependency of packages/db, not of the root.
-const postgres = createRequire(
+// `postgres` is a dependency of packages/db, not of the root. It ships as
+// ESM, so require() returns the module namespace: take its default export.
+const postgresModule = createRequire(
   new URL("../packages/db/package.json", import.meta.url),
 )("postgres");
+const postgres = postgresModule.default ?? postgresModule;
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -254,11 +256,12 @@ async function start(opts) {
 
   const id = `${(opts.name ?? "qa").replace(/[^a-zA-Z0-9-]/g, "-")}-${stamp()}`;
   const dir = join(QA_DIR, id);
-  mkdirSync(join(dir, "screenshots"), { recursive: true });
-  writeFileSync(LATEST_FILE, id + "\n"); // a file, not a symlink: works on Windows
-
+  // Validate before creating anything, so a refused start leaves no state.
+  if (opts.port && !(await portFree(opts.port))) {
+    die(`Port ${opts.port} is in use.`);
+  }
   const port = opts.port ?? (await findFreePort());
-  if (opts.port && !(await portFree(opts.port))) die(`Port ${port} is in use.`);
+  mkdirSync(join(dir, "screenshots"), { recursive: true });
   // Pass --url when the browser reaches the app through a tunnel or another
   // host: auth checks the request origin against NEXT_PUBLIC_APP_URL.
   const url = opts.url ?? `http://localhost:${port}`;
@@ -278,6 +281,9 @@ async function start(opts) {
     cwd: ROOT,
   };
   writeState(state);
+  // Point `latest` here only once state.json exists. A file, not a symlink,
+  // so it works on Windows.
+  writeFileSync(LATEST_FILE, id + "\n");
 
   const fail = async (msg, log) => {
     console.error(msg);
@@ -431,9 +437,11 @@ async function stop(opts, { quiet = false } = {}) {
 }
 
 function clean() {
-  for (const id of sessionIds()) {
-    const s = readState(id);
-    if (!isRunning(s)) {
+  if (!existsSync(QA_DIR)) return;
+  for (const id of readdirSync(QA_DIR)) {
+    if (!statSync(join(QA_DIR, id)).isDirectory()) continue;
+    const s = readState(id); // null when a start crashed before writing state
+    if (!s || !isRunning(s)) {
       rmSync(join(QA_DIR, id), { recursive: true, force: true });
       console.log(`Removed ${id}`);
     }

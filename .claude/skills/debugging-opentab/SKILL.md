@@ -34,11 +34,13 @@ Start a `--prod` session, then `pnpm qa e2e e2e/NN-name.spec.ts` (chromium, `CI=
 
 `pnpm qa status` lists sessions. `pnpm qa stop` stops the latest session (`--id <id>` or `--all` for others) and drops its database unless `--keep-db`. The folder stays as evidence. `pnpm qa clean` removes folders of stopped sessions.
 
+If `start` fails, it stops what it started and prints the end of the relevant log. Fix the cause, then `pnpm qa clean` and start again.
+
 ## Rules
 
 - Always `pnpm qa stop` when done. Otherwise the processes and the database stay.
 - Don't run unit tests (`pnpm check`) while a session runs on the same machine: PGlite tests time out.
-- One session per checkout: sessions share `apps/web/.next`, and `--prod` replaces the build output. Use separate git worktrees for parallel runs; each gets its own port and database.
+- One session per checkout: sessions share the app's Next.js build folder, and `--prod` replaces the build output. Use separate git worktrees for parallel runs; each gets its own port and database.
 - Never post logs or screenshots that show hostnames, IPs, emails or tokens.
 
 ## Related
