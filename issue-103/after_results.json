@@ -1,0 +1,906 @@
+[
+  {
+    "k": "scroll-end dark 360x740 /dashboard",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 521,
+      "gapToNav": 155,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 360x740 /invoices",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 360x740 /contacts",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 360x740 /expenses",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 360x740 /invoices/new",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 360x740 /expenses/new",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 360x740 /products",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 113,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /dashboard",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 593,
+      "gapToNav": 155,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /invoices",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /contacts",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /expenses",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /invoices/new",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /expenses/new",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 375x812 /products",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 113,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /dashboard",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 625,
+      "gapToNav": 155,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /invoices",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /contacts",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /expenses",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /invoices/new",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /expenses/new",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end dark 390x844 /products",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 113,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /dashboard",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 521,
+      "gapToNav": 155,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /invoices",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /contacts",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /expenses",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /invoices/new",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /expenses/new",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 112,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 360x740 /products",
+    "v": {
+      "navTop": 676,
+      "navH": 64,
+      "lastContentBottom": 564,
+      "gapToNav": 113,
+      "fabBottom": 660,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /dashboard",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 593,
+      "gapToNav": 155,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /invoices",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /contacts",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /expenses",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /invoices/new",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /expenses/new",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 112,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 375x812 /products",
+    "v": {
+      "navTop": 748,
+      "navH": 64,
+      "lastContentBottom": 636,
+      "gapToNav": 113,
+      "fabBottom": 732,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /dashboard",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 625,
+      "gapToNav": 155,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /invoices",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /contacts",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /expenses",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /invoices/new",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /expenses/new",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 112,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "scroll-end light 390x844 /products",
+    "v": {
+      "navTop": 780,
+      "navH": 64,
+      "lastContentBottom": 668,
+      "gapToNav": 113,
+      "fabBottom": 764,
+      "fabInViewport": true,
+      "fabOverlapsNav": false,
+      "paddingBottom": "152px"
+    }
+  },
+  {
+    "k": "nav-detail 360x740",
+    "v": {
+      "bg": "oklab(0.240385 0.00146373 0.000456259 / 0.7)",
+      "backdrop": "blur(24px)",
+      "borderTop": "1px oklab(0.394134 -0.021027 0.00760847 / 0.15)",
+      "height": "64px",
+      "z": "40",
+      "token": "calc(4rem + 0px)",
+      "items": [
+        {
+          "text": "Dashboard",
+          "x": 8,
+          "w": 62.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 63
+        },
+        {
+          "text": "Invoices",
+          "x": 78.4,
+          "w": 62.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 46
+        },
+        {
+          "text": "Expenses",
+          "x": 148.8,
+          "w": 62.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 52
+        },
+        {
+          "text": "Contacts",
+          "x": 219.2,
+          "w": 62.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 53
+        },
+        {
+          "text": "More",
+          "x": 289.6,
+          "w": 62.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 29
+        }
+      ],
+      "gaps": [
+        8,
+        8,
+        8,
+        8
+      ],
+      "viewportMeta": "width=device-width, initial-scale=1, viewport-fit=cover"
+    }
+  },
+  {
+    "k": "nav-detail 375x812",
+    "v": {
+      "bg": "oklab(0.240385 0.00146373 0.000456259 / 0.7)",
+      "backdrop": "blur(24px)",
+      "borderTop": "1px oklab(0.394134 -0.021027 0.00760847 / 0.15)",
+      "height": "64px",
+      "z": "40",
+      "token": "calc(4rem + 0px)",
+      "items": [
+        {
+          "text": "Dashboard",
+          "x": 8,
+          "w": 65.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 63
+        },
+        {
+          "text": "Invoices",
+          "x": 81.4,
+          "w": 65.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 46
+        },
+        {
+          "text": "Expenses",
+          "x": 154.8,
+          "w": 65.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 52
+        },
+        {
+          "text": "Contacts",
+          "x": 228.2,
+          "w": 65.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 53
+        },
+        {
+          "text": "More",
+          "x": 301.6,
+          "w": 65.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 29
+        }
+      ],
+      "gaps": [
+        8,
+        8,
+        8,
+        8
+      ],
+      "viewportMeta": "width=device-width, initial-scale=1, viewport-fit=cover"
+    }
+  },
+  {
+    "k": "nav-detail 390x844",
+    "v": {
+      "bg": "oklab(0.240385 0.00146373 0.000456259 / 0.7)",
+      "backdrop": "blur(24px)",
+      "borderTop": "1px oklab(0.394134 -0.021027 0.00760847 / 0.15)",
+      "height": "64px",
+      "z": "40",
+      "token": "calc(4rem + 0px)",
+      "items": [
+        {
+          "text": "Dashboard",
+          "x": 8,
+          "w": 68.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 63
+        },
+        {
+          "text": "Invoices",
+          "x": 84.4,
+          "w": 68.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 46
+        },
+        {
+          "text": "Expenses",
+          "x": 160.8,
+          "w": 68.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 52
+        },
+        {
+          "text": "Contacts",
+          "x": 237.2,
+          "w": 68.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 53
+        },
+        {
+          "text": "More",
+          "x": 313.6,
+          "w": 68.4,
+          "h": 64,
+          "labelFits": true,
+          "labelW": 29
+        }
+      ],
+      "gaps": [
+        8,
+        8,
+        8,
+        8
+      ],
+      "viewportMeta": "width=device-width, initial-scale=1, viewport-fit=cover"
+    }
+  },
+  {
+    "k": "nav-light",
+    "v": {
+      "bg": "oklab(0.947449 -0.00222823 0.00766265 / 0.7)",
+      "backdrop": "blur(24px)",
+      "border": "oklab(0.841972 -0.0170593 0.00771856 / 0.15)"
+    }
+  },
+  {
+    "k": "more-sheet",
+    "v": {
+      "links": [
+        "Products",
+        "Credit Notes",
+        "Quotes",
+        "Reports",
+        "Settings",
+        "myDATA (AADE)"
+      ],
+      "sheetTop": 499,
+      "sheetBottom": 844,
+      "navTop": 780,
+      "topElementAtNavPoint": "dialog"
+    }
+  },
+  {
+    "k": "products-active",
+    "v": {
+      "moreClass": "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 transition-colors text-primary",
+      "moreIsPrimary": true,
+      "links": [
+        {
+          "t": "Dashboard",
+          "primary": false
+        },
+        {
+          "t": "Invoices",
+          "primary": false
+        },
+        {
+          "t": "Expenses",
+          "primary": false
+        },
+        {
+          "t": "Contacts",
+          "primary": false
+        }
+      ]
+    }
+  },
+  {
+    "k": "ai-panel-stacking",
+    "v": {
+      "dialogPresent": true,
+      "dialogRect": {
+        "x": 0,
+        "y": 453,
+        "width": 390,
+        "height": 391
+      },
+      "atNavCenter": {
+        "inDialog": true,
+        "tag": "TEXTAREA",
+        "cls": "min-h-[72px] flex-1 resize-none bg-transparent text-sm text-",
+        "slot": null
+      },
+      "atNavFirstItem": {
+        "inDialog": false,
+        "tag": "NEXTJS-PORTAL",
+        "cls": "",
+        "slot": null
+      },
+      "atFabCenter": {
+        "inDialog": true,
+        "tag": "DIV",
+        "cls": "flex items-end gap-3 rounded-2xl bg-surface-container-high p",
+        "slot": null
+      },
+      "fabRect": {
+        "y": 708,
+        "bottom": 764
+      }
+    }
+  },
+  {
+    "k": "ai-panel-closed",
+    "v": {
+      "dialogPresent": false,
+      "fab": true
+    }
+  },
+  {
+    "k": "wide dark 768x1024 /dashboard",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide dark 768x1024 /invoices/new",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide light 768x1024 /dashboard",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide light 768x1024 /invoices/new",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide dark 1280x800 /dashboard",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide dark 1280x800 /invoices/new",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide light 1280x800 /dashboard",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "wide light 1280x800 /invoices/new",
+    "v": {
+      "navDisplay": "none",
+      "fabBottomOffset": 24,
+      "fabRightOffset": 24,
+      "insetPaddingBottom": "0px",
+      "hScroll": false
+    }
+  },
+  {
+    "k": "console-errors",
+    "v": [
+      "[360x740 dark] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client bran",
+      "[390x844 dark] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:\n\n- A server/client bran"
+    ]
+  }
+]
