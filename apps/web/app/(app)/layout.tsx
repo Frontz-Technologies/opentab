@@ -68,9 +68,9 @@ export default async function AppLayout({
           />
           <SidebarInset
             className={
-              // Bottom padding clears the mobile nav, and the AI button too
-              // when it is shown (--mobile-content-clearance and --ai-fab-clearance in
-              // globals.css).
+              // Bottom padding clears the mobile nav, and the AI button when
+              // it is shown. Tokens: --mobile-content-clearance and
+              // --ai-fab-clearance in globals.css.
               isFeatureEnabled("chat")
                 ? "min-h-screen pb-(--ai-fab-clearance) md:pb-0"
                 : "min-h-screen pb-(--mobile-content-clearance) md:pb-0"
