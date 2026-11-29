@@ -1006,5 +1006,9 @@
       "cookies": "Cookie Notice",
       "dpa": "Data Processing Agreement"
     }
+  },
+  "insecureConnection": {
+    "bannerText": "This connection is not encrypted. Passwords and tax-authority keys can be intercepted. Use HTTPS.",
+    "dismiss": "Dismiss warning"
   }
 }

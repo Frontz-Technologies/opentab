@@ -1006,5 +1006,9 @@
       "cookies": "Aviso de Cookies",
       "dpa": "Acuerdo de Tratamiento de Datos"
     }
+  },
+  "insecureConnection": {
+    "bannerText": "Esta conexión no está cifrada. Las contraseñas y las claves de la autoridad tributaria pueden ser interceptadas. Usa HTTPS.",
+    "dismiss": "Descartar aviso"
   }
 }
