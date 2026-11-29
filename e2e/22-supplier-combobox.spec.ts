@@ -80,7 +80,7 @@ test.describe("Supplier combobox", () => {
     await expect(
       page.getByText(/VAT matches existing contact, switching to/i),
     ).toBeVisible({ timeout: 4000 });
-    await expect(page.getByText(SEED_NAME)).toBeVisible();
+    await expect(page.getByText(SEED_NAME).first()).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Clear", exact: true }),
     ).toBeVisible();

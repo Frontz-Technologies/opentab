@@ -47,7 +47,9 @@ test.describe("Invoice numbering settings", () => {
     await page.waitForLoadState("networkidle");
 
     // Live preview reflects the change.
-    await expect(page.getByTestId("numbering-preview")).toContainText(/^ACME-/);
+    await expect(page.getByTestId("numbering-preview").first()).toContainText(
+      /^ACME-/,
+    );
 
     // Seed minimum data: one client, one invoice, publish it.
     await createContact(page, {

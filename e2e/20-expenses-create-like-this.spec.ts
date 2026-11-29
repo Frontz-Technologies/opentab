@@ -61,8 +61,6 @@ test.describe("Expenses — Create like this", () => {
         .getByRole("row")
         .filter({ hasText: /Clone-Source Supplier/ })
         .first()
-        .getByRole("link")
-        .first()
         .click();
     }
     await page.waitForURL(/\/expenses\/[a-z0-9-]+$/i, { timeout: 10000 });

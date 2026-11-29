@@ -65,7 +65,7 @@ test.describe("Invoices", () => {
   });
 
   test("navigate to create invoice page", async () => {
-    await page.getByRole("link", { name: "New Invoice" }).click();
+    await page.getByRole("link", { name: "New Invoice" }).first().click();
     await page.waitForURL("**/invoices/new");
     await expect(
       page.getByRole("heading", { name: "New Invoice" }),

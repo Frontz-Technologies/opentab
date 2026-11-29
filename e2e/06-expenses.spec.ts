@@ -122,7 +122,8 @@ test.describe("Expenses", () => {
     await expect(
       page
         .getByText("Expense Test Supplier")
-        .or(page.getByText("Office supplies purchase")),
+        .or(page.getByText("Office supplies purchase"))
+        .first(),
     ).toBeVisible({ timeout: 10000 });
     await page.screenshot({ path: "e2e/screenshots/expense-list-created.png" });
   });

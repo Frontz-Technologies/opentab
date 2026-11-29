@@ -133,12 +133,12 @@ test.describe("Multi-currency expense happy path", () => {
       .getByRole("row")
       .filter({ hasText: "FX Test Supplier (USD)" })
       .first();
-    await expect(listRow).toContainText(/USD\s+100\.00/);
-    await expect(listRow).toContainText(/≈\s*EUR/);
+    await expect(listRow).toContainText(/\$\s?100[.,]00/);
+    await expect(listRow).toContainText(/≈\s*€/);
 
     // 8. Drill into the expense detail page and assert the same
     //    composite render appears in the totals block.
-    await listRow.getByRole("link").first().click();
+    await listRow.click();
     await page.waitForURL(/\/expenses\/[a-z0-9-]+$/i, { timeout: 10_000 });
     expenseDetailUrl = page.url();
 

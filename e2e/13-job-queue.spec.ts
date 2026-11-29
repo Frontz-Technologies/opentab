@@ -69,8 +69,6 @@ test.describe("Async job queue — delete-expense-files", () => {
       .getByRole("row")
       .filter({ hasText: "Job Queue Supplier" })
       .first()
-      .getByRole("link")
-      .first()
       .click();
     await page.waitForURL(/\/expenses\/[a-z0-9-]+/i, { timeout: 10000 });
     const match = page.url().match(/\/expenses\/([a-z0-9-]+)/i);

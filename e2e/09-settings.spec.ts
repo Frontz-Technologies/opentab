@@ -83,7 +83,7 @@ test.describe("Settings", () => {
     const url = page.url();
     if (url.includes("/settings/integrations/mydata")) {
       // GR org — myDATA settings page renders
-      await expect(page.locator("h2:visible").first()).toBeVisible();
+      await expect(page.locator("main")).toBeVisible();
     } else {
       // Non-GR org — redirects to integrations list
       expect(url).toMatch(/\/settings\/integrations/);

@@ -124,7 +124,7 @@ test.describe("Business Lookup", () => {
     await page.getByText("Business Lookup").first().click();
     await page.waitForURL("**/settings/integrations/business-lookup");
 
-    await expect(page.getByText("Active sources")).toBeVisible();
+    await expect(page.getByText("Active sources").first()).toBeVisible();
     await expect(page.getByText("GEMI (public lookup)")).toBeVisible();
     await expect(page.getByText("VIES (EU VAT")).toBeVisible();
     // Status badge

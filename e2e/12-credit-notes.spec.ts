@@ -81,7 +81,7 @@ test.describe("Credit notes happy path", () => {
 
   test("creates a draft credit note with a single line", async () => {
     await page.goto(`/credit-notes/new?invoiceId=${invoiceId}`);
-    await page.getByRole("button", { name: /Add item/i }).click();
+    // The credit-note form starts with one empty line item.
     await fillLineItem(page, { name: "Refunded line", qty: "1", price: "100" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/credit-notes", { timeout: 15000 });
