@@ -7,7 +7,7 @@ description: Use when writing or changing Vitest unit or integration tests in Op
 
 ## Where tests live
 
-- `apps/web` tests go in `apps/web/__tests__/` (glob `__tests__/**/*.test.{ts,tsx}`). Subfolders: `cross-org/`, `jobs/`, `ai/`, `email/`, `import/`. Name files kebab-case ending `.test.ts`. React component tests are `.test.tsx` and start with `// @vitest-environment jsdom`.
+- `apps/web` tests go in `apps/web/__tests__/` (glob `__tests__/**/*.test.{ts,tsx}`). Group tests in a subfolder by area, for example `cross-org/`, `jobs/`, `ai/` or `import/`. Name files kebab-case ending `.test.ts`. React component tests are `.test.tsx` and start with `// @vitest-environment jsdom`.
 - Db package tests go in `packages/db/src/__tests__/`, one file per entity (`products.test.ts`), plus `schema.test.ts` for structural checks.
 - Import app code with the `@/` alias. Import db helpers from `@opentab/db/test-utils` and `@opentab/db/schema`. Vitest globals are on, but existing tests import `describe`, `it`, `expect` and `vi` from `"vitest"`. Do the same.
 - Repo-guard tests check docs and config against the repo: `apps/web/__tests__/env-samples.test.ts` and `apps/web/__tests__/docs-references.test.ts`. Read them before adding a new guard.
