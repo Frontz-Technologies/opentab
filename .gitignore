@@ -26,3 +26,6 @@ core.*
 # keep tracked. Negation must come AFTER the broad rules above.
 !apps/web/lib/import/core/
 !apps/web/lib/import/core/**
+
+# Playwright specs write screenshots here
+e2e/screenshots/
