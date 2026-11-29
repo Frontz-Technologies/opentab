@@ -5,6 +5,16 @@ description: Use when writing or changing Vitest unit or integration tests in Op
 
 # Writing unit tests
 
+## Test first
+
+Write the test before the change and watch it fail once:
+
+- Bug fix: a test that reproduces the bug.
+- Refactor: if the code has no tests, add characterisation tests that pass on the current code, then refactor with them green.
+- Feature: a test per acceptance criterion, failing until the feature works.
+
+Say in the PR which tests you saw fail first.
+
 ## Where tests live
 
 - `apps/web` tests go in `apps/web/__tests__/` (glob `__tests__/**/*.test.{ts,tsx}`). Group tests in a subfolder by area, for example `cross-org/`, `jobs/`, `ai/` or `import/`. Name files kebab-case ending `.test.ts`. React component tests are `.test.tsx` and start with `// @vitest-environment jsdom`.
