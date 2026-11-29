@@ -71,11 +71,8 @@ test.describe("Invoice numbering settings", () => {
     await page.getByText("Numbering Test Client").first().click();
     await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
 
-    // The invoice was saved as a draft, and drafts always show Publish
-    // (they get no number until published). Wait for the button with the
-    // default timeout instead of probing once: isVisible() returns
-    // immediately and ignores its timeout, so on a slow render it skipped
-    // the publish and the list never showed an ACME- number.
+    // Wait for Publish with the default timeout: `isVisible()` ignores its
+    // timeout argument and returns at once, so a slow render skipped the publish.
     const publishBtn = page.getByRole("button", { name: /^Publish/i });
     await expect(publishBtn).toBeVisible();
     page.once("dialog", (d) => d.accept());
