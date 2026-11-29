@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          # PRs and tags created with the default GITHUB_TOKEN do not trigger other
+          # workflows. The release PR would never get its required checks (Lint, Test
+          # & Build, Secret scan, CodeQL, Playwright e2e) and the v*.*.* tag would not
+          # trigger deploy.yml. Set the RELEASE_PLEASE_TOKEN secret (a fine-grained PAT
+          # or a GitHub App token) to fix this. Until then it falls back to the default
+          # token.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

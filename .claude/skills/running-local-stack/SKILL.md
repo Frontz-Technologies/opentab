@@ -42,7 +42,7 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 ## Debugging checklist
 
 - App not up: `make dev-ps`, then `make dev-logs`. For the worker: `docker compose -f docker/docker-compose.dev.yml logs -f worker`.
-- Jobs not running: the worker is a separate process and needs `REDIS_URL`. In `pnpm dev` it starts alongside; in Docker confirm the worker container is up.
+- Jobs not running: the worker is a separate process and needs `REDIS_URL`. In `pnpm dev` it starts alongside; in Docker confirm the worker container is up. To add a job, see the adding-background-job skill.
 - Stale DB volume or wrong DB name: the entrypoint creates the DB if absent; otherwise `make clean` (destructive) and restart.
 - After testing, stop everything: Ctrl-C or `make dev-down` for Docker, and kill any background `pnpm dev`. Leaving servers running holds ports 3000/5432/6379 and breaks the next run (AGENTS.md requires this).
 

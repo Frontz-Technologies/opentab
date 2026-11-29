@@ -10,7 +10,7 @@ import { getSession } from "@/lib/session";
 import { encryptApiKey, decryptApiKey } from "@/lib/ai/encryption";
 import { createAiProvider } from "@/lib/ai/provider";
 import { createLogger } from "@/lib/logging";
-import { getFeatureModel, type AiFeature } from "@/lib/ai/features";
+import { getFeatureModel, type AiFeature } from "@/lib/ai";
 
 const log = createLogger("ai-settings");
 

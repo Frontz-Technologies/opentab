@@ -8,7 +8,7 @@ import {
   getAiSettingsSecret,
   isAiChatEnabled,
 } from "@/lib/actions/ai-settings";
-import { isFeatureEnabled } from "@/lib/ai/features";
+import { isFeatureEnabled } from "@/lib/ai";
 import { createAiProvider } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
