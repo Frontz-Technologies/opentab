@@ -52,7 +52,7 @@ test.describe("Expenses — Create like this", () => {
 
     // Save the source expense.
     await page.getByRole("button", { name: /^Save$/i }).click();
-    await page.waitForURL(//expenses$/, { timeout: 15000 });
+    await page.waitForURL(/\/expenses$/, { timeout: 15000 });
 
     // 2. Open the source detail page.
     if (!/\/expenses\/[a-z0-9-]+$/i.test(page.url())) {
@@ -81,7 +81,7 @@ test.describe("Expenses — Create like this", () => {
 
     // 5. Save the clone unmodified.
     await page.getByRole("button", { name: /^Save$/i }).click();
-    await page.waitForURL(//expenses$/, { timeout: 15000 });
+    await page.waitForURL(/\/expenses$/, { timeout: 15000 });
 
     // 6. List should have ≥ 2 rows referencing the supplier.
     await page.goto("/expenses");
