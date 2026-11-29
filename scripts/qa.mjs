@@ -53,6 +53,7 @@ function die(msg) {
   process.exit(1);
 }
 
+// Binds ENV_LOCAL so callers don't pass the path; qa-lib's version takes it for tests.
 function readEnvLocal() {
   return readEnvFile(ENV_LOCAL);
 }
@@ -355,11 +356,7 @@ async function e2e(opts, args) {
   const log = createWriteStream(join(dir, "e2e.log"));
   const finish = (code) => {
     log.end(() => {
-      writeFileSync(
-        marker,
-        `${code}
-`,
-      );
+      writeFileSync(marker, `${code}\n`);
       process.exit(code);
     });
   };
@@ -381,6 +378,14 @@ async function e2e(opts, args) {
     process.stderr.write(d);
     log.write(d);
   });
+  // Ctrl-C or kill: stop Playwright and leave 130 so a poller never waits
+  // forever on a marker that would otherwise never be written.
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    process.on(sig, () => {
+      child.kill();
+      finish(130);
+    });
+  }
   child.on("error", () => finish(1));
   child.on("close", (code) => finish(code ?? 1));
 }
