@@ -99,44 +99,49 @@ export async function createRecurringExpense(formData: FormData) {
     throw err;
   }
 
-  const [recurring] = await db
-    .insert(recurringExpenses)
-    .values({
-      orgId: session.org.id,
-      contactId: data.contactId || null,
-      categoryId: data.categoryId || null,
-      frequency: data.frequency,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      nextRunDate: data.nextRunDate,
-      remainingCycles: data.remainingCycles ?? null,
-      autoConfirm: data.autoConfirm,
-      usesInclusiveTax: data.usesInclusiveTax,
-      currencyCode: data.currencyCode,
-      description: data.description || null,
-      notes: data.notes || null,
-    })
-    .returning();
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
+  const recurring = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(recurringExpenses)
+      .values({
+        orgId: session.org.id,
+        contactId: data.contactId || null,
+        categoryId: data.categoryId || null,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        nextRunDate: data.nextRunDate,
+        remainingCycles: data.remainingCycles ?? null,
+        autoConfirm: data.autoConfirm,
+        usesInclusiveTax: data.usesInclusiveTax,
+        currencyCode: data.currencyCode,
+        description: data.description || null,
+        notes: data.notes || null,
+      })
+      .returning();
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(recurringExpenseItems).values({
-      recurringExpenseId: recurring.id,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(recurringExpenseItems).values({
+        recurringExpenseId: created.id,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+
+    return created;
+  });
 
   revalidatePath("/recurring-expenses");
   return { success: true, recurring };
@@ -215,53 +220,58 @@ export async function updateRecurringExpense(id: string, formData: FormData) {
     throw err;
   }
 
-  await db
-    .update(recurringExpenses)
-    .set({
-      contactId: data.contactId || null,
-      categoryId: data.categoryId || null,
-      frequency: data.frequency,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      nextRunDate: data.nextRunDate,
-      remainingCycles: data.remainingCycles ?? null,
-      autoConfirm: data.autoConfirm,
-      usesInclusiveTax: data.usesInclusiveTax,
-      currencyCode: data.currencyCode,
-      description: data.description || null,
-      notes: data.notes || null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(recurringExpenses.id, id),
-        eq(recurringExpenses.orgId, session.org.id),
-      ),
-    );
+  // Header update + delete-then-reinsert items in one transaction so a
+  // failing item insert cannot leave the recurring expense with its
+  // old items deleted.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(recurringExpenses)
+      .set({
+        contactId: data.contactId || null,
+        categoryId: data.categoryId || null,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        nextRunDate: data.nextRunDate,
+        remainingCycles: data.remainingCycles ?? null,
+        autoConfirm: data.autoConfirm,
+        usesInclusiveTax: data.usesInclusiveTax,
+        currencyCode: data.currencyCode,
+        description: data.description || null,
+        notes: data.notes || null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(recurringExpenses.id, id),
+          eq(recurringExpenses.orgId, session.org.id),
+        ),
+      );
 
-  await db
-    .delete(recurringExpenseItems)
-    .where(eq(recurringExpenseItems.recurringExpenseId, id));
+    await tx
+      .delete(recurringExpenseItems)
+      .where(eq(recurringExpenseItems.recurringExpenseId, id));
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(recurringExpenseItems).values({
-      recurringExpenseId: id,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(recurringExpenseItems).values({
+        recurringExpenseId: id,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+  });
 
   revalidatePath("/recurring-expenses");
   revalidatePath(`/recurring-expenses/${id}`);
