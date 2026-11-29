@@ -202,9 +202,7 @@ export async function createQuote(formData: FormData) {
 
   const quoteNumber = await generateNextNumber(session.org.id, "quote");
 
-  // Header + N item rows in a single transaction so a failing item
-  // insert rolls back the header instead of leaving a quote with
-  // missing items.
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
   const quote = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(quotes)
@@ -349,10 +347,8 @@ export async function updateQuote(id: string, formData: FormData) {
     nextExchangeRate = fx.rate.toFixed(6);
   }
 
-  // Header update + delete-then-reinsert items in one transaction so a
-  // failing item insert cannot leave the quote with its old items
-  // deleted. The delete comes BEFORE the inserts, which makes the edit
-  // path the more dangerous one.
+  // Header update + delete-then-reinsert items in one transaction, so a
+  // failed item insert rolls back the delete.
   await db.transaction(async (tx) => {
     await tx
       .update(quotes)

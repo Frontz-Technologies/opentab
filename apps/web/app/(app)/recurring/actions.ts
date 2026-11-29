@@ -105,9 +105,7 @@ export async function createRecurring(formData: FormData) {
     throw err;
   }
 
-  // Header + N item rows in a single transaction so a failing item
-  // insert rolls back the header instead of leaving a recurring
-  // invoice with missing items.
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
   const recurring = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(recurringInvoices)
@@ -254,8 +252,8 @@ export async function updateRecurring(id: string, formData: FormData) {
         ),
       );
 
-    // recurringInvoiceItems has no orgId column; the L<pre-check> guard
-    // above ensures `id` is session-verified before this DELETE runs.
+    // recurringInvoiceItems has no orgId column; the org-scoped lookup
+    // at the top of this action verified `id` before this DELETE runs.
     await tx
       .delete(recurringInvoiceItems)
       .where(eq(recurringInvoiceItems.recurringInvoiceId, id));

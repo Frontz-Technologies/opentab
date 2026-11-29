@@ -99,9 +99,7 @@ export async function createRecurringExpense(formData: FormData) {
     throw err;
   }
 
-  // Header + N item rows in a single transaction so a failing item
-  // insert rolls back the header instead of leaving a recurring
-  // expense with missing items.
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
   const recurring = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(recurringExpenses)
