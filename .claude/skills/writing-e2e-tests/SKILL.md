@@ -46,7 +46,8 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 2. Push the schema to that local DB if it changed: `pnpm db:push`.
 3. From the repo root: `pnpm e2e` (all specs, both projects). Narrow with `pnpm e2e e2e/NN-name.spec.ts --project=chromium`. `pnpm e2e:ui` opens the UI runner.
 4. Stop any dev or start server you launched when done (frees port 3000).
-   The e2e build turns on `NEXT_PUBLIC_FEATURE_AI_CHAT=on` (both commands in `playwright.config.ts` and `e2e.yml`), so the floating AI assistant button renders in every spec. If a click near the bottom right misses, the button may be covering the target.
+
+The e2e build turns on `NEXT_PUBLIC_FEATURE_AI_CHAT=on` (both commands in `playwright.config.ts` and `e2e.yml`), so the floating AI assistant button renders in every spec. If a click near the bottom right misses, the button may be covering the target.
 
 ## Flaky or failing
 
