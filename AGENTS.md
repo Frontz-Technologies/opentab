@@ -134,7 +134,8 @@ Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically b
 - `changing-db-schema` — tables/columns, PGlite test DDL, migrations. `.claude/skills/changing-db-schema/SKILL.md`
 - `adding-feature-page` — new page, server actions, reports. `.claude/skills/adding-feature-page/SKILL.md`
 - `adding-lib-module` — new `apps/web/lib/<module>/` deep module. `.claude/skills/adding-lib-module/SKILL.md`
-  Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against main (bugs, conventions, tests, readability) and reports findings without editing. Run it after implementing, before QA or a pull request.
+
+Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against main (bugs, conventions, tests, readability) and reports findings without editing. Run it after implementing, before QA or a pull request.
 
 ---
 
