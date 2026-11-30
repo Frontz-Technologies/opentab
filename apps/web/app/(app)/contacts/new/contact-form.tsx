@@ -14,6 +14,11 @@ import { ContactAddressSection } from "./contact-address-section";
 import { ContactDefaultsSection } from "./contact-defaults-section";
 import { ContactNotesSection } from "./contact-notes-section";
 
+// Keeps the form's initial state free of one `??` branch per field.
+function orEmpty(value: string | null | undefined): string {
+  return value ?? "";
+}
+
 interface ContactFormProps {
   contact?: Contact;
   capabilities: {
@@ -41,23 +46,25 @@ export function ContactForm({
     type: "success" | "error";
     message: string;
   } | null>(null);
-  const [vatValue, setVatValue] = useState(contact?.vatNumber ?? "");
-  const [companyValue, setCompanyValue] = useState(contact?.company ?? "");
-  const [addressLine1, setAddressLine1] = useState(contact?.addressLine1 ?? "");
-  const [city, setCity] = useState(contact?.city ?? "");
-  const [postalCode, setPostalCode] = useState(contact?.postalCode ?? "");
-  const [taxOffice, setTaxOffice] = useState(contact?.taxOffice ?? "");
+  const [vatValue, setVatValue] = useState(orEmpty(contact?.vatNumber));
+  const [companyValue, setCompanyValue] = useState(orEmpty(contact?.company));
+  const [addressLine1, setAddressLine1] = useState(
+    orEmpty(contact?.addressLine1),
+  );
+  const [city, setCity] = useState(orEmpty(contact?.city));
+  const [postalCode, setPostalCode] = useState(orEmpty(contact?.postalCode));
+  const [taxOffice, setTaxOffice] = useState(orEmpty(contact?.taxOffice));
   const [type, setType] = useState<string>(contact?.type ?? "client");
   const [classification, setClassification] = useState<string>(
     contact?.classification ?? "business",
   );
   const [defaultCurrency, setDefaultCurrency] = useState<string>(
-    contact?.defaultCurrency ?? "",
+    orEmpty(contact?.defaultCurrency),
   );
   const [defaultLanguage, setDefaultLanguage] = useState<string>(
-    contact?.defaultLanguage ?? "",
+    orEmpty(contact?.defaultLanguage),
   );
-  const [arGemi, setArGemi] = useState<string>(contact?.arGemi ?? "");
+  const [arGemi, setArGemi] = useState<string>(orEmpty(contact?.arGemi));
 
   async function handleLookup() {
     if (!vatValue.trim()) return;
