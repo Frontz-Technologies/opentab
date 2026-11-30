@@ -14,7 +14,7 @@ import { ContactAddressSection } from "./contact-address-section";
 import { ContactDefaultsSection } from "./contact-defaults-section";
 import { ContactNotesSection } from "./contact-notes-section";
 
-// Keeps the form's initial state free of one `??` branch per field.
+// Treats null and undefined DB values as empty strings for controlled inputs.
 function orEmpty(value: string | null | undefined): string {
   return value ?? "";
 }

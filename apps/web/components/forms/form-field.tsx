@@ -1,8 +1,6 @@
 import { Label } from "@/components/ui/label";
 
-// The shadcn `Input` renders 32px tall with an 8px radius and a focus ring, so
-// these forms keep their own 48px input look until the shadcn input is
-// restyled to match. Move this string into `Input` then.
+// Differs from shadcn `Input` (32px, 8px radius, focus ring); these forms use 48px inputs.
 export const inputClass =
   "w-full bg-surface-container-lowest border-none rounded-xl px-4 h-12 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:bg-surface-container-high transition-colors";
 
@@ -16,7 +14,7 @@ interface FieldProps {
 export function Field({ label, children, hint, required }: FieldProps) {
   return (
     <div className="space-y-1.5">
-      {/* The overrides keep the block label these forms always had. */}
+      {/* `block` replaces the Label's flex, `select-auto` re-enables text selection, `leading-5` sets the line height. */}
       <Label className="block leading-5 select-auto text-on-surface">
         {label}
         {required && <span className="text-tertiary ml-0.5">*</span>}
