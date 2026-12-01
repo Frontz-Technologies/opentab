@@ -9,7 +9,7 @@ Two ways to run. Pick one; do not run both at once (both bind port 3000).
 
 This skill is about the stack itself. To check that a change passes, use the checking-changes skill.
 
-To run a branch in a throwaway session with its own database and logs, use the debugging-opentab skill (`pnpm qa`).
+For manual QA and E2E testing, see the debugging-opentab skill.
 
 Sign-in in development works from any `http://localhost:<port>` or `http://127.0.0.1:<port>`, so a fallback port is fine. Production builds trust only `NEXT_PUBLIC_APP_URL` (plus `APP_URL`, `BETTER_AUTH_URL` and the request's own origin).
 

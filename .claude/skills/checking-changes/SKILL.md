@@ -28,7 +28,7 @@ pnpm check
 
 ## Notes
 
-- Unit tests use in-process PGlite and are slow on small machines. Don't run them while a dev server or a `pnpm qa` session is running on the same machine; stop it first (see the debugging-opentab skill).
+- Unit tests use in-process PGlite and are slow on small machines. Stop dev servers and builds on the same machine before running them.
 - Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
 - CI skips "Lint, Test & Build" and "Playwright e2e" on pull requests that only change markdown or `docs/` (the `changes` job in `pr-check.yml` and `e2e.yml`, using `dorny/paths-filter`). Format and the docs-reference test always run.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
