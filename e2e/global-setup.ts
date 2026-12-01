@@ -6,8 +6,7 @@ import path from "node:path";
 // `postgres` is a dependency of packages/db, not of the root. It ships as
 // ESM, so require() returns the module namespace: take its default export.
 // No `import.meta`: Playwright compiles this file to CJS, and `import.meta`
-// makes Node load it as ESM ("exports is not defined"). `rootDir` is the
-// repo root (where playwright.config.ts lives).
+// makes Node load it as ESM ("exports is not defined").
 function loadPostgres(rootDir: string) {
   const mod = createRequire(path.join(rootDir, "packages/db/package.json"))(
     "postgres",
@@ -98,7 +97,9 @@ const WARMUP_ROUTES: Array<{
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
   if (process.env.E2E_DATABASE_URL) {
-    await prepareLocalDatabase(process.env.E2E_DATABASE_URL, config.rootDir);
+    // Playwright's rootDir is the configured testDir (`e2e`).
+    const repoRoot = path.resolve(config.rootDir, "..");
+    await prepareLocalDatabase(process.env.E2E_DATABASE_URL, repoRoot);
   }
   const baseURL = config.projects[0]?.use?.baseURL ?? "http://localhost:3000";
   const ctx = await request.newContext({ baseURL, timeout: 120_000 });
