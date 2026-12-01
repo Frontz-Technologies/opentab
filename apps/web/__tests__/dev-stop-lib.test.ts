@@ -25,6 +25,15 @@ describe("findDevPids", () => {
     expect(findDevPids(procs, repo)).toEqual([]);
   });
 
+  it("matches the Next and worker script paths used by pnpm shims", () => {
+    const bin = `${repo}/apps/web/node_modules/.bin/..`;
+    const procs = [
+      { pid: 4, args: `node ${bin}/next/dist/bin/next dev` },
+      { pid: 5, args: `node ${bin}/tsx/dist/cli.mjs ./worker.ts` },
+    ];
+    expect(findDevPids(procs, repo)).toEqual([4, 5]);
+  });
+
   it("skips a worktree nested under this checkout", () => {
     const procs = [
       { pid: 11, args: `node ${repo}/.claude/worktrees/x/${nextBin} dev` },

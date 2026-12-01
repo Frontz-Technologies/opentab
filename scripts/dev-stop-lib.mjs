@@ -29,7 +29,8 @@ export function findDevPids(processes, repoPath, skipPids = []) {
       // unrelated argument does not identify a process we own.
       const entry = command.replace(/^["']/, "");
       if (!entry.startsWith(checkout)) return false;
-      const localEntry = entry.slice(checkout.length);
+      // pnpm's shims invoke scripts through node_modules/.bin/../.
+      const localEntry = entry.slice(checkout.length).replace("/.bin/../", "/");
       return NEXT_RE.test(localEntry) || WORKER_RE.test(localEntry);
     })
     .map(({ pid }) => pid);
