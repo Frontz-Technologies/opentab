@@ -36,7 +36,7 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 
 ## Web server and env
 
-- Outside CI, Playwright runs `pnpm --filter @opentab/web build` then `start` (a production build, not `next dev`) on port 3100 with env set in `playwright.config.ts`, against its own database `opentab_e2e`. It reuses a server already on `http://localhost:3100` and never one on 3000, so your `pnpm dev` and `opentab_dev` stay untouched. With `CI` set it starts no server, expects one on 3000, and uses the workflow's own service database.
+- Outside CI, Playwright runs `pnpm --filter @opentab/web build` then `start` (a production build, not `next dev`) on port 3200 with env set in `playwright.config.ts`, against its own database `opentab_e2e`. It reuses a server already on `http://localhost:3200` and never one on 3000, so your `pnpm dev` and `opentab_dev` stay untouched. With `CI` set it starts no server, expects one on 3000, and uses the workflow's own service database.
 - `.github/workflows/e2e.yml` (job "Playwright e2e") runs on every pull request to `main`, `develop` and `feature/**` branches, and is a required check on `main`. It starts Postgres, Redis and Gotenberg as services, builds and starts the app, then runs `pnpm e2e` with `CI` set, chromium project only. A spec that needs a phone layout in CI sets its own viewport with `test.use({ viewport: ... })`.
 - `NEXT_PUBLIC_*` values are baked in at build time. If your feature needs a new one, add it to the webServer `env` in `playwright.config.ts` (it applies to the build and the start). A server already running with an old build will not see your change: stop it so Playwright rebuilds.
 - Other server env your feature needs must also be added to that inline env.
@@ -46,7 +46,7 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 1. Start Postgres and Redis (the config expects `localhost:5432` and `localhost:6379`): `docker compose -f docker/docker-compose.dev.yml up -d postgres redis`. A dev stack on port 3000 does not interfere.
 2. Nothing to push by hand: `e2e/global-setup.ts` creates `opentab_e2e` if missing and pushes the schema to it before every run.
 3. From the repo root: `pnpm e2e` (all specs, both projects). Narrow with `pnpm e2e e2e/NN-name.spec.ts --project=chromium`. `pnpm e2e:ui` opens the UI runner.
-4. Stop any server you launched when done (frees port 3100).
+4. Stop any server you launched when done (frees port 3200).
 5. Before pushing a spec change, run `pnpm e2e:typecheck`. It type-checks `e2e/` and `playwright.config.ts` with `tsc` and needs no browser, so it also works on machines that cannot run Playwright. The PR check runs it too.
    The e2e build turns on `NEXT_PUBLIC_FEATURE_AI_CHAT=on` (both commands in `playwright.config.ts` and `e2e.yml`), so the floating AI assistant button renders in every spec. If a click near the bottom right misses, the button may be covering the target.
 
