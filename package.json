@@ -17,6 +17,7 @@
     "e2e:ui": "playwright test --ui",
     "e2e:typecheck": "tsc -p e2e",
     "qa": "node scripts/qa.mjs",
+    "dev:stop": "node scripts/dev-stop.mjs",
     "lint:count": "node scripts/lint-count.mjs",
     "knip": "knip",
     "dup": "jscpd",
