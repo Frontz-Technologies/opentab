@@ -26,5 +26,3 @@ It checks behaviour through the public interface, reads like a specification and
 - Failing-first evidence: quote the failing output, or name the tests you saw fail, in the PR description.
 - Rollback tests: inject the failure with a Postgres trigger in the PGlite test database instead of mocking the db. See "Simulating a failed write" in `SKILL.md`.
 - Writes: checking the stored result is part of the behaviour, not a side channel. Read the row back from the db and assert on it, because an action can return success and still have written nothing, or the wrong thing.
-
-Adapted from Matt Pocock's tdd skill (MIT).
