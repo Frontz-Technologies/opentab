@@ -61,7 +61,7 @@ jobs:
   check:
     name: Lint, Test & Build
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-latest
 
     services:
