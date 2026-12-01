@@ -15,38 +15,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import {
+  Field,
+  SectionHeading,
+  inputClass,
+} from "@/components/forms/form-field";
 import { createProduct, updateProduct } from "../actions";
-
-const inputClass =
-  "w-full bg-surface-container-lowest border-none rounded-xl px-4 h-12 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:bg-surface-container-high transition-colors";
-
-interface FieldProps {
-  label: string;
-  children: React.ReactNode;
-  hint?: string;
-  required?: boolean;
-}
-
-function Field({ label, children, hint, required }: FieldProps) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block font-medium text-sm text-on-surface">
-        {label}
-        {required && <span className="text-tertiary ml-0.5">*</span>}
-      </label>
-      {children}
-      {hint && <p className="text-xs text-on-surface-variant/70">{hint}</p>}
-    </div>
-  );
-}
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="font-headline text-lg font-bold text-on-surface mb-4">
-      {children}
-    </h3>
-  );
-}
 
 interface ProductFormProps {
   product?: Product;
