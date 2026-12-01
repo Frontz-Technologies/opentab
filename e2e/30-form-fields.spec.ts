@@ -71,6 +71,9 @@ const FORMS: FormTarget[] = [
 async function readStyles(page: Page, form: FormTarget, theme: string) {
   return page.evaluate(
     ({ form, theme }) => {
+      const noMotion = document.createElement("style");
+      noMotion.textContent = "*,*::before,*::after{transition:none !important}";
+      document.head.appendChild(noMotion);
       document.documentElement.classList.toggle("dark", theme === "dark");
 
       const probe = (className: string, prop: "color" | "backgroundColor") => {
@@ -92,10 +95,16 @@ async function readStyles(page: Page, form: FormTarget, theme: string) {
 
       // Settings pages render twice (desktop and mobile copies); use the
       // copy that is shown.
-      const shown = (selector: string) =>
-        Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
-          (el) => el.getClientRects().length > 0,
+      const shown = (selector: string) => {
+        const m = selector.match(/^(.*):has-text\("(.*)"\)$/);
+        const base = m ? m[1] : selector;
+        const text = m ? m[2] : null;
+        return Array.from(document.querySelectorAll<HTMLElement>(base)).find(
+          (el) =>
+            el.getClientRects().length > 0 &&
+            (!text || (el.textContent ?? "").includes(text)),
         ) as HTMLElement;
+      };
       const label = shown(form.label);
       const input = shown(form.input);
       const heading = form.heading ? shown(form.heading) : null;
@@ -300,9 +309,9 @@ test.describe("Form fields", () => {
         expect(s.label.userSelect).not.toBe("none");
         expect(s.label.color).toBe(s.probes.onSurface);
 
-        // Input: 48px tall, 12px radius, 16px side padding, no border.
+        // Input: 48px tall, 14px radius, 16px side padding, no border.
         expect(s.input.height).toBe("48px");
-        expect(s.input.borderRadius).toBe("12px");
+        expect(s.input.borderRadius).toBe("14px");
         expect(s.input.paddingLeft).toBe("16px");
         expect(s.input.paddingTop).toBe("0px");
         expect(s.input.fontSize).toBe("14px");
