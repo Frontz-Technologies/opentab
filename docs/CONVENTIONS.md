@@ -521,3 +521,5 @@ const t = useTranslations("invoices");
 - **PR titles** follow the same Conventional Commits format as commit messages.
 
 **Commit granularity:** commit at logical checkpoints, not at save points. A commit should represent a complete, coherent change that could be reverted independently without breaking the app.
+
+<!-- ci skip test, do not merge -->
