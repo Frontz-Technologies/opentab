@@ -8,6 +8,7 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+// Convert a label to a lowercase, hyphen-separated slug.
 export function slugify(text: string): string {
   return text
     .toLowerCase()
