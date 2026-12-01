@@ -36,7 +36,7 @@ Walk this list for a change before you call it verified. Skip an item only when 
 - Cross-org: with a second org's data present, check the page and action never show or change it.
 - Both themes (dark and light) and a mobile width such as 375 px.
 - Locales `el` and `es`, not only `en`: no missing keys, no overflow from longer text.
-- After every write, read the stored result from the session database (`db` in `state.json`) with `docker exec opentab-dev-postgres psql -U opentab -d <db>`, or in a test. A success message proves nothing.
+- After every write, read the stored result from the session database (`db` in `state.json`) with `docker exec opentab-dev-postgres sh -c 'psql -U "$POSTGRES_USER" -d <db>'`, or in a test. A success message proves nothing.
 - `pnpm qa logs --errors` shows no new server or worker errors, and the browser console is clean.
 - One screenshot per acceptance criterion, saved in the session's `screenshots/` folder.
 - Before anything goes into a PR, check screenshots and logs for emails, hostnames, IPs and tokens.
