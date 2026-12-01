@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .next-e2e/
+apps/web/next-env.d.ts
 dist/
 .turbo/
 .env

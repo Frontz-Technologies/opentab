@@ -83,16 +83,12 @@ export default defineConfig({
         // Tester iteration at SHA 4985901 confirmed a 10× speedup on
         // list-page navigations (demo-mode spec 120 s timeout → 9.4 s
         // PASS) because `next start` serves pre-compiled routes instead
-        // of paying 5–20 s per-route cold compile on first visit. Build
-        // runs once (~1–2 min); subsequent test runs reuse the server
-        // via `reuseExistingServer`.
+        // of paying 5–20 s per-route cold compile on first visit.
         //
         // `env` below applies to both the build and the start. NEXT_PUBLIC_*
         // values are baked in at build time.
-        // `next build` rewrites the tracked apps/web/next-env.d.ts to point at
-        // the e2e dist dir; the git checkout puts it back (skipped outside git).
         command:
-          "pnpm --filter @opentab/web build && (git checkout -- apps/web/next-env.d.ts || echo skip) && pnpm --filter @opentab/web start",
+          "pnpm --filter @opentab/web build && pnpm --filter @opentab/web start",
         env: {
           DATABASE_URL: LOCAL_E2E_DB_URL,
           BETTER_AUTH_SECRET: "e2e-test-secret-at-least-32-chars!",
@@ -106,8 +102,8 @@ export default defineConfig({
           NEXT_PUBLIC_FEATURE_AI_CHAT: "on",
         },
         url: LOCAL_E2E_BASE_URL,
-        // Only ever reuses a server on 3200, never a dev server on 3000.
-        reuseExistingServer: true,
+        // An existing server may be connected to a different database.
+        reuseExistingServer: false,
         // Accommodate first-time build: pnpm build + .next compile ≈ 1–2 min.
         timeout: 300_000,
       },
