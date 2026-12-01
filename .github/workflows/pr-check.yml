@@ -102,6 +102,9 @@ jobs:
           pnpm --filter @opentab/web exec tsc --noEmit
           pnpm --filter @opentab/db exec tsc --noEmit
 
+      - name: Typecheck e2e specs
+        run: pnpm e2e:typecheck
+
       - name: Run tests with coverage
         run: pnpm test -- --coverage
         env:
