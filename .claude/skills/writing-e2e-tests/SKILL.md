@@ -28,6 +28,9 @@ Every user-visible feature PR ships a happy-path Playwright spec. Do not defer i
 - Native `<select name="...">` elements still use `locator('select[name="type"]').selectOption(...)`.
 - Next.js adds a route announcer with `role="alert"`, so a bare `getByRole("alert")` hits two elements and fails strict mode. Scope it: `page.getByRole("alert").filter({ hasText: /\S/ })` (see the auth spec in `e2e/`).
 - After auth, assert the URL: `await expect(page).toHaveURL(/dashboard/)`. Do not assert a heading; the dashboard greeting is time-based.
+- Settings pages render their content twice (a desktop and a mobile copy), so scope locators with `:visible` there, as `e2e/30-form-fields.spec.ts` does.
+- Code inside `page.evaluate` runs in the browser: `document.querySelectorAll` takes plain CSS only, and Playwright selectors such as `:has-text` throw.
+- Before reading computed styles, turn off CSS transitions (see spec 30), or you read a value mid-animation. Take expected values from the Tailwind class in the code, not from memory.
 - Keep assertions on user-visible text through i18n strings in `apps/web/messages/en.json`; do not hardcode copy you have not checked there.
 
 ## New auth-gated routes
