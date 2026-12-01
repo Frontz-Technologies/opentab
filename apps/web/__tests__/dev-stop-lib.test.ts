@@ -37,8 +37,26 @@ describe("findDevPids", () => {
       { pid: 20, args: "/System/Library/mdworker_shared -s mdworker" },
       { pid: 21, args: `node ${repo}/node_modules/.bin/eslint .` },
       { pid: 22, args: `node ${repo}/${nextBin} build` },
+      { pid: 23, args: `grep "next dev" ${repo}` },
+      { pid: 24, args: `/bin/bash -c 'node ${repo}/${nextBin} dev'` },
+      {
+        pid: 25,
+        args: `node ${repo}/scripts/inspect.mjs ${repo}/${nextBin} dev`,
+      },
+      { pid: 26, args: `node ${repo}/scripts/inspect.mjs ${repo}/worker.ts` },
     ];
     expect(findDevPids(procs, repo)).toEqual([]);
+  });
+
+  it("matches an absolute Node binary and a quoted web package script path", () => {
+    const checkout = "C:\\Dev\\OpenTab App";
+    const procs = [
+      {
+        pid: 31,
+        args: `"C:\\Program Files\\nodejs\\node.exe" "${checkout}\\apps\\web\\node_modules\\next\\dist\\bin\\next" dev`,
+      },
+    ];
+    expect(findDevPids(procs, checkout)).toEqual([31]);
   });
 
   it("handles Windows paths with other case and backslashes", () => {

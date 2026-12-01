@@ -23,14 +23,16 @@ function listProcesses() {
     });
     return parsePs(out);
   }
-  return parsePs(execFileSync("ps", ["-eo", "pid,args"], { encoding: "utf8" }));
+  return parsePs(
+    execFileSync("ps", ["-ww", "-eo", "pid,args"], { encoding: "utf8" }),
+  );
 }
 
 function stop(pid) {
   if (isWindows) {
     // /T also ends children, such as next-server under next dev.
     execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
-      stdio: "ignore",
+      stdio: ["ignore", "pipe", "pipe"],
     });
   } else {
     process.kill(pid, "SIGTERM");
@@ -48,9 +50,8 @@ if (pids.length === 0) {
     try {
       stop(pid);
       console.log(`Stopped ${pid}: ${args.slice(0, 120)}`);
-    } catch {
-      // Already gone, for example as a child of an earlier kill.
-      console.log(`Skipped ${pid}: already exited`);
+    } catch (error) {
+      console.error(`Could not stop ${pid}: ${error.message}`);
     }
   }
 }
