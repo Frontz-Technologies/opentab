@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { deriveTrustedOrigins } from "../lib/auth-trusted-origins";
 
 const ENVS = ["NEXT_PUBLIC_APP_URL", "APP_URL", "BETTER_AUTH_URL"] as const;
@@ -50,5 +50,76 @@ describe("deriveTrustedOrigins", () => {
     expect(deriveTrustedOrigins(undefined)).toEqual([
       "https://app.opentab.tech",
     ]);
+  });
+});
+
+describe("deriveTrustedOrigins: local dev origins", () => {
+  const reqFrom = (origin: string) =>
+    new Request("http://localhost:3000/api/auth/sign-in/email", {
+      headers: { origin },
+    });
+
+  beforeEach(() => {
+    for (const k of ENVS) delete process.env[k];
+    process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("trusts http://localhost:<any port> in development", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(deriveTrustedOrigins(reqFrom("http://localhost:3001"))).toContain(
+      "http://localhost:3001",
+    );
+  });
+
+  it("trusts http://127.0.0.1:<any port> in development", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(deriveTrustedOrigins(reqFrom("http://127.0.0.1:4555"))).toContain(
+      "http://127.0.0.1:4555",
+    );
+  });
+
+  it("does not trust another localhost port in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(
+      deriveTrustedOrigins(reqFrom("http://localhost:3001")),
+    ).not.toContain("http://localhost:3001");
+  });
+
+  it("trusts only the configured origin in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(deriveTrustedOrigins(reqFrom("http://127.0.0.1:3001"))).toEqual([
+      "http://localhost:3000",
+    ]);
+  });
+
+  it.each([
+    "http://localhost.evil.com:3000",
+    "http://localhost:3000@evil.com",
+    "http://evil.com:3000#http://localhost:3000",
+    "https://localhost:3001",
+    "http://localhost",
+    "http://localhost:abc",
+  ])("never trusts %s", (origin) => {
+    for (const env of ["development", "production"]) {
+      vi.stubEnv("NODE_ENV", env);
+      const origins = deriveTrustedOrigins(reqFrom(origin));
+      expect(origins).not.toContain(origin);
+      expect(origins).toEqual(["http://localhost:3000"]);
+    }
+  });
+
+  it("does not trust a LAN address in development unless configured", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(
+      deriveTrustedOrigins(reqFrom("http://192.168.1.5:3000")),
+    ).not.toContain("http://192.168.1.5:3000");
+    process.env.NEXT_PUBLIC_APP_URL = "http://192.168.1.5:3000";
+    expect(deriveTrustedOrigins(reqFrom("http://192.168.1.5:3000"))).toContain(
+      "http://192.168.1.5:3000",
+    );
   });
 });
