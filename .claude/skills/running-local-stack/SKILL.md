@@ -11,6 +11,8 @@ This skill is about the stack itself. To check that a change passes, use the che
 
 To run a branch in a throwaway session with its own database and logs, use the debugging-opentab skill (`pnpm qa`).
 
+Sign-in in development works from any `http://localhost:<port>` or `http://127.0.0.1:<port>`, so a fallback port is fine. Production builds trust only `NEXT_PUBLIC_APP_URL` (plus `APP_URL`, `BETTER_AUTH_URL` and the request's own origin).
+
 ## A. Docker dev stack (preferred, full stack)
 
 1. First time only: `cp docker/.env.dev.sample docker/.env`. Defaults work as-is. The compose file reads `docker/.env`, so compose fails without it.

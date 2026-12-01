@@ -7,13 +7,13 @@ description: Use when writing or changing Vitest unit or integration tests in Op
 
 ## Test first
 
-Write the test before the change and watch it fail once:
+Write the test before the change and watch it fail once.
 
 - Bug fix: a test that reproduces the bug.
-- Refactor: if the code has no tests, add characterisation tests that pass on the current code, then refactor with them green.
-- Feature: a test per acceptance criterion, failing until the feature works.
+- Refactor: characterisation tests that pass on the current code first, then refactor with them green.
+- Feature: a test per acceptance criterion, failing until it works. Say in the PR which tests you saw fail first.
 
-Say in the PR which tests you saw fail first.
+Read `references/tdd.md` before writing tests.
 
 ## Where tests live
 
