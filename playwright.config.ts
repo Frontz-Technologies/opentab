@@ -11,6 +11,23 @@ import { randomUUID } from "node:crypto";
 process.env.OPENTAB_E2E_RUN_ID ??= randomUUID().slice(0, 8);
 console.log(`[playwright] run id = ${process.env.OPENTAB_E2E_RUN_ID}`);
 
+// Local runs get their own database and port so e2e never writes into the
+// developer's working `opentab_dev` or attaches to their `pnpm dev` on 3000.
+// CI sets its own service DB and starts its own app on 3000, so it is
+// untouched. global-setup.ts reads E2E_DATABASE_URL to create and migrate
+// the local database.
+// 3200 because the neighbours are taken: 3000 is `pnpm dev`, 3001-3099 is the
+// `pnpm qa` range (scripts/qa.mjs), and 3100 is Gotenberg in the dev compose
+// stack (the PDF spec defaults GOTENBERG_URL to it).
+const LOCAL_E2E_PORT = 3200;
+const LOCAL_E2E_DB_URL =
+  "postgresql://opentab:opentab_dev@localhost:5432/opentab_e2e";
+const LOCAL_E2E_BASE_URL = `http://localhost:${LOCAL_E2E_PORT}`;
+if (!process.env.CI) {
+  process.env.E2E_DATABASE_URL = LOCAL_E2E_DB_URL;
+  process.env.E2E_BASE_URL = LOCAL_E2E_BASE_URL;
+}
+
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -29,7 +46,13 @@ export default defineConfig({
   timeout: 60_000,
   // CI keeps an HTML report too, uploaded as a workflow artifact.
   reporter: process.env.CI
-    ? [["list"], ["github"], ["html", { open: "never" }]]
+    ? [
+        ["list"],
+        ["github"],
+        ["html", { open: "never" }],
+        // Read by scripts/flaky-report.mjs in the e2e workflow.
+        ["json", { outputFile: "test-results/results.json" }],
+      ]
     : "html",
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
@@ -60,17 +83,27 @@ export default defineConfig({
         // Tester iteration at SHA 4985901 confirmed a 10× speedup on
         // list-page navigations (demo-mode spec 120 s timeout → 9.4 s
         // PASS) because `next start` serves pre-compiled routes instead
-        // of paying 5–20 s per-route cold compile on first visit. Build
-        // runs once (~1–2 min); subsequent test runs reuse the server
-        // via `reuseExistingServer`.
+        // of paying 5–20 s per-route cold compile on first visit.
         //
-        // NEXT_PUBLIC_* env vars are baked at build time, so they must
-        // be set on the build command too (and repeated for start — node
-        // env isn't shared across the `&&` boundary in POSIX sh).
+        // `env` below applies to both the build and the start. NEXT_PUBLIC_*
+        // values are baked in at build time.
         command:
-          'DATABASE_URL="postgresql://opentab:opentab_dev@localhost:5432/opentab_dev" BETTER_AUTH_SECRET="e2e-test-secret-at-least-32-chars!" NEXT_PUBLIC_APP_URL="http://localhost:3000" REDIS_URL="redis://localhost:6379" DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_FEATURE_AI_CHAT=on pnpm --filter @opentab/web build && DATABASE_URL="postgresql://opentab:opentab_dev@localhost:5432/opentab_dev" BETTER_AUTH_SECRET="e2e-test-secret-at-least-32-chars!" NEXT_PUBLIC_APP_URL="http://localhost:3000" REDIS_URL="redis://localhost:6379" DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_FEATURE_AI_CHAT=on pnpm --filter @opentab/web start',
-        url: "http://localhost:3000",
-        reuseExistingServer: !process.env.CI,
+          "pnpm --filter @opentab/web build && pnpm --filter @opentab/web start",
+        env: {
+          DATABASE_URL: LOCAL_E2E_DB_URL,
+          BETTER_AUTH_SECRET: "e2e-test-secret-at-least-32-chars!",
+          NEXT_PUBLIC_APP_URL: LOCAL_E2E_BASE_URL,
+          PORT: String(LOCAL_E2E_PORT),
+          // Own build dir: `next build` into .next would break a running `next dev`.
+          NEXT_DIST_DIR: ".next-e2e",
+          REDIS_URL: "redis://localhost:6379",
+          DEMO_SAMPLE_DATA_ENABLED: "true",
+          NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
+          NEXT_PUBLIC_FEATURE_AI_CHAT: "on",
+        },
+        url: LOCAL_E2E_BASE_URL,
+        // An existing server may be connected to a different database.
+        reuseExistingServer: false,
         // Accommodate first-time build: pnpm build + .next compile ≈ 1–2 min.
         timeout: 300_000,
       },

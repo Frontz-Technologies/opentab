@@ -12,6 +12,7 @@ node_modules
 dist
 .vite
 .next
+.next-e2e
 .turbo
 
 # Test and output artifacts

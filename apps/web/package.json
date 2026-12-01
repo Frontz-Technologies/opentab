@@ -10,7 +10,8 @@
     "lint:quality": "eslint -c eslint.quality.config.mjs .",
     "test": "vitest run",
     "worker": "tsx ./worker.ts",
-    "check": "pnpm lint && pnpm exec tsc --noEmit && pnpm test"
+    "typecheck": "next typegen && tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.53",

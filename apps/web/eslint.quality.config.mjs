@@ -18,6 +18,7 @@ const config = [
     ignores: [
       "components/ui/**",
       ".next/**",
+      ".next-e2e/**",
       "coverage/**",
       "node_modules/**",
       "**/*.d.ts",
