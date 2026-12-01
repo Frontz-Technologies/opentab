@@ -9,8 +9,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      # Root dependencies only: turbo and the detection script need nothing else.
+      - name: Install root dependencies
+        run: pnpm install --frozen-lockfile --filter .
+
+      - id: detect
+        name: Detect affected packages and root config changes
+        run: node scripts/ci-changes.mjs ${{ github.event.pull_request.base.sha }}
+
+  # Runs on every pull request, docs-only ones included: cheap and not covered
+  # by turbo. The heavy job below also runs both on code pull requests.
+  docs:
+    name: Format & docs references
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Docs reference existing files
+        run: pnpm --filter @opentab/web exec vitest run __tests__/docs-references.test.ts
+
   check:
     name: Lint, Test & Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -56,6 +107,15 @@ jobs:
 
       - name: Check formatting
         run: pnpm format:check
+
+      - name: Restore ESLint cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-${{ github.head_ref || github.ref_name }}-
+            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-main-
 
       - name: Lint
         run: pnpm lint

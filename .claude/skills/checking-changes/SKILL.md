@@ -30,6 +30,7 @@ pnpm check
 
 - Unit tests use in-process PGlite and are slow on small machines. Don't run them while a dev server or a `pnpm qa` session is running on the same machine; stop it first (see the debugging-opentab skill).
 - Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
+- CI skips "Lint, Test & Build" and "Playwright e2e" on pull requests that change no code (`scripts/ci-changes.mjs`: turbo's affected packages plus root config, `scripts/`, `e2e/` and `.github/`). Format and the docs-reference test always run. Run `node scripts/ci-changes.mjs origin/main` to see what CI decides.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
 - Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.
 - In Claude Code, a Stop hook already lints and typechecks changed files. It doesn't replace this full run.
