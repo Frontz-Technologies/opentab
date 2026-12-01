@@ -19,9 +19,9 @@ jobs:
     steps:
       # No checkout: on pull_request events paths-filter lists changed files
       # through the GitHub API. A PR is code unless every changed file is
-      # markdown, under docs/ or under .claude/.
+      # markdown or under docs/.
       - id: filter
-        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           predicate-quantifier: every
           filters: |
@@ -29,7 +29,6 @@ jobs:
               - '**'
               - '!**/*.md'
               - '!docs/**'
-              - '!.claude/**'
 
   e2e:
     name: Playwright e2e
