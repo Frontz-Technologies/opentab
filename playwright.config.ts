@@ -11,6 +11,20 @@ import { randomUUID } from "node:crypto";
 process.env.OPENTAB_E2E_RUN_ID ??= randomUUID().slice(0, 8);
 console.log(`[playwright] run id = ${process.env.OPENTAB_E2E_RUN_ID}`);
 
+// Local runs get their own database and port so e2e never writes into the
+// developer's working `opentab_dev` or attaches to their `pnpm dev` on 3000.
+// CI sets its own service DB and starts its own app on 3000, so it is
+// untouched. global-setup.ts reads E2E_DATABASE_URL to create and migrate
+// the local database.
+const LOCAL_E2E_PORT = 3100;
+const LOCAL_E2E_DB_URL =
+  "postgresql://opentab:opentab_dev@localhost:5432/opentab_e2e";
+const LOCAL_E2E_BASE_URL = `http://localhost:${LOCAL_E2E_PORT}`;
+if (!process.env.CI) {
+  process.env.E2E_DATABASE_URL = LOCAL_E2E_DB_URL;
+  process.env.E2E_BASE_URL = LOCAL_E2E_BASE_URL;
+}
+
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -64,13 +78,23 @@ export default defineConfig({
         // runs once (~1–2 min); subsequent test runs reuse the server
         // via `reuseExistingServer`.
         //
-        // NEXT_PUBLIC_* env vars are baked at build time, so they must
-        // be set on the build command too (and repeated for start — node
-        // env isn't shared across the `&&` boundary in POSIX sh).
+        // `env` below applies to both the build and the start. NEXT_PUBLIC_*
+        // values are baked in at build time.
         command:
-          'DATABASE_URL="postgresql://opentab:opentab_dev@localhost:5432/opentab_dev" BETTER_AUTH_SECRET="e2e-test-secret-at-least-32-chars!" NEXT_PUBLIC_APP_URL="http://localhost:3000" REDIS_URL="redis://localhost:6379" DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_FEATURE_AI_CHAT=on pnpm --filter @opentab/web build && DATABASE_URL="postgresql://opentab:opentab_dev@localhost:5432/opentab_dev" BETTER_AUTH_SECRET="e2e-test-secret-at-least-32-chars!" NEXT_PUBLIC_APP_URL="http://localhost:3000" REDIS_URL="redis://localhost:6379" DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true NEXT_PUBLIC_FEATURE_AI_CHAT=on pnpm --filter @opentab/web start',
-        url: "http://localhost:3000",
-        reuseExistingServer: !process.env.CI,
+          "pnpm --filter @opentab/web build && pnpm --filter @opentab/web start",
+        env: {
+          DATABASE_URL: LOCAL_E2E_DB_URL,
+          BETTER_AUTH_SECRET: "e2e-test-secret-at-least-32-chars!",
+          NEXT_PUBLIC_APP_URL: LOCAL_E2E_BASE_URL,
+          PORT: String(LOCAL_E2E_PORT),
+          REDIS_URL: "redis://localhost:6379",
+          DEMO_SAMPLE_DATA_ENABLED: "true",
+          NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
+          NEXT_PUBLIC_FEATURE_AI_CHAT: "on",
+        },
+        url: LOCAL_E2E_BASE_URL,
+        // Only ever reuses a server on 3100, never a dev server on 3000.
+        reuseExistingServer: true,
         // Accommodate first-time build: pnpm build + .next compile ≈ 1–2 min.
         timeout: 300_000,
       },

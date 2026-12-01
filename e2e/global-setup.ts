@@ -1,4 +1,47 @@
 import { type FullConfig, request } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+// `postgres` is a dependency of packages/db, not of the root. It ships as
+// ESM, so require() returns the module namespace: take its default export.
+const postgresModule = createRequire(
+  new URL("../packages/db/package.json", import.meta.url),
+)("postgres");
+const postgres = postgresModule.default ?? postgresModule;
+
+/**
+ * Creates the local e2e database if missing and pushes the schema to it.
+ * `E2E_DATABASE_URL` is set by playwright.config.ts for local runs only, so
+ * CI (which has its own pushed service DB) skips this. Only touches the
+ * `opentab_e2e` database: it refuses any other name.
+ */
+async function prepareLocalDatabase(url: string): Promise<void> {
+  const target = new URL(url);
+  const name = target.pathname.slice(1);
+  if (name !== "opentab_e2e") {
+    throw new Error(
+      `[e2e global-setup] refusing to prepare database "${name}"`,
+    );
+  }
+  const admin = new URL(url);
+  admin.pathname = "/postgres";
+  const sql = postgres(admin.toString(), { max: 1, onnotice: () => {} });
+  try {
+    const rows = await sql`SELECT 1 FROM pg_database WHERE datname = ${name}`;
+    if (rows.length === 0) await sql.unsafe(`CREATE DATABASE "${name}"`);
+  } finally {
+    await sql.end();
+  }
+  execFileSync(
+    "pnpm",
+    ["--filter", "@opentab/db", "exec", "drizzle-kit", "push", "--force"],
+    {
+      env: { ...process.env, DATABASE_URL: url },
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    },
+  );
+}
 
 /**
  * Warm Next.js dev-mode routes before any spec runs.
@@ -44,6 +87,9 @@ const WARMUP_ROUTES: Array<{
 ];
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
+  if (process.env.E2E_DATABASE_URL) {
+    await prepareLocalDatabase(process.env.E2E_DATABASE_URL);
+  }
   const baseURL = config.projects[0]?.use?.baseURL ?? "http://localhost:3000";
   const ctx = await request.newContext({ baseURL, timeout: 120_000 });
   const startedAt = Date.now();
