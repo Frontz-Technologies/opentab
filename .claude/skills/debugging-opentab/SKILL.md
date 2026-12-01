@@ -27,6 +27,20 @@ pnpm qa start --prod --flag NEXT_PUBLIC_FEATURE_AI_CHAT=on
 - Check browser console errors with Playwright. Keep screenshots and throwaway scripts in the session folder.
 - Reproduce the bug before fixing it. For a UI change, capture before (on the default branch) and after.
 
+## Beyond the happy path
+
+Walk this list for a change before you call it verified. Skip an item only when it can't apply, and say so.
+
+- Input: empty, invalid, too large and boundary values (zero, maximum length, first and last allowed).
+- Roles: repeat the action as the other roles, not only the owner.
+- Cross-org: with a second org's data present, check the page and action never show or change it.
+- Both themes (dark and light) and a mobile width such as 375 px.
+- Locales `el` and `es`, not only `en`: no missing keys, no overflow from longer text.
+- After every write, read the stored result from the session database (`db` in `state.json`) with `docker exec opentab-dev-postgres sh -c 'psql -U "$POSTGRES_USER" -d <db>'`, or in a test. A success message proves nothing.
+- `pnpm qa logs --errors` shows no new server or worker errors, and the browser console is clean.
+- One screenshot per acceptance criterion, saved in the session's `screenshots/` folder.
+- Before anything goes into a PR, check screenshots and logs for emails, hostnames, IPs and tokens.
+
 ## E2E on a clean database
 
 Start a `--prod` session, then `pnpm qa e2e e2e/NN-name.spec.ts` (chromium, `CI=1`, against the session URL). Run a new spec alone once, not only in the full suite. The run tees its output to `work-tmp/qa/<id>/e2e.log` and writes the exit code to `work-tmp/qa/<id>/e2e-exit` when it ends, so for a long run over SSH start it in the background and poll that one file: no file means still running, `0` means passed.
