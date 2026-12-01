@@ -27,6 +27,8 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 - Run `pnpm dev` at repo root: turbo runs `dev` and `worker` in parallel.
 - Postgres and redis are not started for you. Start them separately (for example `docker compose -f docker/docker-compose.dev.yml up postgres redis -d`) and point `DATABASE_URL`/`REDIS_URL` at localhost via an env file (see `.env.example`, `apps/web/.env.example`). The sample in `docker/.env.dev.sample` uses container hostnames that do not resolve from the host.
 - Apply the schema to your local dev DB: `pnpm db:push`. Never point it at a shared or production DB.
+- Stop with Ctrl-C, or `pnpm dev:stop` when the process is detached or in another terminal. `pnpm dev:stop` ends only this checkout's `next dev`/`next start` and worker, found by this checkout's path in their command line. It leaves other checkouts and unrelated processes alone, so do not use `pkill -f worker`.
+- Unit tests size their worker pool to the machine (half the cores), so they can run next to a dev server. Do not run them while a heavy build (`next build`, a Docker build) is running: PGlite tests are CPU heavy and time out under load.
 
 ## Feature flags and demo login
 
@@ -44,7 +46,7 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 - App not up: `make dev-ps`, then `make dev-logs`. For the worker: `docker compose -f docker/docker-compose.dev.yml logs -f worker`.
 - Jobs not running: the worker is a separate process and needs `REDIS_URL`. In `pnpm dev` it starts alongside; in Docker confirm the worker container is up. To add a job, see the adding-background-job skill.
 - Stale DB volume or wrong DB name: the entrypoint creates the DB if absent; otherwise `make clean` (destructive) and restart.
-- After testing, stop everything: Ctrl-C or `make dev-down` for Docker, and kill any background `pnpm dev`. Leaving servers running holds ports 3000/5432/6379 and breaks the next run (AGENTS.md requires this).
+- After testing, stop everything: Ctrl-C or `make dev-down` for Docker, and `pnpm dev:stop` for any background `pnpm dev`. Leaving servers running holds ports 3000/5432/6379 and breaks the next run (AGENTS.md requires this).
 
 ## Env vars: the silent-drop pitfall
 
