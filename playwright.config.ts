@@ -43,7 +43,13 @@ export default defineConfig({
   timeout: 60_000,
   // CI keeps an HTML report too, uploaded as a workflow artifact.
   reporter: process.env.CI
-    ? [["list"], ["github"], ["html", { open: "never" }]]
+    ? [
+        ["list"],
+        ["github"],
+        ["html", { open: "never" }],
+        // Read by scripts/flaky-report.mjs in the e2e workflow.
+        ["json", { outputFile: "test-results/results.json" }],
+      ]
     : "html",
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
