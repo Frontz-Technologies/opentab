@@ -1,0 +1,38 @@
+
+> opentab@0.1.0 qa /Users/REDACTED/Develop/git/opentab-qa
+> node scripts/qa.mjs status
+
+qa-20261201-213525  running  prod  http://localhost:3999  2m
+== signup
+HTTP 200
+{"token":"REDACTED","user":{"name":"QA User","email":"qa-1796153840@example.test","emailVerified":false,"image":null,"createdAt":"2026-12-01T19:37:21.014Z","updatedAt":"2026-12
+== Origin: http://localhost:3999
+HTTP 200
+{"redirect":false,"token":"REDACTED","user":{"name":"QA User","email":"qa-1796153840@example.test","emailVerified":false,"image":null,"c
+== Origin: http://127.0.0.1:3001
+HTTP 403
+{"message":"Invalid origin","code":"INVALID_ORIGIN"}
+== Origin: http://localhost:4444
+HTTP 403
+{"message":"Invalid origin","code":"INVALID_ORIGIN"}
+== Origin: http://localhost:3000@evil.com
+HTTP 429
+{"message":"Too many requests. Please try again later."}
+== Origin: http://localhost:3001
+HTTP 200
+{"redirect":false,"token":"REDACTED","user":{"name":"QA User","email":"qa-1796153840@example.test","emailVerified":false,"image":null,"c
+attempt 1 HTTP 403
+{"message":"Invalid origin","code":"INVALID_ORIGIN"}
+app.log
+build.log
+db-push.log
+screenshots
+state.json
+worker.log
+11:2026-12-01T19:37:31.864Z ERROR [Better Auth]: Invalid origin: http://127.0.0.1:3001
+12:2026-12-01T19:37:37.225Z ERROR [Better Auth]: Invalid origin: http://localhost:4444
+13:2026-12-01T19:38:26.550Z ERROR [Better Auth]: Invalid origin: http://localhost:3000@evil.com
+---
+      13 app.log
+     440 build.log
+     453 total

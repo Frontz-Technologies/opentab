@@ -1,0 +1,13 @@
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:3001
+   - Network:      http://REDACTED-LAN-IP:3001
+
+ ✓ Starting...
+[demo] DEMO_SAMPLE_DATA_ENABLED=true — "Try the demo" card will appear on /login and auto-provision demo@opentab.dev on first click
+ ✓ Ready in 2.1s
+(node:9864) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:9864) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-01T19:37:31.864Z ERROR [Better Auth]: Invalid origin: http://127.0.0.1:3001
+2026-12-01T19:37:37.225Z ERROR [Better Auth]: Invalid origin: http://localhost:4444
+2026-12-01T19:38:26.550Z ERROR [Better Auth]: Invalid origin: http://localhost:3000@evil.com
