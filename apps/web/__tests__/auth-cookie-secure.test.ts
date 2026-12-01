@@ -17,7 +17,11 @@ async function sessionCookieFor(appUrl: string) {
   return ctx.authCookies.sessionToken;
 }
 
-describe("Better Auth session cookie Secure flag", () => {
+// Each test resets modules and re-imports the whole auth server, which takes
+// about a second on an idle machine and several under load. The env differs
+// per test, so the import cannot be shared; give the file more room instead
+// of raising the global timeout.
+describe("Better Auth session cookie Secure flag", { timeout: 30_000 }, () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });

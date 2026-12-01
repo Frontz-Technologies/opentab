@@ -15,10 +15,12 @@ export default defineConfig({
       reporter: ["text-summary", "html"],
       thresholds: { statements: 59, branches: 47, functions: 69, lines: 60 },
     },
-    // PGlite WASM instances collide when too many run concurrently.
-    // Cap the thread pool so total memory pressure stays bounded.
+    // PGlite WASM instances collide when too many run concurrently, and each
+    // one is memory and CPU heavy. Cap the thread pool at half the cores: a
+    // fixed 4 took every core of a 4-core laptop, so tests timed out while a
+    // dev server was also running.
     pool: "threads",
-    maxWorkers: 4,
+    maxWorkers: "50%",
   },
   esbuild: {
     jsx: "automatic",
