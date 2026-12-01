@@ -8,6 +8,7 @@
     "**/*.test.tsx",
     "**/components/ui/**",
     "**/.next/**",
+    "**/.next-e2e/**",
     "**/node_modules/**",
     "**/migrations/**",
     "**/packages/db/src/schema/**",

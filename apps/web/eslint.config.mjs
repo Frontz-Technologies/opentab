@@ -17,6 +17,8 @@ const STRICT_LIB_MODULES = ["logging", "security", "sentry", "storage", "fx"];
 
 const eslintConfig = [
   ...nextConfig,
+  // eslint-config-next ignores .next only; the local e2e build uses .next-e2e.
+  { ignores: [".next-e2e/**"] },
   {
     rules: {
       // False positive in App Router — this rule is for Pages Router _document.js

@@ -7,6 +7,9 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 const devOrigins = appUrl ? [new URL(appUrl).hostname] : [];
 
 const nextConfig: NextConfig = {
+  // Local e2e builds into its own dir (NEXT_DIST_DIR=.next-e2e in
+  // playwright.config.ts) so they never overwrite a running `next dev`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: devOrigins,
   transpilePackages: ["@opentab/db"],
   async redirects() {

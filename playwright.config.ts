@@ -89,13 +89,17 @@ export default defineConfig({
         //
         // `env` below applies to both the build and the start. NEXT_PUBLIC_*
         // values are baked in at build time.
+        // `next build` rewrites the tracked apps/web/next-env.d.ts to point at
+        // the e2e dist dir; the git checkout puts it back (skipped outside git).
         command:
-          "pnpm --filter @opentab/web build && pnpm --filter @opentab/web start",
+          "pnpm --filter @opentab/web build && (git checkout -- apps/web/next-env.d.ts || echo skip) && pnpm --filter @opentab/web start",
         env: {
           DATABASE_URL: LOCAL_E2E_DB_URL,
           BETTER_AUTH_SECRET: "e2e-test-secret-at-least-32-chars!",
           NEXT_PUBLIC_APP_URL: LOCAL_E2E_BASE_URL,
           PORT: String(LOCAL_E2E_PORT),
+          // Own build dir: `next build` into .next would break a running `next dev`.
+          NEXT_DIST_DIR: ".next-e2e",
           REDIS_URL: "redis://localhost:6379",
           DEMO_SAMPLE_DATA_ENABLED: "true",
           NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
