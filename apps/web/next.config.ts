@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: devOrigins,
   transpilePackages: ["@opentab/db"],
+  serverExternalPackages: [
+    "@sentry/node",
+    "@opentelemetry/instrumentation",
+    "require-in-the-middle",
+    "@fastify/otel",
+  ],
   async redirects() {
     return [
       {
