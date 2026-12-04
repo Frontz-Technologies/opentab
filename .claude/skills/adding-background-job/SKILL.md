@@ -35,7 +35,7 @@ description: Guides adding or changing a BullMQ background job in OpenTab - queu
 
 ## Seeing it run
 
-- `pnpm dev` at the repo root starts the worker next to the app. Under `pnpm qa`, read `worker.log` in the session folder or run `pnpm qa logs --errors` (debugging-opentab skill). The worker logs `job completed` and `job failed` with queue, job id and attempts.
+- `pnpm dev` at the repo root starts the worker next to the app. Check the worker output for `job completed` and `job failed` with queue, job id and attempts.
 - With `ENABLE_QUEUE_DASHBOARD=true`, an owner or admin can open `/admin/queues`. It is a plain status page with job counts, not the full Bull Board UI, and it lists only queues the Next.js process has enqueued to since it started. Signed-in users who are not owner or admin get a 404; signed-out users are redirected to the login page.
 
 ## Pitfalls

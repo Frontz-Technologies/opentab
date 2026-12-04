@@ -59,7 +59,7 @@ Coverage is off by default. CI runs `pnpm test -- --coverage`. Thresholds live i
 
 - One file: `cd apps/web && npx vitest run __tests__/cross-org/products.test.ts`, or `cd packages/db && npx vitest run src/__tests__/products.test.ts`. Filter by name with `-t "name"`.
 - Whole suite: `pnpm test`. Full gate: `pnpm check` (see the checking-changes skill).
-- PGlite tests are slow and use a lot of memory. Stop dev servers and `pnpm qa` sessions first (see the debugging-opentab skill).
+- PGlite tests are slow and use a lot of memory. Stop dev servers and builds first.
 
 ## What not to do
 

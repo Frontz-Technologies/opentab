@@ -16,9 +16,7 @@ console.log(`[playwright] run id = ${process.env.OPENTAB_E2E_RUN_ID}`);
 // CI sets its own service DB and starts its own app on 3000, so it is
 // untouched. global-setup.ts reads E2E_DATABASE_URL to create and migrate
 // the local database.
-// 3200 because the neighbours are taken: 3000 is `pnpm dev`, 3001-3099 is the
-// `pnpm qa` range (scripts/qa.mjs), and 3100 is Gotenberg in the dev compose
-// stack (the PDF spec defaults GOTENBERG_URL to it).
+// Use 3200 to avoid `pnpm dev` on 3000 and Gotenberg on 3100.
 const LOCAL_E2E_PORT = 3200;
 const LOCAL_E2E_DB_URL =
   "postgresql://opentab:opentab_dev@localhost:5432/opentab_e2e";

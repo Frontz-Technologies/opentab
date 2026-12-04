@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The local e2e app port must not clash with the dev stack, `pnpm dev` or
-// `pnpm qa`. Everything is read as text: no app or config imports.
+// The local e2e app port must not clash with the dev stack or `pnpm dev`.
+// Everything is read as text: no app or config imports.
 const root = path.resolve(__dirname, "../../..");
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
 
@@ -31,18 +31,6 @@ describe("local e2e port", () => {
 
   it("is not 3000, the pnpm dev port", () => {
     expect(e2ePort, "e2e port clashes with pnpm dev").not.toBe(3000);
-  });
-
-  it("is outside the pnpm qa port range", () => {
-    const m = /for \(let p = (\d+); p < (\d+); p\+\+\)/.exec(
-      read("scripts/qa.mjs"),
-    );
-    expect(m, "qa port loop not found in scripts/qa.mjs").not.toBeNull();
-    const [low, high] = [Number(m![1]), Number(m![2])];
-    expect(
-      e2ePort >= low && e2ePort < high,
-      `e2e port ${e2ePort} is inside the pnpm qa range ${low}-${high - 1}`,
-    ).toBe(false);
   });
 
   it("is not published by any docker-compose.dev.yml service", () => {
