@@ -156,7 +156,10 @@ import {
   deleteTempFile,
   moveTempToExpense,
 } from "@/lib/expenses/file-storage";
-import { extractReceiptData } from "@/lib/expenses/ai-extraction";
+import {
+  extractReceiptData,
+  type ExtractedExpenseData,
+} from "@/lib/expenses/ai-extraction";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
@@ -299,12 +302,7 @@ export type ReceiptExtractedData = {
   currency: string | null;
   description: string | null;
   categoryId: string | null;
-  lineItems: {
-    name: string;
-    quantity: string;
-    unitPrice: string;
-    taxRate: string;
-  }[];
+  lineItems: ExtractedExpenseData["lineItems"];
 };
 
 export type ReceiptSupplierMatch = {
