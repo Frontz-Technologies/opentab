@@ -2,7 +2,7 @@
 .git
 .gitignore
 .github
-.env*
+**/.env*
 .claude
 .research
 

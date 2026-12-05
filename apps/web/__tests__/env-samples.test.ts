@@ -27,6 +27,27 @@ function documentedVars(): Set<string> {
 }
 
 describe("env sample files", () => {
+  it("lists each production Compose input exactly once", () => {
+    const compose = fs.readFileSync(
+      path.join(root, "docker-compose.yml"),
+      "utf-8",
+    );
+    const sample = fs.readFileSync(
+      path.join(root, "docker/.env.sample"),
+      "utf-8",
+    );
+    const inputs = new Set(
+      [...compose.matchAll(/(?<!\$)\$\{([A-Z][A-Z0-9_]+)[}:]/g)].map(
+        (m) => m[1],
+      ),
+    );
+    const entries = [...sample.matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=/gm)].map(
+      (m) => m[1],
+    );
+
+    expect(entries.sort()).toEqual([...inputs].sort());
+  });
+
   it("document every var in turbo.json globalPassThroughEnv", () => {
     const turbo = JSON.parse(
       fs.readFileSync(path.join(root, "turbo.json"), "utf-8"),

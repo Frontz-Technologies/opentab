@@ -9,15 +9,14 @@ import { createLogger } from "./logging/logger";
 const log = createLogger("auth");
 
 export const auth = betterAuth({
-  // When unset, Better Auth derives the base URL from the incoming request
-  // (apps/.../utils/url.mjs:getBaseURL → request origin). That is what we
-  // want in production where the env may not propagate from Coolify into
-  // the container — falling back to localhost would silently bake the
-  // wrong origin into password-reset email links. Keeping `undefined`
-  // here means a misconfigured env still produces correct, request-based
-  // URLs.
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // APP_URL is set at container runtime and is also used for reset links
+  // created by the owner provisioning command, which has no HTTP request.
+  baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,
   trustedOrigins: deriveTrustedOrigins,
+  // Disable the HTTP endpoint while keeping auth.api.signUpEmail available
+  // to the in-process owner provisioning command.
+  disabledPaths:
+    process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : undefined,
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,

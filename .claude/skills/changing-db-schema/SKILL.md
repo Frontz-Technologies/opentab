@@ -20,7 +20,7 @@ Unit tests run on PGlite, which is built from raw SQL in `pushSchema()` in `pack
 
 ## 3. Apply to real databases
 
-- `pnpm db:push` (root, runs turbo into `packages/db`: `drizzle-kit push`) diffs the schema against the live DB and applies it. Both `docker/entrypoint.sh` (production image) and `docker/entrypoint.dev.sh` (dev) run `pnpm --filter @opentab/db db:push` on container start, so deploys sync the schema automatically. Run it against your local dev DB only; never against a shared or production DB.
+- `pnpm db:push` (root, runs turbo into `packages/db`: `drizzle-kit push`) diffs the schema against the live DB and applies it. The root Compose `db-sync` service runs it before the production web and worker start; `docker/entrypoint.dev.sh` runs it before the dev web server starts. Run the command manually against your local dev DB only.
 - Migration tooling also exists: `pnpm db:generate` writes SQL plus meta snapshots to `packages/db/migrations/`, and `pnpm db:migrate` applies them. Entrypoints, CI and deploy do not call these: deploys apply the schema with `db:push`, and the migration files are a reviewable record of each change. Recent column additions were committed with a generated migration, so run `pnpm db:generate` after a schema change and commit the new files under `packages/db/migrations/` (including `meta/`). Review the generated SQL before committing; if generation fails or looks wrong, tell the user rather than hand-editing snapshots.
 - Destructive changes (drop/rename column, narrowing a type) are applied by `db:push` on deploy. Flag them to the user explicitly.
 

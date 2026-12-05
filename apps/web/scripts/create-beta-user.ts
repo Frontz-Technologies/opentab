@@ -1,8 +1,8 @@
 /**
  * Manually provision a closed-beta user.
  *
- * Usage (from a container with DATABASE_URL set, via Coolify Terminal):
- *   pnpm tsx apps/web/scripts/create-beta-user.ts <email> "<full name>" "<org name>"
+ * Usage from apps/web (with DATABASE_URL and APP_URL set):
+ *   pnpm exec tsx scripts/create-beta-user.ts <email> "<full name>" ["<org name>"]
  *
  * Behavior:
  *   1. Calls better-auth signUpEmail with a long random temp password (user can never log in with it)
@@ -10,7 +10,7 @@
  *   3. Calls auth.api.requestPasswordReset which fires the configured
  *      sendResetPassword hook (SMTP). The reset URL/token is NOT returned by
  *      the API — it is delivered via the configured email transport. If SMTP
- *      is not yet wired, check the worker logs for the rendered URL.
+ *      is not configured, the reset URL is printed by this command.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -23,7 +23,7 @@ async function main() {
   const [, , email, name, orgNameArg] = process.argv;
   if (!email || !name) {
     console.error(
-      "Usage: pnpm tsx apps/web/scripts/create-beta-user.ts <email> '<name>' [orgName]",
+      "Usage: pnpm exec tsx scripts/create-beta-user.ts <email> '<name>' [orgName]",
     );
     process.exit(1);
   }
@@ -59,9 +59,7 @@ async function main() {
   console.log(
     `✅ Password-reset email sent to ${email} (assuming SMTP is configured).`,
   );
-  console.log(
-    `   If SMTP is not yet configured, check the worker logs for the reset URL.`,
-  );
+  console.log(`   If SMTP is not configured, look above for the reset URL.`);
 
   console.log(
     `\n🎉 Done. Tell ${name} to check their inbox or visit /forgot-password.`,
