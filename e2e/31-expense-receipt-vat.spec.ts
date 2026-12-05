@@ -38,7 +38,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     page.getByRole("button", { name: "Country", exact: true }),
     "Greece",
   );
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByText("Changes saved successfully")).toBeVisible();
 });
 
