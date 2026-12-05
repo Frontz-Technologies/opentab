@@ -17,10 +17,38 @@ import { processBackup } from "./lib/jobs/processors/backup";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { createLogger } from "./lib/logging/logger";
+import { beforeSend } from "./lib/sentry/before-send";
 
 const log = createLogger("worker");
 
-async function registerRepeatables() {
+async function registerRepeatables(
+  backupEnabled: boolean,
+  backupOnly: boolean,
+) {
+  // Keep the existing job identity when moving consumption to a dedicated
+  // runner. Registering from that runner does not create a second schedule.
+  if (backupEnabled) {
+    const backup = new Queue(QUEUE.BACKUP, {
+      connection: getRedisConnection(),
+    });
+    try {
+      await backup.add(
+        "nightly",
+        {},
+        {
+          repeat: { pattern: "0 0 * * *" },
+          jobId: "nightly-backup",
+        },
+      );
+    } finally {
+      await backup.close();
+    }
+    log.info("registered repeatable backup (nightly 00:00 UTC)");
+  } else {
+    log.info("skipping backup registration — disabled or no age recipient");
+  }
+  if (backupOnly) return;
+
   // Touch the queue so we can schedule the repeatable on it. The
   // deterministic jobId means re-registering on each worker boot is
   // a no-op in BullMQ — the existing repeatable is reused.
@@ -36,26 +64,6 @@ async function registerRepeatables() {
     },
   );
   log.info("registered repeatable cleanup-temp-files (every 24h)");
-
-  // Nightly age-encrypted pg_dump → S3. 00:00 UTC = 03:00 Athens.
-  // Only registered when the operator has opted in by providing an age
-  // public key — self-hosters who don't want managed backups skip this.
-  if (process.env.BACKUP_AGE_PUBLIC_KEY) {
-    const backup = new Queue(QUEUE.BACKUP, {
-      connection: getRedisConnection(),
-    });
-    await backup.add(
-      "nightly",
-      {},
-      {
-        repeat: { pattern: "0 0 * * *" },
-        jobId: "nightly-backup",
-      },
-    );
-    log.info("registered repeatable backup (nightly 00:00 UTC)");
-  } else {
-    log.info("skipping backup registration — BACKUP_AGE_PUBLIC_KEY unset");
-  }
 
   const fxPrewarm = new Queue(QUEUE.FX_PREWARM_RATES, {
     connection: getRedisConnection(),
@@ -89,39 +97,66 @@ async function registerRepeatables() {
 }
 
 async function main() {
+  if (process.env.SENTRY_DSN) {
+    const Sentry = await import("@sentry/nextjs");
+    Sentry.init({
+      dsn: process.env.SENTRY_DSN,
+      environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
+      tracesSampleRate: 0,
+      beforeSend,
+    });
+  }
   log.info("worker starting", {
     redisUrl: process.env.REDIS_URL ? "set" : "MISSING",
   });
 
-  await registerRepeatables();
+  const mode = process.env.BACKUP_MODE || "database";
+  if (!["database", "combined", "disabled"].includes(mode)) {
+    throw new Error("BACKUP_MODE must be database, combined, or disabled");
+  }
+  const backupOnly = mode === "combined";
+  const backupEnabled =
+    mode !== "disabled" && Boolean(process.env.BACKUP_AGE_PUBLIC_KEY);
+  if (backupOnly && !backupEnabled) {
+    throw new Error(
+      "The combined backup worker requires BACKUP_AGE_PUBLIC_KEY",
+    );
+  }
+  await registerRepeatables(backupEnabled, backupOnly);
 
-  const workers: Worker[] = [
-    new Worker(
-      QUEUE.CLEANUP_TEMP_FILES,
-      async (job) => processCleanupTempFiles(job.data),
-      { connection: getRedisConnection() },
-    ),
-    new Worker(
-      QUEUE.DELETE_EXPENSE_FILES,
-      async (job) => processDeleteExpenseFiles(job.data),
-      { connection: getRedisConnection() },
-    ),
-    new Worker(QUEUE.FX_PREWARM_RATES, async () => processFxPrewarmRates({}), {
-      connection: getRedisConnection(),
-    }),
-    new Worker(
-      QUEUE.FX_PRUNE_CACHE,
-      async (job) => processFxPruneCache(job.data),
-      { connection: getRedisConnection() },
-    ),
-    ...(process.env.BACKUP_AGE_PUBLIC_KEY
-      ? [
-          new Worker(QUEUE.BACKUP, processBackup, {
+  const workers: Worker[] = backupOnly
+    ? []
+    : [
+        new Worker(
+          QUEUE.CLEANUP_TEMP_FILES,
+          async (job) => processCleanupTempFiles(job.data),
+          { connection: getRedisConnection() },
+        ),
+        new Worker(
+          QUEUE.DELETE_EXPENSE_FILES,
+          async (job) => processDeleteExpenseFiles(job.data),
+          { connection: getRedisConnection() },
+        ),
+        new Worker(
+          QUEUE.FX_PREWARM_RATES,
+          async () => processFxPrewarmRates({}),
+          {
             connection: getRedisConnection(),
-          }),
-        ]
-      : []),
-  ];
+          },
+        ),
+        new Worker(
+          QUEUE.FX_PRUNE_CACHE,
+          async (job) => processFxPruneCache(job.data),
+          { connection: getRedisConnection() },
+        ),
+      ];
+  if (backupEnabled) {
+    workers.push(
+      new Worker(QUEUE.BACKUP, processBackup, {
+        connection: getRedisConnection(),
+      }),
+    );
+  }
 
   for (const w of workers) {
     w.on("completed", (job) => {
