@@ -11,6 +11,7 @@ const SAMPLE_FILES = [
   "apps/web/.env.example",
   "docker/.env.sample",
   "docker/.env.dev.sample",
+  "docker/.env.backup.example",
 ];
 // Read only to warn that they are no longer used.
 const DEPRECATED = new Set(["OPENROUTER_MODEL"]);

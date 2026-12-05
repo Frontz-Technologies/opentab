@@ -92,6 +92,7 @@ services:
       BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY}
       BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY}
       BACKUP_AGE_PUBLIC_KEY: ${BACKUP_AGE_PUBLIC_KEY}
+      BACKUP_MODE: ${BACKUP_MODE:-database}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
@@ -206,7 +207,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/', timeout=5).status < 500 else 1)\"",
+          'python3 -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:8000/'', timeout=5).status < 500 else 1)"',
         ]
       interval: 30s
       timeout: 10s
