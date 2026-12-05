@@ -93,7 +93,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
 
   // pg_dump → age → S3 (streamed end-to-end, constant memory)
   const dump = spawn("pg_dump", ["-Fc", dbUrl]);
-  const age = spawn("age", ["-r", agePub, "-o", "/dev/stdout"]);
+  const age = spawn("age", ["-r", agePub]);
 
   dump.stderr.on("data", (c: Buffer) =>
     log.warn("pg_dump stderr", { msg: c.toString() }),
