@@ -173,7 +173,15 @@ A production compose file is included with Caddy for automatic HTTPS:
 ```bash
 cd docker
 cp .env.sample .env
-# Edit .env with production values (strong passwords, your domain, etc.)
+```
+
+Edit `.env` with your domain and production credentials. Before starting Caddy
+for network users, follow [Auth ingress setup](docs/auth-ingress.md#network-access-through-a-trusted-reverse-proxy):
+keep the app port private, configure Caddy to replace incoming `X-Forwarded-For`,
+and set `TRUSTED_PROXIES` to your proxy addresses. Leave it blank only for
+local-only access, where all users share one sign-in limit.
+
+```bash
 docker compose up -d --build
 ```
 
