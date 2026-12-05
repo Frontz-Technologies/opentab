@@ -35,7 +35,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
   await page.goto("/settings/organisation");
   await chooseSelectOption(
     page,
-    page.getByRole("combobox", { name: "Country", exact: true }),
+    page.getByRole("button", { name: "Country", exact: true }),
     "Greece",
   );
   await page.getByRole("button", { name: "Save", exact: true }).click();
