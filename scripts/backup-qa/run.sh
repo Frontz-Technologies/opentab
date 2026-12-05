@@ -243,12 +243,19 @@ expect_failure() {
   for day in $(seq 3 21); do
     snapshot_at "2026-12-$(printf '%02d' "$day")"
   done
-  before=$(restic snapshots --json)
+  snapshot_ids() {
+    snapshots=$(restic snapshots --json "$@") || return 1
+    printf '%s' "$snapshots" | node -e '
+      const snapshots = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      console.log(snapshots.map(snapshot => snapshot.id).sort().join("\n"));
+    '
+  }
+  before=$(snapshot_ids)
   recover retention-preview
-  test "$before" = "$(restic snapshots --json)"
-  other=$(restic snapshots --json --host another-set)
+  test "$before" = "$(snapshot_ids)"
+  other=$(snapshot_ids --host another-set)
   pnpm exec tsx backup-test/records.ts prune
-  test "$other" = "$(restic snapshots --json --host another-set)"
+  test "$other" = "$(snapshot_ids --host another-set)"
   retained=$(restic snapshots --json --host "$BACKUP_SET")
   printf '%s\n' "$retained" | grep -qF '2020-01-02T'
   if printf '%s\n' "$retained" | grep -qF '2015-01-02T'; then
