@@ -85,14 +85,18 @@ describe("normalizeExtractedData", () => {
     expect(out.lineItems).toEqual([]);
   });
 
-  it("maps line-item numeric values to strings with defaults", () => {
+  it("preserves explicit zero VAT and distinguishes an unknown VAT rate", () => {
     const out = normalizeExtractedData({
       lineItems: [
         { name: "Coffee", quantity: 2, unitPrice: 3.5, taxRate: null },
+        { name: "Software", quantity: 1, unitPrice: 20, taxRate: 0 },
+        { name: "Service", quantity: 1, unitPrice: 10 },
       ],
     });
     expect(out.lineItems).toEqual([
-      { name: "Coffee", quantity: "2", unitPrice: "3.5", taxRate: "0" },
+      { name: "Coffee", quantity: "2", unitPrice: "3.5", taxRate: null },
+      { name: "Software", quantity: "1", unitPrice: "20", taxRate: "0" },
+      { name: "Service", quantity: "1", unitPrice: "10", taxRate: null },
     ]);
   });
 

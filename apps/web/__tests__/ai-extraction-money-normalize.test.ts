@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { normalizeExtractedData } from "../lib/expenses/ai-extraction";
+import { buildAutofilledLineItems } from "../lib/expenses/autofill-line-items";
 import { createDraftExpenseInputSchema } from "../lib/expenses/draft-expenses";
 
 // When an AI extraction returns line-item `unitPrice` / `taxRate` /
@@ -62,7 +63,7 @@ describe("ai extraction money normalization", () => {
     expect(out.lineItems[0].unitPrice).toBe(expected);
   });
 
-  it("falls back to default for unparseable strings", () => {
+  it("uses field defaults and leaves VAT unknown for unparseable strings", () => {
     const out = normalizeExtractedData({
       lineItems: [
         item({
@@ -73,16 +74,16 @@ describe("ai extraction money normalization", () => {
       ],
     });
     expect(out.lineItems[0].unitPrice).toBe("0");
-    expect(out.lineItems[0].taxRate).toBe("0");
+    expect(out.lineItems[0].taxRate).toBeNull();
     expect(out.lineItems[0].quantity).toBe("1");
   });
 
-  it("falls back to default for negative values", () => {
+  it("uses field defaults and leaves VAT unknown for negative values", () => {
     const out = normalizeExtractedData({
       lineItems: [item({ unitPrice: -5, taxRate: -1, quantity: -2 })],
     });
     expect(out.lineItems[0].unitPrice).toBe("0");
-    expect(out.lineItems[0].taxRate).toBe("0");
+    expect(out.lineItems[0].taxRate).toBeNull();
     expect(out.lineItems[0].quantity).toBe("1");
   });
 
@@ -95,15 +96,13 @@ describe("ai extraction money normalization", () => {
     expect(out.lineItems[0].quantity).toBe("3");
   });
 
-  // The whole point of bug 2: the normalized output must satisfy the server
-  // schema. A unit test on `normalizeExtractedData` alone could regress
-  // silently if the regex tightens; pin both ends of the pipe.
-  it("produces line items that satisfy createDraftExpenseInputSchema", () => {
+  // Unknown extraction rates receive a default before draft validation.
+  it("produces autofilled lines that satisfy createDraftExpenseInputSchema", () => {
     const out = normalizeExtractedData({
       lineItems: [
         item({ unitPrice: 0.9975, taxRate: "23,456" }),
         item({ unitPrice: "3.99 €", taxRate: 6 }),
-        item({ unitPrice: "$ 12.50", quantity: "2,5" }),
+        item({ unitPrice: "$ 12.50", quantity: "2,5", taxRate: null }),
       ],
     });
     const draft = {
@@ -118,7 +117,11 @@ describe("ai extraction money normalization", () => {
       paymentDate: "",
       supplierInvoiceNumber: "",
       usesInclusiveTax: false,
-      items: out.lineItems.map((li, i) => ({ ...li, sortOrder: i })),
+      items: buildAutofilledLineItems({
+        lineItems: out.lineItems,
+        defaultTaxRate: "24",
+        usesInclusiveTax: false,
+      }),
     };
     const result = createDraftExpenseInputSchema.safeParse(draft);
     if (!result.success) {
