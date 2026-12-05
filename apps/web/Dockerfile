@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:26-alpine AS base
+FROM node:26-alpine3.23 AS base
 RUN apk add --no-cache postgresql16-client age curl
 WORKDIR /app
 # Node 26 images no longer ship corepack; install the pinned pnpm directly.

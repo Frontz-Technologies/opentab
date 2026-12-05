@@ -217,7 +217,7 @@ in place. Do not use `down -v` to upgrade or roll back.
    once done.
 
 The nightly archive contains the OpenTab database only. Receipt objects and
-retention are covered by [backup and file recovery](backup-restore.md) ([#374](https://github.com/Frontz-Technologies/opentab/issues/374)).
+retention are tracked in [#374: backup and file recovery](https://github.com/Frontz-Technologies/opentab/issues/374).
 
 ## Move from the legacy Docker stack
 

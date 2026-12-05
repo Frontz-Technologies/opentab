@@ -107,18 +107,14 @@ services:
     # One-shot init that syncs the live DB schema with the Drizzle schema-
     # as-code via `db:push` before web/worker start. Push is the v1 strategy
     # (no migration history): on every `compose up` it diffs schema vs. DB
-    # and emits the necessary CREATE/ALTER statements. Without `--force`
-    # it refuses any destructive operation (column drops, type changes that
-    # lose data) and exits non-zero, gating the deploy. When you knowingly
-    # ship a destructive schema change, append `--force` for that one
-    # deploy then revert (see #248 for the chat/extraction model cutover
-    # precedent), or generate a versioned SQL migration via
-    # `drizzle-kit generate` and switch this command to `db:migrate`.
+    # and emits the necessary CREATE/ALTER statements. The startup gate
+    # requires confirmation that the push finished or found no changes.
+    # Review any rejected schema change before restarting the deployment.
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
     pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: "no"
     working_dir: /app/packages/db
-    command: ["pnpm", "db:push"]
+    command: ["sh", "push-checked.sh"]
     healthcheck:
       disable: true
     environment:
