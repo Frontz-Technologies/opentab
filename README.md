@@ -186,6 +186,8 @@ Services:
 
 #### HTTPS
 
+See [Auth ingress setup](docs/auth-ingress.md) for local-only access and per-client sign-in limits behind a trusted reverse proxy.
+
 Serve OpenTab over HTTPS. The recommended setup is a reverse proxy in front of the app that terminates TLS, with `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` set to the `https://` address.
 
 OpenTab still runs over plain HTTP, for example on a LAN at `http://nas.lan:3000`, but everything crosses the network unencrypted: passwords, session cookies and the tax-authority keys stored under Settings. In that case the app shows a warning banner on every page and logs a `[security]` warning at startup. `http://localhost` and `http://127.0.0.1` count as secure and show no warning.

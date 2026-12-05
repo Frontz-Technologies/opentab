@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
 import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
@@ -7,6 +8,36 @@ import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
 
 const log = createLogger("auth");
+
+function readTrustedProxies(value: string | undefined): string[] {
+  if (!value?.trim()) return [];
+
+  const proxies = value.split(",").map((entry) => entry.trim());
+  for (const proxy of proxies) {
+    const [address, prefix, extra] = proxy.split("/");
+    const family = address.includes("%") ? 0 : isIP(address);
+    // Better Auth matches IPv4-mapped IPv6 addresses as IPv4.
+    const mappedIPv4 =
+      family === 6 &&
+      new URL(`http://[${address}]`).hostname.startsWith("[::ffff:");
+    const maxPrefix = family === 4 || mappedIPv4 ? 32 : 128;
+    if (
+      !family ||
+      extra !== undefined ||
+      (prefix !== undefined &&
+        (!/^\d+$/.test(prefix) ||
+          Number(prefix) === 0 ||
+          Number(prefix) > maxPrefix))
+    ) {
+      throw new Error(
+        "TRUSTED_PROXIES must list proxy IP addresses or CIDRs with nonzero prefixes, separated by commas",
+      );
+    }
+  }
+  return proxies;
+}
+
+const trustedProxies = readTrustedProxies(process.env.TRUSTED_PROXIES);
 
 export const auth = betterAuth({
   // When unset, Better Auth derives the base URL from the incoming request
@@ -18,6 +49,14 @@ export const auth = betterAuth({
   // URLs.
   baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
   trustedOrigins: deriveTrustedOrigins,
+  advanced: {
+    ipAddress: {
+      // In local-only mode no request headers are trusted. Better Auth uses
+      // its shared per-path bucket when it cannot resolve a client IP.
+      ipAddressHeaders: trustedProxies.length ? ["x-forwarded-for"] : [],
+      trustedProxies,
+    },
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,

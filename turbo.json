@@ -3,6 +3,7 @@
   "globalPassThroughEnv": [
     "DATABASE_URL",
     "BETTER_AUTH_SECRET",
+    "TRUSTED_PROXIES",
     "REDIS_URL",
     "GOTENBERG_URL",
     "NEXT_DIST_DIR",

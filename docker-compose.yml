@@ -6,7 +6,7 @@ services:
     pull_policy: always
     restart: always
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
@@ -15,6 +15,7 @@ services:
       NEXT_PUBLIC_APP_URL: ${APP_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${APP_URL}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       PUBLIC_REGISTRATION: ${PUBLIC_REGISTRATION:-off}
       EMAIL_DRIVER: smtp
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST}
@@ -206,7 +207,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/', timeout=5).status < 500 else 1)\"",
+          'python3 -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(''http://localhost:8000/'', timeout=5).status < 500 else 1)"',
         ]
       interval: 30s
       timeout: 10s
