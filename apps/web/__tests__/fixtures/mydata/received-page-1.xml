@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional test data -->
+<RequestedDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0" xmlns:ecls="https://www.aade.gr/myDATA/expensesClassificaton/v1.0">
+  <continuationToken>
+    <nextPartitionKey>PK+/=&amp;% 1</nextPartitionKey>
+    <nextRowKey>RK+/=&amp;% 2</nextRowKey>
+  </continuationToken>
+  <invoicesDoc>
+    <invoice>
+      <uid>FICTIONAL0000000000000000000000000000001</uid>
+      <mark>999000000001</mark>
+      <authenticationCode>FICTIONALAUTH1</authenticationCode>
+      <issuer>
+        <vatNumber>000000001</vatNumber>
+        <country>GR</country>
+        <branch>0</branch>
+        <name>Δοκιμαστική Προμηθευτής ΑΕ</name>
+      </issuer>
+      <counterpart>
+        <vatNumber>000000002</vatNumber>
+        <country>GR</country>
+        <branch>0</branch>
+      </counterpart>
+      <invoiceHeader>
+        <series>Α</series>
+        <aa>101</aa>
+        <issueDate>2025-03-14</issueDate>
+        <invoiceType>2.1</invoiceType>
+        <currency>EUR</currency>
+      </invoiceHeader>
+      <paymentMethods>
+        <paymentMethodDetails>
+          <type>3</type>
+          <amount>200.50</amount>
+        </paymentMethodDetails>
+      </paymentMethods>
+      <invoiceDetails>
+        <lineNumber>1</lineNumber>
+        <quantity>2</quantity>
+        <netValue>100.00</netValue>
+        <vatCategory>1</vatCategory>
+        <vatAmount>24.00</vatAmount>
+        <itemDescr>Υπηρεσία Α</itemDescr>
+      </invoiceDetails>
+      <invoiceDetails>
+        <lineNumber>2</lineNumber>
+        <quantity>1.5</quantity>
+        <netValue>50.00</netValue>
+        <vatCategory>2</vatCategory>
+        <vatAmount>6.50</vatAmount>
+        <ecls:expensesClassification>
+          <ecls:classificationType>E3_102_001</ecls:classificationType>
+          <ecls:classificationCategory>category2_1</ecls:classificationCategory>
+          <ecls:amount>50.00</ecls:amount>
+        </ecls:expensesClassification>
+      </invoiceDetails>
+      <invoiceDetails>
+        <lineNumber>3</lineNumber>
+        <netValue>20.00</netValue>
+        <vatCategory>7</vatCategory>
+        <vatAmount>0.00</vatAmount>
+        <vatExemptionCategory>1</vatExemptionCategory>
+      </invoiceDetails>
+      <taxesTotals>
+        <taxes>
+          <taxType>1</taxType>
+          <taxCategory>1</taxCategory>
+          <underlyingValue>100.00</underlyingValue>
+          <taxAmount>24.00</taxAmount>
+        </taxes>
+      </taxesTotals>
+      <invoiceSummary>
+        <totalNetValue>170.00</totalNetValue>
+        <totalVatAmount>30.50</totalVatAmount>
+        <totalWithheldAmount>0.00</totalWithheldAmount>
+        <totalFeesAmount>0.00</totalFeesAmount>
+        <totalStampDutyAmount>0.00</totalStampDutyAmount>
+        <totalOtherTaxesAmount>0.00</totalOtherTaxesAmount>
+        <totalDeductionsAmount>0.00</totalDeductionsAmount>
+        <totalGrossValue>200.50</totalGrossValue>
+      </invoiceSummary>
+      <qrCodeUrl>https://example.test/qr/999000000001</qrCodeUrl>
+      <downloadingInvoiceUrl>https://example.test/invoice/999000000001</downloadingInvoiceUrl>
+    </invoice>
+  </invoicesDoc>
+</RequestedDoc>
