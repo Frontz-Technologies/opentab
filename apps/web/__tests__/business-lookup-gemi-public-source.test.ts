@@ -36,10 +36,10 @@ describe("gemiPublicSource", () => {
             autocomplete: [
               {
                 id: 0,
-                arGemi: 174184603000,
-                title: "FRONTZ TECHNOLOGIES",
-                co_name: "ΦΡΟΝΤΖΟΣ ΙΩΑΝΝΗΣ ΚΑΙ ΣΙΑ Ε.Ε.",
-                afm: "802315517",
+                arGemi: 123456789000,
+                title: "TEST TECHNOLOGIES",
+                co_name: "ΔΟΚΙΜΑΣΤΙΚΗ ΕΤΑΙΡΕΙΑ Ε.Ε.",
+                afm: "123456783",
                 companyStatus: "Ενεργή",
                 companyStatusId: 3,
                 type: "Επιχείρηση",
@@ -51,10 +51,10 @@ describe("gemiPublicSource", () => {
       ),
     );
 
-    const result = await gemiPublicSource.lookup("802315517", "org-1");
+    const result = await gemiPublicSource.lookup("123456783", "org-1");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://publicity.businessportal.gr/api/autocomplete/802315517",
+      "https://publicity.businessportal.gr/api/autocomplete/123456783",
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({
@@ -64,9 +64,9 @@ describe("gemiPublicSource", () => {
       }),
     );
     expect(result).toEqual({
-      name: "ΦΡΟΝΤΖΟΣ ΙΩΑΝΝΗΣ ΚΑΙ ΣΙΑ Ε.Ε.",
-      tradeName: "FRONTZ TECHNOLOGIES",
-      arGemi: "174184603000",
+      name: "ΔΟΚΙΜΑΣΤΙΚΗ ΕΤΑΙΡΕΙΑ Ε.Ε.",
+      tradeName: "TEST TECHNOLOGIES",
+      arGemi: "123456789000",
       companyStatus: "Ενεργή",
     });
   });
@@ -111,7 +111,7 @@ describe("gemiPublicSource", () => {
   it("returns null on non-200 response", async () => {
     fetchMock.mockResolvedValueOnce(new Response("oops", { status: 503 }));
 
-    const result = await gemiPublicSource.lookup("802315517", "org-1");
+    const result = await gemiPublicSource.lookup("123456783", "org-1");
 
     expect(result).toBeNull();
   });
@@ -119,7 +119,7 @@ describe("gemiPublicSource", () => {
   it("returns null when fetch throws (network / abort)", async () => {
     fetchMock.mockRejectedValueOnce(new Error("network failure"));
 
-    const result = await gemiPublicSource.lookup("802315517", "org-1");
+    const result = await gemiPublicSource.lookup("123456783", "org-1");
 
     expect(result).toBeNull();
   });
@@ -131,10 +131,10 @@ describe("gemiPublicSource", () => {
       }),
     );
 
-    await gemiPublicSource.lookup("802 315 517", "org-1");
+    await gemiPublicSource.lookup("123 456 783", "org-1");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://publicity.businessportal.gr/api/autocomplete/802315517",
+      "https://publicity.businessportal.gr/api/autocomplete/123456783",
       expect.anything(),
     );
   });
@@ -146,10 +146,10 @@ describe("gemiPublicSource", () => {
       }),
     );
 
-    await gemiPublicSource.lookup("EL802315517", "org-1");
+    await gemiPublicSource.lookup("EL123456783", "org-1");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://publicity.businessportal.gr/api/autocomplete/802315517",
+      "https://publicity.businessportal.gr/api/autocomplete/123456783",
       expect.anything(),
     );
   });
@@ -161,10 +161,10 @@ describe("gemiPublicSource", () => {
       }),
     );
 
-    await gemiPublicSource.lookup("el 802 315 517", "org-1");
+    await gemiPublicSource.lookup("el 123 456 783", "org-1");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://publicity.businessportal.gr/api/autocomplete/802315517",
+      "https://publicity.businessportal.gr/api/autocomplete/123456783",
       expect.anything(),
     );
   });

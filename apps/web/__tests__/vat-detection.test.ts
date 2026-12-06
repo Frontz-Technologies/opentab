@@ -26,9 +26,9 @@ describe("detectCountryFromTaxId", () => {
     expect(detectCountryFromTaxId("US123456789")).toBeNull();
   });
   it('maps Greek VIES prefix "EL" to ISO country code "GR"', () => {
-    expect(detectCountryFromTaxId("EL802315517")).toBe("GR");
-    expect(detectCountryFromTaxId("EL 802 315 517")).toBe("GR");
-    expect(detectCountryFromTaxId("el802315517")).toBe("GR");
+    expect(detectCountryFromTaxId("EL123456783")).toBe("GR");
+    expect(detectCountryFromTaxId("EL 123 456 783")).toBe("GR");
+    expect(detectCountryFromTaxId("el123456783")).toBe("GR");
   });
 });
 
