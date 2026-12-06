@@ -260,5 +260,6 @@ describe("fuzz: every leaf of every good fixture", () => {
     }
     expect(runs).toBeGreaterThan(1000);
     expect(bad).toEqual([]);
-  });
+    // Thousands of parses: about a second alone, over five on a busy runner.
+  }, 30_000);
 });
