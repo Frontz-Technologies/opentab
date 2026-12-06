@@ -1,10 +1,17 @@
 import { Readable } from "node:stream";
-import { safeFetchStream } from "@/lib/net-safety";
+import { SafeFetchError, safeFetchStream } from "@/lib/net-safety";
 import { isPrivateBaseUrlAllowed } from "./base-url";
 
 // Time allowed to receive the response head. A non-streaming completion only
 // answers once the model has finished, so this is generous.
 const RESPONSE_HEAD_TIMEOUT_MS = 180_000;
+
+// Longest silence allowed between body chunks, streaming or not.
+const BODY_IDLE_TIMEOUT_MS = 60_000;
+
+// Cap for non-streaming bodies (a single JSON completion). Streamed
+// (`text/event-stream`) responses have no total cap, only the idle timeout.
+const MAX_BUFFERED_BODY_BYTES = 10 * 1024 * 1024;
 
 // Responses that must not carry a body in the Response constructor.
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
@@ -56,6 +63,50 @@ function responseHeaders(raw: Record<string, string | string[] | undefined>) {
   return headers;
 }
 
+export interface PinnedFetchLimits {
+  idleTimeoutMs?: number;
+  maxBufferedBytes?: number;
+}
+
+/** Rejects if the next chunk takes longer than `ms`. */
+function nextWithin<T>(next: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new SafeFetchError("Request timed out: response stalled")),
+      ms,
+    );
+  });
+  return Promise.race([next, stalled]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Passes the body through while enforcing the idle timeout and, when
+ * `maxBytes` is set, a byte cap counted as chunks arrive. Either limit
+ * destroys the upstream socket and fails the read.
+ */
+async function* guardBody(
+  source: Readable,
+  idleMs: number,
+  maxBytes: number | undefined,
+): AsyncGenerator<Buffer> {
+  const chunks = source[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  let total = 0;
+  try {
+    for (;;) {
+      const next = await nextWithin(chunks.next(), idleMs);
+      if (next.done) return;
+      total += next.value.length;
+      if (maxBytes !== undefined && total > maxBytes) {
+        throw new SafeFetchError("Response too large");
+      }
+      yield next.value;
+    }
+  } finally {
+    source.destroy();
+  }
+}
+
 /**
  * A `fetch` for the AI SDK that sends every request through `safeFetchStream`:
  * the host is resolved and checked on each call, the socket connects to the
@@ -63,7 +114,9 @@ function responseHeaders(raw: Record<string, string | string[] | undefined>) {
  * internal host), and redirects are refused. Private addresses and `http:`
  * are allowed only when the deployment opts in via `AI_ALLOW_PRIVATE_BASE_URL`.
  */
-export function createPinnedFetch(): typeof fetch {
+export function createPinnedFetch(
+  limits: PinnedFetchLimits = {},
+): typeof fetch {
   return async (input, init = {}) => {
     const body = requestBody(init.body);
     const res = await safeFetchStream(requestUrl(input), {
@@ -77,9 +130,26 @@ export function createPinnedFetch(): typeof fetch {
     });
     const nullBody = NULL_BODY_STATUSES.has(res.status);
     if (nullBody) res.body.resume();
+    const streaming = String(res.headers["content-type"] ?? "").includes(
+      "text/event-stream",
+    );
+    const guarded = nullBody
+      ? null
+      : Readable.from(
+          guardBody(
+            res.body,
+            limits.idleTimeoutMs ?? BODY_IDLE_TIMEOUT_MS,
+            streaming
+              ? undefined
+              : (limits.maxBufferedBytes ?? MAX_BUFFERED_BODY_BYTES),
+          ),
+        );
     return new Response(
-      nullBody ? null : (Readable.toWeb(res.body) as ReadableStream),
-      { status: res.status, headers: responseHeaders(res.headers) },
+      guarded ? (Readable.toWeb(guarded) as ReadableStream) : null,
+      {
+        status: res.status,
+        headers: responseHeaders(res.headers),
+      },
     );
   };
 }

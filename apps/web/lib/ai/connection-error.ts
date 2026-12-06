@@ -43,7 +43,10 @@ function unwrap(error: unknown): ErrorLike[] {
 function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
   if (err.name === "UnsafeAddressError") return "blocked_address";
   if (err.name === "SafeFetchError") {
-    return /timed out/i.test(err.message ?? "") ? "timeout" : "blocked_address";
+    if (/timed out/i.test(err.message ?? "")) return "timeout";
+    return /too large/i.test(err.message ?? "")
+      ? "bad_response"
+      : "blocked_address";
   }
   if (err.name === "AbortError" || err.name === "TimeoutError") {
     return "timeout";
