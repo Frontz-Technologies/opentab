@@ -6,6 +6,9 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Paperclip, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+// Straight from the file: the module index also pulls in server-only code.
+// eslint-disable-next-line boundaries/dependencies -- a client-safe constant
+import { MAX_RECEIPT_BYTES } from "@/lib/expenses/file-checks";
 import {
   addExpenseFile,
   removeExpenseFile,
@@ -33,6 +36,11 @@ export function AddFileButton({
   const input = useRef<HTMLInputElement>(null);
 
   function upload(file: File) {
+    // Refuse here too: sending a file the server will not take wastes the upload.
+    if (file.size > MAX_RECEIPT_BYTES) {
+      toast.error(errorText("tooLarge"));
+      return;
+    }
     const formData = new FormData();
     formData.set("file", file);
     startTransition(async () => {

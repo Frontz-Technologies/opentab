@@ -15,6 +15,7 @@ import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { isAmountLocked } from "@/lib/documents";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { randomUUID } from "@/lib/random-uuid";
 import { expenseVersion } from "../../update-expense";
 import { ExpenseEditForm } from "./expense-edit-form";
@@ -39,6 +40,9 @@ export default async function EditExpensePage({
 
   const t = await getTranslations("expenses");
   const orgId = session.org.id;
+
+  // A new organisation has no categories until one is first needed.
+  await ensureCategoriesSeeded(orgId, session.org.countryCode);
 
   const [items, locked, supplierContacts, groups, categories] =
     await Promise.all([
