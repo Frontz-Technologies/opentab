@@ -34,12 +34,12 @@ describe("vatRateForCategory", () => {
 
 describe("money cents", () => {
   it("round-trips and never goes through floats", () => {
-    expect(toCents("12.5")).toBe(1250n);
-    expect(toCents("0.07")).toBe(7n);
-    expect(toCents("9999999999999.99")).toBe(999999999999999n);
-    expect(fromCents(1250n)).toBe("12.50");
-    expect(fromCents(5n)).toBe("0.05");
-    expect(fromCents(-105n)).toBe("-1.05");
+    expect(toCents("12.5")).toBe(BigInt(1250));
+    expect(toCents("0.07")).toBe(BigInt(7));
+    expect(toCents("9999999999999.99")).toBe(BigInt("999999999999999"));
+    expect(fromCents(BigInt(1250))).toBe("12.50");
+    expect(fromCents(BigInt(5))).toBe("0.05");
+    expect(fromCents(BigInt(-105))).toBe("-1.05");
     expect(() => toCents("1,5")).toThrow();
   });
 });

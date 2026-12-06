@@ -1,4 +1,4 @@
-import { fromCents, toCents } from "./money-cents";
+import { fromCents, toCents, ZERO } from "./money-cents";
 
 /** The summary fields of a parsed invoice that the totals read. */
 export interface SummaryAmounts {
@@ -42,7 +42,7 @@ export function computeExternalTotals(s: SummaryAmounts): ExternalTotals {
 
   const extras: ExternalTotals["extras"] = {};
   const add = (key: keyof ExternalTotals["extras"], value: string) => {
-    if (toCents(value) > 0n) extras[key] = value;
+    if (toCents(value) > ZERO) extras[key] = value;
   };
   add("fees", s.totalFeesAmount);
   add("stampDuty", s.totalStampDutyAmount);

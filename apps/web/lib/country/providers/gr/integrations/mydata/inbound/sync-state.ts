@@ -1,0 +1,163 @@
+// Reads and writes connector_sync_state for the two myDATA directions. Every
+// query carries the organisation id. The cursor is saved with a revision
+// check, so a stalled worker that wakes up late cannot overwrite the progress
+// of a newer run.
+
+import { and, eq, sql } from "drizzle-orm";
+import { connectorSyncStates } from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { parseCursor, type MydataCursor } from "./cursor";
+import type { SyncCounts } from "./counts";
+
+export const MYDATA_CONNECTOR = {
+  received: "mydata:received",
+  transmitted: "mydata:transmitted",
+} as const;
+
+export type MydataConnector =
+  (typeof MYDATA_CONNECTOR)[keyof typeof MYDATA_CONNECTOR];
+
+export const ALL_MYDATA_CONNECTORS: MydataConnector[] = [
+  MYDATA_CONNECTOR.received,
+  MYDATA_CONNECTOR.transmitted,
+];
+
+export const SYNC_ERROR = {
+  AUTH: "auth",
+  CREDENTIALS_REMOVED: "credentials_removed",
+} as const;
+
+export interface SyncState {
+  /** Stored cursor value as read; may be corrupt or missing. */
+  rawCursor: unknown;
+  /** The stored cursor when it is valid. */
+  cursor: MydataCursor | null;
+  lastError: string | null;
+  /** Last write, which is the time of the last error when there is one. */
+  updatedAt: Date;
+}
+
+function where(orgId: string, connector: MydataConnector) {
+  return and(
+    eq(connectorSyncStates.orgId, orgId),
+    eq(connectorSyncStates.connector, connector),
+  );
+}
+
+export async function readSyncState(
+  orgId: string,
+  connector: MydataConnector,
+): Promise<SyncState | null> {
+  const [row] = await db
+    .select({
+      cursorJson: connectorSyncStates.cursorJson,
+      lastError: connectorSyncStates.lastError,
+      updatedAt: connectorSyncStates.updatedAt,
+    })
+    .from(connectorSyncStates)
+    .where(where(orgId, connector));
+  if (!row) return null;
+  return {
+    rawCursor: row.cursorJson,
+    cursor: parseCursor(row.cursorJson),
+    lastError: row.lastError,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/** Makes sure the row exists and marks the start of a run. */
+export async function markRunStarted(
+  orgId: string,
+  connector: MydataConnector,
+): Promise<void> {
+  const now = new Date();
+  await db
+    .insert(connectorSyncStates)
+    .values({ orgId, connector, lastStartedAt: now })
+    .onConflictDoUpdate({
+      target: [connectorSyncStates.orgId, connectorSyncStates.connector],
+      set: { lastStartedAt: now, updatedAt: now },
+    });
+}
+
+/**
+ * Saves the cursor only if the stored revision is still `expectedRev` (null:
+ * nothing valid is stored). Returns false when another run moved the cursor;
+ * nothing is written then.
+ */
+export async function saveCursor(
+  orgId: string,
+  connector: MydataConnector,
+  cursor: MydataCursor,
+  expectedRev: number | null,
+): Promise<boolean> {
+  const unchanged =
+    expectedRev === null
+      ? sql`(${connectorSyncStates.cursorJson} -> 'rev') IS NULL`
+      : sql`(${connectorSyncStates.cursorJson} ->> 'rev') = ${String(expectedRev)}`;
+  const updated = await db
+    .update(connectorSyncStates)
+    .set({ cursorJson: cursor, updatedAt: new Date() })
+    .where(and(where(orgId, connector), unchanged))
+    .returning({ id: connectorSyncStates.id });
+  return updated.length === 1;
+}
+
+export async function finishRun(
+  orgId: string,
+  connector: MydataConnector,
+  counts: SyncCounts,
+  lastError: string | null = null,
+): Promise<void> {
+  const now = new Date();
+  await db
+    .update(connectorSyncStates)
+    .set({
+      lastCountsJson: counts,
+      lastError,
+      ...(lastError === null ? { lastSuccessAt: now } : {}),
+      updatedAt: now,
+    })
+    .where(where(orgId, connector));
+}
+
+/** Stores an error code (never a message or response text) on both directions. */
+export async function recordSyncError(
+  orgId: string,
+  code: string,
+): Promise<void> {
+  const now = new Date();
+  for (const connector of ALL_MYDATA_CONNECTORS) {
+    await db
+      .insert(connectorSyncStates)
+      .values({ orgId, connector, lastError: code })
+      .onConflictDoUpdate({
+        target: [connectorSyncStates.orgId, connectorSyncStates.connector],
+        set: { lastError: code, updatedAt: now },
+      });
+  }
+}
+
+/** After valid credentials are saved: forget a stored `auth` error. */
+export async function clearAuthError(orgId: string): Promise<void> {
+  await db
+    .update(connectorSyncStates)
+    .set({ lastError: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        eq(connectorSyncStates.lastError, SYNC_ERROR.AUTH),
+      ),
+    );
+}
+
+/** An `auth` error blocks further runs until the credentials are saved again. */
+export function isAuthBlocked(
+  state: Pick<SyncState, "lastError" | "updatedAt"> | null,
+  credentialUpdatedAt: Date,
+): boolean {
+  return (
+    state?.lastError === SYNC_ERROR.AUTH &&
+    state.updatedAt.getTime() >= credentialUpdatedAt.getTime()
+  );
+}

@@ -1,4 +1,4 @@
-import { fromCents, toCents } from "./money-cents";
+import { fromCents, toCents, ONE, ZERO } from "./money-cents";
 import { vatRateForCategory } from "./vat-category";
 
 /** The fields of a parsed invoice line that the grouping reads. */
@@ -27,7 +27,7 @@ export function groupDetailsByVat(lines: readonly VatLine[]): VatGroup[] {
   const sums = new Map<number, { net: bigint; vat: bigint }>();
   for (const line of lines) {
     const code = Number(line.vatCategory);
-    const cur = sums.get(code) ?? { net: 0n, vat: 0n };
+    const cur = sums.get(code) ?? { net: ZERO, vat: ZERO };
     cur.net += toCents(line.netValue);
     cur.vat += toCents(line.vatAmount);
     sums.set(code, cur);
@@ -52,20 +52,20 @@ export interface TotalsCheck {
   vatDiffCents: bigint;
 }
 
-const TOLERANCE_CENTS = 1n;
+const TOLERANCE_CENTS = ONE;
 
 /** Do the line sums equal the summary net and VAT, within one cent? */
 export function checkLineTotals(
   lines: readonly VatLine[],
   summary: { totalNetValue: string; totalVatAmount: string },
 ): TotalsCheck {
-  let net = 0n;
-  let vat = 0n;
+  let net = ZERO;
+  let vat = ZERO;
   for (const l of lines) {
     net += toCents(l.netValue);
     vat += toCents(l.vatAmount);
   }
-  const abs = (v: bigint) => (v < 0n ? -v : v);
+  const abs = (v: bigint) => (v < ZERO ? -v : v);
   const netDiffCents = abs(net - toCents(summary.totalNetValue));
   const vatDiffCents = abs(vat - toCents(summary.totalVatAmount));
   return {

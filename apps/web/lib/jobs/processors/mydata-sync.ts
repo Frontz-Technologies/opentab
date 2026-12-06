@@ -1,0 +1,72 @@
+import { UnrecoverableError } from "bullmq";
+import { z } from "zod";
+import { createLogger } from "@/lib/logging";
+import { MydataInboundError } from "@/lib/country/providers/gr/integrations/mydata/inbound/errors";
+import { runMydataSync } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync";
+import { recordSyncError } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state";
+import { enqueueMydataSync, unscheduleMydataSync } from "../queues";
+
+const log = createLogger("job:mydata-sync");
+
+// Boundary validation: a poisoned Redis value must not reach the sync.
+const payloadSchema = z.object({
+  orgId: z.string().uuid(),
+  trigger: z.enum(["schedule", "manual", "continue"]),
+});
+
+// A retry cannot fix these: a bad key, a wrong path, a document that does not
+// match the schema, a paging loop, or an operational error from AADE.
+const UNRECOVERABLE = new Set([
+  "auth",
+  "endpoint_not_found",
+  "invalid_document",
+  "pagination_loop",
+  "aade_error",
+]);
+
+/** Delay before the follow-up run of a sync that stopped at its page cap. */
+export const CONTINUE_DELAY_MS = 60_000;
+
+/** Short code stored as `last_error`: the code and AADE error numbers only. */
+function errorCode(err: MydataInboundError): string {
+  return err.aadeCodes?.length
+    ? `${err.code}:${err.aadeCodes.join(",")}`
+    : err.code;
+}
+
+export async function processMydataSync(
+  rawPayload: unknown,
+): Promise<{ status: string }> {
+  const { orgId, trigger } = payloadSchema.parse(rawPayload);
+  try {
+    const result = await runMydataSync(orgId, { trigger });
+    if (result.status === "credentials_removed") {
+      // The org has no active credentials any more: stop the schedule.
+      await unscheduleMydataSync(orgId);
+    } else if (result.more) {
+      await enqueueMydataSync(orgId, "continue", { delay: CONTINUE_DELAY_MS });
+    }
+    log.info("mydata-sync finished", {
+      orgId,
+      trigger,
+      status: result.status,
+      more: result.more,
+    });
+    return { status: result.status };
+  } catch (err) {
+    if (!(err instanceof MydataInboundError)) throw err;
+    if (err.code === "no_credentials") {
+      await unscheduleMydataSync(orgId);
+      return { status: "credentials_removed" };
+    }
+    const code = errorCode(err);
+    await recordSyncError(orgId, code);
+    log.warn("mydata-sync failed", { orgId, trigger, code });
+    if (err.code === "rate_limited" && err.retryAfterMs !== undefined) {
+      // The next scheduled run resumes from the saved page.
+      return { status: "rate_limited" };
+    }
+    if (UNRECOVERABLE.has(err.code)) throw new UnrecoverableError(code);
+    throw err;
+  }
+}

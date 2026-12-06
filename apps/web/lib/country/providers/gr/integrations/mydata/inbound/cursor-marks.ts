@@ -1,7 +1,7 @@
 // MARKs are int64 values and exceed 2^53, so they are handled as strings and
 // compared as BigInt. Never convert them with Number().
 
-const MAX_MARK = 9223372036854775807n;
+const MAX_MARK = BigInt("9223372036854775807");
 
 export function parseMark(s: string): bigint {
   if (!/^\d{1,19}$/.test(s)) throw new Error("Invalid MARK");

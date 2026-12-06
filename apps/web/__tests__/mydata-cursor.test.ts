@@ -49,7 +49,9 @@ describe("MARK helpers (AC-3)", () => {
       expect(() => parseMark(bad)).toThrow();
       expect(isValidMark(bad)).toBe(false);
     }
-    expect(parseMark("9223372036854775807")).toBe(9223372036854775807n);
+    expect(parseMark("9223372036854775807")).toBe(
+      BigInt("9223372036854775807"),
+    );
     expect(isValidMark(12)).toBe(false);
   });
 

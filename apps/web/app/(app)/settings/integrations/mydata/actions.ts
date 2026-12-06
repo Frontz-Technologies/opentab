@@ -10,6 +10,8 @@ import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encrypti
 import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
+import { scheduleMydataSync, unscheduleMydataSync } from "@/lib/jobs/queues";
+import { clearAuthError } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state";
 
 const log = createLogger("country-integration-credentials");
 
@@ -102,6 +104,18 @@ export async function saveMyDataCredentials(formData: FormData) {
     });
   }
 
+  // Redis down or a state write failing must not fail the save: the worker's
+  // boot reconcile and the job's own credential check put things right.
+  try {
+    await clearAuthError(session.org.id);
+    await scheduleMydataSync(session.org.id);
+  } catch (err) {
+    log.warn("could not schedule mydata sync", {
+      orgId: session.org.id,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   revalidatePath("/settings/mydata");
   return { success: true };
 }
@@ -175,6 +189,15 @@ export async function deleteMyDataCredentials() {
     .where(grMydataFilter(session.org.id));
 
   log.info("credentials deleted", { orgId: session.org.id, kind: MYDATA });
+
+  try {
+    await unscheduleMydataSync(session.org.id);
+  } catch (err) {
+    log.warn("could not remove mydata scheduler", {
+      orgId: session.org.id,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   revalidatePath("/settings/mydata");
   return { success: true };
