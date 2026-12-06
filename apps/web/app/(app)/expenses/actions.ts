@@ -591,9 +591,8 @@ export async function updateExpense(id: string, formData: FormData) {
     usesInclusiveTax,
   );
   const next = { total: totals.total, currencyCode: data.currencyCode };
-  if (await isAmountEditBlocked(session.org.id, id, existing, next)) {
+  if (await isAmountEditBlocked(session.org.id, id, existing, next))
     return { success: false, error: { _: ["amountLocked"] } };
-  }
 
   // Refresh the FX snapshot only when currency or expense date changed
   // since the previous version. Otherwise keep the original rate so
