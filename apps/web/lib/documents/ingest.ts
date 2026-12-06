@@ -98,7 +98,7 @@ async function insertRow(orgId: string, record: SourceRecord) {
       source: record.source,
       externalRef: record.externalRef,
       counterpartyTaxId: record.counterpartyTaxId
-        ? normalizeTaxId(record.counterpartyTaxId)
+        ? normalizeTaxId(record.counterpartyTaxId, org.countryCode)
         : null,
       counterpartyName: record.counterpartyName ?? null,
       amount: record.amount,

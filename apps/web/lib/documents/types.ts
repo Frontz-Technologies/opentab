@@ -3,25 +3,78 @@ import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 
 const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
 
+/**
+ * What a source record is. Closed on purpose: an unknown or misspelt kind
+ * must be rejected, never treated as an ordinary invoice. Only `invoice` and
+ * `receipt` records may become expenses; a `credit_note` is stored and left
+ * unmatched.
+ */
+export const SOURCE_RECORD_KIND = {
+  INVOICE: "invoice",
+  RECEIPT: "receipt",
+  CREDIT_NOTE: "credit_note",
+} as const;
+
+const kinds = Object.values(SOURCE_RECORD_KIND) as [string, ...string[]];
+
+/** Largest source file accepted, in bytes (25 MB). */
+export const SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
+
+// Control characters (including NUL) break the database or log lines.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/** A string with a length cap and no control characters. */
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((v) => !CONTROL_CHARS.test(v), "Control characters not allowed");
+
+/** `YYYY-MM-DD` that is a real calendar date. */
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  }, "Not a calendar date");
+
+/** Raw payload must serialise to JSON that PostgreSQL can store. */
+const rawPayload = z.unknown().refine((v) => {
+  try {
+    const json = JSON.stringify(v);
+    // jsonb rejects a NUL escape inside strings.
+    return json === undefined || !json.includes("\\u0000");
+  } catch {
+    return false;
+  }
+}, "Payload is not storable JSON");
+
 /** A source record, already normalised by its connector. */
 export const sourceRecordSchema = z.object({
   source: z.enum(sources),
-  externalRef: z.string().min(1).max(255),
-  kind: z.string().min(1).max(50),
-  counterpartyTaxId: z.string().max(50).nullish(),
-  counterpartyName: z.string().max(255).nullish(),
-  /** Gross total, non-negative decimal with at most two places. */
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  currency: z.string().length(3).nullish(),
-  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  externalRef: text(255).min(1),
+  kind: z.enum(kinds),
+  counterpartyTaxId: text(50).nullish(),
+  counterpartyName: text(255).nullish(),
+  /** Gross total, non-negative decimal that fits numeric(12,2). */
+  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  currency: z
+    .string()
+    .regex(/^[A-Za-z]{3}$/)
+    .nullish(),
+  issueDate: isoDate,
   /** Series and number joined by the caller, as printed. */
-  documentNumber: z.string().max(100).nullish(),
-  rawPayload: z.unknown().optional(),
+  documentNumber: text(100).nullish(),
+  rawPayload: rawPayload.optional(),
   file: z
     .object({
-      buffer: z.instanceof(Buffer),
-      name: z.string().min(1).max(255),
-      mimeType: z.string().min(1).max(100),
+      buffer: z
+        .instanceof(Buffer)
+        .refine((b) => b.length > 0, "File is empty")
+        .refine((b) => b.length <= SOURCE_FILE_MAX_BYTES, "File is too large"),
+      name: text(255).min(1),
+      mimeType: text(100).min(1),
     })
     .optional(),
 });

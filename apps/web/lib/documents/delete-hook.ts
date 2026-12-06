@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { isUuid } from "./ids";
 import type { Tx } from "./link";
 
 export const USER_DELETED_REASON = "user_deleted";
@@ -16,9 +17,9 @@ export async function markSourceRecordsDeleted(
   orgId: string,
   target: { expenseId?: string; invoiceId?: string },
 ): Promise<void> {
-  const link = target.expenseId
+  const link = isUuid(target.expenseId)
     ? eq(inboundDocuments.matchedExpenseId, target.expenseId)
-    : target.invoiceId
+    : isUuid(target.invoiceId)
       ? eq(inboundDocuments.matchedInvoiceId, target.invoiceId)
       : null;
   if (!link) return;

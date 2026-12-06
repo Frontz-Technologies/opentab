@@ -5,10 +5,16 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
+  organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { withinDays } from "./date-window";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { isUuid } from "./ids";
+import {
+  normalizeDocumentNumber,
+  normalizeTaxId,
+  ownTaxIdPrefixes,
+} from "./normalize-number";
 
 const DUPLICATE_WINDOW_DAYS = 7;
 
@@ -45,6 +51,7 @@ export async function findCanonicalMatch(
   orgId: string,
   inboundDocumentId: string,
 ): Promise<CanonicalMatch> {
+  if (!isUuid(inboundDocumentId)) return { kind: "none" };
   const [record] = await db
     .select()
     .from(inboundDocuments)
@@ -80,8 +87,19 @@ export async function findCanonicalMatch(
     return { kind: "none" };
   }
   if (!record.counterpartyTaxId) return { kind: "none" };
-  const taxId = normalizeTaxId(record.counterpartyTaxId);
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const taxId = normalizeTaxId(record.counterpartyTaxId, org?.countryCode);
   if (!taxId) return { kind: "none" };
+  const prefixes = ownTaxIdPrefixes(org?.countryCode);
+  // Same steps as normalizeTaxId, in SQL: keep these two in step.
+  const cleaned = sql`upper(regexp_replace(${expenses.contactVatNumber}, '[^A-Za-z0-9]', '', 'g'))`;
+  const expenseTaxId =
+    prefixes.length === 0
+      ? cleaned
+      : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[A-Z0-9])`}, '')`;
 
   const candidates = await db
     .select({
@@ -92,12 +110,7 @@ export async function findCanonicalMatch(
       supplierInvoiceNumber: expenses.supplierInvoiceNumber,
     })
     .from(expenses)
-    .where(
-      and(
-        eq(expenses.orgId, orgId),
-        sql`regexp_replace(upper(regexp_replace(${expenses.contactVatNumber}, '[^A-Za-z0-9]', '', 'g')), '^[A-Z]{2}(?=[0-9])', '') = ${taxId}`,
-      ),
-    )
+    .where(and(eq(expenses.orgId, orgId), sql`${expenseTaxId} = ${taxId}`))
     .orderBy(asc(expenses.createdAt));
 
   const number = record.documentNumberNormalized ?? "";

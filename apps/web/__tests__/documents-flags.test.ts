@@ -200,6 +200,31 @@ describe("document flags", () => {
     expect(doc.ignoreReason).toBe("kept_existing");
   });
 
+  it("an unknown action is unsupported and changes nothing", async () => {
+    const m = await mismatch(orgId, "FU1");
+
+    for (const action of ["delete", "", "USE_SOURCE", undefined, null]) {
+      expect(
+        await resolveFlag(orgId, m.flagId, action as unknown as "keep"),
+      ).toEqual({ kind: "unsupported" });
+    }
+
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, m.flagId));
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  it("a malformed id is not_found, never a database error", async () => {
+    for (const id of ["not-a-uuid", "", "1; drop table x", "0".repeat(40)]) {
+      expect(await resolveFlag(orgId, id, "keep")).toEqual({
+        kind: "not_found",
+      });
+      expect(await confirmNoVat(orgId, id)).toBe(false);
+    }
+  });
+
   it("resolving twice or resolving a dismissed flag changes nothing", async () => {
     const dismissed = await mismatch(orgId, "F8");
     await resolveFlag(orgId, dismissed.flagId, "dismiss");

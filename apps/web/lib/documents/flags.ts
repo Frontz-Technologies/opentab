@@ -10,9 +10,12 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
+import { isUuid } from "./ids";
 import { linkDocumentToExpense } from "./link";
 
-export type FlagAction = "use_source" | "keep" | "dismiss";
+const FLAG_ACTIONS = ["use_source", "keep", "dismiss"] as const;
+
+export type FlagAction = (typeof FLAG_ACTIONS)[number];
 
 export type ResolveFlagResult =
   | { kind: "resolved" }
@@ -77,13 +80,18 @@ async function ignoreUnlinkedSource(
  * expense total is zero. `keep` leaves the expense untouched and resolves.
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
  * set an unlinked source row to IGNORED. Reads and writes are scoped to
- * `orgId`.
+ * `orgId`. `action` and `flagId` come from a caller and are checked at run
+ * time: an unknown action is `unsupported` and changes nothing; an id that is
+ * not a UUID is `not_found`.
  */
 export async function resolveFlag(
   orgId: string,
   flagId: string,
   action: FlagAction,
 ): Promise<ResolveFlagResult> {
+  if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
+  if (!isUuid(flagId)) return { kind: "not_found" };
+
   const [flag] = await db
     .select()
     .from(documentFlags)
@@ -161,6 +169,7 @@ export async function confirmNoVat(
   orgId: string,
   expenseId: string,
 ): Promise<boolean> {
+  if (!isUuid(expenseId)) return false;
   const [expense] = await db
     .select({ id: expenses.id })
     .from(expenses)

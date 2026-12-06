@@ -7,6 +7,7 @@ import {
   inboundDocuments,
   invoices,
   contacts,
+  organisations,
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
@@ -29,6 +30,7 @@ import {
   findCanonicalMatch,
   ingestSourceRecord,
   normalizeDocumentNumber,
+  normalizeTaxId,
 } from "@/lib/documents";
 
 describe("normalizeDocumentNumber", () => {
@@ -48,6 +50,40 @@ describe("normalizeDocumentNumber", () => {
     expect(normalizeDocumentNumber("TPY 0012")).toBe(
       normalizeDocumentNumber("TPY12"),
     );
+  });
+});
+
+describe("normalizeDocumentNumber Greek letters", () => {
+  it.each([
+    ["ΤΠΥ 12", "TPY 12"],
+    ["ΤΠΥ 0012", "TPY12"],
+    ["ΤΡΥ 12", "TPY 12"],
+    ["τπυ-12", "TPY12"],
+    ["ΤΠΎ 12", "TPY12"],
+    ["ΑΛΠ 5", "ALP5"],
+  ])("%s equals %s", (greek, latin) => {
+    expect(normalizeDocumentNumber(greek)).toBe(normalizeDocumentNumber(latin));
+  });
+
+  it("keeps different series apart", () => {
+    expect(normalizeDocumentNumber("ΤΠΥ 12")).not.toBe(
+      normalizeDocumentNumber("ΤΠΑ 12"),
+    );
+  });
+});
+
+describe("normalizeTaxId", () => {
+  it.each([
+    ["EL123456789", "GR", "123456789"],
+    ["gr 123 456 789", "GR", "123456789"],
+    ["EL-123.456.789", "GR", "123456789"],
+    ["123456789", "GR", "123456789"],
+    ["DE123456789", "GR", "DE123456789"],
+    ["DE123456789", "DE", "123456789"],
+    ["EL123456789", "DE", "EL123456789"],
+    ["EL123456789", null, "EL123456789"],
+  ])("%s for org country %s is %s", (raw, country, expected) => {
+    expect(normalizeTaxId(raw, country)).toBe(expected);
   });
 });
 
@@ -182,6 +218,70 @@ describe("findCanonicalMatch", () => {
     });
 
     expect(await findCanonicalMatch(orgId, doc.id)).toEqual({ kind: "none" });
+  });
+
+  it("does not treat a foreign-prefixed tax ID as the bare domestic number", async () => {
+    await seedExpense(dbHolder.current, orgId, {
+      supplierInvoiceNumber: "FX1",
+      contactVatNumber: "DE987654321",
+    });
+    const bare = await stored(orgId, {
+      counterpartyTaxId: "987654321",
+      documentNumberNormalized: "FX1",
+    });
+    const foreign = await stored(orgId, {
+      counterpartyTaxId: "DE987654321",
+      documentNumberNormalized: "FX1",
+    });
+
+    expect(await findCanonicalMatch(orgId, bare.id)).toEqual({ kind: "none" });
+    expect(await findCanonicalMatch(orgId, foreign.id)).toMatchObject({
+      kind: "linked",
+    });
+  });
+
+  it("matches a bare, EL and GR prefixed number for a Greek org", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId, {
+      supplierInvoiceNumber: "PR1",
+      contactVatNumber: "gr 135 792 468",
+    });
+    for (const taxId of ["135792468", "EL135792468"]) {
+      const doc = await stored(orgId, {
+        counterpartyTaxId: taxId,
+        documentNumberNormalized: "PR1",
+      });
+      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
+        kind: "linked",
+        target: { id: expense.id },
+      });
+    }
+  });
+
+  it("strips nothing for an organisation without a country", async () => {
+    const orgNoCountry = await seedOrg(dbHolder.current, "match-nocountry");
+    await dbHolder.current
+      .update(organisations)
+      .set({ countryCode: null })
+      .where(eq(organisations.id, orgNoCountry));
+    await seedExpense(dbHolder.current, orgNoCountry, {
+      supplierInvoiceNumber: "NC1",
+      contactVatNumber: "EL246813579",
+    });
+    const same = await stored(orgNoCountry, {
+      counterpartyTaxId: "EL246813579",
+      documentNumberNormalized: "NC1",
+    });
+    const bare = await stored(orgNoCountry, {
+      counterpartyTaxId: "246813579",
+      documentNumberNormalized: "NC1",
+    });
+
+    expect(await findCanonicalMatch(orgNoCountry, same.id)).toMatchObject({
+      kind: "linked",
+    });
+    expect(await findCanonicalMatch(orgNoCountry, bare.id)).toEqual({
+      kind: "none",
+    });
   });
 
   it("never matches another org's expense", async () => {
