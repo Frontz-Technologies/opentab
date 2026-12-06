@@ -106,9 +106,9 @@ describe("share links", () => {
   });
 
   it("caps the share expiry at the package's own expiry", async () => {
-    const pkg = await seedReadyPackage(db, a, {
-      expiresAt: (await import("drizzle-orm"))
-        .sql`((now() AT TIME ZONE 'UTC') + interval '2 days')`,
+    const pkg = await seedReadyPackage(db, a);
+    await setShareColumns(db, pkg.id, {
+      expires_at: `${DB_UTC_NOW} + interval '2 days'`,
     });
     const share = (await createShare(input(a, pkg.id, { expiryDays: 30 })))!;
     const row = await rowOf(pkg.id);

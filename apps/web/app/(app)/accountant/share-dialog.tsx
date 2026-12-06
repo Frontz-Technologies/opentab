@@ -12,22 +12,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   createShareLink,
   revokeShareLink,
   type CreateShareResult,
 } from "./share-actions";
 import { ShareActivity } from "./share-activity";
 import { ShareCreated } from "./share-created";
-
-const EXPIRY_DAYS = [1, 7, 14, 30];
-const DOWNLOAD_CHOICES = [1, 3, 5, 10, 20];
+import { ShareOptions } from "./share-options";
 
 type Created = Extract<CreateShareResult, { success: true }>;
 
@@ -155,49 +146,13 @@ export function ShareDialog({
                   {t("replaceWarning", { date: sharedUntil.slice(0, 10) })}
                 </p>
               )}
-              <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">
-                {t("expiryLabel")}
-                <Select
-                  value={String(expiryDays)}
-                  onValueChange={(v) => setExpiryDays(Number(v))}
-                  disabled={working}
-                >
-                  <SelectTrigger className="w-full" data-testid="share-expiry">
-                    <SelectValue>
-                      {t("expiryOption", { days: expiryDays })}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXPIRY_DAYS.map((d) => (
-                      <SelectItem key={d} value={String(d)}>
-                        {t("expiryOption", { days: d })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              <label className="flex flex-col gap-1.5 text-sm font-medium text-on-surface">
-                {t("downloadsLabel")}
-                <Select
-                  value={String(maxDownloads)}
-                  onValueChange={(v) => setMaxDownloads(Number(v))}
-                  disabled={working}
-                >
-                  <SelectTrigger
-                    className="w-full"
-                    data-testid="share-max-downloads"
-                  >
-                    <SelectValue>{maxDownloads}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DOWNLOAD_CHOICES.map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
+              <ShareOptions
+                expiryDays={expiryDays}
+                maxDownloads={maxDownloads}
+                onExpiryDays={setExpiryDays}
+                onMaxDownloads={setMaxDownloads}
+                disabled={working}
+              />
               {error && (
                 <p role="alert" className="text-sm text-error">
                   {t(`error.${error}`)}
