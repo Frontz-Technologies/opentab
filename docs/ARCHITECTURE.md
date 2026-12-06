@@ -115,6 +115,18 @@ const { user, session: sessionData } = session;
 
 Table definitions live in `packages/db/src/schema/` (one file per table or table group, exported from `schema/index.ts`). Line items are separate tables, not JSON. Expense groups are a global, string-keyed system table; expense categories are per-org.
 
+### Source records for received documents
+
+`inbound_document` is the source record for documents received from outside (myDATA, a mailbox): `source`, `external_ref` (unique per org with `source`), the stored file (`file_path`, `content_sha256`, `file_name`, `mime_type`, `file_size`), and how it was linked (`link_method`, `matched_*`, `ignore_reason`). Related tables: `document_flag` (review flags such as possible duplicates), `invoice_attachment` and `expense_attachment` (both can point back to the source via `inbound_document_id`, with `provenance` of `original` or `manual`), and `connector_sync_state` (cursor and last-run status per org and connector). `invoice.origin` is `opentab` for invoices issued here and `external` for received ones; external invoices are never submitted to a country integration (`submit-invoice.ts`, `submit-credit-note.ts`).
+
+### File storage keys
+
+Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Invoice attachment files are not in the manifest yet.
+
+### Outbound requests to untrusted URLs
+
+Fetch URLs that come from outside the app (mailbox links, provider-supplied URLs) only through `safeFetch` in `lib/net-safety/`. It allows https only, rejects URL credentials, checks every DNS answer and every redirect hop against public unicast ranges (`assertPublicAddress`), connects to the validated address, and caps redirects (5), response size and total time.
+
 Better Auth manages its own session/account/verification tables alongside these. Drizzle schema types are exported and used throughout `apps/web` for type-safe queries.
 
 ### One-Org-Per-User Model
