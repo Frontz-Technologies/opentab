@@ -156,7 +156,9 @@ describe("documents — cross-org isolation", () => {
     if (created.kind !== "created") throw new Error("expected created");
 
     await dbHolder.current.transaction((tx) =>
-      markSourceRecordsDeleted(tx, orgAId, { expenseId: created.expenseId }),
+      markSourceRecordsDeleted(tx as never, orgAId, {
+        expenseId: created.expenseId,
+      }),
     );
 
     const [doc] = await dbHolder.current

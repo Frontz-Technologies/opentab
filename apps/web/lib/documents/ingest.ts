@@ -14,7 +14,7 @@ import {
 import { db } from "@/lib/db";
 import { createDraftExpense, storeSourceFile } from "@/lib/expenses";
 import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
-import { findCanonicalMatch } from "./match";
+import { findCanonicalMatch, type CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import {
   sourceRecordSchema,
@@ -81,34 +81,7 @@ async function createFlag(
   return flag.id;
 }
 
-/**
- * Stores one source record and links or drafts it. Calling it again with the
- * same `(source, externalRef)` returns `duplicate`, or `ignored` when the
- * user deleted the linked document. Nothing here issues or submits an
- * invoice: transmitted records are only linked to existing invoices.
- *
- * The draft expense is created through `createDraftExpense`, which uses its
- * own connection for the FX lookup and number, so the steps are sequential
- * rather than one transaction. A crash between them leaves an UNMATCHED row,
- * which `listExceptions` reports.
- */
-export async function ingestSourceRecord(
-  orgId: string,
-  input: SourceRecordInput,
-): Promise<IngestOutcome> {
-  const record = sourceRecordSchema.parse(input);
-
-  const existing = await findExisting(orgId, record);
-  if (existing) {
-    return {
-      kind:
-        existing.status === INBOUND_DOCUMENT_STATUS.IGNORED
-          ? "ignored"
-          : "duplicate",
-      inboundDocumentId: existing.id,
-    };
-  }
-
+async function insertRow(orgId: string, record: SourceRecord) {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -141,65 +114,37 @@ export async function ingestSourceRecord(
     })
     .onConflictDoNothing()
     .returning();
+  return inserted;
+}
 
-  if (!inserted) {
-    // Lost a race with a parallel ingest of the same record.
-    const raced = await findExisting(orgId, record);
-    if (!raced) throw new Error("Source record insert failed");
-    return { kind: "duplicate", inboundDocumentId: raced.id };
-  }
+type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
-  const match = await findCanonicalMatch(orgId, inserted.id);
+async function applyLink(
+  orgId: string,
+  row: StoredRow,
+  match: Extract<CanonicalMatch, { kind: "linked" }>,
+): Promise<IngestOutcome | null> {
+  const { target, method } = match;
+  const linked = await db.transaction((tx) =>
+    target.type === "expense"
+      ? linkDocumentToExpense(tx, orgId, row, target.id, method)
+      : linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
+  );
+  if (!linked) return null;
+  return {
+    kind: "linked",
+    inboundDocumentId: row.id,
+    ...(target.type === "expense"
+      ? { expenseId: target.id }
+      : { invoiceId: target.id }),
+  };
+}
 
-  if (match.kind === "linked") {
-    const linked = await db.transaction((tx) =>
-      match.target.type === "expense"
-        ? linkDocumentToExpense(
-            tx,
-            orgId,
-            inserted,
-            match.target.id,
-            match.method,
-          )
-        : linkDocumentToInvoice(
-            tx,
-            orgId,
-            inserted.id,
-            match.target.id,
-            match.method,
-          ),
-    );
-    if (linked) {
-      return {
-        kind: "linked",
-        inboundDocumentId: inserted.id,
-        ...(match.target.type === "expense"
-          ? { expenseId: match.target.id }
-          : { invoiceId: match.target.id }),
-      };
-    }
-  }
-
-  if (match.kind === "possible_duplicate" || match.kind === "amount_mismatch") {
-    const flagId = await createFlag(
-      orgId,
-      match.kind === "amount_mismatch"
-        ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
-        : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      match.target.id,
-      { id: inserted.id, amount: record.amount },
-    );
-    return {
-      kind: "flagged",
-      inboundDocumentId: inserted.id,
-      flagIds: [flagId],
-    };
-  }
-
-  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
-    return { kind: "unmatched", inboundDocumentId: inserted.id };
-  }
-
+async function draftFromRecord(
+  orgId: string,
+  row: StoredRow,
+  record: SourceRecord,
+): Promise<IngestOutcome> {
   const { expense } = await createDraftExpense(
     orgId,
     {
@@ -229,14 +174,80 @@ export async function ingestSourceRecord(
     linkDocumentToExpense(
       tx,
       orgId,
-      inserted,
+      row,
       expense.id,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ),
   );
   return {
     kind: "created",
-    inboundDocumentId: inserted.id,
+    inboundDocumentId: row.id,
     expenseId: expense.id,
   };
+}
+
+/**
+ * Stores one source record and links or drafts it. Calling it again with the
+ * same `(source, externalRef)` returns `duplicate`, or `ignored` when the
+ * user deleted the linked document. Nothing here issues or submits an
+ * invoice: transmitted records are only linked to existing invoices.
+ *
+ * The draft expense is created through `createDraftExpense`, which uses its
+ * own connection for the FX lookup and number, so the steps are sequential
+ * rather than one transaction. A crash between them leaves an UNMATCHED row,
+ * which `listExceptions` reports.
+ */
+export async function ingestSourceRecord(
+  orgId: string,
+  input: SourceRecordInput,
+): Promise<IngestOutcome> {
+  const record = sourceRecordSchema.parse(input);
+
+  const existing = await findExisting(orgId, record);
+  if (existing) {
+    return {
+      kind:
+        existing.status === INBOUND_DOCUMENT_STATUS.IGNORED
+          ? "ignored"
+          : "duplicate",
+      inboundDocumentId: existing.id,
+    };
+  }
+
+  const inserted = await insertRow(orgId, record);
+  if (!inserted) {
+    // Lost a race with a parallel ingest of the same record.
+    const raced = await findExisting(orgId, record);
+    if (!raced) throw new Error("Source record insert failed");
+    return { kind: "duplicate", inboundDocumentId: raced.id };
+  }
+
+  const match = await findCanonicalMatch(orgId, inserted.id);
+
+  if (match.kind === "linked") {
+    const outcome = await applyLink(orgId, inserted, match);
+    if (outcome) return outcome;
+  }
+
+  if (match.kind === "possible_duplicate" || match.kind === "amount_mismatch") {
+    const flagId = await createFlag(
+      orgId,
+      match.kind === "amount_mismatch"
+        ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
+        : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      match.target.id,
+      { id: inserted.id, amount: record.amount },
+    );
+    return {
+      kind: "flagged",
+      inboundDocumentId: inserted.id,
+      flagIds: [flagId],
+    };
+  }
+
+  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    return { kind: "unmatched", inboundDocumentId: inserted.id };
+  }
+
+  return draftFromRecord(orgId, inserted, record);
 }

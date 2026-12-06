@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import {
   expenses,
   inboundDocuments,
@@ -10,6 +10,45 @@ import { db } from "@/lib/db";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
+
+/** Maps an expense or invoice id to the sources of its non-ignored links. */
+async function linkedSources(
+  orgId: string,
+  expenseIds: string[],
+  invoiceIds: string[],
+): Promise<Map<string, Set<string>>> {
+  const links = [
+    ...(expenseIds.length
+      ? [inArray(inboundDocuments.matchedExpenseId, expenseIds)]
+      : []),
+    ...(invoiceIds.length
+      ? [inArray(inboundDocuments.matchedInvoiceId, invoiceIds)]
+      : []),
+  ];
+  const sourcesFor = new Map<string, Set<string>>();
+  if (links.length === 0) return sourcesFor;
+
+  const rows = await db
+    .select({
+      expenseId: inboundDocuments.matchedExpenseId,
+      invoiceId: inboundDocuments.matchedInvoiceId,
+      source: inboundDocuments.source,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+        or(...links),
+      ),
+    );
+  for (const row of rows) {
+    const id = row.expenseId ?? row.invoiceId;
+    if (!id) continue;
+    sourcesFor.set(id, (sourcesFor.get(id) ?? new Set()).add(row.source));
+  }
+  return sourcesFor;
+}
 
 /**
  * One deduplicated, newest-first page of the org's documents. An expense or
@@ -51,55 +90,11 @@ export async function listDocuments(
       .limit(take),
   ]);
 
-  const expenseIds = expenseRows.map((e) => e.id);
-  const invoiceIds = invoiceRows.map((i) => i.id);
-  const linked = await Promise.all([
-    expenseIds.length
-      ? db
-          .select({
-            expenseId: inboundDocuments.matchedExpenseId,
-            source: inboundDocuments.source,
-          })
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-              inArray(inboundDocuments.matchedExpenseId, expenseIds),
-            ),
-          )
-      : [],
-    invoiceIds.length
-      ? db
-          .select({
-            invoiceId: inboundDocuments.matchedInvoiceId,
-            source: inboundDocuments.source,
-          })
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-              inArray(inboundDocuments.matchedInvoiceId, invoiceIds),
-            ),
-          )
-      : [],
-  ]);
-  const sourcesFor = new Map<string, Set<string>>();
-  for (const l of linked[0]) {
-    if (!l.expenseId) continue;
-    sourcesFor.set(
-      l.expenseId,
-      (sourcesFor.get(l.expenseId) ?? new Set()).add(l.source),
-    );
-  }
-  for (const l of linked[1]) {
-    if (!l.invoiceId) continue;
-    sourcesFor.set(
-      l.invoiceId,
-      (sourcesFor.get(l.invoiceId) ?? new Set()).add(l.source),
-    );
-  }
+  const sourcesFor = await linkedSources(
+    orgId,
+    expenseRows.map((e) => e.id),
+    invoiceRows.map((i) => i.id),
+  );
   const foundIn = (id: string, fromApp: boolean) => [
     ...(fromApp ? [OPENTAB] : []),
     ...(sourcesFor.get(id) ?? []),

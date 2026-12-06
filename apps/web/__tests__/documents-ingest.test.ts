@@ -174,7 +174,7 @@ describe("ingestSourceRecord", () => {
     expect(attachments[0].filePath).toBe(key);
 
     await dbHolder.current.transaction(async (tx) => {
-      await markSourceRecordsDeleted(tx, orgId, {
+      await markSourceRecordsDeleted(tx as never, orgId, {
         expenseId: created.expenseId,
       });
       await tx
