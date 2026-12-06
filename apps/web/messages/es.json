@@ -54,7 +54,41 @@
     "streaming": "Procesando su solicitud...",
     "emptyTitle": "Haga una consulta financiera",
     "emptyDescription": "Pruebe con ingresos, IVA, gastos, facturas vencidas o resúmenes de clientes.",
-    "inputPlaceholder": "Consulte sobre ingresos, IVA o facturas vencidas..."
+    "inputPlaceholder": "Consulte sobre ingresos, IVA o facturas vencidas...",
+    "stop": "Detener",
+    "streamError": "El asistente no pudo completar esta respuesta. Inténtelo de nuevo.",
+    "requestFailed": "El asistente no está disponible en este momento. Inténtelo más tarde.",
+    "rateLimited": "Demasiadas solicitudes. Espere un momento e inténtelo de nuevo.",
+    "approval": {
+      "title": "Se requiere confirmación",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "createDraftExpense": "Crear borrador de gasto",
+      "createDraftInvoice": "Crear borrador de factura",
+      "runTool": "Ejecutar {tool}",
+      "expenseDate": "Fecha del gasto: {date}",
+      "lineItems": "Líneas: {count}",
+      "supplier": "Proveedor: {name}",
+      "supplierId": "ID de proveedor: {id}",
+      "noSupplier": "Sin proveedor vinculado",
+      "contactId": "ID de contacto: {id}",
+      "issueDate": "Fecha de emisión: {date}"
+    },
+    "tool": {
+      "label": "Herramienta",
+      "created": "Borrador creado. Puede encontrarlo en la lista.",
+      "denied": "Ha rechazado esta acción. No se ha creado nada.",
+      "failed": "Esta acción ha fallado.",
+      "state": {
+        "input-streaming": "Preparando",
+        "input-available": "Ejecutando",
+        "approval-requested": "Esperando aprobación",
+        "approval-responded": "Aprobado",
+        "output-available": "Completado",
+        "output-error": "Fallido",
+        "output-denied": "Rechazado"
+      }
+    }
   },
   "auth": {
     "login": "Iniciar sesión",

@@ -2,14 +2,15 @@
 
 import { useTranslations } from "next-intl";
 import { MessagesSquare } from "lucide-react";
-import { AiMessage } from "@/components/ai/ai-message";
-import { useAiChatStore } from "@/hooks/use-ai-chat-store";
+import { AiMessage, hasVisibleContent } from "@/components/ai/ai-message";
+import { useAiChat } from "@/components/ai/ai-chat-provider";
+
+/** Text the chat route returns for a stream failure (see its `onError`). */
+const STREAM_FAILURE_TEXT = "AI request failed";
 
 export function AiChatMessages() {
   const t = useTranslations("ai");
-  const messages = useAiChatStore((state) => state.messages);
-  const error = useAiChatStore((state) => state.error);
-  const isStreaming = useAiChatStore((state) => state.isStreaming);
+  const { messages, status, error } = useAiChat();
 
   if (messages.length === 0 && !error) {
     return (
@@ -27,19 +28,35 @@ export function AiChatMessages() {
     );
   }
 
+  const isBusy = status === "submitted" || status === "streaming";
+  const last = messages[messages.length - 1];
+  const showWorking =
+    isBusy && (last?.role !== "assistant" || !hasVisibleContent(last));
+
+  let errorText: string | null = null;
+  if (error) {
+    if (/rate limit/i.test(error.message)) errorText = t("rateLimited");
+    else if (error.message === STREAM_FAILURE_TEXT)
+      errorText = t("streamError");
+    else errorText = t("requestFailed");
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
       {messages.map((message) => (
         <AiMessage key={message.id} message={message} />
       ))}
-      {isStreaming ? (
+      {showWorking ? (
         <div className="max-w-[92%] border-l-2 border-primary pl-4 text-sm text-on-surface/60">
           {t("streaming")}
         </div>
       ) : null}
-      {error ? (
-        <div className="rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
+      {errorText ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          {errorText}
         </div>
       ) : null}
     </div>

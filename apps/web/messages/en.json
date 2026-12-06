@@ -54,7 +54,41 @@
     "streaming": "Working through your request...",
     "emptyTitle": "Ask a financial question",
     "emptyDescription": "Try revenue, VAT, expenses, overdue invoices, or client summaries.",
-    "inputPlaceholder": "Ask about revenue, VAT, or overdue invoices..."
+    "inputPlaceholder": "Ask about revenue, VAT, or overdue invoices...",
+    "stop": "Stop",
+    "streamError": "The assistant could not finish this answer. Try again.",
+    "requestFailed": "The assistant is not available right now. Try again later.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "approval": {
+      "title": "Confirmation required",
+      "approve": "Approve",
+      "reject": "Reject",
+      "createDraftExpense": "Create draft expense",
+      "createDraftInvoice": "Create draft invoice",
+      "runTool": "Run {tool}",
+      "expenseDate": "Expense date: {date}",
+      "lineItems": "Line items: {count}",
+      "supplier": "Supplier: {name}",
+      "supplierId": "Supplier ID: {id}",
+      "noSupplier": "No supplier linked",
+      "contactId": "Contact ID: {id}",
+      "issueDate": "Issue date: {date}"
+    },
+    "tool": {
+      "label": "Tool",
+      "created": "Draft created. You can find it in the list.",
+      "denied": "You rejected this action. Nothing was created.",
+      "failed": "This action failed.",
+      "state": {
+        "input-streaming": "Preparing",
+        "input-available": "Running",
+        "approval-requested": "Waiting for approval",
+        "approval-responded": "Approved",
+        "output-available": "Done",
+        "output-error": "Failed",
+        "output-denied": "Rejected"
+      }
+    }
   },
   "auth": {
     "login": "Sign in",

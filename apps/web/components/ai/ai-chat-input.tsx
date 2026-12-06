@@ -2,25 +2,22 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Hourglass, Send } from "lucide-react";
-import { useAiChatStore } from "@/hooks/use-ai-chat-store";
+import { Send, Square } from "lucide-react";
+import { useAiChat } from "@/components/ai/ai-chat-provider";
 
 export function AiChatInput() {
   const t = useTranslations("ai");
   const [value, setValue] = useState("");
-  const submitMessage = useAiChatStore((state) => state.submitMessage);
-  const isStreaming = useAiChatStore((state) => state.isStreaming);
-  const clearError = useAiChatStore((state) => state.clearError);
+  const { sendMessage, status, stop, clearError } = useAiChat();
+  const isBusy = status === "submitted" || status === "streaming";
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed) return;
+    if (!trimmed || isBusy) return;
 
-    const submitted = await submitMessage(trimmed);
-    if (submitted) {
-      setValue("");
-    }
+    void sendMessage({ text: trimmed });
+    setValue("");
   }
 
   return (
@@ -29,26 +26,32 @@ export function AiChatInput() {
         <textarea
           value={value}
           onChange={(e) => {
-            clearError();
+            if (status === "error") clearError();
             setValue(e.target.value);
           }}
           rows={3}
           placeholder={t("inputPlaceholder")}
-          disabled={isStreaming}
+          disabled={isBusy}
           className="min-h-[72px] flex-1 resize-none bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface/40"
         />
-        <button
-          type="submit"
-          disabled={isStreaming}
-          className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
-          aria-label={t("send")}
-        >
-          {isStreaming ? (
-            <Hourglass className="h-[18px] w-[18px]" />
-          ) : (
+        {isBusy ? (
+          <button
+            type="button"
+            onClick={() => void stop()}
+            className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
+            aria-label={t("stop")}
+          >
+            <Square className="h-[18px] w-[18px]" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
+            aria-label={t("send")}
+          >
             <Send className="h-[18px] w-[18px]" />
-          )}
-        </button>
+          </button>
+        )}
       </div>
     </form>
   );

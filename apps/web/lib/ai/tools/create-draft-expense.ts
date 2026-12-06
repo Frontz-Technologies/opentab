@@ -2,7 +2,6 @@ import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
-import type { ConfirmToolCall, PendingConfirmation } from "@/lib/ai/types";
 
 const createDraftExpenseParameters = z.object({
   contactId: z.string().uuid().optional(),
@@ -54,40 +53,6 @@ function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
   };
 }
 
-function matchesConfirmation(
-  confirmToolCall: ConfirmToolCall | undefined,
-  toolName: string,
-  args: unknown,
-) {
-  return (
-    confirmToolCall?.approved === true &&
-    confirmToolCall.toolName === toolName &&
-    JSON.stringify(confirmToolCall.args) === JSON.stringify(args)
-  );
-}
-
-function buildConfirmation(
-  args: z.infer<typeof createDraftExpenseParameters>,
-): PendingConfirmation {
-  return {
-    confirmation: true,
-    toolName: "createDraftExpense",
-    args,
-    summary: {
-      title: "Create draft expense",
-      details: [
-        `Expense date: ${args.expenseDate}`,
-        `Line items: ${args.items.length}`,
-        args.contactId
-          ? `Supplier ID: ${args.contactId}`
-          : args.contactName
-            ? `Supplier: ${args.contactName}`
-            : "No supplier linked",
-      ],
-    },
-  };
-}
-
 function safeRevalidate(path: string) {
   try {
     revalidatePath(path);
@@ -96,19 +61,17 @@ function safeRevalidate(path: string) {
   }
 }
 
-export function createCreateDraftExpenseTool(
-  orgId: string,
-  confirmToolCall?: ConfirmToolCall,
-) {
+/**
+ * Runs only after the user approved the call: the chat route lists this tool
+ * under `toolApproval`, so the SDK pauses before `execute`.
+ */
+export function createCreateDraftExpenseTool(orgId: string) {
   return defineTool({
     description:
       "Create a draft expense after the user explicitly approves it.",
     parameters: createDraftExpenseParameters,
     execute: async (rawArgs) => {
       const args = createDraftExpenseParameters.parse(rawArgs);
-      if (!matchesConfirmation(confirmToolCall, "createDraftExpense", args)) {
-        return buildConfirmation(args);
-      }
 
       const { expense } = await createDraftExpense(orgId, normalizeArgs(args));
       safeRevalidate("/expenses");
