@@ -251,7 +251,8 @@
       "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
       "auth_failed": "El punto de acceso rechazó la clave API.",
       "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
-      "blocked_address": "La dirección del punto de acceso no está permitida (privada, interna o redirigida).",
+      "blocked_address": "La dirección del punto de acceso no está permitida (privada o interna).",
+      "redirect": "El punto de acceso redirigió la solicitud, y las redirecciones no se siguen. Usa su URL final como URL base.",
       "timeout": "El punto de acceso no respondió a tiempo.",
       "failed": "La conexión ha fallado.",
       "no_api_key": "No hay ninguna clave API configurada."

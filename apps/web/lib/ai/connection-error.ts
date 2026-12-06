@@ -4,6 +4,7 @@ export type AiConnectionErrorCode =
   | "auth_failed"
   | "bad_response"
   | "blocked_address"
+  | "redirect"
   | "timeout"
   | "failed";
 
@@ -44,6 +45,7 @@ function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
   if (err.name === "UnsafeAddressError") return "blocked_address";
   if (err.name === "SafeFetchError") {
     if (/timed out/i.test(err.message ?? "")) return "timeout";
+    if (/redirects are not allowed/i.test(err.message ?? "")) return "redirect";
     return /too large/i.test(err.message ?? "")
       ? "bad_response"
       : "blocked_address";

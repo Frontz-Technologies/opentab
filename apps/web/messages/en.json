@@ -251,7 +251,8 @@
       "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
       "auth_failed": "The endpoint rejected the API key.",
       "bad_response": "The endpoint answered, but not with a valid response. Check the model ID and that it is OpenAI-compatible.",
-      "blocked_address": "The endpoint address is not allowed (private, internal or redirected).",
+      "blocked_address": "The endpoint address is not allowed (private or internal).",
+      "redirect": "The endpoint redirected the request, which is not followed. Use its final URL as the base URL.",
       "timeout": "The endpoint did not answer in time.",
       "failed": "Connection failed.",
       "no_api_key": "No API key is configured."

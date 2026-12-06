@@ -194,6 +194,12 @@ describe("classifyAiConnectionError", () => {
       Object.assign(new Error("Redirects are not allowed"), {
         name: "SafeFetchError",
       }),
+      "redirect",
+    ],
+    [
+      Object.assign(new Error("Only https URLs are allowed"), {
+        name: "SafeFetchError",
+      }),
       "blocked_address",
     ],
     [
