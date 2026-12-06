@@ -68,7 +68,7 @@ export interface CategoryHint {
 /**
  * Build the extraction schema.
  *
- * IMPORTANT: Zod v4's `z.toJSONSchema()` (which AI SDK v6 invokes under
+ * IMPORTANT: Zod v4's `z.toJSONSchema()` (which the AI SDK invokes under
  * the hood when `generateObject({ schema })` is called) cannot represent
  * `.transform()` — it throws "Transforms cannot be represented in JSON
  * Schema". Keep this schema pure data-shape: scalar types, unions,
@@ -183,7 +183,7 @@ export function getExtractionStrategy(
 
 /**
  * Prepare content blocks for the AI message based on the extraction strategy.
- * AI SDK v6 (ai@^6): file/image parts use `mediaType`, not `mimeType`.
+ * In the AI SDK, file/image parts use `mediaType`, not `mimeType`.
  */
 function buildContentBlocks(
   buffer: Buffer,
