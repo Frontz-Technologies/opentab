@@ -44,6 +44,10 @@ interface LineItemsBuilderProps {
   showDescription?: boolean;
 }
 
+/** The column header row is hidden on a phone, so each cell names itself. */
+const mobileLabel =
+  "md:hidden block text-xs font-label text-on-surface/60 mb-1";
+
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
     id: randomUUID(),
@@ -235,7 +239,7 @@ export function LineItemsBuilder({
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 px-2 text-xs font-label text-on-surface/60">
+          <div className="hidden md:grid grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 px-2 text-xs font-label text-on-surface/60">
             <span>{t("itemName")}</span>
             <span>{t("quantity")}</span>
             <span>{t("unitPrice")}</span>
@@ -249,12 +253,12 @@ export function LineItemsBuilder({
             <div
               key={item.id}
               className={cn(
-                "grid grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 items-center bg-surface-container rounded-lg p-2",
+                "grid grid-cols-2 md:grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 items-center bg-surface-container rounded-lg p-2",
                 previewIds?.has(item.id) &&
                   "bg-primary/10 outline outline-1 outline-primary/15 outline-offset-0 transition-colors duration-200",
               )}
             >
-              <div className="space-y-1">
+              <div className="col-span-2 md:col-span-1 min-w-0 space-y-1">
                 <Input
                   value={item.name}
                   onChange={(e) => updateItem(index, "name", e.target.value)}
@@ -272,41 +276,56 @@ export function LineItemsBuilder({
                   />
                 )}
               </div>
-              <MoneyInput
-                value={item.quantity}
-                onChange={(v) => updateItem(index, "quantity", v)}
-                decimalScale={4}
-                aria-label={t("quantity")}
-              />
-              <MoneyInput
-                value={item.unitPrice}
-                onChange={(v) => updateItem(index, "unitPrice", v)}
-                decimalScale={2}
-                aria-label={t("unitPrice")}
-              />
-              <MoneyInput
-                value={item.taxRate}
-                onChange={(v) => updateItem(index, "taxRate", v)}
-                decimalScale={2}
-                aria-label={t("taxRate")}
-              />
-              <MoneyDisplay
-                amount={item.taxAmount}
-                currencyCode={currencyCode}
-                align="right"
-                className="text-sm text-on-surface/60 font-mono px-2"
-              />
-              <MoneyDisplay
-                amount={item.lineTotal}
-                currencyCode={currencyCode}
-                align="right"
-                className="text-sm text-on-surface font-mono font-medium px-2"
-              />
-              <div className="flex flex-col gap-0.5">
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("quantity")}</span>
+                <MoneyInput
+                  value={item.quantity}
+                  onChange={(v) => updateItem(index, "quantity", v)}
+                  decimalScale={4}
+                  aria-label={t("quantity")}
+                />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("unitPrice")}</span>
+                <MoneyInput
+                  value={item.unitPrice}
+                  onChange={(v) => updateItem(index, "unitPrice", v)}
+                  decimalScale={2}
+                  aria-label={t("unitPrice")}
+                />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("taxRate")}</span>
+                <MoneyInput
+                  value={item.taxRate}
+                  onChange={(v) => updateItem(index, "taxRate", v)}
+                  decimalScale={2}
+                  aria-label={t("taxRate")}
+                />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("taxAmount")}</span>
+                <MoneyDisplay
+                  amount={item.taxAmount}
+                  currencyCode={currencyCode}
+                  align="right"
+                  className="text-sm text-on-surface/60 font-mono px-2"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("lineTotal")}</span>
+                <MoneyDisplay
+                  amount={item.lineTotal}
+                  currencyCode={currencyCode}
+                  align="right"
+                  className="text-sm text-on-surface font-mono font-medium px-2"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-4 md:flex-col md:items-stretch md:justify-start md:gap-0.5">
                 <button
                   type="button"
                   onClick={() => moveItem(index, index - 1)}
-                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none"
+                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
                   disabled={index === 0}
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
@@ -314,14 +333,14 @@ export function LineItemsBuilder({
                 <button
                   type="button"
                   onClick={() => removeItem(index)}
-                  className="text-tertiary/60 hover:text-tertiary text-xs leading-none"
+                  className="text-tertiary/60 hover:text-tertiary text-xs leading-none p-1.5 md:p-0"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => moveItem(index, index + 1)}
-                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none"
+                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
                   disabled={index === items.length - 1}
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
@@ -334,7 +353,7 @@ export function LineItemsBuilder({
 
       {items.length > 0 && (
         <div className="flex justify-end">
-          <div className="w-64 space-y-1 text-sm">
+          <div className="w-full sm:w-64 space-y-1 text-sm">
             <div className="flex justify-between text-on-surface/60">
               <span>{t("subtotal")}</span>
               <MoneyDisplay
