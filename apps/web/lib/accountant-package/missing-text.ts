@@ -33,6 +33,8 @@ export async function loadMissingTranslator(
 ): Promise<{ t: Translate; locale: PackageLocale }> {
   const locale = resolveLocale(raw);
   const messages = (await loaders[locale]()).default;
+  // The messages file is typed by next-intl's global augmentation; the
+  // cast keeps this helper independent of the app's message types.
   const t = createTranslator({
     locale,
     messages,

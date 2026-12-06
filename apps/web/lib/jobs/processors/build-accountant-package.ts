@@ -13,14 +13,20 @@ const payloadSchema = z.object({
   packageId: z.string().uuid(),
 });
 
+/**
+ * `finalAttempt` is false while the queue still has retries left, so the row
+ * stays `building` (and "Build again" stays hidden) until the last attempt
+ * has failed.
+ */
 export async function processBuildAccountantPackage(
   rawPayload: unknown,
+  { finalAttempt = true }: { finalAttempt?: boolean } = {},
 ): Promise<BuildResult> {
   const { orgId, packageId } = payloadSchema.parse(rawPayload);
   try {
     return await buildPackage(orgId, packageId);
   } catch (err) {
-    // The job retries; the row shows `failed` until a retry succeeds.
+    if (!finalAttempt) throw err;
     await markPackageFailed(orgId, packageId).catch((markErr) =>
       log.error("could not mark package failed", {
         packageId,

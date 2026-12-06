@@ -312,7 +312,7 @@ describe("accountant package build", () => {
       .select()
       .from(accountantPackages)
       .where(eq(accountantPackages.id, pkg.id));
-    expect(row.status).not.toBe("ready");
+    expect(["building", "failed"]).toContain(row.status);
     expect(row.filePath).toBeNull();
     await expect(
       stat(join(uploads, `${a.orgId}/packages/${pkg.id}.zip`)),

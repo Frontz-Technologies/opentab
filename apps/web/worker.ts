@@ -152,7 +152,10 @@ async function main() {
         ),
         new Worker(
           QUEUE.BUILD_ACCOUNTANT_PACKAGE,
-          async (job) => processBuildAccountantPackage(job.data),
+          async (job) =>
+            processBuildAccountantPackage(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
           { connection: getRedisConnection(), concurrency: 1 },
         ),
       ];

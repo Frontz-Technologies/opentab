@@ -44,6 +44,17 @@ describe("processBuildAccountantPackage", () => {
     expect(failedMock).toHaveBeenCalledWith(orgId, packageId);
   });
 
+  it("keeps the package building while retries are left", async () => {
+    buildMock.mockRejectedValue(new Error("pdf down"));
+    await expect(
+      processBuildAccountantPackage(
+        { orgId, packageId },
+        { finalAttempt: false },
+      ),
+    ).rejects.toThrow("pdf down");
+    expect(failedMock).not.toHaveBeenCalled();
+  });
+
   it("still rethrows the build error when marking failed also fails", async () => {
     buildMock.mockRejectedValue(new Error("pdf down"));
     failedMock.mockRejectedValue(new Error("db down"));
