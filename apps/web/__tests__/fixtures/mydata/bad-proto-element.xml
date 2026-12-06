@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional test data -->
+<RequestedDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0">
+  <invoicesDoc>
+    <invoice>
+      <mark>999000000040</mark>
+      <issuer><vatNumber>000000007</vatNumber><country>GR</country><branch>0</branch><name>LEAKMARKER-name</name></issuer>
+      <invoiceHeader><series>S</series><aa>2</aa><issueDate>2025-06-02</issueDate><invoiceType>1.1</invoiceType></invoiceHeader>
+      <invoiceDetails><lineNumber>1</lineNumber><netValue>10.00</netValue><vatCategory>1</vatCategory><vatAmount>2.40</vatAmount></invoiceDetails>
+      <invoiceSummary><totalNetValue>10.00</totalNetValue><totalVatAmount>2.40</totalVatAmount><totalWithheldAmount>0.00</totalWithheldAmount><totalFeesAmount>0.00</totalFeesAmount><totalStampDutyAmount>0.00</totalStampDutyAmount><totalOtherTaxesAmount>0.00</totalOtherTaxesAmount><totalDeductionsAmount>0.00</totalDeductionsAmount><totalGrossValue>12.40</totalGrossValue></invoiceSummary><__proto__><polluted>LEAKMARKER-proto</polluted></__proto__>
+    </invoice>
+  </invoicesDoc>
+</RequestedDoc>
