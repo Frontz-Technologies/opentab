@@ -1,18 +1,18 @@
-<!-- One change per PR, described on one screen. Long lists and logs go in a <details> block. -->
+<!-- One change per PR. Keep the text to one screen; the evidence table doesn't count. -->
 
 ## What and why
 
-<!-- Two or three sentences. Add a diagram or a before/after screenshot if it helps. -->
+<!-- Two or three sentences. Add a diagram if it helps. -->
 
 Closes #
 
-## Checked
+## Evidence
 
-<!-- One line per acceptance criterion. CI already runs the tests, lint and types. -->
+<!-- One row per acceptance criterion, plus the edge cases and neighbouring flows you checked. Add a screenshot or video to every row that shows on screen; otherwise a test name or log excerpt. Never shorten or collapse this table. -->
 
-| Check | Result |
-| ----- | ------ |
-|       |        |
+| AC   | Check | Result | Evidence |
+| ---- | ----- | ------ | -------- |
+| AC-1 |       |        |          |
 
 ## Worth knowing
 
