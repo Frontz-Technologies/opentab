@@ -2,7 +2,12 @@
 import type { UIMessage } from "ai";
 import { createLogger } from "@/lib/logging";
 import { AI_THREAD_LIMITS } from "./limits";
-import { placeReply, sanitizeForSave, shortenReply } from "./messages";
+import {
+  placeReply,
+  replyNote,
+  sanitizeForSave,
+  shortenReply,
+} from "./messages";
 import { loadThreadVersioned, saveThread } from "./store";
 
 const log = createLogger("ai-threads");
@@ -79,7 +84,7 @@ async function trySave(
     const marker: UIMessage = {
       id: reply.id,
       role: "assistant",
-      parts: [{ type: "text", text: "[Reply too long to keep.]" }],
+      parts: [replyNote("tooLong")],
     };
     messages = placeReply(current.messages, marker, afterId);
   }

@@ -338,6 +338,11 @@ describe("ai threads store", () => {
 
     expect(JSON.stringify(short).length).toBeLessThan(6000);
     expect(JSON.stringify(short)).toContain("Reply shortened");
+    // The chat shows the note translated, from this code.
+    expect(short.parts.at(-1)).toMatchObject({
+      type: "text",
+      providerMetadata: { opentab: { note: "shortened" } },
+    });
     expect(short.parts[2]).toEqual(reply.parts[2]);
   });
 

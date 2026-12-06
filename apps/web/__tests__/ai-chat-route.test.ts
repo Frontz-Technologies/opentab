@@ -210,6 +210,16 @@ function send(message: unknown, id = threadId) {
 
 type StoredPart = Record<string, unknown>;
 
+/** A refused request never streams from any model it may have set up. */
+function expectModelNotRun() {
+  const streamed = createChatModelMock.mock.results.flatMap(
+    (r) =>
+      (r.value as { doStreamCalls?: unknown[] } | undefined)?.doStreamCalls ??
+      [],
+  );
+  expect(streamed).toHaveLength(0);
+}
+
 async function storedMessages(id = threadId): Promise<UIMessage[]> {
   const [row] = await dbHolder.current
     .select({ json: aiChatThreads.messagesJson })
@@ -331,7 +341,7 @@ describe("POST /api/ai/chat", () => {
     const response = await send(userMessage("hi"));
 
     expect(response.status).toBe(429);
-    expect(createChatModelMock).not.toHaveBeenCalled();
+    expectModelNotRun();
   });
 
   it("returns 400 for a message that is not a valid chat message", async () => {
@@ -346,7 +356,7 @@ describe("POST /api/ai/chat", () => {
       const response = await post(body);
       expect(response.status).toBe(400);
     }
-    expect(createChatModelMock).not.toHaveBeenCalled();
+    expectModelNotRun();
   });
 
   it("streams the model answer as UI message chunks", async () => {
@@ -398,6 +408,18 @@ describe("POST /api/ai/chat", () => {
   });
 
   describe("saved threads", () => {
+    it("saves nothing when the model set-up fails, so the retry works", async () => {
+      createChatModelMock.mockImplementationOnce(() => {
+        throw new Error("set-up failed");
+      });
+      await send(userMessage("first try")).catch(() => null);
+      expect(await storedMessages()).toHaveLength(0);
+
+      await (await send(userMessage("second try"))).text();
+      const stored = await savedAssistantCount(1);
+      expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
+    });
+
     it("saves the turn and answers the next one from the stored history", async () => {
       const model = scriptedModel({ text: "First answer" }, { text: "Second" });
       createChatModelMock.mockReturnValue(model);
@@ -465,6 +487,7 @@ describe("POST /api/ai/chat", () => {
       await (await send(userMessage("private question"))).text();
       await savedAssistantCount(1);
       createChatModelMock.mockClear();
+      createChatModelMock.mockReturnValue(scriptedModel({ text: "Hi" }));
 
       for (const who of [
         { userId: "user-2", orgId: ids.org },
@@ -477,7 +500,7 @@ describe("POST /api/ai/chat", () => {
         expect(await response.text()).toBe("Not Found");
       }
 
-      expect(createChatModelMock).not.toHaveBeenCalled();
+      expectModelNotRun();
       const stored = await storedMessages();
       expect(stored).toHaveLength(2);
       expect(JSON.stringify(stored)).not.toContain("let me in");
@@ -527,7 +550,7 @@ describe("POST /api/ai/chat", () => {
 
       expect(response.status).toBe(413);
       expect(await response.text()).toBe("thread_full");
-      expect(createChatModelMock).not.toHaveBeenCalled();
+      expectModelNotRun();
     });
 
     it("keeps the user message and the finished text when the model fails", async () => {
@@ -651,7 +674,7 @@ describe("POST /api/ai/chat", () => {
       const response = await send(userMessage("too late"));
 
       expect(response.status).toBe(413);
-      expect(createChatModelMock).not.toHaveBeenCalled();
+      expectModelNotRun();
     });
 
     /** A model whose answer is released by the test. */

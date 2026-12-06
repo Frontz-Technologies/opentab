@@ -1,6 +1,7 @@
 "use client";
 
 import { isToolUIPart, type UIMessage } from "ai";
+import { useTranslations } from "next-intl";
 import { AiMarkdown } from "@/components/ai/ai-markdown";
 import { AiToolResult } from "@/components/ai/ai-tool-result";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
@@ -19,6 +20,7 @@ export function hasVisibleContent(message: UIMessage): boolean {
 
 export function AiMessage({ message }: AiMessageProps) {
   const { addToolApprovalResponse, status } = useAiChat();
+  const t = useTranslations("ai.threads.notes");
 
   if (message.role === "user") {
     const text = message.parts
@@ -42,6 +44,14 @@ export function AiMessage({ message }: AiMessageProps) {
     >
       {message.parts.map((part, index) => {
         if (part.type === "text") {
+          // A note the server added to a kept reply (see `replyNote`).
+          const note = part.providerMetadata?.opentab?.note;
+          if (note === "shortened" || note === "tooLong")
+            return (
+              <p key={index} className="text-xs text-on-surface-variant">
+                {t(note)}
+              </p>
+            );
           return part.text ? (
             <AiMarkdown key={index} content={part.text} />
           ) : null;

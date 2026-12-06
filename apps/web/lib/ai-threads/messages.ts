@@ -237,7 +237,21 @@ export function placeReply(
   return [...current.slice(0, after + 1), reply, ...current.slice(after + 1)];
 }
 
-const SHORTENED_NOTE = "\n\n[Reply shortened because it was too long.]";
+/**
+ * A note we add to a kept reply. The text is plain English for the model; the
+ * code in `providerMetadata.opentab.note` lets the chat show it translated
+ * (`ai.threads.notes.<code>`).
+ */
+export function replyNote(code: "shortened" | "tooLong"): Part {
+  return {
+    type: "text",
+    text:
+      code === "shortened"
+        ? "[Reply shortened because it was too long.]"
+        : "[Reply too long to keep.]",
+    providerMetadata: { opentab: { note: code } },
+  };
+}
 
 /**
  * A reply over the hard limit is kept in a smaller form instead of being
@@ -246,17 +260,17 @@ const SHORTENED_NOTE = "\n\n[Reply shortened because it was too long.]";
  */
 export function shortenReply(reply: UIMessage): UIMessage {
   const limit = AI_THREAD_LIMITS.shortenedTextChars;
+  let cut = false;
   const parts = reply.parts.map((part): Part => {
     if (part.type === "text" && Array.from(part.text).length > limit) {
-      return {
-        ...part,
-        text: Array.from(part.text).slice(0, limit).join("") + SHORTENED_NOTE,
-      };
+      cut = true;
+      return { ...part, text: Array.from(part.text).slice(0, limit).join("") };
     }
     if (isToolPart(part) && stateOf(part) === "output-available") {
       return { ...part, output: { truncated: true } } as Part;
     }
     return part;
   });
+  if (cut) parts.push(replyNote("shortened"));
   return { ...reply, parts };
 }
