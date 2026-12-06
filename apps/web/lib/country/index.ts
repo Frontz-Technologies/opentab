@@ -10,7 +10,10 @@ export type {
   TaxCodeMapping,
 } from "./types";
 
-const providers = new Map<string, CountryProvider>();
+export { encryptField, decryptField } from "./crypto";
+export { throttleTestConnection } from "./test-connection-throttle";
+
+const providers =new Map<string, CountryProvider>();
 providers.set("GR", greeceProvider);
 
 export function getCountryProvider(code: string | null): CountryProvider {
