@@ -20,6 +20,8 @@ export const IGNORE_REASON = {
   /** Records a card payment of a sale that has its own document. */
   POS_PAYMENT_RECORD: "pos_payment_record",
   ISSUED_HERE: "issued_here",
+  /** Already cancelled when first seen: the supplier normally reissues it. */
+  CANCELLED_IN_SOURCE: "cancelled_in_source",
 } as const;
 
 export interface PolicyResult {
@@ -108,6 +110,13 @@ set(
 /** The invoice types that give money back, for tests against the mapper. */
 export function creditInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter((t) => ROWS[t]!.group === "credit");
+}
+
+/** The invoice types a received document of which becomes an expense. */
+export function expenseInvoiceTypes(): string[] {
+  return Object.keys(ROWS).filter(
+    (t) => ROWS[t]!.group === "money" || ROWS[t]!.group === "retail",
+  );
 }
 
 const base = { paidOnSpot: false, manualOnly: false };

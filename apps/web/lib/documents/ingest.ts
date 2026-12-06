@@ -251,6 +251,11 @@ export interface IngestOptions {
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason; nothing else happens. */
   ignoreReason?: string;
+  /**
+   * Match, link and flag as usual, but when nothing matches store the row as
+   * IGNORED with this reason instead of drafting or leaving it unmatched.
+   */
+  ignoreIfUnmatched?: string;
 }
 
 async function hasOpenFlag(
@@ -384,6 +389,24 @@ async function matchAndBuild(
       inboundDocumentId: row.id,
       flagIds: [flagId],
     };
+  }
+
+  if (options.ignoreIfUnmatched) {
+    await db
+      .update(inboundDocuments)
+      .set({
+        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        ignoreReason: options.ignoreIfUnmatched,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundDocuments.id, row.id),
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        ),
+      );
+    return { kind: "ignored", inboundDocumentId: row.id };
   }
 
   if (

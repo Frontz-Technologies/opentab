@@ -22,6 +22,8 @@ export interface InvoiceSpec {
   issuerName?: string;
   cancelledByMark?: string;
   aa?: string;
+  /** Extra summary fields, for example fees or withholding. */
+  summary?: Partial<ParsedInvoice["invoiceSummary"]>;
 }
 
 const cents = (v: string) => Math.round(Number(v) * 100);
@@ -71,6 +73,7 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
       totalOtherTaxesAmount: "0.00",
       totalDeductionsAmount: "0.00",
       totalGrossValue: spec.gross ?? gross,
+      ...spec.summary,
       incomeClassification: [],
       expensesClassification: [],
     },

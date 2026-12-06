@@ -1,4 +1,4 @@
-import { fromCents, toCents, ZERO } from "./money-cents";
+import { fromCents, ONE, toCents, ZERO } from "./money-cents";
 
 /** The summary fields of a parsed invoice that the totals read. */
 export interface SummaryAmounts {
@@ -65,5 +65,56 @@ export function computeExternalTotals(s: SummaryAmounts): ExternalTotals {
     balance: fromCents(total - paid),
     extras,
     grossMatchesFormula: formula === toCents(s.totalGrossValue),
+  };
+}
+
+export interface ReceivedExtras {
+  /**
+   * Amount for one extra 0% VAT item that brings the expense to what the
+   * supplier charged, or null when there is nothing to add.
+   */
+  itemAmount: string | null;
+  /** Amounts left out of the expense, for its notes. Empty when none. */
+  note: string;
+}
+
+/**
+ * What a received document charges beyond net and VAT. The expense total is
+ * net + VAT + fees + stamp duty + other taxes - deductions, which is the gross
+ * value plus the withheld part: withholding is paid to the tax office by the
+ * payer and never lowers what the expense cost. The extra item is added only
+ * when it is positive and the whole formula reproduces the gross value within
+ * a cent; otherwise nothing is guessed and the amounts go to the notes.
+ */
+export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
+  const fees = toCents(s.totalFeesAmount);
+  const stamp = toCents(s.totalStampDutyAmount);
+  const other = toCents(s.totalOtherTaxesAmount);
+  const deductions = toCents(s.totalDeductionsAmount);
+  const withheld = toCents(s.totalWithheldAmount);
+
+  const extra = fees + stamp + other - deductions;
+  const formula =
+    toCents(s.totalNetValue) + toCents(s.totalVatAmount) + extra - withheld;
+  const diff = formula - toCents(s.totalGrossValue);
+  const addItem = extra > ZERO && diff >= -ONE && diff <= ONE;
+
+  const parts: string[] = [];
+  const add = (label: string, cents: bigint) => {
+    if (cents > ZERO) parts.push(`${label} ${fromCents(cents)}`);
+  };
+  if (!addItem) {
+    add("fees", fees);
+    add("stamp duty", stamp);
+    add("other taxes", other);
+    add("deductions", deductions);
+  }
+  add("withheld", withheld);
+  return {
+    itemAmount: addItem ? fromCents(extra) : null,
+    note:
+      parts.length > 0
+        ? `myDATA amounts not in the total: ${parts.join(", ")}`
+        : "",
   };
 }

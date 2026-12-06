@@ -18,6 +18,7 @@ import {
   matchSupplier,
   prepareDraftExpense,
 } from "@/lib/expenses";
+import { receivedExpenseExtras } from "./external-totals";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
 
@@ -113,6 +114,7 @@ export async function buildReceivedExpense(
     throw new BuildError("totals_mismatch");
   }
   const groups = groupDetailsByVat(invoice.invoiceDetails);
+  const extras = receivedExpenseExtras(invoice.invoiceSummary);
   const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
     0,
     255,
@@ -133,16 +135,31 @@ export async function buildReceivedExpense(
     contactVatNumber: row.counterpartyTaxId ?? "",
     categoryId: "",
     description: "",
-    notes: "",
-    items: groups.map((g, i) => ({
-      sortOrder: i,
-      name: label,
-      description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
-      quantity: "1",
-      unitPrice: g.net,
-      taxRate: g.taxRate,
-      taxAmount: g.vat,
-    })),
+    notes: extras.note,
+    items: [
+      ...groups.map((g, i) => ({
+        sortOrder: i,
+        name: label,
+        description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
+        quantity: "1",
+        unitPrice: g.net,
+        taxRate: g.taxRate,
+        taxAmount: g.vat,
+      })),
+      ...(extras.itemAmount
+        ? [
+            {
+              sortOrder: groups.length,
+              name: label,
+              description: "Fees, stamp duty and other charges",
+              quantity: "1",
+              unitPrice: extras.itemAmount,
+              taxRate: "0.00",
+              taxAmount: "0.00",
+            },
+          ]
+        : []),
+    ],
   });
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");

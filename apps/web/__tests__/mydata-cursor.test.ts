@@ -20,6 +20,7 @@ import {
   isExhausted,
   nextCursorAfterPage,
   recordAttempt,
+  restartFromGivenUp,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/cursor-advance";
 
 const BIG = "9990000000000001";
@@ -228,5 +229,50 @@ describe("attempt counters (AC-9)", () => {
     expect(isExhausted(c, BIG)).toBe(true);
     for (let i = 1; i <= 250; i++) c = recordAttempt(c, String(1000 + i));
     expect(Object.keys(c.attempts).length).toBeLessThanOrEqual(200);
+  });
+
+  it("a full map leaves a new MARK uncounted and evicts nothing", () => {
+    let c = base();
+    for (let i = 1; i <= 200; i++) c = recordAttempt(c, String(1000 + i));
+    const full = recordAttempt(c, "5000");
+    expect(full).toBe(c);
+    expect(isExhausted(full, "5000")).toBe(false);
+    // A MARK already in the map still counts up.
+    expect(recordAttempt(c, "1001").attempts["1001"]).toBe(2);
+  });
+});
+
+describe("restartFromGivenUp", () => {
+  const given = (attempts: Record<string, number>, baselineMark: string) => ({
+    ...base(),
+    baselineMark,
+    maxMarkSeen: baselineMark,
+    attempts,
+    continuation: { ...token, savedAt: "2026-06-01T00:00:00.000Z" },
+  });
+
+  it("moves the baseline just below the smallest given-up MARK, with BigInt compare", () => {
+    const c = restartFromGivenUp(
+      given(
+        { [BIGGER]: 5, [BIG]: 5, "9990000000000009": 2 },
+        "9990000000000100",
+      ),
+    );
+    expect(c.baselineMark).toBe("9990000000000000");
+    expect(c.attempts).toEqual({});
+    expect(c.continuation).toBeNull();
+  });
+
+  it("only clears the counters when nothing gave up or the baseline is already lower", () => {
+    const none = restartFromGivenUp(given({ "50": 2 }, "100"));
+    expect(none.baselineMark).toBe("100");
+    expect(none.continuation).not.toBeNull();
+    expect(none.attempts).toEqual({});
+    const lower = restartFromGivenUp(given({ "500": 5 }, "100"));
+    expect(lower.baselineMark).toBe("100");
+  });
+
+  it("goes down to zero for MARK 1", () => {
+    expect(restartFromGivenUp(given({ "1": 5 }, "100")).baselineMark).toBe("0");
   });
 });

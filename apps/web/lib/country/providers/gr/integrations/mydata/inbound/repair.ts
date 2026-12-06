@@ -2,7 +2,16 @@
 // was stored but the expense was not created. The builder is idempotent per
 // MARK, so running it again can never make a second expense.
 
-import { and, asc, eq, isNull, notInArray, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import {
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
@@ -10,10 +19,14 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isLegitimatelyUnmatched, resumeSourceRecord } from "@/lib/documents";
-import { addFailed, type SyncCounts } from "./counts";
+import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
-import { documentPolicy } from "./document-policy";
+import {
+  documentPolicy,
+  expenseInvoiceTypes,
+  IGNORE_REASON,
+} from "./document-policy";
 import { failureCode, flagCancelled } from "./record-dispatch";
 import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
 
@@ -46,6 +59,12 @@ export async function completeUnfinished(
         isNull(inboundDocuments.matchedExpenseId),
         isNull(inboundDocuments.matchedInvoiceId),
         ne(inboundDocuments.kind, "credit_note"),
+        // Only the types that become expenses: rows that stay unmatched on
+        // purpose must not fill the batch and starve the others.
+        inArray(
+          sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
+          expenseInvoiceTypes(),
+        ),
         gaveUp.length > 0
           ? notInArray(inboundDocuments.externalRef, gaveUp)
           : undefined,
@@ -69,10 +88,16 @@ export async function completeUnfinished(
       // Matched and flagged like a new record before anything is drafted.
       const outcome = await resumeSourceRecord(orgId, row.id, {
         build: (r) => buildReceivedExpense(orgId, r, invoice),
+        // The payload may carry a cancellation that arrived after the row.
+        ...(invoice.cancelledByMark
+          ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
+          : {}),
       });
       if (!outcome) continue;
       next = clearAttempt(next, mark);
-      if (outcome.kind === "created") counts.created++;
+      if (outcome.kind === "ignored") {
+        addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
+      } else if (outcome.kind === "created") counts.created++;
       else if (outcome.kind === "linked") counts.linked++;
       else if (outcome.kind === "flagged") counts.flagged++;
       if (

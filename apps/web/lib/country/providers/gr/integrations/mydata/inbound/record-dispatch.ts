@@ -164,10 +164,13 @@ function dryRunRecord(
   counts: SyncCounts,
   policy: PolicyResult,
   known: boolean,
+  cancelled: boolean,
 ): void {
   if (known) counts.skipped++;
   else if (policy.action === "ignore") {
     addIgnored(counts, policy.reason ?? IGNORE_REASON.TYPE_NOT_USED);
+  } else if (policy.action === "expense" && cancelled) {
+    addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
   } else if (policy.action === "expense") counts.wouldCreate++;
   else counts.skipped++;
 }
@@ -191,7 +194,10 @@ export async function dispatchInvoice(
     sourceForDirection(direction),
     invoice.mark,
   );
-  if (ctx.dryRun) return dryRunRecord(counts, policy, !!known);
+  const cancelledNew = policy.action === "expense" && !!invoice.cancelledByMark;
+  if (ctx.dryRun) {
+    return dryRunRecord(counts, policy, !!known, cancelledNew);
+  }
   // A row that exists is never ingested again. A half-finished one is
   // completed by the repair step at the start of the next run.
   if (known) {
@@ -220,10 +226,19 @@ export async function dispatchInvoice(
       // Only received money documents are drafted. Everything else is stored
       // and left for the user (issued invoices are handled separately).
       manualOnly: policy.action !== "expense",
+      // A document cancelled before it was first seen is usually reissued:
+      // drafting it would count the money twice. A match is still linked.
+      ...(cancelledNew
+        ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
+        : {}),
       build: (row) => buildReceivedExpense(orgId, row, invoice),
     },
   );
-  tally(counts, outcome, ignoreReason);
+  tally(
+    counts,
+    outcome,
+    ignoreReason ?? (cancelledNew ? IGNORE_REASON.CANCELLED_IN_SOURCE : null),
+  );
 
   if (
     invoice.cancelledByMark &&

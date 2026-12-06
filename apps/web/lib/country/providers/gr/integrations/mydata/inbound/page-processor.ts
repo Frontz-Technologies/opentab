@@ -90,16 +90,18 @@ export async function processPage(
     );
   }
 
+  // These events are not used, so one without a MARK loses nothing and must
+  // not hold the baseline. A rejected record below still does.
   for (const doc of page.incomeClassifications) {
-    noteEventMark(state, doc.classificationMark);
+    if (doc.classificationMark) state.marks.push(doc.classificationMark);
     addIgnored(ctx.counts, IGNORE_REASON.EVENT_NOT_USED);
   }
   for (const doc of page.expensesClassifications) {
-    noteEventMark(state, doc.classificationMark);
+    if (doc.classificationMark) state.marks.push(doc.classificationMark);
     addIgnored(ctx.counts, IGNORE_REASON.EVENT_NOT_USED);
   }
   for (const doc of page.paymentMethods) {
-    noteEventMark(state, doc.paymentMethodMark);
+    if (doc.paymentMethodMark) state.marks.push(doc.paymentMethodMark);
     addIgnored(ctx.counts, IGNORE_REASON.EVENT_NOT_USED);
   }
 

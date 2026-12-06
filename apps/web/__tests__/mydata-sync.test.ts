@@ -433,14 +433,26 @@ describe("runMydataSync", () => {
       page([inv(2, { cancelledByMark: mark(51) })]),
     );
     await sync();
+    // A document that is already cancelled when first seen is never drafted:
+    // the supplier normally reissues it. It is stored ignored, with no flag.
     const after = await db()
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, orgId));
-    expect(after).toHaveLength(2);
+    expect(after).toHaveLength(1);
+    expect(await expenseRows()).toHaveLength(1);
+    const second = (await rows()).find((r) => r.externalRef === mark(2))!;
+    expect(second.status).toBe(3);
+    expect(second.ignoreReason).toBe("cancelled_in_source");
   });
 
   it("AC-8: a cancelled document replayed after its flag was lost is flagged again", async () => {
+    await seedExpense(db(), orgId, {
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      total: "124.00",
+      expenseDate: `${YEAR}-03-10`,
+    });
     m.requestPage.mockResolvedValueOnce(
       page([inv(1, { cancelledByMark: mark(51) })]),
     );

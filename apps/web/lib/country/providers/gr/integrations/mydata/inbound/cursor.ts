@@ -163,7 +163,3 @@ export function withStartDate(
     attempts: {},
   };
 }
-
-export function clearAttempts(cursor: MydataCursor): MydataCursor {
-  return { ...cursor, attempts: {} };
-}

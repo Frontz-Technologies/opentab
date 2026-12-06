@@ -1,5 +1,5 @@
 import { MAX_ATTEMPT_ENTRIES, type MydataCursor } from "./cursor";
-import { compareMark, maxMark } from "./cursor-marks";
+import { compareMark, maxMark, minMark } from "./cursor-marks";
 
 export const MAX_RECORD_ATTEMPTS = 5;
 
@@ -66,28 +66,46 @@ export function nextCursorAfterPage(
   };
 }
 
-/** Count a failed attempt for a MARK. At most MAX_ATTEMPT_ENTRIES are kept. */
+/**
+ * Count a failed attempt for a MARK. At most MAX_ATTEMPT_ENTRIES are kept.
+ * When the map is full a new MARK is left uncounted and nothing is evicted:
+ * two hundred failing records are a fault in our code or database, and the
+ * sync must wait for it instead of giving records up. The caller holds the
+ * baseline for a record that is neither counted nor stored.
+ */
 export function recordAttempt(
   cursor: MydataCursor,
   mark: string,
 ): MydataCursor {
-  const attempts = { ...cursor.attempts };
-  if (!(mark in attempts)) {
-    const keys = Object.keys(attempts);
-    if (keys.length >= MAX_ATTEMPT_ENTRIES) {
-      // Full: make room by dropping the entry closest to a fresh start, and
-      // give this MARK up at once. Counting it from 1 would let a long list of
-      // failing MARKs evict each other and never reach the limit.
-      const fewest = keys.reduce((a, b) =>
-        attempts[b]! < attempts[a]! ? b : a,
-      );
-      delete attempts[fewest];
-      attempts[mark] = MAX_RECORD_ATTEMPTS;
-      return { ...cursor, attempts };
-    }
+  if (
+    !(mark in cursor.attempts) &&
+    Object.keys(cursor.attempts).length >= MAX_ATTEMPT_ENTRIES
+  ) {
+    return cursor;
   }
-  attempts[mark] = (attempts[mark] ?? 0) + 1;
-  return { ...cursor, attempts };
+  return {
+    ...cursor,
+    attempts: { ...cursor.attempts, [mark]: (cursor.attempts[mark] ?? 0) + 1 },
+  };
+}
+
+/**
+ * Cursor for a manual run: every record gets fresh attempts, and the baseline
+ * moves back to just below the smallest MARK that had given up. The baseline
+ * has already passed such a record, which may have no stored row, so without
+ * this it would never be fetched again. Ingest is idempotent, so reading the
+ * window again is safe. The saved token is dropped because the chain restarts.
+ */
+export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
+  const gaveUp = Object.keys(cursor.attempts).filter((m) =>
+    isExhausted(cursor, m),
+  );
+  const cleared = { ...cursor, attempts: {} };
+  const smallest = minMark(gaveUp);
+  if (smallest === null) return cleared;
+  const below = (BigInt(smallest) - BigInt(1)).toString();
+  if (compareMark(below, cursor.baselineMark) >= 0) return cleared;
+  return { ...cleared, baselineMark: below, continuation: null };
 }
 
 export function isExhausted(cursor: MydataCursor, mark: string): boolean {

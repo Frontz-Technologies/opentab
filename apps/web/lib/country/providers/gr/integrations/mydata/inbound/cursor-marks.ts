@@ -28,6 +28,17 @@ export function compareMark(a: string, b: string): -1 | 0 | 1 {
   return 0;
 }
 
+/** Smallest MARK as a canonical string (no leading zeros), or null if empty. */
+export function minMark(list: string[]): string | null {
+  if (list.length === 0) return null;
+  let min = parseMark(list[0]!);
+  for (let i = 1; i < list.length; i++) {
+    const v = parseMark(list[i]!);
+    if (v < min) min = v;
+  }
+  return min.toString();
+}
+
 /** Largest MARK as a canonical string (no leading zeros), or null if empty. */
 export function maxMark(list: string[]): string | null {
   if (list.length === 0) return null;
