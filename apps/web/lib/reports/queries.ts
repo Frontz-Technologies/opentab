@@ -91,13 +91,14 @@ export async function getRevenueByClient(
   const endDate = end.toISOString().slice(0, 10);
   const result = await dbInstance.execute(sql`
     WITH inv AS (
-      SELECT contact_id, contact_name,
+      SELECT contact_id,
+        (array_agg(contact_name ORDER BY issue_date DESC, id))[1] AS contact_name,
         SUM(total::numeric * exchange_rate::numeric) AS total, COUNT(*)::int AS invoice_count
       FROM invoice
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_INVOICE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
-      GROUP BY contact_id, contact_name
+      GROUP BY contact_id
     ),
     cn AS (
       SELECT contact_id, SUM(total::numeric * exchange_rate::numeric) AS credits

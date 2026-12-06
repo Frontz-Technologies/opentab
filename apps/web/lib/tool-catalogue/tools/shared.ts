@@ -39,7 +39,9 @@ export function periodFor(
   } catch (e) {
     throw new ToolError(
       "invalid_input",
-      e instanceof Error ? e.message.replace(/^invalid_period: /, "") : "bad",
+      e instanceof Error
+        ? e.message.replace(/^invalid_period: /, "")
+        : "invalid period",
     );
   }
 }

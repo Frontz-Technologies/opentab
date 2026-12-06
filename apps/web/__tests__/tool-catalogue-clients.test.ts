@@ -15,11 +15,12 @@ import {
 } from "./helpers/tool-catalogue-db";
 
 // April 2026, org A, all SENT:
-//   Alpha 400 + renamed "Alpha Ltd" 200 (same contact) = 600, 2 invoices
+//   Alpha 400 + renamed "Alpha Ltd" 200 (same contact, later date) = 600,
+//   2 invoices, with a credit note of 30: 570
 //   Beta 300, hostile-name client 100
 //   credit note of 50 for Gamma, who has no invoices.
-// Revenue = 1000 - 50 = 950. Listed clients add up to 1000, so
-// otherTotal = 950 - 1000 = -50.
+// Revenue = 1000 - 30 - 50 = 920. Listed clients add up to 970, so
+// otherTotal = 920 - 970 = -50.
 const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repeat(200)}`;
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 
@@ -39,17 +40,29 @@ describe("list_top_clients", () => {
     const beta = await addContact(db, ORG_A, "Beta");
     const gamma = await addContact(db, ORG_A, "Gamma");
     const hostile = await addContact(db, ORG_A, HOSTILE);
-    const inv = (contactId: string, contactName: string, total: string) =>
+    const inv = (
+      contactId: string,
+      contactName: string,
+      total: string,
+      issueDate = "2026-04-10",
+    ) =>
       addInvoice(db, {
         orgId: ORG_A,
         contactId,
         contactName,
-        issueDate: "2026-04-10",
+        issueDate,
         status: S.SENT,
         total,
       });
     await inv(alpha, "Alpha", "400.00");
-    await inv(alpha, "Alpha Ltd", "200.00");
+    await inv(alpha, "Alpha Ltd", "200.00", "2026-04-20");
+    await addCreditNote(db, {
+      orgId: ORG_A,
+      contactId: alpha,
+      issueDate: "2026-04-21",
+      status: CN.PUBLISHED,
+      total: "30.00",
+    });
     await inv(beta, "Beta", "300.00");
     await inv(hostile, HOSTILE, "100.00");
     await addCreditNote(db, {
@@ -76,36 +89,36 @@ describe("list_top_clients", () => {
 
   it("uses the revenue total as the denominator for every share", async () => {
     const out = await run(APRIL);
-    expect(out.total).toBe(950);
+    expect(out.total).toBe(920);
     expect(out.clients.map((c: any) => [c.name, c.total, c.share])).toEqual([
-      ["Alpha", 600, 63.2],
-      ["Beta", 300, 31.6],
-      [expect.stringMatching(/^\[?click|^click/), 100, 10.5],
+      ["Alpha Ltd", 570, 62],
+      ["Beta", 300, 32.6],
+      [expect.stringMatching(/^click/), 100, 10.9],
     ]);
-    expect(out.top1Share).toBe(63.2);
-    expect(out.top3Share).toBe(105.3);
+    expect(out.top1Share).toBe(62);
+    expect(out.top3Share).toBe(105.4);
   });
 
-  it("merges a renamed client into one row", async () => {
+  it("shows a renamed client once and subtracts its credit note once", async () => {
     const out = await run(APRIL);
     const rows = out.clients.filter((c: any) => c.contactId === alpha);
     expect(rows).toHaveLength(1);
     expect(rows[0].invoiceCount).toBe(2);
-    // The query itself returns two rows for this client.
+    expect(rows[0].total).toBe(570); // 400 + 200 - 30, not 400 + 200 - 60
     const raw = await getRevenueByClient(
       ORG_A,
       new Date("2026-04-01T00:00:00Z"),
       new Date("2026-04-30T00:00:00Z"),
       db as never,
     );
-    expect(raw.filter((r) => r.contactId === alpha)).toHaveLength(2);
+    expect(raw.filter((r) => r.contactId === alpha)).toHaveLength(1);
   });
 
   it("shows a credit-note-only client as the difference, not as a row", async () => {
     const out = await run(APRIL);
     expect(out.clients.some((c: any) => c.name === "Gamma")).toBe(false);
     expect(out.otherTotal).toBe(-50);
-    expect(out.otherShare).toBe(-5.3);
+    expect(out.otherShare).toBe(-5.4);
   });
 
   it("returns a plain one-line name of at most 80 characters", async () => {
