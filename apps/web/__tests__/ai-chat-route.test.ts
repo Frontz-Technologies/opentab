@@ -247,6 +247,22 @@ describe("POST /api/ai/chat", () => {
     ).toEqual(["Hi"]);
   });
 
+  it("passes the configured base URL to the chat model", async () => {
+    getAiSettingsSecretMock.mockResolvedValue({
+      enabled: true,
+      apiKey: "sk-test",
+      model: "m",
+      baseUrl: "https://llm.example.com/v1",
+    });
+    await post([userMessage("hi")]);
+
+    expect(createChatModelMock).toHaveBeenCalledWith(
+      "sk-test",
+      "m",
+      "https://llm.example.com/v1",
+    );
+  });
+
   it("gives accountants no write tools", async () => {
     getSessionMock.mockResolvedValue(makeSession("accountant"));
     const model = scriptedModel({ text: "Hi" });
