@@ -165,7 +165,6 @@ describe("XML 1.1 and control characters", () => {
         const page = parseRequestedDoc(
           invoicePage([invoiceXml("1", { name: `a${ref}b` })]),
         );
-        // eslint-disable-next-line no-control-regex
         expect(page.invoices[0].issuer?.name).not.toMatch(/[\u0000-\u0008]/);
       } catch (err) {
         expect(err).toBeInstanceOf(MydataInboundError);
