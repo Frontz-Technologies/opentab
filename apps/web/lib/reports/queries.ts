@@ -330,9 +330,7 @@ export async function listOutstandingInvoices(
     dbInstance.execute(sql`
     SELECT COUNT(*)::int AS total
     FROM invoice
-    WHERE org_id = ${orgId}
-      AND status IN (${OUTSTANDING_IN})
-      AND balance::numeric > 0
+    WHERE ${outstandingFilter(orgId)}
       ${overdueOnly}
   `),
   ]);
