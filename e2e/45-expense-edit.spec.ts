@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { registerTestUser } from "./helpers";
-import { SEEDED, seedDocuments } from "./seed";
+import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose
 // total comes from a received document. The seeded rows come from e2e/seed.ts:
@@ -77,4 +77,26 @@ test("an unknown or malformed id gives not found", async () => {
       expect(response?.status()).toBe(404);
     }
   }
+});
+
+test("adding a file on the To do row clears the missing receipt row", async () => {
+  await page.goto(
+    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
+  );
+  const addButtons = page
+    .locator("li")
+    .filter({ hasText: SEEDED.duplicate })
+    .getByRole("button", { name: "Add file" });
+  await expect(addButtons).toHaveCount(1);
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    addButtons.first().click(),
+  ]);
+  await chooser.setFiles({
+    name: "receipt.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(`%PDF-1.4 e2e ${Date.now()}`),
+  });
+  await expect(addButtons).toHaveCount(0);
 });
