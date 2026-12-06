@@ -1051,8 +1051,7 @@
     "title": "Paquete del contador",
     "subtitle": "Reúna un mes de documentos emitidos y recibidos en un ZIP para su contador",
     "period": {
-      "label": "Mes",
-      "show": "Mostrar"
+      "label": "Mes"
     },
     "checklist": {
       "title": "Lista de verificación del mes",
@@ -1089,7 +1088,6 @@
     "builds": {
       "title": "Paquetes",
       "empty": "Aún no se han creado paquetes.",
-      "month": "Mes",
       "status": "Estado",
       "documents": "Documentos",
       "missing": "Faltantes",

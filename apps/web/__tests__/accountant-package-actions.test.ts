@@ -28,7 +28,10 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
-vi.mock("@/lib/jobs/queues", () => ({ enqueue: enqueueMock }));
+vi.mock("@/lib/jobs", () => ({
+  enqueue: enqueueMock,
+  QUEUE: { BUILD_ACCOUNTANT_PACKAGE: "build-accountant-package" },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { startBuild } from "@/app/(app)/accountant/actions";

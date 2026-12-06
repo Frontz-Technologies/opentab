@@ -1051,8 +1051,7 @@
     "title": "Accountant package",
     "subtitle": "Collect a month of issued and received documents into one ZIP for your accountant",
     "period": {
-      "label": "Month",
-      "show": "Show"
+      "label": "Month"
     },
     "checklist": {
       "title": "Month checklist",
@@ -1089,7 +1088,6 @@
     "builds": {
       "title": "Packages",
       "empty": "No packages built yet.",
-      "month": "Month",
       "status": "Status",
       "documents": "Documents",
       "missing": "Missing",

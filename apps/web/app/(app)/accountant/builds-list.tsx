@@ -1,0 +1,108 @@
+import { getTranslations } from "next-intl/server";
+import type { AccountantPackage } from "@opentab/db/schema";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BuildButton } from "./build-button";
+
+const STATUS_STYLE: Record<string, string> = {
+  building: "bg-secondary-container text-on-secondary-container",
+  ready: "bg-primary-container/20 text-primary",
+  failed: "bg-tertiary-container/20 text-tertiary",
+};
+
+const STATUS_KEY: Record<string, string> = {
+  building: "statusBuilding",
+  ready: "statusReady",
+  failed: "statusFailed",
+};
+
+function formatSize(bytes: number | null): string {
+  if (bytes === null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function formatCreated(date: Date): string {
+  return date.toISOString().slice(0, 16).replace("T", " ");
+}
+
+export async function BuildsList({
+  packages,
+}: {
+  packages: AccountantPackage[];
+}) {
+  const t = await getTranslations("accountant.builds");
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("title")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {packages.length === 0 ? (
+          <p className="text-sm text-on-surface-variant">{t("empty")}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table
+              className="w-full text-left text-sm"
+              data-testid="accountant-builds"
+            >
+              <thead className="text-on-surface-variant">
+                <tr>
+                  <th className="py-2 pr-4 font-medium">{t("created")}</th>
+                  <th className="py-2 pr-4 font-medium">{t("status")}</th>
+                  <th className="py-2 pr-4 font-medium">{t("documents")}</th>
+                  <th className="py-2 pr-4 font-medium">{t("missing")}</th>
+                  <th className="py-2 pr-4 font-medium">{t("size")}</th>
+                  <th className="py-2 font-medium" />
+                </tr>
+              </thead>
+              <tbody className="text-on-surface">
+                {packages.map((pkg) => (
+                  <tr key={pkg.id} data-status={pkg.status}>
+                    <td className="py-2 pr-4">
+                      {formatCreated(pkg.createdAt)}
+                    </td>
+                    <td className="py-2 pr-4">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[pkg.status] ?? ""}`}
+                      >
+                        {t(STATUS_KEY[pkg.status] ?? "statusFailed")}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-4">{pkg.entryCount ?? ""}</td>
+                    <td className="py-2 pr-4">{pkg.missingCount ?? ""}</td>
+                    <td className="py-2 pr-4">{formatSize(pkg.fileSize)}</td>
+                    <td className="py-2">
+                      {pkg.status === "ready" && (
+                        <a
+                          href={`/api/accountant/packages/${pkg.id}/download`}
+                          className="text-primary hover:underline"
+                        >
+                          {t("download")}
+                        </a>
+                      )}
+                      {pkg.status === "failed" && (
+                        <div className="flex flex-col gap-1">
+                          <p className="text-xs text-on-surface-variant">
+                            {t("failedHint")}
+                          </p>
+                          <BuildButton
+                            period={pkg.period}
+                            building={false}
+                            label="retry"
+                            variant="outline"
+                          />
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

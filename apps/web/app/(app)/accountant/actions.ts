@@ -8,7 +8,6 @@ import {
   markPackageFailed,
   periodSchema,
 } from "@/lib/accountant-package";
-import { QUEUE } from "@/lib/jobs/types";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("accountant-actions");
@@ -39,7 +38,7 @@ export async function startBuild(period: string): Promise<StartBuildResult> {
   if (!pkg.created) return { success: true, packageId: pkg.id };
 
   try {
-    const { enqueue } = await import("@/lib/jobs/queues");
+    const { enqueue, QUEUE } = await import("@/lib/jobs");
     await enqueue(QUEUE.BUILD_ACCOUNTANT_PACKAGE, {
       orgId,
       packageId: pkg.id,
