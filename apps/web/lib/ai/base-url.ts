@@ -60,13 +60,15 @@ export async function validateAiBaseUrl(
     return { ok: false, reason: rejection ?? "invalid" };
   }
 
-  if (!opts.allowPrivate) {
-    try {
-      await assertPublicAddress(parsed.hostname);
-    } catch (err) {
-      const reason = err instanceof UnsafeAddressError ? "private" : "invalid";
-      return { ok: false, reason };
-    }
+  // Private mode still resolves the host: link-local and metadata addresses
+  // are refused there too.
+  try {
+    await assertPublicAddress(parsed.hostname, {
+      allowPrivate: opts.allowPrivate,
+    });
+  } catch (err) {
+    const reason = err instanceof UnsafeAddressError ? "private" : "invalid";
+    return { ok: false, reason };
   }
 
   const path = parsed.pathname.replace(/\/+$/, "");

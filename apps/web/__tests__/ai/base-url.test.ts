@@ -30,7 +30,9 @@ describe("validateAiBaseUrl", () => {
     });
 
     expect(result).toEqual({ ok: true, url: "https://api.example.com/v1" });
-    expect(assertPublicAddress).toHaveBeenCalledWith("api.example.com");
+    expect(assertPublicAddress).toHaveBeenCalledWith("api.example.com", {
+      allowPrivate: false,
+    });
   });
 
   it("returns origin-only URL when path is just /", async () => {
@@ -96,14 +98,27 @@ describe("validateAiBaseUrl", () => {
   });
 
   it.each(["http://192.168.1.5:8080/v1", "https://10.0.0.1/v1"])(
-    "accepts %s without an address check when allowPrivate",
+    "accepts %s when allowPrivate, checking the address in private mode",
     async (raw) => {
+      assertPublicAddress.mockResolvedValue(undefined);
       const result = await validateAiBaseUrl(raw, { allowPrivate: true });
 
       expect(result).toEqual({ ok: true, url: raw });
-      expect(assertPublicAddress).not.toHaveBeenCalled();
+      expect(assertPublicAddress).toHaveBeenCalledWith(expect.any(String), {
+        allowPrivate: true,
+      });
     },
   );
+
+  it("still rejects a blocked address (link-local, metadata) when allowPrivate", async () => {
+    assertPublicAddress.mockRejectedValue(new UnsafeAddressError("blocked"));
+
+    const result = await validateAiBaseUrl("http://169.254.169.254/v1", {
+      allowPrivate: true,
+    });
+
+    expect(result).toEqual({ ok: false, reason: "private" });
+  });
 });
 
 describe("isPrivateBaseUrlAllowed", () => {

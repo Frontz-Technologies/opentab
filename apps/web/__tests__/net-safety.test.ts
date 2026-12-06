@@ -489,6 +489,49 @@ describe("safeFetch allowPrivate", () => {
     ).rejects.toThrow("credentials");
   });
 
+  it.each([
+    ["link-local IPv4", "169.254.1.1"],
+    ["cloud metadata IPv4", "169.254.169.254"],
+    ["link-local IPv6", "fe80::1"],
+    ["AWS IPv6 metadata", "fd00:ec2::254"],
+    ["IPv4-mapped metadata", "::ffff:169.254.169.254"],
+    ["carrier-grade NAT (Alibaba metadata range)", "100.100.100.200"],
+    ["multicast", "224.0.0.1"],
+    ["unspecified", "0.0.0.0"],
+  ])("blocks %s even with allowPrivate", async (_name, address) => {
+    await expect(
+      assertPublicAddress(address, { allowPrivate: true }),
+    ).rejects.toThrow(UnsafeAddressError);
+    dnsAnswers(address);
+    await expect(
+      assertPublicAddress("llm.internal", { allowPrivate: true }),
+    ).rejects.toThrow(UnsafeAddressError);
+  });
+
+  it.each([
+    ["RFC1918 10/8", "10.0.0.5"],
+    ["RFC1918 172.16/12", "172.16.4.1"],
+    ["RFC1918 192.168/16", "192.168.1.10"],
+    ["loopback", "127.0.0.1"],
+    ["IPv6 loopback", "::1"],
+    ["IPv6 unique local", "fd00::1"],
+    ["IPv4-mapped RFC1918", "::ffff:10.1.2.3"],
+  ])("allows %s with allowPrivate", async (_name, address) => {
+    const result = await assertPublicAddress(address, { allowPrivate: true });
+    expect(result.address).toBeTruthy();
+  });
+
+  it("blocks a link-local redirect target in private mode", async () => {
+    replyOn(httpRequestMock, {
+      status: 302,
+      headers: { location: "http://169.254.169.254/latest" },
+    });
+    await expect(
+      safeFetch("http://127.0.0.1:8080/v1", { allowPrivate: true }),
+    ).rejects.toThrow(/Redirects|UnsafeAddress|non-public|Too many/);
+    expect(httpRequestMock).toHaveBeenCalledTimes(1);
+  });
+
   it("assertPublicAddress skips the range check only when asked", async () => {
     await expect(assertPublicAddress("127.0.0.1")).rejects.toThrow(
       UnsafeAddressError,

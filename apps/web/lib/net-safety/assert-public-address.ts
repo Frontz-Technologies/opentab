@@ -40,12 +40,47 @@ export function isPublicIp(ip: string): boolean {
   return addr.range() === "unicast";
 }
 
+// Cloud metadata endpoints that sit inside ranges private mode would open
+// (the AWS IPv6 endpoint is a unique-local address). The IPv4 ones are
+// link-local or carrier-grade NAT, which private mode never opens.
+const METADATA_ADDRESSES = new Set(["fd00:ec2::254"]);
+
+// Ranges a self-hosted deployment may opt in to. Link-local (169.254.0.0/16,
+// fe80::/10), carrier-grade NAT, multicast and the rest stay blocked.
+const PRIVATE_MODE_RANGES = new Set([
+  "unicast",
+  "private",
+  "loopback",
+  "uniqueLocal",
+]);
+
+/**
+ * Like `isPublicIp`, but also accepts RFC1918, unique-local and loopback
+ * addresses. Link-local ranges and known metadata endpoints are never
+ * accepted. Used only when a deployment opts in via `allowPrivate`.
+ */
+export function isAllowedInPrivateMode(ip: string): boolean {
+  if (isPublicIp(ip)) return true;
+  let addr: ipaddr.IPv4 | ipaddr.IPv6;
+  try {
+    addr = ipaddr.parse(ip);
+  } catch {
+    return false;
+  }
+  if (addr.kind() === "ipv6" && (addr as ipaddr.IPv6).isIPv4MappedAddress()) {
+    addr = (addr as ipaddr.IPv6).toIPv4Address();
+  }
+  if (METADATA_ADDRESSES.has(addr.toString())) return false;
+  return PRIVATE_MODE_RANGES.has(addr.range());
+}
+
 /**
  * Resolves `host` (IP literal or DNS name) and asserts that **all** resulting
  * addresses are public unicast. Returns the first answer.
  *
- * With `allowPrivate` the range check is skipped (the host still has to
- * resolve), for deployments that opt in to private endpoints.
+ * With `allowPrivate` private, unique-local and loopback addresses are also
+ * accepted, for deployments that opt in to private endpoints. Link-local and
+ * cloud metadata addresses stay blocked.
  *
  * @throws {UnsafeAddressError} if the host resolves to zero addresses or any
  *   address is not a public unicast IP.
@@ -72,7 +107,10 @@ export async function assertPublicAddress(
   }
 
   for (const ans of answers) {
-    if (!opts.allowPrivate && !isPublicIp(ans.address)) {
+    const allowed = opts.allowPrivate
+      ? isAllowedInPrivateMode(ans.address)
+      : isPublicIp(ans.address);
+    if (!allowed) {
       throw new UnsafeAddressError(
         `Refusing to connect: ${host} resolves to a non-public address`,
       );
