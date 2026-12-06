@@ -11,3 +11,7 @@ export {
 } from "./draft-expenses";
 export type { CreateDraftExpenseInput } from "./draft-expenses";
 export { storeSourceFile, getFile } from "./file-storage";
+export type {
+  ExtractedExpenseData,
+  ExtractedDocumentType,
+} from "./ai-extraction";

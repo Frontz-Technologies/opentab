@@ -57,7 +57,30 @@ export interface ExtractedExpenseData {
   currency: string | null;
   description: string | null;
   categoryCode: string | null;
+  /** The number printed on the document, if any. */
+  documentNumber: string | null;
+  documentType: ExtractedDocumentType | null;
   lineItems: ExtractedLineItem[];
+}
+
+export const EXTRACTED_DOCUMENT_TYPES = [
+  "invoice",
+  "receipt",
+  "credit_note",
+  "other",
+] as const;
+export type ExtractedDocumentType = (typeof EXTRACTED_DOCUMENT_TYPES)[number];
+
+/** A model may write "Credit Note" or "credit-note"; anything unknown is null. */
+function normalizeDocumentType(v: unknown): ExtractedDocumentType | null {
+  if (typeof v !== "string") return null;
+  const key = v
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  return (EXTRACTED_DOCUMENT_TYPES as readonly string[]).includes(key)
+    ? (key as ExtractedDocumentType)
+    : null;
 }
 
 export interface CategoryHint {
@@ -94,6 +117,8 @@ export function buildExtractionSchema(categoryCodes: readonly string[]) {
     currency: scalar.optional(),
     description: scalar.optional(),
     categoryCode: categoryField,
+    documentNumber: scalar.optional(),
+    documentType: scalar.optional(),
     lineItems: z
       .array(
         z.object({
@@ -132,6 +157,8 @@ export function normalizeExtractedData(raw: {
   currency?: string | number | null;
   description?: string | number | null;
   categoryCode?: string | null;
+  documentNumber?: string | number | null;
+  documentType?: string | number | null;
   lineItems?: {
     name?: string | number | null;
     quantity?: string | number | null;
@@ -147,6 +174,8 @@ export function normalizeExtractedData(raw: {
     currency: coerceStringOrNull(raw.currency),
     description: coerceStringOrNull(raw.description),
     categoryCode: raw.categoryCode ?? null,
+    documentNumber: coerceStringOrNull(raw.documentNumber),
+    documentType: normalizeDocumentType(raw.documentType),
     lineItems: (raw.lineItems ?? []).map((li) => ({
       name: coerceString(li.name, ""),
       quantity: normalizeMoneyString(li.quantity, "1", 4),
@@ -226,6 +255,8 @@ Required JSON format:
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
+  "documentNumber": "the invoice or receipt number as printed, or null",
+  "documentType": "invoice, receipt, credit_note or other (not a bill or receipt at all), or null",
   "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number or null"}]
 }${categoryBlock}
 

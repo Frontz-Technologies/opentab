@@ -32,6 +32,22 @@ export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { sourceRecordSchema } from "./types";
 export { OrgLockTimeoutError } from "./lock";
+export { stageSourceFile, countSourceFilesSince } from "./stage";
+export type { StageInput, StageOutcome } from "./stage";
+export {
+  getStagedSource,
+  setReadState,
+  ignoreStagedSource,
+  importNotInvoice,
+  listNotInvoiceSources,
+  NOT_INVOICE_REASON,
+} from "./staged";
+export { completeSourceRecord } from "./complete";
+export type { CompleteOutcome } from "./complete";
+export { classifyExtraction } from "./classify-extraction";
+export type { Classification, ReadRecord } from "./classify-extraction";
+export { readStateOf, READ_STATE } from "./read-state";
+export type { ReadState, StoredReadState } from "./read-state";
 export type {
   DocumentRow,
   ExceptionKind,
