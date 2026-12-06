@@ -259,7 +259,14 @@ describe("mailbox imap", () => {
       expect(server.loggedOut).toBe(1);
       // only allow-listed methods were used (the double throws on any other)
       expect(new Set(server.calls)).toEqual(
-        new Set(["connect", "getMailboxLock", "search", "fetch", "logout"]),
+        new Set([
+          "connect",
+          "getMailboxLock",
+          "search",
+          "fetch",
+          "logout",
+          "close",
+        ]),
       );
     });
 
@@ -509,6 +516,77 @@ describe("mailbox imap", () => {
         .from(connectorSyncStates)
         .where(eq(connectorSyncStates.orgId, orgId));
       expect(rows.filter((r) => r.cursorJson !== null)).toHaveLength(0);
+    });
+  });
+
+  describe("hostile servers and mail", () => {
+    it("stops a handler that never returns at the total timeout", async () => {
+      setMessages([msg(1)]);
+      const { outcome } = await poll(() => new Promise<void>(() => {}), {
+        totalTimeoutMs: 30,
+      });
+      expect(outcome).toEqual({ kind: "error", code: "timeout" });
+      expect(server.loggedOut).toBe(1);
+      expect(server.closed).toBeGreaterThan(0);
+      expect((await syncRow()).lastError).toBe("timeout");
+    });
+
+    it("does not wait on a logout that never answers", async () => {
+      vi.useFakeTimers();
+      server.logoutHangs = true;
+      const run = testMailboxConnection(orgId, base);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect((await run).kind).toBe("ok");
+      expect(server.closed).toBeGreaterThan(0);
+    });
+
+    it("hands over no structure that is too large or too deep", async () => {
+      const wide = {
+        type: "multipart/mixed",
+        childNodes: Array.from({ length: 600 }, (_, i) => ({
+          type: "text/plain",
+          part: String(i + 1),
+        })),
+      };
+      let deep: Record<string, unknown> = { type: "text/plain", part: "1" };
+      for (let i = 0; i < 40; i++) {
+        deep = { type: "multipart/mixed", childNodes: [deep] };
+      }
+      setMessages([
+        msg(1, { bodyStructure: wide }),
+        msg(2, { bodyStructure: deep }),
+        msg(3),
+      ]);
+      const structures: unknown[] = [];
+      await poll(async (m) => {
+        structures.push(m.bodyStructure);
+      });
+      expect(structures[0]).toBeNull();
+      expect(structures[1]).toBeNull();
+      expect(structures[2]).not.toBeNull();
+    });
+
+    it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5])(
+      "refuses maxBytes %s instead of reading without a limit",
+      async (maxBytes) => {
+        setMessages([msg(1)]);
+        const { outcome } = await poll(async (m) => {
+          await m.download("1", { maxBytes });
+        });
+        expect(outcome.kind).toBe("error");
+        expect(server.downloads).toEqual([]);
+      },
+    );
+
+    it("keeps a failing download stream from crashing the process", async () => {
+      setMessages([msg(1)]);
+      let listeners = 0;
+      await poll(async (m) => {
+        const stream = await m.download("1", { maxBytes: 100 });
+        listeners = stream?.listenerCount("error") ?? 0;
+        stream?.destroy(new Error("connection dropped"));
+      });
+      expect(listeners).toBeGreaterThan(0);
     });
   });
 });

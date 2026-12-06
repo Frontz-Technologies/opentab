@@ -16,8 +16,13 @@ import type {
 
 const log = createLogger("mailbox");
 
-const TEST_TIMEOUTS = { connectTimeoutMs: 15_000, socketTimeoutMs: 30_000 };
+const TEST_TIMEOUTS = {
+  connectTimeoutMs: 15_000,
+  socketTimeoutMs: 30_000,
+  totalTimeoutMs: 60_000,
+};
 const MAX_FOLDERS = 500;
+const MAX_FOLDER_PATH = 255;
 
 // A first test, before anything is saved, has no row to read a time from, so
 // the last test per org is also kept here. One server instance only, which
@@ -82,11 +87,15 @@ export async function testMailboxConnection(
     TEST_TIMEOUTS,
     async (client): Promise<MailboxFolder[]> => {
       const list = await client.list({ statusQuery: { messages: true } });
-      return list.slice(0, MAX_FOLDERS).map((f) => ({
-        path: f.path,
-        ...(f.specialUse ? { specialUse: f.specialUse } : {}),
-        messages: f.status?.messages ?? null,
-      }));
+      // A folder name longer than the settings accept could not be chosen anyway.
+      return list
+        .filter((f) => f.path.length <= MAX_FOLDER_PATH)
+        .slice(0, MAX_FOLDERS)
+        .map((f) => ({
+          path: f.path,
+          ...(f.specialUse ? { specialUse: f.specialUse } : {}),
+          messages: f.status?.messages ?? null,
+        }));
     },
   );
 

@@ -10,6 +10,7 @@ import {
   type MailboxCursor,
 } from "./cursor";
 import { mapImapError } from "./errors";
+import { limitStructure } from "./structure";
 import { readSyncState, writeSyncState } from "./sync-state";
 import type { MailboxMessage, PollOptions, PollOutcome } from "./types";
 
@@ -19,6 +20,7 @@ const DEFAULTS = {
   maxMessagesPerRun: 200,
   connectTimeoutMs: 15_000,
   socketTimeoutMs: 60_000,
+  totalTimeoutMs: 10 * 60_000,
 };
 /** A message whose handler fails this many runs in a row is skipped. */
 const MAX_FAILED_RUNS = 3;
@@ -92,13 +94,20 @@ async function fetchMessages(
       uid: m.uid,
       messageId: m.envelope?.messageId?.slice(0, 998) ?? null,
       date: date && !Number.isNaN(date.getTime()) ? date : null,
-      bodyStructure: m.bodyStructure ?? null,
+      bodyStructure: limitStructure(m.bodyStructure),
       download: async (partId, { maxBytes }) => {
         if (!PART_ID.test(partId)) return null;
+        // 0 or NaN could mean "no limit" to the library.
+        if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+          throw new Error("maxBytes must be a positive integer");
+        }
         const res = await client.download(String(m.uid), partId, {
           uid: true,
           maxBytes,
         });
+        // A stream that errors with no listener would crash the process. The
+        // caller still sees the error through its own pipeline.
+        res.content?.on("error", () => {});
         return res.content ?? null;
       },
     });
@@ -224,6 +233,7 @@ export async function pollMailbox(
     maxMessagesPerRun: opts.maxMessagesPerRun ?? DEFAULTS.maxMessagesPerRun,
     connectTimeoutMs: opts.connectTimeoutMs ?? DEFAULTS.connectTimeoutMs,
     socketTimeoutMs: opts.socketTimeoutMs ?? DEFAULTS.socketTimeoutMs,
+    totalTimeoutMs: opts.totalTimeoutMs ?? DEFAULTS.totalTimeoutMs,
   };
   const state = await readSyncState(orgId, row.id);
   const ctx: RunContext = {

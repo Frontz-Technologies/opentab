@@ -9,7 +9,12 @@ import type { MailboxConnection, MailboxErrorCode } from "./types";
 export interface ConnectTimeouts {
   connectTimeoutMs: number;
   socketTimeoutMs: number;
+  /** Cap on the whole session after connecting. */
+  totalTimeoutMs?: number;
 }
+
+const DEFAULT_TOTAL_TIMEOUT_MS = 10 * 60_000;
+const LOGOUT_WAIT_MS = 5_000;
 
 export type WithClientOutcome<T> =
   | { kind: "ok"; value: T }
@@ -84,15 +89,44 @@ export async function withMailboxClient<T>(
     return { kind: "error", code: opened.code };
   }
   const { client } = opened;
-  try {
-    return { kind: "ok", value: await fn(client) };
-  } catch (err) {
-    return { kind: "error", code: mapImapError(err) };
-  } finally {
-    try {
-      await client.logout();
-    } catch {
+  // The socket timeout only catches silence. A server that sends a byte now
+  // and then, or a handler that never returns, is stopped by this deadline.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<WithClientOutcome<T>>((resolve) => {
+    timer = setTimeout(() => {
       client.close();
-    }
+      resolve({ kind: "error", code: "timeout" });
+    }, timeouts.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS);
+  });
+  const run = Promise.resolve(client)
+    .then(fn)
+    .then(
+      (value): WithClientOutcome<T> => ({ kind: "ok", value }),
+      (err): WithClientOutcome<T> => ({
+        kind: "error",
+        code: mapImapError(err),
+      }),
+    );
+  try {
+    return await Promise.race([run, deadline]);
+  } finally {
+    clearTimeout(timer);
+    await closeClient(client);
+  }
+}
+
+/** Logs out politely, but never waits long on a server that has stalled. */
+async function closeClient(client: ImapFlow): Promise<void> {
+  let stall: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<void>((resolve) => {
+    stall = setTimeout(resolve, LOGOUT_WAIT_MS);
+  });
+  try {
+    await Promise.race([client.logout(), stalled]);
+  } catch {
+    // Fall through to a hard close.
+  } finally {
+    clearTimeout(stall);
+    client.close();
   }
 }

@@ -20,6 +20,7 @@ export interface FakeServer {
   lockError: unknown;
   fetchError: unknown;
   searchFails: boolean;
+  logoutHangs: boolean;
   folders: {
     path: string;
     specialUse?: string;
@@ -43,6 +44,7 @@ export const server: FakeServer = {
   lockError: null,
   fetchError: null,
   searchFails: false,
+  logoutHangs: false,
   folders: [],
   mailbox: { uidValidity: BigInt(1), uidNext: 1, exists: 0 },
   messages: [],
@@ -62,6 +64,7 @@ export function resetServer(): void {
   server.lockError = null;
   server.fetchError = null;
   server.searchFails = false;
+  server.logoutHangs = false;
   server.folders = [{ path: "INBOX", status: { messages: 3 } }];
   server.mailbox = { uidValidity: BigInt(1), uidNext: 1, exists: 0 };
   server.messages = [];
@@ -196,6 +199,7 @@ class Fake {
   async logout(): Promise<void> {
     this.touch("logout");
     server.loggedOut++;
+    if (server.logoutHangs) await new Promise<void>(() => {});
   }
 
   close(): void {

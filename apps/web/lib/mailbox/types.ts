@@ -45,12 +45,15 @@ export interface MailboxMessage {
   uid: number;
   messageId: string | null;
   date: Date | null;
+  /** Null when the server sent none, or one too large or deep to trust. */
   bodyStructure: MessageStructureObject | null;
   /**
    * Streams one body part, decoded. `maxBytes` goes straight to the server
    * connection and bytes past it are dropped silently, so a caller that needs
    * a size limit asks for `limit + 1` and treats "more than limit" as too big.
-   * Resolves to null when the part is not found.
+   * Resolves to null when the part is not found. `maxBytes` must be a positive
+   * integer. Read each stream to the end (or destroy it) before the next
+   * download: the connection serves one at a time.
    */
   download(
     partId: string,
@@ -62,6 +65,8 @@ export interface PollOptions {
   maxMessagesPerRun?: number;
   connectTimeoutMs?: number;
   socketTimeoutMs?: number;
+  /** Cap on one whole run after connecting, handler time included. */
+  totalTimeoutMs?: number;
 }
 
 export type PollOutcome =
