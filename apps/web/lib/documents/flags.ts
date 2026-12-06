@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
   expenses,
@@ -6,8 +6,10 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { applySourceTotal } from "./apply-source";
 import { linkDocumentToExpense } from "./link";
 
 export type FlagAction = "use_source" | "keep" | "dismiss";
@@ -19,11 +21,38 @@ export type ResolveFlagResult =
   | { kind: "unsupported" };
 
 /**
- * Settles one open flag. `use_source` copies the source total onto the
- * expense (subtotal is recomputed from the tax amount) and links the source
- * row when it is not linked yet, with method `manual`. `keep` leaves the
- * expense untouched and resolves. `dismiss` closes the flag without a
- * decision. Reads and writes are scoped to `orgId`.
+ * Keeping the existing record or dismissing the flag settles the source row
+ * too, so it does not linger as an unprocessed record.
+ */
+async function ignoreUnlinkedSource(
+  orgId: string,
+  inboundDocumentId: string,
+  action: "keep" | "dismiss",
+) {
+  await db
+    .update(inboundDocuments)
+    .set({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      ignoreReason: action === "keep" ? "kept_existing" : "flag_dismissed",
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, inboundDocumentId),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    );
+}
+
+/**
+ * Settles one open flag. `use_source` scales the expense and its items to the
+ * source total and links the source row when it is not linked yet, with
+ * method `manual`; it is `unsupported` when the currencies differ or the
+ * expense total is zero. `keep` leaves the expense untouched and resolves.
+ * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
+ * set an unlinked source row to IGNORED. Reads and writes are scoped to
+ * `orgId`.
  */
 export async function resolveFlag(
   orgId: string,
@@ -60,15 +89,8 @@ export async function resolveFlag(
     if (!doc?.amount) return { kind: "unsupported" };
     const amount = doc.amount;
 
-    await db.transaction(async (tx) => {
-      await tx
-        .update(expenses)
-        .set({
-          total: amount,
-          subtotal: sql`${amount}::numeric - ${expenses.taxAmount}`,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+    const applied = await db.transaction(async (tx) => {
+      if (!(await applySourceTotal(tx, orgId, expenseId, doc))) return false;
       if (!doc.matchedExpenseId) {
         await linkDocumentToExpense(
           tx,
@@ -84,14 +106,18 @@ export async function resolveFlag(
         .where(
           and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)),
         );
+      return true;
     });
-    return { kind: "resolved" };
+    return applied ? { kind: "resolved" } : { kind: "unsupported" };
   }
 
   await db
     .update(documentFlags)
     .set({ status, updatedAt: new Date() })
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
+  if (flag.inboundDocumentId) {
+    await ignoreUnlinkedSource(orgId, flag.inboundDocumentId, action);
+  }
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
 

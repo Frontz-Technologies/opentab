@@ -3,10 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
+  expenseItems,
   expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
   seedExpense,
@@ -51,7 +53,7 @@ describe("document flags", () => {
     await teardown();
   });
 
-  async function mismatch(org: string, ref: string) {
+  async function mismatch(org: string, ref: string, currency = "EUR") {
     const expense = await seedExpense(dbHolder.current, org, {
       supplierInvoiceNumber: `N${ref}`,
       contactVatNumber: "123456789",
@@ -62,6 +64,7 @@ describe("document flags", () => {
         externalRef: ref,
         documentNumber: `N${ref}`,
         amount: "150.00",
+        currency,
       }),
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
@@ -96,6 +99,16 @@ describe("document flags", () => {
 
     expect(result).toEqual({ kind: "resolved" });
     expect(await expenseTotal(orgId, expense.id)).toBe("150.00");
+    const items = await dbHolder.current
+      .select()
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, expense.id));
+    expect(items[0].lineTotal).toBe("150.00");
+    const [scaled] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
+    expect(Number(scaled.subtotal) + Number(scaled.taxAmount)).toBeCloseTo(150);
     const [doc] = await dbHolder.current
       .select()
       .from(inboundDocuments)
@@ -163,5 +176,27 @@ describe("document flags", () => {
     const expense = await seedExpense(dbHolder.current, orgId);
 
     expect(await confirmNoVat(otherOrgId, expense.id)).toBe(false);
+  });
+
+  it("use_source is unsupported when the source currency differs", async () => {
+    const { expense, flagId } = await mismatch(orgId, "F6", "USD");
+
+    expect(await resolveFlag(orgId, flagId, "use_source")).toEqual({
+      kind: "unsupported",
+    });
+    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+  });
+
+  it("keep sets the unlinked source row to IGNORED", async () => {
+    const { outcome, flagId } = await mismatch(orgId, "F7");
+
+    await resolveFlag(orgId, flagId, "keep");
+
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(doc.ignoreReason).toBe("kept_existing");
   });
 });
