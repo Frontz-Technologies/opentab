@@ -109,6 +109,10 @@ export async function createExpenseFromSourceRecord(
   }
 
   const expenseId = await createExpenseFromRecord(orgId, record);
+  const dropDraft = () =>
+    db
+      .delete(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
   const linked = await db
     .transaction(async (tx) => {
       const claimed = await tx
@@ -142,16 +146,16 @@ export async function createExpenseFromSourceRecord(
         INBOUND_DOCUMENT_LINK_METHOD.NEW,
       );
     })
-    .catch((err: unknown) => {
+    .catch(async (err: unknown) => {
+      // Any failure leaves no unlinked draft behind.
+      await dropDraft();
       if (err instanceof TransactionRollbackError) return false;
       throw err;
     });
 
   if (!linked) {
     // Lost the race, or the flag was settled elsewhere: drop our own draft.
-    await db
-      .delete(expenses)
-      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+    await dropDraft();
     return { kind: "not_found" };
   }
   return { kind: "created", expenseId };
