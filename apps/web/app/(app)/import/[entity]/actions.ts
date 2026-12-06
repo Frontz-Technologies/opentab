@@ -501,7 +501,6 @@ async function linkParentInvoiceIds(
   });
 }
 
-// Inserts the line-item rows for invoice + credit-note imports.
 // The import writes header tax_amount = 0 (the file has only a total), but
 // the lines carry the real VAT. Reports read the header, so set it from the
 // lines: tax_amount = sum of line tax, subtotal = total - tax_amount. Sums in
@@ -519,6 +518,7 @@ function sumTaxByHeader(
   return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
 }
 
+// Inserts the line-item rows for invoice + credit-note imports.
 // Called AFTER the header runImport step. Steps:
 //   1. Group source rows by their natural key (invoiceNumber or
 //      creditNoteNumber) — uses the descriptor-side helpers.
