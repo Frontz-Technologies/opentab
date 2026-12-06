@@ -82,7 +82,12 @@ export default async function DocumentsPage({
           from={filters.from}
           to={filters.to}
         />
-        <DocumentsFilters filters={filters} />
+        <DocumentsFilters
+          tab={filters.tab}
+          direction={filters.direction}
+          from={filters.from}
+          to={filters.to}
+        />
         {body}
       </div>
     </>

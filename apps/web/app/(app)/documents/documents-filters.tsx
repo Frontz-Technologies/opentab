@@ -1,70 +1,90 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import type { DocumentFilterInput } from "@/lib/entities";
+import { useRouter } from "next/navigation";
+import { format } from "date-fns";
+import { useTranslations } from "next-intl";
+import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
+import { DatePicker } from "@/components/ui/date-picker";
 
-const fieldClass =
-  "h-8 rounded-lg border border-on-surface/20 bg-surface px-2 text-sm text-on-surface";
+interface DocumentsFiltersProps {
+  tab: "all" | "todo";
+  direction?: "issued" | "received";
+  from?: string;
+  to?: string;
+}
 
-/**
- * Plain GET form: the direction (All tab only) and the date range. No client
- * JavaScript, so it works as a link and with the keyboard.
- */
-export async function DocumentsFilters({
-  filters,
-}: {
-  filters: DocumentFilterInput;
-}) {
-  const t = await getTranslations("documents.filters");
-  const hasFilter = filters.direction || filters.from || filters.to;
+/** `YYYY-MM-DD` to a local Date, so the picker shows the same day. */
+function toDate(value?: string): Date | undefined {
+  if (!value) return undefined;
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** Direction (All tab only) and date range, kept in the URL. */
+export function DocumentsFilters({
+  tab,
+  direction,
+  from,
+  to,
+}: DocumentsFiltersProps) {
+  const t = useTranslations("documents.filters");
+  const router = useRouter();
+
+  const href = (next: { direction?: string; from?: string; to?: string }) => {
+    const params = new URLSearchParams({ tab });
+    const merged = { direction, from, to, ...next };
+    for (const [key, value] of Object.entries(merged)) {
+      if (value) params.set(key, value);
+    }
+    return `/documents?${params.toString()}`;
+  };
+  const setDate = (key: "from" | "to") => (date: Date | undefined) =>
+    router.push(href({ [key]: date ? format(date, "yyyy-MM-dd") : "" }));
+
+  const directionItems = [
+    { value: "all", label: t("all"), href: href({ direction: "" }) },
+    {
+      value: "issued",
+      label: t("issued"),
+      href: href({ direction: "issued" }),
+    },
+    {
+      value: "received",
+      label: t("received"),
+      href: href({ direction: "received" }),
+    },
+  ];
+
   return (
-    <form
-      method="get"
-      className="mb-6 flex flex-wrap items-end gap-3"
-      aria-label={t("apply")}
-    >
-      <input type="hidden" name="tab" value={filters.tab} />
-      {filters.tab === "all" ? (
-        <select
-          name="direction"
-          defaultValue={filters.direction ?? ""}
-          aria-label={t("all")}
-          className={fieldClass}
-        >
-          <option value="">{t("all")}</option>
-          <option value="issued">{t("issued")}</option>
-          <option value="received">{t("received")}</option>
-        </select>
+    <div className="mb-6 flex flex-wrap items-end gap-3">
+      {tab === "all" ? (
+        <AnimatedFilterBar items={directionItems} value={direction ?? "all"} />
       ) : null}
-      <label className="flex flex-col gap-1 text-xs text-on-surface/60">
+      <div className="flex flex-col gap-1 text-xs text-on-surface/60">
         {t("from")}
-        <input
-          type="date"
-          name="from"
-          defaultValue={filters.from ?? ""}
-          className={fieldClass}
+        <DatePicker
+          value={toDate(from)}
+          onChange={setDate("from")}
+          ariaLabel={t("from")}
         />
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-on-surface/60">
+      </div>
+      <div className="flex flex-col gap-1 text-xs text-on-surface/60">
         {t("to")}
-        <input
-          type="date"
-          name="to"
-          defaultValue={filters.to ?? ""}
-          className={fieldClass}
+        <DatePicker
+          value={toDate(to)}
+          onChange={setDate("to")}
+          ariaLabel={t("to")}
         />
-      </label>
-      <Button type="submit" size="sm">
-        {t("apply")}
-      </Button>
-      {hasFilter ? (
+      </div>
+      {from || to || direction ? (
         <Link
-          href={`/documents?tab=${filters.tab}`}
-          className="text-sm text-on-surface/60 underline-offset-4 hover:underline"
+          href={`/documents?tab=${tab}`}
+          className="pb-2 text-sm text-on-surface/60 underline-offset-4 hover:underline"
         >
           {t("clear")}
         </Link>
       ) : null}
-    </form>
+    </div>
   );
 }
