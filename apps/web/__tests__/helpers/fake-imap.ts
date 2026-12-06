@@ -19,6 +19,7 @@ export interface FakeServer {
   connectError: unknown;
   lockError: unknown;
   fetchError: unknown;
+  searchFails: boolean;
   folders: {
     path: string;
     specialUse?: string;
@@ -41,6 +42,7 @@ export const server: FakeServer = {
   connectError: null,
   lockError: null,
   fetchError: null,
+  searchFails: false,
   folders: [],
   mailbox: { uidValidity: BigInt(1), uidNext: 1, exists: 0 },
   messages: [],
@@ -59,6 +61,7 @@ export function resetServer(): void {
   server.connectError = null;
   server.lockError = null;
   server.fetchError = null;
+  server.searchFails = false;
   server.folders = [{ path: "INBOX", status: { messages: 3 } }];
   server.mailbox = { uidValidity: BigInt(1), uidNext: 1, exists: 0 };
   server.messages = [];
@@ -140,6 +143,7 @@ class Fake {
   async search(query: Record<string, unknown>) {
     this.touch("search");
     server.searchQueries.push(query);
+    if (server.searchFails) return false;
     const sorted = [...server.messages].sort((a, b) => a.uid - b.uid);
     if (query.since instanceof Date) {
       const since = query.since;

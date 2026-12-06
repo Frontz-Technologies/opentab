@@ -44,10 +44,15 @@ function resolveConnection(
   if (!row || !sameDestination(row, data)) {
     return { ok: false, code: "password_required" };
   }
-  return {
-    ok: true,
-    conn: { ...data, password: decryptField(row.passwordEncrypted) },
-  };
+  try {
+    return {
+      ok: true,
+      conn: { ...data, password: decryptField(row.passwordEncrypted) },
+    };
+  } catch {
+    // Wrong key or damaged value: the user has to enter the password again.
+    return { ok: false, code: "password_required" };
+  }
 }
 
 /**

@@ -56,7 +56,10 @@ async function findCandidates(
     decision.mode === "first_run"
       ? await client.search({ since: decision.since }, { uid: true })
       : await client.search({ uid: `${decision.fromUid}:*` }, { uid: true });
-  const uids = Array.isArray(found) ? found : [];
+  // A refused SEARCH resolves to false. Treating it as "no mail" would move
+  // the cursor past mail we never saw, so it is an error.
+  if (!Array.isArray(found)) throw new Error("search failed");
+  const uids = found;
   // `N:*` always includes the last message, even when its UID is below N.
   return [...new Set(uids)]
     .filter((uid) => uid > lastUid)
@@ -168,24 +171,25 @@ async function runInFolder(
       uidValidity: mailbox.uidValidity.toString(),
       lastUid: 0,
     };
-    const start = decision.mode === "first_run" ? fresh : (ctx.stored ?? fresh);
+    const firstRun = decision.mode === "first_run";
     const uids = await findCandidates(
       client,
       decision,
-      start.lastUid,
+      firstRun ? 0 : (ctx.stored?.lastUid ?? 0),
       ctx.maxMessagesPerRun,
     );
+    // A first run anchors the age window: the cursor starts just below the
+    // oldest message in it (or at the end of the folder when it is empty), so
+    // a later run, even after a failed handler, never reads older mail.
+    const anchor =
+      uids.length > 0 ? uids[0] - 1 : Math.max(0, (mailbox.uidNext ?? 1) - 1);
+    const start = firstRun
+      ? { ...fresh, lastUid: anchor }
+      : (ctx.stored ?? fresh);
     const messages = await fetchMessages(client, uids);
     const result = await handleMessages(ctx, messages, start);
-    let { cursor } = result;
-    // Nothing new in the age window: skip what is already there, so the next
-    // run does not read the folder's older mail.
-    if (
-      decision.mode === "first_run" &&
-      uids.length === 0 &&
-      typeof mailbox.uidNext === "number"
-    ) {
-      cursor = { ...cursor, lastUid: Math.max(0, mailbox.uidNext - 1) };
+    const { cursor } = result;
+    if (firstRun && uids.length === 0 && typeof mailbox.uidNext === "number") {
       await writeSyncState(ctx.orgId, ctx.accountId, { cursorJson: cursor });
     }
     const reset = decision.mode === "first_run" && decision.reset;
@@ -216,7 +220,11 @@ export async function pollMailbox(
   const row = await getAccountRow(orgId);
   if (!row || !row.enabled) return { kind: "error", code: "not_configured" };
 
-  const settings = { ...DEFAULTS, ...opts };
+  const settings = {
+    maxMessagesPerRun: opts.maxMessagesPerRun ?? DEFAULTS.maxMessagesPerRun,
+    connectTimeoutMs: opts.connectTimeoutMs ?? DEFAULTS.connectTimeoutMs,
+    socketTimeoutMs: opts.socketTimeoutMs ?? DEFAULTS.socketTimeoutMs,
+  };
   const state = await readSyncState(orgId, row.id);
   const ctx: RunContext = {
     orgId,

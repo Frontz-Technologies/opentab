@@ -331,6 +331,28 @@ describe("mailbox imap", () => {
       expect(second.seen).toEqual([3]);
     });
 
+    it("keeps the age window when the first message of a first run fails", async () => {
+      setMessages([msg(1, { internalDate: old() }), msg(2), msg(3)]);
+      const failOn2 = async (m: MailboxMessage) => {
+        if (m.uid === 2) throw new Error("boom");
+      };
+      expect((await poll(failOn2)).outcome.kind).toBe("error");
+      const second = await poll();
+      expect(second.seen).toEqual([2, 3]);
+    });
+
+    it("treats a refused search as an error and leaves the cursor alone", async () => {
+      setMessages([msg(1), msg(2)]);
+      server.searchFails = true;
+      expect((await poll()).outcome).toEqual({
+        kind: "error",
+        code: "unknown",
+      });
+      expect((await syncRow()).cursorJson).toBeNull();
+      server.searchFails = false;
+      expect((await poll()).seen).toEqual([1, 2]);
+    });
+
     it("stops at a handler error and keeps the cursor at the last success", async () => {
       setMessages([msg(1), msg(2), msg(3)]);
       const { seen, outcome } = await poll(async (m) => {
