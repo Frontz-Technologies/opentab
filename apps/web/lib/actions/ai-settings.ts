@@ -13,7 +13,7 @@ import {
   AI_PRESETS,
   classifyAiConnectionError,
   getAiSettingsRow,
-  getAiSettingsSecret,
+  getAiSettingsSecretResult,
   getEnvAiApiKey,
   getModelCapabilities,
   isBaseUrlDeploymentControlled,
@@ -248,12 +248,22 @@ export async function testAiConnection(orgId: string) {
   // Test against the extraction feature — that's the surface most likely
   // to need a working key (PDF/receipt OCR). If chat is the only feature
   // configured, fall back to that.
-  const settings =
-    (await getAiSettingsSecret(orgId, "extraction")) ??
-    (await getAiSettingsSecret(orgId, "chat"));
-  if (!settings?.apiKey) {
-    return { success: false, errorCode: "no_api_key" as const };
+  const extraction = await getAiSettingsSecretResult(orgId, "extraction");
+  const found = extraction.ok
+    ? extraction
+    : await getAiSettingsSecretResult(orgId, "chat");
+  if (!found.ok) {
+    const rejected =
+      found.reason === "base_url_rejected" ||
+      (!extraction.ok && extraction.reason === "base_url_rejected");
+    return {
+      success: false,
+      errorCode: rejected
+        ? ("base_url_rejected" as const)
+        : ("no_api_key" as const),
+    };
   }
+  const settings = found.secret;
 
   const done = log.time("ai-connection-test");
   try {

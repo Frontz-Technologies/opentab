@@ -9,6 +9,7 @@ import {
   findPresetByUrl,
   getEnvAiApiKey,
   getEnvAiBaseUrl,
+  isStoredBaseUrlRejected,
 } from "@/lib/ai";
 
 export default async function AiIntegrationPage() {
@@ -73,6 +74,7 @@ export default async function AiIntegrationPage() {
           presets={AI_PRESETS}
           initialPresetId={findPresetByUrl(effectiveBaseUrl).id}
           deploymentBaseUrl={deploymentBaseUrl}
+          baseUrlRejected={await isStoredBaseUrlRejected(settings?.baseUrl)}
         />
       </main>
     </>

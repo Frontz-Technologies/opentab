@@ -141,7 +141,7 @@ describe("testAiConnection", () => {
 
     const result = await testAiConnection("org-1");
 
-    expect(result).toEqual({ success: false, errorCode: "no_api_key" });
+    expect(result).toEqual({ success: false, errorCode: "base_url_rejected" });
     expect(generateTextMock).not.toHaveBeenCalled();
     expect(createAiProviderMock).not.toHaveBeenCalled();
     const warning = logCalls.find(([lvl]) => lvl === "warn");
@@ -156,8 +156,31 @@ describe("testAiConnection", () => {
 
     const result = await testAiConnection("org-1");
 
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: false, errorCode: "base_url_rejected" });
     expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a saved http URL as rejected once the private opt-in is off", async () => {
+    getRowMock.mockResolvedValue([row({ baseUrl: "http://192.168.1.5/v1" })]);
+
+    const result = await testAiConnection("org-1");
+
+    expect(result).toEqual({ success: false, errorCode: "base_url_rejected" });
+    expect(createAiProviderMock).not.toHaveBeenCalled();
+  });
+
+  it("still says no key when there is no key, even with a rejected URL", async () => {
+    getRowMock.mockResolvedValue([
+      row({
+        apiKeyEncrypted: null,
+        apiKeyIv: null,
+        baseUrl: "http://10.0.0.5",
+      }),
+    ]);
+
+    const result = await testAiConnection("org-1");
+
+    expect(result).toEqual({ success: false, errorCode: "no_api_key" });
   });
 
   it.each(["member", "accountant", "viewer"])(

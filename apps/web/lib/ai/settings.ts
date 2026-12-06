@@ -109,10 +109,42 @@ async function resolveBaseUrl(
   return { ok: true, baseUrl: result.url };
 }
 
+/**
+ * True when the org's saved base URL would be refused now (for example it was
+ * saved while private addresses were allowed and the opt-in has since been
+ * turned off). A deployment-controlled endpoint never uses the saved value.
+ */
+export async function isStoredBaseUrlRejected(
+  storedBaseUrl: string | null | undefined,
+): Promise<boolean> {
+  if (!storedBaseUrl || isBaseUrlDeploymentControlled()) return false;
+  const result = await validateAiBaseUrl(storedBaseUrl, {
+    allowPrivate: isPrivateBaseUrlAllowed(),
+  });
+  return !result.ok;
+}
+
+const NOT_CONFIGURED = { ok: false, reason: "not_configured" } as const;
+
+export type AiSecret = { apiKey: string; model: string; baseUrl?: string };
+
+export type AiSecretResult =
+  | { ok: true; secret: AiSecret }
+  | { ok: false; reason: "not_configured" | "base_url_rejected" };
+
 export async function getAiSettingsSecret(
   orgId: string,
   feature: AiFeature,
-): Promise<{ apiKey: string; model: string; baseUrl?: string } | null> {
+): Promise<AiSecret | null> {
+  const result = await getAiSettingsSecretResult(orgId, feature);
+  return result.ok ? result.secret : null;
+}
+
+/** Like `getAiSettingsSecret`, but says why nothing was returned. */
+export async function getAiSettingsSecretResult(
+  orgId: string,
+  feature: AiFeature,
+): Promise<AiSecretResult> {
   const envApiKey = getEnvAiApiKey();
   const envModel = getFeatureModel(feature);
 
@@ -126,7 +158,7 @@ export async function getAiSettingsSecret(
       apiKey = decryptApiKey(dbRow.apiKeyEncrypted, dbRow.apiKeyIv);
     }
   }
-  if (!apiKey) return null;
+  if (!apiKey) return NOT_CONFIGURED;
 
   let model: string | null = envModel;
   if (!model) {
@@ -136,14 +168,17 @@ export async function getAiSettingsSecret(
         ? (dbRow?.chatModel ?? null)
         : (dbRow?.extractionModel ?? null);
   }
-  if (!model) return null;
+  if (!model) return NOT_CONFIGURED;
 
   const endpoint = await resolveBaseUrl(orgId, dbRow?.baseUrl);
-  if (!endpoint.ok) return null;
+  if (!endpoint.ok) return { ok: false, reason: "base_url_rejected" };
 
-  return endpoint.baseUrl
-    ? { apiKey, model, baseUrl: endpoint.baseUrl }
-    : { apiKey, model };
+  return {
+    ok: true,
+    secret: endpoint.baseUrl
+      ? { apiKey, model, baseUrl: endpoint.baseUrl }
+      : { apiKey, model },
+  };
 }
 
 export type ModelCapabilities = {
