@@ -100,3 +100,30 @@ test("adding a file on the To do row clears the missing receipt row", async () =
   });
   await expect(addButtons).toHaveCount(0);
 });
+
+test("choosing a category on the To do row clears the missing category row", async () => {
+  await page.goto(
+    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
+  );
+  const rows = page.locator("li").filter({ hasText: SEEDED.cancelled });
+  const picker = rows.getByRole("combobox");
+  await expect(picker).toHaveCount(1);
+
+  await picker.click();
+  await page.getByRole("option").first().click();
+  await rows.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+});
+
+test("the missing VAT row has an Edit button that opens the form", async () => {
+  await page.goto(
+    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
+  );
+  await page
+    .locator("li")
+    .filter({ hasText: SEEDED.noVat })
+    .getByRole("link", { name: "Edit" })
+    .first()
+    .click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}\/edit$/);
+});

@@ -794,7 +794,11 @@
       "cancel": "Cancel",
       "markDone": "Mark as done",
       "doneTitle": "Mark this as done?",
-      "doneBody": "It leaves the to-do list. If it comes from a source record that is not linked to an expense, that record is ignored and does not become an expense."
+      "doneBody": "It leaves the to-do list. If it comes from a source record that is not linked to an expense, that record is ignored and does not become an expense.",
+      "editExpense": "Edit",
+      "category": "Category",
+      "chooseCategory": "Choose a category",
+      "saveCategory": "Save"
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
@@ -810,7 +814,8 @@
       "notFound": "Already handled or no longer available. The list was refreshed.",
       "unsupported": "This action is not available for this item.",
       "forbidden": "Your role cannot change documents.",
-      "error": "Something went wrong. Try again."
+      "error": "Something went wrong. Try again.",
+      "categorySaved": "Category saved."
     }
   },
   "expenses": {
