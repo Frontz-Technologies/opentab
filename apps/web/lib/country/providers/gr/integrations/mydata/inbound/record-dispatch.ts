@@ -1,0 +1,276 @@
+// Handles one invoice record from a page: the document policy decides what it
+// is, the documents module stores and links it, and the received builder
+// drafts the expense. A throw means this record failed; the caller counts it
+// and carries on with the others.
+
+import { and, eq, isNotNull } from "drizzle-orm";
+import { ZodError } from "zod";
+import {
+  countryIntegrationSubmissions,
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  inboundDocuments,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
+import { addIgnored, type SyncCounts } from "./counts";
+import {
+  documentPolicy,
+  IGNORE_REASON,
+  type PolicyResult,
+} from "./document-policy";
+import { toSourceRecord, type MydataDirection } from "./mapper";
+import { BuildError, buildReceivedExpense } from "./received-builder";
+import type { ParsedInvoice } from "./types";
+
+export interface RecordContext {
+  orgId: string;
+  direction: MydataDirection;
+  /** Local filter: documents issued before this date are not stored. */
+  startDate: string;
+  /** Read and count only; write nothing. */
+  dryRun: boolean;
+  counts: SyncCounts;
+}
+
+export const sourceForDirection = (direction: MydataDirection) =>
+  direction === "received"
+    ? INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED
+    : INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED;
+
+/** A short code for a failed record; never an error message. */
+export function failureCode(err: unknown): string {
+  if (err instanceof BuildError) return err.code;
+  if (err instanceof ZodError) return "invalid_record";
+  return "record_failed";
+}
+
+export async function findSourceRow(
+  orgId: string,
+  source: string,
+  externalRef: string,
+) {
+  const [row] = await db
+    .select({
+      id: inboundDocuments.id,
+      status: inboundDocuments.status,
+      matchedExpenseId: inboundDocuments.matchedExpenseId,
+      matchedInvoiceId: inboundDocuments.matchedInvoiceId,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, source),
+        eq(inboundDocuments.externalRef, externalRef),
+      ),
+    );
+  return row;
+}
+
+/**
+ * Raises `cancelled_in_source` on a linked target. A flag of this kind for
+ * the same source row, open or already handled by the user, is never raised
+ * twice.
+ */
+export async function flagCancelled(
+  orgId: string,
+  target: { inboundDocumentId: string; expenseId?: string; invoiceId?: string },
+): Promise<void> {
+  const [existing] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, target.inboundDocumentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+      ),
+    )
+    .limit(1);
+  if (existing) return;
+  await db.insert(documentFlags).values({
+    orgId,
+    kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+    inboundDocumentId: target.inboundDocumentId,
+    expenseId: target.expenseId ?? null,
+    invoiceId: target.invoiceId ?? null,
+  });
+}
+
+/** True when the MARK is a credit note OpenTab itself submitted. */
+async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: countryIntegrationSubmissions.id })
+    .from(countryIntegrationSubmissions)
+    .where(
+      and(
+        eq(countryIntegrationSubmissions.orgId, orgId),
+        eq(countryIntegrationSubmissions.externalId, mark),
+        isNotNull(countryIntegrationSubmissions.creditNoteId),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
+async function ignoreReasonFor(
+  ctx: RecordContext,
+  invoice: ParsedInvoice,
+  policy: PolicyResult,
+): Promise<string | null> {
+  if (policy.action === "ignore") return policy.reason ?? null;
+  if (
+    policy.action === "credit" &&
+    ctx.direction === "transmitted" &&
+    (await isOwnCreditNote(ctx.orgId, invoice.mark))
+  ) {
+    return IGNORE_REASON.ISSUED_HERE;
+  }
+  return null;
+}
+
+function tally(
+  counts: SyncCounts,
+  outcome: IngestOutcome,
+  reason: string | null,
+) {
+  switch (outcome.kind) {
+    case "created":
+      counts.created++;
+      break;
+    case "linked":
+      counts.linked++;
+      break;
+    case "flagged":
+      counts.flagged++;
+      break;
+    case "unmatched":
+      counts.unmatched++;
+      break;
+    case "ignored":
+      if (reason) addIgnored(counts, reason);
+      else counts.skipped++;
+      break;
+    default:
+      counts.skipped++;
+  }
+}
+
+/** What a run would do, from reads only. */
+function dryRunRecord(
+  counts: SyncCounts,
+  policy: PolicyResult,
+  known: boolean,
+): void {
+  if (known) counts.skipped++;
+  else if (policy.action === "ignore") {
+    addIgnored(counts, policy.reason ?? IGNORE_REASON.TYPE_NOT_USED);
+  } else if (policy.action === "expense") counts.wouldCreate++;
+  else counts.skipped++;
+}
+
+export async function dispatchInvoice(
+  ctx: RecordContext,
+  invoice: ParsedInvoice,
+): Promise<void> {
+  const { orgId, direction, counts } = ctx;
+  const header = invoice.invoiceHeader;
+  if (header.issueDate < ctx.startDate) {
+    counts.beforeStart++;
+    return;
+  }
+  const policy = documentPolicy(
+    header.invoiceType,
+    direction === "received" ? "received" : "issued",
+  );
+  const known = await findSourceRow(
+    orgId,
+    sourceForDirection(direction),
+    invoice.mark,
+  );
+  if (ctx.dryRun) return dryRunRecord(counts, policy, !!known);
+  // A row that exists is never ingested again. A half-finished one is
+  // completed by the repair step at the start of the next run.
+  if (known) {
+    counts.skipped++;
+    return;
+  }
+
+  const ignoreReason = await ignoreReasonFor(ctx, invoice, policy);
+  const outcome = await ingestSourceRecord(
+    orgId,
+    { ...toSourceRecord(invoice, direction), kind: policy.kind },
+    {
+      ...(ignoreReason ? { ignoreReason } : {}),
+      // Only received money documents are drafted. Everything else is stored
+      // and left for the user (issued invoices are handled separately).
+      manualOnly: policy.action !== "expense",
+      build: (row) => buildReceivedExpense(orgId, row, invoice),
+    },
+  );
+  tally(counts, outcome, ignoreReason);
+
+  if (
+    invoice.cancelledByMark &&
+    (outcome.kind === "created" || outcome.kind === "linked")
+  ) {
+    await flagCancelled(orgId, outcome);
+  }
+}
+
+/**
+ * A cancellation event. A linked target gets a `cancelled_in_source` flag. A
+ * stored row with no target yet remembers the cancellation in its payload, so
+ * it is flagged as soon as the repair step creates the target. A document not
+ * stored yet carries its own `cancelledByMark` when it arrives.
+ */
+export async function applyCancellation(
+  ctx: RecordContext,
+  event: { invoiceMark: string; cancellationMark: string },
+): Promise<void> {
+  const { orgId, counts } = ctx;
+  const source = sourceForDirection(ctx.direction);
+  const row = await findSourceRow(orgId, source, event.invoiceMark);
+  if (!row || ctx.dryRun) {
+    counts.skipped++;
+    return;
+  }
+  if (row.matchedExpenseId || row.matchedInvoiceId) {
+    await flagCancelled(orgId, {
+      inboundDocumentId: row.id,
+      expenseId: row.matchedExpenseId ?? undefined,
+      invoiceId: row.matchedInvoiceId ?? undefined,
+    });
+    return;
+  }
+  if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+    const [current] = await db
+      .select({ payload: inboundDocuments.rawPayloadJson })
+      .from(inboundDocuments)
+      .where(
+        and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
+      );
+    const payload = current?.payload;
+    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+      await db
+        .update(inboundDocuments)
+        .set({
+          rawPayloadJson: {
+            ...payload,
+            cancelledByMark: event.cancellationMark,
+          },
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(inboundDocuments.id, row.id),
+            eq(inboundDocuments.orgId, orgId),
+          ),
+        );
+    }
+  }
+  counts.skipped++;
+}

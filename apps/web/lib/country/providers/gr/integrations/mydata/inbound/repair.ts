@@ -1,0 +1,81 @@
+// Completes received documents that a crash left half-finished: the source row
+// was stored but the expense was not created. The builder is idempotent per
+// MARK, so running it again can never make a second expense.
+
+import { and, asc, eq, isNull, notInArray, ne } from "drizzle-orm";
+import {
+  inboundDocuments,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { isLegitimatelyUnmatched } from "@/lib/documents";
+import { addFailed, type SyncCounts } from "./counts";
+import type { MydataCursor } from "./cursor";
+import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
+import { documentPolicy } from "./document-policy";
+import { failureCode, flagCancelled } from "./record-dispatch";
+import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
+
+/** Rows looked at per run; the rest wait for the next run. */
+const REPAIR_BATCH = 500;
+
+/**
+ * Finds received rows that are still UNMATCHED with no target and builds the
+ * expense for each one that should have one. Rows that stay unmatched on
+ * purpose are left alone: credit notes, an open flag, a currency without a
+ * rate, and the types the user records by hand. A row that fails five times is
+ * left for the user. Returns the cursor with the updated attempt counters.
+ */
+export async function completeUnfinished(
+  orgId: string,
+  cursor: MydataCursor,
+  counts: SyncCounts,
+): Promise<MydataCursor> {
+  const gaveUp = Object.keys(cursor.attempts).filter((m) =>
+    isExhausted(cursor, m),
+  );
+  const rows = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        isNull(inboundDocuments.matchedExpenseId),
+        isNull(inboundDocuments.matchedInvoiceId),
+        ne(inboundDocuments.kind, "credit_note"),
+        gaveUp.length > 0
+          ? notInArray(inboundDocuments.externalRef, gaveUp)
+          : undefined,
+      ),
+    )
+    .orderBy(asc(inboundDocuments.createdAt))
+    .limit(REPAIR_BATCH);
+
+  let next = cursor;
+  for (const row of rows) {
+    const mark = row.externalRef;
+    if (!mark || !row.rawPayloadJson) continue;
+    try {
+      const invoice = payloadAsInvoice(row.rawPayloadJson);
+      const policy = documentPolicy(
+        invoice.invoiceHeader.invoiceType,
+        "received",
+      );
+      if (policy.action !== "expense") continue;
+      if (await isLegitimatelyUnmatched(orgId, row.id)) continue;
+      const { expenseId } = await buildReceivedExpense(orgId, row, invoice);
+      counts.created++;
+      next = clearAttempt(next, mark);
+      if (invoice.cancelledByMark) {
+        await flagCancelled(orgId, { inboundDocumentId: row.id, expenseId });
+      }
+    } catch (err) {
+      next = recordAttempt(next, mark);
+      addFailed(counts, mark, failureCode(err));
+    }
+  }
+  return next;
+}

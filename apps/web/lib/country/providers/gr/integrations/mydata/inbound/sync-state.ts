@@ -3,7 +3,7 @@
 // check, so a stalled worker that wakes up late cannot overwrite the progress
 // of a newer run.
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, like, or, sql } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { parseCursor, type MydataCursor } from "./cursor";
@@ -76,6 +76,17 @@ export async function readSyncState(
     lastError: row.lastError,
     updatedAt: row.updatedAt,
   };
+}
+
+/** Makes sure the row exists, without marking a run. */
+export async function ensureSyncState(
+  orgId: string,
+  connector: MydataConnector,
+): Promise<void> {
+  await db
+    .insert(connectorSyncStates)
+    .values({ orgId, connector })
+    .onConflictDoNothing();
 }
 
 /** Makes sure the row exists and marks the start of a run. */
@@ -152,25 +163,46 @@ export async function recordSyncError(
 }
 
 /** After valid credentials are saved: forget a stored `auth` error. */
-export async function clearAuthError(orgId: string): Promise<void> {
-  await db
+export async function clearAuthError(orgId: string): Promise<number> {
+  const cleared = await db
     .update(connectorSyncStates)
     .set({ lastError: null, updatedAt: new Date() })
     .where(
       and(
         eq(connectorSyncStates.orgId, orgId),
-        eq(connectorSyncStates.lastError, SYNC_ERROR.AUTH),
+        or(
+          eq(connectorSyncStates.lastError, SYNC_ERROR.AUTH),
+          like(connectorSyncStates.lastError, `${SYNC_ERROR.AUTH}:%`),
+        ),
       ),
-    );
+    )
+    .returning({ id: connectorSyncStates.id });
+  return cleared.length;
 }
 
-/** An `auth` error blocks further runs until the credentials are saved again. */
+/** `auth`, optionally followed by AADE error numbers (`auth:101`). */
+function isAuthError(lastError: string | null): boolean {
+  return (
+    lastError === SYNC_ERROR.AUTH ||
+    !!lastError?.startsWith(`${SYNC_ERROR.AUTH}:`)
+  );
+}
+
+/** After an `auth` error, scheduled runs retry once in this long. */
+export const AUTH_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * AADE can refuse a good key for a while, so an `auth` error never blocks for
+ * good: a manual run always tries, a scheduled or follow-up run tries once
+ * every 24 hours (counted from the last write, which is the failed attempt).
+ * Saving credentials or one success clears the error.
+ */
 export function isAuthBlocked(
   state: Pick<SyncState, "lastError" | "updatedAt"> | null,
-  credentialUpdatedAt: Date,
+  trigger: "schedule" | "manual" | "continue",
+  now: Date,
 ): boolean {
-  return (
-    state?.lastError === SYNC_ERROR.AUTH &&
-    state.updatedAt.getTime() >= credentialUpdatedAt.getTime()
-  );
+  if (trigger === "manual" || !state) return false;
+  if (!isAuthError(state.lastError)) return false;
+  return now.getTime() - state.updatedAt.getTime() < AUTH_RETRY_MS;
 }

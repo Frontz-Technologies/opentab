@@ -9,11 +9,11 @@ import { z } from "zod";
 import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
 import {
   MydataIntegration,
-  clearMydataAuthError,
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
 } from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
-import { scheduleMydataSync, unscheduleMydataSync } from "@/lib/jobs";
 
 const log = createLogger("country-integration-credentials");
 
@@ -106,24 +106,8 @@ export async function saveMyDataCredentials(formData: FormData) {
     });
   }
 
-  // Redis down or a state write failing must not fail the save: the worker's
-  // boot reconcile and the job's own credential check put things right.
-  try {
-    await clearMydataAuthError(session.org.id);
-  } catch (err) {
-    log.warn("could not clear mydata sync error", {
-      orgId: session.org.id,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
-  }
-  try {
-    await scheduleMydataSync(session.org.id);
-  } catch (err) {
-    log.warn("could not schedule mydata sync", {
-      orgId: session.org.id,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
-  }
+  // Never throws: Redis down must not fail the save.
+  await onMydataCredentialsSaved(session.org.id);
 
   revalidatePath("/settings/mydata");
   return { success: true };
@@ -199,14 +183,7 @@ export async function deleteMyDataCredentials() {
 
   log.info("credentials deleted", { orgId: session.org.id, kind: MYDATA });
 
-  try {
-    await unscheduleMydataSync(session.org.id);
-  } catch (err) {
-    log.warn("could not remove mydata scheduler", {
-      orgId: session.org.id,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
-  }
+  await onMydataCredentialsRemoved(session.org.id);
 
   revalidatePath("/settings/mydata");
   return { success: true };

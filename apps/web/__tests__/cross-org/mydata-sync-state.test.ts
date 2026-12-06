@@ -147,16 +147,18 @@ describe("mydata sync state", () => {
     expect((row?.lastCountsJson as { created: number }).created).toBe(3);
   });
 
-  it("blocks after an auth error until the credentials are newer", () => {
+  it("after an auth error: scheduled runs wait 24 h, manual runs always try", () => {
     const at = new Date("2026-05-01T10:00:00Z");
     const state = { lastError: "auth", updatedAt: at };
-    expect(base.isAuthBlocked(state, new Date("2026-04-30T10:00:00Z"))).toBe(
-      true,
-    );
-    expect(base.isAuthBlocked(state, new Date("2026-05-02T10:00:00Z"))).toBe(
-      false,
-    );
-    expect(base.isAuthBlocked({ ...state, lastError: null }, at)).toBe(false);
-    expect(base.isAuthBlocked(null, at)).toBe(false);
+    const soon = new Date("2026-05-01T14:00:00Z");
+    const later = new Date("2026-05-02T10:00:01Z");
+    expect(base.isAuthBlocked(state, "schedule", soon)).toBe(true);
+    expect(base.isAuthBlocked(state, "continue", soon)).toBe(true);
+    expect(base.isAuthBlocked(state, "manual", soon)).toBe(false);
+    expect(base.isAuthBlocked(state, "schedule", later)).toBe(false);
+    expect(
+      base.isAuthBlocked({ ...state, lastError: null }, "schedule", soon),
+    ).toBe(false);
+    expect(base.isAuthBlocked(null, "schedule", soon)).toBe(false);
   });
 });

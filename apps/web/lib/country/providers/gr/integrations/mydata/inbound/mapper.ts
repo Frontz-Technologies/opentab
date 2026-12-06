@@ -9,7 +9,7 @@ export type MydataDirection = "received" | "transmitted";
 export interface MydataSourceRecord {
   source: "mydata_received" | "mydata_transmitted";
   externalRef: string;
-  kind: "invoice" | "credit_note";
+  kind: "invoice" | "receipt" | "credit_note";
   counterpartyTaxId: string | null;
   counterpartyName: string | null;
   /** `totalGrossValue`: after withholding, never negative. */

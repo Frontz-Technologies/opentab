@@ -7,7 +7,9 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -87,7 +89,11 @@ async function createFlag(
   return flag.id;
 }
 
-async function insertRow(orgId: string, record: SourceRecord) {
+async function insertRow(
+  orgId: string,
+  record: SourceRecord,
+  ignoreReason?: string,
+) {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -116,6 +122,9 @@ async function insertRow(orgId: string, record: SourceRecord) {
         : null,
       rawPayloadJson: record.rawPayload ?? null,
       fetchedAt: new Date(),
+      ...(ignoreReason
+        ? { status: INBOUND_DOCUMENT_STATUS.IGNORED, ignoreReason }
+        : {}),
       ...file,
     })
     .onConflictDoNothing()
@@ -154,7 +163,7 @@ async function applyLink(
  */
 async function canDraftWithRealRate(
   orgId: string,
-  record: SourceRecord,
+  record: Pick<SourceRecord, "currency" | "issueDate">,
 ): Promise<boolean> {
   const [org] = await db
     .select({ defaultCurrency: organisations.defaultCurrency })
@@ -182,7 +191,12 @@ async function draftFromRecord(
   orgId: string,
   row: StoredRow,
   record: SourceRecord,
+  build?: IngestOptions["build"],
 ): Promise<IngestOutcome> {
+  if (build) {
+    const { expenseId } = await build(row);
+    return { kind: "created", inboundDocumentId: row.id, expenseId };
+  }
   const [org] = await db
     .select({ defaultCurrency: organisations.defaultCurrency })
     .from(organisations)
@@ -229,6 +243,56 @@ async function draftFromRecord(
   };
 }
 
+export interface IngestOptions {
+  /**
+   * Creates the expense for an unmatched received record, instead of the
+   * default one-item draft. It must be safe to run twice for one row.
+   */
+  build?: (row: InboundDocument) => Promise<{ expenseId: string }>;
+  /** Match and link as usual, but never draft: the row stays unmatched. */
+  manualOnly?: boolean;
+  /** Store the row as IGNORED with this reason; nothing else happens. */
+  ignoreReason?: string;
+}
+
+/**
+ * Whether an UNMATCHED row is meant to stay that way: a credit note, a row
+ * with an open flag, or one that cannot be drafted at a real exchange rate.
+ * The repair step of a sync leaves exactly these rows alone.
+ */
+export async function isLegitimatelyUnmatched(
+  orgId: string,
+  rowId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({
+      kind: inboundDocuments.kind,
+      currency: inboundDocuments.currency,
+      issueDate: inboundDocuments.issueDate,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
+    );
+  if (!row || row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return true;
+  const [flag] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, rowId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    )
+    .limit(1);
+  if (flag) return true;
+  return !(await canDraftWithRealRate(orgId, {
+    currency: row.currency,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+  }));
+}
+
 /**
  * Stores one source record and links or drafts it. Calling it again with the
  * same `(source, externalRef)` returns `duplicate`, or `ignored` when the
@@ -243,6 +307,7 @@ async function draftFromRecord(
 export async function ingestSourceRecord(
   orgId: string,
   input: SourceRecordInput,
+  options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
 
@@ -257,12 +322,16 @@ export async function ingestSourceRecord(
     };
   }
 
-  const inserted = await insertRow(orgId, record);
+  const inserted = await insertRow(orgId, record, options.ignoreReason);
   if (!inserted) {
     // Lost a race with a parallel ingest of the same record.
     const raced = await findExisting(orgId, record);
     if (!raced) throw new Error("Source record insert failed");
     return { kind: "duplicate", inboundDocumentId: raced.id };
+  }
+
+  if (options.ignoreReason) {
+    return { kind: "ignored", inboundDocumentId: inserted.id };
   }
 
   // A credit note reverses an invoice: it is kept for review and never
@@ -299,9 +368,9 @@ export async function ingestSourceRecord(
     return { kind: "unmatched", inboundDocumentId: inserted.id };
   }
 
-  if (!(await canDraftWithRealRate(orgId, record))) {
+  if (options.manualOnly || !(await canDraftWithRealRate(orgId, record))) {
     return { kind: "unmatched", inboundDocumentId: inserted.id };
   }
 
-  return draftFromRecord(orgId, inserted, record);
+  return draftFromRecord(orgId, inserted, record, options.build);
 }

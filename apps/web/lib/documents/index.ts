@@ -13,7 +13,10 @@
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
-export { ingestSourceRecord } from "./ingest";
+export { ingestSourceRecord, isLegitimatelyUnmatched } from "./ingest";
+export type { IngestOptions } from "./ingest";
+export { linkDocumentToExpense } from "./link";
+export type { Tx } from "./link";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";

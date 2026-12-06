@@ -4,6 +4,10 @@
 export interface SyncCounts {
   created: number;
   linked: number;
+  /** Left for the user: an open flag was raised on the matching record. */
+  flagged: number;
+  /** Stored and left for the user (credit notes, self-recorded types, no rate). */
+  unmatched: number;
   skipped: number;
   beforeStart: number;
   wouldCreate: number;
@@ -22,6 +26,8 @@ export function emptyCounts(): SyncCounts {
   return {
     created: 0,
     linked: 0,
+    flagged: 0,
+    unmatched: 0,
     skipped: 0,
     beforeStart: 0,
     wouldCreate: 0,
@@ -64,6 +70,8 @@ export function mergeCounts(a: SyncCounts, b: SyncCounts): SyncCounts {
   return {
     created: a.created + b.created,
     linked: a.linked + b.linked,
+    flagged: a.flagged + b.flagged,
+    unmatched: a.unmatched + b.unmatched,
     skipped: a.skipped + b.skipped,
     beforeStart: a.beforeStart + b.beforeStart,
     wouldCreate: a.wouldCreate + b.wouldCreate,

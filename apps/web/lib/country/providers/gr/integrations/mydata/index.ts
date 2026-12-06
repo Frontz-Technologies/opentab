@@ -22,8 +22,13 @@ import {
 } from "./classification-codes";
 import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
 import { createLogger } from "@/lib/logging";
+import { enqueueMydataSync } from "@/lib/jobs";
 
-export { clearAuthError as clearMydataAuthError } from "./inbound/sync-state";
+export {
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
+} from "./inbound/credential-hooks";
+export { setStartDate } from "./inbound/sync";
 
 const log = createLogger("mydata");
 
@@ -548,8 +553,11 @@ export const MydataIntegration: Integration = {
 
   syncInbound: {
     cadence: "daily",
-    async run(_ctx) {
-      // Phase 3 implements AADE inbound pull → inbound_documents table
+    // Only queues the run: it happens in the worker, one at a time, and a
+    // second request while one is waiting or running is dropped. The count of
+    // fetched documents is in the sync state, not here.
+    async run(ctx) {
+      await enqueueMydataSync(ctx.orgId, "manual");
       return { fetched: 0 };
     },
   },
