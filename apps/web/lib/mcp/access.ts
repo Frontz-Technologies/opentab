@@ -32,14 +32,25 @@ export async function checkAccess(
   }
 
   const consents = await db
-    .select({ scopes: oauthConsent.scopes, disabled: oauthClient.disabled })
+    .select({
+      scopes: oauthConsent.scopes,
+      updatedAt: oauthConsent.updatedAt,
+      disabled: oauthClient.disabled,
+    })
     .from(oauthConsent)
     .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
     .where(
       and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
     );
+  // A token older than the consent was issued under an earlier grant (a
+  // consent deleted and given again): refused. Compared by the second, as
+  // `iat` has whole-second precision.
+  const issuedAt = typeof claims.iat === "number" ? claims.iat * 1000 : 0;
   const granted = consents.some(
-    (c) => !c.disabled && c.scopes.includes(MCP_SCOPE),
+    (c) =>
+      !c.disabled &&
+      c.scopes.includes(MCP_SCOPE) &&
+      issuedAt >= Math.floor(c.updatedAt.getTime() / 1000) * 1000,
   );
   if (!granted) return { ok: false, status: 401, reason: "no consent" };
 

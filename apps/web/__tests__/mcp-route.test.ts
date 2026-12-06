@@ -209,6 +209,15 @@ describe("POST /api/mcp", () => {
       expect(res.headers.get("www-authenticate")).toContain("invalid_token");
     });
 
+    it("an old token after the user disconnected and connected again", async () => {
+      const u = await fresh("reconnect@example.test");
+      await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, u.userId));
+      await new Promise((r) => setTimeout(r, 1200));
+      const again = await connect(h, u);
+      expect((await callTool(again.accessToken)).status).toBe(200);
+      expect((await callTool(u.accessToken)).status).toBe(401);
+    });
+
     it("a consent that no longer holds mcp:read", async () => {
       const u = await fresh("scope-gone@example.test");
       await h.db
