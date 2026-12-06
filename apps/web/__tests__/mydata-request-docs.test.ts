@@ -172,6 +172,7 @@ describe("requestPage: URL and request shape", () => {
     const err = await failure(
       requestPage(config, "RequestDocs", { mark: "0" }, opts()),
     );
+    expect(err.code).toBe("server_error");
     expect(`${err.message}${err.stack}${JSON.stringify(err)}`).not.toContain(
       "PLANTED-BODY-TEXT",
     );

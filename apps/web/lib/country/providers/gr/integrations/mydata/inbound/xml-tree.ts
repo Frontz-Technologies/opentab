@@ -5,8 +5,9 @@ import { MydataInboundError } from "./errors";
 export const XML_LIMITS = {
   maxBytes: 16 * 1024 * 1024,
   maxDepth: 12,
-  // A full 16 MiB page of ordinary invoices holds about 600,000 elements, so
-  // the byte cap decides for real data. Only tiny-element floods reach this.
+  // A full 16 MiB page of small invoices holds roughly 450,000 to 600,000
+  // elements, so the byte cap decides for real data. Only floods of tiny
+  // elements reach this cap (about 230 MB of tree at the limit).
   maxElements: 1_000_000,
   maxTextLength: 4096,
 } as const;
