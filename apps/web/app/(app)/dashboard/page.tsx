@@ -1,5 +1,6 @@
 import { BarChart3, Clock, CreditCard, TrendingUp } from "lucide-react";
 import { getSession } from "@/lib/session";
+import { formatMoney } from "@/lib/currency";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickSetup } from "@/components/onboarding/quick-setup";
@@ -54,7 +55,7 @@ export default async function DashboardPage({
                   <KpiCard
                     key={kpi.label}
                     label={kpi.label}
-                    value="€0.00"
+                    value={formatMoney(0, session.org.defaultCurrency)}
                     icon={kpi.icon}
                     changePercent={null}
                     secondary=""
@@ -93,7 +94,11 @@ async function DashboardWithData({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
       <div className="lg:col-span-3">
-        <DashboardClient initialData={data} initialInsights={insights} />
+        <DashboardClient
+          initialData={data}
+          initialInsights={insights}
+          currency={session.org.defaultCurrency}
+        />
       </div>
       <div>
         <QuickSetup

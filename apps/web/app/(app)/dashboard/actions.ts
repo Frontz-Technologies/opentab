@@ -19,7 +19,7 @@ import {
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 
 function changePercent(
   current: number,
@@ -29,12 +29,6 @@ function changePercent(
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
-function formatEur(n: number): string {
-  // Inline banner uses. Same compact rule as KPI cards so a six-figure
-  // overdue total does not wrap the banner on mobile.
-  return formatCurrencyCompact(n, "EUR");
-}
-
 export async function getDashboardData(
   period: PeriodKey,
 ): Promise<DashboardData & { insights: InsightCard[] }> {
@@ -42,6 +36,10 @@ export async function getDashboardData(
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
   const t = await getTranslations("dashboard");
+  // Same compact rule as the KPI cards so a six-figure overdue total does not
+  // wrap the banner on mobile.
+  const formatEur = (n: number) =>
+    formatMoney(n, session.org.defaultCurrency, { compact: "auto" });
 
   return getCachedOrCompute(
     `reports:${orgId}:dashboard:${period}`,
