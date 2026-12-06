@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
@@ -6,6 +6,9 @@ import { MydataInboundError } from "../lib/country/providers/gr/integrations/myd
 import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
 import { XML_LIMITS } from "../lib/country/providers/gr/integrations/mydata/inbound/xml-tree";
 import { fixture, invoiceXml, invoicePage } from "./fixtures/mydata/builders";
+
+// These tests parse very large pages, which takes longer on a busy CI runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 const SECRET = "PLANTED-BODY-TEXT";
 
@@ -260,6 +263,5 @@ describe("fuzz: every leaf of every good fixture", () => {
     }
     expect(runs).toBeGreaterThan(1000);
     expect(bad).toEqual([]);
-    // Thousands of parses: about a second alone, over five on a busy runner.
-  }, 30_000);
+  });
 });
