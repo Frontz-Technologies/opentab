@@ -134,10 +134,17 @@ test.describe("Accountant package", () => {
       }
 
       // The owner opening the same link sees the same unlock page.
-      const ownerView = await page.context().newPage();
-      await ownerView.goto(path);
-      await expect(ownerView.getByTestId("share-password")).toBeVisible();
-      await ownerView.close();
+      // A context from browser.newPage() cannot open pages: clone the session.
+      const ownerContext = await browser.newContext({
+        storageState: await page.context().storageState(),
+      });
+      try {
+        const ownerView = await ownerContext.newPage();
+        await ownerView.goto(path);
+        await expect(ownerView.getByTestId("share-password")).toBeVisible();
+      } finally {
+        await ownerContext.close();
+      }
 
       // Stop sharing: the visitor's next download is gone at once.
       await page.goto(`/accountant?period=${period}`);
