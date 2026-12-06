@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 
 type AiConfirmationProps = {
   toolName: string;
@@ -66,22 +67,21 @@ export function AiConfirmation({
         ))}
       </ul>
       <div className="mt-4 flex gap-3">
-        <button
+        <Button
           type="button"
           disabled={disabled}
           onClick={() => onRespond(true)}
-          className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t("approve")}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
           disabled={disabled}
           onClick={() => onRespond(false)}
-          className="rounded-xl border border-on-surface/20 px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-on-surface/5 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t("reject")}
-        </button>
+        </Button>
       </div>
     </div>
   );
