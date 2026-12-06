@@ -1,5 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import { registerTestUser, loginTestUser, TEST_USER } from "./helpers";
+import {
+  closeSeed,
+  getTestOrg,
+  removeSeeded,
+  seedExpiredPackage,
+  seedMydataExpenseWithoutPdf,
+  seedOtherOrgPackage,
+} from "./seed";
 
 // Happy path: open the month checklist, build a package and download it.
 // Needs the worker running, because the ZIP is built by a background job.
@@ -7,6 +15,12 @@ test.describe.configure({ mode: "serial", retries: 1 });
 
 test.describe("Accountant package", () => {
   let page: Page;
+  // Rows made straight in the database, removed in afterAll.
+  const seeded = {
+    packages: [] as string[],
+    expenses: [] as string[],
+    orgs: [] as string[],
+  };
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
@@ -19,6 +33,8 @@ test.describe("Accountant package", () => {
 
   test.afterAll(async () => {
     if (page) await page.close();
+    await removeSeeded(seeded);
+    await closeSeed();
   });
 
   test("builds a month package and downloads the ZIP", async () => {
@@ -70,6 +86,7 @@ test.describe("Accountant package", () => {
 
     // No mail sink in CI: with SMTP unset there is Copy and no Send.
     if (!process.env.EMAIL_SMTP_HOST) {
+      await expect(page.getByTestId("share-link-copy")).toBeVisible();
       await expect(page.getByTestId("share-email-send")).toHaveCount(0);
     }
 
@@ -195,5 +212,54 @@ test.describe("Accountant package", () => {
       "/api/accountant/packages/00000000-0000-4000-8000-000000000000/download",
     );
     expect(response.status()).toBe(404);
+  });
+
+  test("answers 404 for another organisation's package", async () => {
+    const owner = await getTestOrg(TEST_USER.email);
+    const other = await seedOtherOrgPackage(owner.userId);
+    seeded.orgs.push(other.orgId);
+    const response = await page.request.get(
+      `/api/accountant/packages/${other.packageId}/download`,
+    );
+    expect(response.status()).toBe(404);
+  });
+
+  test("shows a package past its end date as expired, with no download or share", async () => {
+    const owner = await getTestOrg(TEST_USER.email);
+    const id = await seedExpiredPackage(owner.orgId, owner.userId);
+    seeded.packages.push(id);
+
+    const period = new Date().toISOString().slice(0, 7);
+    await page.goto(`/accountant?period=${period}`);
+    const row = page
+      .getByTestId("accountant-builds")
+      .locator('tr[data-status="expired"]')
+      .first();
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("Expired");
+    await expect(
+      row.getByRole("button", { name: "Build again" }),
+    ).toBeVisible();
+    await expect(row.getByRole("link", { name: "Download" })).toHaveCount(0);
+    await expect(row.getByTestId("share-open")).toHaveCount(0);
+
+    const response = await page.request.get(
+      `/api/accountant/packages/${id}/download`,
+    );
+    expect(response.status()).toBe(404);
+  });
+
+  test("lists a myDATA expense without a PDF in the checklist", async () => {
+    const owner = await getTestOrg(TEST_USER.email);
+    const expense = await seedMydataExpenseWithoutPdf(owner.orgId);
+    seeded.expenses.push(expense.id);
+
+    const period = new Date().toISOString().slice(0, 7);
+    await page.goto(`/accountant?period=${period}`);
+    await expect(page.getByTestId("accountant-missing")).toContainText(
+      expense.supplier,
+    );
+    // The "leaves the list after a PDF is added" step waits for #470, which
+    // adds the screen that attaches a file to an existing expense.
   });
 });
