@@ -15,7 +15,14 @@ export function normalizeDocumentNumber(raw: string): string {
     .replace(/[\s\-/.]/g, "");
 }
 
-/** Uppercase and drop everything but letters and digits from a tax ID. */
+/**
+ * Uppercase a tax ID, drop everything but letters and digits, and drop a
+ * leading two-letter country prefix, so `EL 123456789` equals `123456789`.
+ * `match.ts` applies the same steps in SQL; keep the two in step.
+ */
 export function normalizeTaxId(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .replace(/^[A-Z]{2}(?=\d)/, "");
 }

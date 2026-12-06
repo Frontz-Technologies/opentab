@@ -1,0 +1,261 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { createHash } from "crypto";
+import { and, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  expenseAttachments,
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import {
+  seedExpense,
+  seedOrg,
+  sourceRecord,
+} from "./helpers/documents-fixtures";
+
+const { dbHolder, files, getSessionMock } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  files: new Map<string, Buffer>(),
+  getSessionMock: vi.fn(),
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(
+    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
+      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
+      files.set(key, buffer);
+      return key;
+    },
+  ),
+  getFile: vi.fn(async (key: string) => files.get(key)),
+  deleteTempFile: vi.fn(async (key: string) => {
+    files.delete(key);
+  }),
+}));
+
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+
+import {
+  ingestSourceRecord,
+  listDocuments,
+  markSourceRecordsDeleted,
+} from "@/lib/documents";
+import { deleteExpense } from "@/app/(app)/expenses/actions";
+import { processDeleteExpenseFiles } from "@/lib/jobs/processors/delete-expense-files";
+
+describe("ingestSourceRecord", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgId = await seedOrg(ctx.db, "ingest-a");
+  });
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  const countExpenses = async () =>
+    (
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(eq(expenses.orgId, orgId))
+    ).length;
+
+  it("ingesting the same (source, externalRef) twice gives one row and one expense", async () => {
+    const record = sourceRecord({ externalRef: "MARK-ONCE" });
+
+    const first = await ingestSourceRecord(orgId, record);
+    const second = await ingestSourceRecord(orgId, record);
+
+    expect(first.kind).toBe("created");
+    expect(second).toEqual({
+      kind: "duplicate",
+      inboundDocumentId: first.inboundDocumentId,
+    });
+    const rows = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.externalRef, "MARK-ONCE"),
+        ),
+      );
+    expect(rows).toHaveLength(1);
+    expect(
+      (
+        await dbHolder.current
+          .select()
+          .from(expenses)
+          .where(and(eq(expenses.orgId, orgId), eq(expenses.source, "mydata")))
+      ).length,
+    ).toBe(1);
+  });
+
+  it("drafts a mydata expense for an unmatched received record", async () => {
+    const outcome = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        counterpartyTaxId: "EL111111111",
+        documentNumber: "X-1",
+        amount: "62.00",
+      }),
+    );
+    if (outcome.kind !== "created") throw new Error("expected created");
+
+    const [expense] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(
+        and(eq(expenses.id, outcome.expenseId), eq(expenses.orgId, orgId)),
+      );
+    expect(expense.source).toBe("mydata");
+    expect(expense.total).toBe("62.00");
+    expect(expense.supplierInvoiceNumber).toBe("X-1");
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(doc.linkMethod).toBe("new");
+  });
+
+  it("leaves an unmatched transmitted record UNMATCHED and creates nothing", async () => {
+    const before = await countExpenses();
+
+    const outcome = await ingestSourceRecord(
+      orgId,
+      sourceRecord({ source: "mydata_transmitted" }),
+    );
+
+    expect(outcome.kind).toBe("unmatched");
+    expect(await countExpenses()).toBe(before);
+  });
+
+  it("keeps the source file after the expense is deleted and files are cleaned up (user_deleted)", async () => {
+    const buffer = Buffer.from("pdf bytes");
+    const sha = createHash("sha256").update(buffer).digest("hex");
+    const record = sourceRecord({
+      externalRef: "MARK-DEL",
+      counterpartyTaxId: "222222222",
+      file: { buffer, name: "doc.pdf", mimeType: "application/pdf" },
+    });
+    const created = await ingestSourceRecord(orgId, record);
+    if (created.kind !== "created") throw new Error("expected created");
+    const key = `${orgId}/sources/${sha}.pdf`;
+    const attachments = await dbHolder.current
+      .select()
+      .from(expenseAttachments)
+      .where(eq(expenseAttachments.expenseId, created.expenseId));
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0].provenance).toBe("original");
+    expect(attachments[0].filePath).toBe(key);
+
+    await dbHolder.current.transaction(async (tx) => {
+      await markSourceRecordsDeleted(tx, orgId, {
+        expenseId: created.expenseId,
+      });
+      await tx
+        .delete(expenses)
+        .where(
+          and(eq(expenses.id, created.expenseId), eq(expenses.orgId, orgId)),
+        );
+    });
+    await processDeleteExpenseFiles({
+      orgId,
+      expenseId: created.expenseId,
+      filePaths: attachments.map((a) => a.filePath),
+    });
+
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, created.inboundDocumentId));
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(doc.ignoreReason).toBe("user_deleted");
+    expect(files.has(key)).toBe(true);
+
+    const before = await countExpenses();
+    const again = await ingestSourceRecord(orgId, record);
+    expect(again).toEqual({
+      kind: "ignored",
+      inboundDocumentId: created.inboundDocumentId,
+    });
+    expect(await countExpenses()).toBe(before);
+  });
+
+  it("listDocuments returns one row per expense with every source in foundIn", async () => {
+    const orgB = await seedOrg(dbHolder.current, "ingest-list");
+    const expense = await seedExpense(dbHolder.current, orgB, {
+      supplierInvoiceNumber: "TPY12",
+      contactVatNumber: "123456789",
+    });
+    await ingestSourceRecord(
+      orgB,
+      sourceRecord({ source: "mydata_received", externalRef: "L-1" }),
+    );
+    await ingestSourceRecord(
+      orgB,
+      sourceRecord({ source: "mailbox", externalRef: "L-2" }),
+    );
+
+    const rows = await listDocuments(orgB);
+
+    const matching = rows.filter((r) => r.id === expense.id);
+    expect(matching).toHaveLength(1);
+    expect(matching[0].foundIn.sort()).toEqual(
+      ["mailbox", "mydata_received", "opentab"].sort(),
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it("deleteExpense marks the linked source row IGNORED before deleting", async () => {
+    const orgC = await seedOrg(dbHolder.current, "ingest-action");
+    getSessionMock.mockResolvedValue({ org: { id: orgC } });
+    const created = await ingestSourceRecord(
+      orgC,
+      sourceRecord({ externalRef: "MARK-ACT", counterpartyTaxId: "777777777" }),
+    );
+    if (created.kind !== "created") throw new Error("expected created");
+
+    const result = await deleteExpense(created.expenseId);
+
+    expect(result).toEqual({ success: true });
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, created.inboundDocumentId));
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(doc.ignoreReason).toBe("user_deleted");
+  });
+
+  it("deleteExpense fails cleanly for an unknown id", async () => {
+    getSessionMock.mockResolvedValue({ org: { id: orgId } });
+
+    const result = await deleteExpense("00000000-0000-4000-8000-000000000000");
+
+    expect(result).toEqual({ success: false, error: "Expense not found" });
+  });
+});

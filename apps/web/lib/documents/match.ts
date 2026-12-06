@@ -95,7 +95,7 @@ export async function findCanonicalMatch(
     .where(
       and(
         eq(expenses.orgId, orgId),
-        sql`upper(regexp_replace(${expenses.contactVatNumber}, '[^A-Za-z0-9]', '', 'g')) = ${taxId}`,
+        sql`regexp_replace(upper(regexp_replace(${expenses.contactVatNumber}, '[^A-Za-z0-9]', '', 'g')), '^[A-Z]{2}(?=[0-9])', '') = ${taxId}`,
       ),
     )
     .orderBy(asc(expenses.createdAt));

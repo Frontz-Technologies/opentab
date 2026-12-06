@@ -1,0 +1,181 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import {
+  seedExpense,
+  seedOrg,
+  sourceRecord,
+} from "../helpers/documents-fixtures";
+
+// Cross-org isolation for lib/documents: every function takes an orgId and
+// must never read, link or change another org's rows.
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+
+import {
+  findCanonicalMatch,
+  ingestSourceRecord,
+  listDocuments,
+  listExceptions,
+  markSourceRecordsDeleted,
+  resolveFlag,
+} from "@/lib/documents";
+
+describe("documents — cross-org isolation", () => {
+  let teardown: () => Promise<void>;
+  let orgAId: string;
+  let orgBId: string;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgAId = await seedOrg(ctx.db, "xorg-docs-a");
+    orgBId = await seedOrg(ctx.db, "xorg-docs-b");
+  });
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("org A cannot list org B's exceptions or documents", async () => {
+    const expense = await seedExpense(dbHolder.current, orgBId);
+    await ingestSourceRecord(
+      orgBId,
+      sourceRecord({ source: "mydata_transmitted", externalRef: "XB-1" }),
+    );
+
+    const exceptions = await listExceptions(orgAId);
+    const documents = await listDocuments(orgAId);
+
+    expect(exceptions).toEqual([]);
+    expect(documents).toEqual([]);
+    expect(
+      (await listExceptions(orgBId)).some((r) => r.expenseId === expense.id),
+    ).toBe(true);
+  });
+
+  it("ingest in org A never links to org B's matching expense", async () => {
+    const expenseB = await seedExpense(dbHolder.current, orgBId, {
+      supplierInvoiceNumber: "TPY12",
+      contactVatNumber: "123456789",
+    });
+
+    const outcome = await ingestSourceRecord(
+      orgAId,
+      sourceRecord({ externalRef: "XA-1" }),
+    );
+
+    expect(outcome.kind).toBe("created");
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+    expect(doc.orgId).toBe(orgAId);
+    expect(doc.matchedExpenseId).not.toBe(expenseB.id);
+  });
+
+  it("the same (source, externalRef) is independent per org", async () => {
+    const record = sourceRecord({ externalRef: "SHARED-REF" });
+
+    const a = await ingestSourceRecord(orgAId, record);
+    const b = await ingestSourceRecord(orgBId, record);
+
+    expect(a.inboundDocumentId).not.toBe(b.inboundDocumentId);
+    expect(b.kind).not.toBe("duplicate");
+  });
+
+  it("findCanonicalMatch ignores another org's source row", async () => {
+    const [docB] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        orgId: orgBId,
+        countryCode: "GR",
+        kind: "invoice",
+        externalRef: "XB-MATCH",
+      })
+      .returning();
+
+    expect(await findCanonicalMatch(orgAId, docB.id)).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("org A cannot resolve org B's flag", async () => {
+    await seedExpense(dbHolder.current, orgBId, {
+      supplierInvoiceNumber: "NN9",
+      contactVatNumber: "123456789",
+    });
+    const outcome = await ingestSourceRecord(
+      orgBId,
+      sourceRecord({
+        externalRef: "XB-FLAG",
+        documentNumber: "NN9",
+        amount: "1.00",
+      }),
+    );
+    if (outcome.kind !== "flagged") throw new Error("expected flagged");
+
+    const result = await resolveFlag(orgAId, outcome.flagIds[0], "dismiss");
+
+    expect(result).toEqual({ kind: "not_found" });
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, outcome.flagIds[0]));
+    expect(flag.status).toBe("open");
+  });
+
+  it("markSourceRecordsDeleted only touches the caller's org", async () => {
+    const created = await ingestSourceRecord(
+      orgBId,
+      sourceRecord({ externalRef: "XB-DEL", counterpartyTaxId: "888888888" }),
+    );
+    if (created.kind !== "created") throw new Error("expected created");
+
+    await dbHolder.current.transaction((tx) =>
+      markSourceRecordsDeleted(tx, orgAId, { expenseId: created.expenseId }),
+    );
+
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(
+        and(
+          eq(inboundDocuments.id, created.inboundDocumentId),
+          eq(inboundDocuments.orgId, orgBId),
+        ),
+      );
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(
+      (
+        await dbHolder.current
+          .select()
+          .from(expenses)
+          .where(eq(expenses.id, created.expenseId))
+      ).length,
+    ).toBe(1);
+  });
+});

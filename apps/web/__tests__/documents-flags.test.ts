@@ -1,0 +1,167 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+} from "@opentab/db/schema";
+import {
+  seedExpense,
+  seedOrg,
+  sourceRecord,
+} from "./helpers/documents-fixtures";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+
+import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/documents";
+
+describe("document flags", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let otherOrgId: string;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgId = await seedOrg(ctx.db, "flags-a");
+    otherOrgId = await seedOrg(ctx.db, "flags-b");
+  });
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  async function mismatch(org: string, ref: string) {
+    const expense = await seedExpense(dbHolder.current, org, {
+      supplierInvoiceNumber: `N${ref}`,
+      contactVatNumber: "123456789",
+    });
+    const outcome = await ingestSourceRecord(
+      org,
+      sourceRecord({
+        externalRef: ref,
+        documentNumber: `N${ref}`,
+        amount: "150.00",
+      }),
+    );
+    if (outcome.kind !== "flagged") throw new Error("expected flagged");
+    return { expense, outcome, flagId: outcome.flagIds[0] };
+  }
+
+  const expenseTotal = async (org: string, id: string) =>
+    (
+      await dbHolder.current
+        .select({ total: expenses.total })
+        .from(expenses)
+        .where(and(eq(expenses.id, id), eq(expenses.orgId, org)))
+    )[0].total;
+
+  it("a later source with a different total raises amount_mismatch and leaves the amounts", async () => {
+    const { expense, flagId } = await mismatch(orgId, "F1");
+
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flagId));
+    expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    expect(flag.expenseId).toBe(expense.id);
+    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+  });
+
+  it("use_source applies the source total, links the row and resolves", async () => {
+    const { expense, outcome, flagId } = await mismatch(orgId, "F2");
+
+    const result = await resolveFlag(orgId, flagId, "use_source");
+
+    expect(result).toEqual({ kind: "resolved" });
+    expect(await expenseTotal(orgId, expense.id)).toBe("150.00");
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+    expect(doc.matchedExpenseId).toBe(expense.id);
+    expect(doc.linkMethod).toBe("manual");
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flagId));
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
+  });
+
+  it("keep resolves and dismiss dismisses, both leaving the amounts", async () => {
+    const kept = await mismatch(orgId, "F3");
+    const dismissed = await mismatch(orgId, "F4");
+
+    expect(await resolveFlag(orgId, kept.flagId, "keep")).toEqual({
+      kind: "resolved",
+    });
+    expect(await resolveFlag(orgId, dismissed.flagId, "dismiss")).toEqual({
+      kind: "dismissed",
+    });
+
+    expect(await expenseTotal(orgId, kept.expense.id)).toBe("124.00");
+    expect(await expenseTotal(orgId, dismissed.expense.id)).toBe("124.00");
+  });
+
+  it("resolving another org's flag changes nothing", async () => {
+    const { expense, flagId } = await mismatch(orgId, "F5");
+
+    const result = await resolveFlag(otherOrgId, flagId, "use_source");
+
+    expect(result).toEqual({ kind: "not_found" });
+    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flagId));
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  it("confirmNoVat stores one resolved vat_zero_confirmed flag, even when called twice", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId, {
+      taxRate: "0.00",
+    });
+
+    expect(await confirmNoVat(orgId, expense.id)).toBe(true);
+    expect(await confirmNoVat(orgId, expense.id)).toBe(true);
+
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(
+        and(
+          eq(documentFlags.expenseId, expense.id),
+          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+        ),
+      );
+    expect(flags).toHaveLength(1);
+    expect(flags[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
+  });
+
+  it("confirmNoVat refuses another org's expense", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId);
+
+    expect(await confirmNoVat(otherOrgId, expense.id)).toBe(false);
+  });
+});
