@@ -9,15 +9,19 @@ import {
   inArray,
   isNull,
   ne,
+  notExists,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 import {
+  documentFlags,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { isLegitimatelyUnmatched, resumeSourceRecord } from "@/lib/documents";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
@@ -64,6 +68,23 @@ export async function completeUnfinished(
         inArray(
           sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
           expenseInvoiceTypes(),
+        ),
+        // Same for a currency that can never be drafted and a row a person
+        // already has a flag for (of any status).
+        or(
+          isNull(inboundDocuments.currency),
+          inArray(inboundDocuments.currency, [...SUPPORTED_CURRENCY_CODES]),
+        ),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(documentFlags)
+            .where(
+              and(
+                eq(documentFlags.orgId, orgId),
+                eq(documentFlags.inboundDocumentId, inboundDocuments.id),
+              ),
+            ),
         ),
         gaveUp.length > 0
           ? notInArray(inboundDocuments.externalRef, gaveUp)

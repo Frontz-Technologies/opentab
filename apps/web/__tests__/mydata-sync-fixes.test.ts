@@ -417,6 +417,67 @@ describe("control characters in names and numbers", () => {
   });
 });
 
+describe("repair skips rows that cannot be drafted, in the query", () => {
+  async function stuckBehind(extra: (ids: string[]) => Promise<void>) {
+    m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
+    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    await sync();
+    const [target] = await rows();
+    await db()
+      .update(inboundDocuments)
+      .set({ createdAt: new Date() })
+      .where(eq(inboundDocuments.id, target!.id));
+    const filler = Array.from({ length: 501 }, (_, i) => ({
+      orgId,
+      countryCode: "GR",
+      kind: "invoice",
+      source: target!.source,
+      externalRef: mark(6000 + i),
+      amount: "10.00",
+      currency: "EUR",
+      issueDate: target!.issueDate,
+      rawPayloadJson: target!.rawPayloadJson,
+      createdAt: new Date(Date.now() - 1_000_000 + i),
+    }));
+    const inserted = await db()
+      .insert(inboundDocuments)
+      .values(filler)
+      .returning({ id: inboundDocuments.id });
+    await extra(inserted.map((r) => r.id));
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
+  }
+
+  it("501 rows in an unsupported currency do not hide a repairable row", async () => {
+    await stuckBehind(async () => {
+      await db()
+        .update(inboundDocuments)
+        .set({ currency: "XXX" })
+        .where(eq(inboundDocuments.externalRef, inboundDocuments.externalRef));
+      await db()
+        .update(inboundDocuments)
+        .set({ currency: "EUR" })
+        .where(eq(inboundDocuments.externalRef, mark(1)));
+    });
+    expect(await expenseRows()).toHaveLength(1);
+  });
+
+  it("501 rows with an open flag do not hide a repairable row", async () => {
+    await stuckBehind(async (ids) => {
+      await db()
+        .insert(documentFlags)
+        .values(
+          ids.map((id) => ({
+            orgId,
+            kind: "possible_duplicate",
+            inboundDocumentId: id,
+          })),
+        );
+    });
+    expect(await expenseRows()).toHaveLength(1);
+  });
+});
+
 describe("events that are not used", () => {
   it("one without a MARK does not hold the baseline; a rejected record without a MARK does", async () => {
     m.requestPage.mockResolvedValueOnce(
