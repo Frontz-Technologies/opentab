@@ -28,10 +28,10 @@ const outstandingFilter = (orgId: string) => sql`
   AND status IN (${inList(OUTSTANDING_INVOICE_STATUSES)})
   AND balance::numeric > 0`;
 
-// Revenue is computed as: SUM(invoice.total − tax_amount) − SUM(credit_note
-// .total − tax_amount) for the same period, so it never includes VAT. Which statuses count is set in ./basis
-// (REVENUE_INVOICE_STATUSES, REVENUE_CREDIT_NOTE_STATUSES); cancelled
-// documents are excluded on both sides.
+// Revenue is SUM(invoice.total - tax_amount) minus SUM(credit_note.total -
+// tax_amount) for the same period, so it never includes VAT. Which statuses
+// count is set in ./basis (REVENUE_INVOICE_STATUSES,
+// REVENUE_CREDIT_NOTE_STATUSES); cancelled documents are excluded on both sides.
 //
 // Multi-currency: every monetary column is multiplied by the row's
 // snapshotted exchange_rate so foreign-currency entries land in the

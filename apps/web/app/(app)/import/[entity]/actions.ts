@@ -502,17 +502,6 @@ async function linkParentInvoiceIds(
 }
 
 // Inserts the line-item rows for invoice + credit-note imports.
-// Called AFTER the header runImport step. Steps:
-//   1. Group source rows by their natural key (invoiceNumber or
-//      creditNoteNumber) — uses the descriptor-side helpers.
-//   2. SELECT the header rows that landed (filtered by org + the
-//      idempotency keys we sent in this run) so we can map
-//      number → header id.
-//   3. Bulk-INSERT one items row per source row, with line totals
-//      computed via calculateLineTotal().
-// On a re-import where every header row is a duplicate, every group
-// finds no header id and the items insert is a no-op — same as the
-// runner's ON-CONFLICT-DO-NOTHING contract for header rows.
 // The import writes header tax_amount = 0 (the file has only a total), but
 // the lines carry the real VAT. Reports read the header, so set it from the
 // lines: tax_amount = sum of line tax, subtotal = total - tax_amount. Sums in
@@ -530,6 +519,17 @@ function sumTaxByHeader(
   return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
 }
 
+// Called AFTER the header runImport step. Steps:
+//   1. Group source rows by their natural key (invoiceNumber or
+//      creditNoteNumber) — uses the descriptor-side helpers.
+//   2. SELECT the header rows that landed (filtered by org + the
+//      idempotency keys we sent in this run) so we can map
+//      number → header id.
+//   3. Bulk-INSERT one items row per source row, with line totals
+//      computed via calculateLineTotal().
+// On a re-import where every header row is a duplicate, every group
+// finds no header id and the items insert is a no-op — same as the
+// runner's ON-CONFLICT-DO-NOTHING contract for header rows.
 async function insertLineItemsForHeaderImport(
   entityKey: "invoices" | "credit-notes",
   orgId: string,
