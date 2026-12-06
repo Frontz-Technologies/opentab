@@ -16,6 +16,7 @@ import {
   submitInvoiceThroughPlugins,
   cancelInvoiceOnPlugins,
 } from "@/lib/country/submit-invoice";
+import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -374,6 +375,7 @@ export async function sendInvoice(id: string) {
     session.user.id,
   );
   for (const r of submissionResults) {
+    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
     if (!r.ok) {
       log.error("integration submission failed", {
         orgId,
@@ -561,6 +563,7 @@ export async function cancelInvoice(id: string) {
     countryCode: session.org.countryCode,
   });
   for (const r of cancellations) {
+    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
     if (!r.ok) {
       log.error("integration cancellation failed", {
         orgId,

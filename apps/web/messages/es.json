@@ -505,6 +505,7 @@
     "mydataRetrySuccess": "Reintento enviado",
     "mydataCancelSuccess": "Cancelación enviada",
     "mydataFailedTooltip": "Último error: {error}",
+    "directSubmissionOff": "El envío directo a la administración tributaria está desactivado en esta instalación.",
     "issueCreditNote": "Emitir nota de crédito"
   },
   "creditNotes": {

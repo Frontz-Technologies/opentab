@@ -505,6 +505,7 @@
     "mydataRetrySuccess": "Retry sent",
     "mydataCancelSuccess": "Cancellation sent",
     "mydataFailedTooltip": "Last error: {error}",
+    "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
     "issueCreditNote": "Issue Credit Note"
   },
   "creditNotes": {

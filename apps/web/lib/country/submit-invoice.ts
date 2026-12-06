@@ -9,6 +9,10 @@ import {
 } from "@opentab/db/schema";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import {
+  isDirectSubmissionEnabled,
+  DIRECT_SUBMISSION_DISABLED_CODE,
+} from "@/lib/config";
 import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
 import { createLogger } from "@/lib/logging";
 import {
@@ -108,6 +112,16 @@ export async function submitInvoiceThroughPlugins(
 ): Promise<SubmitInvoiceResult[]> {
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
+  if (!isDirectSubmissionEnabled()) {
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
+        error: "Direct submission is turned off",
+      },
+    ];
+  }
 
   const [invoice] = await db
     .select()
@@ -420,6 +434,17 @@ export async function cancelInvoiceOnPlugins(
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
   const provider = getCountryProvider(orgCtx.countryCode);
+  if (provider.integrations.length === 0) return [];
+  if (!isDirectSubmissionEnabled()) {
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
+        error: "Direct submission is turned off",
+      },
+    ];
+  }
   const results: SubmitInvoiceResult[] = [];
 
   for (const integration of provider.integrations) {

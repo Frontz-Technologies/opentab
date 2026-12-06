@@ -21,7 +21,13 @@ export async function retryIntegrationSubmission(invoiceId: string) {
   revalidatePath(`/invoices/${invoiceId}`);
 
   const firstFail = results.find((r) => !r.ok);
-  if (firstFail) return { success: false, error: firstFail.error };
+  if (firstFail) {
+    return {
+      success: false,
+      error: firstFail.error,
+      errorCode: firstFail.errorCode,
+    };
+  }
   return { success: true };
 }
 
@@ -39,6 +45,12 @@ export async function cancelIntegrationSubmission(invoiceId: string) {
   revalidatePath(`/invoices/${invoiceId}`);
 
   const firstFail = results.find((r) => !r.ok);
-  if (firstFail) return { success: false, error: firstFail.error };
+  if (firstFail) {
+    return {
+      success: false,
+      error: firstFail.error,
+      errorCode: firstFail.errorCode,
+    };
+  }
   return { success: true };
 }
