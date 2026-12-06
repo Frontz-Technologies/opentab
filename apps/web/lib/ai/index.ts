@@ -5,3 +5,6 @@
 /** Feature flags and model overrides for the AI features. */
 export { getFeatureModel, isFeatureEnabled } from "./features";
 export type { AiFeature } from "./features";
+
+/** Error text the chat route sends for a failed stream. */
+export { AI_STREAM_FAILURE_TEXT } from "./types";

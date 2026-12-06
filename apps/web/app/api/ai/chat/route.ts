@@ -10,11 +10,10 @@ import {
   getAiSettingsSecret,
   isAiChatEnabled,
 } from "@/lib/actions/ai-settings";
-import { isFeatureEnabled } from "@/lib/ai";
+import { AI_STREAM_FAILURE_TEXT, isFeatureEnabled } from "@/lib/ai";
 import { createAiProvider } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
-import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai/types";
 import { createTools } from "@/lib/ai/tools";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
