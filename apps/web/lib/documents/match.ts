@@ -10,6 +10,7 @@ import {
 import { db } from "@/lib/db";
 import { withinDays } from "./date-window";
 import { isUuid } from "./ids";
+import { SOURCE_RECORD_KIND } from "./types";
 import {
   normalizeDocumentNumber,
   normalizeTaxId,
@@ -62,6 +63,8 @@ export async function findCanonicalMatch(
       ),
     );
   if (!record) return { kind: "none" };
+  // A credit note reverses an invoice; it is never the invoice itself.
+  if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { kind: "none" };
 
   const [submission] = await db
     .select({ invoiceId: countryIntegrationSubmissions.invoiceId })

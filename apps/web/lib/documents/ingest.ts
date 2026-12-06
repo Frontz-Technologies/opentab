@@ -3,7 +3,6 @@ import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
   expenses,
-  EXPENSE_SOURCE,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
@@ -13,10 +12,17 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { createDraftExpense, storeSourceFile } from "@/lib/expenses";
+import {
+  isSupportedCurrency,
+  type SupportedCurrencyCode,
+} from "@/lib/currency";
+import { getFxRateWithFallback } from "@/lib/fx";
+import { expenseSourceFor } from "./expense-source";
 import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
 import { findCanonicalMatch, type CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import {
+  SOURCE_RECORD_KIND,
   sourceRecordSchema,
   type IngestOutcome,
   type SourceRecord,
@@ -140,6 +146,38 @@ async function applyLink(
   };
 }
 
+/**
+ * A draft expense needs the real exchange rate to base currency. An
+ * unsupported currency, or a supported one with no rate available, would be
+ * drafted at rate 1 or fail the whole sync, so the record stays unmatched
+ * for review instead. A missing currency means the organisation default.
+ */
+async function canDraftWithRealRate(
+  orgId: string,
+  record: SourceRecord,
+): Promise<boolean> {
+  const [org] = await db
+    .select({ defaultCurrency: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const base = org?.defaultCurrency ?? "EUR";
+  const currency = record.currency?.toUpperCase() ?? base;
+  if (!isSupportedCurrency(currency) || !isSupportedCurrency(base)) {
+    return false;
+  }
+  if (currency === base) return true;
+  try {
+    await getFxRateWithFallback(
+      new Date(`${record.issueDate}T00:00:00Z`),
+      currency as SupportedCurrencyCode,
+      base as SupportedCurrencyCode,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function draftFromRecord(
   orgId: string,
   row: StoredRow,
@@ -173,7 +211,7 @@ async function draftFromRecord(
         },
       ],
     },
-    { source: EXPENSE_SOURCE.MYDATA },
+    { source: expenseSourceFor(record.source) },
   );
   await db.transaction((tx) =>
     linkDocumentToExpense(
@@ -227,6 +265,12 @@ export async function ingestSourceRecord(
     return { kind: "duplicate", inboundDocumentId: raced.id };
   }
 
+  // A credit note reverses an invoice: it is kept for review and never
+  // compared with, linked to, or drafted as an expense.
+  if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    return { kind: "unmatched", inboundDocumentId: inserted.id };
+  }
+
   const match = await findCanonicalMatch(orgId, inserted.id);
 
   if (match.kind === "linked") {
@@ -252,6 +296,10 @@ export async function ingestSourceRecord(
   }
 
   if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    return { kind: "unmatched", inboundDocumentId: inserted.id };
+  }
+
+  if (!(await canDraftWithRealRate(orgId, record))) {
     return { kind: "unmatched", inboundDocumentId: inserted.id };
   }
 

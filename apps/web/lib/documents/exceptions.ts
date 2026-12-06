@@ -22,10 +22,10 @@ import {
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  EXPENSE_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { isSourceRecordExpense } from "./expense-source";
 import type { ExceptionKind, ExceptionRow } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -74,7 +74,7 @@ async function expenseExceptions(
   for (const e of missingReceipt) {
     rows.push(
       row(
-        e.source === EXPENSE_SOURCE.MYDATA
+        isSourceRecordExpense(e.source)
           ? "received_missing_pdf"
           : "expense_missing_receipt",
         { expenseId: e.id, date: e.date },

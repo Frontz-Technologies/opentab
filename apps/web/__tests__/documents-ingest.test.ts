@@ -5,6 +5,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   countryIntegrationSubmissions,
+  documentFlags,
   expenseAttachments,
   expenses,
   inboundDocuments,
@@ -59,8 +60,10 @@ vi.mock("@/lib/fx", () => ({
 import {
   ingestSourceRecord,
   listDocuments,
+  listExceptions,
   markSourceRecordsDeleted,
 } from "@/lib/documents";
+import { getFxRateWithFallback } from "@/lib/fx";
 import { deleteExpense } from "@/app/(app)/expenses/actions";
 import { processDeleteExpenseFiles } from "@/lib/jobs/processors/delete-expense-files";
 
@@ -246,6 +249,181 @@ describe("ingestSourceRecord", () => {
     expect(await countExpenses()).toBe(before);
   });
 
+  const rowFor = async (id: string) =>
+    (
+      await dbHolder.current
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id))
+    )[0];
+
+  it("stores a credit note unmatched: no expense, no link, no comparison", async () => {
+    const orgCn = await seedOrg(dbHolder.current, "ingest-credit-note");
+    const expense = await seedExpense(dbHolder.current, orgCn, {
+      supplierInvoiceNumber: "TPY12",
+      contactVatNumber: "123456789",
+    });
+    const before = (
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(eq(expenses.orgId, orgCn))
+    ).length;
+
+    // Same tax ID, number and total as the expense above: must not link.
+    const sameAsInvoice = await ingestSourceRecord(
+      orgCn,
+      sourceRecord({ kind: "credit_note", externalRef: "CN-1" }),
+    );
+    const unrelated = await ingestSourceRecord(
+      orgCn,
+      sourceRecord({
+        kind: "credit_note",
+        externalRef: "CN-2",
+        counterpartyTaxId: "EL999999999",
+        documentNumber: "CN 5",
+      }),
+    );
+
+    expect(sameAsInvoice.kind).toBe("unmatched");
+    expect(unrelated.kind).toBe("unmatched");
+    const row = await rowFor(sameAsInvoice.inboundDocumentId);
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(row.matchedExpenseId).toBeNull();
+    expect(row.matchedInvoiceId).toBeNull();
+    expect(
+      (
+        await dbHolder.current
+          .select({ id: expenses.id })
+          .from(expenses)
+          .where(eq(expenses.orgId, orgCn))
+      ).length,
+    ).toBe(before);
+    expect(
+      await dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.expenseId, expense.id)),
+    ).toHaveLength(0);
+    const exceptions = await listExceptions(orgCn);
+    expect(
+      exceptions.filter((e) => e.kind === "unprocessed_source_record"),
+    ).toHaveLength(2);
+  });
+
+  it("rejects a kind that is not invoice, receipt or credit_note", async () => {
+    await expect(
+      ingestSourceRecord(orgId, sourceRecord({ kind: "credit-note" as never })),
+    ).rejects.toThrow();
+  });
+
+  it("leaves a record in an unsupported currency unmatched, without throwing", async () => {
+    const orgFx = await seedOrg(dbHolder.current, "ingest-unknown-currency");
+
+    const outcome = await ingestSourceRecord(
+      orgFx,
+      sourceRecord({ currency: "XYZ", externalRef: "CUR-1" }),
+    );
+
+    expect(outcome.kind).toBe("unmatched");
+    expect((await rowFor(outcome.inboundDocumentId)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    );
+    expect(
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(eq(expenses.orgId, orgFx)),
+    ).toHaveLength(0);
+  });
+
+  it("leaves a record unmatched when no exchange rate can be fetched", async () => {
+    const orgFx = await seedOrg(dbHolder.current, "ingest-no-rate");
+    vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
+      new Error("no rate"),
+    );
+
+    const outcome = await ingestSourceRecord(
+      orgFx,
+      sourceRecord({ currency: "USD", externalRef: "CUR-2" }),
+    );
+
+    expect(outcome.kind).toBe("unmatched");
+    expect(
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(eq(expenses.orgId, orgFx)),
+    ).toHaveLength(0);
+  });
+
+  it("drafts a supported foreign currency with the fetched rate", async () => {
+    const orgFx = await seedOrg(dbHolder.current, "ingest-fx-rate");
+    vi.mocked(getFxRateWithFallback).mockResolvedValue({
+      rate: 0.9,
+    } as never);
+
+    const outcome = await ingestSourceRecord(
+      orgFx,
+      sourceRecord({ currency: "USD", externalRef: "CUR-3" }),
+    );
+    vi.mocked(getFxRateWithFallback).mockImplementation(
+      async () => ({ rate: 1 }) as never,
+    );
+
+    if (outcome.kind !== "created") throw new Error("expected created");
+    const [expense] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, outcome.expenseId));
+    expect(expense.exchangeRate).toBe("0.900000");
+  });
+
+  it("sets the expense source from the record's source", async () => {
+    const orgSrc = await seedOrg(dbHolder.current, "ingest-source-label");
+    const fromMydata = await ingestSourceRecord(
+      orgSrc,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "SRC-1",
+        counterpartyTaxId: "EL111000111",
+      }),
+    );
+    const fromMailbox = await ingestSourceRecord(
+      orgSrc,
+      sourceRecord({
+        source: "mailbox",
+        externalRef: "SRC-2",
+        counterpartyTaxId: "EL222000222",
+      }),
+    );
+    if (fromMydata.kind !== "created" || fromMailbox.kind !== "created") {
+      throw new Error("expected created");
+    }
+
+    const sourceOf = async (id: string) =>
+      (
+        await dbHolder.current
+          .select({ source: expenses.source })
+          .from(expenses)
+          .where(eq(expenses.id, id))
+      )[0].source;
+    expect(await sourceOf(fromMydata.expenseId)).toBe("mydata");
+    expect(await sourceOf(fromMailbox.expenseId)).toBe("mailbox");
+
+    // A mailbox expense without a file is still a source-record expense:
+    // it shows as received_missing_pdf and its foundIn has no "opentab".
+    const kinds = (await listExceptions(orgSrc))
+      .filter((e) => e.expenseId === fromMailbox.expenseId)
+      .map((e) => e.kind);
+    expect(kinds).toContain("received_missing_pdf");
+    expect(kinds).not.toContain("expense_missing_receipt");
+    const doc = (await listDocuments(orgSrc)).find(
+      (r) => r.id === fromMailbox.expenseId,
+    );
+    expect(doc?.foundIn).toEqual(["mailbox"]);
+  });
+
   it("listDocuments returns one row per expense with every source in foundIn", async () => {
     const orgB = await seedOrg(dbHolder.current, "ingest-list");
     const expense = await seedExpense(dbHolder.current, orgB, {
@@ -289,6 +467,37 @@ describe("ingestSourceRecord", () => {
       .where(eq(inboundDocuments.id, created.inboundDocumentId));
     expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
     expect(doc.ignoreReason).toBe("user_deleted");
+  });
+
+  it("deleting an expense with an open flag leaves the source row unprocessed and visible", async () => {
+    const orgF = await seedOrg(dbHolder.current, "ingest-open-flag-delete");
+    getSessionMock.mockResolvedValue({ org: { id: orgF } });
+    const expense = await seedExpense(dbHolder.current, orgF, {
+      supplierInvoiceNumber: "OF1",
+      contactVatNumber: "123456789",
+    });
+    const flagged = await ingestSourceRecord(
+      orgF,
+      sourceRecord({
+        externalRef: "OF-1",
+        documentNumber: "OF1",
+        amount: "150.00",
+      }),
+    );
+    expect(flagged.kind).toBe("flagged");
+
+    expect(await deleteExpense(expense.id)).toEqual({ success: true });
+
+    // A real document must stay visible: not IGNORED, still UNMATCHED.
+    const row = await rowFor(flagged.inboundDocumentId);
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(
+      (await listExceptions(orgF)).some(
+        (e) =>
+          e.kind === "unprocessed_source_record" &&
+          e.inboundDocumentId === flagged.inboundDocumentId,
+      ),
+    ).toBe(true);
   });
 
   it("deleteExpense fails cleanly for an unknown id", async () => {

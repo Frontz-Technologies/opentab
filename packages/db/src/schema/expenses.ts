@@ -22,6 +22,7 @@ export const EXPENSE_SOURCE = {
   AI_EXTRACT: "ai_extract",
   RECURRING: "recurring",
   MYDATA: "mydata",
+  MAILBOX: "mailbox",
 } as const;
 
 export const expenses = pgTable(

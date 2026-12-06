@@ -3,10 +3,10 @@ import {
   expenses,
   inboundDocuments,
   invoices,
-  EXPENSE_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { isSourceRecordExpense } from "./expense-source";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -109,7 +109,7 @@ export async function listDocuments(
       counterparty: e.contactName,
       amount: e.total,
       currency: e.currencyCode,
-      foundIn: foundIn(e.id, e.source !== EXPENSE_SOURCE.MYDATA),
+      foundIn: foundIn(e.id, !isSourceRecordExpense(e.source)),
     })),
     ...invoiceRows.map((i) => ({
       type: "invoice" as const,
