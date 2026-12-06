@@ -125,6 +125,7 @@ describe("MCP OAuth server (plugins on)", () => {
     expect(claims.aud).toBe(h.config.resource);
     expect(claims.sub).toBe(userId);
     expect(claims.azp).toBe(CLIENT_ID);
+    expect(claims.iss).toBe(`${h.config.origin}/api/auth`);
     expect(String(claims.scope).split(" ")).toContain("mcp:read");
     expect(tokens.expires_in).toBe(600);
     expect(tokens.refresh_token).toBeTruthy();

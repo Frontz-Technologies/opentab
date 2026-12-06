@@ -1,6 +1,7 @@
 "use client";
 
 import { authClient } from "@/lib/auth-client";
+import { isSafeRedirect } from "@/lib/safe-redirect";
 import { ConsentCard } from "./consent-card";
 
 type Props = Omit<React.ComponentProps<typeof ConsentCard>, "onAnswer">;
@@ -15,7 +16,7 @@ export function ConsentClient(props: Props) {
     const result = await authClient.oauth2.consent({ accept });
     if (result.error) return null;
     const url = (result.data as { url?: string } | null)?.url;
-    return typeof url === "string" ? url : null;
+    return typeof url === "string" && isSafeRedirect(url) ? url : null;
   }
   return <ConsentCard {...props} onAnswer={onAnswer} />;
 }

@@ -17,7 +17,9 @@ export const MCP_SCOPE = "mcp:read";
 
 const ACCESS_TOKEN_SECONDS = 600;
 const REFRESH_TOKEN_SECONDS = 14 * 24 * 60 * 60;
-const CODE_SECONDS = 60;
+// Also the lifetime of the signed authorize request: a new user must be able
+// to register and answer consent inside it. The code stays single-use.
+const CODE_SECONDS = 300;
 
 /**
  * Better Auth options that turn the app into the OAuth server for the MCP
@@ -34,7 +36,9 @@ const CODE_SECONDS = 60;
  * - Refresh tokens rotate and may not be reused (interval 0).
  * - Only roles that may connect an app can start or answer an authorize
  *   request. The consent page shows the same refusal, but the check that
- *   counts is this one, on the server, with the role read fresh each time.
+ *   counts is `checkAccess` on every call; this hook only stops the common
+ *   paths early. (A sign-in that continues a stored request does not pass
+ *   through it, and gets a code that `checkAccess` then refuses.)
  */
 export function buildMcpAuthOptions(
   config: McpConfig,
@@ -42,6 +46,8 @@ export function buildMcpAuthOptions(
   fetchMetadata: typeof fetchClientMetadataResource = fetchClientMetadataResource,
 ) {
   return {
+    // One value for issuer, metadata and token checks, never the request.
+    baseURL: config.origin,
     disabledPaths: ["/token"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {

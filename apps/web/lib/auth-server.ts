@@ -13,7 +13,6 @@ const log = createLogger("auth");
 const mcpOptions = mcpAuthOptions();
 
 export const auth = betterAuth({
-  ...mcpOptions,
   // When unset, Better Auth derives the base URL from the incoming request
   // (apps/.../utils/url.mjs:getBaseURL → request origin). That is what we
   // want in production where the env may not propagate from Coolify into
@@ -22,6 +21,8 @@ export const auth = betterAuth({
   // here means a misconfigured env still produces correct, request-based
   // URLs.
   baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // Last, so that with MCP on its pinned base URL wins.
+  ...mcpOptions,
   trustedOrigins: deriveTrustedOrigins,
   database: drizzleAdapter(db, {
     provider: "pg",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { isSafeRedirect } from "@/lib/safe-redirect";
 
 /**
  * Sign-in hand-off for an outside app's authorize request. The page address
@@ -24,7 +25,11 @@ export function useOAuthContinue() {
      */
     nextUrl(data: unknown): string | null {
       const d = data as { redirect?: boolean; url?: unknown } | null;
-      return d?.redirect === true && typeof d.url === "string" ? d.url : null;
+      return d?.redirect === true &&
+        typeof d.url === "string" &&
+        isSafeRedirect(d.url)
+        ? d.url
+        : null;
     },
   };
 }
