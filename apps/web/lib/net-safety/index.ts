@@ -20,5 +20,9 @@ export {
   UnsafeAddressError,
 } from "./assert-public-address";
 export type { PublicAddress } from "./assert-public-address";
-export { safeFetch, SafeFetchError } from "./safe-fetch";
-export type { SafeFetchOptions, SafeFetchResponse } from "./safe-fetch";
+export { safeFetch, safeFetchStream, SafeFetchError } from "./safe-fetch";
+export type {
+  SafeFetchOptions,
+  SafeFetchResponse,
+  SafeFetchStreamResponse,
+} from "./safe-fetch";

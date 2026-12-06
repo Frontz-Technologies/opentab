@@ -627,6 +627,7 @@ async function pushSchema(pglite: PGlite) {
       "api_key_encrypted" text,
       "api_key_iv" varchar(32),
       "api_key_last4" varchar(4),
+      "base_url" text,
       "chat_model" text,
       "extraction_model" text,
       "receipt_extraction_enabled" boolean NOT NULL DEFAULT true,

@@ -44,11 +44,15 @@ export function isPublicIp(ip: string): boolean {
  * Resolves `host` (IP literal or DNS name) and asserts that **all** resulting
  * addresses are public unicast. Returns the first answer.
  *
+ * With `allowPrivate` the range check is skipped (the host still has to
+ * resolve), for deployments that opt in to private endpoints.
+ *
  * @throws {UnsafeAddressError} if the host resolves to zero addresses or any
  *   address is not a public unicast IP.
  */
 export async function assertPublicAddress(
   host: string,
+  opts: { allowPrivate?: boolean } = {},
 ): Promise<PublicAddress> {
   const stripped =
     host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
@@ -68,7 +72,7 @@ export async function assertPublicAddress(
   }
 
   for (const ans of answers) {
-    if (!isPublicIp(ans.address)) {
+    if (!opts.allowPrivate && !isPublicIp(ans.address)) {
       throw new UnsafeAddressError(
         `Refusing to connect: ${host} resolves to a non-public address`,
       );

@@ -2,17 +2,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 
-const { lookupMock, requestMock } = vi.hoisted(() => ({
+const { lookupMock, requestMock, httpRequestMock } = vi.hoisted(() => ({
   lookupMock: vi.fn(),
   requestMock: vi.fn(),
+  httpRequestMock: vi.fn(),
 }));
 
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 vi.mock("node:https", () => ({ request: requestMock }));
+vi.mock("node:http", () => ({ request: httpRequestMock }));
 
 import {
   assertPublicAddress,
   safeFetch,
+  safeFetchStream,
   UnsafeAddressError,
   SafeFetchError,
 } from "@/lib/net-safety";
@@ -23,33 +26,39 @@ type FakeReply = {
   body?: string | Buffer;
 };
 
+/** Bodies passed to `req.end(...)`, in call order. */
+const endBodies: unknown[] = [];
+
 /** Queue of replies handed out by the mocked https.request, in call order. */
 function replyWith(...replies: FakeReply[]) {
+  replyOn(requestMock, ...replies);
+}
+
+function replyOn(mock: typeof requestMock, ...replies: FakeReply[]) {
   const queue = [...replies];
-  requestMock.mockImplementation(
-    (_options: unknown, cb: (res: Readable) => void) => {
-      const req = new EventEmitter() as EventEmitter & {
-        end: (body?: unknown) => void;
+  mock.mockImplementation((_options: unknown, cb: (res: Readable) => void) => {
+    const req = new EventEmitter() as EventEmitter & {
+      end: (body?: unknown) => void;
+    };
+    req.end = (body?: unknown) => {
+      endBodies.push(body);
+      const reply = queue.shift();
+      if (!reply) {
+        req.emit("error", new Error("no reply queued"));
+        return;
+      }
+      const res = Readable.from(
+        reply.body === undefined ? [] : [Buffer.from(reply.body)],
+      ) as Readable & {
+        statusCode: number;
+        headers: Record<string, string>;
       };
-      req.end = () => {
-        const reply = queue.shift();
-        if (!reply) {
-          req.emit("error", new Error("no reply queued"));
-          return;
-        }
-        const res = Readable.from(
-          reply.body === undefined ? [] : [Buffer.from(reply.body)],
-        ) as Readable & {
-          statusCode: number;
-          headers: Record<string, string>;
-        };
-        res.statusCode = reply.status;
-        res.headers = reply.headers ?? {};
-        cb(res);
-      };
-      return req;
-    },
-  );
+      res.statusCode = reply.status;
+      res.headers = reply.headers ?? {};
+      cb(res);
+    };
+    return req;
+  });
 }
 
 function dnsAnswers(...addresses: string[]) {
@@ -64,6 +73,8 @@ function dnsAnswers(...addresses: string[]) {
 beforeEach(() => {
   lookupMock.mockReset();
   requestMock.mockReset();
+  httpRequestMock.mockReset();
+  endBodies.length = 0;
 });
 
 describe("assertPublicAddress", () => {
@@ -360,5 +371,211 @@ describe("safeFetch", () => {
     await expect(
       safeFetch("https://files.example.com/a", { timeoutMs: 20 }),
     ).rejects.toThrow("timed out");
+  });
+});
+
+describe("safeFetch request options", () => {
+  it("sends the method, headers and body it was given", async () => {
+    dnsAnswers("93.184.216.34");
+    replyWith({ status: 200, body: "ok" });
+
+    await safeFetch("https://api.example.com/v1/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: '{"a":1}',
+    });
+
+    const options = requestMock.mock.calls[0][0];
+    expect(options.method).toBe("POST");
+    expect(options.headers["content-type"]).toBe("application/json");
+    expect(endBodies[0]).toBe('{"a":1}');
+  });
+
+  it("refuses redirects with maxRedirects: 0", async () => {
+    dnsAnswers("93.184.216.34");
+    replyWith(
+      { status: 302, headers: { location: "https://cdn.example.com/b" } },
+      { status: 200, body: "final" },
+    );
+
+    await expect(
+      safeFetch("https://api.example.com/v1", { maxRedirects: 0 }),
+    ).rejects.toThrow("Too many redirects");
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects with the caller's own error when its signal aborts", async () => {
+    dnsAnswers("93.184.216.34");
+    requestMock.mockImplementation((options: { signal: AbortSignal }) => {
+      const req = new EventEmitter() as EventEmitter & { end: () => void };
+      req.end = () => {
+        options.signal.addEventListener("abort", () =>
+          req.emit("error", new Error("caller aborted")),
+        );
+      };
+      return req;
+    });
+    const caller = new AbortController();
+
+    const pending = safeFetch("https://api.example.com/v1", {
+      signal: caller.signal,
+      timeoutMs: 5_000,
+    });
+    setTimeout(() => caller.abort(), 10);
+
+    await expect(pending).rejects.toThrow("caller aborted");
+  });
+
+  it("does not resolve DNS or connect when the caller signal is already aborted", async () => {
+    dnsAnswers("93.184.216.34");
+    const caller = new AbortController();
+    caller.abort();
+
+    await expect(
+      safeFetch("https://api.example.com/v1", { signal: caller.signal }),
+    ).rejects.toThrow();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("safeFetch allowPrivate", () => {
+  it("refuses http and private addresses by default", async () => {
+    await expect(safeFetch("http://127.0.0.1:8080/v1")).rejects.toThrow(
+      "https",
+    );
+    await expect(safeFetch("https://127.0.0.1/v1")).rejects.toThrow(
+      UnsafeAddressError,
+    );
+    expect(httpRequestMock).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it("allows http to a private address, pinned, on the http port", async () => {
+    dnsAnswers("192.168.1.20");
+    replyOn(httpRequestMock, { status: 200, body: "local" });
+
+    const res = await safeFetch("http://llm.internal:8080/v1/chat", {
+      allowPrivate: true,
+    });
+
+    expect(res.body.toString()).toBe("local");
+    expect(requestMock).not.toHaveBeenCalled();
+    const options = httpRequestMock.mock.calls[0][0];
+    expect(options.port).toBe("8080");
+    const pinned = vi.fn();
+    options.lookup("llm.internal", {}, pinned);
+    expect(pinned).toHaveBeenCalledWith(null, "192.168.1.20", 4);
+  });
+
+  it("uses port 80 for http without an explicit port", async () => {
+    replyOn(httpRequestMock, { status: 200 });
+
+    await safeFetch("http://127.0.0.1/v1", { allowPrivate: true });
+
+    expect(httpRequestMock.mock.calls[0][0].port).toBe(80);
+  });
+
+  it("allows https to a private address", async () => {
+    replyWith({ status: 200, body: "ok" });
+
+    const res = await safeFetch("https://10.0.0.5/v1", { allowPrivate: true });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("still refuses URL credentials", async () => {
+    await expect(
+      safeFetch("http://user:pw@127.0.0.1/v1", { allowPrivate: true }),
+    ).rejects.toThrow("credentials");
+  });
+
+  it("assertPublicAddress skips the range check only when asked", async () => {
+    await expect(assertPublicAddress("127.0.0.1")).rejects.toThrow(
+      UnsafeAddressError,
+    );
+    await expect(
+      assertPublicAddress("127.0.0.1", { allowPrivate: true }),
+    ).resolves.toEqual({ address: "127.0.0.1", family: 4 });
+  });
+});
+
+describe("safeFetchStream", () => {
+  it("returns the unread response stream", async () => {
+    dnsAnswers("93.184.216.34");
+    replyWith({ status: 200, headers: { "x-a": "1" }, body: "streamed" });
+
+    const res = await safeFetchStream("https://api.example.com/v1", {
+      method: "POST",
+      body: "{}",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers["x-a"]).toBe("1");
+    const chunks: Buffer[] = [];
+    for await (const chunk of res.body) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).toString()).toBe("streamed");
+  });
+
+  it("has no size cap", async () => {
+    dnsAnswers("93.184.216.34");
+    replyWith({ status: 200, body: "x".repeat(20 * 1024 * 1024) });
+
+    const res = await safeFetchStream("https://api.example.com/v1");
+
+    let total = 0;
+    for await (const chunk of res.body) total += (chunk as Buffer).length;
+    expect(total).toBe(20 * 1024 * 1024);
+  });
+
+  it("keeps the timeout for the response head only", async () => {
+    dnsAnswers("93.184.216.34");
+    let signal: AbortSignal | undefined;
+    replyWith({ status: 200, body: "late" });
+    const inner = requestMock.getMockImplementation()!;
+    requestMock.mockImplementation((o: { signal: AbortSignal }, cb: never) => {
+      signal = o.signal;
+      return inner(o, cb);
+    });
+
+    const res = await safeFetchStream("https://api.example.com/v1", {
+      timeoutMs: 20,
+    });
+    await new Promise((r) => setTimeout(r, 60));
+
+    expect(signal?.aborted).toBe(false);
+    for await (const chunk of res.body) expect(chunk).toBeDefined();
+  });
+
+  it("times out while waiting for the response head", async () => {
+    dnsAnswers("93.184.216.34");
+    requestMock.mockImplementation((options: { signal: AbortSignal }) => {
+      const req = new EventEmitter() as EventEmitter & { end: () => void };
+      req.end = () => {
+        options.signal.addEventListener("abort", () =>
+          req.emit("error", new Error("aborted")),
+        );
+      };
+      return req;
+    });
+
+    await expect(
+      safeFetchStream("https://api.example.com/v1", { timeoutMs: 20 }),
+    ).rejects.toThrow("timed out");
+  });
+
+  it("refuses private addresses and redirects like safeFetch", async () => {
+    dnsAnswers("10.0.0.5");
+    await expect(safeFetchStream("https://api.example.com/v1")).rejects.toThrow(
+      UnsafeAddressError,
+    );
+
+    dnsAnswers("93.184.216.34");
+    replyWith({
+      status: 302,
+      headers: { location: "https://cdn.example.com/b" },
+    });
+    await expect(
+      safeFetchStream("https://api.example.com/v1", { maxRedirects: 0 }),
+    ).rejects.toThrow("Too many redirects");
   });
 });
