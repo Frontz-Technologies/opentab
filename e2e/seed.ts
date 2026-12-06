@@ -1,0 +1,167 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import { TEST_USER } from "./helpers";
+
+/**
+ * Test data for specs that need rows the UI cannot create (documents found
+ * in a tax-authority source, open flags). Plain SQL against the database the
+ * app under test uses. It lives under `e2e/`, is never imported by the app
+ * and ships in no bundle.
+ *
+ * Guard: it refuses to run unless the database host is local and the run is
+ * either a local Playwright run (`E2E_DATABASE_URL`) or CI (`CI` is set and
+ * `DATABASE_URL` is the workflow's service database).
+ */
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function resolveSeedDatabaseUrl(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const url = env.E2E_DATABASE_URL || (env.CI ? env.DATABASE_URL : undefined);
+  if (!url) {
+    throw new Error(
+      "[e2e seed] no database: set E2E_DATABASE_URL (local) or run in CI",
+    );
+  }
+  const host = new URL(url).hostname;
+  if (!LOCAL_HOSTS.has(host)) {
+    throw new Error(`[e2e seed] refusing non-local database host "${host}"`);
+  }
+  return url;
+}
+
+function loadPostgres() {
+  const mod = createRequire(
+    path.join(process.cwd(), "packages/db/package.json"),
+  )("postgres");
+  return mod.default ?? mod;
+}
+
+/** Day range every seeded row falls in, far from other specs' data. */
+export const SEED_PERIOD = { from: "2031-05-01", to: "2031-05-31" };
+
+const tag = TEST_USER.email.split("@")[0].replace(/^e2e-/, "");
+
+/** Document numbers of the seeded rows, unique per run. */
+export const SEEDED = {
+  linked: `LNK-${tag}`,
+  mismatch: `MIS-${tag}`,
+  duplicate: `DUP-${tag}`,
+  duplicateSource: `DUPSRC-${tag}`,
+  noVat: `NOV-${tag}`,
+  receivedRecord: `REC-${tag}`,
+  creditNote: `CRN-${tag}`,
+  issuedRecord: `ISS-${tag}`,
+  exoticRecord: `EXO-${tag}`,
+};
+
+/**
+ * Inserts the documents-page rows for the e2e user's organisation. Call it
+ * after the user is registered. Reruns never collide: every number carries
+ * the run tag.
+ */
+export async function seedDocuments(): Promise<void> {
+  const postgres = loadPostgres();
+  const sql = postgres(resolveSeedDatabaseUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [member] = await sql`
+      SELECT m.org_id AS "orgId"
+      FROM "user" u JOIN org_membership m ON m.user_id = u.id
+      WHERE u.email = ${TEST_USER.email}`;
+    if (!member) throw new Error("[e2e seed] test user has no organisation");
+    const orgId: string = member.orgId;
+
+    const expense = async (
+      n: string,
+      supplierNumber: string,
+      total: string,
+      taxRate: string,
+      source = "manual",
+    ): Promise<string> => {
+      const [row] = await sql`
+        INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
+          expense_date, total, subtotal, tax_amount, uses_inclusive_tax,
+          contact_name, source)
+        VALUES (${orgId}, ${`E2E-${tag}-${n}`}, ${supplierNumber}, '2031-05-10',
+          ${total}, ${total}, '0.00', true, ${`Supplier ${supplierNumber}`},
+          ${source})
+        RETURNING id`;
+      await sql`
+        INSERT INTO expense_item (expense_id, name, quantity, unit_price,
+          tax_rate, tax_amount, line_total)
+        VALUES (${row.id}, 'Item', '1', ${total}, ${taxRate}, '0.00', ${total})`;
+      return row.id;
+    };
+
+    const source = async (
+      number: string,
+      fields: {
+        amount: string;
+        source?: string;
+        kind?: string;
+        currency?: string;
+        status?: number;
+        expenseId?: string;
+      },
+    ): Promise<string> => {
+      const [row] = await sql`
+        INSERT INTO inbound_document (org_id, country_code, kind, source,
+          external_ref, document_number, counterparty_name, amount, currency,
+          issue_date, status, matched_expense_id)
+        VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
+          ${fields.source ?? "mydata_received"}, ${`SEED-${number}`}, ${number},
+          ${`Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
+          '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null})
+        RETURNING id`;
+      return row.id;
+    };
+
+    const flag = (
+      kind: string,
+      expenseId: string,
+      docId: string,
+      detail: object,
+    ) => sql`
+      INSERT INTO document_flag (org_id, kind, expense_id, inbound_document_id,
+        detail_json)
+      VALUES (${orgId}, ${kind}, ${expenseId}, ${docId}, ${sql.json(detail)})`;
+
+    const linked = await expense("1", SEEDED.linked, "124.00", "24.00", "mydata");
+    await source(SEEDED.linked, {
+      amount: "124.00",
+      status: 2,
+      expenseId: linked,
+    });
+
+    const mismatch = await expense("2", SEEDED.mismatch, "100.00", "24.00");
+    const mismatchDoc = await source(`${SEEDED.mismatch}-SRC`, {
+      amount: "130.00",
+    });
+    await flag("amount_mismatch", mismatch, mismatchDoc, {
+      documentAmount: "130.00",
+      canonicalAmount: "100.00",
+    });
+
+    const duplicate = await expense("3", SEEDED.duplicate, "55.00", "24.00");
+    const duplicateDoc = await source(SEEDED.duplicateSource, {
+      amount: "55.00",
+    });
+    await flag("possible_duplicate", duplicate, duplicateDoc, {
+      documentAmount: "55.00",
+      canonicalAmount: "55.00",
+    });
+
+    await expense("4", SEEDED.noVat, "50.00", "0.00");
+
+    await source(SEEDED.receivedRecord, { amount: "77.00" });
+    await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
+    await source(SEEDED.issuedRecord, {
+      amount: "88.00",
+      source: "mydata_transmitted",
+    });
+    await source(SEEDED.exoticRecord, { amount: "9.00", currency: "XYZ" });
+  } finally {
+    await sql.end();
+  }
+}
