@@ -67,8 +67,8 @@ type LineItem = IntegrationInvoiceInput["items"][number];
 
 /**
  * Invoice lines shared by invoices and credit notes. This is the one place a
- * line is turned into a myDATA detail, so line-level fields such as the VAT
- * exemption category are added here.
+ * line is turned into a myDATA detail, so line-level fields (for example the
+ * VAT exemption category) belong here.
  */
 function buildInvoiceDetails(
   items: LineItem[],
