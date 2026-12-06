@@ -1,29 +1,8 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatMoney } from "@/lib/currency";
-import type { ExceptionView } from "@/lib/documents";
+import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
 import { ExceptionActions } from "./exception-actions";
-
-/** The translation key of a row's kind: open flags are told apart by flag kind. */
-function kindKey(row: ExceptionView): string {
-  if (row.kind !== "open_flag") return row.kind;
-  return row.flagKind === "amount_mismatch" ||
-    row.flagKind === "possible_duplicate"
-    ? row.flagKind
-    : "other_flag";
-}
-
-const GROUP_ORDER = [
-  "amount_mismatch",
-  "possible_duplicate",
-  "other_flag",
-  "unprocessed_source_record",
-  "expense_missing_vat",
-  "expense_missing_category",
-  "expense_missing_receipt",
-  "received_missing_pdf",
-  "issued_missing_pdf",
-];
 
 function hrefFor(row: ExceptionView): string | null {
   if (row.expenseId) return `/expenses/${row.expenseId}`;
@@ -31,31 +10,47 @@ function hrefFor(row: ExceptionView): string | null {
   return null;
 }
 
-/** The "To do" tab: exceptions grouped by kind, each with its actions. */
-export async function TodoList({ rows }: { rows: ExceptionView[] }) {
+/**
+ * The "To do" tab: exceptions grouped by kind, each with its actions. Groups
+ * arrive already capped; `total` is the real size of the group. An accountant
+ * only reads, so gets no buttons.
+ */
+export async function TodoList({
+  groups,
+  canEdit,
+}: {
+  groups: ExceptionGroup<ExceptionView>[];
+  canEdit: boolean;
+}) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
-  if (rows.length === 0) {
+  if (groups.length === 0) {
     return (
       <p className="py-12 text-center text-on-surface/60">{t("empty.todo")}</p>
     );
   }
-
-  const groups = GROUP_ORDER.map((key) => ({
-    key,
-    rows: rows.filter((r) => kindKey(r) === key),
-  })).filter((g) => g.rows.length > 0);
 
   return (
     <div className="flex flex-col gap-8">
       {groups.map((group) => (
         <section key={group.key} aria-labelledby={`todo-${group.key}`}>
           <h2 id={`todo-${group.key}`} className="text-base font-semibold">
-            {t(`todo.kind.${group.key}`)}
+            {t("todo.heading", {
+              kind: t(`todo.kind.${group.key}`),
+              count: group.total,
+            })}
           </h2>
           <p className="mb-3 text-sm text-on-surface/60">
             {t(`todo.hint.${group.key}`)}
           </p>
+          {group.total > group.rows.length ? (
+            <p className="mb-3 text-sm">
+              {t("todo.showing", {
+                shown: group.rows.length,
+                total: group.total,
+              })}
+            </p>
+          ) : null}
           <ul className="flex flex-col gap-3">
             {group.rows.map((row) => {
               const href = hrefFor(row);
@@ -90,7 +85,7 @@ export async function TodoList({ rows }: { rows: ExceptionView[] }) {
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {row.flagKind === "amount_mismatch" && flag ? (
+                    {group.key === "amount_mismatch" && flag ? (
                       <p className="text-sm">
                         {flag.canonicalAmount
                           ? t("todo.yourAmount", {
@@ -114,14 +109,16 @@ export async function TodoList({ rows }: { rows: ExceptionView[] }) {
                       </p>
                     ) : null}
                   </div>
-                  <ExceptionActions
-                    kind={row.kind}
-                    flagId={row.flagId}
-                    flagKind={row.flagKind}
-                    expenseId={row.expenseId}
-                    inboundDocumentId={row.inboundDocumentId}
-                    draftBlockedBy={row.draftBlockedBy}
-                  />
+                  {canEdit ? (
+                    <ExceptionActions
+                      kind={row.kind}
+                      flagId={row.flagId}
+                      flagKind={row.flagKind}
+                      expenseId={row.expenseId}
+                      inboundDocumentId={row.inboundDocumentId}
+                      draftBlockedBy={row.draftBlockedBy}
+                    />
+                  ) : null}
                 </li>
               );
             })}

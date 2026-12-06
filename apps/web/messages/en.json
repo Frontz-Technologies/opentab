@@ -746,7 +746,8 @@
     },
     "empty": {
       "all": "No documents yet.",
-      "todo": "Nothing to do. Every document is in order."
+      "todo": "Nothing to do. Every document is in order.",
+      "filtered": "Nothing matches these filters."
     },
     "todo": {
       "kind": {
@@ -758,7 +759,9 @@
         "unprocessed_source_record": "Unprocessed source record",
         "amount_mismatch": "Amount differs from the source",
         "possible_duplicate": "Possible duplicate",
-        "other_flag": "Needs review"
+        "other_flag": "Needs review",
+        "number_conflict": "Number used twice",
+        "cancelled_in_source": "Cancelled at the source"
       },
       "hint": {
         "expense_missing_receipt": "Attach the receipt to this expense.",
@@ -769,10 +772,14 @@
         "unprocessed_source_record": "Found in a source and not yet turned into a document.",
         "amount_mismatch": "The source shows a different total than your record.",
         "possible_duplicate": "A received document looks like an expense you already have.",
-        "other_flag": "Open the document to review it."
+        "other_flag": "Open the document to review it.",
+        "number_conflict": "Two documents carry the same number.",
+        "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there."
       },
       "sourceAmount": "Source: {amount}",
-      "yourAmount": "Yours: {amount}"
+      "yourAmount": "Yours: {amount}",
+      "heading": "{kind} ({count})",
+      "showing": "Showing {shown} of {total}. Settle some, or choose a shorter date range."
     },
     "action": {
       "useSource": "Use myDATA values",
@@ -784,7 +791,10 @@
       "ignore": "Ignore",
       "ignoreTitle": "Ignore this record?",
       "ignoreBody": "It leaves the to-do list and is not turned into a document. It stays stored.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "markDone": "Mark as done",
+      "doneTitle": "Mark this as done?",
+      "doneBody": "It leaves the to-do list. If it comes from a source record that is not linked to an expense, that record is ignored and does not become an expense."
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",

@@ -25,12 +25,21 @@ function Cell({ row, children }: { row: DocumentRow; children: string }) {
 }
 
 /** The "All" tab: a table from `md` up, stacked cards on a phone. */
-export async function DocumentList({ rows }: { rows: DocumentRow[] }) {
+export async function DocumentList({
+  rows,
+  filtered,
+}: {
+  rows: DocumentRow[];
+  /** A direction or date filter is active. */
+  filtered: boolean;
+}) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
   if (rows.length === 0) {
     return (
-      <p className="py-12 text-center text-on-surface/60">{t("empty.all")}</p>
+      <p className="py-12 text-center text-on-surface/60">
+        {t(filtered ? "empty.filtered" : "empty.all")}
+      </p>
     );
   }
   const money = (row: DocumentRow) =>

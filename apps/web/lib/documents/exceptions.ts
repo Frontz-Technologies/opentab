@@ -221,6 +221,7 @@ async function sourceExceptions(
     .select({
       id: documentFlags.id,
       expenseId: documentFlags.expenseId,
+      invoiceId: documentFlags.invoiceId,
       inboundDocumentId: documentFlags.inboundDocumentId,
       kind: documentFlags.kind,
       detail: documentFlags.detailJson,
@@ -245,6 +246,7 @@ async function sourceExceptions(
       row("open_flag", {
         flagId: f.id,
         expenseId: f.expenseId,
+        invoiceId: f.invoiceId,
         inboundDocumentId: f.inboundDocumentId,
         flagKind: f.kind,
         flagDetail: flagDetail(f.detail),

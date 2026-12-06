@@ -746,7 +746,8 @@
     },
     "empty": {
       "all": "Aún no hay documentos.",
-      "todo": "Nada pendiente. Todos los documentos están en orden."
+      "todo": "Nada pendiente. Todos los documentos están en orden.",
+      "filtered": "Nada coincide con estos filtros."
     },
     "todo": {
       "kind": {
@@ -758,7 +759,9 @@
         "unprocessed_source_record": "Registro de origen sin procesar",
         "amount_mismatch": "El importe difiere del origen",
         "possible_duplicate": "Posible duplicado",
-        "other_flag": "Requiere revisión"
+        "other_flag": "Requiere revisión",
+        "number_conflict": "Número usado dos veces",
+        "cancelled_in_source": "Cancelado en el origen"
       },
       "hint": {
         "expense_missing_receipt": "Adjunta el recibo a este gasto.",
@@ -769,10 +772,14 @@
         "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
         "amount_mismatch": "El origen muestra un total diferente al de tu registro.",
         "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
-        "other_flag": "Abre el documento para revisarlo."
+        "other_flag": "Abre el documento para revisarlo.",
+        "number_conflict": "Dos documentos llevan el mismo número.",
+        "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí."
       },
       "sourceAmount": "Origen: {amount}",
-      "yourAmount": "El tuyo: {amount}"
+      "yourAmount": "El tuyo: {amount}",
+      "heading": "{kind} ({count})",
+      "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."
     },
     "action": {
       "useSource": "Usar valores de myDATA",
@@ -784,7 +791,10 @@
       "ignore": "Ignorar",
       "ignoreTitle": "¿Ignorar este registro?",
       "ignoreBody": "Sale de la lista de pendientes y no se convierte en documento. Se mantiene guardado.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "markDone": "Marcar como hecho",
+      "doneTitle": "¿Marcar esto como hecho?",
+      "doneBody": "Sale de la lista de pendientes. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto."
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",

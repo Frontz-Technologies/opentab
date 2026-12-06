@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
+import type { ExceptionGroup } from "./group-exceptions";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
 /** An exception row with what the page shows about the document behind it. */
@@ -140,5 +141,25 @@ export async function describeExceptions(
       draftBlockedBy: null,
       ...own,
     };
+  });
+}
+
+/**
+ * Describes the rows of grouped exceptions in one pass, so only the rows that
+ * are shown cost a query. Group order and totals are kept.
+ */
+export async function describeGroups(
+  orgId: string,
+  groups: ExceptionGroup<ExceptionRow>[],
+): Promise<ExceptionGroup<ExceptionView>[]> {
+  const described = await describeExceptions(
+    orgId,
+    groups.flatMap((g) => g.rows),
+  );
+  let start = 0;
+  return groups.map((group) => {
+    const rows = described.slice(start, start + group.rows.length);
+    start += group.rows.length;
+    return { ...group, rows };
   });
 }

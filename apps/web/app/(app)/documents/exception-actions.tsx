@@ -18,6 +18,7 @@ import {
   createExpenseFromRecord,
   ignoreRecord,
   keepMine,
+  markFlagDone,
   markNoVat,
   notDuplicate,
   applySourceValues,
@@ -40,7 +41,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [confirmIgnore, setConfirmIgnore] = useState(false);
+  // One confirm dialog serves both ways of leaving the list without a decision.
+  const [confirm, setConfirm] = useState<"ignore" | "done" | null>(null);
 
   function run(call: () => Promise<Outcome>, done: string) {
     startTransition(async () => {
@@ -62,7 +64,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       } else {
         toast.error(t("result.notFound"));
       }
-      setConfirmIgnore(false);
+      setConfirm(null);
       router.refresh();
     });
   }
@@ -93,6 +95,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           onClick: () => run(() => confirmDuplicate(flagId), t("result.done")),
         },
       );
+    } else {
+      buttons.push({
+        label: t("action.markDone"),
+        onClick: () => setConfirm("done"),
+      });
     }
   }
   if (props.kind === "expense_missing_vat" && expenseId) {
@@ -114,8 +121,16 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
     buttons.push({
       label: t("action.ignore"),
-      onClick: () => setConfirmIgnore(true),
+      onClick: () => setConfirm("ignore"),
     });
+  }
+
+  function confirmAction() {
+    if (confirm === "done" && flagId) {
+      run(() => markFlagDone(flagId), t("result.done"));
+    } else if (confirm === "ignore" && inboundDocumentId) {
+      run(() => ignoreRecord(inboundDocumentId), t("result.ignored"));
+    }
   }
 
   if (buttons.length === 0 && !props.draftBlockedBy) return null;
@@ -140,28 +155,27 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           {t(`notDraftable.${props.draftBlockedBy}`)}
         </p>
       ) : null}
-      <Dialog open={confirmIgnore} onOpenChange={setConfirmIgnore}>
+      <Dialog
+        open={confirm !== null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("action.ignoreTitle")}</DialogTitle>
-            <DialogDescription>{t("action.ignoreBody")}</DialogDescription>
+            <DialogTitle>{t(`action.${confirm ?? "ignore"}Title`)}</DialogTitle>
+            <DialogDescription>
+              {t(`action.${confirm ?? "ignore"}Body`)}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
               variant="outline"
               disabled={pending}
-              onClick={() => setConfirmIgnore(false)}
+              onClick={() => setConfirm(null)}
             >
               {t("action.cancel")}
             </Button>
-            <Button
-              disabled={pending}
-              onClick={() =>
-                inboundDocumentId &&
-                run(() => ignoreRecord(inboundDocumentId), t("result.ignored"))
-              }
-            >
-              {t("action.ignore")}
+            <Button disabled={pending} onClick={confirmAction}>
+              {confirm === "done" ? t("action.markDone") : t("action.ignore")}
             </Button>
           </DialogFooter>
         </DialogContent>

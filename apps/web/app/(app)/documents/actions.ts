@@ -84,6 +84,15 @@ export async function notDuplicate(flagId: string): Promise<ActionResult> {
   return settleFlag({ flagId }, "not_duplicate");
 }
 
+/**
+ * "Mark as done" for a flag with no other way out: closes it without a
+ * decision. An unlinked source record behind it is ignored, not turned into
+ * an expense.
+ */
+export async function markFlagDone(flagId: string): Promise<ActionResult> {
+  return settleFlag({ flagId }, "dismiss");
+}
+
 /** Records that a zero-VAT expense is correct. */
 export async function markNoVat(expenseId: string): Promise<ActionResult> {
   const orgId = await authorize();

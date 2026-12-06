@@ -4,12 +4,17 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import {
   countDocuments,
-  describeExceptions,
+  describeGroups,
+  groupExceptions,
   listDocuments,
   listExceptions,
 } from "@/lib/documents";
 import { documentFilterSchema } from "@/lib/entities";
-import { DEFAULT_PAGE_SIZE, paginationOffset } from "@/lib/pagination";
+import {
+  clampPage,
+  DEFAULT_PAGE_SIZE,
+  paginationOffset,
+} from "@/lib/pagination";
 import { getSession } from "@/lib/session";
 import { DocumentList } from "./document-list";
 import { DocumentsFilters } from "./documents-filters";
@@ -44,24 +49,30 @@ export default async function DocumentsPage({
   const exceptions = await listExceptions(orgId, { period });
   let body;
   if (filters.tab === "todo") {
-    body = <TodoList rows={await describeExceptions(orgId, exceptions)} />;
+    body = (
+      <TodoList
+        groups={await describeGroups(orgId, groupExceptions(exceptions))}
+        canEdit={session.role !== "accountant"}
+      />
+    );
   } else {
     const query = { direction: filters.direction, period };
-    const [rows, total] = await Promise.all([
-      listDocuments(orgId, {
-        ...query,
-        limit: DEFAULT_PAGE_SIZE,
-        offset: paginationOffset(filters.page),
-      }),
-      countDocuments(orgId, query),
-    ]);
+    const total = await countDocuments(orgId, query);
+    // A page number past the end shows the last page, not an empty list.
+    const page = clampPage(filters.page, total);
+    const rows = await listDocuments(orgId, {
+      ...query,
+      limit: DEFAULT_PAGE_SIZE,
+      offset: paginationOffset(page),
+    });
+    const filtered = Boolean(filters.direction || filters.from || filters.to);
     body = (
       <>
-        <DocumentList rows={rows} />
+        <DocumentList rows={rows} filtered={filtered} />
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}
-          currentPage={filters.page}
+          currentPage={page}
           className="mt-6"
         />
       </>

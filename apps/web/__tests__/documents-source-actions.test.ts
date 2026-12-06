@@ -34,6 +34,8 @@ import {
   amountsChanged,
   createExpenseFromSourceRecord,
   describeExceptions,
+  describeGroups,
+  groupExceptions,
   ignoreSourceRecord,
   isAmountLocked,
   listDocuments,
@@ -408,6 +410,27 @@ describe("documents: create expense and ignore from a source record", () => {
         documentAmount: "130.00",
         canonicalAmount: "124.00",
       });
+    });
+
+    it("describes only the rows that are shown, with the real total kept", async () => {
+      const docs = [
+        await seedRecord({ documentNumber: "SHOWN-1" }),
+        await seedRecord({ documentNumber: "SHOWN-2" }),
+        await seedRecord({ documentNumber: "CUT-3" }),
+      ];
+      const index = (id: string | null) => docs.findIndex((d) => d.id === id);
+      const rows = (await listExceptions(orgId))
+        .filter((r) => index(r.inboundDocumentId) >= 0)
+        .sort(
+          (a, b) => index(a.inboundDocumentId) - index(b.inboundDocumentId),
+        );
+      const groups = groupExceptions(rows, 2);
+      expect(groups).toHaveLength(1);
+      const [group] = await describeGroups(orgId, groups);
+      expect(group.key).toBe("unprocessed_source_record");
+      expect(group.total).toBe(3);
+      expect(group.rows).toHaveLength(2);
+      expect(group.rows.every((r) => r.number?.startsWith("SHOWN"))).toBe(true);
     });
   });
 

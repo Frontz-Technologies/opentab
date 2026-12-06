@@ -88,6 +88,39 @@ test("a possible duplicate can be kept as its own expense", async () => {
   ).toHaveCount(1);
 });
 
+test("a cancelled-at-source flag can be marked as done after a confirm", async () => {
+  await page.goto(todo);
+  const heading = page.getByRole("heading", {
+    name: "Cancelled at the source",
+  });
+  await expect(heading).toBeVisible();
+  const row = card(SEEDED.cancelled);
+  await expect(row.getByRole("link", { name: SEEDED.cancelled })).toBeVisible();
+  await row.getByRole("button", { name: "Mark as done" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Mark this as done?")).toBeVisible();
+  await expect(dialog.getByText(/does not become an expense/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(heading).toBeVisible();
+
+  await row.getByRole("button", { name: "Mark as done" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Mark as done" })
+    .click();
+  await expect(heading).toHaveCount(0);
+});
+
+test("a filter that matches nothing says so, and a page past the end shows the last page", async () => {
+  await page.goto("/documents?tab=all&from=2000-01-01&to=2000-01-31");
+  await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
+  await expect(page.getByText("No documents yet.")).toHaveCount(0);
+
+  await page.goto(`${all}&page=99`);
+  await expect(page.getByText(SEEDED.linked).first()).toBeVisible();
+  await expect(page.getByText("No documents yet.")).toHaveCount(0);
+});
+
 test("mark as no VAT removes the row for good", async () => {
   await page.goto(todo);
   await card(SEEDED.noVat)

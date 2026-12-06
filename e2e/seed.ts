@@ -50,6 +50,8 @@ export const SEEDED = {
   duplicate: `DUP-${tag}`,
   duplicateSource: `DUPSRC-${tag}`,
   noVat: `NOV-${tag}`,
+  cancelled: `CAN-${tag}`,
+  cancelledSource: `CANSRC-${tag}`,
   receivedRecord: `REC-${tag}`,
   creditNote: `CRN-${tag}`,
   issuedRecord: `ISS-${tag}`,
@@ -160,6 +162,12 @@ export async function seedDocuments(): Promise<void> {
       documentAmount: "55.00",
       canonicalAmount: "55.00",
     });
+
+    const cancelled = await expense("5", SEEDED.cancelled, "40.00", "24.00");
+    const cancelledDoc = await source(SEEDED.cancelledSource, {
+      amount: "40.00",
+    });
+    await flag("cancelled_in_source", cancelled, cancelledDoc, {});
 
     await expense("4", SEEDED.noVat, "50.00", "0.00");
 

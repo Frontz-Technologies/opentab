@@ -45,6 +45,7 @@ import {
   createExpenseFromRecord,
   ignoreRecord,
   keepMine,
+  markFlagDone,
   markNoVat,
   notDuplicate,
 } from "@/app/(app)/documents/actions";
@@ -170,6 +171,58 @@ describe("documents page actions", () => {
       .from(documentFlags)
       .where(eq(documentFlags.id, theirs.flag.id));
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  describe("mark as done", () => {
+    async function seedFlag(kind: string, forOrg = orgId) {
+      const seeded = await seedMismatch(forOrg);
+      await dbHolder.current
+        .update(documentFlags)
+        .set({ kind })
+        .where(eq(documentFlags.id, seeded.flag.id));
+      return seeded;
+    }
+
+    it("dismisses any open flag and ignores its unlinked record", async () => {
+      for (const kind of ["number_conflict", "cancelled_in_source", "x_new"]) {
+        const { flag, doc } = await seedFlag(kind);
+        expect(await markFlagDone(flag.id)).toEqual({ success: true });
+        const [closed] = await dbHolder.current
+          .select()
+          .from(documentFlags)
+          .where(eq(documentFlags.id, flag.id));
+        expect(closed.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
+        const [row] = await dbHolder.current
+          .select()
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.id, doc.id));
+        expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+        expect(await markFlagDone(flag.id)).toMatchObject({
+          error: "not_found",
+        });
+      }
+    });
+
+    it("is refused for an accountant, a bad id and another org", async () => {
+      const { flag } = await seedFlag("number_conflict");
+      const theirs = await seedFlag("number_conflict", otherOrgId);
+      expect(await markFlagDone("nope")).toEqual({
+        success: false,
+        error: "invalid",
+      });
+      expect(await markFlagDone(theirs.flag.id)).toMatchObject({
+        error: "not_found",
+      });
+      asRole("accountant");
+      expect(await markFlagDone(flag.id)).toMatchObject({
+        error: "forbidden",
+      });
+      const [still] = await dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.id, flag.id));
+      expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    });
   });
 
   it("uses the org of the session, not one from the client", async () => {
