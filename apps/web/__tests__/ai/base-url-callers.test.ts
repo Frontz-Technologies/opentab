@@ -28,7 +28,7 @@ vi.mock("ai", () => ({
 vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: mocks.createAiProvider,
 }));
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: mocks.getAiSettingsSecret,
   isAiChatEnabled: async () => true,
   getModelCapabilities: mocks.getModelCapabilities,

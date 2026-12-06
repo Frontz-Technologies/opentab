@@ -28,7 +28,7 @@ import {
   getAiSettings,
   getAiSettingsSecret,
   getModelCapabilities,
-} from "@/lib/actions/ai-settings";
+} from "@/lib/ai/settings";
 import { getExtractionStrategy } from "@/lib/expenses/ai-extraction";
 
 const ENVS = [

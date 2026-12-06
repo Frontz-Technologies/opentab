@@ -7,9 +7,9 @@ import {
   updateAiSettings,
   testAiConnection,
   deleteApiKey,
-  getModelCapabilities,
-  type ModelCapabilities,
+  checkModelCapabilities,
 } from "@/lib/actions/ai-settings";
+import type { ModelCapabilities } from "@/lib/ai/settings";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
@@ -122,7 +122,7 @@ export function AiSettingsForm({
     (model: string) => {
       if (!model.trim()) return;
       setIsLoadingCaps(true);
-      getModelCapabilities(model.trim(), capabilityBaseUrl).then((caps) => {
+      checkModelCapabilities(model.trim(), capabilityBaseUrl).then((caps) => {
         setCapabilities(caps);
         setIsLoadingCaps(false);
       });

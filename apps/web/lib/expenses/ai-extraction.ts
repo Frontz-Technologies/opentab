@@ -4,7 +4,7 @@ import { createAiProvider } from "@/lib/ai/provider";
 import {
   getModelCapabilities,
   type ModelCapabilities,
-} from "@/lib/actions/ai-settings";
+} from "@/lib/ai/settings";
 import { createLogger } from "@/lib/logging";
 import { normalizeMoneyString } from "@/lib/validation/money";
 import { isFeatureEnabled } from "../ai/features";

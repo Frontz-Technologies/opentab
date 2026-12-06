@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
-import { getAiSettings } from "@/lib/actions/ai-settings";
+import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
 
 export default async function IntegrationsPage() {

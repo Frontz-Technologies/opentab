@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { AiSettingsForm } from "@/components/settings/ai-settings-form";
 import { getSession } from "@/lib/session";
-import { getAiSettings, getModelCapabilities } from "@/lib/actions/ai-settings";
+import { getAiSettings, getModelCapabilities } from "@/lib/ai/settings";
 import {
   AI_PRESETS,
   findPresetByUrl,

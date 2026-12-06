@@ -16,7 +16,7 @@ vi.mock("@/lib/session", () => ({
   getSession: getSessionMock,
 }));
 
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: getAiSettingsSecretMock,
   isAiChatEnabled: isAiChatEnabledMock,
 }));

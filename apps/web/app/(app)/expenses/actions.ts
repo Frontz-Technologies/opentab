@@ -163,7 +163,7 @@ import {
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
-} from "@/lib/actions/ai-settings";
+} from "@/lib/ai/settings";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("expenses");

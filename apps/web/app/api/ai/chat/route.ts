@@ -6,10 +6,7 @@ import {
   validateUIMessages,
   type UIMessage,
 } from "ai";
-import {
-  getAiSettingsSecret,
-  isAiChatEnabled,
-} from "@/lib/actions/ai-settings";
+import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { AI_STREAM_FAILURE_TEXT, isFeatureEnabled } from "@/lib/ai";
 import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
