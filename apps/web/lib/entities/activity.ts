@@ -4,11 +4,12 @@ import { activities } from "@opentab/db/schema";
 export { activities };
 export type { Activity, NewActivity } from "@opentab/db/schema";
 
-// Polymorphic entity tag. Invoice + credit_note are written today.
+// Polymorphic entity tag. Invoice, credit_note, import and accountant_package are written today.
 export const ENTITY_TYPE = {
   INVOICE: "invoice",
   CREDIT_NOTE: "credit_note",
   IMPORT: "import",
+  ACCOUNTANT_PACKAGE: "accountant_package",
 } as const;
 
 export type EntityType = (typeof ENTITY_TYPE)[keyof typeof ENTITY_TYPE];
@@ -35,6 +36,12 @@ export const ACTIVITY_TYPE = {
   MYDATA_CONFIRMED: "mydata.confirmed",
   MYDATA_FAILED: "mydata.failed",
   IMPORT_RUN_COMPLETED: "import.run_completed",
+  SHARE_CREATED: "accountant_package.share_created",
+  SHARE_OPENED: "accountant_package.share_opened",
+  SHARE_DOWNLOADED: "accountant_package.share_downloaded",
+  SHARE_EMAILED: "accountant_package.share_emailed",
+  SHARE_LOCKED: "accountant_package.share_locked",
+  SHARE_REVOKED: "accountant_package.share_revoked",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
@@ -45,6 +52,7 @@ export const createActivitySchema = z.object({
     ENTITY_TYPE.INVOICE,
     ENTITY_TYPE.CREDIT_NOTE,
     ENTITY_TYPE.IMPORT,
+    ENTITY_TYPE.ACCOUNTANT_PACKAGE,
   ]),
   entityId: z.string().uuid(),
   userId: z.string().nullable(),

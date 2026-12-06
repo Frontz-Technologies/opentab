@@ -30,3 +30,31 @@ export {
   periodSchema,
 } from "./period";
 export { packageStorageKey } from "./storage-key";
+export { listShareEvents } from "./share-audit";
+export type { ShareEventRow } from "./share-audit";
+export {
+  SHARE_COOKIE_NAME,
+  SHARE_COOKIE_TTL_SECONDS,
+  signShareCookie,
+  verifyShareCookie,
+} from "./share-cookie";
+export { releaseEmailSlot, reserveEmailSlot } from "./share-email-quota";
+export { buildShareEmail } from "./share-email";
+export type { ShareLocale } from "./share-email";
+export {
+  createShare,
+  DEFAULT_DOWNLOADS,
+  DEFAULT_EXPIRY_DAYS,
+  MAX_DOWNLOADS,
+  MIN_DOWNLOADS,
+  revokeShare,
+  SHARE_EXPIRY_DAYS,
+  shareMatchesToken,
+} from "./share-manage";
+export type { CreatedShare } from "./share-manage";
+export { claimDownload, getShareView, releaseDownload } from "./share-public";
+export { hashShareToken, isWellFormedToken } from "./share-secrets";
+export { attemptUnlock } from "./share-unlock";
+export type { UnlockOutcome } from "./share-unlock";
+export { recordShareEvent, SHARE_EVENT } from "./share-audit";
+export { buildShareLink, getShareBaseUrl, isPrivateHost } from "./share-url";
