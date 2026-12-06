@@ -1,4 +1,5 @@
-import type { MydataSyncTrigger } from "@/lib/jobs/types";
+/** Why a run started; the same values as the job payload. */
+export type MydataSyncTrigger = "schedule" | "manual" | "continue";
 
 export type MydataSyncStatus =
   | "completed"

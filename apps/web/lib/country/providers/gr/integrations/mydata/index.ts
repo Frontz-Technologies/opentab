@@ -23,6 +23,8 @@ import {
 import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
 import { createLogger } from "@/lib/logging";
 
+export { clearAuthError as clearMydataAuthError } from "./inbound/sync-state";
+
 const log = createLogger("mydata");
 
 async function findParentMark(

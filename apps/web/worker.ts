@@ -16,7 +16,7 @@ import {
   limitMydataSyncConcurrency,
 } from "./lib/jobs/queues";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
-import { processMydataSync } from "./lib/jobs/processors/mydata-sync";
+import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processBackup } from "./lib/jobs/processors/backup";

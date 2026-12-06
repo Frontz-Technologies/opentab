@@ -7,11 +7,13 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
-import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
+import {
+  MydataIntegration,
+  clearMydataAuthError,
+} from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
-import { scheduleMydataSync, unscheduleMydataSync } from "@/lib/jobs/queues";
-import { clearAuthError } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state";
+import { scheduleMydataSync, unscheduleMydataSync } from "@/lib/jobs";
 
 const log = createLogger("country-integration-credentials");
 
@@ -107,7 +109,7 @@ export async function saveMyDataCredentials(formData: FormData) {
   // Redis down or a state write failing must not fail the save: the worker's
   // boot reconcile and the job's own credential check put things right.
   try {
-    await clearAuthError(session.org.id);
+    await clearMydataAuthError(session.org.id);
     await scheduleMydataSync(session.org.id);
   } catch (err) {
     log.warn("could not schedule mydata sync", {

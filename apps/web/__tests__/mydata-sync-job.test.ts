@@ -15,13 +15,13 @@ vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state",
   () => ({ recordSyncError: m.recordSyncError }),
 );
-vi.mock("../../../lib/jobs/queues", () => ({
+vi.mock("@/lib/jobs", () => ({
   enqueueMydataSync: m.enqueueMydataSync,
   unscheduleMydataSync: m.unscheduleMydataSync,
 }));
 
-import { processMydataSync } from "../../../lib/jobs/processors/mydata-sync";
-import { MydataInboundError } from "../../../lib/country/providers/gr/integrations/mydata/inbound/errors";
+import { processMydataSync } from "../lib/country/providers/gr/integrations/mydata/inbound/job";
+import { MydataInboundError } from "../lib/country/providers/gr/integrations/mydata/inbound/errors";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const payload = { orgId: ORG, trigger: "schedule" };

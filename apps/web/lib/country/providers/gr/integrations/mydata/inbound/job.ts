@@ -1,10 +1,10 @@
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 import { createLogger } from "@/lib/logging";
-import { MydataInboundError } from "@/lib/country/providers/gr/integrations/mydata/inbound/errors";
-import { runMydataSync } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync";
-import { recordSyncError } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync-state";
-import { enqueueMydataSync, unscheduleMydataSync } from "../queues";
+import { enqueueMydataSync, unscheduleMydataSync } from "@/lib/jobs";
+import { MydataInboundError } from "./errors";
+import { runMydataSync } from "./sync";
+import { recordSyncError } from "./sync-state";
 
 const log = createLogger("job:mydata-sync");
 
