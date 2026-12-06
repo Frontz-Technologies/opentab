@@ -27,3 +27,6 @@ export { classifyOutcome } from "./outcome";
 export type { PdfDecision } from "./outcome";
 export { findPdfLink } from "./html-links";
 export type { PageLink } from "./html-links";
+
+export { getPdfStateForExpense, retryPdfFetch } from "./states";
+export type { PdfState } from "./states";
