@@ -131,3 +131,31 @@ export async function shareMatchesToken(input: {
   if (!row?.expiresAt) return null;
   return { period: row.period, expiresAt: row.expiresAt };
 }
+
+/**
+ * The live share links of a month: package id to the link's end (ISO).
+ * Live means not revoked and not expired by the database clock. The page
+ * uses it only to label rows; every access check runs in the database.
+ */
+export async function listLiveShares(
+  orgId: string,
+  period: string,
+): Promise<Record<string, string>> {
+  const rows = await db
+    .select({ id: t.id, expiresAt: t.shareExpiresAt })
+    .from(t)
+    .where(
+      and(
+        eq(t.orgId, orgId),
+        eq(t.period, period),
+        sql`${t.shareTokenHash} IS NOT NULL`,
+        isNull(t.shareRevokedAt),
+        sql`${t.shareExpiresAt} > ${dbNow}`,
+      ),
+    );
+  const live: Record<string, string> = {};
+  for (const row of rows) {
+    if (row.expiresAt) live[row.id] = row.expiresAt.toISOString();
+  }
+  return live;
+}

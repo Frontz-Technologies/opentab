@@ -1108,5 +1108,76 @@
       "received": "Received",
       "none": "-"
     }
+  },
+  "accountantShare": {
+    "public": {
+      "title": "Documents shared with you",
+      "intro": "Enter the password you received separately to open them.",
+      "passwordLabel": "Password",
+      "submit": "Open",
+      "wrong": "That didn't work. Check the password. After five wrong tries the link is locked for 15 minutes.",
+      "gone": "This link is no longer available. Ask the sender for a new one.",
+      "goneTitle": "Link no longer available",
+      "accessEndedTitle": "Access ended",
+      "accessEndedText": "Your access has ended. Enter the password again to download.",
+      "backToPassword": "Back to the password form",
+      "month": "Month",
+      "documents": "Documents",
+      "size": "Size",
+      "validUntil": "Link valid until",
+      "download": "Download"
+    },
+    "dialog": {
+      "trigger": "Share",
+      "triggerShared": "Shared until {date}",
+      "title": "Share with your accountant",
+      "description": "Create a link and a separate password. Send them by different routes.",
+      "expiryLabel": "Link valid for",
+      "expiryOption": "{days, plural, one {# day} other {# days}}",
+      "downloadsLabel": "Downloads allowed",
+      "replaceWarning": "A link already exists (valid until {date}). Creating a new one stops the old link.",
+      "create": "Create link",
+      "createNew": "Create new link",
+      "creating": "Creating...",
+      "cancel": "Cancel",
+      "revoke": "Stop sharing",
+      "revokeConfirm": "Yes, stop sharing",
+      "linkLabel": "Link",
+      "passwordLabel": "Password",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it by hand.",
+      "passwordNote": "Send the password by a different route than the link. It is shown only once and can not be recovered. Lost it? Create a new link.",
+      "expiresOn": "The link works until {date}.",
+      "noBaseUrl": "No public app address is set, so the full link can not be built. Only the path is shown. Set the app URL and create the link again.",
+      "privateHost": "The app address points to a private network. Someone outside it can not open this link.",
+      "emailLabel": "Send the link by email (without the password)",
+      "emailHint": "The email holds the link only. Send the password yourself.",
+      "emailSend": "Send email",
+      "emailSending": "Sending...",
+      "emailSent": "Email sent.",
+      "doneHint": "Copy the password before you close this window. It is not shown again.",
+      "done": "Done",
+      "activityTitle": "Activity",
+      "activityEmpty": "Nothing yet.",
+      "events": {
+        "created": "Link created",
+        "opened": "Opened with the password",
+        "downloaded": "Downloaded",
+        "emailed": "Link emailed",
+        "locked": "Locked after five wrong passwords",
+        "revoked": "Sharing stopped"
+      },
+      "error": {
+        "forbidden": "Only an owner or admin can share packages.",
+        "invalid": "Check the values and try again.",
+        "notFound": "This package or link is no longer available.",
+        "failed": "Could not complete this. Try again.",
+        "emailUnavailable": "Email is not set up on this server.",
+        "packageLimit": "This package has already been emailed three times.",
+        "orgLimit": "Too many emails sent in the last hour. Try again later.",
+        "sendFailed": "The email could not be sent. The link still works."
+      }
+    }
   }
 }

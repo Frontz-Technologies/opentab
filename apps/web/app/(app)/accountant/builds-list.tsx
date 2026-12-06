@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import type { AccountantPackage } from "@opentab/db/schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildButton } from "./build-button";
+import { ShareDialog } from "./share-dialog";
 
 const STATUS_STYLE: Record<string, string> = {
   building: "bg-secondary-container text-on-secondary-container",
@@ -28,8 +29,13 @@ function formatCreated(date: Date): string {
 
 export async function BuildsList({
   packages,
+  liveShares,
+  canShare,
 }: {
   packages: AccountantPackage[];
+  /** Package id to the end of its live share link (ISO). */
+  liveShares: Record<string, string>;
+  canShare: boolean;
 }) {
   const t = await getTranslations("accountant.builds");
 
@@ -75,12 +81,20 @@ export async function BuildsList({
                     <td className="py-2 pr-4">{formatSize(pkg.fileSize)}</td>
                     <td className="py-2">
                       {pkg.status === "ready" && (
-                        <a
-                          href={`/api/accountant/packages/${pkg.id}/download`}
-                          className="text-primary hover:underline"
-                        >
-                          {t("download")}
-                        </a>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <a
+                            href={`/api/accountant/packages/${pkg.id}/download`}
+                            className="text-primary hover:underline"
+                          >
+                            {t("download")}
+                          </a>
+                          {canShare && (
+                            <ShareDialog
+                              packageId={pkg.id}
+                              sharedUntil={liveShares[pkg.id] ?? null}
+                            />
+                          )}
+                        </div>
                       )}
                       {pkg.status === "failed" && (
                         <div className="flex flex-col gap-1">

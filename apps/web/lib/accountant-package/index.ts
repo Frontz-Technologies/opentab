@@ -46,6 +46,7 @@ export {
   DEFAULT_DOWNLOADS,
   DEFAULT_EXPIRY_DAYS,
   MAX_DOWNLOADS,
+  listLiveShares,
   MIN_DOWNLOADS,
   revokeShare,
   SHARE_EXPIRY_DAYS,

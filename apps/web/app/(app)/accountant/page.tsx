@@ -6,6 +6,7 @@ import {
   getMonthChecklist,
   isFuturePeriod,
   isValidPeriod,
+  listLiveShares,
   listPackages,
 } from "@/lib/accountant-package";
 import { AutoRefresh } from "./auto-refresh";
@@ -32,9 +33,10 @@ export default async function AccountantPage({
       ? requested
       : defaultPeriod(now);
 
-  const [checklist, packages] = await Promise.all([
+  const [checklist, packages, liveShares] = await Promise.all([
     getMonthChecklist(session.org.id, period),
     listPackages(session.org.id, period),
+    listLiveShares(session.org.id, period),
   ]);
   const building = packages.some((p) => p.status === "building");
 
@@ -53,7 +55,11 @@ export default async function AccountantPage({
           <BuildButton period={period} building={building} />
         </div>
         <ChecklistSection checklist={checklist} />
-        <BuildsList packages={packages} />
+        <BuildsList
+          packages={packages}
+          liveShares={liveShares}
+          canShare={session.role === "owner" || session.role === "admin"}
+        />
         <AutoRefresh active={building} />
       </main>
     </>
