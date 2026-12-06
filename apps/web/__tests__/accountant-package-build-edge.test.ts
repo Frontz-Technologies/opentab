@@ -1,0 +1,215 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { mkdtemp, readFile, rm, stat } from "fs/promises";
+import { Readable } from "stream";
+import { tmpdir } from "os";
+import { join } from "path";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import { accountantPackages } from "@opentab/db/schema";
+import { readZip } from "./helpers/read-zip";
+import {
+  attachToExpense,
+  seedCreditNote,
+  seedInvoice,
+  seedOrgWithUser,
+  seedReceived,
+  writeUpload,
+} from "./helpers/accountant-package-fixture";
+
+const { dbHolder, storageHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  // Replaces getFileStream for keys that start with "broken/" in the file.
+  storageHolder: { brokenKeys: new Set<string>() },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/invoicing", () => ({
+  renderInvoicePdf: vi.fn(async () => ({ pdf: Buffer.from("%PDF invoice") })),
+  renderCreditNotePdf: vi.fn(async () => ({
+    pdf: Buffer.from("%PDF credit note"),
+  })),
+}));
+vi.mock("@/lib/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage")>();
+  return {
+    ...actual,
+    getFileStream: async (key: string) => {
+      if (storageHolder.brokenKeys.has(key)) {
+        let sent = false;
+        return new Readable({
+          read() {
+            if (!sent) {
+              sent = true;
+              this.push(Buffer.from("partial"));
+              return;
+            }
+            this.destroy(new Error("connection reset"));
+          },
+        });
+      }
+      return actual.getFileStream(key);
+    },
+  };
+});
+
+import { buildPackage, getMonthChecklist } from "@/lib/accountant-package";
+
+const PERIOD = "2026-03";
+// More than the 200-row cap that the documents list pages by.
+const BIG_MONTH = 230;
+
+describe("accountant package build, edge cases", () => {
+  let teardown: () => Promise<void>;
+  let db: Awaited<ReturnType<typeof createTestDb>>["db"];
+  let uploads: string;
+  const previousUploads = process.env.UPLOADS_DIR;
+  const previousS3 = process.env.S3_ENDPOINT;
+
+  async function build(org: { orgId: string; userId: string }) {
+    const [pkg] = await db
+      .insert(accountantPackages)
+      .values({ orgId: org.orgId, createdBy: org.userId, period: PERIOD })
+      .returning();
+    return pkg;
+  }
+
+  async function zipBuffer(pkgId: string) {
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkgId));
+    return readFile(join(uploads, row.filePath!));
+  }
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    db = ctx.db;
+    teardown = ctx.teardown;
+    uploads = await mkdtemp(join(tmpdir(), "acc-pkg-edge-"));
+    process.env.UPLOADS_DIR = uploads;
+    delete process.env.S3_ENDPOINT;
+  });
+
+  afterAll(async () => {
+    await teardown();
+    await rm(uploads, { recursive: true, force: true });
+    if (previousUploads === undefined) delete process.env.UPLOADS_DIR;
+    else process.env.UPLOADS_DIR = previousUploads;
+    if (previousS3 !== undefined) process.env.S3_ENDPOINT = previousS3;
+  });
+
+  it("contains every document of a month with more than 200", async () => {
+    const org = await seedOrgWithUser(db, "edge-big");
+    for (let i = 0; i < BIG_MONTH; i++) {
+      const exp = await seedReceived(db, org.orgId, {
+        contactName: `Supplier ${i}`,
+        supplierInvoiceNumber: `N-${i}`,
+        expenseDate: `2026-03-${String((i % 28) + 1).padStart(2, "0")}`,
+      });
+      const key = `${org.orgId}/expenses/big-${i}.pdf`;
+      await writeUpload(uploads, key, `doc ${i}`);
+      await attachToExpense(db, exp.id, key);
+    }
+    await seedInvoice(db, org, { invoiceNumber: "INV-BIG" });
+    await seedCreditNote(db, org, { creditNoteNumber: "CN-BIG" });
+
+    const checklist = await getMonthChecklist(org.orgId, PERIOD);
+    expect(checklist.counts).toEqual({
+      issued: 2,
+      received: BIG_MONTH,
+      missing: 0,
+    });
+
+    const pkg = await build(org);
+    const result = await buildPackage(org.orgId, pkg.id);
+    expect(result.entryCount).toBe(BIG_MONTH + 2);
+
+    const zip = readZip(await zipBuffer(pkg.id));
+    const received = [...zip.keys()].filter((n) => n.startsWith("received/"));
+    expect(received).toHaveLength(BIG_MONTH);
+    expect(new Set(received).size).toBe(BIG_MONTH);
+    expect(zip.size).toBe(BIG_MONTH + 2);
+    // The credit note is a separate file under issued/.
+    expect([...zip.keys()].filter((n) => n.includes("CN-BIG"))).toHaveLength(1);
+  }, 120_000);
+
+  it("keeps two documents with the same file name, and marks Greek names as UTF-8", async () => {
+    const org = await seedOrgWithUser(db, "edge-names");
+    const first = await seedReceived(db, org.orgId, {
+      contactName: "Προμηθευτής Α.Ε.",
+      supplierInvoiceNumber: "Α-1",
+    });
+    const second = await seedReceived(db, org.orgId, {
+      contactName: "Προμηθευτής Α.Ε.",
+      supplierInvoiceNumber: "Α-1",
+    });
+    await writeUpload(uploads, `${org.orgId}/expenses/one.pdf`, "one");
+    await writeUpload(uploads, `${org.orgId}/expenses/two.pdf`, "two");
+    await writeUpload(uploads, `${org.orgId}/expenses/three.pdf`, "three");
+    await attachToExpense(db, first.id, `${org.orgId}/expenses/one.pdf`);
+    await attachToExpense(db, second.id, `${org.orgId}/expenses/two.pdf`);
+    await attachToExpense(db, second.id, `${org.orgId}/expenses/three.pdf`);
+
+    const pkg = await build(org);
+    await buildPackage(org.orgId, pkg.id);
+    const buffer = await zipBuffer(pkg.id);
+    const zip = readZip(buffer);
+
+    expect(zip.size).toBe(3);
+    const contents = [...zip.values()].map((b) => b.toString()).sort();
+    expect(contents).toEqual(["one", "three", "two"]);
+    expect([...zip.keys()].sort()).toEqual([
+      "received/2026-03-15_Προμηθευτής Α.Ε_Α-1-2.pdf",
+      "received/2026-03-15_Προμηθευτής Α.Ε_Α-1-3.pdf",
+      "received/2026-03-15_Προμηθευτής Α.Ε_Α-1.pdf",
+    ]);
+
+    // Every central-directory entry with a non-ASCII name must set the
+    // UTF-8 flag (bit 11), or unzip tools show the names as mojibake.
+    let pos = buffer.readUInt32LE(buffer.length - 22 + 16);
+    let seen = 0;
+    while (buffer.readUInt32LE(pos) === 0x02014b50) {
+      const flags = buffer.readUInt16LE(pos + 8);
+      const nameLength = buffer.readUInt16LE(pos + 28);
+      const extra = buffer.readUInt16LE(pos + 30);
+      const comment = buffer.readUInt16LE(pos + 32);
+      expect(flags & 0x0800).toBe(0x0800);
+      pos += 46 + nameLength + extra + comment;
+      seen++;
+    }
+    expect(seen).toBe(3);
+  });
+
+  it("fails, and does not hang, when a stored file breaks half-way", async () => {
+    const org = await seedOrgWithUser(db, "edge-broken");
+    const exp = await seedReceived(db, org.orgId, {
+      contactName: "Broken",
+      supplierInvoiceNumber: "B-1",
+    });
+    const key = `${org.orgId}/expenses/broken.pdf`;
+    await writeUpload(uploads, key, "irrelevant");
+    await attachToExpense(db, exp.id, key);
+    storageHolder.brokenKeys.add(key);
+
+    const pkg = await build(org);
+    await expect(buildPackage(org.orgId, pkg.id)).rejects.toThrow();
+
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkg.id));
+    expect(row.filePath).toBeNull();
+    await expect(
+      stat(join(uploads, `${org.orgId}/packages/${pkg.id}.zip`)),
+    ).rejects.toThrow();
+  }, 15_000);
+});

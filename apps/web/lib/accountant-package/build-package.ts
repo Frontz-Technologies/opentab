@@ -1,3 +1,4 @@
+import type { Readable } from "stream";
 import { ZipArchive } from "archiver";
 import { and, eq } from "drizzle-orm";
 import {
@@ -54,8 +55,20 @@ async function appendAndWait(
   const taken = new Promise<void>((resolve) => {
     archive.once("entry", () => resolve());
   });
+  // A source stream that breaks half-way does not always reach the archive's
+  // error event; without this the entry never completes and the build hangs.
+  const stream = Buffer.isBuffer(source) ? null : (source as Readable);
+  const sourceFailure = new Promise<never>((_, reject) => {
+    stream?.once("error", reject);
+  });
+  sourceFailure.catch(() => undefined);
   archive.append(source as Buffer, { name });
-  await Promise.race([taken, failure]);
+  try {
+    await Promise.race([taken, failure, sourceFailure]);
+  } catch (err) {
+    stream?.destroy();
+    throw err;
+  }
 }
 
 /** Reads one document's bytes, or null when it no longer exists. */
