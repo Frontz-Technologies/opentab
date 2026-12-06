@@ -150,7 +150,7 @@ describe("storage streams (S3 backend)", () => {
     });
   });
 
-  it("getFileStream maps a 404 to a missing-file error", async () => {
+  it("getFileStream rejects with an error isMissingFileError recognises when S3 reports NoSuchKey", async () => {
     const notFound = Object.assign(new Error("nope"), { name: "NoSuchKey" });
     send.mockRejectedValueOnce(notFound);
     const { getFileStream } = await import("../lib/storage/streams");

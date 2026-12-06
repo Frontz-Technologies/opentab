@@ -122,7 +122,7 @@ describe("renderCreditNotePdf", () => {
     const result = await renderCreditNotePdf(orgAId, withParentId);
     expect(result!.pdf).toEqual(FAKE_PDF);
     expect(result!.filename).toBe("CN-0001.pdf");
-    expect(result!.meta).toMatchObject({ itemCount: 0, footerBlockCount: 0 });
+    expect(result!.meta).toMatchObject({ itemCount: 0 });
     expect(generatePdfMock.mock.calls[0][0]).toContain("INV-PARENT-A");
   });
 

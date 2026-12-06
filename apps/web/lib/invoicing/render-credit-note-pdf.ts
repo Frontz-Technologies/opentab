@@ -63,7 +63,6 @@ export async function renderCreditNotePdf(
     filename: `${creditNote.creditNoteNumber ?? `draft-cn-${creditNote.id.slice(0, 8)}`}.pdf`,
     meta: {
       itemCount: items.length,
-      footerBlockCount: 0,
       htmlBytes: html.length,
     },
   };

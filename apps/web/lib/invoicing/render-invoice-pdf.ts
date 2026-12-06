@@ -6,12 +6,13 @@ import { collectPdfFooterBlocks } from "./pdf-footer-blocks";
 import { renderInvoicePdfHtml } from "@/components/invoicing/invoice-pdf-template";
 import { getCountryProvider } from "@/lib/country";
 
+/** Result shared by the invoice and credit-note renderers. */
 export interface RenderedPdf {
   pdf: Buffer;
   filename: string;
   meta: {
     itemCount: number;
-    footerBlockCount: number;
+    footerBlockCount?: number;
     htmlBytes: number;
     countryCode?: string;
   };
