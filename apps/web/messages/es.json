@@ -246,7 +246,16 @@
     "modelHintOpenrouter": "Use identificadores de modelo de OpenRouter, por ejemplo openai/gpt-4o-mini.",
     "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
     "modelHintRequestyEu": "Use identificadores de modelo que terminen en @eu para mantener el procesamiento en la UE.",
-    "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso."
+    "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso.",
+    "testError": {
+      "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
+      "auth_failed": "El punto de acceso rechazó la clave API.",
+      "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
+      "blocked_address": "La dirección del punto de acceso no está permitida (privada, interna o redirigida).",
+      "timeout": "El punto de acceso no respondió a tiempo.",
+      "failed": "La conexión ha fallado.",
+      "no_api_key": "No hay ninguna clave API configurada."
+    }
   },
   "settingsNav": {
     "organisation": "Organización",

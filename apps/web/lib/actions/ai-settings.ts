@@ -11,6 +11,7 @@ import { createAiProvider } from "@/lib/ai/provider";
 import { createLogger } from "@/lib/logging";
 import {
   AI_PRESETS,
+  classifyAiConnectionError,
   getEnvAiApiKey,
   getEnvAiBaseUrl,
   getFeatureModel,
@@ -376,7 +377,7 @@ export async function testAiConnection(orgId: string) {
     (await getAiSettingsSecret(orgId, "extraction")) ??
     (await getAiSettingsSecret(orgId, "chat"));
   if (!settings?.apiKey) {
-    return { success: false, error: "No API key configured" };
+    return { success: false, errorCode: "no_api_key" as const };
   }
 
   const done = log.time("ai-connection-test");
@@ -396,14 +397,15 @@ export async function testAiConnection(orgId: string) {
     return { success: true };
   } catch (error) {
     done("AI connection test failed", { orgId });
+    // The raw message can echo the endpoint's response or internal host
+    // details, so only a code reaches the client and the log.
+    const errorCode = classifyAiConnectionError(error);
     log.error("AI connection test error", {
       orgId,
-      error: error instanceof Error ? error.message : "unknown",
+      errorCode,
+      host: hostOf(settings.baseUrl ?? null) ?? "default",
     });
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Connection test failed",
-    };
+    return { success: false, errorCode };
   }
 }
 

@@ -1,0 +1,81 @@
+/** Message codes for a failed AI connection test; the UI translates them. */
+export type AiConnectionErrorCode =
+  | "unreachable"
+  | "auth_failed"
+  | "bad_response"
+  | "blocked_address"
+  | "timeout"
+  | "failed";
+
+type ErrorLike = {
+  name?: string;
+  message?: string;
+  code?: string;
+  statusCode?: number;
+  cause?: unknown;
+  lastError?: unknown;
+};
+
+const UNREACHABLE_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
+const TIMEOUT_CODES = new Set(["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT"]);
+
+// Retry wrappers and fetch failures hide the real error one or two levels down.
+function unwrap(error: unknown): ErrorLike[] {
+  const chain: ErrorLike[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth++) {
+    if (typeof current !== "object") break;
+    const err = current as ErrorLike;
+    chain.push(err);
+    current = err.lastError ?? err.cause;
+  }
+  return chain;
+}
+
+function classifyOne(err: ErrorLike): AiConnectionErrorCode | null {
+  if (err.name === "UnsafeAddressError") return "blocked_address";
+  if (err.name === "SafeFetchError") {
+    return /timed out/i.test(err.message ?? "") ? "timeout" : "blocked_address";
+  }
+  if (err.name === "AbortError" || err.name === "TimeoutError") {
+    return "timeout";
+  }
+  if (typeof err.statusCode === "number") {
+    return err.statusCode === 401 || err.statusCode === 403
+      ? "auth_failed"
+      : "bad_response";
+  }
+  if (err.code && TIMEOUT_CODES.has(err.code)) return "timeout";
+  if (err.code && UNREACHABLE_CODES.has(err.code)) return "unreachable";
+  if (
+    /NoObjectGenerated|TypeValidation|JSONParse|InvalidResponse/.test(
+      err.name ?? "",
+    )
+  ) {
+    return "bad_response";
+  }
+  return null;
+}
+
+/**
+ * Maps any error from a test call to a small set of codes, so the raw
+ * message (which can carry the endpoint's response body or internal host
+ * details) never reaches the client.
+ */
+export function classifyAiConnectionError(
+  error: unknown,
+): AiConnectionErrorCode {
+  for (const err of unwrap(error)) {
+    const code = classifyOne(err);
+    if (code) return code;
+  }
+  return "failed";
+}

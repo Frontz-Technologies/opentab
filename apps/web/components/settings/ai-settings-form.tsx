@@ -174,7 +174,9 @@ export function AiSettingsForm({
     startTransition(async () => {
       const result = await testAiConnection(orgId);
       setStatus(
-        result.success ? t("testSuccess") : (result.error ?? t("testFailed")),
+        result.success
+          ? t("testSuccess")
+          : t(`testError.${result.errorCode ?? "failed"}`),
       );
     });
   }

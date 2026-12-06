@@ -19,3 +19,7 @@ export { AI_PRESETS, findPresetByUrl } from "./presets";
 export type { AiPreset } from "./presets";
 export { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
 export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";
+
+/** Maps a failed connection test to a message code, never the raw message. */
+export { classifyAiConnectionError } from "./connection-error";
+export type { AiConnectionErrorCode } from "./connection-error";

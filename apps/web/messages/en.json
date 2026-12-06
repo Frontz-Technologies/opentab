@@ -246,7 +246,16 @@
     "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",
     "modelHintMistral": "Use Mistral model IDs, for example mistral-small-latest.",
     "modelHintRequestyEu": "Use model IDs ending in @eu to keep processing in the EU.",
-    "modelHintCustom": "Use the model ID your endpoint expects."
+    "modelHintCustom": "Use the model ID your endpoint expects.",
+    "testError": {
+      "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
+      "auth_failed": "The endpoint rejected the API key.",
+      "bad_response": "The endpoint answered, but not with a valid response. Check the model ID and that it is OpenAI-compatible.",
+      "blocked_address": "The endpoint address is not allowed (private, internal or redirected).",
+      "timeout": "The endpoint did not answer in time.",
+      "failed": "Connection failed.",
+      "no_api_key": "No API key is configured."
+    }
   },
   "settingsNav": {
     "organisation": "Organisation",

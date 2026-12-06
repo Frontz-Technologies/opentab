@@ -1,0 +1,221 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+// testAiConnection (AC-2, AC-5, AC-6): the configured base URL reaches the
+// provider, failures become message codes (never the raw message), an invalid
+// env URL is rejected at use time with no request, and roles are gated.
+
+const {
+  getRowMock,
+  getSessionMock,
+  assertPublicAddressMock,
+  generateTextMock,
+  createAiProviderMock,
+  logCalls,
+} = vi.hoisted(() => ({
+  getRowMock: vi.fn(),
+  getSessionMock: vi.fn(),
+  assertPublicAddressMock: vi.fn(),
+  generateTextMock: vi.fn(),
+  createAiProviderMock: vi.fn(),
+  logCalls: [] as unknown[][],
+}));
+
+vi.mock("@/lib/db", () => ({
+  db: {
+    select: () => ({
+      from: () => ({ where: () => ({ limit: () => getRowMock() }) }),
+    }),
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("ai", () => ({ generateText: generateTextMock }));
+vi.mock("@/lib/ai/provider", () => ({
+  createAiProvider: createAiProviderMock,
+}));
+vi.mock("@/lib/ai/encryption", () => ({
+  encryptApiKey: () => ({ encrypted: "x", iv: "y", last4: "1234" }),
+  decryptApiKey: () => "decrypted-db-key",
+}));
+vi.mock("@/lib/net-safety", () => ({
+  assertPublicAddress: assertPublicAddressMock,
+  UnsafeAddressError: class UnsafeAddressError extends Error {},
+}));
+vi.mock("@/lib/logging", () => {
+  const record =
+    (level: string) =>
+    (...args: unknown[]) =>
+      logCalls.push([level, ...args]);
+  return {
+    createLogger: () => ({
+      info: record("info"),
+      warn: record("warn"),
+      error: record("error"),
+      debug: record("debug"),
+      time: () => () => {},
+    }),
+  };
+});
+
+import { testAiConnection } from "@/lib/actions/ai-settings";
+import { classifyAiConnectionError } from "@/lib/ai/connection-error";
+
+const ENVS = [
+  "AI_API_KEY",
+  "OPENROUTER_API_KEY",
+  "AI_BASE_URL",
+  "AI_ALLOW_PRIVATE_BASE_URL",
+  "AI_MODEL_CHAT",
+  "AI_MODEL_EXTRACTION",
+] as const;
+
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    enabled: true,
+    chatModel: "m-chat",
+    extractionModel: "m-extract",
+    apiKeyEncrypted: "ciphertext",
+    apiKeyIv: "iv",
+    baseUrl: "https://llm.example.com/v1",
+    ...overrides,
+  };
+}
+
+function session(role = "owner") {
+  return { role, org: { id: "org-1" }, user: { id: "u1" } };
+}
+
+beforeEach(() => {
+  for (const k of ENVS) delete process.env[k];
+  getRowMock.mockReset();
+  getSessionMock.mockReset();
+  generateTextMock.mockReset();
+  createAiProviderMock.mockReset();
+  assertPublicAddressMock.mockReset();
+  logCalls.length = 0;
+  assertPublicAddressMock.mockResolvedValue({ address: "93.184.216.34" });
+  createAiProviderMock.mockReturnValue({ provider: "mock" });
+  getRowMock.mockResolvedValue([row()]);
+  getSessionMock.mockResolvedValue(session());
+});
+
+afterEach(() => {
+  for (const k of ENVS) delete process.env[k];
+});
+
+describe("testAiConnection", () => {
+  it("passes the configured base URL to the provider and succeeds", async () => {
+    generateTextMock.mockResolvedValue({ text: "hi" });
+
+    const result = await testAiConnection("org-1");
+
+    expect(result).toEqual({ success: true });
+    expect(createAiProviderMock).toHaveBeenCalledWith(
+      "decrypted-db-key",
+      "m-extract",
+      "https://llm.example.com/v1",
+    );
+  });
+
+  it("returns a code, not the raw message, and logs only the code and host", async () => {
+    const leaked = "internal-host.corp:9000 said: secret body";
+    generateTextMock.mockRejectedValue(
+      Object.assign(new Error(leaked), { statusCode: 401 }),
+    );
+
+    const result = await testAiConnection("org-1");
+
+    expect(result).toEqual({ success: false, errorCode: "auth_failed" });
+    expect(JSON.stringify(result)).not.toContain("internal-host");
+    expect(JSON.stringify(logCalls)).not.toContain("internal-host");
+    expect(JSON.stringify(logCalls)).not.toContain("decrypted-db-key");
+    const errorLog = logCalls.find(([lvl]) => lvl === "error");
+    expect(errorLog?.[2]).toMatchObject({
+      errorCode: "auth_failed",
+      host: "llm.example.com",
+    });
+  });
+
+  it("rejects an invalid AI_BASE_URL from env at use time with no request", async () => {
+    process.env.AI_BASE_URL = "http://10.0.0.5/v1";
+
+    const result = await testAiConnection("org-1");
+
+    expect(result).toEqual({ success: false, errorCode: "no_api_key" });
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(createAiProviderMock).not.toHaveBeenCalled();
+    const warning = logCalls.find(([lvl]) => lvl === "warn");
+    expect(warning?.[1]).toBe("AI base URL rejected at use time");
+    expect(warning?.[2]).toMatchObject({ reason: "scheme" });
+  });
+
+  it("rejects an env URL that resolves to a private address, no request", async () => {
+    const { UnsafeAddressError } = await import("@/lib/net-safety");
+    assertPublicAddressMock.mockRejectedValue(new UnsafeAddressError("no"));
+    process.env.AI_BASE_URL = "https://rebinds.example.com/v1";
+
+    const result = await testAiConnection("org-1");
+
+    expect(result.success).toBe(false);
+    expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["member", "accountant", "viewer"])(
+    "rejects the %s role",
+    async (role) => {
+      getSessionMock.mockResolvedValue(session(role));
+      await expect(testAiConnection("org-1")).rejects.toThrow("Forbidden");
+      expect(generateTextMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects another org's id", async () => {
+    await expect(testAiConnection("org-2")).rejects.toThrow("Forbidden");
+  });
+});
+
+describe("classifyAiConnectionError", () => {
+  const net = (code: string) =>
+    Object.assign(new TypeError("fetch failed"), { cause: { code } });
+
+  it.each([
+    [Object.assign(new Error("x"), { statusCode: 401 }), "auth_failed"],
+    [Object.assign(new Error("x"), { statusCode: 403 }), "auth_failed"],
+    [Object.assign(new Error("x"), { statusCode: 500 }), "bad_response"],
+    [Object.assign(new Error("x"), { statusCode: 404 }), "bad_response"],
+    [net("ECONNREFUSED"), "unreachable"],
+    [net("ENOTFOUND"), "unreachable"],
+    [net("ETIMEDOUT"), "timeout"],
+    [
+      Object.assign(new Error("Request timed out"), { name: "SafeFetchError" }),
+      "timeout",
+    ],
+    [
+      Object.assign(new Error("Redirects are not allowed"), {
+        name: "SafeFetchError",
+      }),
+      "blocked_address",
+    ],
+    [
+      Object.assign(new Error("Refusing to connect"), {
+        name: "UnsafeAddressError",
+      }),
+      "blocked_address",
+    ],
+    [Object.assign(new Error("x"), { name: "AbortError" }), "timeout"],
+    [
+      Object.assign(new Error("x"), { name: "NoObjectGeneratedError" }),
+      "bad_response",
+    ],
+    [
+      Object.assign(new Error("retries"), {
+        lastError: Object.assign(new Error("x"), { statusCode: 401 }),
+      }),
+      "auth_failed",
+    ],
+    [new Error("something odd"), "failed"],
+    ["not an error", "failed"],
+  ])("maps %# to %s", (error, code) => {
+    expect(classifyAiConnectionError(error)).toBe(code);
+  });
+});
