@@ -79,11 +79,13 @@ export function pickAttachmentParts(
 ): PickResult {
   const result: PickResult = { parts: [], skipped: [] };
   if (!root) return result;
+  // imapflow gives no part id to a mail that is one single part: it is "1".
+  const start = root.part || root.childNodes ? root : { ...root, part: "1" };
   const skip = (reason: SkipReason, name: string) =>
     result.skipped.push({ reason, name });
 
   type Item = { node: MessageStructureObject; parent: string; depth: number };
-  const stack: Item[] = [{ node: root, parent: "", depth: 1 }];
+  const stack: Item[] = [{ node: start, parent: "", depth: 1 }];
   let seen = 0;
   for (let item = stack.pop(); item; item = stack.pop()) {
     const { node, parent, depth } = item;

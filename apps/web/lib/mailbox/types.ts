@@ -78,13 +78,19 @@ export interface PollOptions {
   /**
    * Called when a message is given up after repeated failures, before the
    * cursor moves past it. If it throws, the message is not skipped yet and the
-   * next run calls it again. Pass no subject, sender or name onwards.
+   * next run calls it again. Two runs at once can both call the handler and
+   * this for one message before one of them loses the cursor, so both must
+   * be safe to repeat. Pass no subject, sender or name onwards.
    */
   onSkipped?: (info: {
     uid: number;
     date: Date | null;
   }) => void | Promise<void>;
-  /** Counts the handler collects; merged into the run's saved counts. */
+  /**
+   * Counts the handler collects. The caller keeps this object and changes it
+   * during the run; it is read once, at the end, and merged into the saved
+   * counts.
+   */
   tally?: Partial<RunCounts>;
 }
 

@@ -223,9 +223,10 @@ async function handleMessages(
     if (runs >= MAX_FAILED_RUNS) {
       try {
         await giveUp(ctx, message);
-        cursor = advance(cursor, message.uid);
+        const next = advance(cursor, message.uid);
+        await saveCursor(ctx, next);
+        cursor = next;
         skipped++;
-        await saveCursor(ctx, cursor);
         continue;
       } catch (err) {
         if (err instanceof ConcurrentRunError) throw err;

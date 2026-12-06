@@ -6,7 +6,9 @@ export type ReadCappedResult =
   | { kind: "too_large" };
 
 /**
- * Reads a download stream to the end, hashing as it goes. Stops at the first
+ * Pair it with `download(part, { maxBytes: limit + 1 })`: the server drops
+ * bytes past `maxBytes` silently, so only the extra byte shows a file is too
+ * big. Reads a download stream to the end, hashing as it goes. Stops at the first
  * byte past `limit`. The stream is always finished or destroyed before this
  * settles: the connection serves one download at a time and hangs otherwise.
  */

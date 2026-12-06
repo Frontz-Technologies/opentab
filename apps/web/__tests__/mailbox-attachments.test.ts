@@ -156,6 +156,14 @@ describe("pickAttachmentParts", () => {
     expect(parts[0].name).not.toMatch(/[‮/]/);
   });
 
+  it("treats a mail that is one single part as part 1", () => {
+    const { parts } = pickAttachmentParts({
+      type: "application/pdf",
+      size: 9000,
+    } as MessageStructureObject);
+    expect(parts.map((p) => p.partId)).toEqual(["1"]);
+  });
+
   it("returns nothing for no structure", () => {
     expect(pickAttachmentParts(null)).toEqual({ parts: [], skipped: [] });
   });
