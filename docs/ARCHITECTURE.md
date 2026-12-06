@@ -466,6 +466,20 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 
 Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
 
+### Tool Catalogue
+
+`lib/tool-catalogue/` holds read-only tools that answer business questions with the same queries as the report pages (`lib/reports`). The chat route does not use it yet; it is the shared base for chat, MCP and dashboard widgets.
+
+- **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, MCP later) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.
+- **Context is never model input.** `ToolContext` (org, user, role, locale, base currency, time zone, clock) is built on the server and closed over by the adapter. The schema the model sees has no org, user or role field.
+- **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
+- **Periods** go through `resolvePeriod` (calendar months, quarters and years, comparison window one year earlier). Do not write another period parser.
+- **Untrusted strings.** Names and numbers from third-party documents pass through `sanitizeUntrusted` and are declared with `untrustedText(max)` in the output schema, so a tool that forgets to sanitize fails its own tests.
+
+Adding a tool: write the definition with `defineCatalogueTool` in `tools/` (snake_case `verb_noun` name, read-only annotations, every input optional or defaulted, object output with `meta`); take numbers from `@/lib/reports` and the basis from `basis.ts`; use `untrustedText` for third-party strings; add it to `registry.ts`; test it with two organisations and a hostile name; compare it with the matching report.
+
+To print a tool's output for an organisation: `pnpm tsx scripts/run-tool.ts <tool> <org-slug> '<json>'` from `apps/web`.
+
 ### Security
 
 - API keys are encrypted at rest (AES-256-GCM) and never exposed to the client
