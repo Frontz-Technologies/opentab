@@ -410,4 +410,47 @@ describe("net amount reconciles with total - tax_amount (AC-3, AC-7)", () => {
     );
     expect(rev.total).toBe(-20);
   });
+
+  it("revenue by client adds up to revenue when a client has only a credit note (AC-1)", async () => {
+    const [onlyCredit] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, displayName: "Credit Only" })
+      .returning();
+    await invoice({
+      status: S.SENT,
+      total: "124.00",
+      tax: "24.00",
+      date: "2026-06-05",
+    });
+    await db.insert(creditNotes).values({
+      orgId: ORG,
+      contactId: onlyCredit.id,
+      contactName: "Credit Only",
+      creditNoteNumber: "ONLY-CN-1",
+      issueDate: "2026-06-06",
+      status: CN.PUBLISHED,
+      subtotal: "50.00",
+      taxAmount: "12.00",
+      total: "62.00",
+      reason: CREDIT_NOTE_REASON.RETURN,
+    });
+    const start = new Date("2026-06-01T00:00:00Z");
+    const end = new Date("2026-06-30T00:00:00Z");
+    const [rev, byClient, top1] = await Promise.all([
+      getRevenue(ORG, start, end, db),
+      getRevenueByClient(ORG, start, end, db),
+      getRevenueByClient(ORG, start, end, db, { limit: 1 }),
+    ]);
+    expect(cents(rev.total)).toBe(5000); // 100 - 50
+    expect(
+      byClient.map((c) => [c.displayName, c.total, c.invoiceCount]),
+    ).toEqual([
+      ["C", 100, 1],
+      ["Credit Only", -50, 0],
+    ]);
+    expect(cents(byClient.reduce((s, c) => s + c.total, 0))).toBe(
+      cents(rev.total),
+    );
+    expect(top1.map((c) => c.displayName)).toEqual(["C"]);
+  });
 });

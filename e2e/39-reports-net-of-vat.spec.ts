@@ -27,8 +27,11 @@ test("a published invoice counts and the dashboard says amounts exclude VAT", as
   await pickClient(page, "Net Basis Client");
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price: "100" });
+  // A line with VAT, so a fresh organisation counts as VAT registered.
+  await page.getByLabel("Tax %", { exact: true }).last().fill("24");
   await page.getByRole("button", { name: /^Publish$/ }).click();
-  await page.waitForURL(/\/invoices(\/|$)/, { timeout: 15000 });
+  // The form returns to the list. "/invoices(/|$)" would also match /invoices/new.
+  await page.waitForURL("**/invoices", { timeout: 15000 });
 
   // Published, not sent: it is already revenue and outstanding.
   await page.goto("/dashboard");

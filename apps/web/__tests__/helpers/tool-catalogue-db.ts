@@ -104,13 +104,14 @@ export async function addCreditNote(
     status: number;
     total: string;
     taxAmount?: string;
+    contactName?: string;
   },
 ) {
   seq += 1;
   await db.insert(creditNotes).values({
     orgId: v.orgId,
     contactId: v.contactId,
-    contactName: "Client",
+    contactName: v.contactName ?? "Client",
     creditNoteNumber: `CN-T-${seq}`,
     issueDate: v.issueDate,
     status: v.status,

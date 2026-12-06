@@ -90,19 +90,26 @@ export async function getRevenueByClient(
       GROUP BY contact_id
     ),
     cn AS (
-      SELECT contact_id, SUM(${netBaseAmount()}) AS credits
+      SELECT contact_id,
+        (array_agg(contact_name ORDER BY issue_date DESC, id))[1] AS contact_name,
+        SUM(${netBaseAmount()}) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY contact_id
     )
-    SELECT inv.contact_id, inv.contact_name AS display_name,
-      (inv.total - COALESCE(cn.credits, 0)) AS total,
-      inv.invoice_count
+    -- FULL join: a client with only a credit note in the period still appears
+    -- (negative total), so the rows always add up to getRevenue's total. The
+    -- LIMIT is applied after the sort, so such a client falls into the tail.
+    SELECT COALESCE(inv.contact_id, cn.contact_id) AS contact_id,
+      COALESCE(inv.contact_name, cn.contact_name) AS display_name,
+      (COALESCE(inv.total, 0) - COALESCE(cn.credits, 0)) AS total,
+      COALESCE(inv.invoice_count, 0) AS invoice_count
     FROM inv
-    LEFT JOIN cn ON cn.contact_id = inv.contact_id
-    ORDER BY (inv.total - COALESCE(cn.credits, 0)) DESC
+    FULL OUTER JOIN cn ON cn.contact_id = inv.contact_id
+    ORDER BY (COALESCE(inv.total, 0) - COALESCE(cn.credits, 0)) DESC,
+      COALESCE(inv.contact_id, cn.contact_id)
     LIMIT ${Math.trunc(limit)}
   `);
   const rows = rowsOf(result);
