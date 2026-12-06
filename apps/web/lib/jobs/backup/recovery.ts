@@ -139,6 +139,33 @@ async function verifyDatabase(
   if (drill && !invoice.trim())
     throw new Error("Restore drill found no invoices");
 
+  // A snapshot taken before source files existed has no inbound_document
+  // file columns, and nothing migrates a restored dump. Read sources only
+  // when the restored schema has them.
+  const sourceColumns = await runBackupTool(
+    "Checking restored source file columns",
+    "psql",
+    [
+      ...args,
+      "-c",
+      `select count(*) = 3 from information_schema.columns
+      where table_schema = 'public' and table_name = 'inbound_document'
+      and column_name in ('file_path', 'file_size', 'content_sha256')`,
+    ],
+    options,
+  );
+  // Mirrors the manifest query in combined.ts: attachments plus source
+  // documents, one row per file key, attachment row first.
+  const attachmentRefs = `select file_path as path, file_size as size, nullif(file_hash, '') as sha256, 0 as priority
+        from public.expense_attachment`;
+  const sourceRefs = `select file_path, coalesce(file_size, 0), nullif(content_sha256, ''), 1
+        from public.inbound_document
+        where file_path is not null`;
+  const references =
+    sourceColumns.trim() === "t"
+      ? `${attachmentRefs} union all ${sourceRefs}`
+      : attachmentRefs;
+
   const rows = join(directory, "restored-attachments.jsonl");
   await runBackupTool(
     "Reading restored attachment references",
@@ -149,8 +176,10 @@ async function verifyDatabase(
       rows,
       "-c",
       `select row_to_json(files) from (
-      select distinct file_path as path, file_size as size, nullif(file_hash, '') as sha256
-      from public.expense_attachment
+      select distinct on (path) path, size, sha256 from (
+        ${references}
+      ) refs
+      order by path, priority
     ) files`,
     ],
     options,

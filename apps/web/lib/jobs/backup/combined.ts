@@ -1,7 +1,7 @@
 import { copyFile, mkdir, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { expenseAttachments } from "@opentab/db/schema";
-import { sql } from "drizzle-orm";
+import { expenseAttachments, inboundDocuments } from "@opentab/db/schema";
+import { isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   parseBackupManifest,
@@ -71,9 +71,27 @@ export async function processCombinedBackup(
             sha256: expenseAttachments.fileHash,
           })
           .from(expenseAttachments);
+        // Source documents (keyed by content hash) are often also referenced
+        // by an attachment; list each key once, attachment row first. This
+        // must match the restore-drill query in recovery.ts.
+        const sources = await tx
+          .selectDistinct({
+            path: sql<string>`${inboundDocuments.filePath}`,
+            size: sql<number>`coalesce(${inboundDocuments.fileSize}, 0)`,
+            sha256: inboundDocuments.contentSha256,
+          })
+          .from(inboundDocuments)
+          .where(isNotNull(inboundDocuments.filePath));
+        const byPath = new Map<
+          string,
+          { path: string; size: number; sha256: string | null }
+        >();
+        for (const file of [...files, ...sources]) {
+          if (!byPath.has(file.path)) byPath.set(file.path, file);
+        }
         const manifest = parseBackupManifest({
           version: 1,
-          files: files.map((file) => ({
+          files: [...byPath.values()].map((file) => ({
             ...file,
             sha256: file.sha256 || null,
           })),

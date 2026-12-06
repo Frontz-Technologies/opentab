@@ -26,6 +26,7 @@ export interface SubmitInvoiceResult {
   submissionId?: string;
   externalId?: string;
   error?: string;
+  errorCode?: string;
 }
 
 interface OrgContext {
@@ -115,6 +116,23 @@ export async function submitInvoiceThroughPlugins(
   if (!invoice) {
     log.warn("submit: invoice not found", { invoiceId, orgId: orgCtx.id });
     return [{ kind: "unknown", ok: false, error: "Invoice not found" }];
+  }
+
+  // Invoices received from another system were never issued by this org,
+  // so they must not be submitted to a country integration.
+  if (invoice.origin === "external") {
+    log.warn("submit: refusing external invoice", {
+      invoiceId,
+      orgId: orgCtx.id,
+    });
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: "EXTERNAL_INVOICE",
+        error: "External invoices cannot be submitted",
+      },
+    ];
   }
 
   const items = await db

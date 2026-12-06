@@ -35,6 +35,12 @@ export async function processDeleteExpenseFiles(
 
   let deleted = 0;
   for (const path of filePaths) {
+    // Source files are shared (keyed by content hash) and must outlive
+    // any expense that references them.
+    if (path.startsWith(`${orgId}/sources/`)) {
+      log.info("skipping source file", { orgId, expenseId });
+      continue;
+    }
     await deleteTempFile(path);
     deleted++;
   }

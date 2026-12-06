@@ -186,6 +186,7 @@ async function pushSchema(pglite: PGlite) {
       "recurring_invoice_id" uuid,
       "quote_id" uuid,
       "import_idempotency_key" varchar(64),
+      "origin" varchar(20) NOT NULL DEFAULT 'opentab',
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )`,
@@ -550,14 +551,74 @@ async function pushSchema(pglite: PGlite) {
       "amount" numeric(12,2),
       "currency" varchar(3),
       "issue_date" date,
-      "external_ref" varchar(100),
+      "external_ref" varchar(255),
       "raw_payload_json" jsonb,
+      "source" varchar(30) NOT NULL DEFAULT 'mydata_received',
+      "content_sha256" varchar(64),
+      "file_path" text,
+      "file_name" varchar(255),
+      "mime_type" varchar(100),
+      "file_size" integer,
+      "fetched_at" timestamp,
+      "link_method" varchar(30),
+      "ignore_reason" text,
       "status" integer NOT NULL DEFAULT 1,
       "matched_expense_id" uuid REFERENCES "expense"("id") ON DELETE SET NULL,
       "matched_invoice_id" uuid REFERENCES "invoice"("id") ON DELETE SET NULL,
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )`,
+
+    `CREATE UNIQUE INDEX IF NOT EXISTS "inbound_document_org_source_ref_idx" ON "inbound_document" ("org_id", "source", "external_ref")`,
+    `CREATE INDEX IF NOT EXISTS "inbound_document_org_sha256_idx" ON "inbound_document" ("org_id", "content_sha256")`,
+
+    // expense_attachment is created before inbound_document, so its
+    // inbound_document link is added here.
+    `ALTER TABLE "expense_attachment" ADD COLUMN IF NOT EXISTS "inbound_document_id" uuid REFERENCES "inbound_document"("id") ON DELETE SET NULL`,
+    `ALTER TABLE "expense_attachment" ADD COLUMN IF NOT EXISTS "provenance" varchar(20) NOT NULL DEFAULT 'manual'`,
+
+    `CREATE TABLE IF NOT EXISTS "invoice_attachment" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "invoice_id" uuid NOT NULL REFERENCES "invoice"("id") ON DELETE CASCADE,
+      "inbound_document_id" uuid REFERENCES "inbound_document"("id") ON DELETE SET NULL,
+      "file_path" text NOT NULL,
+      "file_name" varchar(255) NOT NULL,
+      "mime_type" varchar(100) NOT NULL,
+      "file_size" integer NOT NULL,
+      "file_hash" varchar(64) NOT NULL,
+      "provenance" varchar(20) NOT NULL DEFAULT 'manual',
+      "uploaded_at" timestamp NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS "document_flag" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "kind" varchar(50) NOT NULL,
+      "invoice_id" uuid REFERENCES "invoice"("id") ON DELETE CASCADE,
+      "expense_id" uuid REFERENCES "expense"("id") ON DELETE CASCADE,
+      "inbound_document_id" uuid REFERENCES "inbound_document"("id") ON DELETE CASCADE,
+      "detail_json" jsonb,
+      "status" varchar(20) NOT NULL DEFAULT 'open',
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS "document_flag_org_status_idx" ON "document_flag" ("org_id", "status")`,
+
+    `CREATE TABLE IF NOT EXISTS "connector_sync_state" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "connector" varchar(100) NOT NULL,
+      "cursor_json" jsonb,
+      "last_started_at" timestamp,
+      "last_success_at" timestamp,
+      "last_error" text,
+      "last_counts_json" jsonb,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE UNIQUE INDEX IF NOT EXISTS "connector_sync_state_org_connector_idx" ON "connector_sync_state" ("org_id", "connector")`,
 
     `CREATE TABLE IF NOT EXISTS "ai_settings" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),

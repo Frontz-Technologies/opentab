@@ -26,6 +26,7 @@ export interface SubmitCreditNoteResult {
   submissionId?: string;
   externalId?: string;
   error?: string;
+  errorCode?: string;
 }
 
 interface OrgContext {
@@ -128,10 +129,31 @@ export async function submitCreditNoteThroughPlugins(
   let parentInvoice: { id: string; invoiceNumber: string | null } | null = null;
   if (cn.invoiceId) {
     const [inv] = await db
-      .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber })
+      .select({
+        id: invoices.id,
+        invoiceNumber: invoices.invoiceNumber,
+        origin: invoices.origin,
+      })
       .from(invoices)
       .where(and(eq(invoices.id, cn.invoiceId), eq(invoices.orgId, orgCtx.id)));
-    parentInvoice = inv ?? null;
+    // A credit note would reference a document this org never issued.
+    if (inv?.origin === "external") {
+      log.warn("submit-cn: refusing credit note on external invoice", {
+        creditNoteId,
+        orgId: orgCtx.id,
+      });
+      return [
+        {
+          kind: "unknown",
+          ok: false,
+          errorCode: "EXTERNAL_INVOICE",
+          error: "Credit notes on external invoices cannot be submitted",
+        },
+      ];
+    }
+    parentInvoice = inv
+      ? { id: inv.id, invoiceNumber: inv.invoiceNumber }
+      : null;
   }
 
   const items = await db
