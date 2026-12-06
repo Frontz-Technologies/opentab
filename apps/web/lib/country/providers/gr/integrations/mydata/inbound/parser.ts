@@ -39,18 +39,15 @@ function pathOf(issuePath: PropertyKey[]): string {
 
 /** Turns a `ResponseDoc` (operational error) into an `aade_error` with codes only. */
 function aadeError(root: XmlNode): never {
-  const codes: number[] = [];
-  for (const response of root.children) {
-    for (const errors of response.children) {
-      for (const error of errors.children) {
-        for (const field of error.children) {
-          if (field.name === "code" && /^\d{1,6}$/.test(field.text.trim())) {
-            codes.push(Number(field.text.trim()));
-          }
-        }
-      }
-    }
-  }
+  // ResponseDoc / response / errors / error / code
+  const codes = root.children
+    .flatMap((response) => response.children)
+    .flatMap((errors) => errors.children)
+    .flatMap((error) => error.children)
+    .filter((field) => field.name === "code")
+    .map((field) => field.text.trim())
+    .filter((code) => /^\d{1,6}$/.test(code))
+    .map(Number);
   throw new MydataInboundError("aade_error", { aadeCodes: codes });
 }
 
