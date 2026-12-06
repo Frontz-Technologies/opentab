@@ -102,7 +102,7 @@ export async function findCanonicalMatch(
   const expenseTaxId =
     prefixes.length === 0
       ? cleaned
-      : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[A-Z0-9])`}, '')`;
+      : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[0-9])`}, '')`;
 
   const candidates = await db
     .select({

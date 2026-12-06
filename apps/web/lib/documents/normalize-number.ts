@@ -86,5 +86,5 @@ export function normalizeTaxId(
   const id = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const prefixes = ownTaxIdPrefixes(orgCountryCode);
   if (prefixes.length === 0) return id;
-  return id.replace(new RegExp(`^(${prefixes.join("|")})(?=[A-Z0-9])`), "");
+  return id.replace(new RegExp(`^(${prefixes.join("|")})(?=[0-9])`), "");
 }
