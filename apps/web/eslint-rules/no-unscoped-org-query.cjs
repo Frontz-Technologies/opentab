@@ -8,6 +8,7 @@
  */
 const ORG_OWNED_TABLES = new Set([
   "activities",
+  "aiChatThreads",
   "aiSettings",
   "connectorSyncStates",
   "contacts",

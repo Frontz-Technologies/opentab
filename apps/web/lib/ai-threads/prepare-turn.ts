@@ -1,0 +1,88 @@
+// Server-only: loads the stored thread for a chat request and applies the one
+// message the browser sent. The history the model sees is always ours.
+import { validateUIMessages, type UIMessage } from "ai";
+import { chatRequestSchema } from "@/lib/entities";
+import { createLogger } from "@/lib/logging";
+import { deriveTitle, mergeIncomingMessage } from "./messages";
+import { createThread, loadThread, saveThread } from "./store";
+import type { MergeFailure, PreparedTurn } from "./types";
+
+const log = createLogger("ai-threads");
+
+/** Response text for each refusal. 413 texts are codes the chat UI maps. */
+const FAILURE: Record<MergeFailure, PreparedTurn & { ok: false }> = {
+  bad_message: { ok: false, status: 400, message: "Invalid message" },
+  bad_role: { ok: false, status: 400, message: "Invalid message" },
+  duplicate_id: { ok: false, status: 400, message: "Duplicate message" },
+  approval_pending: { ok: false, status: 400, message: "Approval pending" },
+  no_matching_approval: {
+    ok: false,
+    status: 400,
+    message: "No matching approval",
+  },
+  too_long: { ok: false, status: 413, message: "message_too_long" },
+  thread_full: { ok: false, status: 413, message: "thread_full" },
+};
+
+const NOT_FOUND: PreparedTurn = {
+  ok: false,
+  status: 404,
+  message: "Not Found",
+};
+
+function firstUserText(message: UIMessage | undefined): string {
+  return (message?.parts ?? [])
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join("");
+}
+
+/**
+ * Turns a chat request body into the full, validated history to answer from.
+ * The new message (or approval answer) is saved before the model runs, so a
+ * stream that dies half-way still leaves the user's message and an answered
+ * approval on record.
+ */
+export async function prepareTurn(
+  orgId: string,
+  userId: string,
+  body: unknown,
+): Promise<PreparedTurn> {
+  const request = chatRequestSchema.safeParse(body);
+  if (!request.success) {
+    return { ok: false, status: 400, message: "Invalid request" };
+  }
+  const { id, message } = request.data;
+
+  const existing = await loadThread(orgId, userId, id);
+  const merged = mergeIncomingMessage(existing?.messages ?? [], message);
+  if (!merged.ok) return FAILURE[merged.code];
+
+  if (!existing) {
+    // Someone else's id, or one we cannot read, looks the same as no thread.
+    const created = await createThread(
+      orgId,
+      userId,
+      id,
+      deriveTitle(firstUserText(merged.messages[0])),
+    );
+    if (!created) return NOT_FOUND;
+  }
+
+  let messages: UIMessage[];
+  try {
+    messages = await validateUIMessages<UIMessage>({
+      messages: merged.messages,
+    });
+  } catch (error) {
+    log.warn("Stored AI thread failed validation", {
+      orgId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { ok: false, status: 400, message: "Invalid thread" };
+  }
+
+  const saved = await saveThread(orgId, userId, id, messages);
+  if (saved === "not_found") return NOT_FOUND;
+  if (saved === "too_large") return FAILURE.thread_full;
+  return { ok: true, threadId: id, messages };
+}

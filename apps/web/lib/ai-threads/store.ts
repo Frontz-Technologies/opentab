@@ -1,0 +1,142 @@
+// Server-only: talks to the database. Every query is scoped by both the
+// organisation and the user, so a thread is private to the person who made it.
+import { and, desc, eq, notInArray, sql } from "drizzle-orm";
+import { aiChatThreads } from "@opentab/db/schema";
+import type { UIMessage } from "ai";
+import { db } from "@/lib/db";
+import { AI_THREAD_LIMITS } from "./limits";
+import type { LoadedThread, SaveResult, ThreadSummary } from "./types";
+
+function ownedBy(orgId: string, userId: string, id: string) {
+  return and(
+    eq(aiChatThreads.id, id),
+    eq(aiChatThreads.orgId, orgId),
+    eq(aiChatThreads.userId, userId),
+  );
+}
+
+function parseMessages(json: string): UIMessage[] | null {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? (parsed as UIMessage[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A thread of this user in this organisation, or null. */
+export async function loadThread(
+  orgId: string,
+  userId: string,
+  id: string,
+): Promise<LoadedThread | null> {
+  const [row] = await db
+    .select({
+      id: aiChatThreads.id,
+      title: aiChatThreads.title,
+      messagesJson: aiChatThreads.messagesJson,
+    })
+    .from(aiChatThreads)
+    .where(ownedBy(orgId, userId, id))
+    .limit(1);
+  if (!row) return null;
+  const messages = parseMessages(row.messagesJson);
+  if (!messages) return null;
+  return { id: row.id, title: row.title, messages };
+}
+
+/** This user's threads in this organisation, newest first. */
+export async function listThreads(
+  orgId: string,
+  userId: string,
+): Promise<ThreadSummary[]> {
+  const rows = await db
+    .select({
+      id: aiChatThreads.id,
+      title: aiChatThreads.title,
+      updatedAt: aiChatThreads.updatedAt,
+    })
+    .from(aiChatThreads)
+    .where(
+      and(eq(aiChatThreads.orgId, orgId), eq(aiChatThreads.userId, userId)),
+    )
+    .orderBy(desc(aiChatThreads.updatedAt))
+    .limit(AI_THREAD_LIMITS.maxThreads);
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    updatedAt: row.updatedAt.toISOString(),
+  }));
+}
+
+/**
+ * Creates an empty thread with a caller-chosen id and prunes the oldest ones
+ * past the cap. Returns false when the id is already taken (by anyone), and
+ * does not tell whose it is.
+ */
+export async function createThread(
+  orgId: string,
+  userId: string,
+  id: string,
+  title: string,
+): Promise<boolean> {
+  const inserted = await db
+    .insert(aiChatThreads)
+    .values({ id, orgId, userId, title, messagesJson: "[]" })
+    .onConflictDoNothing({ target: aiChatThreads.id })
+    .returning({ id: aiChatThreads.id });
+  if (inserted.length === 0) return false;
+
+  const keep = db
+    .select({ id: aiChatThreads.id })
+    .from(aiChatThreads)
+    .where(
+      and(eq(aiChatThreads.orgId, orgId), eq(aiChatThreads.userId, userId)),
+    )
+    .orderBy(desc(aiChatThreads.updatedAt))
+    .limit(AI_THREAD_LIMITS.maxThreads);
+  await db
+    .delete(aiChatThreads)
+    .where(
+      and(
+        eq(aiChatThreads.orgId, orgId),
+        eq(aiChatThreads.userId, userId),
+        notInArray(aiChatThreads.id, keep),
+      ),
+    );
+  return true;
+}
+
+/** Replaces the messages of one of this user's threads. */
+export async function saveThread(
+  orgId: string,
+  userId: string,
+  id: string,
+  messages: UIMessage[],
+): Promise<SaveResult> {
+  const json = JSON.stringify(messages);
+  if (
+    messages.length > AI_THREAD_LIMITS.maxMessages ||
+    Buffer.byteLength(json, "utf8") > AI_THREAD_LIMITS.maxJsonBytes
+  )
+    return "too_large";
+  const updated = await db
+    .update(aiChatThreads)
+    .set({ messagesJson: json, updatedAt: sql`now()` })
+    .where(ownedBy(orgId, userId, id))
+    .returning({ id: aiChatThreads.id });
+  return updated.length === 0 ? "not_found" : "saved";
+}
+
+/** Deletes one of this user's threads. False when there was none. */
+export async function deleteThread(
+  orgId: string,
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const deleted = await db
+    .delete(aiChatThreads)
+    .where(ownedBy(orgId, userId, id))
+    .returning({ id: aiChatThreads.id });
+  return deleted.length > 0;
+}

@@ -636,6 +636,18 @@ async function pushSchema(pglite: PGlite) {
 
     `CREATE UNIQUE INDEX "ai_settings_org_id_idx" ON "ai_settings" ("org_id")`,
 
+    `CREATE TABLE IF NOT EXISTS "ai_chat_thread" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "user_id" text NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+      "title" text NOT NULL,
+      "messages_json" text NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS "ai_chat_thread_org_user_updated_idx" ON "ai_chat_thread" ("org_id", "user_id", "updated_at")`,
+
     `CREATE TABLE IF NOT EXISTS "user_preferences" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       "user_id" text NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,

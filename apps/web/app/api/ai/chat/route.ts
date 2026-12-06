@@ -1,11 +1,5 @@
 import { createHmac } from "node:crypto";
-import {
-  convertToModelMessages,
-  isStepCount,
-  streamText,
-  validateUIMessages,
-  type UIMessage,
-} from "ai";
+import { convertToModelMessages, isStepCount, streamText } from "ai";
 import {
   getAiSettingsSecret,
   isAiChatEnabled,
@@ -15,6 +9,7 @@ import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
+import { prepareTurn, sanitizeForSave, saveThread } from "@/lib/ai-threads";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -35,14 +30,10 @@ function getToolApprovalSecret(): string {
     .digest("hex");
 }
 
-async function readMessages(req: Request): Promise<UIMessage[] | null> {
+async function readBody(req: Request): Promise<unknown> {
   try {
-    const body = (await req.json()) as { messages?: unknown };
-    return await validateUIMessages<UIMessage>({ messages: body.messages });
-  } catch (error) {
-    log.warn("AI chat request with invalid messages", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    return await req.json();
+  } catch {
     return null;
   }
 }
@@ -91,16 +82,20 @@ export async function POST(req: Request): Promise<Response> {
 
   const done = log.time("ai-chat-stream");
 
-  const uiMessages = await readMessages(req);
-  if (!uiMessages) {
-    return new Response("Invalid messages", { status: 400 });
+  const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
+  if (!turn.ok) {
+    log.warn("AI chat request refused", { orgId, status: turn.status });
+    return new Response(turn.message, { status: turn.status });
   }
 
   const tools = createTools(orgId, {
     role: session.role,
     countryCode: session.org.countryCode,
   });
-  const messages = await convertToModelMessages(uiMessages, { tools });
+  const messages = await convertToModelMessages(turn.messages, {
+    tools,
+    ignoreIncompleteToolCalls: true,
+  });
   const model = await createChatModel(settings.apiKey, settings.model);
   const system = await getSystemPrompt(session);
 
@@ -122,8 +117,29 @@ export async function POST(req: Request): Promise<Response> {
     messageCount: messages.length,
   });
 
+  // Keep reading when the browser goes away, so the reply is still saved.
+  void result.consumeStream();
+
   return result.toUIMessageStreamResponse({
-    originalMessages: uiMessages,
+    originalMessages: turn.messages,
+    onEnd: async ({ messages: finished }) => {
+      try {
+        const saved = await saveThread(
+          orgId,
+          session.user.id,
+          turn.threadId,
+          sanitizeForSave(finished),
+        );
+        if (saved !== "saved") {
+          log.warn("AI chat thread not saved", { orgId, result: saved });
+        }
+      } catch (error) {
+        log.error("AI chat thread save failed", {
+          orgId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
     onError: (error) => {
       log.error("AI chat stream error", {
         orgId,
