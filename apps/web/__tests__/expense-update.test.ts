@@ -229,6 +229,60 @@ describe("updateExpense", () => {
     expect(row.notes).toBeNull();
   });
 
+  it("refuses a changed currency that has no rate source", async () => {
+    const e = await seedExpense(dbHolder.current, orgId, {
+      currencyCode: "USD",
+      exchangeRate: "1.234567",
+    });
+    const result = await updateExpense(
+      e.id,
+      form([line()], { currencyCode: "XYZ" }),
+    );
+    expect(result).toEqual({
+      success: false,
+      error: { _: ["rateUnavailable"] },
+    });
+    expect(fxMock).not.toHaveBeenCalled();
+    const row = await rowOf(e.id);
+    expect(row.currencyCode).toBe("USD");
+    expect(row.exchangeRate).toBe("1.234567");
+  });
+
+  it("sets the rate to 1 when the currency becomes the org currency", async () => {
+    const e = await seedExpense(dbHolder.current, orgId, {
+      currencyCode: "USD",
+      exchangeRate: "1.234567",
+    });
+    await updateExpense(e.id, form([line()], { currencyCode: "EUR" }));
+    expect((await rowOf(e.id)).exchangeRate).toBe("1.000000");
+    expect(fxMock).not.toHaveBeenCalled();
+  });
+
+  it("stores the lines in the order sent, whatever sortOrder they carry", async () => {
+    const e = await seedExpense(dbHolder.current, orgId);
+    const fd = form([
+      line({ name: "B" }),
+      line({ name: "A" }),
+      line({ name: "C" }),
+    ]);
+    fd.set(
+      "items",
+      JSON.stringify(
+        ["B", "A", "C"].map((name, i) => ({
+          ...line({ name }),
+          sortOrder: 9 - i * 4,
+        })),
+      ),
+    );
+    await updateExpense(e.id, fd);
+    const lines = await itemsOf(e.id);
+    expect(lines.map((l) => [l.name, l.sortOrder])).toEqual([
+      ["B", 0],
+      ["A", 1],
+      ["C", 2],
+    ]);
+  });
+
   it("leaves number, source and hash alone", async () => {
     const e = await seedExpense(dbHolder.current, orgId, {
       source: "mydata",

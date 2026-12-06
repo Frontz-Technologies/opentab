@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { z } from "zod";
 import { ArrowLeft, Download, Paperclip } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -23,6 +24,7 @@ export default async function ExpenseDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  if (!z.string().uuid().safeParse(id).success) notFound();
 
   const t = await getTranslations("expenses");
 
@@ -74,7 +76,10 @@ export default async function ExpenseDetailPage({
             {expense.expenseNumber}
           </h1>
         </div>
-        <ExpenseActions expense={expense} />
+        <ExpenseActions
+          expense={expense}
+          canEdit={session.role !== "accountant"}
+        />
       </div>
 
       {expense.source === "ai_extract" &&
