@@ -45,6 +45,18 @@ describe("documentFilterSchema", () => {
     expect(parse({ to: "x" }).to).toBeUndefined();
   });
 
+  it("accepts dates only from 1900 to 2100", () => {
+    const from = (v: string) => documentFilterSchema.parse({ from: v }).from;
+    expect(from("1900-01-01")).toBe("1900-01-01");
+    expect(from("2100-12-31")).toBe("2100-12-31");
+    expect(from("0000-01-01")).toBeUndefined();
+    expect(from("1899-12-31")).toBeUndefined();
+    expect(from("2101-01-01")).toBeUndefined();
+    expect(from("9999-12-31")).toBeUndefined();
+    expect(from("2026-02-30")).toBeUndefined();
+    expect(documentFilterSchema.parse({ to: "0000-01-01" }).to).toBeUndefined();
+  });
+
   it("falls back to page 1 for anything but a positive whole number", () => {
     const page = (v: unknown) => documentFilterSchema.parse({ page: v }).page;
     expect(page("3")).toBe(3);

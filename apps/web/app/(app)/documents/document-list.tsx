@@ -13,14 +13,33 @@ function hrefFor(row: DocumentRow): string | null {
   return null;
 }
 
-function Cell({ row, children }: { row: DocumentRow; children: string }) {
+/** A long value with no spaces is cut in a table cell; the full text is the title. */
+const CUT = "block max-w-[16rem] truncate";
+/** On a card the same value wraps at any letter instead. */
+const WRAP = "min-w-0 [overflow-wrap:anywhere]";
+
+function Cell({
+  row,
+  children,
+  className,
+}: {
+  row: DocumentRow;
+  children: string;
+  className: string;
+}) {
   const href = hrefFor(row);
   return href ? (
-    <Link href={href} className="font-medium hover:underline">
+    <Link
+      href={href}
+      title={children}
+      className={`font-medium hover:underline ${className}`}
+    >
       {children}
     </Link>
   ) : (
-    <span className="font-medium">{children}</span>
+    <span title={children} className={`font-medium ${className}`}>
+      {children}
+    </span>
   );
 }
 
@@ -56,10 +75,12 @@ export async function DocumentList({
             className="rounded-xl border border-on-surface/10 p-4"
           >
             <div className="flex items-start justify-between gap-3">
-              <Cell row={row}>{label(row)}</Cell>
-              <span className="tabular-nums">{money(row)}</span>
+              <Cell row={row} className={WRAP}>
+                {label(row)}
+              </Cell>
+              <span className="shrink-0 tabular-nums">{money(row)}</span>
             </div>
-            <p className="mt-1 text-sm text-on-surface/60">
+            <p className={`mt-1 text-sm text-on-surface/60 ${WRAP}`}>
               {[row.date ?? DASH, row.counterparty, t(`type.${row.type}`)]
                 .filter(Boolean)
                 .join(" · ")}
@@ -94,9 +115,15 @@ export async function DocumentList({
               <td className="py-3 pr-4">{row.date ?? DASH}</td>
               <td className="py-3 pr-4">{t(`type.${row.type}`)}</td>
               <td className="py-3 pr-4">
-                <Cell row={row}>{label(row)}</Cell>
+                <Cell row={row} className={CUT}>
+                  {label(row)}
+                </Cell>
               </td>
-              <td className="py-3 pr-4">{row.counterparty ?? DASH}</td>
+              <td className="py-3 pr-4">
+                <span title={row.counterparty ?? undefined} className={CUT}>
+                  {row.counterparty ?? DASH}
+                </span>
+              </td>
               <td className="py-3 pr-4 text-right tabular-nums">
                 {money(row)}
               </td>

@@ -1,8 +1,11 @@
 import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
+  contacts,
   documentFlags,
+  expenseItems,
   expenses,
   inboundDocuments,
+  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
@@ -18,6 +21,7 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense } from "./link";
+import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
   "use_source",
@@ -179,39 +183,76 @@ export async function resolveFlag(
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
 
+export type ConfirmNoVatResult =
+  | { kind: "confirmed" }
+  | { kind: "not_found" }
+  | { kind: "unsupported" };
+
 /**
  * Records that a zero-VAT expense is correct, so it never shows up as
- * `expense_missing_vat` again. Idempotent. Returns false when the expense is
- * not in the org.
+ * `expense_missing_vat` again. Idempotent, also for parallel calls: the
+ * expense row is locked while the flag is checked and added. Only an expense
+ * that the list shows as missing VAT (domestic supplier, every item at a zero
+ * rate) can be confirmed; any other is `unsupported` and gets no flag.
+ * `not_found` when the expense is not in the org.
  */
 export async function confirmNoVat(
   orgId: string,
   expenseId: string,
-): Promise<boolean> {
-  if (!isUuid(expenseId)) return false;
-  const [expense] = await db
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-  if (!expense) return false;
+): Promise<ConfirmNoVatResult> {
+  if (!isUuid(expenseId)) return { kind: "not_found" };
+  return db.transaction(async (tx) => {
+    const [expense] = await tx
+      .select({ id: expenses.id, contactId: expenses.contactId })
+      .from(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
+      .for("update");
+    if (!expense) return { kind: "not_found" };
 
-  const [existing] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.expenseId, expenseId),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-      ),
-    );
-  if (!existing) {
-    await db.insert(documentFlags).values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
-      expenseId,
-      status: DOCUMENT_FLAG_STATUS.RESOLVED,
-    });
-  }
-  return true;
+    const [org] = await tx
+      .select({ countryCode: organisations.countryCode })
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    const [contact] = expense.contactId
+      ? await tx
+          .select({ countryCode: contacts.countryCode })
+          .from(contacts)
+          .where(
+            and(eq(contacts.id, expense.contactId), eq(contacts.orgId, orgId)),
+          )
+      : [];
+    const items = await tx
+      .select({ taxRate: expenseItems.taxRate })
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, expenseId));
+    if (
+      !isDomesticSupplier(
+        contact?.countryCode ?? null,
+        org?.countryCode ?? null,
+      ) ||
+      !allItemsZeroRate(items.map((item) => item.taxRate))
+    ) {
+      return { kind: "unsupported" };
+    }
+
+    const [existing] = await tx
+      .select({ id: documentFlags.id })
+      .from(documentFlags)
+      .where(
+        and(
+          eq(documentFlags.orgId, orgId),
+          eq(documentFlags.expenseId, expenseId),
+          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+        ),
+      );
+    if (!existing) {
+      await tx.insert(documentFlags).values({
+        orgId,
+        kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+        expenseId,
+        status: DOCUMENT_FLAG_STATUS.RESOLVED,
+      });
+    }
+    return { kind: "confirmed" };
+  });
 }

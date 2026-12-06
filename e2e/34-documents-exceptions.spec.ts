@@ -25,30 +25,29 @@ test.afterAll(async () => {
   await page.close();
 });
 
+/** The visible rows of the All tab (cards on a phone, table rows on desktop) with this text. */
+const listed = (text: string) =>
+  page.locator("li:visible, tbody tr:visible").filter({ hasText: text });
+
 /** The to-do card that holds this document number. */
 const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
 test("lists documents once each with their badges", async () => {
   await page.goto(all);
-  const rows = page.locator("li:visible, tbody tr:visible");
-  await expect(rows.filter({ hasText: SEEDED.linked })).toHaveCount(1);
-  await expect(
-    rows.filter({ hasText: SEEDED.linked }).getByText("myDATA"),
-  ).toBeVisible();
-  await expect(rows.filter({ hasText: SEEDED.noVat })).toHaveCount(1);
-  await expect(
-    rows.filter({ hasText: SEEDED.noVat }).getByText("Upload"),
-  ).toBeVisible();
+  await expect(listed(SEEDED.linked)).toHaveCount(1);
+  await expect(listed(SEEDED.linked).getByText("myDATA")).toBeVisible();
+  await expect(listed(SEEDED.noVat)).toHaveCount(1);
+  await expect(listed(SEEDED.noVat).getByText("Upload")).toBeVisible();
 });
 
 test("the direction filter narrows the list", async () => {
   await page.goto(`/documents?tab=all&direction=issued&${period}`);
-  await expect(page.getByText(SEEDED.issuedRecord).first()).toBeVisible();
-  await expect(page.getByText(SEEDED.noVat)).toHaveCount(0);
+  await expect(listed(SEEDED.issuedRecord)).toHaveCount(1);
+  await expect(listed(SEEDED.noVat)).toHaveCount(0);
   await page.goto(`/documents?tab=all&direction=received&${period}`);
-  await expect(page.getByText(SEEDED.issuedRecord)).toHaveCount(0);
-  await expect(page.getByText(SEEDED.noVat).first()).toBeVisible();
+  await expect(listed(SEEDED.issuedRecord)).toHaveCount(0);
+  await expect(listed(SEEDED.noVat)).toHaveCount(1);
 });
 
 test("an invalid query falls back to defaults", async () => {
@@ -81,11 +80,7 @@ test("a possible duplicate can be kept as its own expense", async () => {
     page.getByRole("heading", { name: "Possible duplicate" }),
   ).toHaveCount(0);
   await page.goto(all);
-  await expect(
-    page.locator("li:visible, tbody tr:visible").filter({
-      hasText: SEEDED.duplicateSource,
-    }),
-  ).toHaveCount(1);
+  await expect(listed(SEEDED.duplicateSource)).toHaveCount(1);
 });
 
 test("a cancelled-at-source flag can be marked as done after a confirm", async () => {
@@ -117,7 +112,7 @@ test("a filter that matches nothing says so, and a page past the end shows the l
   await expect(page.getByText("No documents yet.")).toHaveCount(0);
 
   await page.goto(`${all}&page=99`);
-  await expect(page.getByText(SEEDED.linked).first()).toBeVisible();
+  await expect(listed(SEEDED.linked)).toHaveCount(1);
   await expect(page.getByText("No documents yet.")).toHaveCount(0);
 });
 
@@ -138,11 +133,7 @@ test("a received record becomes an expense once", async () => {
     .click();
   await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
   await page.goto(all);
-  await expect(
-    page.locator("li:visible, tbody tr:visible").filter({
-      hasText: SEEDED.receivedRecord,
-    }),
-  ).toHaveCount(1);
+  await expect(listed(SEEDED.receivedRecord)).toHaveCount(1);
 });
 
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {
@@ -194,18 +185,20 @@ test("offers no way to issue or submit an invoice", async () => {
   }
 });
 
-test("fits a phone screen without sideways scrolling", async () => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  for (const url of [all, todo]) {
-    await page.goto(url);
-    await expect(
-      page.getByRole("heading", { name: "Documents" }),
-    ).toBeVisible();
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+test("a long number and a 255-character name fit phone and desktop screens", async () => {
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const url of [all, todo]) {
+      await page.goto(url);
+      await expect(
+        page.getByRole("heading", { name: "Documents" }),
+      ).toBeVisible();
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
+      expect(overflow, `${url} at ${width}px`).toBeLessThanOrEqual(0);
+    }
   }
 });

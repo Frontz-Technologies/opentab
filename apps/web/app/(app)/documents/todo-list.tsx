@@ -68,13 +68,22 @@ export async function TodoList({
                 >
                   <div className="min-w-0">
                     {href ? (
-                      <Link href={href} className="font-medium hover:underline">
+                      <Link
+                        href={href}
+                        title={title}
+                        className="font-medium [overflow-wrap:anywhere] hover:underline"
+                      >
                         {title}
                       </Link>
                     ) : (
-                      <span className="font-medium">{title}</span>
+                      <span
+                        title={title}
+                        className="font-medium [overflow-wrap:anywhere]"
+                      >
+                        {title}
+                      </span>
                     )}
-                    <p className="text-sm text-on-surface/60">
+                    <p className="text-sm text-on-surface/60 [overflow-wrap:anywhere]">
                       {[
                         row.date,
                         row.counterparty,

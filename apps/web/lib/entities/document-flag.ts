@@ -11,7 +11,16 @@ export const sourceRecordIdSchema = z.object({
   inboundDocumentId: z.string().uuid(),
 });
 
-const validDate = z.string().date().optional().catch(undefined);
+/** A real calendar date in a range the database stores and the app can show. */
+const validDate = z
+  .string()
+  .date()
+  .refine((value) => {
+    const year = Number(value.slice(0, 4));
+    return year >= 1900 && year <= 2100;
+  })
+  .optional()
+  .catch(undefined);
 
 /**
  * Query string of `/documents`. Every field falls back to its default when the

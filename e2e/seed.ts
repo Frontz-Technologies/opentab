@@ -56,12 +56,14 @@ export const SEEDED = {
   creditNote: `CRN-${tag}`,
   issuedRecord: `ISS-${tag}`,
   exoticRecord: `EXO-${tag}`,
+  /** The longest number and name the columns hold, no spaces: must not stretch the page. */
+  longRecord: `LONG-${tag}-`.padEnd(100, "x"),
 };
 
 /**
  * Inserts the documents-page rows for the e2e user's organisation. Call it
  * after the user is registered. Reruns never collide: every number carries
- * the run tag.
+ * the run tag, and earlier seeded rows are removed first.
  */
 export async function seedDocuments(): Promise<void> {
   const postgres = loadPostgres();
@@ -76,6 +78,15 @@ export async function seedDocuments(): Promise<void> {
       WHERE u.email = ${TEST_USER.email}`;
     if (!member) throw new Error("[e2e seed] test user has no organisation");
     const orgId: string = member.orgId;
+
+    // A rerun (a retry, or the second viewport project) shares this
+    // organisation: clear what an earlier seed and its specs left in the period.
+    await sql`
+      DELETE FROM inbound_document WHERE org_id = ${orgId}
+        AND issue_date BETWEEN ${SEED_PERIOD.from} AND ${SEED_PERIOD.to}`;
+    await sql`
+      DELETE FROM expense WHERE org_id = ${orgId}
+        AND expense_date BETWEEN ${SEED_PERIOD.from} AND ${SEED_PERIOD.to}`;
 
     const expense = async (
       n: string,
@@ -108,6 +119,7 @@ export async function seedDocuments(): Promise<void> {
         currency?: string;
         status?: number;
         expenseId?: string;
+        counterparty?: string;
       },
     ): Promise<string> => {
       const [row] = await sql`
@@ -116,7 +128,7 @@ export async function seedDocuments(): Promise<void> {
           issue_date, status, matched_expense_id)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
           ${fields.source ?? "mydata_received"}, ${`SEED-${number}`}, ${number},
-          ${`Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
+          ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
           '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null})
         RETURNING id`;
       return row.id;
@@ -178,6 +190,10 @@ export async function seedDocuments(): Promise<void> {
       source: "mydata_transmitted",
     });
     await source(SEEDED.exoticRecord, { amount: "9.00", currency: "XYZ" });
+    await source(SEEDED.longRecord, {
+      amount: "6.00",
+      counterparty: "y".repeat(255),
+    });
   } finally {
     await sql.end();
   }

@@ -100,9 +100,11 @@ export async function markNoVat(expenseId: string): Promise<ActionResult> {
   if (!parsed.success) return { success: false, error: "invalid" };
   if (!orgId) return { success: false, error: "forbidden" };
 
-  const found = await confirmNoVat(orgId, parsed.data.expenseId);
+  const result = await confirmNoVat(orgId, parsed.data.expenseId);
   refresh();
-  return found ? { success: true } : { success: false, error: "not_found" };
+  return result.kind === "confirmed"
+    ? { success: true }
+    : { success: false, error: result.kind };
 }
 
 async function parseRecordId(

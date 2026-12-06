@@ -313,4 +313,29 @@ describe("listExceptions", () => {
 
     expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
   });
+
+  it("lists each group newest first, with the id as the tie-break", async () => {
+    const orderOrg = await seedOrg(dbHolder.current, "exceptions-order", "GR");
+    const dates = ["2026-01-05", "2026-03-01", "2026-02-10", "2026-03-01"];
+    const made = [];
+    for (const expenseDate of dates) {
+      made.push(
+        await seedExpense(dbHolder.current, orderOrg, {
+          expenseDate,
+          categoryId,
+        }),
+      );
+    }
+    const expected = [...made]
+      .sort(
+        (a, b) =>
+          b.expenseDate.localeCompare(a.expenseDate) ||
+          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      )
+      .map((e) => e.id);
+
+    const rows = await listExceptions(orderOrg);
+
+    expect(rows.map((r) => r.expenseId)).toEqual(expected);
+  });
 });
