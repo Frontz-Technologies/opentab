@@ -1,5 +1,4 @@
 import type { SessionContext } from "@/lib/session";
-import type { ConfirmToolCall } from "@/lib/ai/types";
 import { createGetRevenueSummaryTool } from "@/lib/ai/tools/get-revenue-summary";
 import { createGetExpenseSummaryTool } from "@/lib/ai/tools/get-expense-summary";
 import { createGetVatSummaryTool } from "@/lib/ai/tools/get-vat-summary";
@@ -11,7 +10,6 @@ import type { AiTool } from "@/lib/country/types";
 
 type CreateToolsOptions = {
   role: SessionContext["role"];
-  confirmToolCall?: ConfirmToolCall;
   countryCode?: string | null;
 };
 
@@ -39,14 +37,8 @@ export function createTools(
       ? { ...readTools }
       : {
           ...readTools,
-          createDraftInvoice: createCreateDraftInvoiceTool(
-            orgId,
-            _options.confirmToolCall,
-          ),
-          createDraftExpense: createCreateDraftExpenseTool(
-            orgId,
-            _options.confirmToolCall,
-          ),
+          createDraftInvoice: createCreateDraftInvoiceTool(orgId),
+          createDraftExpense: createCreateDraftExpenseTool(orgId),
         };
 
   const provider = getCountryProvider(_options.countryCode ?? null);

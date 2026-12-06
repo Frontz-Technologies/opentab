@@ -1,0 +1,102 @@
+import { INVOICE_STATUS, CREDIT_NOTE_STATUS } from "@opentab/db/schema";
+
+/**
+ * What the report queries count, in one place. The SQL in `queries.ts` reads
+ * the status lists below, and the tool catalogue reads the same constants for
+ * its `meta.basis` and descriptions, so a change to what "revenue" or "unpaid"
+ * means is made here and nowhere else.
+ */
+
+/** Invoice statuses counted as revenue (database values). */
+export const REVENUE_INVOICE_STATUSES = [
+  INVOICE_STATUS.SENT,
+  INVOICE_STATUS.PARTIAL,
+  INVOICE_STATUS.PAID,
+] as const;
+
+/** Credit note statuses subtracted from revenue (database values). */
+export const REVENUE_CREDIT_NOTE_STATUSES = [
+  CREDIT_NOTE_STATUS.PUBLISHED,
+  CREDIT_NOTE_STATUS.SENT,
+] as const;
+
+/** Invoice statuses counted as unpaid, together with `balance > 0`. */
+export const OUTSTANDING_INVOICE_STATUSES = [
+  INVOICE_STATUS.SENT,
+  INVOICE_STATUS.PARTIAL,
+] as const;
+
+const INVOICE_STATUS_NAMES = {
+  [INVOICE_STATUS.DRAFT]: "draft",
+  [INVOICE_STATUS.SENT]: "sent",
+  [INVOICE_STATUS.PARTIAL]: "partially_paid",
+  [INVOICE_STATUS.PAID]: "paid",
+  [INVOICE_STATUS.CANCELLED]: "cancelled",
+  [INVOICE_STATUS.PUBLISHED]: "published",
+} as const;
+
+const CREDIT_NOTE_STATUS_NAMES = {
+  [CREDIT_NOTE_STATUS.DRAFT]: "draft",
+  [CREDIT_NOTE_STATUS.PUBLISHED]: "published",
+  [CREDIT_NOTE_STATUS.SENT]: "sent",
+  [CREDIT_NOTE_STATUS.CANCELLED]: "cancelled",
+} as const;
+
+function invoiceStatusNames(ids: readonly number[]): string[] {
+  return ids.map(
+    (id) => INVOICE_STATUS_NAMES[id as keyof typeof INVOICE_STATUS_NAMES],
+  );
+}
+
+function creditNoteStatusNames(ids: readonly number[]): string[] {
+  return ids.map(
+    (id) =>
+      CREDIT_NOTE_STATUS_NAMES[id as keyof typeof CREDIT_NOTE_STATUS_NAMES],
+  );
+}
+
+export type ReportBasis = {
+  /** Column that decides which period a document falls in. */
+  dateField: "issue_date" | "due_date";
+  /** `gross_incl_vat` sums `total`; `net_excl_vat` would sum `subtotal`. */
+  amounts: "gross_incl_vat" | "net_excl_vat";
+  /** Invoice statuses counted, by name. */
+  statuses: string[];
+  /** Whether credit notes are subtracted. */
+  creditNotes: "netted" | "not_applied";
+  /** Credit note statuses subtracted, by name (empty when not applied). */
+  creditNoteStatuses: string[];
+  /** How foreign-currency documents reach the base currency. */
+  conversion: "exchange_rate_stored_on_each_document";
+};
+
+/** Basis of `getRevenue`, `getRevenueByClient` and `getRevenueByPeriod`. */
+export const REVENUE_BASIS: ReportBasis = {
+  dateField: "issue_date",
+  amounts: "gross_incl_vat",
+  statuses: invoiceStatusNames(REVENUE_INVOICE_STATUSES),
+  creditNotes: "netted",
+  creditNoteStatuses: creditNoteStatusNames(REVENUE_CREDIT_NOTE_STATUSES),
+  conversion: "exchange_rate_stored_on_each_document",
+};
+
+/** Basis of `getOutstanding` and the unpaid-invoice queries (`balance`). */
+export const OUTSTANDING_BASIS: ReportBasis = {
+  dateField: "due_date",
+  amounts: "gross_incl_vat",
+  statuses: invoiceStatusNames(OUTSTANDING_INVOICE_STATUSES),
+  creditNotes: "not_applied",
+  creditNoteStatuses: [],
+  conversion: "exchange_rate_stored_on_each_document",
+};
+
+/** One-line plain text of a basis, for tool descriptions. */
+export function describeBasis(basis: ReportBasis): string {
+  const amounts =
+    basis.amounts === "gross_incl_vat" ? "including VAT" : "excluding VAT";
+  const credits =
+    basis.creditNotes === "netted"
+      ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted`
+      : "credit notes are not applied";
+  return `Amounts are ${amounts}; counted invoice statuses: ${basis.statuses.join(", ")}; dated by ${basis.dateField}; ${credits}.`;
+}

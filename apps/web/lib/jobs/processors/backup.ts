@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { pipeline } from "node:stream/promises";
 import { S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { Job } from "bullmq";
@@ -14,10 +15,8 @@ const log = createLogger("backup");
  */
 function validateAgePublicKey(key: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const proc = spawn("age", ["-r", key, "-o", "/dev/null"]);
-    let stderr = "";
-    proc.stderr.on("data", (c: Buffer) => {
-      stderr += c.toString();
+    const proc = spawn("age", ["-r", key, "-o", "/dev/null"], {
+      stdio: ["pipe", "ignore", "ignore"],
     });
     proc.on("error", (err) => {
       reject(
@@ -28,12 +27,7 @@ function validateAgePublicKey(key: string): Promise<void> {
     });
     proc.on("close", (code: number | null) => {
       if (code === 0) resolve();
-      else
-        reject(
-          new Error(
-            `invalid age recipient (exit ${code ?? "?"}): ${stderr.trim() || "no stderr"}`,
-          ),
-        );
+      else reject(new Error(`invalid age recipient (exit ${code ?? "?"})`));
     });
     // empty stdin → age has nothing to encrypt, just validates the recipient
     proc.stdin.end();
@@ -67,14 +61,49 @@ function timestampSlug(): string {
 
 export async function processBackup(_job: Job): Promise<{ key: string }> {
   const dbUrl = process.env.DATABASE_URL;
+  const agePub = process.env.BACKUP_AGE_PUBLIC_KEY;
+  if (!dbUrl) throw new Error("DATABASE_URL is not set");
+
+  if (process.env.BACKUP_MODE === "combined") {
+    if (!agePub) throw new Error("BACKUP_AGE_PUBLIC_KEY is not set");
+    await validateAgePublicKey(agePub);
+    const { processCombinedBackup } = await import("../backup/combined");
+    const { postgresToolConnection } = await import("../backup/tools");
+    const connection = postgresToolConnection(new URL(dbUrl));
+    return processCombinedBackup(async (destination, snapshot) => {
+      const dump = spawn(
+        "pg_dump",
+        ["-Fc", "--snapshot", snapshot, connection.dsn],
+        {
+          stdio: ["ignore", "pipe", "ignore"],
+          env: connection.env,
+        },
+      );
+      const age = spawn("age", ["-r", agePub, "-o", destination], {
+        stdio: ["pipe", "ignore", "ignore"],
+      });
+      const dumpDone = waitForExit(dump, "pg_dump");
+      const ageDone = waitForExit(age, "age");
+      try {
+        await Promise.all([
+          pipeline(dump.stdout, age.stdin),
+          dumpDone,
+          ageDone,
+        ]);
+      } catch {
+        dump.kill();
+        age.kill();
+        await Promise.allSettled([dumpDone, ageDone]);
+        throw new Error("Could not produce the age-encrypted PostgreSQL dump");
+      }
+    });
+  }
+
   const bucket = process.env.BACKUP_S3_BUCKET;
   const region = process.env.BACKUP_S3_REGION;
   const endpoint = process.env.BACKUP_S3_ENDPOINT;
   const accessKey = process.env.BACKUP_S3_ACCESS_KEY;
   const secretKey = process.env.BACKUP_S3_SECRET_KEY;
-  const agePub = process.env.BACKUP_AGE_PUBLIC_KEY;
-
-  if (!dbUrl) throw new Error("DATABASE_URL is not set");
   if (!bucket) throw new Error("BACKUP_S3_BUCKET is not set");
   if (!region) throw new Error("BACKUP_S3_REGION is not set");
   if (!endpoint) throw new Error("BACKUP_S3_ENDPOINT is not set");
@@ -93,7 +122,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
 
   // pg_dump → age → S3 (streamed end-to-end, constant memory)
   const dump = spawn("pg_dump", ["-Fc", dbUrl]);
-  const age = spawn("age", ["-r", agePub, "-o", "/dev/stdout"]);
+  const age = spawn("age", ["-r", agePub]);
 
   dump.stderr.on("data", (c: Buffer) =>
     log.warn("pg_dump stderr", { msg: c.toString() }),

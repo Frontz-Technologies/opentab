@@ -136,34 +136,7 @@ describe("AI tools", () => {
     expect(accountantTools).not.toHaveProperty("createDraftExpense");
   });
 
-  it("returns a confirmation payload before executing a write tool", async () => {
-    const { createTools } = await import("@/lib/ai/tools");
-    const tools = createTools("org-1", { role: "owner" });
-
-    const result = await (tools as any).createDraftInvoice.execute(
-      {
-        contactId: "11111111-1111-4111-8111-111111111111",
-        issueDate: "2026-04-13",
-        items: [
-          {
-            name: "Development",
-            quantity: 1,
-            unitPrice: 100,
-            taxRate: 24,
-          },
-        ],
-      },
-      { toolCallId: "tool-1", messages: [] },
-    );
-
-    expect(result).toMatchObject({
-      confirmation: true,
-      toolName: "createDraftInvoice",
-    });
-    expect(createDraftInvoiceMock).not.toHaveBeenCalled();
-  });
-
-  it("executes the confirmed write tool when approval matches", async () => {
+  it("creates the draft invoice when the tool executes", async () => {
     createDraftInvoiceMock.mockResolvedValue({
       invoice: {
         id: "invoice-1",
@@ -173,25 +146,7 @@ describe("AI tools", () => {
     });
 
     const { createTools } = await import("@/lib/ai/tools");
-    const tools = createTools("org-1", {
-      role: "owner",
-      confirmToolCall: {
-        approved: true,
-        toolName: "createDraftInvoice",
-        args: {
-          contactId: "11111111-1111-4111-8111-111111111111",
-          issueDate: "2026-04-13",
-          items: [
-            {
-              name: "Development",
-              quantity: 1,
-              unitPrice: 100,
-              taxRate: 24,
-            },
-          ],
-        },
-      },
-    });
+    const tools = createTools("org-1", { role: "owner" });
 
     const result = await (tools as any).createDraftInvoice.execute(
       {
@@ -238,64 +193,32 @@ describe("AI tools", () => {
     });
   });
 
-  describe("createDraftExpense confirmation summary", () => {
-    const baseArgs = {
-      expenseDate: "2026-04-13",
-      items: [
-        {
-          name: "Office supplies",
-          quantity: 1,
-          unitPrice: 50,
-          taxRate: 24,
-        },
-      ],
-    };
-
-    it("renders 'Supplier ID: ...' when contactId is set", async () => {
-      const { createTools } = await import("@/lib/ai/tools");
-      const tools = createTools("org-1", { role: "owner" });
-
-      const result = (await (tools as any).createDraftExpense.execute(
-        {
-          ...baseArgs,
-          contactId: "22222222-2222-4222-8222-222222222222",
-        },
-        { toolCallId: "tool-x", messages: [] },
-      )) as { confirmation: true; summary: { details: string[] } };
-
-      expect(result.confirmation).toBe(true);
-      expect(result.summary.details).toContain(
-        "Supplier ID: 22222222-2222-4222-8222-222222222222",
-      );
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+  it("creates the draft expense when the tool executes", async () => {
+    createDraftExpenseMock.mockResolvedValue({
+      expense: { id: "expense-1", expenseNumber: "EXP-0001", total: "62.00" },
     });
 
-    it("renders 'Supplier: <name>' when only contactName is set (free-input)", async () => {
-      const { createTools } = await import("@/lib/ai/tools");
-      const tools = createTools("org-1", { role: "owner" });
+    const { createTools } = await import("@/lib/ai/tools");
+    const tools = createTools("org-1", { role: "owner" });
 
-      const result = (await (tools as any).createDraftExpense.execute(
-        {
-          ...baseArgs,
-          contactName: "Acme Free-Input Co",
-        },
-        { toolCallId: "tool-x", messages: [] },
-      )) as { confirmation: true; summary: { details: string[] } };
+    const result = await (tools as any).createDraftExpense.execute(
+      {
+        expenseDate: "2026-04-13",
+        contactName: "Acme Free-Input Co",
+        items: [
+          { name: "Office supplies", quantity: 1, unitPrice: 50, taxRate: 24 },
+        ],
+      },
+      { toolCallId: "tool-3", messages: [] },
+    );
 
-      expect(result.summary.details).toContain("Supplier: Acme Free-Input Co");
-      expect(result.summary.details).not.toContain("No supplier linked");
-    });
-
-    it("renders 'No supplier linked' when neither contactId nor contactName is set", async () => {
-      const { createTools } = await import("@/lib/ai/tools");
-      const tools = createTools("org-1", { role: "owner" });
-
-      const result = (await (tools as any).createDraftExpense.execute(
-        baseArgs,
-        { toolCallId: "tool-x", messages: [] },
-      )) as { confirmation: true; summary: { details: string[] } };
-
-      expect(result.summary.details).toContain("No supplier linked");
-    });
+    expect(createDraftExpenseMock).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({
+        expenseDate: "2026-04-13",
+        contactName: "Acme Free-Input Co",
+      }),
+    );
+    expect(result).toMatchObject({ created: true, expenseId: "expense-1" });
   });
 });

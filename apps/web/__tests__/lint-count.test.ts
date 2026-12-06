@@ -103,6 +103,29 @@ describe("lint-count", () => {
     ]);
   });
 
+  it("--exact exits 1 when warnings are below the ceiling", () => {
+    const r = run([...writeFixtures(warnings(2), 5), "--exact"]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("lint: 2 warnings, 0 errors (ceiling 5)\n");
+    expect(r.stderr).toContain("Set --max-warnings to 2");
+  });
+
+  it("without --exact still exits 0 below the ceiling", () => {
+    const r = run(writeFixtures(warnings(2), 5));
+    expect(r.status).toBe(0);
+  });
+
+  it("--exact exits 0 when warnings equal the ceiling", () => {
+    const r = run([...writeFixtures(warnings(3), 3), "--exact"]);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
+  });
+
+  it("--exact exits 1 when warnings exceed the ceiling", () => {
+    const r = run([...writeFixtures(warnings(4), 3), "--exact"]);
+    expect(r.status).toBe(1);
+  });
+
   it("exits 2 when package.json has no --max-warnings", () => {
     const r = run(writeFixtures(warnings(1), null));
     expect(r.status).toBe(2);

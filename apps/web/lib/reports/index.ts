@@ -1,0 +1,31 @@
+/**
+ * Reports public surface for other lib modules. Pages and actions inside
+ * `app/` still import the query files directly.
+ *
+ * `basis.ts` says what the revenue and unpaid-invoice queries count. Read it
+ * (never copy the numbers) when you describe a figure to a user or a model.
+ */
+export {
+  getRevenue,
+  getRevenueByClient,
+  getRevenueByPeriod,
+  getOutstanding,
+  getOutstandingAgeing,
+  listOutstandingInvoices,
+} from "./queries";
+export {
+  REVENUE_BASIS,
+  OUTSTANDING_BASIS,
+  describeBasis,
+  REVENUE_INVOICE_STATUSES,
+  REVENUE_CREDIT_NOTE_STATUSES,
+  OUTSTANDING_INVOICE_STATUSES,
+} from "./basis";
+export type { ReportBasis } from "./basis";
+export type {
+  AgeingBucketName,
+  AgeingBucketRow,
+  OutstandingInvoiceRow,
+  RevenueByCientRow,
+  TimeBucketRow,
+} from "./types";

@@ -82,7 +82,7 @@ test.describe("Business Lookup", () => {
       "GEMI lookup runs server-side and is not mockable in CI",
     );
     await page.route(
-      "https://publicity.businessportal.gr/api/autocomplete/802315517",
+      "https://publicity.businessportal.gr/api/autocomplete/123456783",
       async (route) => {
         await route.fulfill({
           status: 200,
@@ -92,10 +92,10 @@ test.describe("Business Lookup", () => {
               autocomplete: [
                 {
                   id: 0,
-                  arGemi: 174184603000,
-                  title: "FRONTZ TECHNOLOGIES",
-                  co_name: "ΦΡΟΝΤΖΟΣ ΙΩΑΝΝΗΣ ΚΑΙ ΣΙΑ Ε.Ε.",
-                  afm: "802315517",
+                  arGemi: 123456789000,
+                  title: "TEST TECHNOLOGIES",
+                  co_name: "ΔΟΚΙΜΑΣΤΙΚΗ ΕΤΑΙΡΕΙΑ Ε.Ε.",
+                  afm: "123456783",
                   companyStatus: "Ενεργή",
                   companyStatusId: 3,
                   type: "Επιχείρηση",
@@ -108,11 +108,11 @@ test.describe("Business Lookup", () => {
     );
 
     await page.goto("/contacts/new");
-    await page.locator('input[name="vatNumber"]').fill("802315517");
+    await page.locator('input[name="vatNumber"]').fill("123456783");
     await page.getByRole("button", { name: "Lookup" }).click();
 
     await expect(page.locator('input[name="company"]')).toHaveValue(
-      "ΦΡΟΝΤΖΟΣ ΙΩΑΝΝΗΣ ΚΑΙ ΣΙΑ Ε.Ε.",
+      "ΔΟΚΙΜΑΣΤΙΚΗ ΕΤΑΙΡΕΙΑ Ε.Ε.",
     );
   });
 

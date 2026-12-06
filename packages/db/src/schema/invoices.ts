@@ -80,6 +80,9 @@ export const invoices = pgTable(
     // Per-org dedup key for CSV imports. Null for any invoice not
     // created via /import/invoices; partial unique index below.
     importIdempotencyKey: varchar("import_idempotency_key", { length: 64 }),
+    // opentab = issued here; external = received from another system
+    // (never submitted to a country integration).
+    origin: varchar("origin", { length: 20 }).notNull().default("opentab"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

@@ -63,7 +63,7 @@ type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
 
 type FieldErrors = Record<string, string[] | undefined>;
 
-const KNOWN_ERROR_KEYS = ["categoryRequired"] as const;
+const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
 
 function formatExpenseError(

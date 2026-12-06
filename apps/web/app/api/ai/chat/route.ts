@@ -1,28 +1,51 @@
+import { createHmac } from "node:crypto";
 import {
   convertToModelMessages,
-  stepCountIs,
+  isStepCount,
   streamText,
+  validateUIMessages,
   type UIMessage,
 } from "ai";
 import {
   getAiSettingsSecret,
   isAiChatEnabled,
 } from "@/lib/actions/ai-settings";
-import { isFeatureEnabled } from "@/lib/ai";
-import { createAiProvider } from "@/lib/ai/provider";
+import { AI_STREAM_FAILURE_TEXT, isFeatureEnabled } from "@/lib/ai";
+import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
-import type { ConfirmToolCall } from "@/lib/ai/types";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-chat");
 
-type ChatRequestBody = {
-  messages?: UIMessage[];
-  confirmToolCall?: ConfirmToolCall;
-};
+/**
+ * Chat history comes from the browser, so a client could forge an approved
+ * tool part. The SDK signs each approval request with this secret and checks
+ * the signature when the approval comes back.
+ */
+function getToolApprovalSecret(): string {
+  const authSecret = process.env.BETTER_AUTH_SECRET;
+  if (!authSecret) {
+    throw new Error("BETTER_AUTH_SECRET is required to sign tool approvals");
+  }
+  return createHmac("sha256", authSecret)
+    .update("opentab:ai-tool-approval")
+    .digest("hex");
+}
+
+async function readMessages(req: Request): Promise<UIMessage[] | null> {
+  try {
+    const body = (await req.json()) as { messages?: unknown };
+    return await validateUIMessages<UIMessage>({ messages: body.messages });
+  } catch (error) {
+    log.warn("AI chat request with invalid messages", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
 
 export async function POST(req: Request): Promise<Response> {
   if (!isFeatureEnabled("chat")) {
@@ -68,14 +91,17 @@ export async function POST(req: Request): Promise<Response> {
 
   const done = log.time("ai-chat-stream");
 
-  const body = (await req.json()) as ChatRequestBody;
-  const messages = await convertToModelMessages(body.messages ?? []);
-  const model = createAiProvider(settings.apiKey, settings.model);
+  const uiMessages = await readMessages(req);
+  if (!uiMessages) {
+    return new Response("Invalid messages", { status: 400 });
+  }
+
   const tools = createTools(orgId, {
     role: session.role,
-    confirmToolCall: body.confirmToolCall,
     countryCode: session.org.countryCode,
   });
+  const messages = await convertToModelMessages(uiMessages, { tools });
+  const model = await createChatModel(settings.apiKey, settings.model);
   const system = await getSystemPrompt(session);
 
   const result = streamText({
@@ -83,7 +109,12 @@ export async function POST(req: Request): Promise<Response> {
     system,
     messages,
     tools,
-    stopWhen: stepCountIs(5),
+    stopWhen: isStepCount(5),
+    toolApproval: {
+      createDraftExpense: "user-approval",
+      createDraftInvoice: "user-approval",
+    },
+    experimental_toolApprovalSecret: getToolApprovalSecret(),
   });
 
   done("AI chat stream initiated", {
@@ -91,5 +122,14 @@ export async function POST(req: Request): Promise<Response> {
     messageCount: messages.length,
   });
 
-  return result.toUIMessageStreamResponse();
+  return result.toUIMessageStreamResponse({
+    originalMessages: uiMessages,
+    onError: (error) => {
+      log.error("AI chat stream error", {
+        orgId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return AI_STREAM_FAILURE_TEXT;
+    },
+  });
 }

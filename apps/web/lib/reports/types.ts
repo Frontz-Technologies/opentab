@@ -21,6 +21,35 @@ export interface RevenueByCientRow {
   total: number;
 }
 
+export type AgeingBucketName =
+  | "not_due"
+  | "overdue_1_30"
+  | "overdue_31_60"
+  | "overdue_61_90"
+  | "overdue_over_90"
+  | "no_due_date";
+
+export interface AgeingBucketRow {
+  bucket: AgeingBucketName;
+  total: number;
+  count: number;
+}
+
+export interface OutstandingInvoiceRow {
+  id: string;
+  invoiceNumber: string | null;
+  contactId: string | null;
+  contactName: string;
+  issueDate: string;
+  dueDate: string | null;
+  currencyCode: string;
+  /** Remaining balance in the document's own currency. */
+  balanceOriginal: number;
+  /** Remaining balance in the base currency. */
+  balance: number;
+  daysOverdue: number;
+}
+
 export interface ExpenseByCategoryRow {
   categoryId: string;
   category: string;

@@ -2,11 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { Bot } from "lucide-react";
-import { useAiChatStore } from "@/hooks/use-ai-chat-store";
+import { useAiChat } from "@/components/ai/ai-chat-provider";
 
 export function AiChatHeader() {
   const t = useTranslations("ai");
-  const isStreaming = useAiChatStore((state) => state.isStreaming);
+  const { status } = useAiChat();
+  const isStreaming = status === "submitted" || status === "streaming";
 
   return (
     <div className="border-b border-on-surface/10 px-5 py-4">

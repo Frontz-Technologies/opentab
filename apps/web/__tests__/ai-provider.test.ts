@@ -1,0 +1,60 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const warnMock = vi.fn();
+
+vi.mock("@/lib/logging", () => ({
+  createLogger: () => ({
+    warn: warnMock,
+    info: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  }),
+}));
+
+vi.mock("@ai-sdk/openai", () => ({
+  createOpenAI: () => (model: string) => ({ realModelId: model }),
+}));
+
+vi.mock("@/lib/ai/mock-model", () => ({
+  createMockChatModel: () => ({ specificationVersion: "v4" }),
+}));
+
+describe("createChatModel", () => {
+  beforeEach(() => {
+    warnMock.mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("returns the mock model when OPENTAB_E2E_MOCK_MODEL=1", async () => {
+    vi.stubEnv("OPENTAB_E2E_MOCK_MODEL", "1");
+    const { createChatModel } = await import("@/lib/ai/provider");
+    const result = await createChatModel("key", "openai/gpt-4.1-mini");
+
+    expect(result).toHaveProperty("specificationVersion", "v4");
+    expect(result).not.toHaveProperty("realModelId");
+    expect(warnMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["", "0", "true", "on"])(
+    "returns the real model when OPENTAB_E2E_MOCK_MODEL=%j",
+    async (value) => {
+      vi.stubEnv("OPENTAB_E2E_MOCK_MODEL", value);
+      const { createChatModel } = await import("@/lib/ai/provider");
+      const result = await createChatModel("key", "openai/gpt-4.1-mini");
+
+      expect(result).toEqual({ realModelId: "openai/gpt-4.1-mini" });
+      expect(warnMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns the real model when the variable is unset", async () => {
+    delete process.env.OPENTAB_E2E_MOCK_MODEL;
+    const { createChatModel } = await import("@/lib/ai/provider");
+    const result = await createChatModel("key", "openai/gpt-4.1-mini");
+
+    expect(result).toEqual({ realModelId: "openai/gpt-4.1-mini" });
+  });
+});

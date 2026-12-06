@@ -1,0 +1,26 @@
+services:
+  backup:
+    image: opentab-backup-runner
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      target: backup-runner
+    restart: unless-stopped
+    env_file: .env.backup
+    environment:
+      BACKUP_MODE: combined
+      RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+    secrets:
+      - restic_password
+    volumes:
+      - type: bind
+        source: ${BACKUP_SCRATCH_SOURCE:?Set the private scratch directory on the backup runner}
+        target: /tmp
+      - type: bind
+        source: ${BACKUP_UPLOADS_SOURCE:-./backup-unused-uploads}
+        target: /source-uploads
+        read_only: true
+
+secrets:
+  restic_password:
+    file: ${BACKUP_RESTIC_PASSWORD_SOURCE:?Set the runtime repository password file}

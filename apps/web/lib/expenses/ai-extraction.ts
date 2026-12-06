@@ -46,7 +46,7 @@ export interface ExtractedLineItem {
   name: string;
   quantity: string;
   unitPrice: string;
-  taxRate: string;
+  taxRate: string | null;
 }
 
 export interface ExtractedExpenseData {
@@ -68,7 +68,7 @@ export interface CategoryHint {
 /**
  * Build the extraction schema.
  *
- * IMPORTANT: Zod v4's `z.toJSONSchema()` (which AI SDK v6 invokes under
+ * IMPORTANT: Zod v4's `z.toJSONSchema()` (which the AI SDK invokes under
  * the hood when `generateObject({ schema })` is called) cannot represent
  * `.transform()` — it throws "Transforms cannot be represented in JSON
  * Schema". Keep this schema pure data-shape: scalar types, unions,
@@ -151,7 +151,7 @@ export function normalizeExtractedData(raw: {
       name: coerceString(li.name, ""),
       quantity: normalizeMoneyString(li.quantity, "1", 4),
       unitPrice: normalizeMoneyString(li.unitPrice, "0", 2),
-      taxRate: normalizeMoneyString(li.taxRate, "0", 2),
+      taxRate: normalizeMoneyString(li.taxRate, "", 2) || null,
     })),
   };
 }
@@ -183,7 +183,7 @@ export function getExtractionStrategy(
 
 /**
  * Prepare content blocks for the AI message based on the extraction strategy.
- * AI SDK v6 (ai@^6): file/image parts use `mediaType`, not `mimeType`.
+ * In the AI SDK, file/image parts use `mediaType`, not `mimeType`.
  */
 function buildContentBlocks(
   buffer: Buffer,
@@ -226,7 +226,7 @@ Required JSON format:
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
-  "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number"}]
+  "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number or null"}]
 }${categoryBlock}
 
 Numeric fields (totalAmount, quantity, unitPrice, taxRate) must be plain
@@ -235,6 +235,9 @@ separators. Round unitPrice, taxRate, and totalAmount to at most 2 decimals;
 quantity to at most 4 decimals. Examples: 3.99 not "3,99" or "3.99 €";
 0.99 not "0.9975"; 24 not "24%"; 1 not "1.00 pcs". taxRate is the VAT
 percentage (e.g. 24, 13, 6, 0), not the VAT amount.
+Use 0 only when the document shows that no VAT was charged (for example,
+explicit 0% VAT, a VAT exemption, or reverse charge without VAT charged).
+Otherwise, use null if you cannot determine the VAT percentage.
 
 Return ONLY valid JSON.`;
 }
