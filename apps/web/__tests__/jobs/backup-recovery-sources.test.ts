@@ -31,6 +31,8 @@ const contents = new Map([
 ]);
 let references: { path: string; size: number; sha256: string | null }[];
 let referenceQuery = "";
+let manifestFiles: { path: string; size: number; sha256: string | null }[];
+let hasSourceColumns = true;
 
 beforeEach(() => {
   vi.stubEnv("BACKUP_SET", "tenant");
@@ -41,6 +43,8 @@ beforeEach(() => {
   vi.stubEnv("BACKUP_RESTORE_S3_BUCKET", "");
   references = [attachment, source];
   referenceQuery = "";
+  manifestFiles = [attachment, source];
+  hasSourceColumns = true;
   run.mockReset().mockImplementation(async (step, _command, args) => {
     switch (step) {
       case "Finding completed recovery points":
@@ -58,12 +62,14 @@ beforeEach(() => {
         }
         await writeFile(
           join(directory, "manifest.json"),
-          JSON.stringify({ version: 1, files: [attachment, source] }),
+          JSON.stringify({ version: 1, files: manifestFiles }),
         );
         return "";
       }
       case "Reading restored invoice data":
         return "invoice";
+      case "Checking restored source file columns":
+        return hasSourceColumns ? "t" : "f";
       case "Reading restored attachment references":
         referenceQuery = String(args[args.length - 1]);
         await writeFile(
@@ -109,5 +115,20 @@ describe("recovery of source files", () => {
     await expect(recoverBackup({ drill: true })).rejects.toThrow(
       "do not match",
     );
+  });
+
+  it("skips source files when restoring a snapshot from before they existed", async () => {
+    hasSourceColumns = false;
+    manifestFiles = [attachment];
+    references = [attachment];
+    await withBackupScratch(async (directory) => {
+      vi.stubEnv("BACKUP_RESTORE_UPLOADS_DIR", directory);
+      await expect(recoverBackup({ drill: false })).resolves.toEqual({
+        snapshot: id,
+        files: 1,
+      });
+    });
+    expect(referenceQuery).not.toContain("inbound_document");
+    expect(referenceQuery).toContain("public.expense_attachment");
   });
 });

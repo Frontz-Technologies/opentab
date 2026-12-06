@@ -319,6 +319,30 @@ describe("safeFetch", () => {
     ).rejects.toThrow("Response too large");
   });
 
+  it("times out when the DNS lookup never resolves", async () => {
+    lookupMock.mockReturnValue(new Promise(() => {}));
+
+    await expect(
+      safeFetch("https://files.example.com/a", { timeoutMs: 20 }),
+    ).rejects.toThrow("timed out");
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it("times out when a redirect hop's DNS lookup never resolves", async () => {
+    lookupMock
+      .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }])
+      .mockReturnValueOnce(new Promise(() => {}));
+    replyWith({
+      status: 302,
+      headers: { location: "https://cdn.example.com/b" },
+    });
+
+    await expect(
+      safeFetch("https://files.example.com/a", { timeoutMs: 50 }),
+    ).rejects.toThrow("timed out");
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
   it("times out when the server never answers", async () => {
     dnsAnswers("93.184.216.34");
     requestMock.mockImplementation((options: { signal: AbortSignal }) => {

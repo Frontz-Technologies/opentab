@@ -58,6 +58,22 @@ function dropHeaders(
   );
 }
 
+/** Rejects when the signal aborts, so a slow DNS lookup cannot outlive the deadline. */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      work.catch(() => undefined);
+      reject(new SafeFetchError("Request timed out"));
+      return;
+    }
+    const onAbort = () => reject(new SafeFetchError("Request timed out"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 /** Sends one request to an already validated address and returns the response head. */
 function requestOnce(
   url: URL,
@@ -166,7 +182,10 @@ export async function safeFetch(
       }
 
       const hostname = stripBrackets(parsed.hostname);
-      const target = await assertPublicAddress(hostname);
+      const target = await untilAborted(
+        assertPublicAddress(hostname),
+        controller.signal,
+      );
       const res = await requestOnce(
         parsed,
         hostname,
