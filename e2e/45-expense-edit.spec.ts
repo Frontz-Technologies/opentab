@@ -24,7 +24,7 @@ test.afterAll(async () => {
 /** Opens the detail page of the seeded expense with this supplier number. */
 async function openExpense(number: string) {
   await page.goto("/expenses");
-  await page.getByText(number).first().click();
+  await page.getByText(number).filter({ visible: true }).first().click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
 }
 
