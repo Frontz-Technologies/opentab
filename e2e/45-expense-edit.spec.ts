@@ -141,6 +141,34 @@ test("an unknown or malformed id gives not found", async () => {
   }
 });
 
+test("a file of exactly 10 MiB is added, one byte more is refused", async () => {
+  const TEN_MIB = 10 * 1024 * 1024;
+  const pdf = (size: number) => {
+    const bytes = Buffer.alloc(size);
+    bytes.write(`%PDF-1.4 e2e ${Date.now()}-${size}`);
+    return bytes;
+  };
+  await openExpense(SEEDED.mismatch);
+
+  const choose = async (buffer: Buffer) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add file" }).click(),
+    ]);
+    await chooser.setFiles({
+      name: "receipt.pdf",
+      mimeType: "application/pdf",
+      buffer,
+    });
+  };
+
+  await choose(pdf(TEN_MIB + 1));
+  await expect(page.getByText("The file is larger than 10 MB.")).toBeVisible();
+
+  await choose(pdf(TEN_MIB));
+  await expect(page.getByText("File added.")).toBeVisible({ timeout: 30_000 });
+});
+
 test("adding a file on the To do row clears the missing receipt row", async () => {
   await page.goto(
     `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,

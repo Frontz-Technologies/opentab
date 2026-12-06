@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
     // The default body limit is 1 MB, too small for a phone photo of a
     // receipt. The upload action itself refuses files over 10 MiB.
     serverActions: { bodySizeLimit: "11mb" },
+    // Middleware buffers the request body first and cuts it at 10 MB by
+    // default, so a 10 MiB file would reach the action truncated.
+    middlewareClientMaxBodySize: "11mb",
   },
   async redirects() {
     return [
