@@ -21,7 +21,6 @@
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
 export { ingestSourceRecord } from "./ingest";
-export { OrgLockTimeoutError } from "./lock";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
@@ -32,6 +31,7 @@ export { resolveFlag, confirmNoVat } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { sourceRecordSchema } from "./types";
+export { OrgLockTimeoutError } from "./lock";
 export type {
   DocumentRow,
   ExceptionKind,
