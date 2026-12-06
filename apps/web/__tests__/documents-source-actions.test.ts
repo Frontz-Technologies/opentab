@@ -306,6 +306,50 @@ describe("documents: create expense and ignore from a source record", () => {
     });
   });
 
+  describe("two open flags on one source row", () => {
+    async function seedTwoFlags(forOrg = orgId) {
+      const target = await seedExpense(dbHolder.current, forOrg);
+      const doc = await seedRecord({}, forOrg);
+      const flags = await dbHolder.current
+        .insert(documentFlags)
+        .values(
+          ["number_conflict", "cancelled_in_source"].map((kind) => ({
+            orgId: forOrg,
+            kind,
+            expenseId: target.id,
+            inboundDocumentId: doc.id,
+          })),
+        )
+        .returning();
+      return { doc, flags };
+    }
+
+    it("ignores the row only when its last flag is settled", async () => {
+      const { doc, flags } = await seedTwoFlags();
+      expect(await resolveFlag(orgId, flags[0].id, "dismiss")).toEqual({
+        kind: "dismissed",
+      });
+      expect((await rowOf(doc.id)).status).toBe(
+        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      );
+      expect(await resolveFlag(orgId, flags[1].id, "keep")).toEqual({
+        kind: "resolved",
+      });
+      expect((await rowOf(doc.id)).status).toBe(
+        INBOUND_DOCUMENT_STATUS.IGNORED,
+      );
+    });
+
+    it("leaves another org's row alone", async () => {
+      const theirs = await seedTwoFlags(otherOrgId);
+      await resolveFlag(orgId, theirs.flags[0].id, "dismiss");
+      await resolveFlag(orgId, theirs.flags[1].id, "dismiss");
+      expect((await rowOf(theirs.doc.id)).status).toBe(
+        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      );
+    });
+  });
+
   describe("describeExceptions", () => {
     it("adds details and the reason a record cannot become an expense", async () => {
       const credit = await seedRecord({

@@ -1,4 +1,4 @@
-import { and, eq, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
   documentFlags,
   expenses,
@@ -14,6 +14,7 @@ import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
   createExpenseFromSourceRecord,
+  openFlagOn,
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense } from "./link";
@@ -36,7 +37,8 @@ export type ResolveFlagResult =
 
 /**
  * Keeping the existing record or dismissing the flag settles the source row
- * too, so it does not linger as an unprocessed record.
+ * too, so it does not linger as an unprocessed record. The row is only
+ * ignored once its last open flag is settled.
  */
 async function ignoreUnlinkedSource(
   orgId: string,
@@ -55,6 +57,7 @@ async function ignoreUnlinkedSource(
         eq(inboundDocuments.id, inboundDocumentId),
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        notExists(openFlagOn(orgId)),
       ),
     );
 }
@@ -93,7 +96,7 @@ async function resolveNotDuplicate(
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted.
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
- * set an unlinked source row to IGNORED. Reads and writes are scoped to
+ * set an unlinked source row to IGNORED once no other open flag points at it. Reads and writes are scoped to
  * `orgId`. `action` and `flagId` come from a caller and are checked at run
  * time: an unknown action is `unsupported` and changes nothing; an id that is
  * not a UUID is `not_found`.

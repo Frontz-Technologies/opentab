@@ -37,7 +37,8 @@ export type CreateFromSourceResult =
 
 export const USER_IGNORED_REASON = "user_ignored";
 
-const openFlagOn = (orgId: string) =>
+/** Subquery: an open flag of this org on the outer `inbound_document` row. */
+export const openFlagOn = (orgId: string) =>
   db
     .select({ one: sql`1` })
     .from(documentFlags)
@@ -123,6 +124,8 @@ export async function createExpenseFromSourceRecord(
             eq(inboundDocuments.id, row.id),
             eq(inboundDocuments.orgId, orgId),
             eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+            // A flag raised since the early check still blocks the claim.
+            options.closeFlagId ? undefined : notExists(openFlagOn(orgId)),
           ),
         )
         .returning({ id: inboundDocuments.id });
