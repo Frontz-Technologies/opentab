@@ -131,9 +131,13 @@ test.describe("AI chat threads", () => {
     await expect(assistantBubbles(page)).toHaveCount(1);
     await expect(page.getByText(`thread one ${tag}`)).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Chat history" }).click();
-    await page.getByRole("menuitem", { name: `thread one ${tag}` }).click();
+    // Picked with the keyboard: typing then continues in the message input.
+    await page.getByRole("button", { name: "Chat history" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: `thread one ${tag}` }).focus();
+    await page.keyboard.press("Enter");
     await expect(page.getByText(`thread one ${tag}`)).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
     await expect(page.getByText(`thread two ${tag}`)).toHaveCount(0);
 
     // Deleting the open thread starts a fresh one and drops it from the list.
@@ -183,24 +187,5 @@ test.describe("AI chat threads", () => {
       (el) => el.scrollWidth - el.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-  });
-
-  test("after picking a thread with the keyboard, typing goes to the input", async ({
-    page,
-  }) => {
-    await openChat(page);
-    await send(page, `keyboard pick ${tag}`);
-    await expect(assistantBubbles(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "New chat" }).click();
-    await send(page, `keyboard other ${tag}`);
-    await expect(assistantBubbles(page)).toHaveCount(1);
-
-    await page.getByRole("button", { name: "Chat history" }).focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { name: `keyboard pick ${tag}` }).focus();
-    await page.keyboard.press("Enter");
-
-    await expect(page.getByText(`keyboard pick ${tag}`).first()).toBeVisible();
-    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
   });
 });
