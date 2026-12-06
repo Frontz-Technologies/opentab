@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
 import { ReportsTabs } from "../reports-tabs";
+import { resolveReportPeriod } from "../actions";
 import { VatClient } from "./vat-client";
 
 export default async function VatReportPage() {
@@ -17,13 +18,7 @@ export default async function VatReportPage() {
   const t = await getTranslations("reports");
   const tNav = await getTranslations("nav");
 
-  const now = new Date();
-  const startDate = new Date(now.getFullYear(), now.getMonth(), 1)
-    .toISOString()
-    .slice(0, 10);
-  const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-    .toISOString()
-    .slice(0, 10);
+  const { start: startDate, end: endDate } = await resolveReportPeriod("month");
 
   return (
     <>
