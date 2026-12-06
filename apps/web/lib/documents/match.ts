@@ -58,6 +58,49 @@ export type CanonicalMatch =
   | { kind: "possible_duplicate"; target: MatchTarget }
   | { kind: "amount_mismatch"; target: MatchTarget };
 
+/**
+ * Decides on candidates that carry the record's number. Without a record
+ * date the window cannot tell a re-send from next year's invoice, so a
+ * number match is flagged, never linked.
+ */
+function matchByNumber<T extends { id: string; expenseDate: string }>(
+  sameNumber: T[],
+  isExact: (c: T) => boolean,
+  issueDate: string | null,
+): CanonicalMatch | null {
+  const expense = (id: string): MatchTarget => ({ type: "expense", id });
+  if (issueDate === null) {
+    const exact = sameNumber.find(isExact);
+    if (exact) {
+      return { kind: "possible_duplicate", target: expense(exact.id) };
+    }
+    const first = sameNumber[0];
+    return first
+      ? { kind: "amount_mismatch", target: expense(first.id) }
+      : null;
+  }
+  const exact = closestInWindow(
+    sameNumber.filter(isExact),
+    issueDate,
+    NUMBER_MATCH_WINDOW_DAYS,
+  );
+  if (exact) {
+    return {
+      kind: "linked",
+      target: expense(exact.id),
+      method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+    };
+  }
+  const mismatch = closestInWindow(
+    sameNumber,
+    issueDate,
+    NUMBER_MATCH_WINDOW_DAYS,
+  );
+  return mismatch
+    ? { kind: "amount_mismatch", target: expense(mismatch.id) }
+    : null;
+}
+
 const cents = (value: string) => Number(value).toFixed(2);
 
 /**
@@ -153,42 +196,14 @@ export async function findCanonicalMatch(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
-  const isExact = (c: (typeof withNumbers)[number]) =>
-    cents(c.total) === total &&
-    (!record.currency || c.currencyCode === record.currency);
-
-  if (record.issueDate === null) {
-    // Without a date the window cannot tell a re-send from next year's
-    // invoice, so a number match is flagged, never linked.
-    const exact = sameNumber.find(isExact);
-    if (exact) {
-      return { kind: "possible_duplicate", target: target(exact.id) };
-    }
-    if (sameNumber[0]) {
-      return { kind: "amount_mismatch", target: target(sameNumber[0].id) };
-    }
-  } else {
-    const exact = closestInWindow(
-      sameNumber.filter(isExact),
-      record.issueDate,
-      NUMBER_MATCH_WINDOW_DAYS,
-    );
-    if (exact) {
-      return {
-        kind: "linked",
-        target: target(exact.id),
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
-      };
-    }
-    const mismatch = closestInWindow(
-      sameNumber,
-      record.issueDate,
-      NUMBER_MATCH_WINDOW_DAYS,
-    );
-    if (mismatch) {
-      return { kind: "amount_mismatch", target: target(mismatch.id) };
-    }
-  }
+  const byNumber = matchByNumber(
+    sameNumber,
+    (c) =>
+      cents(c.total) === total &&
+      (!record.currency || c.currencyCode === record.currency),
+    record.issueDate,
+  );
+  if (byNumber) return byNumber;
 
   const nearDuplicate = withNumbers.find(
     (c) =>
