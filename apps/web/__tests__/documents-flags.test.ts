@@ -221,4 +221,87 @@ describe("document flags", () => {
       .where(eq(documentFlags.id, dismissed.flagId));
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
   });
+
+  it("use_source leaves items summing exactly to the new total and VAT", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId, {
+      supplierInvoiceNumber: "NR1",
+      contactVatNumber: "123456789",
+      total: "99.99",
+      subtotal: "80.64",
+      taxAmount: "19.35",
+    });
+    await dbHolder.current
+      .delete(expenseItems)
+      .where(eq(expenseItems.expenseId, expense.id));
+    await dbHolder.current.insert(expenseItems).values(
+      [1, 2, 3].map((n) => ({
+        expenseId: expense.id,
+        sortOrder: n,
+        name: `Line ${n}`,
+        unitPrice: "26.88",
+        taxRate: "24.00",
+        taxAmount: "6.45",
+        lineTotal: "33.33",
+      })),
+    );
+    const outcome = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        externalRef: "ROUND-1",
+        documentNumber: "NR1",
+        amount: "100.00",
+      }),
+    );
+    if (outcome.kind !== "flagged") throw new Error("expected flagged");
+
+    await resolveFlag(orgId, outcome.flagIds[0], "use_source");
+
+    const items = await dbHolder.current
+      .select()
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, expense.id));
+    const cents = (v: string) => Math.round(Number(v) * 100);
+    const [saved] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
+    expect(saved.total).toBe("100.00");
+    expect(items.reduce((sum, i) => sum + cents(i.lineTotal), 0)).toBe(10000);
+    expect(items.reduce((sum, i) => sum + cents(i.taxAmount), 0)).toBe(
+      cents(saved.taxAmount),
+    );
+    expect(cents(saved.subtotal) + cents(saved.taxAmount)).toBe(10000);
+  });
+
+  it("use_source is unsupported on a possible_duplicate flag and changes nothing", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId, {
+      supplierInvoiceNumber: null,
+      contactVatNumber: "314159265",
+    });
+    const outcome = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        externalRef: "DUP-USE",
+        counterpartyTaxId: "314159265",
+        documentNumber: "D-1",
+        amount: "124.00",
+      }),
+    );
+    if (outcome.kind !== "flagged") throw new Error("expected flagged");
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, outcome.flagIds[0]));
+    expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
+
+    const result = await resolveFlag(orgId, flag.id, "use_source");
+
+    expect(result).toEqual({ kind: "unsupported" });
+    const [after] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    expect(after.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+  });
 });

@@ -70,7 +70,8 @@ async function ignoreUnlinkedSource(
 }
 
 /**
- * Settles one open flag. `use_source` scales the expense and its items to the
+ * Settles one open flag. `use_source` only applies to `amount_mismatch`
+ * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
  * source total and links the source row when it is not linked yet, with
  * method `manual`; it is `unsupported` when the currencies differ or the
  * expense total is zero. `keep` leaves the expense untouched and resolves.
@@ -97,7 +98,11 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    if (!flag.expenseId || !flag.inboundDocumentId) {
+    if (
+      flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
+      !flag.expenseId ||
+      !flag.inboundDocumentId
+    ) {
       return { kind: "unsupported" };
     }
     const expenseId = flag.expenseId;

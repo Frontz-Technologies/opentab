@@ -232,6 +232,7 @@ export async function ingestSourceRecord(
   if (match.kind === "linked") {
     const outcome = await applyLink(orgId, inserted, match);
     if (outcome) return outcome;
+    // The target vanished between match and link: treat the record as unmatched.
   }
 
   if (match.kind === "possible_duplicate" || match.kind === "amount_mismatch") {
