@@ -200,6 +200,7 @@ const GREEK_GROUP_TAX_MAP: Record<string, TaxCodeMapping> = {
 export const greeceProvider: CountryProvider = {
   code: "GR",
   name: "Greece",
+  defaultTimeZone: "Europe/Athens",
 
   capabilities: {
     taxOfficeList: true,
