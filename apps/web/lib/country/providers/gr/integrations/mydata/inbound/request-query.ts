@@ -64,7 +64,6 @@ function assertContinuation(c: Continuation | undefined): Continuation | null {
   for (const key of keys) {
     if (typeof key !== "string") invalid();
     if (key.length < 1 || key.length > MAX_KEY_LENGTH) invalid();
-    // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u001f\u007f]/.test(key)) invalid();
   }
   return c;

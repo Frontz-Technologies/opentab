@@ -15,6 +15,10 @@ export const classificationSchema = z.object({
   classificationType: text.optional(),
   classificationCategory: text.optional(),
   amount: amountString,
+  /** Expenses classifications may also carry the VAT split. */
+  vatAmount: amountString.optional(),
+  vatCategory: intString.optional(),
+  vatExemptionCategory: intString.optional(),
   id: intString.optional(),
 });
 

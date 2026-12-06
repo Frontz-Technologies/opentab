@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional test data -->
+<RequestedDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0" xmlns:icls="https://www.aade.gr/myDATA/incomeClassificaton/v1.0" xmlns:ecls="https://www.aade.gr/myDATA/expensesClassificaton/v1.0" xmlns:pm="https://www.aade.gr/myDATA/paymentMethod/v1.0">
+  <cancelledInvoicesDoc>
+    <cancelledInvoice>
+      <invoiceMark>999000000020</invoiceMark>
+      <cancellationMark>999000000021</cancellationMark>
+      <cancellationDate>2025-05-01</cancellationDate>
+    </cancelledInvoice>
+  </cancelledInvoicesDoc>
+  <incomeClassificationsDoc>
+    <icls:incomeInvoiceClassification>
+      <icls:invoiceMark>999000000022</icls:invoiceMark>
+      <icls:classificationMark>999000000023</icls:classificationMark>
+      <icls:entityVatNumber>000000002</icls:entityVatNumber>
+      <icls:invoicesIncomeClassificationDetails>
+        <icls:lineNumber>1</icls:lineNumber>
+        <icls:incomeClassificationDetailData>
+          <icls:classificationType>E3_561_001</icls:classificationType>
+          <icls:classificationCategory>category1_3</icls:classificationCategory>
+          <icls:amount>100.00</icls:amount>
+        </icls:incomeClassificationDetailData>
+      </icls:invoicesIncomeClassificationDetails>
+    </icls:incomeInvoiceClassification>
+  </incomeClassificationsDoc>
+  <expensesClassificationsDoc>
+    <ecls:expensesInvoiceClassification>
+      <ecls:invoiceMark>999000000024</ecls:invoiceMark>
+      <ecls:classificationMark>999000000025</ecls:classificationMark>
+      <ecls:invoicesExpensesClassificationDetails>
+        <ecls:lineNumber>1</ecls:lineNumber>
+        <ecls:expensesClassificationDetailData>
+          <ecls:classificationType>E3_102_001</ecls:classificationType>
+          <ecls:classificationCategory>category2_1</ecls:classificationCategory>
+          <ecls:amount>50.00</ecls:amount>
+          <ecls:vatAmount>12.00</ecls:vatAmount>
+          <ecls:vatCategory>1</ecls:vatCategory>
+        </ecls:expensesClassificationDetailData>
+      </ecls:invoicesExpensesClassificationDetails>
+    </ecls:expensesInvoiceClassification>
+  </expensesClassificationsDoc>
+  <paymentMethodsDoc>
+    <pm:paymentMethods>
+      <pm:invoiceMark>999000000026</pm:invoiceMark>
+      <pm:paymentMethodMark>999000000027</pm:paymentMethodMark>
+      <pm:paymentMethodDetails>
+        <type>3</type>
+        <amount>62.00</amount>
+      </pm:paymentMethodDetails>
+    </pm:paymentMethods>
+  </paymentMethodsDoc>
+</RequestedDoc>

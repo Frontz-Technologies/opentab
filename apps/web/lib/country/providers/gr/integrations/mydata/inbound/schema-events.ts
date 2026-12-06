@@ -9,7 +9,6 @@ const tokenKey = z
   .string()
   .min(1)
   .max(1024)
-  // eslint-disable-next-line no-control-regex
   .regex(/^[^\u0000-\u001f\u007f]*$/);
 
 export const continuationSchema = z.object({
