@@ -6,9 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Paperclip, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-// Straight from the file: the module index also pulls in server-only code.
-// eslint-disable-next-line boundaries/dependencies -- a client-safe constant
-import { MAX_RECEIPT_BYTES } from "@/lib/expenses/file-checks";
+import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import {
   addExpenseFile,
   removeExpenseFile,
