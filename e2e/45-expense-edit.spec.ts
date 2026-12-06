@@ -108,7 +108,7 @@ test("choosing a category on the To do row clears the missing category row", asy
     `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
   );
   const rows = page.locator("li").filter({ hasText: SEEDED.cancelled });
-  const picker = rows.getByRole("combobox");
+  const picker = rows.locator('button[aria-haspopup="listbox"]');
   await expect(picker).toHaveCount(1);
 
   await picker.click();
