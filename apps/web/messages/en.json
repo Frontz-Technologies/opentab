@@ -59,6 +59,20 @@
     "streamError": "The assistant could not finish this answer. Try again.",
     "requestFailed": "The assistant is not available right now. Try again later.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
+    "threads": {
+      "history": "Chat history",
+      "newChat": "New chat",
+      "untitled": "Untitled chat",
+      "empty": "No saved chats yet",
+      "delete": "Delete chat",
+      "deleteTitle": "Delete this chat?",
+      "deleteBody": "This conversation will be deleted for good.",
+      "cancel": "Cancel",
+      "loadFailed": "That chat could not be opened or deleted. Try again.",
+      "threadFull": "This chat is full. Start a new chat to continue.",
+      "threadNotFound": "This chat no longer exists. Start a new chat.",
+      "messageTooLong": "That message is too long. Shorten it and try again."
+    },
     "approval": {
       "title": "Confirmation required",
       "approve": "Approve",

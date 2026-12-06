@@ -9,7 +9,8 @@ import { useAiChat } from "@/components/ai/ai-chat-provider";
 export function AiChatInput() {
   const t = useTranslations("ai");
   const [value, setValue] = useState("");
-  const { sendMessage, status, stop, clearError, messages } = useAiChat();
+  const { sendMessage, status, stop, clearError, messages, ready } =
+    useAiChat();
   const isStreaming = status === "submitted" || status === "streaming";
   // A new message while an approval card is open would leave that tool call
   // unanswered in the history the server receives.
@@ -18,7 +19,8 @@ export function AiChatInput() {
     ?.parts.some(
       (part) => isToolUIPart(part) && part.state === "approval-requested",
     );
-  const isBusy = isStreaming || Boolean(awaitsApproval);
+  // Until the saved thread is looked up, a message would go to the wrong one.
+  const isBusy = isStreaming || Boolean(awaitsApproval) || !ready;
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

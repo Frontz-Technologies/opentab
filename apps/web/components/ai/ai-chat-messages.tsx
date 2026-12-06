@@ -8,9 +8,9 @@ import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai";
 
 export function AiChatMessages() {
   const t = useTranslations("ai");
-  const { messages, status, error } = useAiChat();
+  const { messages, status, error, failed } = useAiChat();
 
-  if (messages.length === 0 && !error) {
+  if (messages.length === 0 && !error && !failed) {
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-8 text-center">
         <div className="max-w-xs space-y-3">
@@ -31,9 +31,15 @@ export function AiChatMessages() {
   const showWorking =
     isBusy && (last?.role !== "assistant" || !hasVisibleContent(last));
 
-  let errorText: string | null = null;
+  let errorText: string | null = failed ? t("threads.loadFailed") : null;
   if (error) {
     if (/rate limit/i.test(error.message)) errorText = t("rateLimited");
+    else if (error.message === "thread_full")
+      errorText = t("threads.threadFull");
+    else if (error.message === "message_too_long")
+      errorText = t("threads.messageTooLong");
+    else if (error.message === "Not Found")
+      errorText = t("threads.threadNotFound");
     else if (error.message === AI_STREAM_FAILURE_TEXT)
       errorText = t("streamError");
     else errorText = t("requestFailed");
