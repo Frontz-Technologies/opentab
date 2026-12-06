@@ -20,7 +20,7 @@ export function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-export function round1(n: number): number {
+function round1(n: number): number {
   return Math.round((n + Number.EPSILON) * 10) / 10;
 }
 

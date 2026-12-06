@@ -5,7 +5,7 @@ import { ToolError, type CatalogueTool, type ToolContext } from "./types";
 const log = createLogger("tool-catalogue");
 
 /** Largest serialized output a tool may return. */
-export const MAX_OUTPUT_BYTES = 32 * 1024;
+const MAX_OUTPUT_BYTES = 32 * 1024;
 
 /**
  * The one way to run a tool: parse the input, run the handler, check the

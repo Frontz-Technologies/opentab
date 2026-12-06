@@ -22,7 +22,7 @@ export type ToolContext = {
   db?: Db;
 };
 
-export type ToolAnnotations = {
+type ToolAnnotations = {
   readOnlyHint: true;
   openWorldHint: false;
   idempotentHint: true;
