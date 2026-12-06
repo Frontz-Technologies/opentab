@@ -349,6 +349,13 @@ describe("documents: create expense and ignore from a source record", () => {
       expect((await rowOf(theirs.doc.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.UNMATCHED,
       );
+      const open = await dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.inboundDocumentId, theirs.doc.id));
+      expect(open.every((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toBe(
+        true,
+      );
     });
   });
 

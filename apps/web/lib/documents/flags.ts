@@ -96,8 +96,8 @@ async function resolveNotDuplicate(
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted.
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
- * set an unlinked source row to IGNORED once no other open flag points at it. Reads and writes are scoped to
- * `orgId`. `action` and `flagId` come from a caller and are checked at run
+ * set an unlinked source row to IGNORED once no other open flag points at
+ * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
  * time: an unknown action is `unsupported` and changes nothing; an id that is
  * not a UUID is `not_found`.
  */

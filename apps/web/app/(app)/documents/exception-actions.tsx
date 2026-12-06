@@ -42,7 +42,12 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // One confirm dialog serves both ways of leaving the list without a decision.
-  const [confirm, setConfirm] = useState<"ignore" | "done" | null>(null);
+  const [confirm, setConfirmKind] = useState<"ignore" | "done">("ignore");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const askConfirm = (kind: "ignore" | "done") => {
+    setConfirmKind(kind);
+    setConfirmOpen(true);
+  };
 
   function run(call: () => Promise<Outcome>, done: string) {
     startTransition(async () => {
@@ -64,7 +69,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       } else {
         toast.error(t("result.notFound"));
       }
-      setConfirm(null);
+      setConfirmOpen(false);
       router.refresh();
     });
   }
@@ -98,7 +103,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     } else {
       buttons.push({
         label: t("action.markDone"),
-        onClick: () => setConfirm("done"),
+        onClick: () => askConfirm("done"),
       });
     }
   }
@@ -121,7 +126,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
     buttons.push({
       label: t("action.ignore"),
-      onClick: () => setConfirm("ignore"),
+      onClick: () => askConfirm("ignore"),
     });
   }
 
@@ -155,22 +160,17 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           {t(`notDraftable.${props.draftBlockedBy}`)}
         </p>
       ) : null}
-      <Dialog
-        open={confirm !== null}
-        onOpenChange={(open) => !open && setConfirm(null)}
-      >
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t(`action.${confirm ?? "ignore"}Title`)}</DialogTitle>
-            <DialogDescription>
-              {t(`action.${confirm ?? "ignore"}Body`)}
-            </DialogDescription>
+            <DialogTitle>{t(`action.${confirm}Title`)}</DialogTitle>
+            <DialogDescription>{t(`action.${confirm}Body`)}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
               variant="outline"
               disabled={pending}
-              onClick={() => setConfirm(null)}
+              onClick={() => setConfirmOpen(false)}
             >
               {t("action.cancel")}
             </Button>
