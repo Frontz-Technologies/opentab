@@ -33,6 +33,14 @@ const listed = (text: string) =>
 const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
+/** The to-do card for this number inside one group (a number can sit in several). */
+const cardIn = (group: string, number: string) =>
+  page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: group }) })
+    .locator("li")
+    .filter({ hasText: number });
+
 test("lists documents once each with their badges", async () => {
   await page.goto(all);
   await expect(listed(SEEDED.linked)).toHaveCount(1);
@@ -118,20 +126,22 @@ test("a filter that matches nothing says so, and a page past the end shows the l
 
 test("mark as no VAT removes the row for good", async () => {
   await page.goto(todo);
-  await card(SEEDED.noVat)
+  await cardIn("Missing VAT", SEEDED.noVat)
     .getByRole("button", { name: "Mark as no VAT" })
     .click();
-  await expect(card(SEEDED.noVat)).toHaveCount(0);
+  await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
   await page.reload();
-  await expect(card(SEEDED.noVat)).toHaveCount(0);
+  await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
 });
 
 test("a received record becomes an expense once", async () => {
   await page.goto(todo);
-  await card(SEEDED.receivedRecord)
+  await cardIn("Unprocessed source record", SEEDED.receivedRecord)
     .getByRole("button", { name: "Create expense" })
     .click();
-  await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
+  await expect(
+    cardIn("Unprocessed source record", SEEDED.receivedRecord),
+  ).toHaveCount(0);
   await page.goto(all);
   await expect(listed(SEEDED.receivedRecord)).toHaveCount(1);
 });
