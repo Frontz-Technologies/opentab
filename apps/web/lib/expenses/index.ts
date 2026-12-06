@@ -13,3 +13,6 @@ export type { CreateDraftExpenseInput } from "./draft-expenses";
 export { storeSourceFile, getFile } from "./file-storage";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
+export { addFileToExpense, removeFileFromExpense } from "./expense-files";
+export type { AddFileResult } from "./expense-files";
+export { MAX_RECEIPT_BYTES } from "./file-checks";
