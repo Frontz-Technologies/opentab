@@ -8,10 +8,6 @@ import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
 import type { Integration } from "@/lib/country/types";
 import { encryptConfig, decryptConfig } from "@/lib/country/crypto";
-import {
-  onMydataCredentialsRemoved,
-  onMydataCredentialsSaved,
-} from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
@@ -127,10 +123,8 @@ export async function saveIntegrationCredentials(
     });
   }
 
-  // The same hooks as the myDATA settings page, so every save path keeps the
-  // scheduler and the error state right.
-  if (integration.kind === "mydata")
-    await onMydataCredentialsSaved(session.org.id);
+  // Lets an integration react to a save (the myDATA sync schedule).
+  await integration.onCredentialsSaved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };
@@ -240,9 +234,7 @@ export async function deleteIntegrationCredentials(slug: string) {
     kind: integration.kind,
   });
 
-  if (integration.kind === "mydata") {
-    await onMydataCredentialsRemoved(session.org.id);
-  }
+  await integration.onCredentialsRemoved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };

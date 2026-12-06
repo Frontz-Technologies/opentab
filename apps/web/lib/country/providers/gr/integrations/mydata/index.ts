@@ -24,10 +24,12 @@ import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
 import { createLogger } from "@/lib/logging";
 import { enqueueMydataSync } from "@/lib/jobs";
 
-export {
+import {
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
 } from "./inbound/credential-hooks";
+
+export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
 
 const log = createLogger("mydata");
@@ -550,6 +552,9 @@ export const MydataIntegration: Integration = {
     slot: "summary",
     component: "./dashboard",
   },
+
+  onCredentialsSaved: onMydataCredentialsSaved,
+  onCredentialsRemoved: onMydataCredentialsRemoved,
 
   syncInbound: {
     cadence: "daily",

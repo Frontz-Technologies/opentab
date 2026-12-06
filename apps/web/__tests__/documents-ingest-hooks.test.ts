@@ -184,6 +184,7 @@ describe("createDraftExpense options", () => {
       {
         sortOrder: 0,
         name: "a",
+        description: "",
         quantity: "1",
         unitPrice: "33.33",
         taxRate: "24.00",
