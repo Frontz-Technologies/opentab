@@ -255,6 +255,7 @@
     "baseUrlErrorScheme": "La URL debe usar https.",
     "baseUrlErrorCredentials": "La URL no debe contener nombre de usuario ni contraseña.",
     "baseUrlErrorPrivate": "La URL apunta a una dirección privada o interna, lo cual no está permitido.",
+    "baseUrlRejectedNotice": "La dirección guardada del endpoint ya no está permitida en este servidor. Introduce una nueva dirección y guarda.",
     "keyClearedNotice": "Ajustes guardados. El punto de acceso cambió, por lo que se eliminó la clave API almacenada. Introduzca una clave para el nuevo punto de acceso.",
     "modelHintOpenrouter": "Use identificadores de modelo de OpenRouter, por ejemplo openai/gpt-4o-mini.",
     "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
@@ -268,7 +269,8 @@
       "redirect": "El punto de acceso redirigió la solicitud, y las redirecciones no se siguen. Usa su URL final como URL base.",
       "timeout": "El punto de acceso no respondió a tiempo.",
       "failed": "La conexión ha fallado.",
-      "no_api_key": "No hay ninguna clave API configurada."
+      "no_api_key": "No hay ninguna clave API configurada.",
+      "base_url_rejected": "La dirección guardada del endpoint ya no está permitida en este servidor."
     }
   },
   "settingsNav": {
@@ -825,6 +827,7 @@
     "deleteConfirm": "¿Está seguro de que desea eliminar este gasto?",
     "itemRequired": "Se requiere al menos una partida",
     "categoryRequired": "La categoría es obligatoria",
+    "attachmentInvalid": "Este adjunto no es válido. Sube el recibo de nuevo.",
     "saveSupplierPrompt": "¿Guardar este proveedor como contacto?",
     "saveAsSupplier": "Guardar como proveedor",
     "skipSupplier": "Omitir",

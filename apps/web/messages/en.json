@@ -255,6 +255,7 @@
     "baseUrlErrorScheme": "The URL must use https.",
     "baseUrlErrorCredentials": "The URL must not contain a username or password.",
     "baseUrlErrorPrivate": "The URL points to a private or internal address, which is not allowed.",
+    "baseUrlRejectedNotice": "The saved endpoint address is no longer allowed on this server. Enter a new address and save.",
     "keyClearedNotice": "Settings saved. The endpoint changed, so the stored API key was removed. Enter a key for the new endpoint.",
     "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",
     "modelHintMistral": "Use Mistral model IDs, for example mistral-small-latest.",
@@ -268,7 +269,8 @@
       "redirect": "The endpoint redirected the request, which is not followed. Use its final URL as the base URL.",
       "timeout": "The endpoint did not answer in time.",
       "failed": "Connection failed.",
-      "no_api_key": "No API key is configured."
+      "no_api_key": "No API key is configured.",
+      "base_url_rejected": "The saved endpoint address is no longer allowed on this server."
     }
   },
   "settingsNav": {
@@ -825,6 +827,7 @@
     "deleteConfirm": "Are you sure you want to delete this expense?",
     "itemRequired": "At least one line item is required",
     "categoryRequired": "Category is required",
+    "attachmentInvalid": "This attachment is not valid. Upload the receipt again.",
     "saveSupplierPrompt": "Save this supplier as a contact?",
     "saveAsSupplier": "Save as Supplier",
     "skipSupplier": "Skip",

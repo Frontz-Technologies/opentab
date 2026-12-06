@@ -3,7 +3,7 @@ import { request } from "node:https";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { isIP } from "node:net";
 import {
-  assertPublicAddress,
+  assertPublicAddresses,
   type PublicAddress,
 } from "./assert-public-address";
 
@@ -137,6 +137,55 @@ function requestOnce(
   });
 }
 
+// Errors that mean no connection was made, so the next address may be tried.
+// Timeouts after connecting and aborts are not in this list. An address that
+// never answers uses the whole deadline on purpose; no later one is tried.
+const CONNECT_FAILURE_CODES = new Set([
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EADDRNOTAVAIL",
+  "EAFNOSUPPORT",
+]);
+
+function isConnectFailure(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && CONNECT_FAILURE_CODES.has(code);
+}
+
+/**
+ * Tries the validated addresses in resolver order. Only a failed connection
+ * moves on to the next one; once any address connected, its outcome is final.
+ */
+async function requestFirstReachable(
+  url: URL,
+  hostname: string,
+  targets: PublicAddress[],
+  method: string,
+  headers: Record<string, string>,
+  body: string | Buffer | undefined,
+  signal: AbortSignal,
+): Promise<IncomingMessage> {
+  let lastError: unknown;
+  for (const target of targets) {
+    try {
+      return await requestOnce(
+        url,
+        hostname,
+        target,
+        method,
+        headers,
+        body,
+        signal,
+      );
+    } catch (err) {
+      if (signal.aborted || !isConnectFailure(err)) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
+}
+
 async function readBody(
   res: IncomingMessage,
   maxBytes: number,
@@ -232,14 +281,14 @@ async function openResponse(
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const parsed = parseSafeUrl(current, undefined, allowPrivate);
     const hostname = stripBrackets(parsed.hostname);
-    const target = await untilAborted(
-      assertPublicAddress(hostname, { allowPrivate }),
+    const targets = await untilAborted(
+      assertPublicAddresses(hostname, { allowPrivate }),
       signal,
     );
-    const res = await requestOnce(
+    const res = await requestFirstReachable(
       parsed,
       hostname,
-      target,
+      targets,
       state.method,
       state.headers,
       state.body,

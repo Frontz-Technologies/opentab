@@ -1,6 +1,6 @@
 {
-  "id": "8769358f-bb83-455d-994d-a51af28b2d56",
-  "prevId": "f4cbb214-819b-4912-8ca9-917027815ec3",
+  "id": "897f4614-29ec-4178-8072-0b0b718884bc",
+  "prevId": "69f1e06d-108f-4419-9642-915318d55054",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2658,6 +2658,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "document_number": {
+          "name": "document_number",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "document_number_normalized": {
+          "name": "document_number_normalized",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "raw_payload_json": {
           "name": "raw_payload_json",
           "type": "jsonb",
@@ -3569,136 +3581,6 @@
           "columnsFrom": ["contact_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.mailbox_account": {
-      "name": "mailbox_account",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "preset": {
-          "name": "preset",
-          "type": "varchar(30)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "host": {
-          "name": "host",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "port": {
-          "name": "port",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security": {
-          "name": "security",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'tls'"
-        },
-        "username": {
-          "name": "username",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "password_encrypted": {
-          "name": "password_encrypted",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "folder": {
-          "name": "folder",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'INBOX'"
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "max_age_days": {
-          "name": "max_age_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 60
-        },
-        "last_tested_at": {
-          "name": "last_tested_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "mailbox_account_org_idx": {
-          "name": "mailbox_account_org_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mailbox_account_org_id_organisation_id_fk": {
-          "name": "mailbox_account_org_id_organisation_id_fk",
-          "tableFrom": "mailbox_account",
-          "tableTo": "organisation",
-          "columnsFrom": ["org_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

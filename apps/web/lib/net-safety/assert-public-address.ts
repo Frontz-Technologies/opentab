@@ -84,8 +84,9 @@ export function isAllowedInPrivateMode(ip: string): boolean {
 }
 
 /**
- * Resolves `host` (IP literal or DNS name) and asserts that **all** resulting
- * addresses are public unicast. Returns the first answer.
+ * Resolves `host` (IP literal or DNS name) once and asserts that **all**
+ * resulting addresses are public unicast. Returns every answer in resolver
+ * order, so a caller can try the next one when a connection fails.
  *
  * With `allowPrivate` private, unique-local and loopback addresses are also
  * accepted, for deployments that opt in to private endpoints. Link-local and
@@ -94,10 +95,10 @@ export function isAllowedInPrivateMode(ip: string): boolean {
  * @throws {UnsafeAddressError} if the host resolves to zero addresses or any
  *   address is not a public unicast IP.
  */
-export async function assertPublicAddress(
+export async function assertPublicAddresses(
   host: string,
   opts: { allowPrivate?: boolean } = {},
-): Promise<PublicAddress> {
+): Promise<PublicAddress[]> {
   const stripped =
     host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
 
@@ -126,6 +127,17 @@ export async function assertPublicAddress(
     }
   }
 
-  const first = answers[0];
-  return { address: first.address, family: isIP(first.address) as 4 | 6 };
+  return answers.map((ans) => ({
+    address: ans.address,
+    family: isIP(ans.address) as 4 | 6,
+  }));
+}
+
+/** Like `assertPublicAddresses`, but returns only the first answer. */
+export async function assertPublicAddress(
+  host: string,
+  opts: { allowPrivate?: boolean } = {},
+): Promise<PublicAddress> {
+  const [first] = await assertPublicAddresses(host, opts);
+  return first;
 }

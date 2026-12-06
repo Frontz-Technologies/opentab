@@ -1,5 +1,5 @@
 {
-  "id": "f4cbb214-819b-4912-8ca9-917027815ec3",
+  "id": "69f1e06d-108f-4419-9642-915318d55054",
   "prevId": "a1fd736c-e127-4822-a990-5543a18b0762",
   "version": "7",
   "dialect": "postgresql",
@@ -284,12 +284,6 @@
         "api_key_last4": {
           "name": "api_key_last4",
           "type": "varchar(4)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "base_url": {
-          "name": "base_url",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -2655,6 +2649,18 @@
         "external_ref": {
           "name": "external_ref",
           "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "document_number": {
+          "name": "document_number",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "document_number_normalized": {
+          "name": "document_number_normalized",
+          "type": "varchar(100)",
           "primaryKey": false,
           "notNull": false
         },

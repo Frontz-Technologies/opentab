@@ -36,6 +36,8 @@ interface AiSettingsFormProps {
   initialPresetId: string;
   /** Endpoint the deployment uses when it controls the base URL, else null. */
   deploymentBaseUrl: string | null;
+  /** The saved base URL would be refused on this server now. */
+  baseUrlRejected: boolean;
 }
 
 /** URL a preset fills in; the custom preset has none. */
@@ -115,6 +117,7 @@ export function AiSettingsForm({
   presets,
   initialPresetId,
   deploymentBaseUrl,
+  baseUrlRejected,
 }: AiSettingsFormProps) {
   const t = useTranslations("settingsAi");
   const [isPending, startTransition] = useTransition();
@@ -132,6 +135,8 @@ export function AiSettingsForm({
     initialData.baseUrl ?? presetUrl(presets, initialPresetId),
   );
   const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
+  const [showRejectedNotice, setShowRejectedNotice] =
+    useState<boolean>(baseUrlRejected);
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
 
   // OpenRouter is the default and is stored as "no base URL".
@@ -176,6 +181,7 @@ export function AiSettingsForm({
 
       setBaseUrlError(null);
       if (result.success) {
+        setShowRejectedNotice(false);
         setStatus(result.keyCleared ? t("keyClearedNotice") : t("saved"));
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
@@ -225,6 +231,15 @@ export function AiSettingsForm({
           {t("enabledHelp")}
         </label>
       </div>
+
+      {showRejectedNotice && (
+        <div
+          role="alert"
+          className="rounded-xl bg-error/10 px-4 py-3 text-sm text-error"
+        >
+          {t("baseUrlRejectedNotice")}
+        </div>
+      )}
 
       <AiProviderFields
         presets={presets}

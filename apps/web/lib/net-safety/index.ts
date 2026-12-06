@@ -17,6 +17,7 @@
  */
 export {
   assertPublicAddress,
+  assertPublicAddresses,
   UnsafeAddressError,
 } from "./assert-public-address";
 export type { PublicAddress } from "./assert-public-address";

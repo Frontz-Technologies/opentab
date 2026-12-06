@@ -34,9 +34,11 @@ export {
   getAiSettings,
   getAiSettingsRow,
   getAiSettingsSecret,
+  getAiSettingsSecretResult,
   getModelCapabilities,
   isAiChatEnabled,
   isBaseUrlDeploymentControlled,
+  isStoredBaseUrlRejected,
   isReceiptExtractionEnabled,
 } from "./settings";
 export type { AiSettingsPublic, ModelCapabilities } from "./settings";

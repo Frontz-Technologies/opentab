@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional test data -->
+<ResponseDoc>
+  <response>
+    <index>1</index>
+    <errors>
+      <error>
+        <message>Fictional operational error text</message>
+        <code>104</code>
+      </error>
+    </errors>
+    <statusCode>ValidationError</statusCode>
+  </response>
+</ResponseDoc>
