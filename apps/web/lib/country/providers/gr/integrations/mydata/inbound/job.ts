@@ -37,7 +37,10 @@ function errorCode(err: MydataInboundError): string {
 export async function processMydataSync(
   rawPayload: unknown,
 ): Promise<{ status: string }> {
-  const { orgId, trigger } = payloadSchema.parse(rawPayload);
+  const parsed = payloadSchema.safeParse(rawPayload);
+  // A bad payload never gets better on retry.
+  if (!parsed.success) throw new UnrecoverableError("invalid_payload");
+  const { orgId, trigger } = parsed.data;
   try {
     const result = await runMydataSync(orgId, { trigger });
     if (result.status === "credentials_removed") {

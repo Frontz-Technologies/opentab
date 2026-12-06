@@ -1,5 +1,5 @@
 // AADE VAT categories (spec "VAT category" table, section 8.2, same in
-// v1.0.9 and v2.0.2). Categories 4 and 10 are both 4%, 5 is 9%, so a rate
+// v1.0.9 and v2.0.2). Categories 6 and 10 are both 4%, so a rate
 // does not identify a category: only the category-to-rate direction is used
 // when reading documents.
 

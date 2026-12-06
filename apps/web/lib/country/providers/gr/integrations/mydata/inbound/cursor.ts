@@ -5,10 +5,14 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { isValidMark } from "./cursor-marks";
 
 export type MydataEnvironment = "sandbox" | "production";
 
-const markString = z.string().regex(/^\d{1,19}$/);
+const markString = z
+  .string()
+  .regex(/^\d{1,19}$/)
+  .refine(isValidMark);
 
 export const CONTINUATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const MAX_ATTEMPT_ENTRIES = 200;

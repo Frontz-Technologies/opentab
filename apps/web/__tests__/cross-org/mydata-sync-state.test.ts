@@ -109,6 +109,25 @@ describe("mydata sync state", () => {
     expect(await base.saveCursor(orgA, R, cursor(1), null)).toBe(true);
   });
 
+  it("replaces a stored cursor that has a revision but does not parse", async () => {
+    const { connectorSyncStates } = await import("@opentab/db/schema");
+    const { and, eq } = await import("drizzle-orm");
+    await dbHolder.current
+      .update(connectorSyncStates)
+      .set({ cursorJson: { v: 2, rev: 5 } })
+      .where(
+        and(
+          eq(connectorSyncStates.orgId, orgA),
+          eq(connectorSyncStates.connector, R),
+        ),
+      );
+    const state = await base.readSyncState(orgA, R);
+    expect(state?.cursor).toBeNull();
+    expect(state?.rev).toBe(5);
+    expect(await base.saveCursor(orgA, R, cursor(6), state!.rev)).toBe(true);
+    expect((await base.readSyncState(orgA, R))?.cursor?.rev).toBe(6);
+  });
+
   it("stores counts and success time, and an error code without success time", async () => {
     const counts = emptyCounts();
     counts.created = 3;

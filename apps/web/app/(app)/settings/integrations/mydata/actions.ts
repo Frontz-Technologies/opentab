@@ -110,6 +110,13 @@ export async function saveMyDataCredentials(formData: FormData) {
   // boot reconcile and the job's own credential check put things right.
   try {
     await clearMydataAuthError(session.org.id);
+  } catch (err) {
+    log.warn("could not clear mydata sync error", {
+      orgId: session.org.id,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+  }
+  try {
     await scheduleMydataSync(session.org.id);
   } catch (err) {
     log.warn("could not schedule mydata sync", {

@@ -32,6 +32,11 @@ export interface SyncState {
   rawCursor: unknown;
   /** The stored cursor when it is valid. */
   cursor: MydataCursor | null;
+  /**
+   * Revision of the stored value even when the cursor itself does not parse
+   * (for example one written by a newer version). Pass it to saveCursor.
+   */
+  rev: number | null;
   lastError: string | null;
   /** Last write, which is the time of the last error when there is one. */
   updatedAt: Date;
@@ -42,6 +47,13 @@ function where(orgId: string, connector: MydataConnector) {
     eq(connectorSyncStates.orgId, orgId),
     eq(connectorSyncStates.connector, connector),
   );
+}
+
+function storedRev(raw: unknown): number | null {
+  const rev = (raw as { rev?: unknown } | null)?.rev;
+  return typeof rev === "number" && Number.isInteger(rev) && rev >= 0
+    ? rev
+    : null;
 }
 
 export async function readSyncState(
@@ -60,6 +72,7 @@ export async function readSyncState(
   return {
     rawCursor: row.cursorJson,
     cursor: parseCursor(row.cursorJson),
+    rev: storedRev(row.cursorJson),
     lastError: row.lastError,
     updatedAt: row.updatedAt,
   };
