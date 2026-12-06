@@ -13,6 +13,10 @@ import type { IntegrationCreditNoteInput } from "@/lib/country/types";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
 import { createLogger } from "@/lib/logging";
+import {
+  loadContactLocation,
+  type ContactLocation,
+} from "@/lib/country/contact-location";
 
 const log = createLogger("country-submit-cn");
 
@@ -54,6 +58,7 @@ function buildInput(
   cn: typeof creditNotes.$inferSelect,
   parentInvoice: { id: string; invoiceNumber: string | null } | null,
   items: (typeof creditNoteItems.$inferSelect)[],
+  contact: ContactLocation,
   credentials: unknown,
 ): IntegrationCreditNoteInput {
   if (cn.creditNoteNumber === null) {
@@ -73,6 +78,10 @@ function buildInput(
       taxAmount: cn.taxAmount,
       total: cn.total,
       contactVatNumber: cn.contactVatNumber,
+      contactName: cn.contactName,
+      contactCountryCode: contact.countryCode,
+      contactPostalCode: contact.postalCode,
+      contactCity: contact.city,
       reason: cn.reason,
     },
     parentInvoice,
@@ -131,6 +140,8 @@ export async function submitCreditNoteThroughPlugins(
     .where(eq(creditNoteItems.creditNoteId, creditNoteId))
     .orderBy(asc(creditNoteItems.sortOrder));
 
+  const contact = await loadContactLocation(orgCtx.id, cn.contactId);
+
   const results: SubmitCreditNoteResult[] = [];
 
   for (const integration of provider.integrations) {
@@ -187,7 +198,7 @@ export async function submitCreditNoteThroughPlugins(
     let result;
     try {
       result = await integration.submitCreditNote(
-        buildInput(orgCtx, cn, parentInvoice, items, credentials),
+        buildInput(orgCtx, cn, parentInvoice, items, contact, credentials),
       );
     } catch (error) {
       const errorMessage =
