@@ -92,7 +92,6 @@ export function AiProviderFields({
         <Input
           id="baseUrl"
           value={baseUrl}
-          readOnly={!isCustom}
           disabled={!isCustom}
           placeholder={t("baseUrlPlaceholder")}
           aria-invalid={errorKey ? true : undefined}

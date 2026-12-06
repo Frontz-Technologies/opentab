@@ -400,7 +400,7 @@ describe("safeFetch request options", () => {
 
     await expect(
       safeFetch("https://api.example.com/v1", { maxRedirects: 0 }),
-    ).rejects.toThrow("Too many redirects");
+    ).rejects.toThrow("Redirects are not allowed");
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
@@ -576,6 +576,6 @@ describe("safeFetchStream", () => {
     });
     await expect(
       safeFetchStream("https://api.example.com/v1", { maxRedirects: 0 }),
-    ).rejects.toThrow("Too many redirects");
+    ).rejects.toThrow("Redirects are not allowed");
   });
 });

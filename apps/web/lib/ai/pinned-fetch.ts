@@ -12,9 +12,13 @@ const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
 
+// The AI SDK always passes a URL string. A `Request` object would carry its
+// own method, headers and body, which this adapter does not read, so refuse it
+// rather than silently drop them.
 function requestUrl(input: FetchInput): string {
   if (typeof input === "string") return input;
-  return input instanceof URL ? input.href : input.url;
+  if (input instanceof URL) return input.href;
+  throw new Error("Unsupported request input type");
 }
 
 function requestBody(body: FetchInit["body"]): string | Buffer | undefined {

@@ -254,7 +254,9 @@ async function openResponse(
 
     res.resume();
     if (hop === maxRedirects) {
-      throw new SafeFetchError("Too many redirects");
+      throw new SafeFetchError(
+        maxRedirects === 0 ? "Redirects are not allowed" : "Too many redirects",
+      );
     }
     const next = parseSafeUrl(location, parsed, allowPrivate);
     state = stateAfterRedirect(state, parsed, next, status);

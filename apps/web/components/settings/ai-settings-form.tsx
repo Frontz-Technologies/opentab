@@ -103,7 +103,11 @@ export function AiSettingsForm({
     useState<boolean>(initialData.receiptExtractionEnabled);
 
   const [presetId, setPresetId] = useState<string>(initialPresetId);
-  const [baseUrl, setBaseUrl] = useState<string>(initialData.baseUrl ?? "");
+  const [baseUrl, setBaseUrl] = useState<string>(
+    initialData.baseUrl ??
+      presets.find((p) => p.id === initialPresetId)?.baseUrl ??
+      "",
+  );
   const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
 
@@ -154,7 +158,12 @@ export function AiSettingsForm({
         setStatus(result.keyCleared ? t("keyClearedNotice") : t("saved"));
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
-        if (errObj?.baseUrl) setBaseUrlError(errObj.baseUrl[0]);
+        if (errObj?.baseUrl) {
+          const code = errObj.baseUrl[0];
+          setBaseUrlError(
+            code?.startsWith("baseUrlError") ? code : "baseUrlErrorInvalid",
+          );
+        }
         const msg = errObj?._ ? errObj._[0] : t("saveFailed");
         setStatus(msg);
       }
