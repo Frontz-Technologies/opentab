@@ -34,6 +34,7 @@ describe("isOrgStorageKey", () => {
     ["dot-dot part", "org1/../x"],
     ["dot-dot part later", "org1/expenses/../../x"],
     ["single dot part", "org1/./x"],
+    ["dots-only part", "org1/expenses/.../x"],
     ["empty part", "org1//x"],
     ["trailing slash", "org1/expenses/"],
     ["backslash", "org1/expenses\\a.pdf"],

@@ -127,9 +127,23 @@ describe("import temp file round trip", () => {
 });
 
 describe("delete-expense-files payload", () => {
+  it("still deletes the other files when a key has an older odd extension", async () => {
+    const dir = join(uploads, ORG, "expenses");
+    await writeFile(join(dir, "e1.IMG 12"), "x");
+    await writeFile(join(dir, "e1.pdf"), "x");
+    const { processDeleteExpenseFiles } =
+      await import("@/lib/jobs/processors/delete-expense-files");
+    await processDeleteExpenseFiles({
+      orgId: ORG,
+      expenseId: "e1",
+      filePaths: [`${ORG}/expenses/e1.IMG 12`, `${ORG}/expenses/e1.pdf`],
+    });
+    expect(await exists(join(dir, "e1.IMG 12"))).toBe(false);
+    expect(await exists(join(dir, "e1.pdf"))).toBe(false);
+  });
+
   it.each([
     `${ORG}/../x`,
-    `${ORG}/expenses/a b.pdf`,
     `${ORG}suffix/expenses/a.pdf`,
     "org2/expenses/a.pdf",
     `${ORG}//a.pdf`,

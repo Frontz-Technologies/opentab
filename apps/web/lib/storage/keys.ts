@@ -7,7 +7,7 @@ const MAX_KEY_LENGTH = 512;
 const SAFE_PART = /^[A-Za-z0-9._-]+$/;
 
 function isSafePart(part: string): boolean {
-  return part !== "." && part !== ".." && SAFE_PART.test(part);
+  return !/^\.+$/.test(part) && SAFE_PART.test(part);
 }
 
 /**
