@@ -20,6 +20,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
 import {
   publishInvoice,
   sendInvoice,
@@ -168,6 +169,10 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
                 const result = await retryIntegrationSubmission(invoice.id);
                 if (result.success) {
                   toast.success(t("mydataRetrySuccess"));
+                } else if (
+                  result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE
+                ) {
+                  toast.error(t("directSubmissionOff"));
                 } else if (result.error) {
                   toast.error(result.error);
                 }
@@ -190,6 +195,8 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
               const result = await cancelIntegrationSubmission(invoice.id);
               if (result.success) {
                 toast.success(t("mydataCancelSuccess"));
+              } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
+                toast.error(t("directSubmissionOff"));
               } else if (result.error) {
                 toast.error(result.error);
               }

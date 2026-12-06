@@ -9,6 +9,10 @@ import {
 } from "@opentab/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import {
+  isDirectSubmissionEnabled,
+  DIRECT_SUBMISSION_DISABLED_CODE,
+} from "@/lib/config";
 import type { IntegrationCreditNoteInput } from "@/lib/country/types";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
@@ -105,6 +109,16 @@ export async function submitCreditNoteThroughPlugins(
 ): Promise<SubmitCreditNoteResult[]> {
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
+  if (!isDirectSubmissionEnabled()) {
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
+        error: "Direct submission is turned off",
+      },
+    ];
+  }
 
   const [cn] = await db
     .select()

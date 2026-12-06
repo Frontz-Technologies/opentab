@@ -354,6 +354,8 @@ User publishes invoice
 
 The core `submitInvoice` service iterates `provider.integrations`; there are no `=== "GR"` branches outside provider code.
 
+A deployment can turn direct submission off with `EINVOICING_DIRECT_SUBMISSION=off` (unset means on). The submit and cancel services then return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, and the invoice pages hide the submission controls and status. Credential settings, test connection and inbound reads are not affected.
+
 ### UI slot pattern
 
 - Sidebar iterates `provider.integrations.filter(i => i.dashboardModule)` and injects nav items.

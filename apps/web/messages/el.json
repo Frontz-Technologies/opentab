@@ -505,6 +505,7 @@
     "mydataRetrySuccess": "Η επανυποβολή στάλθηκε",
     "mydataCancelSuccess": "Η ακύρωση στάλθηκε",
     "mydataFailedTooltip": "Τελευταίο σφάλμα: {error}",
+    "directSubmissionOff": "Η άμεση υποβολή στη φορολογική αρχή είναι απενεργοποιημένη σε αυτή την εγκατάσταση.",
     "issueCreditNote": "Έκδοση Πιστωτικού"
   },
   "creditNotes": {

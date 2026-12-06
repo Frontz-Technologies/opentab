@@ -115,11 +115,12 @@ opentab/
 
    Edit `apps/web/.env` with your values:
 
-   | Variable              | Description                       | Example                                                       |
-   | --------------------- | --------------------------------- | ------------------------------------------------------------- |
-   | `DATABASE_URL`        | PostgreSQL connection string      | `postgresql://opentab:opentab_dev@localhost:5432/opentab_dev` |
-   | `BETTER_AUTH_SECRET`  | Random string for session signing | Generate with `openssl rand -base64 48`                       |
-   | `NEXT_PUBLIC_APP_URL` | Public URL of the app             | `http://localhost:3000`                                       |
+   | Variable                       | Description                                                                             | Example                                                       |
+   | ------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+   | `DATABASE_URL`                 | PostgreSQL connection string                                                            | `postgresql://opentab:opentab_dev@localhost:5432/opentab_dev` |
+   | `BETTER_AUTH_SECRET`           | Random string for session signing                                                       | Generate with `openssl rand -base64 48`                       |
+   | `NEXT_PUBLIC_APP_URL`          | Public URL of the app                                                                   | `http://localhost:3000`                                       |
+   | `EINVOICING_DIRECT_SUBMISSION` | Optional. `off` turns off direct submission to country e-invoicing systems (default on) | `off`                                                         |
 
    See `docker/.env.sample` for all available options including email (Resend / SMTP) and Redis.
 
