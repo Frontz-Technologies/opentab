@@ -14,7 +14,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^3.0.53",
+    "@ai-sdk/openai": "4.0.130",
+    "@ai-sdk/react": "4.0.196",
     "@aws-sdk/client-s3": "^3.1179.0",
     "@aws-sdk/lib-storage": "^3.1179.0",
     "@aws-sdk/s3-request-presigner": "^3.1179.0",
@@ -28,7 +29,7 @@
     "@radix-ui/react-slot": "^1.2.4",
     "@sentry/nextjs": "^11.18.0",
     "@tanstack/react-query": "^5.75.0",
-    "ai": "^6.0.165",
+    "ai": "7.1.1",
     "better-auth": "^1.7.29",
     "bullmq": "^5.76.2",
     "class-variance-authority": "^0.7.0",

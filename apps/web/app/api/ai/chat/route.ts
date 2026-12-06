@@ -1,6 +1,6 @@
 import {
   convertToModelMessages,
-  stepCountIs,
+  isStepCount,
   streamText,
   type UIMessage,
 } from "ai";
@@ -83,7 +83,7 @@ export async function POST(req: Request): Promise<Response> {
     system,
     messages,
     tools,
-    stopWhen: stepCountIs(5),
+    stopWhen: isStepCount(5),
   });
 
   done("AI chat stream initiated", {
