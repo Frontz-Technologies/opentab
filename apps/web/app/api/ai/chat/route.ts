@@ -90,11 +90,6 @@ export async function POST(req: Request): Promise<Response> {
 
   const done = log.time("ai-chat-stream");
 
-  // Built before the turn is saved, so a failure here leaves the thread
-  // untouched and a retry works.
-  const model = await createChatModel(settings.apiKey, settings.model);
-  const system = await getSystemPrompt(session);
-
   const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
   if (!turn.ok) {
     log.warn("AI chat request refused", { orgId, status: turn.status });
@@ -109,6 +104,8 @@ export async function POST(req: Request): Promise<Response> {
     tools,
     ignoreIncompleteToolCalls: true,
   });
+  const model = await createChatModel(settings.apiKey, settings.model);
+  const system = await getSystemPrompt(session);
 
   const result = streamText({
     model,
