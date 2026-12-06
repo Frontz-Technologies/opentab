@@ -47,7 +47,6 @@ export interface McpAuthHarness {
 
 function makeAuth(db: TestDatabase, config: McpConfig) {
   return betterAuth({
-    baseURL: config.origin,
     secret: "test-secret-test-secret-test-secret-0123",
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: { enabled: true },
