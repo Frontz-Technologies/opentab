@@ -9,7 +9,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { isLegitimatelyUnmatched } from "@/lib/documents";
+import { isLegitimatelyUnmatched, resumeSourceRecord } from "@/lib/documents";
 import { addFailed, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
@@ -66,11 +66,20 @@ export async function completeUnfinished(
       );
       if (policy.action !== "expense") continue;
       if (await isLegitimatelyUnmatched(orgId, row.id)) continue;
-      const { expenseId } = await buildReceivedExpense(orgId, row, invoice);
-      counts.created++;
+      // Matched and flagged like a new record before anything is drafted.
+      const outcome = await resumeSourceRecord(orgId, row.id, {
+        build: (r) => buildReceivedExpense(orgId, r, invoice),
+      });
+      if (!outcome) continue;
       next = clearAttempt(next, mark);
-      if (invoice.cancelledByMark) {
-        await flagCancelled(orgId, { inboundDocumentId: row.id, expenseId });
+      if (outcome.kind === "created") counts.created++;
+      else if (outcome.kind === "linked") counts.linked++;
+      else if (outcome.kind === "flagged") counts.flagged++;
+      if (
+        invoice.cancelledByMark &&
+        (outcome.kind === "created" || outcome.kind === "linked")
+      ) {
+        await flagCancelled(orgId, outcome);
       }
     } catch (err) {
       next = recordAttempt(next, mark);

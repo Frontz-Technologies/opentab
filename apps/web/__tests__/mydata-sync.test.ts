@@ -440,6 +440,46 @@ describe("runMydataSync", () => {
     expect(after).toHaveLength(2);
   });
 
+  it("AC-8: a cancelled document replayed after its flag was lost is flagged again", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { cancelledByMark: mark(51) })]),
+    );
+    await sync();
+    const flagsOf = () =>
+      db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+    expect(await flagsOf()).toHaveLength(1);
+    // A crash between the link and the flag would leave no flag behind.
+    await db().delete(documentFlags).where(eq(documentFlags.orgId, orgId));
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { cancelledByMark: mark(51) })]),
+    );
+    await sync();
+    const again = await flagsOf();
+    expect(again).toHaveLength(1);
+    expect(again[0].kind).toBe("cancelled_in_source");
+    expect(await expenseRows()).toHaveLength(1);
+  });
+
+  it("repair links an unlinked row to an existing matching expense and builds no second one", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    await sync();
+    const [exp] = await expenseRows();
+    // The user's own expense, as if entered by hand before the row was linked.
+    await db()
+      .update(expenses)
+      .set({ source: "manual", importIdempotencyKey: null })
+      .where(eq(expenses.id, exp.id));
+    await db()
+      .update(inboundDocuments)
+      .set({ matchedExpenseId: null, status: 1 })
+      .where(eq(inboundDocuments.orgId, orgId));
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+    const [row] = await rows();
+    expect(row.matchedExpenseId).toBe(exp.id);
+  });
+
   it("AC-8: a cancellation that reaches a stored row before its expense exists is applied once the expense is built", async () => {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([inv(1)]));

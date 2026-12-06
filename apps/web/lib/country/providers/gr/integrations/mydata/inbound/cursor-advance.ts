@@ -74,7 +74,17 @@ export function recordAttempt(
   const attempts = { ...cursor.attempts };
   if (!(mark in attempts)) {
     const keys = Object.keys(attempts);
-    if (keys.length >= MAX_ATTEMPT_ENTRIES) delete attempts[keys[0]!];
+    if (keys.length >= MAX_ATTEMPT_ENTRIES) {
+      // Full: make room by dropping the entry closest to a fresh start, and
+      // give this MARK up at once. Counting it from 1 would let a long list of
+      // failing MARKs evict each other and never reach the limit.
+      const fewest = keys.reduce((a, b) =>
+        attempts[b]! < attempts[a]! ? b : a,
+      );
+      delete attempts[fewest];
+      attempts[mark] = MAX_RECORD_ATTEMPTS;
+      return { ...cursor, attempts };
+    }
   }
   attempts[mark] = (attempts[mark] ?? 0) + 1;
   return { ...cursor, attempts };

@@ -77,8 +77,10 @@ set(["14.1", "14.2", "14.3", "14.4", "14.5", "14.30", "15.1", "16.1"], {
   kind: "invoice",
   group: "manual",
 });
-// Acquisition titles, contracts, rents (8.1, 8.2) and special income records:
-// money may be involved but the right treatment needs a person. Never drafted.
+// Acquisition titles (3.x), contract income (7.1), rents income (8.1) and the
+// accommodation tax collection receipt (8.2), all in the type table of the
+// v2.0.2 spec: money may be involved but the right treatment needs a person.
+// Never drafted.
 set(["3.1", "3.2", "7.1", "8.1", "8.2"], { kind: "invoice", group: "manual" });
 // Self-delivery, POS collection records, purchase orders, delivery and
 // dispatch documents, type 12, accounting entries 17.x.

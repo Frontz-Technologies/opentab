@@ -196,6 +196,18 @@ export async function dispatchInvoice(
   // completed by the repair step at the start of the next run.
   if (known) {
     counts.skipped++;
+    // The cancellation flag is raised after the link; a crash in between
+    // would otherwise lose it for good. The flag call is idempotent.
+    if (
+      invoice.cancelledByMark &&
+      (known.matchedExpenseId || known.matchedInvoiceId)
+    ) {
+      await flagCancelled(orgId, {
+        inboundDocumentId: known.id,
+        expenseId: known.matchedExpenseId ?? undefined,
+        invoiceId: known.matchedInvoiceId ?? undefined,
+      });
+    }
     return;
   }
 

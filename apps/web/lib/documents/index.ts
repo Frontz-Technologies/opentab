@@ -13,7 +13,11 @@
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
-export { ingestSourceRecord, isLegitimatelyUnmatched } from "./ingest";
+export {
+  ingestSourceRecord,
+  isLegitimatelyUnmatched,
+  resumeSourceRecord,
+} from "./ingest";
 export type { IngestOptions } from "./ingest";
 export { linkDocumentToExpense } from "./link";
 export type { Tx } from "./link";
