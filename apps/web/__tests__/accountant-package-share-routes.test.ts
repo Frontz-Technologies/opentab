@@ -206,6 +206,35 @@ describe("share routes", () => {
       }
     });
 
+    it("stops reading a chunked body with no length after the cap", async () => {
+      let pulled = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled++;
+          if (pulled > 1000) return controller.close();
+          controller.enqueue(new TextEncoder().encode("a".repeat(1024)));
+        },
+      });
+      const res = await unlock(
+        new Request("https://x.test/u", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body,
+          duplex: "half",
+        } as RequestInit),
+        ctx(token),
+      );
+      expect(res.headers.get("location")).toBe(
+        `/share/package/${token}?error=1`,
+      );
+      expect(pulled).toBeLessThan(10);
+    });
+
+    it("accepts the password typed in lower case", async () => {
+      const res = await post(token, ` ${password.toLowerCase()} `);
+      expect(res.headers.get("set-cookie")).toMatch(/^ap_share=/);
+    });
+
     it("answers 404 for a malformed token", async () => {
       expect((await post("short", "x")).status).toBe(404);
     });

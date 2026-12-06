@@ -6,9 +6,10 @@ import {
   hashShareToken,
   isWellFormedToken,
   SHARE_COOKIE_NAME,
+  getShareTranslator,
+  pickShareLocale,
   verifyShareCookie,
 } from "@/lib/accountant-package";
-import { getShareTranslator, pickShareLocale } from "@/lib/accountant-package";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,8 @@ function formatSize(bytes: number | null): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// Plain form controls on purpose: the page runs without scripts, so it
+// uses a native form post rather than the client-side UI components.
 const INPUT_CLASS =
   "h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-base text-on-surface focus-visible:outline-2 focus-visible:outline-primary";
 

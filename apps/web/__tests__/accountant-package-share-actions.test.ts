@@ -63,7 +63,10 @@ describe("share actions", () => {
   let a: Seed;
   let b: Seed;
 
+  let current: Seed;
+  let orgCount = 0;
   const as = (org: Seed, role = "owner", name = "Acme") => {
+    current = org;
     sessionRef.current = {
       user: { id: org.userId, locale: "en", name: "U", email: "u@x.test" },
       org: { id: org.orgId, name },
@@ -92,7 +95,7 @@ describe("share actions", () => {
     as(a);
   });
 
-  async function newShare(org: Seed = a) {
+  async function newShare(org: Seed = current) {
     const pkg = await seedReadyPackage(db, org);
     const res = await createShareLink({
       packageId: pkg.id,
@@ -206,6 +209,11 @@ describe("share actions", () => {
   });
 
   describe("emailShareLink", () => {
+    // A fresh org per test: the per-org hourly limit would add up otherwise.
+    beforeEach(async () => {
+      as(await seedOrgWithUser(db, `act-mail-${++orgCount}`));
+    });
+
     const send = (
       packageId: string,
       token: string,
@@ -302,6 +310,19 @@ describe("share actions", () => {
       }
       expect(refused).toEqual({ success: false, error: "orgLimit" });
       expect(sendEmailMock).toHaveBeenCalledTimes(10);
+    });
+
+    it("a new link starts a new count of emails", async () => {
+      const { pkg, res } = await newShare();
+      for (let i = 0; i < 3; i++) await send(pkg.id, res.token);
+      expect((await send(pkg.id, res.token)).success).toBe(false);
+      const next = await createShareLink({
+        packageId: pkg.id,
+        expiryDays: 7,
+        maxDownloads: 5,
+      });
+      if (!next.success) throw new Error(next.error);
+      expect((await send(pkg.id, next.token)).success).toBe(true);
     });
 
     it("gives the slot back when sending fails", async () => {

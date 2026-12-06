@@ -149,6 +149,10 @@ test.describe("Accountant package", () => {
       );
       const gone = await guest.context().request.get(`${path}/download`);
       expect(gone.status()).toBe(410);
+      expect(gone.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(gone.headers()["content-security-policy"]).toContain(
+        "script-src 'none'",
+      );
     } finally {
       await visitor.close();
     }

@@ -27,8 +27,8 @@ type Created = Extract<CreateShareResult, { success: true }>;
  *
  * The password is shown once, so the dialog protects it: a second click
  * while the request runs is ignored, a click outside or Escape does not
- * close it while a request runs or the password is on screen, and leaving
- * the page asks first. Only the Done button closes it after a create.
+ * close it while a request runs or the password is on screen, and closing
+ * the tab asks first. Browser Back is not caught. Only the Done button closes it after a create.
  */
 export function ShareDialog({
   packageId,

@@ -33,11 +33,14 @@ function CopyField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-on-surface">{label}</label>
+      <label htmlFor={testId} className="text-sm font-medium text-on-surface">
+        {label}
+      </label>
       <div className="flex gap-2">
         <Input
           readOnly
           value={value}
+          id={testId}
           data-testid={testId}
           onFocus={(e) => e.currentTarget.select()}
           className="h-9 font-mono"
@@ -116,11 +119,15 @@ export function ShareCreated({
 
       {created.emailAvailable && (
         <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-on-surface">
+          <label
+            htmlFor="share-email-input"
+            className="text-sm font-medium text-on-surface"
+          >
             {t("emailLabel")}
           </label>
           <div className="flex gap-2">
             <Input
+              id="share-email-input"
               type="email"
               value={recipient}
               maxLength={254}

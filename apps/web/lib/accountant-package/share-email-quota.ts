@@ -35,7 +35,14 @@ export async function reserveEmailSlot(input: {
     const [forPackage] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(activities)
-      .where(and(sent, eq(activities.entityId, input.packageId)));
+      .where(
+        and(
+          sent,
+          eq(activities.entityId, input.packageId),
+          // A new link starts a new count: only mails of the current link.
+          sql`${activities.createdAt} > coalesce((SELECT max(c.created_at) FROM activities c WHERE c.entity_id = ${input.packageId} AND c.org_id = ${input.orgId} AND c.type = ${SHARE_EVENT.CREATED}), '-infinity'::timestamptz)`,
+        ),
+      );
     if (forPackage.n >= MAX_EMAILS_PER_PACKAGE) {
       return { ok: false, reason: "packageLimit" } as const;
     }

@@ -21,14 +21,34 @@ function isSecure(request: Request): boolean {
   );
 }
 
+/**
+ * Reads the body up to the cap, whether or not Content-Length is sent (a
+ * chunked body has none). Null when the body is larger.
+ */
+async function readCapped(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function readPassword(request: Request): Promise<string | null> {
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(length) || length > MAX_BODY_BYTES) return null;
   const type = request.headers.get("content-type") ?? "";
   if (!type.startsWith("application/x-www-form-urlencoded")) return null;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return null;
+    const text = await readCapped(request);
+    if (text === null) return null;
     const value = new URLSearchParams(text).get("password");
     return value === null ? null : value.trim();
   } catch {
