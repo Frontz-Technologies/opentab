@@ -139,6 +139,12 @@ export const inboundDocuments = pgTable(
     issueDate: date("issue_date"),
     // MARK, or "<message-id>#<sha256>" for mailbox documents
     externalRef: varchar("external_ref", { length: 255 }),
+    // As printed on the document, and the same value normalised for matching
+    // (see normalizeDocumentNumber in lib/documents).
+    documentNumber: varchar("document_number", { length: 100 }),
+    documentNumberNormalized: varchar("document_number_normalized", {
+      length: 100,
+    }),
     rawPayloadJson: jsonb("raw_payload_json"),
     source: varchar("source", { length: 30 })
       .notNull()
@@ -175,6 +181,11 @@ export const inboundDocuments = pgTable(
     index("inbound_document_org_sha256_idx").on(
       table.orgId,
       table.contentSha256,
+    ),
+    index("inbound_document_org_vat_number_idx").on(
+      table.orgId,
+      table.counterpartyTaxId,
+      table.documentNumberNormalized,
     ),
   ],
 );

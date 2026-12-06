@@ -552,6 +552,8 @@ async function pushSchema(pglite: PGlite) {
       "currency" varchar(3),
       "issue_date" date,
       "external_ref" varchar(255),
+      "document_number" varchar(100),
+      "document_number_normalized" varchar(100),
       "raw_payload_json" jsonb,
       "source" varchar(30) NOT NULL DEFAULT 'mydata_received',
       "content_sha256" varchar(64),
@@ -571,6 +573,7 @@ async function pushSchema(pglite: PGlite) {
 
     `CREATE UNIQUE INDEX IF NOT EXISTS "inbound_document_org_source_ref_idx" ON "inbound_document" ("org_id", "source", "external_ref")`,
     `CREATE INDEX IF NOT EXISTS "inbound_document_org_sha256_idx" ON "inbound_document" ("org_id", "content_sha256")`,
+    `CREATE INDEX IF NOT EXISTS "inbound_document_org_vat_number_idx" ON "inbound_document" ("org_id", "counterparty_tax_id", "document_number_normalized")`,
 
     // expense_attachment is created before inbound_document, so its
     // inbound_document link is added here.

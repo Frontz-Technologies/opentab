@@ -20,6 +20,7 @@ const STRICT_LIB_MODULES = [
   "storage",
   "fx",
   "net-safety",
+  "documents",
 ];
 
 const eslintConfig = [

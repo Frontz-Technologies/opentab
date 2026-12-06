@@ -164,6 +164,7 @@ import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/actions/ai-settings";
+import { markSourceRecordsDeleted } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("expenses");
@@ -679,9 +680,12 @@ export async function deleteExpense(id: string) {
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
 
-  await db
-    .delete(expenses)
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
+  await db.transaction(async (tx) => {
+    await markSourceRecordsDeleted(tx, session.org.id, { expenseId: id });
+    await tx
+      .delete(expenses)
+      .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
+  });
 
   if (attachments.length > 0) {
     // Best-effort enqueue. Redis being unreachable at delete time
