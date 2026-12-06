@@ -36,6 +36,7 @@ import {
   describeExceptions,
   ignoreSourceRecord,
   isAmountLocked,
+  listDocuments,
   listExceptions,
   resolveFlag,
 } from "@/lib/documents";
@@ -194,6 +195,42 @@ describe("documents: create expense and ignore from a source record", () => {
     );
     const todo = await listExceptions(orgId);
     expect(todo.some((r) => r.inboundDocumentId === credit.id)).toBe(false);
+  });
+
+  it("copes with a record that has only a file name", async () => {
+    const bare = await seedRecord({
+      amount: null,
+      issueDate: null,
+      documentNumber: null,
+      counterpartyName: null,
+      currency: null,
+      fileName: "scan.pdf",
+    });
+    const listed = (await listDocuments(orgId, { limit: 200 })).find(
+      (r) => r.id === bare.id,
+    );
+    expect(listed).toMatchObject({
+      date: null,
+      amount: null,
+      number: null,
+      counterparty: null,
+      fileName: "scan.pdf",
+    });
+    const [view] = await describeExceptions(
+      orgId,
+      (await listExceptions(orgId)).filter(
+        (r) => r.inboundDocumentId === bare.id,
+      ),
+    );
+    expect(view).toMatchObject({
+      fileName: "scan.pdf",
+      draftBlockedBy: "incomplete",
+    });
+    expect(await createExpenseFromSourceRecord(orgId, bare.id)).toEqual({
+      kind: "unsupported",
+      reason: "incomplete",
+    });
+    expect(await ignoreSourceRecord(orgId, bare.id)).toBe("ignored");
   });
 
   it("does not ignore a record that already became an expense", async () => {

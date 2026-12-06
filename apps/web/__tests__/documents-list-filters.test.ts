@@ -148,7 +148,9 @@ describe("listDocuments filters, count and badges", () => {
     const period = { from: "2026-03-01", to: "2026-03-05" };
     const rows = await listDocuments(orgId, { period });
     expect(
-      rows.every((r) => r.date >= "2026-03-01" && r.date <= "2026-03-05"),
+      rows.every(
+        (r) => (r.date ?? "") >= "2026-03-01" && (r.date ?? "") <= "2026-03-05",
+      ),
     ).toBe(true);
     expect(rows).toHaveLength(3);
     expect(await countDocuments(orgId, { period })).toBe(3);

@@ -12,6 +12,8 @@ export type ExceptionView = ExceptionRow & {
   counterparty: string | null;
   amount: string | null;
   currency: string | null;
+  /** Stored file name of a source record. */
+  fileName: string | null;
   /** For a source record: `credit_note`, `invoice` or `receipt`. */
   recordKind: string | null;
   /** Source rows only: why "Create expense" is not offered, if it is not. */
@@ -114,6 +116,7 @@ export async function describeExceptions(
         counterparty: d.counterpartyName,
         amount: d.amount,
         currency: d.currency,
+        fileName: d.fileName,
         recordKind: d.kind,
         draftBlockedBy: blockedBy(d),
       },
@@ -132,6 +135,7 @@ export async function describeExceptions(
       counterparty: null,
       amount: null,
       currency: null,
+      fileName: null,
       recordKind: null,
       draftBlockedBy: null,
       ...own,

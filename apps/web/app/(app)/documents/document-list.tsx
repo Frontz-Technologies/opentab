@@ -4,6 +4,9 @@ import { formatMoney } from "@/lib/currency";
 import type { DocumentRow } from "@/lib/documents";
 import { DocumentBadges } from "./document-badges";
 
+/** Shown where a source row has no value yet (for example no date). */
+const DASH = "-";
+
 function hrefFor(row: DocumentRow): string | null {
   if (row.type === "expense") return `/expenses/${row.id}`;
   if (row.type === "invoice") return `/invoices/${row.id}`;
@@ -30,7 +33,10 @@ export async function DocumentList({ rows }: { rows: DocumentRow[] }) {
       <p className="py-12 text-center text-on-surface/60">{t("empty.all")}</p>
     );
   }
-  const label = (row: DocumentRow) => row.number ?? t(`type.${row.type}`);
+  const money = (row: DocumentRow) =>
+    row.amount === null ? DASH : formatMoney(row.amount, row.currency, locale);
+  const label = (row: DocumentRow) =>
+    row.number ?? row.fileName ?? t(`type.${row.type}`);
 
   return (
     <>
@@ -42,12 +48,10 @@ export async function DocumentList({ rows }: { rows: DocumentRow[] }) {
           >
             <div className="flex items-start justify-between gap-3">
               <Cell row={row}>{label(row)}</Cell>
-              <span className="tabular-nums">
-                {formatMoney(row.amount, row.currency, locale)}
-              </span>
+              <span className="tabular-nums">{money(row)}</span>
             </div>
             <p className="mt-1 text-sm text-on-surface/60">
-              {[row.date, row.counterparty, t(`type.${row.type}`)]
+              {[row.date ?? DASH, row.counterparty, t(`type.${row.type}`)]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -78,14 +82,14 @@ export async function DocumentList({ rows }: { rows: DocumentRow[] }) {
               key={`${row.type}:${row.id}`}
               className="border-b border-on-surface/5"
             >
-              <td className="py-3 pr-4">{row.date}</td>
+              <td className="py-3 pr-4">{row.date ?? DASH}</td>
               <td className="py-3 pr-4">{t(`type.${row.type}`)}</td>
               <td className="py-3 pr-4">
                 <Cell row={row}>{label(row)}</Cell>
               </td>
-              <td className="py-3 pr-4">{row.counterparty}</td>
+              <td className="py-3 pr-4">{row.counterparty ?? DASH}</td>
               <td className="py-3 pr-4 text-right tabular-nums">
-                {formatMoney(row.amount, row.currency, locale)}
+                {money(row)}
               </td>
               <td className="py-3">
                 <DocumentBadges badges={row.badges} />

@@ -128,11 +128,15 @@ export type ExceptionRow = {
 export type DocumentRow = {
   type: "expense" | "invoice" | "source";
   id: string;
-  date: string;
+  /** Null for a source row that has no issue date yet. */
+  date: string | null;
   number: string | null;
   counterparty: string | null;
-  amount: string;
+  /** Null for a source row that has no amount yet. */
+  amount: string | null;
   currency: string | null;
+  /** Stored file name of a source row, shown when nothing else identifies it. */
+  fileName: string | null;
   /** Distinct origins: "opentab" for in-app records plus linked source names. */
   foundIn: string[];
   /** Where the document is found, for display: myDATA, Email, Upload, OpenTab. */

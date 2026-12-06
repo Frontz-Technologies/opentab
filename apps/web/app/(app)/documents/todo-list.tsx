@@ -59,7 +59,12 @@ export async function TodoList({ rows }: { rows: ExceptionView[] }) {
           <ul className="flex flex-col gap-3">
             {group.rows.map((row) => {
               const href = hrefFor(row);
-              const title = row.number ?? row.counterparty ?? row.date ?? "";
+              const title =
+                row.number ??
+                row.fileName ??
+                row.counterparty ??
+                row.date ??
+                "-";
               const flag = row.flagDetail;
               return (
                 <li

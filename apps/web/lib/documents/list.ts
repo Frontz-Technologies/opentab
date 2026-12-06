@@ -245,6 +245,7 @@ export async function listDocuments(
       counterparty: e.contactName,
       amount: e.total,
       currency: e.currencyCode,
+      fileName: null,
       foundIn: foundIn(e.id, !isSourceRecordExpense(e.source)),
       badges: deriveBadges({
         type: "expense",
@@ -263,6 +264,7 @@ export async function listDocuments(
       counterparty: i.contactName,
       amount: i.total,
       currency: i.currencyCode,
+      fileName: null,
       foundIn: foundIn(i.id, i.origin !== "external"),
       badges: deriveBadges({
         type: "invoice",
@@ -276,11 +278,12 @@ export async function listDocuments(
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,
-      date: d.issueDate ?? "",
+      date: d.issueDate,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
-      amount: d.amount ?? "0.00",
+      amount: d.amount,
       currency: d.currency,
+      fileName: d.fileName,
       foundIn: [d.source],
       badges: deriveBadges({ type: "source", linkedSources: [d.source] }),
     });
