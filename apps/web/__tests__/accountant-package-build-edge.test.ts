@@ -269,6 +269,31 @@ describe("accountant package build, edge cases", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps the ZIP of a ready row when a second run of it finishes late", async () => {
+    const org = await seedOrgWithUser(db, "edge-overlap");
+    const exp = await seedReceived(db, org.orgId, {
+      contactName: "Twice",
+      supplierInvoiceNumber: "T-1",
+    });
+    const key = `${org.orgId}/expenses/twice.pdf`;
+    await writeUpload(uploads, key, "twice");
+    await attachToExpense(db, exp.id, key);
+    const pkg = await build(org);
+
+    // Two runs of the same row at once, as after a redelivered stalled job.
+    await Promise.all([
+      buildPackage(org.orgId, pkg.id),
+      buildPackage(org.orgId, pkg.id),
+    ]);
+
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkg.id));
+    expect(row.status).toBe("ready");
+    expect((await stat(join(uploads, row.filePath!))).size).toBeGreaterThan(0);
+  });
+
   it("does not touch another org's row", async () => {
     const mine = await seedOrgWithUser(db, "edge-iso-a");
     const theirs = await seedOrgWithUser(db, "edge-iso-b");

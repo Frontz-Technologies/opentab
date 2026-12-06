@@ -263,7 +263,24 @@ async function markReady(
     )
     .returning({ id: accountantPackages.id });
   if (updated.length === 0) {
-    await deleteStoredFile(key);
+    // Two runs of one row share the key. If another run already made the
+    // row ready with this very file, the file is that run's: keep it.
+    const [current] = await db
+      .select({
+        status: accountantPackages.status,
+        filePath: accountantPackages.filePath,
+      })
+      .from(accountantPackages)
+      .where(
+        and(
+          eq(accountantPackages.id, packageId),
+          eq(accountantPackages.orgId, orgId),
+        ),
+      );
+    const ownedByReadyRun =
+      current?.status === ACCOUNTANT_PACKAGE_STATUS.READY &&
+      current.filePath === key;
+    if (!ownedByReadyRun) await deleteStoredFile(key);
     log.warn("package was given up during the build, ZIP removed", {
       packageId,
     });
