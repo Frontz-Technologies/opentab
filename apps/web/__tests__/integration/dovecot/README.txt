@@ -11,14 +11,16 @@ point the test at a real mail account.
 
 2. Server (Dovecot official image, listens on 31143 (IMAP, STARTTLS) and 31993
    (IMAPS) inside the container). Put cert.pem and key.pem next to
-   10-opentab-test.conf and passwd, then run from this directory:
+   10-opentab-test.conf and passwd. The image reads its certificate from
+   /etc/dovecot/ssl/tls.crt and /etc/dovecot/ssl/tls.key, so mount the two
+   files under those names. Run from this directory:
 
    docker run --rm --name opentab-imap \
      -p 1143:31143 -p 1993:31993 \
      -v "$PWD/10-opentab-test.conf:/etc/dovecot/conf.d/10-opentab-test.conf:ro" \
      -v "$PWD/passwd:/etc/dovecot/passwd:ro" \
-     -v "$PWD/cert.pem:/etc/dovecot/ssl/cert.pem:ro" \
-     -v "$PWD/key.pem:/etc/dovecot/ssl/key.pem:ro" \
+     -v "$PWD/cert.pem:/etc/dovecot/ssl/tls.crt:ro" \
+     -v "$PWD/key.pem:/etc/dovecot/ssl/tls.key:ro" \
      dovecot/dovecot:latest
 
    Check that the container logs show it listening, and that a login works

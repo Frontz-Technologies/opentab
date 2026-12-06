@@ -9,12 +9,19 @@ import type { MailboxConnection, MailboxErrorCode } from "./types";
 export interface ConnectTimeouts {
   connectTimeoutMs: number;
   socketTimeoutMs: number;
-  /** Cap on the whole session after connecting. */
+  /** Cap on the whole run: address check, connect, login and the work itself. */
   totalTimeoutMs?: number;
 }
 
 const DEFAULT_TOTAL_TIMEOUT_MS = 10 * 60_000;
 const LOGOUT_WAIT_MS = 5_000;
+
+// What an untrusted server can make us buffer. A part is downloaded with a
+// byte limit (25 MB files, about a third more as base64), so the literal cap
+// leaves room for that; the response cap sits above it as imapflow requires.
+const MAX_LINE_BYTES = 1024 * 1024;
+const MAX_LITERAL_BYTES = 64 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 96 * 1024 * 1024;
 
 export type WithClientOutcome<T> =
   | { kind: "ok"; value: T }
@@ -30,9 +37,10 @@ export type WithClientOutcome<T> =
 async function openClient(
   conn: MailboxConnection,
   timeouts: ConnectTimeouts,
+  expired: () => boolean,
+  onClient: (client: ImapFlow) => void,
 ): Promise<
-  | { ok: true; client: ImapFlow }
-  | { ok: false; code: MailboxErrorCode; client?: ImapFlow }
+  { ok: true; client: ImapFlow } | { ok: false; code: MailboxErrorCode }
 > {
   const allowPrivate = isPrivateMailboxAllowed();
   const endpoint = buildEndpoint(conn, { allowPrivate });
@@ -48,6 +56,8 @@ async function openClient(
   } catch (err) {
     return { ok: false, code: mapImapError(err) };
   }
+  // The deadline may have passed while the name was being resolved.
+  if (expired()) return { ok: false, code: "timeout" };
 
   const client = new ImapFlow({
     host: address,
@@ -62,13 +72,19 @@ async function openClient(
     connectionTimeout: timeouts.connectTimeoutMs,
     greetingTimeout: timeouts.connectTimeoutMs,
     socketTimeout: timeouts.socketTimeoutMs,
+    maxLineLength: MAX_LINE_BYTES,
+    maxLiteralSize: MAX_LITERAL_BYTES,
+    maxResponseSize: MAX_RESPONSE_BYTES,
   });
   // Without a listener an emitted "error" event crashes the process.
   client.on("error", () => {});
+  // Handed out before connecting, so the deadline can close a connect that
+  // is still running. close() rejects a pending connect().
+  onClient(client);
   try {
     await client.connect();
   } catch (err) {
-    return { ok: false, code: mapImapError(err), client };
+    return { ok: false, code: mapImapError(err) };
   }
   return { ok: true, client };
 }
@@ -83,35 +99,48 @@ export async function withMailboxClient<T>(
   timeouts: ConnectTimeouts,
   fn: (client: ImapFlow) => Promise<T>,
 ): Promise<WithClientOutcome<T>> {
-  const opened = await openClient(conn, timeouts);
-  if (!opened.ok) {
-    opened.client?.close();
-    return { kind: "error", code: opened.code };
-  }
-  const { client } = opened;
-  // The socket timeout only catches silence. A server that sends a byte now
-  // and then, or a handler that never returns, is stopped by this deadline.
+  let client: ImapFlow | undefined;
+  let connected = false;
+  let expired = false;
+  // The socket timeout only catches silence, and imapflow restarts it with
+  // every byte. A server that sends a byte now and then, one that never ends
+  // the login, or a handler that never returns, is stopped by this deadline,
+  // which starts before anything else and closes the socket when it fires.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<WithClientOutcome<T>>((resolve) => {
     timer = setTimeout(() => {
-      client.close();
+      expired = true;
+      client?.close();
       resolve({ kind: "error", code: "timeout" });
     }, timeouts.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS);
   });
-  const run = Promise.resolve(client)
-    .then(fn)
-    .then(
-      (value): WithClientOutcome<T> => ({ kind: "ok", value }),
-      (err): WithClientOutcome<T> => ({
-        kind: "error",
-        code: mapImapError(err),
-      }),
-    );
+  // Never rejects, so a run that loses the race cannot become an unhandled
+  // rejection.
+  const run = (async (): Promise<WithClientOutcome<T>> => {
+    try {
+      const opened = await openClient(
+        conn,
+        timeouts,
+        () => expired,
+        (c) => {
+          client = c;
+        },
+      );
+      if (!opened.ok) return { kind: "error", code: opened.code };
+      connected = true;
+      return { kind: "ok", value: await fn(opened.client) };
+    } catch (err) {
+      return { kind: "error", code: mapImapError(err) };
+    }
+  })();
   try {
     return await Promise.race([run, deadline]);
   } finally {
     clearTimeout(timer);
-    await closeClient(client);
+    if (client) {
+      if (connected) await closeClient(client);
+      else client.close();
+    }
   }
 }
 
