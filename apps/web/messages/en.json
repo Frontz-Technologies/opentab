@@ -931,7 +931,7 @@
       "tooMany": "An expense can hold up to 10 files.",
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
-      "failed": "Could not add the file. Try again."
+      "failed": "Could not change the file. Try again."
     }
   },
   "recurringExpenses": {

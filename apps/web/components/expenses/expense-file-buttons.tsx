@@ -111,7 +111,7 @@ export function RemoveFileButton({
       type="button"
       onClick={remove}
       disabled={pending}
-      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-on-surface-variant hover:bg-surface-container-high disabled:opacity-60"
+      className="inline-flex items-center gap-1 p-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-high disabled:opacity-60"
       aria-label={t("removeFile")}
       title={t("removeFile")}
     >

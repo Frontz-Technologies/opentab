@@ -931,7 +931,7 @@
       "tooMany": "Un gasto puede tener hasta 10 archivos.",
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
-      "failed": "No se pudo añadir el archivo. Inténtelo de nuevo."
+      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
     }
   },
   "recurringExpenses": {
