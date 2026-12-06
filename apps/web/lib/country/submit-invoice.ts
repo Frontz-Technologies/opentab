@@ -11,6 +11,10 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
 import { createLogger } from "@/lib/logging";
+import {
+  loadContactLocation,
+  type ContactLocation,
+} from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
@@ -53,6 +57,7 @@ function buildInput(
   orgCtx: OrgContext,
   invoice: typeof invoices.$inferSelect,
   items: (typeof invoiceItems.$inferSelect)[],
+  contact: ContactLocation,
   credentials: unknown,
 ): IntegrationInvoiceInput {
   // invoice_number is nullable on drafts. submit-invoice only runs
@@ -78,6 +83,10 @@ function buildInput(
       taxAmount: invoice.taxAmount,
       total: invoice.total,
       contactVatNumber: invoice.contactVatNumber,
+      contactName: invoice.contactName,
+      contactCountryCode: contact.countryCode,
+      contactPostalCode: contact.postalCode,
+      contactCity: contact.city,
     },
     items: items.map((item) => ({
       id: item.id,
@@ -113,6 +122,8 @@ export async function submitInvoiceThroughPlugins(
     .from(invoiceItems)
     .where(eq(invoiceItems.invoiceId, invoiceId))
     .orderBy(asc(invoiceItems.sortOrder));
+
+  const contact = await loadContactLocation(orgCtx.id, invoice.contactId);
 
   const results: SubmitInvoiceResult[] = [];
 
@@ -151,7 +162,7 @@ export async function submitInvoiceThroughPlugins(
       let validation;
       try {
         validation = await integration.validate(
-          buildInput(orgCtx, invoice, items, credentials),
+          buildInput(orgCtx, invoice, items, contact, credentials),
         );
       } catch (error) {
         const errorMessage =
@@ -215,7 +226,7 @@ export async function submitInvoiceThroughPlugins(
     let result;
     try {
       result = await integration.submit(
-        buildInput(orgCtx, invoice, items, credentials),
+        buildInput(orgCtx, invoice, items, contact, credentials),
       );
     } catch (error) {
       const errorMessage =

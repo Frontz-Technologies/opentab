@@ -9,13 +9,30 @@ function escapeXml(str: string): string {
     .replace(/'/g, "&apos;");
 }
 
+function buildCounterpartIdentity(
+  counterpart: NonNullable<MyDataInvoice["counterpart"]>,
+): string {
+  const name = counterpart.name
+    ? `
+      <name>${escapeXml(counterpart.name)}</name>`
+    : "";
+  const address = counterpart.address
+    ? `
+      <address>
+        <postalCode>${escapeXml(counterpart.address.postalCode)}</postalCode>
+        <city>${escapeXml(counterpart.address.city)}</city>
+      </address>`
+    : "";
+  return name + address;
+}
+
 function buildCounterpart(invoice: MyDataInvoice): string {
   if (!invoice.counterpart) return "";
   return `
     <counterpart>
       <vatNumber>${escapeXml(invoice.counterpart.vatNumber)}</vatNumber>
       <country>${escapeXml(invoice.counterpart.country)}</country>
-      <branch>${invoice.counterpart.branch}</branch>
+      <branch>${invoice.counterpart.branch}</branch>${buildCounterpartIdentity(invoice.counterpart)}
     </counterpart>`;
 }
 
@@ -53,6 +70,12 @@ function buildIncomeClassification(
       </incomeClassification>`;
 }
 
+function buildVatExemption(category: number | undefined): string {
+  if (category === undefined) return "";
+  return `
+      <vatExemptionCategory>${category}</vatExemptionCategory>`;
+}
+
 function buildInvoiceDetails(invoice: MyDataInvoice): string {
   return invoice.invoiceDetails
     .map(
@@ -61,7 +84,7 @@ function buildInvoiceDetails(invoice: MyDataInvoice): string {
       <lineNumber>${detail.lineNumber}</lineNumber>
       <netValue>${escapeXml(detail.netValue)}</netValue>
       <vatCategory>${detail.vatCategory}</vatCategory>
-      <vatAmount>${escapeXml(detail.vatAmount)}</vatAmount>${buildIncomeClassification(detail.incomeClassification)}
+      <vatAmount>${escapeXml(detail.vatAmount)}</vatAmount>${buildVatExemption(detail.vatExemptionCategory)}${buildIncomeClassification(detail.incomeClassification)}
     </invoiceDetails>`,
     )
     .join("");

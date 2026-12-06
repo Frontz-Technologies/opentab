@@ -157,6 +157,11 @@ export interface IntegrationInvoiceInput {
     taxAmount: string;
     total: string;
     contactVatNumber: string | null;
+    contactName: string;
+    /** ISO 3166-1 alpha-2 from the live contact; null when the contact has none. */
+    contactCountryCode: string | null;
+    contactPostalCode: string | null;
+    contactCity: string | null;
   };
   items: Array<{
     id: string;
@@ -184,6 +189,11 @@ export interface IntegrationCreditNoteInput {
     taxAmount: string;
     total: string;
     contactVatNumber: string | null;
+    contactName: string;
+    /** ISO 3166-1 alpha-2 from the live contact; null when the contact has none. */
+    contactCountryCode: string | null;
+    contactPostalCode: string | null;
+    contactCity: string | null;
     reason: string;
   };
   /** Original invoice this credit note references; null for standalone credits. */
