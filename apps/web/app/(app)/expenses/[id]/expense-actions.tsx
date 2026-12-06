@@ -23,7 +23,7 @@ export function ExpenseActions({ expense, canEdit }: ExpenseActionsProps) {
   if (!canEdit) return null;
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Link href={`/expenses/${expense.id}/edit`}>
         <Button variant="outline" size="sm">
           <Pencil className="h-4 w-4 mr-1" />

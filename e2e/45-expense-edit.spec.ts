@@ -72,6 +72,66 @@ test("an expense linked to a received document keeps its total", async () => {
   ).toBeDisabled();
 });
 
+/** True when the page is wider than the window, so it scrolls sideways. */
+const scrollsSideways = () =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+  );
+
+test("the edit and detail pages do not scroll sideways", async () => {
+  const original = page.viewportSize();
+  await openExpense(SEEDED.mismatch);
+  const detailUrl = page.url();
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(detailUrl);
+    expect(await scrollsSideways(), `detail at ${width}`).toBe(false);
+    await page.goto(`${detailUrl}/edit`);
+    await expect(
+      page.getByLabel("Unit price", { exact: true }).first(),
+    ).toBeVisible();
+    expect(await scrollsSideways(), `edit at ${width}`).toBe(false);
+  }
+  if (original) await page.setViewportSize(original);
+});
+
+test("edits and saves an expense on a phone", async () => {
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openExpense(SEEDED.mismatch);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+
+  // A line's fields are wide enough to read and type in.
+  const price = page.getByLabel("Unit price", { exact: true }).first();
+  await price.scrollIntoViewIfNeeded();
+  expect((await price.boundingBox())?.width ?? 0).toBeGreaterThan(100);
+  await page
+    .getByPlaceholder("Item", { exact: true })
+    .first()
+    .fill("Phone-edited line");
+
+  await page.locator("textarea").last().fill("Edited at 375");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await save.scrollIntoViewIfNeeded();
+  // Save is not covered by the bottom navigation.
+  const covered = await save.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2,
+    );
+    return !el.contains(top);
+  });
+  expect(covered).toBe(false);
+  await save.click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Edited at 375")).toBeVisible();
+  if (original) await page.setViewportSize(original);
+});
+
 test("an unknown or malformed id gives not found", async () => {
   for (const id of ["not-a-uuid", "00000000-0000-4000-8000-000000000000"]) {
     for (const path of [`/expenses/${id}`, `/expenses/${id}/edit`]) {
