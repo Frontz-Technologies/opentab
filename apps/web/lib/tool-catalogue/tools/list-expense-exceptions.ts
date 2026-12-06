@@ -112,7 +112,7 @@ async function readExpenses(
     for (const r of rows) {
       found.set(r.id, {
         id: r.id,
-        number: sanitizeUntrusted(r.supplierNumber ?? r.number, 50),
+        number: sanitizeUntrusted(r.supplierNumber || r.number, 50),
         supplier: r.supplier ? sanitizeUntrusted(r.supplier) : null,
         date: r.date,
         total: roundMoney(Number(r.total) * Number(r.rate)),
