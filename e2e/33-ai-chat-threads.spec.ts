@@ -159,8 +159,8 @@ test.describe("AI chat threads", () => {
     await openChat(page);
     const longWord = `w${"x".repeat(120)}${tag}`;
     await send(page, `${longWord} ${tag}`);
-    for (let i = 0; i < 7; i++) {
-      await send(page, `phone message ${i} ${tag}`);
+    for (let i = 0; i < 3; i++) {
+      await send(page, `${"phone message ".repeat(80)}${i} ${tag}`);
       await expect(assistantBubbles(page)).toHaveCount(i + 2);
     }
 
