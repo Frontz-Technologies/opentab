@@ -162,6 +162,25 @@ describe("AI chat client", () => {
     ).toBe(false);
   });
 
+  it("on a conflict reloads the thread, restores the text and sends nothing again", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("Conflict", { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    loadMock.mockResolvedValue(savedThread("other-tab", "from the other tab"));
+
+    await sendQuestion("my typed question");
+
+    expect(await screen.findByText("from the other tab")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/another tab/);
+    const input = screen.getByPlaceholderText(
+      /Ask about revenue/,
+    ) as HTMLTextAreaElement;
+    await vi.waitFor(() => expect(input.value).toBe("my typed question"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["Approve", true],
     ["Reject", false],

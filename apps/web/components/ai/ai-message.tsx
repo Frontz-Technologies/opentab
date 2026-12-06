@@ -27,7 +27,7 @@ export function AiMessage({ message }: AiMessageProps) {
       .map((part) => (part.type === "text" ? part.text : ""))
       .join("");
     return (
-      <div className="ml-auto max-w-[85%] rounded-2xl bg-surface-container-high px-4 py-3 text-sm text-on-surface">
+      <div className="ml-auto max-w-[85%] rounded-2xl bg-surface-container-high px-4 py-3 text-sm [overflow-wrap:anywhere] text-on-surface">
         {text}
       </div>
     );
@@ -40,7 +40,7 @@ export function AiMessage({ message }: AiMessageProps) {
   return (
     <div
       data-testid="ai-assistant-message"
-      className="max-w-[92%] space-y-3 border-l-2 border-primary pl-4"
+      className="max-w-[92%] space-y-3 border-l-2 border-primary pl-4 [overflow-wrap:anywhere]"
     >
       {message.parts.map((part, index) => {
         if (part.type === "text") {

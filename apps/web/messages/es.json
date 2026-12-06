@@ -72,6 +72,7 @@
       "threadFull": "Este chat está lleno. Inicie un chat nuevo para continuar.",
       "threadNotFound": "Este chat ya no existe. Inicie un chat nuevo.",
       "messageTooLong": "El mensaje es demasiado largo. Acórtelo e inténtelo de nuevo.",
+      "conflict": "El chat cambió en otra pestaña y su mensaje no se envió. Revise el chat y envíelo de nuevo.",
       "notes": {
         "shortened": "Respuesta acortada por ser demasiado larga.",
         "tooLong": "Respuesta demasiado larga para guardarla."

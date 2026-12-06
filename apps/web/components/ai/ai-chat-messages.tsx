@@ -38,6 +38,7 @@ export function AiChatMessages() {
       errorText = t("threads.threadFull");
     else if (error.message === "message_too_long")
       errorText = t("threads.messageTooLong");
+    else if (error.message === "Conflict") errorText = t("threads.conflict");
     else if (error.message === "Not Found")
       errorText = t("threads.threadNotFound");
     else if (error.message === AI_STREAM_FAILURE_TEXT)
@@ -46,7 +47,7 @@ export function AiChatMessages() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
       {messages.map((message) => (
         <AiMessage key={message.id} message={message} />
       ))}

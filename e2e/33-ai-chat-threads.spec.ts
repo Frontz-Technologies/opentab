@@ -152,4 +152,55 @@ test.describe("AI chat threads", () => {
       page.getByRole("menuitem", { name: `thread one ${tag}` }),
     ).toHaveCount(0);
   });
+  test("on a phone a long thread keeps the header and input on screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await openChat(page);
+    const longWord = `w${"x".repeat(120)}${tag}`;
+    await send(page, `${longWord} ${tag}`);
+    for (let i = 0; i < 7; i++) {
+      await send(page, `phone message ${i} ${tag}`);
+      await expect(assistantBubbles(page)).toHaveCount(i + 2);
+    }
+
+    const dialog = page.getByRole("dialog");
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(700);
+    await expect(
+      page.getByRole("button", { name: "Chat history" }),
+    ).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "New chat" }),
+    ).toBeInViewport();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeInViewport();
+
+    // A long word wraps inside its bubble.
+    const bubble = page.getByText(longWord).first();
+    const overflow = await bubble.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("after picking a thread with the keyboard, typing goes to the input", async ({
+    page,
+  }) => {
+    await openChat(page);
+    await send(page, `keyboard pick ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "New chat" }).click();
+    await send(page, `keyboard other ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Chat history" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: `keyboard pick ${tag}` }).focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByText(`keyboard pick ${tag}`).first()).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
+  });
 });

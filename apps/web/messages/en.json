@@ -72,6 +72,7 @@
       "threadFull": "This chat is full. Start a new chat to continue.",
       "threadNotFound": "This chat no longer exists. Start a new chat.",
       "messageTooLong": "That message is too long. Shorten it and try again.",
+      "conflict": "The chat changed in another tab, so your message was not sent. Check the chat and send it again.",
       "notes": {
         "shortened": "Reply shortened because it was too long.",
         "tooLong": "Reply too long to keep."

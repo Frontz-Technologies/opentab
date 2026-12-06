@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useChat, type UseChatHelpers } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
@@ -9,8 +15,13 @@ import {
 } from "ai";
 import { useAiChatStore } from "@/hooks/use-ai-chat-store";
 import { useAiThreads, type AiThreadControls } from "@/hooks/use-ai-threads";
+import { loadAiThread } from "@/lib/actions/ai-threads";
 
-type AiChat = UseChatHelpers<UIMessage> & AiThreadControls;
+type AiChat = UseChatHelpers<UIMessage> &
+  AiThreadControls & {
+    /** Text of a message the server did not take; the input shows it again. */
+    restoredText: { text: string; n: number } | null;
+  };
 
 const AiChatContext = createContext<AiChat | null>(null);
 
@@ -35,16 +46,42 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   // Nothing is read from the server until the panel is opened once.
   const { active, controls } = useAiThreads(isOpen);
 
+  const [restoredText, setRestoredText] = useState<{
+    text: string;
+    n: number;
+  } | null>(null);
+  const chatRef = useRef<UseChatHelpers<UIMessage> | null>(null);
+
+  // Another tab changed the thread first (409): show the stored thread and
+  // give the typed text back. Nothing is sent again by itself.
+  async function handleConflict(threadId: string) {
+    const current = chatRef.current;
+    const last = current?.messages.at(-1);
+    const text =
+      last?.role === "user"
+        ? last.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
+        : "";
+    const saved = await loadAiThread({ id: threadId }).catch(() => null);
+    if (current && saved) current.setMessages(saved.messages);
+    else if (current && last?.role === "user")
+      current.setMessages(current.messages.slice(0, -1));
+    if (text) setRestoredText((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
+  }
+
   const chat = useChat({
     id: active.id,
     messages: active.messages,
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: () => void controls.refreshThreads(),
+    onError: (error) => {
+      if (error.message === "Conflict") void handleConflict(active.id);
+    },
   });
+  chatRef.current = chat;
 
   return (
-    <AiChatContext.Provider value={{ ...chat, ...controls }}>
+    <AiChatContext.Provider value={{ ...chat, ...controls, restoredText }}>
       {children}
     </AiChatContext.Provider>
   );

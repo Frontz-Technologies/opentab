@@ -27,10 +27,19 @@ function approvalOf(part: unknown): Record<string, unknown> | null {
   return isToolPart(part) && isRecord(part.approval) ? part.approval : null;
 }
 
-/** Thread title: the first user text, whitespace collapsed, cut to the limit. */
+/** NUL cannot be stored in a PostgreSQL text column, and is never real text. */
+function stripNul(text: string): string {
+  return text.replaceAll("\u0000", "");
+}
+
+/**
+ * Thread title: the first user text, whitespace collapsed, cut to the limit
+ * by whole characters as the user sees them (an emoji is never split).
+ */
 export function deriveTitle(text: string): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
-  return Array.from(collapsed)
+  const collapsed = stripNul(text).replace(/\s+/g, " ").trim();
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return Array.from(segmenter.segment(collapsed), (s) => s.segment)
     .slice(0, AI_THREAD_LIMITS.maxTitleChars)
     .join("");
 }
@@ -72,6 +81,7 @@ function userTextOf(incoming: Record<string, unknown>): string | null {
     if (isRecord(part) && part.type === "text" && typeof part.text === "string")
       text += part.text;
   }
+  text = stripNul(text);
   return text.trim() === "" ? null : text;
 }
 

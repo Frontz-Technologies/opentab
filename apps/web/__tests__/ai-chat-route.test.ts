@@ -420,6 +420,21 @@ describe("POST /api/ai/chat", () => {
       expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
     });
 
+    it("strips NUL from a first message, in the text and in the title", async () => {
+      const response = await send(userMessage("pay\u0000 rent"));
+      expect(response.status).toBe(200);
+      await response.text();
+
+      const stored = await savedAssistantCount(1);
+      expect(JSON.stringify(stored[0])).toContain("pay rent");
+      expect(JSON.stringify(stored[0])).not.toContain("\\u0000");
+      const [row] = await dbHolder.current
+        .select({ title: aiChatThreads.title })
+        .from(aiChatThreads)
+        .where(eq(aiChatThreads.id, threadId));
+      expect(row.title).toBe("pay rent");
+    });
+
     it("saves the turn and answers the next one from the stored history", async () => {
       const model = scriptedModel({ text: "First answer" }, { text: "Second" });
       createChatModelMock.mockReturnValue(model);

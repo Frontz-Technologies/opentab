@@ -20,6 +20,8 @@ export type AiThreadControls = {
   ready: boolean;
   /** Set when a thread could not be opened or deleted. */
   failed: boolean;
+  /** Counts picks of a thread; the input takes focus on each change. */
+  focusRequest: number;
   startNewChat: () => void;
   selectThread: (id: string) => Promise<void>;
   removeThread: (id: string) => Promise<void>;
@@ -77,6 +79,7 @@ export function useAiThreads(enabled: boolean): {
   }));
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
   const started = useRef(false);
   // Counts thread changes the user asked for. A load that finishes after a
   // newer request (another pick, or New chat) is ignored.
@@ -134,6 +137,7 @@ export function useAiThreads(enabled: boolean): {
         return;
       }
       setActive({ id: thread.id, messages: thread.messages });
+      setFocusRequest((n) => n + 1);
     },
     [refreshThreads],
   );
@@ -159,6 +163,7 @@ export function useAiThreads(enabled: boolean): {
       activeThreadId: active.id,
       ready,
       failed,
+      focusRequest,
       startNewChat,
       selectThread,
       removeThread,

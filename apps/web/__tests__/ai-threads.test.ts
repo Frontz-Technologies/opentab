@@ -35,6 +35,7 @@ import { loadThreadVersioned } from "@/lib/ai-threads/store";
 import {
   AI_THREAD_LIMITS,
   createThread,
+  deriveTitle,
   deleteThread,
   listThreads,
   loadThread,
@@ -344,6 +345,15 @@ describe("ai threads store", () => {
       providerMetadata: { opentab: { note: "shortened" } },
     });
     expect(short.parts[2]).toEqual(reply.parts[2]);
+  });
+
+  it("cuts a title without splitting an emoji and drops NUL", () => {
+    const family = "\u{1F468}‍\u{1F469}‍\u{1F467}";
+    expect(deriveTitle(family.repeat(70))).toBe(family.repeat(60));
+    expect(deriveTitle("a".repeat(59) + family + "zz")).toBe(
+      "a".repeat(59) + family,
+    );
+    expect(deriveTitle("a\u0000b")).toBe("ab");
   });
 
   it("keeps the newest 50 threads per user and organisation", async () => {
