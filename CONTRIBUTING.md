@@ -11,7 +11,7 @@ guide: [AGENTS.md](AGENTS.md), which links to the project skills in
 
 1. Open or pick an issue. Feature issues list acceptance criteria.
 2. Branch from `main`: `feature/<issue>-<slug>` or `fix/<issue>-<slug>`.
-3. Keep the change small and focused on one thing.
+3. Keep the change small: one thing per PR, about 300 lines of code.
 4. Commit with [Conventional Commits](https://www.conventionalcommits.org)
    (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `refactor:`). The
    commit-msg hook checks this.

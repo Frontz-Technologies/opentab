@@ -814,6 +814,7 @@
     "deleteConfirm": "Are you sure you want to delete this expense?",
     "itemRequired": "At least one line item is required",
     "categoryRequired": "Category is required",
+    "attachmentInvalid": "This attachment is not valid. Upload the receipt again.",
     "saveSupplierPrompt": "Save this supplier as a contact?",
     "saveAsSupplier": "Save as Supplier",
     "skipSupplier": "Skip",

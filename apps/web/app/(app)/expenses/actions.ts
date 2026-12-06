@@ -128,6 +128,8 @@ import {
   expenseItems,
   createExpenseSchema,
   updateExpenseSchema,
+  expenseAttachmentInputSchema,
+  type ExpenseAttachmentInput,
 } from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -165,6 +167,7 @@ import {
   getAiSettingsSecret,
 } from "@/lib/ai/settings";
 import { createLogger } from "@/lib/logging";
+import { isOrgTempKey } from "@/lib/storage";
 
 const log = createLogger("expenses");
 
@@ -258,12 +261,31 @@ export async function createExpense(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
+  // Check the attachment before anything is saved. It is client input and
+  // must name a temp file of the caller's org.
+  const attachmentJson = formData.get("attachment") as string | null;
+  let attachment: ExpenseAttachmentInput | null = null;
+  if (attachmentJson) {
+    let rawAttachment: unknown;
+    try {
+      rawAttachment = JSON.parse(attachmentJson);
+    } catch {
+      rawAttachment = null;
+    }
+    const parsedAttachment =
+      expenseAttachmentInputSchema.safeParse(rawAttachment);
+    if (
+      !parsedAttachment.success ||
+      !isOrgTempKey(session.org.id, parsedAttachment.data.filePath)
+    ) {
+      return { success: false, error: { attachment: ["attachmentInvalid"] } };
+    }
+    attachment = parsedAttachment.data;
+  }
+
   const { expense } = await createDraftExpense(session.org.id, parsed.data);
 
-  // Handle attachment if provided
-  const attachmentJson = formData.get("attachment") as string | null;
-  if (attachmentJson) {
-    const attachment = JSON.parse(attachmentJson) as UploadedFileInfo;
+  if (attachment) {
     const finalPath = await moveTempToExpense(
       attachment.filePath,
       session.org.id,
@@ -512,8 +534,8 @@ export async function cleanupTempAttachment(filePath: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  // Only allow deleting temp files (safety check)
-  if (!filePath.includes("/tmp/")) return { success: false };
+  // Only the caller's own temp files
+  if (!isOrgTempKey(session.org.id, filePath)) return { success: false };
 
   await deleteTempFile(filePath);
   return { success: true };
