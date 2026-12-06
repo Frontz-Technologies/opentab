@@ -21,10 +21,18 @@ export interface MydataSourceRecord {
 }
 
 /**
- * Credit-note types: 5.1, 5.2, 11.4, 13.31 and 14.31 (type table of the
- * v2.0.2 spec). AADE amounts are never negative.
+ * Types that give money back: the credit notes 5.1, 5.2, 11.4, 13.31 and 14.31,
+ * and the POS refund receipt 8.5 (type table of the v2.0.2 spec). AADE amounts
+ * are never negative.
  */
-const CREDIT_NOTE_TYPES = new Set(["5.1", "5.2", "11.4", "13.31", "14.31"]);
+const CREDIT_NOTE_TYPES = new Set([
+  "5.1",
+  "5.2",
+  "8.5",
+  "11.4",
+  "13.31",
+  "14.31",
+]);
 
 /**
  * Cuts to at most `max` UTF-16 units (what the documents schema counts), but
