@@ -1099,7 +1099,9 @@
       "statusBuilding": "Building",
       "statusReady": "Ready",
       "statusFailed": "Failed",
-      "failedHint": "The build failed. Check that the PDF service is running, then build again."
+      "statusExpired": "Expired",
+      "failedHint": "The build failed. Check that the PDF service is running, then build again.",
+      "expiredHint": "This package expired on {date}. Build the month again to get a new one."
     },
     "missingFile": {
       "title": "Documents without a file",
