@@ -1,0 +1,155 @@
+// AI chat threads: a reload restores the conversation (including a pending
+// approval card), the browser sends only the newest message, and threads can
+// be started, switched and deleted. The server answers from the scripted mock
+// model (OPENTAB_E2E_MOCK_MODEL=1); the marker in the prompt picks the script.
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
+
+type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
+
+const DEFAULT_TEXT = "Hello from the mock model.";
+const EXPENSE_DESCRIPTION = "E2E mock expense";
+
+async function openChat(page: Page) {
+  await page.getByRole("button", { name: "Open AI assistant" }).click();
+  await expect(page.getByPlaceholder(/Ask about revenue/)).toBeVisible();
+}
+
+async function send(page: Page, text: string) {
+  const input = page.getByPlaceholder(/Ask about revenue/);
+  await expect(input).toBeEnabled();
+  await input.fill(text);
+  await page.getByRole("button", { name: "Send message" }).click();
+}
+
+const assistantBubbles = (page: Page) =>
+  page.getByTestId("ai-assistant-message");
+
+// Draft expenses the mock tool created, as listed on /expenses.
+async function countMockExpenses(page: Page): Promise<number> {
+  await page.goto("/expenses");
+  await page.getByPlaceholder(/Search/i).fill(EXPENSE_DESCRIPTION);
+  return page
+    .locator(":is(tbody tr, .md\\:hidden a[href^='/expenses/']):visible")
+    .count();
+}
+
+test.describe("AI chat threads", () => {
+  let session: Cookies = [];
+  // Keeps titles unique, since the test user is shared with other specs.
+  const tag = Date.now().toString(36);
+
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    try {
+      await registerTestUser(page);
+    } catch {
+      await loginTestUser(page);
+    }
+    session = await page.context().cookies();
+    await page.close();
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.context().addCookies(session);
+    await ensureLoggedIn(page);
+  });
+
+  test("a reload restores the conversation", async ({ page }) => {
+    await openChat(page);
+    await send(page, `restore me ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+
+    await page.reload();
+    await openChat(page);
+
+    await expect(page.getByText(`restore me ${tag}`)).toBeVisible();
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await expect(assistantBubbles(page).first()).toHaveText(DEFAULT_TEXT);
+  });
+
+  test("the browser sends the thread id and only the newest message", async ({
+    page,
+  }) => {
+    const bodies: Record<string, unknown>[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/ai/chat") && request.method() === "POST")
+        bodies.push(request.postDataJSON());
+    });
+
+    await openChat(page);
+    await send(page, `first ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await send(page, `second ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(2);
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(Object.keys(body).sort()).toEqual(["id", "message"]);
+    }
+    expect(bodies[1].id).toBe(bodies[0].id);
+    expect(JSON.stringify(bodies[1].message)).toContain(`second ${tag}`);
+    expect(JSON.stringify(bodies[1])).not.toContain(`first ${tag}`);
+  });
+
+  test("a pending approval survives a reload and runs exactly once", async ({
+    page,
+  }) => {
+    const listPage = await page.context().newPage();
+    const before = await countMockExpenses(listPage);
+
+    await openChat(page);
+    await send(page, `[e2e:expense] add an expense ${tag}`);
+    await expect(page.getByText("Confirmation required")).toBeVisible();
+
+    await page.reload();
+    await openChat(page);
+    await expect(page.getByText("Confirmation required")).toBeVisible();
+    expect(await countMockExpenses(listPage)).toBe(before);
+
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("Draft created.")).toBeVisible();
+    expect(await countMockExpenses(listPage)).toBe(before + 1);
+
+    // After another reload the finished result is shown and nothing re-runs.
+    await page.reload();
+    await openChat(page);
+    await expect(page.getByText("Draft created.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    expect(await countMockExpenses(listPage)).toBe(before + 1);
+    await listPage.close();
+  });
+
+  test("start, switch and delete threads", async ({ page }) => {
+    await openChat(page);
+    await send(page, `thread one ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+
+    await page.getByRole("button", { name: "New chat" }).click();
+    await expect(page.getByText("Ask a financial question")).toBeVisible();
+    await send(page, `thread two ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await expect(page.getByText(`thread one ${tag}`)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Chat history" }).click();
+    await page.getByRole("menuitem", { name: `thread one ${tag}` }).click();
+    await expect(page.getByText(`thread one ${tag}`)).toBeVisible();
+    await expect(page.getByText(`thread two ${tag}`)).toHaveCount(0);
+
+    // Deleting the open thread starts a fresh one and drops it from the list.
+    await page.getByRole("button", { name: "Delete chat" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete chat" })
+      .click();
+    await expect(page.getByText("Ask a financial question")).toBeVisible();
+
+    await page.getByRole("button", { name: "Chat history" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: `thread two ${tag}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: `thread one ${tag}` }),
+    ).toHaveCount(0);
+  });
+});

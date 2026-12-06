@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useChat, type UseChatHelpers } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
@@ -38,11 +32,8 @@ const transport = new DefaultChatTransport({
  */
 export function AiChatProvider({ children }: { children: ReactNode }) {
   const isOpen = useAiChatStore((state) => state.isOpen);
-  const [opened, setOpened] = useState(false);
-  useEffect(() => {
-    if (isOpen) setOpened(true);
-  }, [isOpen]);
-  const { active, controls } = useAiThreads(opened);
+  // Nothing is read from the server until the panel is opened once.
+  const { active, controls } = useAiThreads(isOpen);
 
   const chat = useChat({
     id: active.id,
