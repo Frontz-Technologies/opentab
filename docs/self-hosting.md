@@ -216,8 +216,10 @@ in place. Do not use `down -v` to upgrade or roll back.
    decrypted. Keep keys out of the drill output and remove the decrypted dump
    once done.
 
-The nightly archive contains the OpenTab database only. Receipt objects and
-retention are tracked in [#374: backup and file recovery](https://github.com/Frontz-Technologies/opentab/issues/374).
+The nightly archive contains the OpenTab database only. To also protect
+uploads, with retention and a restore drill, set up the combined backup runner in
+[backup and restore](backup-restore.md); it replaces the steps above for
+restores of those recovery points.
 
 ## Move from the legacy Docker stack
 
