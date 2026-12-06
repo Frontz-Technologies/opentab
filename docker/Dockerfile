@@ -43,6 +43,7 @@ COPY --from=builder /app/packages/db ./packages/db
 COPY --from=builder /app/apps/web/worker.ts ./apps/web/worker.ts
 COPY --from=builder /app/apps/web/tsconfig.json ./apps/web/tsconfig.json
 COPY --from=builder /app/apps/web/lib ./apps/web/lib
+COPY --from=builder /app/apps/web/components/invoicing ./apps/web/components/invoicing
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/web/node_modules ./apps/web/node_modules
 COPY docker/entrypoint.sh ./entrypoint.sh
