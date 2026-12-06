@@ -19,7 +19,7 @@ import {
   type AiBaseUrlRejection,
   type AiFeature,
 } from "@/lib/ai";
-import { updateAiSettingsSchema } from "@/lib/entities/ai-settings";
+import { updateAiSettingsSchema } from "@/lib/entities";
 
 const log = createLogger("ai-settings");
 
