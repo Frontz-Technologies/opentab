@@ -171,14 +171,14 @@ describe("list_unpaid_invoices", () => {
     const out = await run({ limit: 2, offset: 100 });
     expect(out.invoices).toEqual([]);
     expect(out.page).toEqual({
-      total: 6,
+      total: 7,
       limit: 2,
       offset: 100,
       hasMore: false,
     });
-    expect(out.meta.sourceCount).toBe(6);
+    expect(out.meta.sourceCount).toBe(7);
     const overdue = await run({ filter: "overdue", offset: 100 });
-    expect(overdue.page.total).toBe(3);
+    expect(overdue.page.total).toBe(4);
   });
 
   it("filter=overdue narrows the rows but not the totals", async () => {
