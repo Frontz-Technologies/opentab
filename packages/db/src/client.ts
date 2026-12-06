@@ -15,6 +15,10 @@ export type Database = ReturnType<typeof createDb>;
  * from the shared pool: lock waiters hold their connection while they wait,
  * and the lock holder needs the shared pool to do its work.
  *
+ * One process runs at most 10 ingests at once, whatever the organisation.
+ * If one organisation fills all 10 (waiting behind a slow draft), ingests
+ * for other organisations queue until a connection frees, at most a minute.
+ *
  * `queue_timeout` is in seconds and `lock_timeout` in milliseconds, so a
  * waiter gives up after about a minute in the queue plus a minute at the lock.
  * `idle_in_transaction_session_timeout` ends a turn that holds the lock for
@@ -22,7 +26,7 @@ export type Database = ReturnType<typeof createDb>;
  */
 export function createLockClient(connectionString: string) {
   return postgres(connectionString, {
-    max: 4,
+    max: 10,
     queue_timeout: 60,
     connection: {
       lock_timeout: 60_000,

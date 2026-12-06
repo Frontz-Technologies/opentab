@@ -11,6 +11,8 @@
  * of each record on its own, so one failing record does not stop a batch:
  * a record the schema rejects (a ZodError) is permanent, so skip it; an
  * `OrgLockTimeoutError` stored nothing, so run the record again later.
+ * Any other error may come after the record was stored: run it again and
+ * expect `duplicate`.
  *
  * @example
  *   import { ingestSourceRecord, listExceptions } from "@/lib/documents";
