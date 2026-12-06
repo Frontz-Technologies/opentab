@@ -27,7 +27,9 @@ async function send(page: Page, text: string) {
 // the key is never sent anywhere.
 async function saveDummyAiKey(page: Page) {
   await page.goto("/settings/integrations/ai");
-  await page.locator("#enabled").check();
+  // "Enable AI assistant". The settings layout renders the form twice (desktop
+  // and mobile), so an id matches two elements; a role skips the hidden copy.
+  await page.getByRole("checkbox").first().check();
   await page.getByLabel("API key").fill("e2e-dummy");
   await page.getByRole("button", { name: "Save AI settings" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
