@@ -38,6 +38,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 
 import { fetchDocumentPdf } from "@/lib/document-fetch";
+import { storeSourceFile } from "@/lib/expenses/file-storage";
 import type { safeFetch } from "@/lib/net-safety";
 
 const LINK = "https://provider.example/inv/1";
@@ -228,6 +229,42 @@ describe("fetchDocumentPdf", () => {
       pdfAttempts: 5,
       pdfNextAttemptAt: null,
     });
+  });
+
+  it("a storage error after the claim counts as an attempt and ends in failed", async () => {
+    const { doc, expense } = await linkedDoc();
+    vi.mocked(storeSourceFile).mockRejectedValue(new Error("disk full"));
+    try {
+      const f = answer(PDF);
+      for (let i = 1; i <= 5; i++) {
+        await db()
+          .update(inboundDocuments)
+          .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
+          .where(eq(inboundDocuments.id, doc.id));
+        const result = await fetchDocumentPdf(orgId, doc.id, f);
+        expect(result).toBe(i < 5 ? "pending" : "failed");
+      }
+    } finally {
+      vi.mocked(storeSourceFile).mockReset();
+      vi.mocked(storeSourceFile).mockImplementation(
+        async (o: string, sha: string, _b: Buffer, name: string) =>
+          `${o}/sources/${sha}.${name.split(".").pop()}`,
+      );
+    }
+    expect((await reload(doc.id)).pdfState).toBe("failed");
+    expect(await attachments(expense.id)).toHaveLength(0);
+  });
+
+  it("refuses a download that ended on another port after a redirect", async () => {
+    const { doc, expense } = await linkedDoc();
+    const f = vi.fn(async () => ({
+      status: 200,
+      headers: {},
+      body: PDF,
+      url: "https://provider.example:8443/x.pdf",
+    })) as unknown as typeof safeFetch;
+    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("blocked");
+    expect(await attachments(expense.id)).toHaveLength(0);
   });
 
   it("blocks a bad link without a request", async () => {

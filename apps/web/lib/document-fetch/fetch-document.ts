@@ -125,6 +125,44 @@ export async function fetchDocumentPdf(
     });
   if (!claimed) return "not_claimed";
 
+  try {
+    return await processClaimed(orgId, docId, claimed, fetchImpl);
+  } catch (err) {
+    // Storage or database trouble after the claim: count it like any other
+    // transient failure, so the five-try cap ends it instead of a retry every
+    // ten minutes for ever.
+    const decision = classifyOutcome(
+      { kind: "transient", reason: "network" },
+      claimed.attempts,
+    );
+    log.error("document pdf failed", {
+      orgId,
+      documentId: docId,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    const reason = "reason" in decision ? decision.reason : null;
+    const nextAt =
+      decision.state === "pending"
+        ? new Date(Date.now() + decision.delayMs)
+        : null;
+    await writeState(orgId, docId, decision.state, reason, nextAt);
+    return decision.state;
+  }
+}
+
+interface Claimed {
+  payload: unknown;
+  mark: string | null;
+  number: string | null;
+  attempts: number;
+}
+
+async function processClaimed(
+  orgId: string,
+  docId: string,
+  claimed: Claimed,
+  fetchImpl?: typeof safeFetch,
+): Promise<FetchDocumentResult> {
   const link = linkFromPayload(claimed.payload);
   if (!link) {
     await db
