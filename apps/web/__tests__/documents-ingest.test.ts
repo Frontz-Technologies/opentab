@@ -3,10 +3,13 @@ import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  contacts,
+  countryIntegrationSubmissions,
   expenseAttachments,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
+  invoices,
   organisations,
 } from "@opentab/db/schema";
 import {
@@ -294,5 +297,91 @@ describe("ingestSourceRecord", () => {
     const result = await deleteExpense("00000000-0000-4000-8000-000000000000");
 
     expect(result).toEqual({ success: false, error: "Expense not found" });
+  });
+
+  it("links a transmitted record to the OpenTab invoice with the same MARK and creates nothing", async () => {
+    const orgD = await seedOrg(dbHolder.current, "ingest-mark");
+    const [contact] = await dbHolder.current
+      .insert(contacts)
+      .values({ orgId: orgD, displayName: "Client" })
+      .returning();
+    const [invoice] = await dbHolder.current
+      .insert(invoices)
+      .values({
+        orgId: orgD,
+        contactId: contact.id,
+        contactName: "Client",
+        issueDate: "2026-03-10",
+      })
+      .returning();
+    await dbHolder.current.insert(countryIntegrationSubmissions).values({
+      orgId: orgD,
+      countryCode: "GR",
+      kind: "mydata",
+      invoiceId: invoice.id,
+      externalId: "400009999",
+    });
+
+    const outcome = await ingestSourceRecord(
+      orgD,
+      sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: "400009999",
+      }),
+    );
+
+    expect(outcome).toMatchObject({ kind: "linked", invoiceId: invoice.id });
+    const [doc] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+    expect(doc.matchedInvoiceId).toBe(invoice.id);
+    expect(doc.linkMethod).toBe("mark");
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(eq(expenses.orgId, orgD)),
+    ).toHaveLength(0);
+  });
+
+  it("attaches the source file to the matched expense once and creates no second expense", async () => {
+    const orgE = await seedOrg(dbHolder.current, "ingest-file");
+    const expense = await seedExpense(dbHolder.current, orgE, {
+      supplierInvoiceNumber: "TPY12",
+      contactVatNumber: "123456789",
+    });
+    const buffer = Buffer.from("matched pdf");
+    const sha = createHash("sha256").update(buffer).digest("hex");
+    const file = { buffer, name: "m.pdf", mimeType: "application/pdf" };
+
+    const first = await ingestSourceRecord(
+      orgE,
+      sourceRecord({ externalRef: "FILE-1", file }),
+    );
+    const second = await ingestSourceRecord(
+      orgE,
+      sourceRecord({ source: "mailbox", externalRef: "FILE-2", file }),
+    );
+
+    expect(first).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(second).toMatchObject({ kind: "linked", expenseId: expense.id });
+    const attachments = await dbHolder.current
+      .select()
+      .from(expenseAttachments)
+      .where(eq(expenseAttachments.expenseId, expense.id));
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0]).toMatchObject({
+      fileHash: sha,
+      provenance: "original",
+      filePath: `${orgE}/sources/${sha}.pdf`,
+    });
+    expect(
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(eq(expenses.orgId, orgE)),
+    ).toHaveLength(1);
   });
 });
