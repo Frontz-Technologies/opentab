@@ -7,6 +7,7 @@ import {
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
+  organisations,
 } from "@opentab/db/schema";
 import {
   seedExpense,
@@ -152,6 +153,42 @@ describe("ingestSourceRecord", () => {
 
     expect(outcome.kind).toBe("unmatched");
     expect(await countExpenses()).toBe(before);
+  });
+
+  it("drafts in the org default currency when the record has none, else the record currency", async () => {
+    const orgUsd = await seedOrg(dbHolder.current, "ingest-usd");
+    await dbHolder.current
+      .update(organisations)
+      .set({ defaultCurrency: "USD" })
+      .where(eq(organisations.id, orgUsd));
+
+    const noCurrency = await ingestSourceRecord(
+      orgUsd,
+      sourceRecord({ externalRef: "CUR-1", currency: null }),
+    );
+    const withCurrency = await ingestSourceRecord(
+      orgUsd,
+      sourceRecord({
+        externalRef: "CUR-2",
+        currency: "gbp",
+        counterpartyTaxId: "999999999",
+      }),
+    );
+
+    const currencyOf = async (outcome: { expenseId?: string }) =>
+      (
+        await dbHolder.current
+          .select({ c: expenses.currencyCode })
+          .from(expenses)
+          .where(
+            and(
+              eq(expenses.id, outcome.expenseId as string),
+              eq(expenses.orgId, orgUsd),
+            ),
+          )
+      )[0].c;
+    expect(await currencyOf(noCurrency as { expenseId: string })).toBe("USD");
+    expect(await currencyOf(withCurrency as { expenseId: string })).toBe("GBP");
   });
 
   it("keeps the source file after the expense is deleted and files are cleaned up (user_deleted)", async () => {

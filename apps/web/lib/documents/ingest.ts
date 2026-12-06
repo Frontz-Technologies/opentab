@@ -145,11 +145,16 @@ async function draftFromRecord(
   row: StoredRow,
   record: SourceRecord,
 ): Promise<IngestOutcome> {
+  const [org] = await db
+    .select({ defaultCurrency: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
   const { expense } = await createDraftExpense(
     orgId,
     {
       expenseDate: record.issueDate,
-      currencyCode: record.currency?.toUpperCase() ?? "EUR",
+      currencyCode:
+        record.currency?.toUpperCase() ?? org?.defaultCurrency ?? "EUR",
       usesInclusiveTax: true,
       supplierInvoiceNumber: record.documentNumber ?? "",
       contactName: record.counterpartyName ?? "",
