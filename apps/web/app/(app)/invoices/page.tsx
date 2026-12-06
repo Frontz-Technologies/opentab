@@ -12,6 +12,7 @@ import {
 } from "@opentab/db/schema";
 import { eq, desc, count, and, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import { isDirectSubmissionEnabled } from "@/lib/config";
 import { InvoiceList } from "./invoice-list";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -47,9 +48,10 @@ export default async function InvoicesPage({
   ]);
 
   const provider = getCountryProvider(session.org.countryCode);
-  const mydataIntegration = provider.integrations.find(
-    (i) => i.kind === "mydata",
-  );
+  // With direct submission switched off there is no submission UI or status.
+  const mydataIntegration = isDirectSubmissionEnabled()
+    ? provider.integrations.find((i) => i.kind === "mydata")
+    : undefined;
   // The myDATA column only makes sense when the org has actually
   // connected its ΑΑΔΕ credentials — not just because the country
   // provider declares the integration. Otherwise the column renders

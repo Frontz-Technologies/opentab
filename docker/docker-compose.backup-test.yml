@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: backup_test
+      POSTGRES_PASSWORD: backup_test
+      POSTGRES_DB: opentab
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "backup_test", "-d", "opentab"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  objects:
+    image: motoserver/moto:5.1.15
+    environment:
+      S3_IGNORE_SUBDOMAIN_BUCKETNAME: "true"
+  test:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      target: backup-runner
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      objects:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://backup_test:backup_test@db:5432/opentab
+      REDIS_URL: redis://redis:6379/0
+      BACKUP_SET: backup-test
+      S3_ENDPOINT: http://objects:5000
+      S3_ACCESS_KEY_ID: backup_test
+      S3_SECRET_ACCESS_KEY: backup_test_password
+      BETTER_AUTH_SECRET: disposable-backup-integration-secret
+      NEXT_PUBLIC_APP_URL: http://test:3000
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      AI_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+    volumes:
+      - ../scripts/backup-qa:/app/apps/web/backup-test:ro
+    command: ["sh", "backup-test/run.sh"]

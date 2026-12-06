@@ -35,8 +35,8 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 
 ## Feature flags and demo login
 
-- `NEXT_PUBLIC_FEATURE_AI_CHAT` defaults to `off`. With `on`, the floating AI assistant button and chat panel render. It is a `NEXT_PUBLIC_` value: a production build bakes it in at build time, and `pnpm dev` needs a restart after you change it. Set it in your env file.
-- "Try the demo" on /login signs in to a sample-data org without a password when `DEMO_SAMPLE_DATA_ENABLED=true` and `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` are set.
+- `NEXT_PUBLIC_FEATURE_AI_CHAT` defaults to `off`. With `on`, the floating AI assistant button and chat panel render. The chat route returns 404 when it is off, and live replies need a model key (`OPENROUTER_API_KEY`) in the environment, never in logs or screenshots. It is a `NEXT_PUBLIC_` value: a production build bakes it in at build time, and `pnpm dev` needs a restart after you change it. Set it in your env file.
+- "Try the demo" on /login signs in to a sample-data org without a password when `DEMO_SAMPLE_DATA_ENABLED=true` and `NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=true` are set. All demo users share one organisation, so cross-organisation checks need a second account (a throwaway `@example.test` sign-up).
 - Env vars are documented in `apps/web/.env.example` (host) and `docker/.env.dev.sample` (Docker dev). The demo flags appear only in the Docker sample, commented out.
 
 ## Database

@@ -10,6 +10,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { expenses } from "./expenses";
+import { inboundDocuments } from "./country-integrations";
 
 export const expenseAttachments = pgTable(
   "expense_attachment",
@@ -26,6 +27,14 @@ export const expenseAttachments = pgTable(
     aiStatus: varchar("ai_status", { length: 20 }).notNull().default("pending"),
     extractedData: jsonb("extracted_data"),
     aiConfidence: numeric("ai_confidence", { precision: 3, scale: 2 }),
+    inboundDocumentId: uuid("inbound_document_id").references(
+      () => inboundDocuments.id,
+      { onDelete: "set null" },
+    ),
+    // original = the source document; manual = added by a user
+    provenance: varchar("provenance", { length: 20 })
+      .notNull()
+      .default("manual"),
     uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
     aiProcessedAt: timestamp("ai_processed_at"),
   },

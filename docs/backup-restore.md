@@ -1,0 +1,165 @@
+# Backup and restore
+
+The regular OpenTab worker can still write an age-encrypted PostgreSQL dump to
+the configured `BACKUP_S3_*` bucket. That dump does not contain uploads. The
+optional combined backup worker uses the same nightly job and stores an
+age-encrypted dump and its referenced uploads in one encrypted, off-site
+Restic recovery point. It also checks each staged attachment against the
+database being dumped, including its recorded SHA-256 when available.
+
+## Set up the combined worker
+
+1. Prepare a dedicated off-site S3-compatible Restic repository per deployment.
+   The backup worker needs repository write and delete permissions for
+   retention. Use separate credentials for the repository and the source
+   uploads. Use a private, authenticated link to the source PostgreSQL and
+   Redis services; do not expose them publicly. Give the backup account
+   read-only access to the OpenTab database.
+2. Generate an age identity on a recovery workstation. Save the private
+   identity in the operator's recovery vault, off the app server and the
+   backup runner. Give the runner only the public recipient
+   (`BACKUP_AGE_PUBLIC_KEY`). Keep separate recovery copies of the original
+   `ENCRYPTION_KEY` and `AI_ENCRYPTION_KEY` in the vault, outside the repository.
+   These keys are needed by the recovered app to decrypt stored credentials.
+3. Use a separate trusted machine for the backup runner. Set its configuration
+   from `docker/.env.backup.example` and materialize the Restic password as a
+   protected runtime file on **that runner only** using your secret manager.
+   Keep a separately recoverable copy of the password in the vault. The
+   password is needed for unattended writes; it does not belong on the app
+   host. Provide private, encrypted scratch space large enough to hold the
+   referenced uploads and the encrypted dump. A crash or forced termination
+   can leave scratch data behind, so include this directory in host cleanup.
+4. For filesystem deployments, set `BACKUP_UPLOADS_SOURCE` to the read-only
+   export of the app's uploads volume. For S3, set the source `S3_*` variables
+   instead; the runner uses rclone to copy the referenced objects. In both
+   modes the backup excludes temporary uploads and unrelated files, including
+   env files. Set `BACKUP_SET` to a stable deployment identifier.
+5. Build and initialize the dedicated runner from this checkout:
+
+   ```sh
+   docker compose --env-file docker/.env.backup -f docker/docker-compose.backup.yml build
+   docker compose --env-file docker/.env.backup -f docker/docker-compose.backup.yml run --rm backup restic init
+   ```
+
+   Run `restic init` only for a new repository. Verify PostgreSQL and Redis
+   authentication from the runner before switching consumers. With the new runner ready,
+   configure the **regular app worker** with `BACKUP_MODE=disabled` and
+   recreate it. Then start the dedicated runner. Only that runner should consume
+   the existing backup queue.
+
+   ```sh
+   docker compose --env-file docker/.env.backup -f docker/docker-compose.backup.yml up -d
+   docker compose --env-file docker/.env.backup -f docker/docker-compose.backup.yml exec backup \
+     pnpm exec tsx scripts/backup-now.ts
+   ```
+
+   The nightly job keeps its existing schedule. The manual command waits for
+   that same worker and fails if the job fails. Check worker error logs and
+   configure alerts on backup job failures and stale recovery points. If
+   error reporting is configured, job failures also reach it.
+
+## Retention
+
+After a complete combined backup, the worker keeps 30 daily, 12 monthly, and
+7 yearly recovery points for its deployment and prunes unreferenced data.
+On a regular schedule this leaves at least five elapsed years of recovery
+history after the repository has aged that long. This is snapshot retention;
+it does not replace a policy for retaining individual financial records.
+
+Preview the policy with the repository configuration loaded:
+
+```sh
+pnpm exec tsx scripts/backup-recovery.ts retention-preview
+```
+
+Only recovery points marked complete are offered for restore. A failed
+snapshot can leave a pending point; review pending points separately before
+removing any. The combined worker does not create separate `db/` objects.
+Existing standalone age objects are untouched. For database-only installs,
+configure a lifecycle policy for the `db/` prefix only after establishing your
+required retention; do not apply a blanket lifecycle policy to the Restic
+repository or its objects.
+
+## Restore to a fresh instance
+
+1. Keep the recovered web and worker stopped. Prepare a PostgreSQL server
+   that can accept a **new** database, and create an empty uploads directory
+   or an empty S3 bucket. Use an isolated recovery environment; never point
+   these commands at an active app or uploads destination.
+2. On the recovery workstation, run the backup-runner image (or run from
+   `apps/web` with the same tools installed). Load `RESTIC_REPOSITORY`,
+   `RESTIC_PASSWORD_FILE`, repository credentials, and the same `BACKUP_SET`.
+   Mount the age identity file read-only and set `BACKUP_AGE_IDENTITY_FILE`
+   to its path. Use private scratch storage; the database is temporarily
+   decrypted there.
+3. Set `BACKUP_RESTORE_DATABASE_URL` to the recovery PostgreSQL URL including
+   the **new** database name. The account must be able to create that database.
+   Set exactly one uploads destination: `BACKUP_RESTORE_UPLOADS_DIR`, or
+   `BACKUP_RESTORE_S3_BUCKET` with destination credentials and endpoint in
+   `S3_*`. The command refuses an existing database or nonempty uploads
+   destination. Reserve the destination for this operation.
+
+   ```sh
+   pnpm exec tsx scripts/backup-recovery.ts restore
+   ```
+
+   The command defaults to the latest completed point. To use a particular
+   completed point, append its full `id` from `restic snapshots --json`.
+   A failed restore does not fall back to another point. If a failure leaves
+   an incomplete destination, keep it offline and use new empty resources for
+   the retry.
+
+   For example, on a recovery workstation with a fresh filesystem uploads
+   directory, put the repository and destination settings in a protected
+   `recovery.env` file outside the checkout. Mount the secret and scratch paths explicitly:
+
+   ```sh
+   docker run --rm --env-file recovery.env \
+     -e RESTIC_PASSWORD_FILE=/run/secrets/restic_password \
+     -e BACKUP_AGE_IDENTITY_FILE=/run/secrets/age_identity \
+     -e BACKUP_RESTORE_UPLOADS_DIR=/recovered-uploads \
+     -v "$RESTIC_PASSWORD_SOURCE:/run/secrets/restic_password:ro" \
+     -v "$AGE_IDENTITY_SOURCE:/run/secrets/age_identity:ro" \
+     -v "$RECOVERY_SCRATCH:/tmp" \
+     -v "$RECOVERED_UPLOADS:/recovered-uploads" \
+     opentab-backup-runner pnpm exec tsx scripts/backup-recovery.ts restore
+   ```
+
+   These shell variables point to absolute paths on the recovery workstation.
+   For S3, replace the uploads mount and `BACKUP_RESTORE_UPLOADS_DIR` with the
+   recovery bucket and destination `S3_*` settings. Use a PostgreSQL connection
+   that owns the restored objects or grant the app account access before startup.
+
+4. Set the recovered app's `DATABASE_URL` and uploads configuration to the
+   restored destinations. Re-inject the original `ENCRYPTION_KEY` and
+   `AI_ENCRYPTION_KEY` from the vault. Start the compatible app image and verify
+   sign-in, a recent invoice, attachment downloads, and the ability to use
+   saved integration credentials before moving traffic.
+
+## On-demand restore drill
+
+Use the same recovery inputs but point `BACKUP_RESTORE_DATABASE_URL` at a
+disposable recovery PostgreSQL server. The drill creates and removes a unique
+database on that server; it verifies the restored attachments in scratch
+without writing to an uploads destination.
+
+```sh
+pnpm exec tsx scripts/backup-recovery.ts drill
+```
+
+It reads the latest invoice and compares attachment rows against verified
+files. Missing recovery points, corrupt archives/attachments, and a database
+without an invoice all fail with a nonzero exit. A new empty install can
+still be backed up and restored, but the drill will flag that it has no
+invoice with which to prove recovery.
+
+To exercise both backends with synthetic records:
+
+```sh
+docker compose -f docker/docker-compose.backup-test.yml run --build --rm test
+docker compose -f docker/docker-compose.backup-test.yml down --volumes
+```
+
+The second command removes only this disposable test project's resources.
+
+A developer machine usually lacks `restic`, `age` and `rclone`, so it cannot run a full backup or restore. The CI job "Filesystem and S3 backup recovery" (`.github/workflows/backup-recovery.yml`) runs the compose command above and is the end-to-end check for changes under `apps/web/lib/jobs/backup/` or `packages/db/`. Locally, run the manifest and file-reference SQL from `apps/web/lib/jobs/backup/combined.ts` and `recovery.ts` directly against a disposable PostgreSQL database.

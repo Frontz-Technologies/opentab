@@ -1,0 +1,30 @@
+name: Backup recovery
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/backup-recovery.yml"
+      - "apps/web/Dockerfile"
+      - "apps/web/lib/jobs/**"
+      - "apps/web/scripts/backup-*.ts"
+      - "apps/web/worker.ts"
+      - "docker/docker-compose.backup*.yml"
+      - "packages/db/**"
+      - "pnpm-lock.yaml"
+      - "scripts/backup-qa/**"
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Filesystem and S3 backup recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Back up and restore disposable instances
+        run: docker compose -f docker/docker-compose.backup-test.yml run --build --rm test
+      - name: Stop disposable services
+        if: always()
+        run: docker compose -f docker/docker-compose.backup-test.yml down --volumes

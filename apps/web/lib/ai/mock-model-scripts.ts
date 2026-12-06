@@ -1,0 +1,106 @@
+import type { MockLanguageModelV4 } from "ai/test";
+
+type Prompt = MockLanguageModelV4["doStreamCalls"][number]["prompt"];
+
+export type MockScriptKind =
+  | "default"
+  | "slow"
+  | "error"
+  | "expense"
+  | "after-tool";
+export type MockChunk = Record<string, unknown> & { type: string };
+
+export function getLastUserText(prompt: Prompt): string {
+  for (let i = prompt.length - 1; i >= 0; i--) {
+    const msg = prompt[i];
+    if (msg.role === "user") {
+      return msg.content
+        .filter((p): p is { type: "text"; text: string } => p.type === "text")
+        .map((p) => p.text)
+        .join("");
+    }
+  }
+  return "";
+}
+
+export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
+  const last = prompt[prompt.length - 1];
+  if (last?.role === "tool") return "after-tool";
+  const text = getLastUserText(prompt);
+  if (text.includes("[e2e:slow]")) return "slow";
+  if (text.includes("[e2e:error]")) return "error";
+  if (text.includes("[e2e:expense]")) return "expense";
+  return "default";
+}
+
+export const MOCK_SLOW_DELTAS = [
+  "alpha ",
+  "bravo ",
+  "charlie ",
+  "delta ",
+  "echo ",
+  "foxtrot ",
+  "golf ",
+  "hotel ",
+];
+export const MOCK_SLOW_TEXT = MOCK_SLOW_DELTAS.join("");
+
+function finish(unified: "stop" | "tool-calls"): MockChunk {
+  return {
+    type: "finish",
+    finishReason: { unified, raw: undefined },
+    usage: {
+      inputTokens: {
+        total: 10,
+        noCache: 10,
+        cacheRead: undefined,
+        cacheWrite: undefined,
+      },
+      outputTokens: { total: 10, text: 10, reasoning: undefined },
+    },
+  };
+}
+
+function textBlock(id: string, deltas: string[]): MockChunk[] {
+  const chunks: MockChunk[] = [{ type: "text-start", id }];
+  for (const d of deltas) chunks.push({ type: "text-delta", id, delta: d });
+  chunks.push({ type: "text-end", id });
+  return chunks;
+}
+
+export function buildMockScript(kind: MockScriptKind): MockChunk[] {
+  switch (kind) {
+    case "default":
+      return [
+        ...textBlock("t1", ["Hello", " from", " the", " mock", " model."]),
+        finish("stop"),
+      ];
+    case "slow":
+      return [...textBlock("t1", MOCK_SLOW_DELTAS), finish("stop")];
+    case "error":
+      return [
+        { type: "text-start", id: "t1" },
+        { type: "text-delta", id: "t1", delta: "Partial answer" },
+        { type: "error", error: new Error("mock stream failure") },
+        finish("stop"),
+      ];
+    case "expense":
+      return [
+        {
+          type: "tool-call",
+          toolCallId: "call-expense-1",
+          toolName: "createDraftExpense",
+          input: JSON.stringify({
+            expenseDate: "2026-01-15",
+            description: "E2E mock expense",
+            items: [
+              { name: "Mock item", quantity: 1, unitPrice: 10, taxRate: 24 },
+            ],
+          }),
+        },
+        finish("tool-calls"),
+      ];
+    case "after-tool":
+      return [...textBlock("t1", ["Done."]), finish("stop")];
+  }
+}

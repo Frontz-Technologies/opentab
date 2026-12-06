@@ -1,18 +1,13 @@
 "use client";
 
+import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
+import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
-import { isPendingConfirmation } from "@/lib/ai/types";
-
-type ToolInvocationData = {
-  toolCallId: string;
-  toolName: string;
-  args: unknown;
-  state: string;
-  result?: unknown;
-};
 
 type AiToolResultProps = {
-  toolInvocation: ToolInvocationData;
+  part: ToolUIPart | DynamicToolUIPart;
+  disabled: boolean;
+  onRespond: (approvalId: string, approved: boolean) => void;
 };
 
 function formatToolName(toolName: string) {
@@ -22,31 +17,48 @@ function formatToolName(toolName: string) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-export function AiToolResult({ toolInvocation }: AiToolResultProps) {
-  if (toolInvocation.result && isPendingConfirmation(toolInvocation.result)) {
-    return <AiConfirmation confirmation={toolInvocation.result} />;
+export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
+  const t = useTranslations("ai.tool");
+  const toolName = getToolName(part);
+
+  if (part.state === "approval-requested") {
+    return (
+      <AiConfirmation
+        toolName={toolName}
+        input={part.input}
+        disabled={disabled}
+        onRespond={(approved) => onRespond(part.approval.id, approved)}
+      />
+    );
+  }
+
+  const isWriteTool =
+    toolName === "createDraftExpense" || toolName === "createDraftInvoice";
+  let body: string | null = null;
+  if (part.state === "output-denied") body = t("denied");
+  else if (part.state === "output-error") body = t("failed");
+  else if (part.state === "output-available" && isWriteTool) {
+    body = t("created");
   }
 
   return (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-on-surface/50">
-          Tool
+          {t("label")}
         </p>
-        <p className="text-xs text-on-surface/50">{toolInvocation.state}</p>
+        <p className="text-xs text-on-surface/50">{t(`state.${part.state}`)}</p>
       </div>
       <p className="mt-1 text-sm font-medium text-on-surface">
-        {formatToolName(toolInvocation.toolName)}
+        {formatToolName(toolName)}
       </p>
-      {toolInvocation.result ? (
+      {body ? (
+        <p className="mt-3 text-sm text-on-surface/80">{body}</p>
+      ) : part.state === "output-available" ? (
         <pre className="mt-3 overflow-x-auto rounded-xl bg-background/40 p-3 text-xs text-on-surface/80">
-          {JSON.stringify(toolInvocation.result, null, 2)}
+          {JSON.stringify(part.output, null, 2)}
         </pre>
-      ) : (
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-background/40 p-3 text-xs text-on-surface/80">
-          {JSON.stringify(toolInvocation.args, null, 2)}
-        </pre>
-      )}
+      ) : null}
     </div>
   );
 }

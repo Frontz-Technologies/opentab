@@ -882,6 +882,22 @@ export async function clearOrgData(
   // empty of business records.
   const counts: Record<string, number> = {};
 
+  // source records and their dependents (flags and invoice attachments
+  // reference invoices, expenses and inbound documents, so they go first)
+  await db
+    .delete(schema.documentFlags)
+    .where(eq(schema.documentFlags.orgId, orgId));
+  await db.execute(sql`
+    DELETE FROM ${schema.invoiceAttachments}
+    WHERE invoice_id IN (SELECT id FROM ${schema.invoices} WHERE org_id = ${orgId})
+  `);
+  await db
+    .delete(schema.inboundDocuments)
+    .where(eq(schema.inboundDocuments.orgId, orgId));
+  await db
+    .delete(schema.connectorSyncStates)
+    .where(eq(schema.connectorSyncStates.orgId, orgId));
+
   // expenses + line items + attachments
   await db.execute(sql`
     DELETE FROM ${schema.expenseItems}

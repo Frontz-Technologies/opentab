@@ -17,6 +17,7 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
+import { isDirectSubmissionEnabled } from "@/lib/config";
 
 // Unified with the list-view map in ../invoice-list.tsx — same states,
 // same tokens (semantic, not raw Tailwind), same chips across detail
@@ -57,9 +58,10 @@ export default async function InvoiceDetailPage({
     .orderBy(asc(invoiceItems.sortOrder));
 
   const provider = getCountryProvider(session.org.countryCode);
-  const mydataIntegration = provider.integrations.find(
-    (i) => i.kind === "mydata",
-  );
+  // With direct submission switched off there is no submission UI or status.
+  const mydataIntegration = isDirectSubmissionEnabled()
+    ? provider.integrations.find((i) => i.kind === "mydata")
+    : undefined;
   let latestTransmission:
     | typeof countryIntegrationSubmissions.$inferSelect
     | null = null;

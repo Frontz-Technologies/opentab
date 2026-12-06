@@ -1,0 +1,20 @@
+import type { CatalogueTool } from "./types";
+import { getRevenueSummary } from "./tools/get-revenue-summary";
+import { listTopClients } from "./tools/list-top-clients";
+import { listUnpaidInvoices } from "./tools/list-unpaid-invoices";
+
+/** Every tool, read-only. Add new tools here and nowhere else. */
+export const catalogueTools: readonly CatalogueTool[] = [
+  getRevenueSummary,
+  listTopClients,
+  listUnpaidInvoices,
+];
+
+const byName = new Map(catalogueTools.map((t) => [t.name, t]));
+if (byName.size !== catalogueTools.length) {
+  throw new Error("tool-catalogue: duplicate tool name");
+}
+
+export function getCatalogueTool(name: string): CatalogueTool | undefined {
+  return byName.get(name);
+}

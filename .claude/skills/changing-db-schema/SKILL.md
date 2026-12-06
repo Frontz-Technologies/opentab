@@ -23,6 +23,7 @@ Unit tests run on PGlite, which is built from raw SQL in `pushSchema()` in `pack
 - `pnpm db:push` (root, runs turbo into `packages/db`: `drizzle-kit push`) diffs the schema against the live DB and applies it. The root Compose `db-sync` service runs it before the production web and worker start; `docker/entrypoint.dev.sh` runs it before the dev web server starts. Run the command manually against your local dev DB only.
 - Migration tooling also exists: `pnpm db:generate` writes SQL plus meta snapshots to `packages/db/migrations/`, and `pnpm db:migrate` applies them. Entrypoints, CI and deploy do not call these: deploys apply the schema with `db:push`, and the migration files are a reviewable record of each change. Recent column additions were committed with a generated migration, so run `pnpm db:generate` after a schema change and commit the new files under `packages/db/migrations/` (including `meta/`). Review the generated SQL before committing; if generation fails or looks wrong, tell the user rather than hand-editing snapshots.
 - Destructive changes (drop/rename column, narrowing a type) are applied by `db:push` on deploy. Flag them to the user explicitly.
+- Avoid column type changes (for example widening `varchar(100)` to `varchar(255)`) on tables that may hold rows. `drizzle-kit push` stops at an interactive data-loss prompt for them, and without a TTY the container entrypoint hangs on `db:push`, so the deploy never finishes. If one is unavoidable, say so in the PR and use a safe rollout: add a new column, copy the data, switch the code over, then drop the old column in a later PR.
 
 ## 4. Cross-org safety (org-owned tables only)
 
@@ -43,5 +44,6 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 See the `writing-unit-tests` skill for the full test patterns.
 
 - Add tests in `packages/db/src/__tests__/` (one file per entity such as `products.test.ts`, or `schema.test.ts` for structural checks). Pattern: `createTestDb()` in `beforeAll`, `teardown()` in `afterAll`.
+- Add a test that loads each new table and resolves its FKs (`getTableConfig(table).foreignKeys.map((fk) => fk.reference())`), as `packages/db/src/__tests__/documents.test.ts` does. Each `references(() => ...)` callback counts as a function in the db coverage threshold (`packages/db/vitest.config.ts`), and unresolved ones lower it until CI fails.
 - For org-owned tables, add a test that a row inserted for org B is not returned by an org A scoped query.
 - Run `pnpm test`, then `pnpm lint` (the ESLint rule) and `cd apps/web && npx tsc --noEmit`.

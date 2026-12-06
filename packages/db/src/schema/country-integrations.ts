@@ -34,6 +34,19 @@ export const INBOUND_DOCUMENT_STATUS = {
   CONFIRMED: 4,
 } as const;
 
+export const INBOUND_DOCUMENT_SOURCE = {
+  MYDATA_RECEIVED: "mydata_received",
+  MYDATA_TRANSMITTED: "mydata_transmitted",
+  MAILBOX: "mailbox",
+} as const;
+
+export const INBOUND_DOCUMENT_LINK_METHOD = {
+  MARK: "mark",
+  VAT_NUMBER_AMOUNT: "vat_number_amount",
+  NEW: "new",
+  MANUAL: "manual",
+} as const;
+
 export const countryIntegrationCredentials = pgTable(
   "country_integration_credential",
   {
@@ -124,8 +137,26 @@ export const inboundDocuments = pgTable(
     amount: numeric("amount", { precision: 12, scale: 2 }),
     currency: varchar("currency", { length: 3 }),
     issueDate: date("issue_date"),
-    externalRef: varchar("external_ref", { length: 100 }),
+    // MARK, or "<message-id>#<sha256>" for mailbox documents
+    externalRef: varchar("external_ref", { length: 255 }),
+    // As printed on the document, and the same value normalised for matching
+    // (see normalizeDocumentNumber in lib/documents).
+    documentNumber: varchar("document_number", { length: 100 }),
+    documentNumberNormalized: varchar("document_number_normalized", {
+      length: 100,
+    }),
     rawPayloadJson: jsonb("raw_payload_json"),
+    source: varchar("source", { length: 30 })
+      .notNull()
+      .default(INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED),
+    contentSha256: varchar("content_sha256", { length: 64 }),
+    filePath: text("file_path"),
+    fileName: varchar("file_name", { length: 255 }),
+    mimeType: varchar("mime_type", { length: 100 }),
+    fileSize: integer("file_size"),
+    fetchedAt: timestamp("fetched_at"),
+    linkMethod: varchar("link_method", { length: 30 }),
+    ignoreReason: text("ignore_reason"),
     status: integer("status")
       .notNull()
       .default(INBOUND_DOCUMENT_STATUS.UNMATCHED),
@@ -142,6 +173,15 @@ export const inboundDocuments = pgTable(
     index("inbound_document_org_status_idx").on(table.orgId, table.status),
     index("inbound_document_matched_expense_idx").on(table.matchedExpenseId),
     index("inbound_document_external_ref_idx").on(table.externalRef),
+    uniqueIndex("inbound_document_org_source_ref_idx").on(
+      table.orgId,
+      table.source,
+      table.externalRef,
+    ),
+    index("inbound_document_org_sha256_idx").on(
+      table.orgId,
+      table.contentSha256,
+    ),
   ],
 );
 

@@ -13,7 +13,7 @@ export function defineTool<T extends z.ZodType>(options: {
 }) {
   return (tool as Function)({
     description: options.description,
-    parameters: zodSchema(options.parameters),
+    inputSchema: zodSchema(options.parameters),
     execute: options.execute,
   });
 }

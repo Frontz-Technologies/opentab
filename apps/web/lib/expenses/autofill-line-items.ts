@@ -6,7 +6,7 @@ export interface ExtractedLineItemInput {
   name: string;
   quantity: string;
   unitPrice: string;
-  taxRate: string;
+  taxRate: string | null;
 }
 
 export interface BuildAutofilledLineItemsInput {
@@ -36,12 +36,7 @@ export function buildAutofilledLineItems(
   } = input;
 
   const toItem = (li: ExtractedLineItemInput, sortOrder: number): LineItem => {
-    // Empty string and the literal "0" both mean "AI didn't have a
-    // confident rate" — treat them the same as missing and fall back
-    // to the org default.
-    const rawRate = (li.taxRate ?? "").trim();
-    const taxRate =
-      rawRate === "" || parseFloat(rawRate) === 0 ? defaultTaxRate : rawRate;
+    const taxRate = li.taxRate?.trim() || defaultTaxRate;
     const { taxAmount, lineTotal } = calculateLineTotal({
       quantity: li.quantity || "0",
       unitPrice: li.unitPrice || "0",

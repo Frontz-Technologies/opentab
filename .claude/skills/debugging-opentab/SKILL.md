@@ -24,13 +24,31 @@ Walk this list for a change before you call it verified. Skip an item only when 
 
 - Input: empty, invalid, too large and boundary values (zero, maximum length, first and last allowed).
 - Roles: repeat the action as the other roles, not only the owner.
-- Cross-org: with a second org's data present, check the page and action never show or change it.
+- Cross-org: with a second org's data present, check the page and action never show or change it. "Try the demo" users all share one organisation, so sign up a throwaway `@example.test` user for the second one.
 - Both themes (dark and light) and a mobile width such as 375 px.
 - Locales `el` and `es`, not only `en`: no missing keys, no overflow from longer text.
 - After every write, verify the stored result in the test database. A success message alone is not enough.
 - Confirm there are no new server, worker, or browser console errors.
 - Capture one screenshot per visual acceptance criterion.
 - Before anything goes into a PR, check screenshots and logs for emails, hostnames, IPs and tokens.
+
+## Feature and data limits
+
+- The AI chat route returns 404 unless `NEXT_PUBLIC_FEATURE_AI_CHAT=on` was set before the server started. Live AI checks also need a model key (`OPENROUTER_API_KEY`) from the environment. Never print it or let it appear in logs or screenshots.
+- The demo organisation is Greek. Its myDATA e-invoicing UI (invoice list column, status card, Retry and Cancel) only shows once the integration has credentials, so save throwaway sandbox credentials in Settings > Integrations first.
+- The demo data has no confirmed or failed e-invoicing submission. To check those states, insert rows on a disposable DB (statuses are in `COUNTRY_INTEGRATION_SUBMISSION_STATUS`, `packages/db/src/schema/country-integrations.ts`; 3 is confirmed, 4 is failed):
+
+  ```sql
+  INSERT INTO country_integration_submission
+    (org_id, country_code, kind, invoice_id, status, external_id, error_code, error_message, attempt_count, submitted_at)
+  VALUES
+    ('<org-id>', 'GR', 'mydata', '<confirmed-invoice-id>', 3, '<mark>', NULL, NULL, 1, now()),
+    ('<org-id>', 'GR', 'mydata', '<failed-invoice-id>', 4, NULL, 'ERR', 'Sandbox failure', 1, now());
+  ```
+
+## Evidence for a PR
+
+Never commit evidence to a branch. Screenshots and videos go into the PR description as attachments (`gh pr create --attach` or `gh pr edit --attach`). Text output (logs, command output) goes inline in `<details>` blocks.
 
 ## Run E2E tests
 

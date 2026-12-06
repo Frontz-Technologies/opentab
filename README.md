@@ -122,6 +122,7 @@ opentab/
    | `BETTER_AUTH_SECRET`                  | Random string for session signing | Generate with `openssl rand -base64 48`                       |
    | `APP_URL`                             | Browser origin of the app         | `http://localhost:3000`                                       |
    | `ENCRYPTION_KEY`, `AI_ENCRYPTION_KEY` | Two independent credential keys   | Generate each with `openssl rand -hex 32`                     |
+   | `EINVOICING_DIRECT_SUBMISSION`        | Optional. `off` turns off direct submission to country e-invoicing systems (default on) | `off`                                                         |
 
    Export the same `DATABASE_URL` in the shell before running the schema command below. Start a local Redis instance before running the app.
 

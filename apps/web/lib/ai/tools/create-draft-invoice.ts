@@ -2,7 +2,6 @@ import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
-import type { ConfirmToolCall, PendingConfirmation } from "@/lib/ai/types";
 
 const createDraftInvoiceParameters = z.object({
   contactId: z.string().uuid(),
@@ -52,36 +51,6 @@ function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
   };
 }
 
-function matchesConfirmation(
-  confirmToolCall: ConfirmToolCall | undefined,
-  toolName: string,
-  args: unknown,
-) {
-  return (
-    confirmToolCall?.approved === true &&
-    confirmToolCall.toolName === toolName &&
-    JSON.stringify(confirmToolCall.args) === JSON.stringify(args)
-  );
-}
-
-function buildConfirmation(
-  args: z.infer<typeof createDraftInvoiceParameters>,
-): PendingConfirmation {
-  return {
-    confirmation: true,
-    toolName: "createDraftInvoice",
-    args,
-    summary: {
-      title: "Create draft invoice",
-      details: [
-        `Contact ID: ${args.contactId}`,
-        `Issue date: ${args.issueDate}`,
-        `Line items: ${args.items.length}`,
-      ],
-    },
-  };
-}
-
 function safeRevalidate(path: string) {
   try {
     revalidatePath(path);
@@ -90,19 +59,17 @@ function safeRevalidate(path: string) {
   }
 }
 
-export function createCreateDraftInvoiceTool(
-  orgId: string,
-  confirmToolCall?: ConfirmToolCall,
-) {
+/**
+ * Runs only after the user approved the call: the chat route lists this tool
+ * under `toolApproval`, so the SDK pauses before `execute`.
+ */
+export function createCreateDraftInvoiceTool(orgId: string) {
   return defineTool({
     description:
       "Create a draft invoice after the user explicitly approves it.",
     parameters: createDraftInvoiceParameters,
     execute: async (rawArgs) => {
       const args = createDraftInvoiceParameters.parse(rawArgs);
-      if (!matchesConfirmation(confirmToolCall, "createDraftInvoice", args)) {
-        return buildConfirmation(args);
-      }
 
       const { invoice } = await createDraftInvoice(orgId, normalizeArgs(args));
       safeRevalidate("/invoices");
