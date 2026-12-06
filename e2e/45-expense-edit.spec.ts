@@ -59,7 +59,9 @@ test("an expense linked to a received document keeps its total", async () => {
   await openExpense(SEEDED.linked);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
-  await expect(page.getByRole("note")).toContainText("cannot be changed here");
+  await expect(
+    page.getByRole("note").filter({ hasText: "cannot be changed here" }),
+  ).toBeVisible();
 
   await page.getByLabel("Unit price", { exact: true }).first().fill("200");
   await expect(
