@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("file-storage");
@@ -77,6 +77,58 @@ export async function storeFile(
   }
 
   log.debug("file stored", { orgId, expenseId, key, backend });
+  return key;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/**
+ * Stores a received source document at `<orgId>/sources/<sha256>.<ext>`.
+ * Keyed by content hash, not by expense id, so a source outlives any expense
+ * or invoice that references it. Idempotent: the same bytes map to the same
+ * key. `delete-expense-files` never deletes keys under `sources/`.
+ */
+export async function storeSourceFile(
+  orgId: string,
+  sha256: string,
+  buffer: Buffer,
+  originalName: string,
+): Promise<string> {
+  if (!SHA256_HEX.test(sha256)) {
+    throw new Error("storeSourceFile: sha256 must be 64 lowercase hex chars");
+  }
+  const actual = createHash("sha256").update(buffer).digest("hex");
+  if (actual !== sha256) {
+    throw new Error("storeSourceFile: sha256 does not match the file content");
+  }
+
+  const rawExt = originalName.includes(".")
+    ? (originalName.split(".").pop() ?? "")
+    : "";
+  const lowered = rawExt.toLowerCase();
+  const ext = /^[a-z0-9]{1,10}$/.test(lowered) ? lowered : "bin";
+  const key = `${orgId}/sources/${sha256}.${ext}`;
+  const backend = useS3 ? "s3" : "local";
+
+  log.info("storing source file", {
+    orgId,
+    ext,
+    sizeBytes: buffer.length,
+    backend,
+  });
+
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, join, uploadsDir } = await fs();
+    const dir = join(uploadsDir, orgId, "sources");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${sha256}.${ext}`), buffer);
+  }
+
   return key;
 }
 

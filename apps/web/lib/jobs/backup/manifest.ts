@@ -12,12 +12,21 @@ const attachmentKey = new RegExp(
   "i",
 );
 
+// Source documents are stored by content hash (see storeSourceFile): a
+// lowercase sha256 plus an optional extension of 1-10 lowercase letters or
+// digits.
+const sourceKey = new RegExp(
+  `^${uuid}/sources/[a-f0-9]{64}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
+);
+
 const manifestSchema = z
   .object({
     version: z.literal(1),
     files: z.array(
       z.object({
-        path: z.string().regex(attachmentKey),
+        path: z
+          .string()
+          .refine((p) => attachmentKey.test(p) || sourceKey.test(p)),
         size: z.number().int().nonnegative(),
         sha256: z
           .string()

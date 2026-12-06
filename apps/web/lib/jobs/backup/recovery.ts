@@ -148,9 +148,18 @@ async function verifyDatabase(
       "--output",
       rows,
       "-c",
+      // Mirrors the manifest query in combined.ts: attachments plus source
+      // documents, one row per file key, attachment row first.
       `select row_to_json(files) from (
-      select distinct file_path as path, file_size as size, nullif(file_hash, '') as sha256
-      from public.expense_attachment
+      select distinct on (path) path, size, sha256 from (
+        select file_path as path, file_size as size, nullif(file_hash, '') as sha256, 0 as priority
+        from public.expense_attachment
+        union all
+        select file_path, coalesce(file_size, 0), nullif(content_sha256, ''), 1
+        from public.inbound_document
+        where file_path is not null
+      ) refs
+      order by path, priority
     ) files`,
     ],
     options,

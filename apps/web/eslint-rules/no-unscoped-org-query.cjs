@@ -9,10 +9,12 @@
 const ORG_OWNED_TABLES = new Set([
   "activities",
   "aiSettings",
+  "connectorSyncStates",
   "contacts",
   "countryIntegrationCredentials",
   "countryIntegrationSubmissions",
   "creditNotes",
+  "documentFlags",
   "expenseCategories",
   "expenses",
   "inboundDocuments",
@@ -94,7 +96,13 @@ module.exports = {
         const visit = (n) => {
           if (!n || typeof n !== "object" || seen.has(n)) return;
           seen.add(n);
-          if (n.type === "MemberExpression" && n.object && n.object.type === "Identifier" && n.object.name === tableName && n.property) {
+          if (
+            n.type === "MemberExpression" &&
+            n.object &&
+            n.object.type === "Identifier" &&
+            n.object.name === tableName &&
+            n.property
+          ) {
             if (n.property.name === "orgId") {
               hasOrgIdRef = true;
             }
