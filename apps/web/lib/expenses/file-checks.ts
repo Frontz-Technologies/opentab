@@ -1,5 +1,6 @@
-/** Largest receipt file a user can attach: 10 MiB. */
-export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
+
+export { MAX_RECEIPT_BYTES };
 
 export type ReceiptCheck =
   | { ok: true; mime: string; ext: string }

@@ -28,12 +28,14 @@ async function openExpense(number: string) {
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
 }
 
+/** Picks the first category, unless the expense already has one. */
 async function pickCategory() {
-  await page
+  const empty = page
     .locator('button[aria-haspopup="listbox"]')
     .filter({ hasText: /select.*categor/i })
-    .first()
-    .click();
+    .first();
+  if ((await empty.count()) === 0) return;
+  await empty.click();
   await page.getByRole("option").first().click();
 }
 
@@ -113,6 +115,7 @@ test("edits and saves an expense on a phone", async () => {
     .first()
     .fill("Phone-edited line");
 
+  await pickCategory();
   await page.locator("textarea").last().fill("Edited at 375");
   const save = page.getByRole("button", { name: "Save", exact: true });
   await save.scrollIntoViewIfNeeded();
