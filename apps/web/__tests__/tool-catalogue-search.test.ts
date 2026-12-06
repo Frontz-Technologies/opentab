@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
-import { expenses, INVOICE_STATUS } from "@opentab/db/schema";
+import { expenses, inboundDocuments, INVOICE_STATUS } from "@opentab/db/schema";
 import {
   setupToolDb,
   ctxFor,
@@ -100,6 +100,20 @@ describe("search_documents", () => {
         issueDate: "2026-02-20",
         amount: "10.00",
       }),
+    );
+    // Source records without a date sort last, so the cursor must cross
+    // from dated rows into this block and move inside it.
+    await db.insert(inboundDocuments).values(
+      ["Undated one", "Undated two", "Undated three"].map((n, i) => ({
+        orgId: ORG_A,
+        countryCode: "GR",
+        kind: "invoice",
+        counterpartyName: n,
+        documentNumber: `U-${i}`,
+        amount: "1.00",
+        currency: "EUR",
+        externalRef: `UNDATED-${i}`,
+      })),
     );
     // Organisation B has its own Athens documents.
     for (const n of ["Αθήνα Secret B", "Under_score B", "Other B"]) {
@@ -201,6 +215,8 @@ describe("search_documents", () => {
         { query: "\u0000\u0000" },
         { query: "ok", cursor: "A".repeat(10_240) },
         { query: "ok", cursor: "not-a-cursor" },
+        { types: [] },
+        { from: "2026-03-05", to: "2026-03-01" },
         { limit: 0 },
         { limit: 51 },
       ]) {
@@ -217,25 +233,31 @@ describe("search_documents", () => {
     });
   });
 
-  it("returns every document once in the list's order, page by page", async () => {
-    const expected = (await listDocuments(ORG_A, { limit: 200 })).map(
-      (d) => `${d.type}:${d.id}`,
-    );
-    expect(expected.length).toBe(12);
-    const seen: string[] = [];
-    let cursor: string | undefined;
-    let pages = 0;
-    for (;;) {
-      const page: Out = await run({ limit: 5, cursor });
-      seen.push(...page.documents.map((d: Out) => `${d.type}:${d.id}`));
-      pages += 1;
-      expect(page.page.hasMore).toBe(page.page.nextCursor !== null);
-      if (!page.page.hasMore) break;
-      cursor = page.page.nextCursor;
-    }
-    expect(pages).toBe(3);
-    expect(seen).toEqual(expected);
-  });
+  it.each([1, 2, 5])(
+    "returns every document once in the list's order, %i per page",
+    async (size) => {
+      const expected = (await listDocuments(ORG_A, { limit: 200 })).map(
+        (d) => `${d.type}:${d.id}`,
+      );
+      expect(expected.length).toBe(15);
+      expect(expected.slice(-3).every((k) => k.startsWith("source:"))).toBe(
+        true,
+      );
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      let pages = 0;
+      for (;;) {
+        const page: Out = await run({ limit: size, cursor });
+        seen.push(...page.documents.map((d: Out) => `${d.type}:${d.id}`));
+        pages += 1;
+        expect(page.page.hasMore).toBe(page.page.nextCursor !== null);
+        if (!page.page.hasMore) break;
+        cursor = page.page.nextCursor;
+      }
+      expect(pages).toBe(Math.ceil(15 / size));
+      expect(seen).toEqual(expected);
+    },
+  );
 
   it("applies the filters, with the cursor, in the same order", async () => {
     const onlyInvoices = await run({ types: ["invoice"] });

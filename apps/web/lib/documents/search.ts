@@ -41,12 +41,12 @@ export type SearchResult =
  * and lone surrogates go, white space collapses, length is capped.
  */
 export function cleanSearchQuery(raw: string): string {
-  return raw
+  const text = raw
     .replace(/\p{Cc}/gu, " ")
     .replace(/\p{Cs}/gu, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_QUERY_LENGTH);
+    .trim();
+  return Array.from(text).slice(0, MAX_QUERY_LENGTH).join("");
 }
 
 /**

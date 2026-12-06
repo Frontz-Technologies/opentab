@@ -12,6 +12,7 @@ const inputSchema = z.object({
   query: z.string().min(2).max(64).optional(),
   types: z
     .array(z.enum(["expense", "invoice", "source"]))
+    .min(1)
     .max(3)
     .optional(),
   from: z.iso.date().optional(),
@@ -65,6 +66,9 @@ export const searchDocumentsTool = defineCatalogueTool({
         "invalid_input",
         "query must have at least 2 printable characters",
       );
+    }
+    if (input.from && input.to && input.from > input.to) {
+      throw new ToolError("invalid_input", "from must not be after to");
     }
     const found = await searchDocuments(ctx.orgId, {
       query: input.query,

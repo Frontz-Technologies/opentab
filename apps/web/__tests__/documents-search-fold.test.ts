@@ -36,6 +36,11 @@ describe("foldSearchText", () => {
     expect(foldSearchText("ΐ ΰ ϊ ϋ")).toBe("ι υ ι υ");
   });
 
+  it("matches a decomposed accent typed as base letter plus mark", () => {
+    expect(foldSearchText("ΑΘΗΝΑ".normalize("NFD"))).toBe("αθηνα");
+    expect(foldSearchText("αθηνά")).toBe("αθηνα");
+  });
+
   it("leaves emoji, digits and punctuation alone", () => {
     expect(foldSearchText("ACME Ltd")).toBe("acme ltd");
     expect(foldSearchText("A-12/3 \u{1F600}")).toBe("a-12/3 \u{1F600}");

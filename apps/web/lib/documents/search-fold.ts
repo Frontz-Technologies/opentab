@@ -49,7 +49,8 @@ const FOLD_MAP = new Map(FOLD_PAIRS);
 
 export function foldSearchText(text: string): string {
   let out = "";
-  for (const ch of text.toLowerCase()) out += FOLD_MAP.get(ch) ?? ch;
+  for (const ch of text.normalize("NFC").toLowerCase())
+    out += FOLD_MAP.get(ch) ?? ch;
   return out;
 }
 
