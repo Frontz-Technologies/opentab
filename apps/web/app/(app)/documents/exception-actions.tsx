@@ -1,0 +1,171 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  confirmDuplicate,
+  createExpenseFromRecord,
+  ignoreRecord,
+  keepMine,
+  markNoVat,
+  notDuplicate,
+  applySourceValues,
+} from "./actions";
+
+type Outcome = Awaited<ReturnType<typeof markNoVat>>;
+
+export interface ExceptionActionsProps {
+  kind: string;
+  flagId: string | null;
+  flagKind: string | null;
+  expenseId: string | null;
+  inboundDocumentId: string | null;
+  /** Why "Create expense" is not offered for a source record, if it is not. */
+  draftBlockedBy: string | null;
+}
+
+/** The buttons for one to-do row. Only client component of the page. */
+export function ExceptionActions(props: ExceptionActionsProps) {
+  const t = useTranslations("documents");
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [confirmIgnore, setConfirmIgnore] = useState(false);
+
+  function run(call: () => Promise<Outcome>, done: string) {
+    startTransition(async () => {
+      let outcome: Outcome;
+      try {
+        outcome = await call();
+      } catch {
+        toast.error(t("result.error"));
+        return;
+      }
+      if (outcome.success) {
+        toast.success(done);
+      } else if (outcome.error === "unsupported" && outcome.reason) {
+        toast.error(t(`notDraftable.${outcome.reason}`));
+      } else if (outcome.error === "forbidden") {
+        toast.error(t("result.forbidden"));
+      } else if (outcome.error === "unsupported") {
+        toast.error(t("result.unsupported"));
+      } else {
+        toast.error(t("result.notFound"));
+      }
+      setConfirmIgnore(false);
+      router.refresh();
+    });
+  }
+
+  const { flagId, expenseId, inboundDocumentId } = props;
+  const buttons: { label: string; onClick: () => void }[] = [];
+
+  if (props.kind === "open_flag" && flagId) {
+    if (props.flagKind === "amount_mismatch") {
+      buttons.push(
+        {
+          label: t("action.useSource"),
+          onClick: () => run(() => applySourceValues(flagId), t("result.done")),
+        },
+        {
+          label: t("action.keepMine"),
+          onClick: () => run(() => keepMine(flagId), t("result.done")),
+        },
+      );
+    } else if (props.flagKind === "possible_duplicate") {
+      buttons.push(
+        {
+          label: t("action.notDuplicate"),
+          onClick: () => run(() => notDuplicate(flagId), t("result.created")),
+        },
+        {
+          label: t("action.itIsDuplicate"),
+          onClick: () => run(() => confirmDuplicate(flagId), t("result.done")),
+        },
+      );
+    }
+  }
+  if (props.kind === "expense_missing_vat" && expenseId) {
+    buttons.push({
+      label: t("action.markNoVat"),
+      onClick: () => run(() => markNoVat(expenseId), t("result.done")),
+    });
+  }
+  if (props.kind === "unprocessed_source_record" && inboundDocumentId) {
+    if (!props.draftBlockedBy) {
+      buttons.push({
+        label: t("action.createExpense"),
+        onClick: () =>
+          run(
+            () => createExpenseFromRecord(inboundDocumentId),
+            t("result.created"),
+          ),
+      });
+    }
+    buttons.push({
+      label: t("action.ignore"),
+      onClick: () => setConfirmIgnore(true),
+    });
+  }
+
+  if (buttons.length === 0 && !props.draftBlockedBy) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {buttons.map((b, i) => (
+          <Button
+            key={b.label}
+            size="sm"
+            variant={i === 0 ? "default" : "outline"}
+            disabled={pending}
+            onClick={b.onClick}
+          >
+            {b.label}
+          </Button>
+        ))}
+      </div>
+      {props.kind === "unprocessed_source_record" && props.draftBlockedBy ? (
+        <p className="text-xs text-on-surface/60">
+          {t(`notDraftable.${props.draftBlockedBy}`)}
+        </p>
+      ) : null}
+      <Dialog open={confirmIgnore} onOpenChange={setConfirmIgnore}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("action.ignoreTitle")}</DialogTitle>
+            <DialogDescription>{t("action.ignoreBody")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => setConfirmIgnore(false)}
+            >
+              {t("action.cancel")}
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() =>
+                inboundDocumentId &&
+                run(() => ignoreRecord(inboundDocumentId), t("result.ignored"))
+              }
+            >
+              {t("action.ignore")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

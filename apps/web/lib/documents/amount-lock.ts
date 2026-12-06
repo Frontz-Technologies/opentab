@@ -1,0 +1,57 @@
+import { and, eq, ne } from "drizzle-orm";
+import {
+  inboundDocuments,
+  invoices,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { isUuid } from "./ids";
+
+/**
+ * Whether the amounts of an expense or invoice come from a source and must
+ * not be edited in the app. An expense is locked while a source row that was
+ * not ignored links to it. An invoice is locked when it came from outside
+ * (`origin = external`). Reads are scoped to `orgId`.
+ */
+export async function isAmountLocked(
+  orgId: string,
+  target: { expenseId: string } | { invoiceId: string },
+): Promise<boolean> {
+  if ("invoiceId" in target) {
+    if (!isUuid(target.invoiceId)) return false;
+    const [invoice] = await db
+      .select({ origin: invoices.origin })
+      .from(invoices)
+      .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)));
+    return invoice?.origin === "external";
+  }
+  if (!isUuid(target.expenseId)) return false;
+  const [link] = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.matchedExpenseId, target.expenseId),
+        ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+      ),
+    )
+    .limit(1);
+  return Boolean(link);
+}
+
+const cents = (amount: string) => Math.round(Number(amount) * 100);
+
+/**
+ * True when the gross total or the currency differs. The VAT split and line
+ * items may change freely, so a drafted expense can still get its VAT rate.
+ */
+export function amountsChanged(
+  existing: { total: string; currencyCode: string },
+  next: { total: string; currencyCode: string },
+): boolean {
+  return (
+    cents(existing.total) !== cents(next.total) ||
+    existing.currencyCode.toUpperCase() !== next.currencyCode.toUpperCase()
+  );
+}

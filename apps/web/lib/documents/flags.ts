@@ -11,41 +11,28 @@ import {
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
 import { isUuid } from "./ids";
+import { closeFlag } from "./close-flag";
+import {
+  createExpenseFromSourceRecord,
+  type NotDraftableReason,
+} from "./draft-source-record";
 import { linkDocumentToExpense } from "./link";
 
-const FLAG_ACTIONS = ["use_source", "keep", "dismiss"] as const;
+const FLAG_ACTIONS = [
+  "use_source",
+  "keep",
+  "dismiss",
+  "not_duplicate",
+] as const;
 
 export type FlagAction = (typeof FLAG_ACTIONS)[number];
 
 export type ResolveFlagResult =
   | { kind: "resolved" }
   | { kind: "dismissed" }
+  | { kind: "created"; expenseId: string }
   | { kind: "not_found" }
-  | { kind: "unsupported" };
-
-/**
- * Closes a flag only while it is still open in this org, so settling twice or
- * settling a dismissed flag changes nothing. Returns whether it closed.
- */
-async function closeFlag(
-  executor: Pick<typeof db, "update">,
-  orgId: string,
-  flagId: string,
-  status: string,
-): Promise<boolean> {
-  const closed = await executor
-    .update(documentFlags)
-    .set({ status, updatedAt: new Date() })
-    .where(
-      and(
-        eq(documentFlags.id, flagId),
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-      ),
-    )
-    .returning({ id: documentFlags.id });
-  return closed.length > 0;
-}
+  | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
  * Keeping the existing record or dismissing the flag settles the source row
@@ -78,6 +65,9 @@ async function ignoreUnlinkedSource(
  * source total and links the source row when it is not linked yet, with
  * method `manual`; it is `unsupported` when the currencies differ or the
  * expense total is zero. `keep` leaves the expense untouched and resolves.
+ * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
+ * expense from the stored source record and closes the flag in one step, and
+ * is `unsupported` (flag stays open) when the record cannot be drafted.
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
  * set an unlinked source row to IGNORED. Reads and writes are scoped to
  * `orgId`. `action` and `flagId` come from a caller and are checked at run
@@ -98,6 +88,26 @@ export async function resolveFlag(
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
   if (!flag || flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
     return { kind: "not_found" };
+  }
+
+  if (action === "not_duplicate") {
+    if (
+      flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
+      !flag.inboundDocumentId
+    ) {
+      return { kind: "unsupported" };
+    }
+    const drafted = await createExpenseFromSourceRecord(
+      orgId,
+      flag.inboundDocumentId,
+      { closeFlagId: flagId },
+    );
+    if (drafted.kind === "created") {
+      return { kind: "created", expenseId: drafted.expenseId };
+    }
+    return drafted.kind === "unsupported"
+      ? { kind: "unsupported", reason: drafted.reason }
+      : { kind: "not_found" };
   }
 
   const status =

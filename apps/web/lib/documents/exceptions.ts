@@ -26,7 +26,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSourceRecordExpense } from "./expense-source";
-import type { ExceptionKind, ExceptionRow } from "./types";
+import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 export type ExceptionPeriod = { from?: string; to?: string };
@@ -41,8 +41,20 @@ function row(
     invoiceId: null,
     inboundDocumentId: null,
     flagId: null,
+    flagKind: null,
+    flagDetail: null,
     date: null,
     ...fields,
+  };
+}
+
+function flagDetail(detail: unknown): FlagDetail | null {
+  if (!detail || typeof detail !== "object") return null;
+  const { documentAmount, canonicalAmount } = detail as Record<string, unknown>;
+  const amount = (v: unknown) => (typeof v === "string" ? v : null);
+  return {
+    documentAmount: amount(documentAmount),
+    canonicalAmount: amount(canonicalAmount),
   };
 }
 
@@ -210,6 +222,8 @@ async function sourceExceptions(
       id: documentFlags.id,
       expenseId: documentFlags.expenseId,
       inboundDocumentId: documentFlags.inboundDocumentId,
+      kind: documentFlags.kind,
+      detail: documentFlags.detailJson,
     })
     .from(documentFlags)
     .where(
@@ -232,6 +246,8 @@ async function sourceExceptions(
         flagId: f.id,
         expenseId: f.expenseId,
         inboundDocumentId: f.inboundDocumentId,
+        flagKind: f.kind,
+        flagDetail: flagDetail(f.detail),
       }),
     ),
   ];

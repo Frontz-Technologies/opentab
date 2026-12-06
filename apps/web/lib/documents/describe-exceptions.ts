@@ -1,0 +1,140 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { isSupportedCurrency } from "@/lib/currency";
+import type { NotDraftableReason } from "./draft-source-record";
+import { canBecomeExpense } from "./expense-source";
+import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
+
+/** An exception row with what the page shows about the document behind it. */
+export type ExceptionView = ExceptionRow & {
+  number: string | null;
+  counterparty: string | null;
+  amount: string | null;
+  currency: string | null;
+  /** For a source record: `credit_note`, `invoice` or `receipt`. */
+  recordKind: string | null;
+  /** Source rows only: why "Create expense" is not offered, if it is not. */
+  draftBlockedBy: NotDraftableReason | null;
+};
+
+type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
+
+const unique = (ids: (string | null)[]) => [
+  ...new Set(ids.filter((id): id is string => id !== null)),
+];
+
+/** Why a stored record can never be drafted, judged from the row alone. */
+function blockedBy(doc: {
+  source: string;
+  kind: string;
+  amount: string | null;
+  issueDate: string | null;
+  currency: string | null;
+}): NotDraftableReason | null {
+  if (!canBecomeExpense(doc.source)) return "issued";
+  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return "credit_note";
+  if (!doc.amount || !doc.issueDate) return "incomplete";
+  if (doc.currency && !isSupportedCurrency(doc.currency.toUpperCase())) {
+    return "currency";
+  }
+  return null;
+}
+
+/**
+ * Adds number, counterparty and amount to exception rows, for the to-do list.
+ * Three batched queries, each scoped to `orgId`; a row whose document is not
+ * in the org simply gets no details.
+ */
+export async function describeExceptions(
+  orgId: string,
+  rows: ExceptionRow[],
+): Promise<ExceptionView[]> {
+  const expenseIds = unique(rows.map((r) => r.expenseId));
+  const invoiceIds = unique(rows.map((r) => r.invoiceId));
+  const docIds = unique(rows.map((r) => r.inboundDocumentId));
+
+  const [expenseRows, invoiceRows, docRows] = await Promise.all([
+    expenseIds.length
+      ? db
+          .select()
+          .from(expenses)
+          .where(
+            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
+          )
+      : [],
+    invoiceIds.length
+      ? db
+          .select()
+          .from(invoices)
+          .where(
+            and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
+          )
+      : [],
+    docIds.length
+      ? db
+          .select()
+          .from(inboundDocuments)
+          .where(
+            and(
+              eq(inboundDocuments.orgId, orgId),
+              inArray(inboundDocuments.id, docIds),
+            ),
+          )
+      : [],
+  ]);
+
+  const byExpense = new Map<string, Described>(
+    expenseRows.map((e) => [
+      e.id,
+      {
+        number: e.supplierInvoiceNumber ?? e.expenseNumber,
+        counterparty: e.contactName,
+        amount: e.total,
+        currency: e.currencyCode,
+      },
+    ]),
+  );
+  const byInvoice = new Map<string, Described>(
+    invoiceRows.map((i) => [
+      i.id,
+      {
+        number: i.invoiceNumber,
+        counterparty: i.contactName,
+        amount: i.total,
+        currency: i.currencyCode,
+      },
+    ]),
+  );
+  const byDoc = new Map<string, Described>(
+    docRows.map((d) => [
+      d.id,
+      {
+        number: d.documentNumber,
+        counterparty: d.counterpartyName,
+        amount: d.amount,
+        currency: d.currency,
+        recordKind: d.kind,
+        draftBlockedBy: blockedBy(d),
+      },
+    ]),
+  );
+
+  return rows.map((row) => {
+    const own =
+      (row.expenseId && byExpense.get(row.expenseId)) ||
+      (row.invoiceId && byInvoice.get(row.invoiceId)) ||
+      (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
+      {};
+    return {
+      ...row,
+      number: null,
+      counterparty: null,
+      amount: null,
+      currency: null,
+      recordKind: null,
+      draftBlockedBy: null,
+      ...own,
+    };
+  });
+}

@@ -164,7 +164,11 @@ import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/actions/ai-settings";
-import { markSourceRecordsDeleted } from "@/lib/documents";
+import {
+  amountsChanged,
+  isAmountLocked,
+  markSourceRecordsDeleted,
+} from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("expenses");
@@ -590,6 +594,18 @@ export async function updateExpense(id: string, formData: FormData) {
     })),
     usesInclusiveTax,
   );
+
+  // Amounts that come from a linked source record stay as imported: only
+  // the VAT split, category and descriptive fields may change.
+  if (
+    amountsChanged(existing, {
+      total: totals.total,
+      currencyCode: data.currencyCode,
+    }) &&
+    (await isAmountLocked(session.org.id, { expenseId: id }))
+  ) {
+    return { success: false, error: { _: ["amountLocked"] } };
+  }
 
   // Refresh the FX snapshot only when currency or expense date changed
   // since the previous version. Otherwise keep the original rate so
