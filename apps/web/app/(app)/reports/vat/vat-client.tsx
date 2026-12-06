@@ -17,9 +17,11 @@ function formatEur(n: number): string {
 
 export function VatClient({
   defaultStart,
+  defaultPreset,
   defaultEnd,
 }: {
   defaultStart: string;
+  defaultPreset: "month" | "quarter";
   defaultEnd: string;
 }) {
   const t = useTranslations("reports");
@@ -27,7 +29,9 @@ export function VatClient({
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<VatReportData | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [activePreset, setActivePreset] = useState<Preset | null>("month");
+  const [activePreset, setActivePreset] = useState<Preset | null>(
+    defaultPreset,
+  );
 
   useEffect(() => {
     startTransition(async () => {
