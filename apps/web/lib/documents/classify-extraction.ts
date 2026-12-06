@@ -50,6 +50,20 @@ function plausibleDate(v: string | null, now: Date): string | null {
   return at >= from && at.getTime() <= now.getTime() + 30 * DAY_MS ? day : null;
 }
 
+function isEmptyReading(data: ExtractedExpenseData): boolean {
+  return (
+    (data.totalAmount ?? "").trim() === "" &&
+    !data.vendorName?.trim() &&
+    !data.vendorVat?.trim() &&
+    data.lineItems.length === 0
+  );
+}
+
+function currencyOf(v: string | null): string | null {
+  const code = v?.trim() ?? "";
+  return /^[A-Za-z]{3}$/.test(code) ? code.toUpperCase() : null;
+}
+
 /**
  * Judges a model's reading of a file. A wrong "not an invoice" must not lose
  * a real invoice, so that verdict needs the reading to be empty or `other`;
@@ -60,13 +74,9 @@ export function classifyExtraction(
   data: ExtractedExpenseData,
   now: Date,
 ): Classification {
-  const hasTotal = (data.totalAmount ?? "").trim() !== "";
-  const empty =
-    !hasTotal &&
-    !data.vendorName?.trim() &&
-    !data.vendorVat?.trim() &&
-    data.lineItems.length === 0;
-  if (data.documentType === "other" || empty) return { kind: "not_invoice" };
+  if (data.documentType === "other" || isEmptyReading(data)) {
+    return { kind: "not_invoice" };
+  }
 
   const amount = toAmount(data.totalAmount);
   const issueDate = plausibleDate(data.date, now);
@@ -84,9 +94,6 @@ export function classifyExtraction(
   ) {
     return { kind: "incomplete" };
   }
-  const currency = /^[A-Za-z]{3}$/.test(data.currency?.trim() ?? "")
-    ? (data.currency as string).trim().toUpperCase()
-    : null;
   const kind =
     data.documentType === "receipt" || data.documentType === "credit_note"
       ? data.documentType
@@ -96,7 +103,7 @@ export function classifyExtraction(
     record: {
       kind,
       amount,
-      currency,
+      currency: currencyOf(data.currency),
       issueDate,
       documentNumber: number,
       counterpartyName: name,
