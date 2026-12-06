@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { oauthConsent } from "@opentab/db/schema";
+import { oauthConsent, orgMemberships } from "@opentab/db/schema";
 import {
   setupMcpAuth,
   signUp,
@@ -283,6 +283,80 @@ describe("MCP OAuth server (plugins on)", () => {
       const loc = new URL(res.headers.get("location") ?? "/", h.config.origin);
       expect(fetched).toBe(false);
       expect(loc.pathname).not.toBe("/consent");
+    });
+  });
+
+  describe("roles are checked on the server", () => {
+    it("refuses a member at authorize and at consent, with no code and no stored consent", async () => {
+      const member = await signUp(h, "member@example.test", "member");
+      // A signed request from the owner's session is valid for any session,
+      // so a member who posts it directly is the case to refuse.
+      const { res } = await startConsent();
+      const oauthQuery = new URL(
+        res.headers.get("location")!,
+        h.config.origin,
+      ).search.slice(1);
+
+      const { challenge } = pkce();
+      const authorize = await call(h, authorizeUrl(h, { challenge }), {
+        cookie: member.cookie,
+      });
+      expect(authorize.status).toBe(403);
+
+      const consent = await call(
+        h,
+        `${h.config.origin}/api/auth/oauth2/consent`,
+        {
+          method: "POST",
+          cookie: member.cookie,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
+        },
+      );
+      expect(consent.status).toBe(403);
+      expect(await consent.text()).not.toContain("code=");
+      const rows = await h.db
+        .select()
+        .from(oauthConsent)
+        .where(eq(oauthConsent.userId, member.userId));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("refuses a user whose role was taken away after sign-in", async () => {
+      const user = await signUp(h, "demoted@example.test", "admin");
+      const { challenge } = pkce();
+      const before = await call(h, authorizeUrl(h, { challenge }), {
+        cookie: user.cookie,
+      });
+      expect(before.status).toBe(302);
+      await h.db
+        .update(orgMemberships)
+        .set({ role: "member" })
+        .where(eq(orgMemberships.userId, user.userId));
+      const after = await call(h, authorizeUrl(h, { challenge }), {
+        cookie: user.cookie,
+      });
+      expect(after.status).toBe(403);
+    });
+
+    it("refuses a user with no organisation", async () => {
+      const res = await h.auth.api.signUpEmail({
+        body: {
+          email: "noorg@example.test",
+          password: "correct-horse-battery",
+          name: "No Org",
+        },
+        asResponse: true,
+      });
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const { challenge } = pkce();
+      const authorize = await call(h, authorizeUrl(h, { challenge }), {
+        cookie,
+      });
+      expect(authorize.status).toBe(403);
     });
   });
 });

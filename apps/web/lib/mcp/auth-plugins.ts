@@ -1,9 +1,16 @@
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { jwt } from "better-auth/plugins";
 import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { isClientDocumentUrlAllowed } from "./client-url-policy";
 import { getMcpConfig, isMcpEnabled, type McpConfig } from "./config";
+import { canUseMcp } from "./consent";
+import { loadMembershipRole, type RoleLoader } from "./role-lookup";
 
 /** The one scope a client can ask for: read-only access to the books. */
 export const MCP_SCOPE = "mcp:read";
@@ -25,13 +32,37 @@ const CODE_SECONDS = 60;
  * - `/token` of the jwt plugin is off, so a session cannot be turned into
  *   something the MCP route would accept.
  * - Refresh tokens rotate and may not be reused (interval 0).
+ * - Only roles that may connect an app can start or answer an authorize
+ *   request. The consent page shows the same refusal, but the check that
+ *   counts is this one, on the server, with the role read fresh each time.
  */
 export function buildMcpAuthOptions(
   config: McpConfig,
+  loadRole: RoleLoader,
   fetchMetadata: typeof fetchClientMetadataResource = fetchClientMetadataResource,
 ) {
   return {
     disabledPaths: ["/token"],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path !== "/oauth2/authorize" &&
+          ctx.path !== "/oauth2/consent" &&
+          ctx.path !== "/oauth2/continue"
+        ) {
+          return;
+        }
+        // No session yet: the authorize endpoint sends the user to sign in.
+        const session = await getSessionFromCtx(ctx);
+        if (!session) return;
+        const role = await loadRole(session.user.id);
+        if (!role || !canUseMcp(role)) {
+          throw new APIError("FORBIDDEN", {
+            message: "Your role cannot connect apps.",
+          });
+        }
+      }),
+    },
     plugins: [
       jwt({ disableSettingJwtHeader: true }),
       mcp({
@@ -65,6 +96,9 @@ export function buildMcpAuthOptions(
  */
 export function mcpAuthOptions(
   env: Record<string, string | undefined> = process.env,
+  loadRole: RoleLoader = loadMembershipRole,
 ) {
-  return isMcpEnabled(env) ? buildMcpAuthOptions(getMcpConfig(env)) : {};
+  return isMcpEnabled(env)
+    ? buildMcpAuthOptions(getMcpConfig(env), loadRole)
+    : {};
 }

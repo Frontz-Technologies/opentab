@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { buildMcpAuthOptions } from "@/lib/mcp/auth-plugins";
@@ -53,7 +54,15 @@ function makeAuth(db: TestDatabase, config: McpConfig) {
     rateLimit: { enabled: false },
     ...buildMcpAuthOptions(
       config,
-      fakeTransport as Parameters<typeof buildMcpAuthOptions>[1],
+      async (userId) => {
+        const [row] = await db
+          .select({ role: schema.orgMemberships.role })
+          .from(schema.orgMemberships)
+          .where(eq(schema.orgMemberships.userId, userId))
+          .limit(1);
+        return row?.role ?? null;
+      },
+      fakeTransport as Parameters<typeof buildMcpAuthOptions>[2],
     ),
   });
 }
@@ -72,6 +81,7 @@ export async function setupMcpAuth(
 export async function signUp(
   h: McpAuthHarness,
   email: string,
+  role: "owner" | "admin" | "accountant" | "member" = "owner",
 ): Promise<{ cookie: string; userId: string }> {
   const res = await h.auth.api.signUpEmail({
     body: { email, password: "correct-horse-battery", name: "Test User" },
@@ -82,6 +92,13 @@ export async function signUp(
     .map((c) => c.split(";")[0])
     .join("; ");
   const body = (await res.json()) as { user: { id: string } };
+  const [org] = await h.db
+    .insert(schema.organisations)
+    .values({ name: `Org of ${email}`, slug: `org-${body.user.id}` })
+    .returning();
+  await h.db
+    .insert(schema.orgMemberships)
+    .values({ userId: body.user.id, orgId: org.id, role });
   return { cookie, userId: body.user.id };
 }
 
