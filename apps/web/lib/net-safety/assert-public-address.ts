@@ -28,8 +28,14 @@ export function isPublicIp(ip: string): boolean {
   } catch {
     return false;
   }
-  if (addr.kind() === "ipv6" && (addr as ipaddr.IPv6).isIPv4MappedAddress()) {
-    addr = (addr as ipaddr.IPv6).toIPv4Address();
+  if (addr.kind() === "ipv6") {
+    const v6 = addr as ipaddr.IPv6;
+    if (v6.isIPv4MappedAddress()) {
+      addr = v6.toIPv4Address();
+    } else if (v6.parts.slice(0, 6).every((part) => part === 0)) {
+      // IPv4-compatible (::a.b.c.d) and ::1 are never public.
+      return false;
+    }
   }
   return addr.range() === "unicast";
 }
@@ -49,7 +55,8 @@ export async function assertPublicAddress(
 
   let answers: { address: string }[];
   if (ipaddr.isValid(stripped)) {
-    answers = [{ address: stripped }];
+    // Normalise (e.g. a decimal IPv4 literal) so the pinned address is valid.
+    answers = [{ address: ipaddr.parse(stripped).toString() }];
   } else {
     answers = await lookup(stripped, { all: true, verbatim: true });
   }

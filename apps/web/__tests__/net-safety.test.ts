@@ -81,6 +81,7 @@ describe("assertPublicAddress", () => {
     ["IPv6 link-local", "fe80::1"],
     ["IPv6 unique local", "fd00::1"],
     ["IPv6 metadata endpoint", "fd00:ec2::254"],
+    ["IPv4-compatible IPv6", "::7f00:1"],
     ["IPv4-mapped loopback", "::ffff:127.0.0.1"],
     ["IPv4-mapped metadata", "::ffff:169.254.169.254"],
     ["IPv4-mapped RFC1918", "::ffff:10.1.2.3"],
@@ -109,6 +110,13 @@ describe("assertPublicAddress", () => {
       UnsafeAddressError,
     );
     expect(lookupMock).not.toHaveBeenCalled();
+  });
+
+  it("returns a normalised address for a public IP literal", async () => {
+    await expect(assertPublicAddress("134744072")).resolves.toEqual({
+      address: "8.8.8.8",
+      family: 4,
+    });
   });
 
   it("rejects a host with no DNS answers", async () => {

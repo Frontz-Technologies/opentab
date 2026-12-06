@@ -15,6 +15,8 @@ const attachmentKey = new RegExp(
 // Source documents are stored by content hash (see storeSourceFile): a
 // lowercase sha256 plus an optional extension of 1-10 lowercase letters or
 // digits.
+// The org id is lowercase here (Postgres emits lowercase uuids); the
+// attachment key above is case-insensitive for legacy reasons.
 const sourceKey = new RegExp(
   `^${uuid}/sources/[a-f0-9]{64}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
 );
