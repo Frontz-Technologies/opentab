@@ -33,6 +33,7 @@ import {
   type MydataConnector,
 } from "./sync-state";
 import type { MydataReadOperation } from "./request-query";
+import type { RequestedDocPage } from "./types";
 
 export { setStartDate } from "./start-date";
 
@@ -99,66 +100,81 @@ interface RunState {
   expectedRev: number | null;
 }
 
+const tokenKey = (c: { nextPartitionKey: string; nextRowKey: string }) =>
+  JSON.stringify([c.nextPartitionKey, c.nextRowKey]);
+
+interface PageLoop {
+  /** Continuation tokens met in this chain, to catch a paging loop. */
+  seen: Set<string>;
+  /** The saved token was already dropped once in this run. */
+  restarted: boolean;
+}
+
+/**
+ * Fetches the next page with the saved token, if it is still usable. When
+ * AADE refuses the saved token, it is dropped once per run and null is
+ * returned: the caller asks again from the same baseline.
+ */
+async function fetchPage(
+  run: RunState,
+  config: MyDataConfig,
+  loop: PageLoop,
+): Promise<RequestedDocPage | null> {
+  const token = usableContinuation(run.cursor, Date.now());
+  if (run.cursor.continuation && !token) {
+    run.cursor = dropContinuation(run.cursor);
+  }
+  if (token) loop.seen.add(tokenKey(token));
+  try {
+    return await requestPage(config, run.dir.operation, {
+      mark: run.cursor.baselineMark,
+      ...(token ? { continuation: token } : {}),
+    });
+  } catch (err) {
+    const refused =
+      err instanceof MydataInboundError &&
+      (err.code === "bad_request" || err.code === "aade_error");
+    if (!token || !refused || loop.restarted) throw err;
+    loop.restarted = true;
+    run.cursor = dropContinuation(run.cursor);
+    loop.seen.clear();
+    return null;
+  }
+}
+
+/** The credentials of the run are still the ones its cursor belongs to. */
+function sameAccount(config: MyDataConfig, cursor: MydataCursor): boolean {
+  return (
+    config.environment === cursor.environment &&
+    accountKeyFor(config.aadeUserId, config.environment) === cursor.accountKey
+  );
+}
+
 /**
  * Fetches and stores pages until the chain ends or the page cap is reached.
  * The saved token is dropped once per run when AADE refuses it, and the chain
  * restarts from the same baseline.
  */
 async function runPages(run: RunState): Promise<MydataSyncResult> {
-  const { orgId, dir, ctx } = run;
-  const seen = new Set<string>();
-  let restarted = false;
+  const loop: PageLoop = { seen: new Set(), restarted: false };
   let pages = 0;
-  let partialChain = false;
 
   while (pages < REQUEST_LIMITS.defaultMaxPages) {
-    const config = await configOrNull(orgId);
+    const config = await configOrNull(run.orgId);
     if (!config) return { status: "credentials_removed", more: false };
-    if (
-      config.environment !== run.cursor.environment ||
-      accountKeyFor(config.aadeUserId, config.environment) !==
-        run.cursor.accountKey
-    ) {
-      // The credentials were replaced while this run was going.
+    // The credentials were replaced while this run was going.
+    if (!sameAccount(config, run.cursor)) {
       return { status: "superseded", more: false };
     }
 
-    const token = usableContinuation(run.cursor, Date.now());
-    if (run.cursor.continuation && !token) {
-      run.cursor = dropContinuation(run.cursor);
-    }
-    if (token)
-      seen.add(JSON.stringify([token.nextPartitionKey, token.nextRowKey]));
-
-    let page;
-    try {
-      page = await requestPage(config, dir.operation, {
-        mark: run.cursor.baselineMark,
-        ...(token ? { continuation: token } : {}),
-      });
-    } catch (err) {
-      const refused =
-        err instanceof MydataInboundError &&
-        (err.code === "bad_request" || err.code === "aade_error");
-      if (token && refused && !restarted) {
-        restarted = true;
-        run.cursor = dropContinuation(run.cursor);
-        seen.clear();
-        continue;
-      }
-      throw err;
-    }
+    const page = await fetchPage(run, config, loop);
+    if (!page) continue;
     pages++;
-
-    if (page.continuation) {
-      const key = JSON.stringify([
-        page.continuation.nextPartitionKey,
-        page.continuation.nextRowKey,
-      ]);
-      if (seen.has(key)) throw new MydataInboundError("pagination_loop");
+    if (page.continuation && loop.seen.has(tokenKey(page.continuation))) {
+      throw new MydataInboundError("pagination_loop");
     }
 
-    const outcome = await processPage(ctx, page, run.cursor);
+    const outcome = await processPage(run.ctx, page, run.cursor);
     const next = nextCursorAfterPage(outcome.cursor, {
       continuation: page.continuation,
       marks: outcome.marks,
@@ -166,8 +182,8 @@ async function runPages(run: RunState): Promise<MydataSyncResult> {
       nowMs: Date.now(),
     });
     const saved = await saveCursor(
-      orgId,
-      dir.connector,
+      run.orgId,
+      run.dir.connector,
       next.cursor,
       run.expectedRev,
     );
@@ -176,14 +192,13 @@ async function runPages(run: RunState): Promise<MydataSyncResult> {
     run.cursor = next.cursor;
     run.expectedRev = next.cursor.rev;
     if (next.chainEnded) {
-      partialChain = next.partialChain;
-      break;
-    }
-    if (pages >= REQUEST_LIMITS.defaultMaxPages) {
-      return { status: "completed", more: true };
+      return {
+        status: next.partialChain ? "partial" : "completed",
+        more: false,
+      };
     }
   }
-  return { status: partialChain ? "partial" : "completed", more: false };
+  return { status: "completed", more: true };
 }
 
 /** Code stored as the run's error: the error code, never a message. */
