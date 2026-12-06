@@ -51,7 +51,9 @@ export function previousPeriodRange(
       const end = shiftDays(today, -31);
       return { start: utcDay(shiftDays(end, -29)), end: utcDay(end) };
     }
-    default: {
+    case "month":
+    case "quarter":
+    case "year": {
       const r = resolvePeriod({ period: PREVIOUS_PRESET[period] }, today);
       return { start: utcDay(r.start), end: utcDay(r.end) };
     }
