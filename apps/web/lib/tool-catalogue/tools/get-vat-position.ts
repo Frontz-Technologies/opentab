@@ -108,12 +108,20 @@ export const getVatPositionTool = defineCatalogueTool({
         new Map(provider.vatRates.map((r) => [r.rate, r.label])),
         db,
       );
-      const net = roundMoney(position.netPayable);
+      const totalOutput = roundMoney(position.totalOutput);
+      const totalInput = roundMoney(position.totalInput);
+      const net = roundMoney(totalOutput - totalInput);
+      const rounded = (rows: typeof position.output) =>
+        rows.map((r) => ({
+          ...r,
+          taxableBase: roundMoney(r.taxableBase),
+          vatAmount: roundMoney(r.vatAmount),
+        }));
       figures = {
-        outputVat: position.output,
-        inputVat: position.input,
-        totalOutput: roundMoney(position.totalOutput),
-        totalInput: roundMoney(position.totalInput),
+        outputVat: rounded(position.output),
+        inputVat: rounded(position.input),
+        totalOutput,
+        totalInput,
         netPayable: net,
         direction: direction(net),
       };

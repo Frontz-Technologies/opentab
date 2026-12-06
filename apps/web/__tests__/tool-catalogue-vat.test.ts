@@ -246,8 +246,14 @@ describe("get_vat_position", () => {
     expect(out.figures.totalInput).toBe(r(page.totalInput));
     expect(out.figures.netPayable).toBe(r(page.netPayable));
     expect(out.figures).toMatchObject(Q2);
-    expect(out.figures.outputVat).toEqual(page.output);
-    expect(out.figures.inputVat).toEqual(page.input);
+    const rows = (x: typeof page.output) =>
+      x.map((v) => ({
+        ...v,
+        taxableBase: r(v.taxableBase),
+        vatAmount: r(v.vatAmount),
+      }));
+    expect(out.figures.outputVat).toEqual(rows(page.output));
+    expect(out.figures.inputVat).toEqual(rows(page.input));
     expect(out.figures.direction).toBe("payable");
     const out24 = out.figures.outputVat.find((x: any) => x.rate === 24);
     expect(out24).toMatchObject({ taxableBase: 992, vatAmount: 238.08 });
