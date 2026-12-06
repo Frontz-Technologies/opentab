@@ -8,6 +8,37 @@ import { db } from "@/lib/db";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Inserts a `building` row for the month. When one already exists the unique
+ * index on building rows rejects the insert, and that row is returned with
+ * `created: false`, so a double click starts no second build.
+ */
+export async function createBuildingPackage(
+  orgId: string,
+  userId: string,
+  period: string,
+): Promise<{ id: string; created: boolean }> {
+  const [row] = await db
+    .insert(accountantPackages)
+    .values({ orgId, createdBy: userId, period })
+    .onConflictDoNothing()
+    .returning({ id: accountantPackages.id });
+  if (row) return { id: row.id, created: true };
+
+  const [existing] = await db
+    .select({ id: accountantPackages.id })
+    .from(accountantPackages)
+    .where(
+      and(
+        eq(accountantPackages.orgId, orgId),
+        eq(accountantPackages.period, period),
+        eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.BUILDING),
+      ),
+    );
+  if (!existing) throw new Error("Could not create the package");
+  return { id: existing.id, created: false };
+}
+
 /** The org's packages for a month, newest first. */
 export async function listPackages(
   orgId: string,

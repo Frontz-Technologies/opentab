@@ -17,6 +17,7 @@ export type { BuildResult } from "./build-package";
 export { getMonthChecklist } from "./checklist";
 export type { MissingFileRow, MonthChecklist } from "./checklist";
 export {
+  createBuildingPackage,
   getPackageForDownload,
   listPackages,
   markPackageFailed,

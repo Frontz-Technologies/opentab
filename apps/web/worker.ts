@@ -16,6 +16,7 @@ import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-
 import { processBackup } from "./lib/jobs/processors/backup";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
+import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { beforeSend } from "./lib/sentry/before-send";
 
@@ -148,6 +149,11 @@ async function main() {
           QUEUE.FX_PRUNE_CACHE,
           async (job) => processFxPruneCache(job.data),
           { connection: getRedisConnection() },
+        ),
+        new Worker(
+          QUEUE.BUILD_ACCOUNTANT_PACKAGE,
+          async (job) => processBuildAccountantPackage(job.data),
+          { connection: getRedisConnection(), concurrency: 1 },
         ),
       ];
   if (backupEnabled) {
