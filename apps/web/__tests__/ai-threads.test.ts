@@ -267,6 +267,28 @@ describe("ai threads store", () => {
     ]);
   });
 
+  it("keeps a reply with a pending approval card as the last message", () => {
+    const card: UIMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-createDraftExpense",
+          toolCallId: "c1",
+          state: "approval-requested",
+          input: {},
+          approval: { id: "ap", signature: "sig" },
+        } as never,
+      ],
+    };
+
+    expect(
+      placeReply([msg("u1", "q1"), msg("u2", "q2")], card, "u1").map(
+        (m) => m.id,
+      ),
+    ).toEqual(["u1", "u2", "a1"]);
+  });
+
   it("shortens a runaway reply but keeps its approval card", () => {
     const reply: UIMessage = {
       id: "a1",

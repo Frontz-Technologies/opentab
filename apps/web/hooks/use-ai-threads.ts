@@ -102,9 +102,8 @@ export function useAiThreads(enabled: boolean): {
           ? loadAiThread({ id: storedId }).catch(() => null)
           : Promise.resolve(null),
       ]);
-      if (saved && seq === latest.current) {
-        setActive({ id: saved.id, messages: saved.messages });
-      }
+      if (seq !== latest.current) return;
+      if (saved) setActive({ id: saved.id, messages: saved.messages });
       setReady(true);
     })();
   }, [enabled, refreshThreads]);

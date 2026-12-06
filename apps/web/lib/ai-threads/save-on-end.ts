@@ -71,5 +71,17 @@ async function trySave(
   ) {
     messages = placeReply(current.messages, shortenReply(reply), afterId);
   }
+  if (
+    Buffer.byteLength(JSON.stringify(messages), "utf8") >
+    AI_THREAD_LIMITS.hardMaxJsonBytes
+  ) {
+    // Last resort: keep a marker, so the turn is not silently empty.
+    const marker: UIMessage = {
+      id: reply.id,
+      role: "assistant",
+      parts: [{ type: "text", text: "[Reply too long to keep.]" }],
+    };
+    messages = placeReply(current.messages, marker, afterId);
+  }
   return saveThread(orgId, userId, threadId, messages, current.version);
 }
