@@ -9,9 +9,14 @@ const RESPONSE_HEAD_TIMEOUT_MS = 180_000;
 // Longest silence allowed between body chunks, streaming or not.
 const BODY_IDLE_TIMEOUT_MS = 60_000;
 
-// Cap for non-streaming bodies (a single JSON completion). Streamed
-// (`text/event-stream`) responses have no total cap, only the idle timeout.
+// Caps and total time per body. The upstream host is chosen by an org admin,
+// so no response may grow or last without bound, whatever its Content-Type.
+// A request that asked for a stream (`"stream": true`) gets the larger ones;
+// the response header is not trusted to say what the body is.
 const MAX_BUFFERED_BODY_BYTES = 10 * 1024 * 1024;
+const MAX_BUFFERED_BODY_MS = 5 * 60_000;
+const MAX_STREAMED_BODY_BYTES = 64 * 1024 * 1024;
+const MAX_STREAMED_BODY_MS = 10 * 60_000;
 
 // Responses that must not carry a body in the Response constructor.
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
@@ -66,38 +71,71 @@ function responseHeaders(raw: Record<string, string | string[] | undefined>) {
 export interface PinnedFetchLimits {
   idleTimeoutMs?: number;
   maxBufferedBytes?: number;
+  maxBufferedMs?: number;
+  maxStreamedBytes?: number;
+  maxStreamedMs?: number;
+}
+
+/** True when the JSON request body asks for a streamed response. */
+function wantsStream(body: string | Buffer | undefined): boolean {
+  if (body === undefined) return false;
+  try {
+    const parsed: unknown = JSON.parse(body.toString());
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      (parsed as { stream?: unknown }).stream === true
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Rejects if the next chunk takes longer than `ms`. */
-function nextWithin<T>(next: Promise<T>, ms: number): Promise<T> {
+function nextWithin<T>(
+  next: Promise<T>,
+  ms: number,
+  message: string,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stalled = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new SafeFetchError("Request timed out: response stalled")),
-      ms,
-    );
+    timer = setTimeout(() => reject(new SafeFetchError(message)), ms);
   });
   return Promise.race([next, stalled]).finally(() => clearTimeout(timer));
 }
 
+interface BodyLimits {
+  idleMs: number;
+  maxBytes: number;
+  maxMs: number;
+}
+
 /**
- * Passes the body through while enforcing the idle timeout and, when
- * `maxBytes` is set, a byte cap counted as chunks arrive. Either limit
- * destroys the upstream socket and fails the read.
+ * Passes the body through while enforcing the idle timeout, a byte cap
+ * counted as chunks arrive and a total time limit. Any limit destroys the
+ * upstream socket and fails the read.
  */
 async function* guardBody(
   source: Readable,
-  idleMs: number,
-  maxBytes: number | undefined,
+  { idleMs, maxBytes, maxMs }: BodyLimits,
 ): AsyncGenerator<Buffer> {
   const chunks = source[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  const deadline = Date.now() + maxMs;
   let total = 0;
   try {
     for (;;) {
-      const next = await nextWithin(chunks.next(), idleMs);
+      const remaining = deadline - Date.now();
+      const stalledFirst = remaining > idleMs;
+      const next = await nextWithin(
+        chunks.next(),
+        Math.max(0, Math.min(idleMs, remaining)),
+        stalledFirst
+          ? "Request timed out: response stalled"
+          : "Request timed out: response too slow",
+      );
       if (next.done) return;
       total += next.value.length;
-      if (maxBytes !== undefined && total > maxBytes) {
+      if (total > maxBytes) {
         throw new SafeFetchError("Response too large");
       }
       yield next.value;
@@ -130,19 +168,19 @@ export function createPinnedFetch(
     });
     const nullBody = NULL_BODY_STATUSES.has(res.status);
     if (nullBody) res.body.resume();
-    const streaming = String(res.headers["content-type"] ?? "").includes(
-      "text/event-stream",
-    );
+    const streaming = wantsStream(body);
     const guarded = nullBody
       ? null
       : Readable.from(
-          guardBody(
-            res.body,
-            limits.idleTimeoutMs ?? BODY_IDLE_TIMEOUT_MS,
-            streaming
-              ? undefined
+          guardBody(res.body, {
+            idleMs: limits.idleTimeoutMs ?? BODY_IDLE_TIMEOUT_MS,
+            maxBytes: streaming
+              ? (limits.maxStreamedBytes ?? MAX_STREAMED_BODY_BYTES)
               : (limits.maxBufferedBytes ?? MAX_BUFFERED_BODY_BYTES),
-          ),
+            maxMs: streaming
+              ? (limits.maxStreamedMs ?? MAX_STREAMED_BODY_MS)
+              : (limits.maxBufferedMs ?? MAX_BUFFERED_BODY_MS),
+          }),
         );
     return new Response(
       guarded ? (Readable.toWeb(guarded) as ReadableStream) : null,

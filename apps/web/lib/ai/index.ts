@@ -1,6 +1,10 @@
 // Public surface of the AI module. Other modules import from here; the rest
 // of lib/ai is still reached by deep imports until it migrates (see AGENTS.md,
 // "Migrations in progress").
+//
+// Server-only: it re-exports the settings readers. Client components import
+// types from here, or shared values from `@/lib/ai-shared`.
+import "server-only";
 
 /** Feature flags and env overrides (models, API key, base URL) for the AI features. */
 export {
@@ -10,9 +14,6 @@ export {
   isFeatureEnabled,
 } from "./features";
 export type { AiFeature } from "./features";
-
-/** Error text the chat route sends for a failed stream. */
-export { AI_STREAM_FAILURE_TEXT } from "./types";
 
 /** Provider presets and base URL validation for OpenAI-compatible endpoints. */
 export { AI_PRESETS, findPresetByUrl } from "./presets";

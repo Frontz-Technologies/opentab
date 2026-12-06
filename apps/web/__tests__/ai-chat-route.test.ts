@@ -263,6 +263,26 @@ describe("POST /api/ai/chat", () => {
     );
   });
 
+  it("cancels the upstream call when the client disconnects", async () => {
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ messages: [userMessage("hi")] }),
+        signal: controller.signal,
+      }),
+    );
+    await parseUiStreamChunks(response);
+
+    const upstream = model.doStreamCalls[0].abortSignal;
+    expect(upstream?.aborted).toBe(false);
+    controller.abort();
+    expect(upstream?.aborted).toBe(true);
+  });
+
   it("gives accountants no write tools", async () => {
     getSessionMock.mockResolvedValue(makeSession("accountant"));
     const model = scriptedModel({ text: "Hi" });

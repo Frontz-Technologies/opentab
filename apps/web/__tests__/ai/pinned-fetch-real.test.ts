@@ -24,6 +24,10 @@ beforeAll(async () => {
           res.end("data: [DONE]\n\n");
         }
       }, 5);
+    } else if (path === "/drip") {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      const timer = setInterval(() => res.write("data: x\n\n"), 40);
+      res.on("close", () => clearInterval(timer));
     } else if (path === "/big") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end("x".repeat(SMALL_CAP * 5));
@@ -71,10 +75,44 @@ describe("createPinnedFetch with the real safeFetchStream", () => {
   });
 
   it("streams an event-stream body larger than the buffered cap", async () => {
-    const res = await pinned()(`${base}/sse`, { method: "POST", body: "{}" });
+    const res = await pinned()(`${base}/sse`, {
+      method: "POST",
+      body: '{"stream":true}',
+    });
     const text = await res.text();
     expect(text.length).toBeGreaterThan(SMALL_CAP * 2);
     expect(text).toContain("[DONE]");
+  });
+
+  it("does not trust an event-stream header on a non-streaming request", async () => {
+    const res = await pinned()(`${base}/sse`, { method: "POST", body: "{}" });
+    await expect(res.text()).rejects.toThrow(/too large/i);
+  });
+
+  it("caps a streamed body at the streaming ceiling", async () => {
+    process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
+    const fetchStream = createPinnedFetch({
+      idleTimeoutMs: 150,
+      maxStreamedBytes: SMALL_CAP * 2,
+    });
+    const res = await fetchStream(`${base}/sse`, {
+      method: "POST",
+      body: '{"stream":true}',
+    });
+    await expect(res.text()).rejects.toThrow(/too large/i);
+  });
+
+  it("ends a stream that keeps dripping past the total time limit", async () => {
+    process.env.AI_ALLOW_PRIVATE_BASE_URL = "true";
+    const fetchStream = createPinnedFetch({
+      idleTimeoutMs: 150,
+      maxStreamedMs: 250,
+    });
+    const res = await fetchStream(`${base}/drip`, {
+      method: "POST",
+      body: '{"stream":true}',
+    });
+    await expect(res.text()).rejects.toThrow(/timed out/i);
   });
 
   it("aborts a non-streaming body over the cap while it arrives", async () => {
