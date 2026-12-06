@@ -19,6 +19,7 @@ Every user-visible feature PR ships a happy-path Playwright spec. Do not defer i
 - Log in through the helpers, not the login form. `registerTestUser` signs up (an "already exists" response is tolerated) then logs in. `loginTestUser` posts to `/api/auth/sign-in/email` and lands on `/dashboard`.
 - Use one user for the whole run. The email derives from `OPENTAB_E2E_RUN_ID`, which `playwright.config.ts` sets once per invocation. Never generate your own run id or email in a spec: specs would stop sharing the user.
 - The suite is serial (`workers: 1`, `fullyParallel: false`) and specs share a database. Make your test data unique per spec, and do not assume a clean database.
+- A cross-organisation check needs a second user in another organisation: sign up a throwaway `@example.test` user. Demo-login users all share one organisation.
 - Locally both projects, `chromium` and `mobile-chromium` (Pixel 5), run every spec, so assert things visible at phone width. CI runs `chromium` only.
 - The default timeout is 60 s. Do not paper over slowness with huge per-step timeouts; find the cold route (see below).
 

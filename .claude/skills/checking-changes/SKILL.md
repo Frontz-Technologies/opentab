@@ -20,11 +20,11 @@ pnpm check
 2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
 3. Run again until both pass. Work is only done when they pass.
 
-`pnpm lint:count` prints one line with the warning and error counts against the `--max-warnings` ceiling (`--by-rule` adds counts per rule) and exits 1 when over. Use it to see how close lint is to the ceiling.
+`pnpm lint:count` prints one line with the warning and error counts against the `--max-warnings` ceiling (`--by-rule` adds counts per rule) and exits 1 when over. Use it to see how close lint is to the ceiling. CI runs it with `--exact` (`pnpm lint:count --exact`), which also fails when warnings are below the ceiling: a change that removes warnings lowers `--max-warnings` in `apps/web/package.json` to the printed number in the same PR.
 
 ## Quality reports
 
-`pnpm quality` lists overly complex functions, oversized files and functions, deep nesting (ESLint, config in `apps/web/eslint.quality.config.mjs`) and duplicated code (jscpd, config in `.jscpd.json`, report in `work-tmp/jscpd/`). It is report-only: CI shows the worst offenders in the job summary and never fails on them. `pnpm --filter @opentab/web lint:quality` shows the ESLint findings on their own, because `pnpm quality` prints them above the jscpd output. In files you touch, don't make the numbers worse: don't add a function over the limits, and don't copy a block that already exists elsewhere.
+`pnpm quality` lists overly complex functions, oversized files and functions, deep nesting (ESLint, config in `apps/web/eslint.quality.config.mjs`) and duplicated code (jscpd, config in `.jscpd.json`, report in `work-tmp/jscpd/`). CI shows the worst offenders in the job summary and never fails on them. `pnpm --filter @opentab/web lint:quality` shows the ESLint findings on their own, because `pnpm quality` prints them above the jscpd output. The ESLint findings are also a gate on the files your branch changes: `node scripts/quality-gate.mjs` (CI passes `--base origin/<target>`; the default is `origin/main`) fails when a changed file has more findings than at the merge base, or a new file has any. Duplication stays report-only, but don't copy a block that already exists elsewhere.
 
 ## Notes
 

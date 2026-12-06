@@ -24,13 +24,22 @@ Walk this list for a change before you call it verified. Skip an item only when 
 
 - Input: empty, invalid, too large and boundary values (zero, maximum length, first and last allowed).
 - Roles: repeat the action as the other roles, not only the owner.
-- Cross-org: with a second org's data present, check the page and action never show or change it.
+- Cross-org: with a second org's data present, check the page and action never show or change it. "Try the demo" users all share one organisation, so sign up a throwaway `@example.test` user for the second one.
 - Both themes (dark and light) and a mobile width such as 375 px.
 - Locales `el` and `es`, not only `en`: no missing keys, no overflow from longer text.
 - After every write, verify the stored result in the test database. A success message alone is not enough.
 - Confirm there are no new server, worker, or browser console errors.
 - Capture one screenshot per visual acceptance criterion.
 - Before anything goes into a PR, check screenshots and logs for emails, hostnames, IPs and tokens.
+
+## Feature and data limits
+
+- The AI chat route returns 404 unless `NEXT_PUBLIC_FEATURE_AI_CHAT=true` was set before the server started. Live AI checks also need a model key (`OPENROUTER_API_KEY`) from the environment. Never print it or let it appear in logs or screenshots.
+- The demo data has no confirmed e-invoicing submission, so the PDF footer for a confirmed submission can only be checked by unit tests.
+
+## Evidence for a PR
+
+Never commit evidence to a branch. Screenshots and videos go into the PR description as attachments (`gh pr create --attach` or `gh pr edit --attach`). Text output (logs, command output) goes inline in `<details>` blocks.
 
 ## Run E2E tests
 

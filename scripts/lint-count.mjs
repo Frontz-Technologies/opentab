@@ -14,7 +14,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -107,7 +107,7 @@ if (showRules) {
 const tooFew = exact && warnings < ceiling;
 if (tooFew) {
   console.error(
-    `lint:count: warnings are below the ceiling. Set --max-warnings to ${warnings} in ${pkgPath}.`,
+    `lint:count: warnings are below the ceiling. Set --max-warnings to ${warnings} in ${relative(ROOT, pkgPath).replace(/\\/g, "/")}.`,
   );
 }
 process.exitCode = errors > 0 || warnings > ceiling || tooFew ? 1 : 0;
