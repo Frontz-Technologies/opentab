@@ -19,7 +19,7 @@ vi.mock("@/lib/ai/mock-model", () => ({
   createMockChatModel: () => ({ specificationVersion: "v4" }),
 }));
 
-describe("createAiProvider", () => {
+describe("createChatModel", () => {
   beforeEach(() => {
     warnMock.mockClear();
   });
@@ -30,8 +30,8 @@ describe("createAiProvider", () => {
 
   it("returns the mock model when OPENTAB_E2E_MOCK_MODEL=1", async () => {
     vi.stubEnv("OPENTAB_E2E_MOCK_MODEL", "1");
-    const { createAiProvider } = await import("@/lib/ai/provider");
-    const result = createAiProvider("key", "openai/gpt-4.1-mini");
+    const { createChatModel } = await import("@/lib/ai/provider");
+    const result = await createChatModel("key", "openai/gpt-4.1-mini");
 
     expect(result).toHaveProperty("specificationVersion", "v4");
     expect(result).not.toHaveProperty("realModelId");
@@ -42,8 +42,8 @@ describe("createAiProvider", () => {
     "returns the real model when OPENTAB_E2E_MOCK_MODEL=%j",
     async (value) => {
       vi.stubEnv("OPENTAB_E2E_MOCK_MODEL", value);
-      const { createAiProvider } = await import("@/lib/ai/provider");
-      const result = createAiProvider("key", "openai/gpt-4.1-mini");
+      const { createChatModel } = await import("@/lib/ai/provider");
+      const result = await createChatModel("key", "openai/gpt-4.1-mini");
 
       expect(result).toEqual({ realModelId: "openai/gpt-4.1-mini" });
       expect(warnMock).not.toHaveBeenCalled();
@@ -52,8 +52,8 @@ describe("createAiProvider", () => {
 
   it("returns the real model when the variable is unset", async () => {
     delete process.env.OPENTAB_E2E_MOCK_MODEL;
-    const { createAiProvider } = await import("@/lib/ai/provider");
-    const result = createAiProvider("key", "openai/gpt-4.1-mini");
+    const { createChatModel } = await import("@/lib/ai/provider");
+    const result = await createChatModel("key", "openai/gpt-4.1-mini");
 
     expect(result).toEqual({ realModelId: "openai/gpt-4.1-mini" });
   });

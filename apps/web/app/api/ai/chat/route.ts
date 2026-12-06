@@ -11,7 +11,7 @@ import {
   isAiChatEnabled,
 } from "@/lib/actions/ai-settings";
 import { AI_STREAM_FAILURE_TEXT, isFeatureEnabled } from "@/lib/ai";
-import { createAiProvider } from "@/lib/ai/provider";
+import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
@@ -101,7 +101,7 @@ export async function POST(req: Request): Promise<Response> {
     countryCode: session.org.countryCode,
   });
   const messages = await convertToModelMessages(uiMessages, { tools });
-  const model = createAiProvider(settings.apiKey, settings.model);
+  const model = await createChatModel(settings.apiKey, settings.model);
   const system = await getSystemPrompt(session);
 
   const result = streamText({
