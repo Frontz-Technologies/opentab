@@ -5,7 +5,12 @@ import { aiChatThreads } from "@opentab/db/schema";
 import type { UIMessage } from "ai";
 import { db } from "@/lib/db";
 import { AI_THREAD_LIMITS } from "./limits";
-import type { LoadedThread, SaveResult, ThreadSummary } from "./types";
+import type {
+  LoadedThread,
+  SaveResult,
+  ThreadSummary,
+  VersionedThread,
+} from "./types";
 
 function ownedBy(orgId: string, userId: string, id: string) {
   return and(
@@ -30,6 +35,21 @@ export async function loadThread(
   userId: string,
   id: string,
 ): Promise<LoadedThread | null> {
+  const thread = await loadThreadVersioned(orgId, userId, id);
+  return (
+    thread && { id: thread.id, title: thread.title, messages: thread.messages }
+  );
+}
+
+/**
+ * Like `loadThread`, plus the stored text, to pass back to `saveThread` as
+ * `expectedVersion` so two requests cannot both build on the same state.
+ */
+export async function loadThreadVersioned(
+  orgId: string,
+  userId: string,
+  id: string,
+): Promise<VersionedThread | null> {
   const [row] = await db
     .select({
       id: aiChatThreads.id,
@@ -42,7 +62,7 @@ export async function loadThread(
   if (!row) return null;
   const messages = parseMessages(row.messagesJson);
   if (!messages) return null;
-  return { id: row.id, title: row.title, messages };
+  return { id: row.id, title: row.title, messages, version: row.messagesJson };
 }
 
 /** This user's threads in this organisation, newest first. */
@@ -107,12 +127,17 @@ export async function createThread(
   return true;
 }
 
-/** Replaces the messages of one of this user's threads. */
+/**
+ * Replaces the messages of one of this user's threads. With `expectedVersion`
+ * the write happens only if the stored text is still that one, else
+ * `conflict`.
+ */
 export async function saveThread(
   orgId: string,
   userId: string,
   id: string,
   messages: UIMessage[],
+  expectedVersion?: string,
 ): Promise<SaveResult> {
   const json = JSON.stringify(messages);
   if (
@@ -123,9 +148,17 @@ export async function saveThread(
   const updated = await db
     .update(aiChatThreads)
     .set({ messagesJson: json, updatedAt: sql`now()` })
-    .where(ownedBy(orgId, userId, id))
+    .where(
+      and(
+        ownedBy(orgId, userId, id),
+        expectedVersion === undefined
+          ? undefined
+          : eq(aiChatThreads.messagesJson, expectedVersion),
+      ),
+    )
     .returning({ id: aiChatThreads.id });
-  return updated.length === 0 ? "not_found" : "saved";
+  if (updated.length > 0) return "saved";
+  return expectedVersion === undefined ? "not_found" : "conflict";
 }
 
 /** Deletes one of this user's threads. False when there was none. */

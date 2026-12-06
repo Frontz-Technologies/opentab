@@ -31,6 +31,7 @@ vi.mock("@/lib/session", () => ({
   getSession: getSessionMock,
 }));
 
+import { loadThreadVersioned } from "@/lib/ai-threads/store";
 import {
   AI_THREAD_LIMITS,
   createThread,
@@ -185,6 +186,34 @@ describe("ai threads store", () => {
         "private",
       );
     });
+  });
+
+  it("writes only when the stored thread is still the one that was read", async () => {
+    await createThread(orgA, alice.user, ID.a1, "race");
+    await saveThread(orgA, alice.user, ID.a1, [msg("u1", "a")]);
+    const read = await loadThreadVersioned(orgA, alice.user, ID.a1);
+
+    expect(
+      await saveThread(
+        orgA,
+        alice.user,
+        ID.a1,
+        [msg("u2", "b")],
+        read!.version,
+      ),
+    ).toBe("saved");
+    expect(
+      await saveThread(
+        orgA,
+        alice.user,
+        ID.a1,
+        [msg("u3", "c")],
+        read!.version,
+      ),
+    ).toBe("conflict");
+    expect((await loadThread(orgA, alice.user, ID.a1))?.messages).toEqual([
+      msg("u2", "b"),
+    ]);
   });
 
   it("rejects over-sized threads without writing", async () => {

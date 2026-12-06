@@ -658,6 +658,17 @@ describe("POST /api/ai/chat", () => {
       expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
     });
 
+    it("runs the tool once when the same approval arrives twice at the same time", async () => {
+      const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
+      const answer = approvalAnswer(chunks, { approved: true });
+
+      const [one, two] = await Promise.all([send(answer), send(answer)]);
+      await Promise.all([one.text(), two.text()]);
+
+      expect([one.status, two.status].sort()).toEqual([200, 409]);
+      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+    });
+
     it("pauses, then creates exactly one invoice on approval", async () => {
       const { chunks } = await firstTurn("createDraftInvoice", INVOICE_INPUT);
       expect(createDraftInvoiceMock).not.toHaveBeenCalled();

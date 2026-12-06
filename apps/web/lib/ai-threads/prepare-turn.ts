@@ -4,7 +4,7 @@ import { validateUIMessages, type UIMessage } from "ai";
 import { chatRequestSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { deriveTitle, mergeIncomingMessage } from "./messages";
-import { createThread, loadThread, saveThread } from "./store";
+import { createThread, loadThreadVersioned, saveThread } from "./store";
 import type { MergeFailure, PreparedTurn } from "./types";
 
 const log = createLogger("ai-threads");
@@ -53,24 +53,13 @@ export async function prepareTurn(
   }
   const { id, message } = request.data;
 
-  const existing = await loadThread(orgId, userId, id);
+  const existing = await loadThreadVersioned(orgId, userId, id);
   const merged = mergeIncomingMessage(existing?.messages ?? [], message);
   if (!merged.ok) {
     // An approval for a thread this user does not have looks like any other
     // unknown thread.
     if (!existing && merged.code === "no_matching_approval") return NOT_FOUND;
     return FAILURE[merged.code];
-  }
-
-  if (!existing) {
-    // Someone else's id, or one we cannot read, looks the same as no thread.
-    const created = await createThread(
-      orgId,
-      userId,
-      id,
-      deriveTitle(firstUserText(merged.messages[0])),
-    );
-    if (!created) return NOT_FOUND;
   }
 
   let messages: UIMessage[];
@@ -86,7 +75,29 @@ export async function prepareTurn(
     return { ok: false, status: 400, message: "Invalid thread" };
   }
 
-  const saved = await saveThread(orgId, userId, id, messages);
+  if (!existing) {
+    // Someone else's id, or one we cannot read, looks the same as no thread.
+    const created = await createThread(
+      orgId,
+      userId,
+      id,
+      deriveTitle(firstUserText(merged.messages[0])),
+    );
+    if (!created) return NOT_FOUND;
+  }
+
+  // Only one request may build on the state it read: a double click or a
+  // second tab must not answer the same approval twice.
+  const saved = await saveThread(
+    orgId,
+    userId,
+    id,
+    messages,
+    existing?.version ?? "[]",
+  );
+  if (saved === "conflict") {
+    return { ok: false, status: 409, message: "Conflict" };
+  }
   if (saved === "not_found") return NOT_FOUND;
   if (saved === "too_large") return FAILURE.thread_full;
   return { ok: true, threadId: id, messages };
