@@ -6,7 +6,7 @@ import { parseUiStreamChunks } from "./helpers/ai-stream";
 const getSessionMock = vi.fn();
 const getAiSettingsSecretMock = vi.fn();
 const isAiChatEnabledMock = vi.fn();
-const createAiProviderMock = vi.fn();
+const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
 const aiRateLimiterCheckMock = vi.fn();
 const createDraftExpenseMock = vi.fn();
@@ -22,7 +22,7 @@ vi.mock("@/lib/actions/ai-settings", () => ({
 }));
 
 vi.mock("@/lib/ai/provider", () => ({
-  createAiProvider: createAiProviderMock,
+  createChatModel: createChatModelMock,
 }));
 
 vi.mock("@/lib/ai/system-prompt", () => ({
@@ -193,7 +193,7 @@ describe("POST /api/ai/chat", () => {
       model: "openai/gpt-4.1-mini",
     });
     getSessionMock.mockResolvedValue(makeSession());
-    createAiProviderMock.mockReturnValue(scriptedModel({ text: "Hi" }));
+    createChatModelMock.mockReturnValue(scriptedModel({ text: "Hi" }));
     createDraftExpenseMock.mockResolvedValue({
       expense: { id: "e1", expenseNumber: "EXP-1", total: "62.00" },
     });
@@ -227,14 +227,14 @@ describe("POST /api/ai/chat", () => {
     const response = await post([userMessage("hi")]);
 
     expect(response.status).toBe(429);
-    expect(createAiProviderMock).not.toHaveBeenCalled();
+    expect(createChatModelMock).not.toHaveBeenCalled();
   });
 
   it("returns 400 for messages that are not valid UI messages", async () => {
     const response = await post([{ role: "user", content: "hi" }]);
 
     expect(response.status).toBe(400);
-    expect(createAiProviderMock).not.toHaveBeenCalled();
+    expect(createChatModelMock).not.toHaveBeenCalled();
   });
 
   it("streams the model answer as UI message chunks", async () => {
@@ -250,10 +250,18 @@ describe("POST /api/ai/chat", () => {
   it("gives accountants no write tools", async () => {
     getSessionMock.mockResolvedValue(makeSession("accountant"));
     const model = scriptedModel({ text: "Hi" });
-    createAiProviderMock.mockReturnValue(model);
+    createChatModelMock.mockReturnValue(model);
 
-    await (await post([userMessage("hi")])).text();
+    const response = await post([userMessage("hi")]);
+    const chunks = await parseUiStreamChunks(response);
 
+    // The approval map names write tools this role lacks: no error, no tool run.
+    expect(response.status).toBe(200);
+    expect(chunks.some((c) => c.type === "error")).toBe(false);
+    expect(chunks.some((c) => c.type === "text-delta")).toBe(true);
+    expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(false);
+    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+    expect(createDraftInvoiceMock).not.toHaveBeenCalled();
     const toolNames = (model.doStreamCalls[0].tools ?? []).map((t) => t.name);
     expect(toolNames).toContain("getRevenueSummary");
     expect(toolNames).not.toContain("createDraftExpense");
@@ -261,7 +269,7 @@ describe("POST /api/ai/chat", () => {
   });
 
   it("returns a generic error text when the model stream fails", async () => {
-    createAiProviderMock.mockReturnValue(
+    createChatModelMock.mockReturnValue(
       new MockLanguageModelV4({
         doStream: async () => {
           throw new Error("provider key sk-secret rejected");
@@ -287,7 +295,7 @@ describe("POST /api/ai/chat", () => {
         { toolCall: { toolName, input, id: "call-1" } },
         { text: thenText },
       );
-      createAiProviderMock.mockReturnValue(model);
+      createChatModelMock.mockReturnValue(model);
       const chunks = await parseUiStreamChunks(await post([userMessage("go")]));
       return { model, chunks };
     }
@@ -346,7 +354,7 @@ describe("POST /api/ai/chat", () => {
 
     it("works end to end with the e2e mock model script", async () => {
       const { createMockChatModel } = await import("@/lib/ai/mock-model");
-      createAiProviderMock.mockImplementation(() => createMockChatModel());
+      createChatModelMock.mockImplementation(() => createMockChatModel());
 
       const chunks = await parseUiStreamChunks(
         await post([userMessage("[e2e:expense] add one")]),
