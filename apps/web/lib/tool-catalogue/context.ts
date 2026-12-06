@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
-import { orgMemberships, organisations, users } from "@opentab/db/schema";
-import type { Db } from "@opentab/db";
+import { users } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { SessionContext } from "@/lib/session";
 import type { ToolContext } from "./types";

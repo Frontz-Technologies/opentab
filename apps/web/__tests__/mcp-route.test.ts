@@ -169,7 +169,7 @@ describe("POST /api/mcp", () => {
     ])("%s", async (_n, claims) => {
       const token = await signAccessToken(h, { sub: a.userId, ...claims });
       const res = await callTool(token);
-      expect([401, 403]).toContain(res.status);
+      expect(res.status).toBe(_n === "a missing mcp:read scope" ? 403 : 401);
       expect(await res.text()).not.toContain("structuredContent");
     });
 
