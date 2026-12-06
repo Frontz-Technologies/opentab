@@ -65,6 +65,8 @@ function assertContinuation(c: Continuation | undefined): Continuation | null {
     if (typeof key !== "string") invalid();
     if (key.length < 1 || key.length > MAX_KEY_LENGTH) invalid();
     if (/[\u0000-\u001f\u007f]/.test(key)) invalid();
+    // A lone surrogate cannot be percent-encoded (`encodeURIComponent` throws).
+    if (!key.isWellFormed()) invalid();
   }
   return c;
 }

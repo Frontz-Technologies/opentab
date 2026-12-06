@@ -5,7 +5,10 @@ import { MydataInboundError } from "./errors";
 export const XML_LIMITS = {
   maxBytes: 16 * 1024 * 1024,
   maxDepth: 12,
-  maxElements: 250_000,
+  // A full 16 MiB page of small invoices holds roughly 450,000 to 600,000
+  // elements, so the byte cap decides for real data. Only floods of tiny
+  // elements reach this cap (about 230 MB of tree at the limit).
+  maxElements: 1_000_000,
   maxTextLength: 4096,
 } as const;
 
@@ -53,6 +56,10 @@ export function parseXmlTree(body: Buffer): XmlNode {
     throw new MydataInboundError("unsafe_xml");
   });
   parser.on("xmldecl", (decl) => {
+    // XML 1.1 allows control characters through character references.
+    if (decl.version && decl.version !== "1.0") {
+      throw new MydataInboundError("unsafe_xml");
+    }
     if (decl.encoding && !/^utf-8$/i.test(decl.encoding)) {
       throw new MydataInboundError("unsupported_encoding");
     }

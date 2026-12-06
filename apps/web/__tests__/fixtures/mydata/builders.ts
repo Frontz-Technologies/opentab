@@ -53,3 +53,25 @@ export function withPlantedMarker(
   if (!xml.includes(target)) throw new Error("target not found in fixture");
   return xml.replace(target, marker);
 }
+
+/** One small fictional invoice; `over` swaps a few fields for a test. */
+export function invoiceXml(
+  mark: string,
+  over: { name?: string; markXml?: string } = {},
+): string {
+  return `<invoice>
+<uid>FICT${mark.slice(0, 20)}</uid><mark>${over.markXml ?? mark}</mark>
+<issuer><vatNumber>000000001</vatNumber><country>GR</country><branch>0</branch><name>${over.name ?? "Test Co"}</name></issuer>
+<invoiceHeader><series>A</series><aa>1</aa><issueDate>2025-03-14</issueDate><invoiceType>2.1</invoiceType><currency>EUR</currency></invoiceHeader>
+<invoiceDetails><lineNumber>1</lineNumber><netValue>100.00</netValue><vatCategory>1</vatCategory><vatAmount>24.00</vatAmount></invoiceDetails>
+<invoiceSummary><totalNetValue>100.00</totalNetValue><totalVatAmount>24.00</totalVatAmount><totalWithheldAmount>0.00</totalWithheldAmount><totalFeesAmount>0.00</totalFeesAmount><totalStampDutyAmount>0.00</totalStampDutyAmount><totalOtherTaxesAmount>0.00</totalOtherTaxesAmount><totalDeductionsAmount>0.00</totalDeductionsAmount><totalGrossValue>124.00</totalGrossValue></invoiceSummary>
+</invoice>`;
+}
+
+/** A `RequestedDoc` page holding the given invoices. */
+export function invoicePage(invoices: string[], declaration = ""): Buffer {
+  return Buffer.from(
+    `${declaration}<RequestedDoc xmlns="${NS}"><invoicesDoc>${invoices.join("")}</invoicesDoc></RequestedDoc>`,
+    "utf8",
+  );
+}

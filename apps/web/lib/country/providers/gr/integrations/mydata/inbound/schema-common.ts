@@ -9,13 +9,22 @@ export const decimalString = z.string().regex(/^\d{1,15}(\.\d{1,8})?$/);
 /** Small integers such as line numbers and VAT categories, kept as text. */
 export const intString = z.string().regex(/^\d{1,9}$/);
 
-const MAX_MARK = BigInt("9223372036854775807");
+const MAX_MARK = "9223372036854775807";
+
+/**
+ * True when a digit string of 1 to 19 digits fits `xs:long`. Compares text, so
+ * it is safe on any input: Zod still runs a refine after the regex failed.
+ */
+function fitsLong(v: string): boolean {
+  if (v.length < MAX_MARK.length) return true;
+  return v.length === MAX_MARK.length && v <= MAX_MARK;
+}
 
 /** `xs:long` MARK. Kept as text: values above 2^53 are not exact as numbers. */
 export const markString = z
   .string()
   .regex(/^\d{1,19}$/)
-  .refine((v) => BigInt(v) <= MAX_MARK);
+  .refine(fitsLong);
 
 /** `xs:date`, optionally with a zone suffix. Output is `YYYY-MM-DD`. */
 export const isoDate = z

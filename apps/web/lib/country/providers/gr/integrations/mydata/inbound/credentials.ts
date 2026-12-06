@@ -25,6 +25,9 @@ export function decryptCredentials(raw: unknown): MyDataConfig {
   };
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const storedConfigSchema = z.object({
   // Printable ASCII only: the value goes into an HTTP header.
   aadeUserId: z.string().regex(/^[\x20-\x7e]+$/),
@@ -40,6 +43,10 @@ const storedConfigSchema = z.object({
  * nothing about another organisation or the key leaks.
  */
 export async function loadMydataConfig(orgId: string): Promise<MyDataConfig> {
+  // A non-UUID would make the database throw an error that holds the SQL.
+  if (typeof orgId !== "string" || !UUID_PATTERN.test(orgId)) {
+    throw new MydataInboundError("no_credentials");
+  }
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)

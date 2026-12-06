@@ -86,21 +86,27 @@ function readList<S extends z.ZodType>(
     found === undefined ? [] : Array.isArray(found) ? found : [found];
   const good: z.output<S>[] = [];
   items.forEach((raw, index) => {
-    const parsed = spec.schema.safeParse(raw);
-    if (parsed.success) {
-      good.push(parsed.data);
-      return;
+    try {
+      const parsed = spec.schema.safeParse(raw);
+      if (parsed.success) {
+        good.push(parsed.data);
+        return;
+      }
+      const markCandidate = isObjectMap(raw)
+        ? (raw.mark ?? raw.invoiceMark)
+        : undefined;
+      const mark = markString.safeParse(markCandidate);
+      rejected.push({
+        list: spec.list,
+        index,
+        mark: mark.success ? mark.data : null,
+        paths: [...new Set(parsed.error.issues.map((i) => pathOf(i.path)))],
+      });
+    } catch {
+      // Safety net: whatever went wrong, only this record is set aside. The
+      // exception is dropped, since its message can hold text from the body.
+      rejected.push({ list: spec.list, index, mark: null, paths: [] });
     }
-    const markCandidate = isObjectMap(raw)
-      ? (raw.mark ?? raw.invoiceMark)
-      : undefined;
-    const mark = markString.safeParse(markCandidate);
-    rejected.push({
-      list: spec.list,
-      index,
-      mark: mark.success ? mark.data : null,
-      paths: [...new Set(parsed.error.issues.map((i) => pathOf(i.path)))],
-    });
   });
   return good;
 }
@@ -109,9 +115,20 @@ function readList<S extends z.ZodType>(
  * Parses one `RequestedDoc` page. The page fails (a `MydataInboundError`) for
  * unsafe or malformed XML, a wrong namespace or root, and a broken
  * continuation token. A record that breaks the types is set aside in
- * `rejected` and the rest of the page still parses.
+ * `rejected` and the rest of the page still parses. Nothing else is ever
+ * thrown: an unexpected exception becomes `invalid_document` with no cause,
+ * so no text from the body can leak through its message or stack.
  */
 export function parseRequestedDoc(body: Buffer): RequestedDocPage {
+  try {
+    return parsePage(body);
+  } catch (err) {
+    if (err instanceof MydataInboundError) throw err;
+    throw new MydataInboundError("invalid_document");
+  }
+}
+
+function parsePage(body: Buffer): RequestedDocPage {
   const tree = parseXmlTree(body);
 
   if (tree.name === "ResponseDoc" && tree.ns === "") aadeError(tree);

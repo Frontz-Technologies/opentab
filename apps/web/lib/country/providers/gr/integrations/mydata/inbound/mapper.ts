@@ -20,8 +20,23 @@ export interface MydataSourceRecord {
   rawPayload: ParsedInvoice;
 }
 
-/** Credit-note types: 5.1, 5.2 and 11.4. AADE amounts are never negative. */
-const CREDIT_NOTE_TYPES = new Set(["5.1", "5.2", "11.4"]);
+/**
+ * Credit-note types: 5.1, 5.2, 11.4, 13.31 and 14.31 (type table of the
+ * v2.0.2 spec). AADE amounts are never negative.
+ */
+const CREDIT_NOTE_TYPES = new Set(["5.1", "5.2", "11.4", "13.31", "14.31"]);
+
+/**
+ * Cuts to at most `max` UTF-16 units (what the documents schema counts), but
+ * never between the two halves of a surrogate pair: a lone surrogate is not
+ * valid text and the database refuses it.
+ */
+function truncate(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
 
 /**
  * Maps one parsed invoice to a source record. For a received document the
@@ -45,11 +60,13 @@ export function toSourceRecord(
     externalRef: invoice.mark,
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: party?.vatNumber ?? null,
-    counterpartyName: party?.name?.slice(0, 255) ?? null,
+    counterpartyName:
+      party?.name === undefined ? null : truncate(party.name, 255),
     amount: invoice.invoiceSummary.totalGrossValue,
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
-    documentNumber: documentNumber === "" ? null : documentNumber.slice(0, 100),
+    documentNumber:
+      documentNumber === "" ? null : truncate(documentNumber, 100),
     rawPayload: invoice,
   };
 }
