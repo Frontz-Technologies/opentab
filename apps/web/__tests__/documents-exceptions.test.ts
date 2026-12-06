@@ -316,7 +316,15 @@ describe("listExceptions", () => {
 
   it("lists each group newest first, with the id as the tie-break", async () => {
     const orderOrg = await seedOrg(dbHolder.current, "exceptions-order", "GR");
-    const dates = ["2026-01-05", "2026-03-01", "2026-02-10", "2026-03-01"];
+    const dates = [
+      "2026-01-05",
+      "2026-03-01",
+      "2026-03-01",
+      "2026-02-10",
+      "2026-03-01",
+      "2026-03-01",
+      "2026-03-01",
+    ];
     const made = [];
     for (const expenseDate of dates) {
       made.push(
