@@ -24,7 +24,10 @@ const { dbHolder, storageHolder } = vi.hoisted(() => ({
     >["db"],
   },
   // Replaces getFileStream for keys that start with "broken/" in the file.
-  storageHolder: { brokenKeys: new Set<string>() },
+  storageHolder: {
+    brokenKeys: new Set<string>(),
+    onRead: null as null | (() => Promise<void>),
+  },
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -43,6 +46,7 @@ vi.mock("@/lib/storage", async (importOriginal) => {
   return {
     ...actual,
     getFileStream: async (key: string) => {
+      await storageHolder.onRead?.();
       if (storageHolder.brokenKeys.has(key)) {
         let sent = false;
         return new Readable({
@@ -209,6 +213,72 @@ describe("accountant package build, edge cases", () => {
       "file a",
       "file b",
     ]);
+  });
+
+  it("does nothing for a row that was given up before the job started", async () => {
+    const org = await seedOrgWithUser(db, "edge-late-start");
+    const pkg = await build(org);
+    await db
+      .update(accountantPackages)
+      .set({ status: "failed" })
+      .where(eq(accountantPackages.id, pkg.id));
+
+    const result = await buildPackage(org.orgId, pkg.id);
+
+    expect(result.entryCount).toBe(0);
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkg.id));
+    expect(row.status).toBe("failed");
+    expect(row.filePath).toBeNull();
+    await expect(
+      stat(join(uploads, `${org.orgId}/packages/${pkg.id}.zip`)),
+    ).rejects.toThrow();
+  });
+
+  it("leaves a row given up during the build failed and removes its ZIP", async () => {
+    const org = await seedOrgWithUser(db, "edge-late-end");
+    const exp = await seedReceived(db, org.orgId, {
+      contactName: "Slow",
+      supplierInvoiceNumber: "L-1",
+    });
+    const key = `${org.orgId}/expenses/slow.pdf`;
+    await writeUpload(uploads, key, "slow");
+    await attachToExpense(db, exp.id, key);
+    const pkg = await build(org);
+    // Give the row up while the job is reading its first file.
+    storageHolder.onRead = async () => {
+      await db
+        .update(accountantPackages)
+        .set({ status: "failed" })
+        .where(eq(accountantPackages.id, pkg.id));
+    };
+
+    await buildPackage(org.orgId, pkg.id);
+    storageHolder.onRead = null;
+
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkg.id));
+    expect(row.status).toBe("failed");
+    expect(row.filePath).toBeNull();
+    await expect(
+      stat(join(uploads, `${org.orgId}/packages/${pkg.id}.zip`)),
+    ).rejects.toThrow();
+  });
+
+  it("does not touch another org's row", async () => {
+    const mine = await seedOrgWithUser(db, "edge-iso-a");
+    const theirs = await seedOrgWithUser(db, "edge-iso-b");
+    const pkg = await build(theirs);
+    await expect(buildPackage(mine.orgId, pkg.id)).rejects.toThrow();
+    const [row] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, pkg.id));
+    expect(row.status).toBe("building");
   });
 
   it("fails, and does not hang, when a stored file breaks half-way", async () => {

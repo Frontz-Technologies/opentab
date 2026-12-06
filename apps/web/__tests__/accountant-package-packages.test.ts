@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
@@ -81,6 +82,60 @@ describe("accountant package rows", () => {
       await markPackageFailed(a.orgId, first.id);
       const retry = await createBuildingPackage(a.orgId, a.userId, "2026-04");
       expect(retry.created).toBe(true);
+    });
+  });
+
+  describe("stale building rows", () => {
+    /** Moves created_at back by the given minutes, on the database clock. */
+    async function age(id: string, minutes: number) {
+      await db
+        .update(accountantPackages)
+        .set({ createdAt: sql`now() - make_interval(mins => ${minutes})` })
+        .where(eq(accountantPackages.id, id));
+    }
+
+    it("does not block a new build once the old one is over 30 minutes", async () => {
+      const old = await createBuildingPackage(a.orgId, a.userId, "2022-01");
+      await age(old.id, 31);
+      const retry = await createBuildingPackage(a.orgId, a.userId, "2022-01");
+      expect(retry.created).toBe(true);
+      const rows = await listPackages(a.orgId, "2022-01");
+      expect(rows.find((r) => r.id === old.id)?.status).toBe("failed");
+      expect(rows.find((r) => r.id === retry.id)?.status).toBe("building");
+    });
+
+    it("keeps a fresh build, so a double click gives one row", async () => {
+      const first = await createBuildingPackage(a.orgId, a.userId, "2022-02");
+      await age(first.id, 29);
+      const second = await createBuildingPackage(a.orgId, a.userId, "2022-02");
+      expect(second).toEqual({ id: first.id, created: false });
+      expect(await listPackages(a.orgId, "2022-02")).toHaveLength(1);
+    });
+
+    it("shows an old building row as failed in the list", async () => {
+      const old = await createBuildingPackage(a.orgId, a.userId, "2022-03");
+      await age(old.id, 45);
+      const [row] = await listPackages(a.orgId, "2022-03");
+      expect(row.status).toBe("failed");
+    });
+
+    it("does not touch another org's old building row", async () => {
+      const theirs = await createBuildingPackage(b.orgId, b.userId, "2022-04");
+      await age(theirs.id, 90);
+      await createBuildingPackage(a.orgId, a.userId, "2022-04");
+      await listPackages(a.orgId, "2022-04");
+      const [row] = await db
+        .select()
+        .from(accountantPackages)
+        .where(eq(accountantPackages.id, theirs.id));
+      expect(row.status).toBe("building");
+    });
+
+    it("does not revive a ready package when marked failed late", async () => {
+      const row = await insert(a, { period: "2022-05" });
+      await markPackageFailed(a.orgId, row.id);
+      const [still] = await listPackages(a.orgId, "2022-05");
+      expect(still.status).toBe("ready");
     });
   });
 

@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { isMissingFileError } from "@/lib/expenses";
 import { renderCreditNotePdf, renderInvoicePdf } from "@/lib/invoicing";
 import { createLogger } from "@/lib/logging";
-import { getFileStream, putFileStream } from "@/lib/storage";
+import { deleteStoredFile, getFileStream, putFileStream } from "@/lib/storage";
 import {
   collectPackageDocuments,
   type PackageEntry,
@@ -24,6 +24,8 @@ const log = createLogger("accountant-package");
 /** How long a built ZIP stays downloadable. */
 export const PACKAGE_RETENTION_DAYS = 30;
 const LOG_EVERY_ENTRIES = 25;
+/** How long a failed build waits for its upload to wind down. */
+const ABORT_WAIT_MS = 10_000;
 
 export type BuildResult = {
   entryCount: number;
@@ -136,15 +138,14 @@ export async function buildPackage(
     );
   if (!pkg) throw new Error("Accountant package not found");
 
-  await db
-    .update(accountantPackages)
-    .set({ status: ACCOUNTANT_PACKAGE_STATUS.BUILDING })
-    .where(
-      and(
-        eq(accountantPackages.id, packageId),
-        eq(accountantPackages.orgId, orgId),
-      ),
-    );
+  // A row that was given up (failed) or is already done is never revived.
+  if (pkg.status !== ACCOUNTANT_PACKAGE_STATUS.BUILDING) {
+    log.warn("package is no longer building, skipping", {
+      packageId,
+      status: pkg.status,
+    });
+    return { entryCount: 0, missingCount: 0, fileSize: 0 };
+  }
 
   const entries = await collectPackageDocuments(orgId, pkg.period);
   const withFile = entries.filter((e) => e.source.kind !== "missing");
@@ -216,13 +217,17 @@ export async function buildPackage(
   } catch (err) {
     archive.abort();
     archive.destroy();
-    await finished.catch(() => undefined);
+    // A stalled upload must not hold the worker: stop waiting after a while.
+    await Promise.race([
+      finished.catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, ABORT_WAIT_MS).unref()),
+    ]);
     throw err;
   }
 
   const fileSize = archive.pointer();
   const expiresAt = new Date(Date.now() + PACKAGE_RETENTION_DAYS * 86_400_000);
-  await db
+  const updated = await db
     .update(accountantPackages)
     .set({
       status: ACCOUNTANT_PACKAGE_STATUS.READY,
@@ -236,8 +241,18 @@ export async function buildPackage(
       and(
         eq(accountantPackages.id, packageId),
         eq(accountantPackages.orgId, orgId),
+        eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.BUILDING),
       ),
-    );
+    )
+    .returning({ id: accountantPackages.id });
+  if (updated.length === 0) {
+    // The row was given up while this job ran: drop the ZIP it just wrote.
+    await deleteStoredFile(key);
+    log.warn("package was given up during the build, ZIP removed", {
+      packageId,
+    });
+    return { entryCount: 0, missingCount: 0, fileSize: 0 };
+  }
   log.info("package built", {
     packageId,
     entries: added,

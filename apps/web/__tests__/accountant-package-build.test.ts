@@ -217,7 +217,7 @@ describe("accountant package build", () => {
 
   it("never includes another org's documents or files", async () => {
     mockRenderers();
-    const pkg = await newPackage(a, PERIOD, "failed");
+    const pkg = await newPackage(a);
     await buildPackage(a.orgId, pkg.id);
     const [row] = await db
       .select()
@@ -304,7 +304,7 @@ describe("accountant package build", () => {
   it("fails the build when a render fails and leaves no ZIP", async () => {
     renderInvoiceMock.mockReset().mockRejectedValue(new Error("pdf down"));
     renderCreditNoteMock.mockReset().mockResolvedValue(null);
-    const pkg = await newPackage(a, PERIOD, "failed");
+    const pkg = await newPackage(a);
 
     await expect(buildPackage(a.orgId, pkg.id)).rejects.toThrow("pdf down");
 
