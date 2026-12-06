@@ -11,13 +11,14 @@ description: Runs the project's checks (format, lint, typecheck, unit tests) bef
 pnpm format:check
 pnpm check
 pnpm lint:count --exact
+node scripts/quality-gate.mjs
 ```
 
-`pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. `pnpm lint:count --exact` is the lint ratchet: it fails when warnings drop below the `--max-warnings` ceiling and prints the number to set. If formatting fails, run `pnpm format` and run all three again.
+`pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. `pnpm lint:count --exact` is the lint ratchet: it fails when warnings drop below the `--max-warnings` ceiling and prints the number to set. `node scripts/quality-gate.mjs` is the CI gate on changed files (see "Quality reports"): it compares your commits with `origin/main`, so commit first and fetch if `origin/main` is old. If formatting fails, run `pnpm format` and run all four again.
 
 ## Workflow
 
-1. Run all three commands.
+1. Run all four commands.
 2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
 3. Run again until all pass. Work is only done when they pass.
 
