@@ -17,31 +17,5 @@ export type AiStreamState =
   | { type: "error"; message: string }
   | { type: "done" };
 
-export type ConfirmToolCall = {
-  approved: boolean;
-  toolName: string;
-  args: unknown;
-};
-
-export type PendingConfirmation = {
-  confirmation: true;
-  toolName: string;
-  args: unknown;
-  summary: {
-    title: string;
-    details: string[];
-  };
-};
-
-export function isPendingConfirmation(
-  value: unknown,
-): value is PendingConfirmation {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "confirmation" in value &&
-    (value as { confirmation?: unknown }).confirmation === true &&
-    "toolName" in value &&
-    typeof (value as { toolName?: unknown }).toolName === "string"
-  );
-}
+/** Error text the chat route sends for a failed stream; the UI matches it. */
+export const AI_STREAM_FAILURE_TEXT = "AI request failed";
