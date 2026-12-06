@@ -5,10 +5,15 @@ import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
+import { mcpAuthOptions } from "./mcp";
 
 const log = createLogger("auth");
 
+// Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
+const mcpOptions = mcpAuthOptions();
+
 export const auth = betterAuth({
+  ...mcpOptions,
   // When unset, Better Auth derives the base URL from the incoming request
   // (apps/.../utils/url.mjs:getBaseURL → request origin). That is what we
   // want in production where the env may not propagate from Coolify into

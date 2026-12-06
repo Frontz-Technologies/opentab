@@ -9,6 +9,8 @@ const publicPaths = [
   "/api/auth",
   "/api/healthz",
   "/legal",
+  "/api/mcp",
+  "/.well-known",
 ];
 
 export function middleware(request: NextRequest) {

@@ -35,4 +35,23 @@ describe("middleware publicPaths", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
   });
+
+  it.each([
+    "/api/mcp",
+    "/.well-known/oauth-protected-resource/api/mcp",
+    "/.well-known/oauth-authorization-server/api/auth",
+  ])(
+    "passes %s through without a session (the route checks the token)",
+    (path) => {
+      const res = middleware(makeRequest(path));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+    },
+  );
+
+  it("keeps /consent behind sign-in", () => {
+    const res = middleware(makeRequest("/consent?client_id=x"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/login");
+  });
 });

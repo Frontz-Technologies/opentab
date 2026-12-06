@@ -1046,5 +1046,22 @@
   "insecureConnection": {
     "bannerText": "Esta conexión no está cifrada. Las contraseñas y las claves de la autoridad tributaria pueden ser interceptadas. Usa HTTPS.",
     "dismiss": "Descartar aviso"
+  },
+  "mcpConsent": {
+    "title": "Conectar una aplicación a OpenTab",
+    "intro": "Esta aplicación pide conectarse a tu organización.",
+    "appLabel": "Aplicación",
+    "hostLabel": "Obtenida de",
+    "redirectLabel": "Te devuelve a",
+    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, clientes e ingresos. La aplicación no puede crear, cambiar ni borrar nada.",
+    "caution": "Cualquiera puede publicar una aplicación con cualquier nombre. Continúa solo si iniciaste esta conexión y reconoces la dirección de arriba.",
+    "allow": "Permitir acceso de solo lectura",
+    "deny": "Denegar",
+    "working": "Procesando...",
+    "error": "Algo salió mal. Inténtalo de nuevo.",
+    "invalidTitle": "Esta solicitud de conexión no es válida",
+    "invalidBody": "Vuelve a la aplicación e inicia la conexión de nuevo.",
+    "forbiddenTitle": "Tu rol no permite conectar aplicaciones",
+    "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización."
   }
 }
