@@ -184,5 +184,5 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
       .from(mailboxAccounts)
       .where(eq(mailboxAccounts.orgId, orgId));
     expect(row.passwordEncrypted).not.toContain(PASSWORD);
-  });
+  }, 30_000);
 });
