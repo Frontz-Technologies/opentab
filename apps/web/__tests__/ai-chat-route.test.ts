@@ -57,6 +57,19 @@ vi.mock("@/lib/ai/rate-limiter", () => ({
   },
 }));
 
+// Small caps, so a turn can be accepted just under them and answered over them.
+vi.mock("@/lib/ai-threads/limits", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/ai-threads/limits")>();
+  return {
+    AI_THREAD_LIMITS: {
+      ...actual.AI_THREAD_LIMITS,
+      maxJsonBytes: 4000,
+      replyHeadroomBytes: 500,
+    },
+  };
+});
+
 vi.mock("@/lib/reports/queries", () => ({}));
 
 vi.mock("@/lib/expenses/draft-expenses", () => ({
@@ -562,6 +575,148 @@ describe("POST /api/ai/chat", () => {
 
       const stored = await savedAssistantCount(1);
       expect(JSON.stringify(stored[1])).toContain("and after");
+    });
+  });
+
+  describe("caps and concurrent tabs", () => {
+    async function seedThread(count: number, textLength: number) {
+      await dbHolder.current.insert(aiChatThreads).values({
+        id: threadId,
+        orgId: ids.org,
+        userId: "user-1",
+        title: "seeded",
+        messagesJson: JSON.stringify(
+          Array.from({ length: count }, (_, i) => ({
+            id: `seed${i}`,
+            role: "user",
+            parts: [{ type: "text", text: "s".repeat(textLength) }],
+          })),
+        ),
+      });
+    }
+
+    const bytes = (messages: unknown) =>
+      Buffer.byteLength(JSON.stringify(messages), "utf8");
+
+    it("keeps a reply that takes the thread over the cap", async () => {
+      await seedThread(3, 900);
+      createChatModelMock.mockReturnValue(
+        scriptedModel({ text: "long reply ".repeat(200) }),
+      );
+
+      const response = await send(userMessage("still fits"));
+      expect(response.status).toBe(200);
+      await response.text();
+
+      const stored = await savedAssistantCount(1);
+      expect(bytes(stored)).toBeGreaterThan(4000);
+      expect(JSON.stringify(stored.at(-1))).toContain("long reply");
+      // The next new message is the one that is refused.
+      const next = await send(userMessage("one more"));
+      expect(next.status).toBe(413);
+    });
+
+    it("keeps a pending approval card over the cap, and it still works", async () => {
+      await seedThread(3, 900);
+      createChatModelMock.mockReturnValue(
+        scriptedModel(
+          {
+            toolCall: {
+              toolName: "createDraftExpense",
+              input: {
+                ...EXPENSE_INPUT,
+                description: "d".repeat(700),
+              },
+              id: "call-1",
+            },
+          },
+          { text: "Created." },
+        ),
+      );
+
+      const chunks = await parseUiStreamChunks(
+        await send(userMessage("add it")),
+      );
+      const stored = await savedAssistantCount(1);
+      expect(bytes(stored)).toBeGreaterThan(4000);
+      expect(JSON.stringify(stored.at(-1))).toContain("approval-requested");
+
+      await (await send(approvalAnswer(chunks, { approved: true }))).text();
+      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a new message when no room is left for a reply", async () => {
+      await seedThread(4, 900);
+
+      const response = await send(userMessage("too late"));
+
+      expect(response.status).toBe(413);
+      expect(createChatModelMock).not.toHaveBeenCalled();
+    });
+
+    /** A model whose answer is released by the test. */
+    function heldModel(text: string) {
+      let release!: () => void;
+      const released = new Promise<void>((r) => (release = r));
+      const model = new MockLanguageModelV4({
+        doStream: async () => {
+          const chunks = [
+            { type: "text-start", id: "t1" },
+            { type: "text-delta", id: "t1", delta: text },
+            { type: "text-end", id: "t1" },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: undefined },
+              usage: USAGE,
+            },
+          ];
+          await released;
+          return { stream: simulateReadableStream({ chunks }) } as never;
+        },
+      });
+      return { model, release };
+    }
+
+    it("keeps both tabs' messages when two turns overlap", async () => {
+      const a = heldModel("answer for tab A");
+      createChatModelMock.mockReturnValueOnce(a.model);
+      const responseA = await send(userMessage("question from tab A"));
+
+      createChatModelMock.mockReturnValueOnce(
+        scriptedModel({ text: "answer for tab B" }),
+      );
+      await (await send(userMessage("question from tab B"))).text();
+      await savedAssistantCount(1);
+
+      a.release();
+      await responseA.text();
+      const stored = await savedAssistantCount(2);
+
+      const texts = stored.map((m) =>
+        m.parts.map((p) => ("text" in p ? p.text : "")).join(""),
+      );
+      expect(texts).toEqual([
+        "question from tab A",
+        "answer for tab A",
+        "question from tab B",
+        "answer for tab B",
+      ]);
+      expect(new Set(stored.map((m) => m.id)).size).toBe(4);
+    });
+
+    it("does not bring back a thread deleted while it was streaming", async () => {
+      const held = heldModel("late answer");
+      createChatModelMock.mockReturnValueOnce(held.model);
+      const response = await send(userMessage("question"));
+      await dbHolder.current
+        .delete(aiChatThreads)
+        .where(eq(aiChatThreads.id, threadId));
+
+      held.release();
+      await response.text();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(await storedMessages()).toEqual([]);
     });
   });
 

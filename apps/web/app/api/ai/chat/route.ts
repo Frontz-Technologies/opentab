@@ -128,7 +128,12 @@ export async function POST(req: Request): Promise<Response> {
   const uiStream = result.toUIMessageStream({
     originalMessages: turn.messages,
     generateMessageId,
-    onEnd: saveOnEnd(orgId, session.user.id, turn.threadId),
+    onEnd: saveOnEnd(
+      orgId,
+      session.user.id,
+      turn.threadId,
+      turn.messages.at(-1)!.id,
+    ),
     onError: (error) => {
       log.error("AI chat stream error", {
         orgId,

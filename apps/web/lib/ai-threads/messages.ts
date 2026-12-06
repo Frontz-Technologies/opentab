@@ -214,3 +214,44 @@ export function mergeIncomingMessage(
     return mergeApprovalResponse(stored, incoming);
   return { ok: false, code: "bad_role" };
 }
+
+/**
+ * Puts this turn's reply into the thread as it is now: replaces the message
+ * with the same id, else inserts it right after the message it answers. Other
+ * messages (from a second tab) are left as they are.
+ */
+export function placeReply(
+  current: UIMessage[],
+  reply: UIMessage,
+  afterId: string,
+): UIMessage[] {
+  const own = current.findIndex((message) => message.id === reply.id);
+  if (own >= 0) return current.map((m, i) => (i === own ? reply : m));
+  const after = current.findIndex((message) => message.id === afterId);
+  if (after < 0) return [...current, reply];
+  return [...current.slice(0, after + 1), reply, ...current.slice(after + 1)];
+}
+
+const SHORTENED_NOTE = "\n\n[Reply shortened because it was too long.]";
+
+/**
+ * A reply over the hard limit is kept in a smaller form instead of being
+ * dropped: long text is cut and finished tool results are replaced. Pending
+ * approval cards are kept whole.
+ */
+export function shortenReply(reply: UIMessage): UIMessage {
+  const limit = AI_THREAD_LIMITS.shortenedTextChars;
+  const parts = reply.parts.map((part): Part => {
+    if (part.type === "text" && Array.from(part.text).length > limit) {
+      return {
+        ...part,
+        text: Array.from(part.text).slice(0, limit).join("") + SHORTENED_NOTE,
+      };
+    }
+    if (isToolPart(part) && stateOf(part) === "output-available") {
+      return { ...part, output: { truncated: true } } as Part;
+    }
+    return part;
+  });
+  return { ...reply, parts };
+}

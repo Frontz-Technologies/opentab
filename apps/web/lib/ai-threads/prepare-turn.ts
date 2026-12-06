@@ -3,6 +3,7 @@
 import { validateUIMessages, type UIMessage } from "ai";
 import { chatRequestSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { AI_THREAD_LIMITS } from "./limits";
 import { deriveTitle, mergeIncomingMessage } from "./messages";
 import { createThread, loadThreadVersioned, saveThread } from "./store";
 import type { MergeFailure, PreparedTurn } from "./types";
@@ -84,6 +85,16 @@ export async function prepareTurn(
       deriveTitle(firstUserText(merged.messages[0])),
     );
     if (!created) return NOT_FOUND;
+  }
+
+  // The caps refuse a new message, never the reply to an accepted one.
+  const grew = merged.messages.length > (existing?.messages.length ?? 0);
+  if (
+    grew &&
+    Buffer.byteLength(JSON.stringify(messages), "utf8") >
+      AI_THREAD_LIMITS.maxJsonBytes - AI_THREAD_LIMITS.replyHeadroomBytes
+  ) {
+    return FAILURE.thread_full;
   }
 
   // Only one request may build on the state it read: a double click or a

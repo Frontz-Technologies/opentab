@@ -35,7 +35,13 @@ export { prepareTurn } from "./prepare-turn";
 export { saveOnEnd } from "./save-on-end";
 
 /** Pure helpers on the stored history. */
-export { deriveTitle, mergeIncomingMessage, sanitizeForSave } from "./messages";
+export {
+  deriveTitle,
+  mergeIncomingMessage,
+  placeReply,
+  sanitizeForSave,
+  shortenReply,
+} from "./messages";
 
 export { AI_THREAD_LIMITS } from "./limits";
 export type {

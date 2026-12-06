@@ -78,6 +78,9 @@ export function useAiThreads(enabled: boolean): {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const started = useRef(false);
+  // Counts thread changes the user asked for. A load that finishes after a
+  // newer request (another pick, or New chat) is ignored.
+  const latest = useRef(0);
 
   const refreshThreads = useCallback(async () => {
     try {
@@ -91,6 +94,7 @@ export function useAiThreads(enabled: boolean): {
     if (!enabled || started.current) return;
     started.current = true;
     const storedId = readStoredId();
+    const seq = latest.current;
     void (async () => {
       const [, saved] = await Promise.all([
         refreshThreads(),
@@ -98,7 +102,9 @@ export function useAiThreads(enabled: boolean): {
           ? loadAiThread({ id: storedId }).catch(() => null)
           : Promise.resolve(null),
       ]);
-      if (saved) setActive({ id: saved.id, messages: saved.messages });
+      if (saved && seq === latest.current) {
+        setActive({ id: saved.id, messages: saved.messages });
+      }
       setReady(true);
     })();
   }, [enabled, refreshThreads]);
@@ -108,14 +114,21 @@ export function useAiThreads(enabled: boolean): {
   }, [ready, active.id]);
 
   const startNewChat = useCallback(() => {
+    latest.current++;
+    setReady(true);
     setFailed(false);
     setActive({ id: newThreadId(), messages: [] });
   }, []);
 
   const selectThread = useCallback(
     async (id: string) => {
+      const seq = ++latest.current;
       setFailed(false);
+      // Typing waits until the picked thread has arrived.
+      setReady(false);
       const thread = await loadAiThread({ id }).catch(() => null);
+      if (seq !== latest.current) return;
+      setReady(true);
       if (!thread) {
         setFailed(true);
         await refreshThreads();

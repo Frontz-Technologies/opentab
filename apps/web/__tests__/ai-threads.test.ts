@@ -38,8 +38,10 @@ import {
   deleteThread,
   listThreads,
   loadThread,
+  placeReply,
   prepareTurn,
   saveThread,
+  shortenReply,
 } from "@/lib/ai-threads";
 import {
   deleteAiThread,
@@ -216,18 +218,83 @@ describe("ai threads store", () => {
     ]);
   });
 
-  it("rejects over-sized threads without writing", async () => {
+  it("stores past the soft caps and refuses only past the hard limits", async () => {
     await createThread(orgA, alice.user, ID.a1, "big");
-    const tooMany = Array.from(
+    const overSoft = Array.from(
       { length: AI_THREAD_LIMITS.maxMessages + 1 },
+      (_, i) => msg(`m${i}`, "x"),
+    );
+    expect(await saveThread(orgA, alice.user, ID.a1, overSoft)).toBe("saved");
+    const bigText = [msg("m1", "y".repeat(AI_THREAD_LIMITS.maxJsonBytes * 2))];
+    expect(await saveThread(orgA, alice.user, ID.a1, bigText)).toBe("saved");
+
+    const tooMany = Array.from(
+      { length: AI_THREAD_LIMITS.hardMaxMessages + 1 },
       (_, i) => msg(`m${i}`, "x"),
     );
     expect(await saveThread(orgA, alice.user, ID.a1, tooMany)).toBe(
       "too_large",
     );
-    const tooBig = [msg("m1", "y".repeat(AI_THREAD_LIMITS.maxJsonBytes))];
+    const tooBig = [
+      msg("m1", "y".repeat(AI_THREAD_LIMITS.hardMaxJsonBytes + 1)),
+    ];
     expect(await saveThread(orgA, alice.user, ID.a1, tooBig)).toBe("too_large");
-    expect((await loadThread(orgA, alice.user, ID.a1))?.messages).toEqual([]);
+    expect((await loadThread(orgA, alice.user, ID.a1))?.messages).toEqual(
+      bigText,
+    );
+  });
+
+  it("places a reply by id, after the message it answers", () => {
+    const a1 = { ...msg("a1", "reply 1"), role: "assistant" as const };
+    const a2 = { ...msg("a2", "reply 2"), role: "assistant" as const };
+    const current = [msg("u1", "q1"), msg("u2", "q2")];
+
+    expect(placeReply(current, a1, "u1").map((m) => m.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+    ]);
+    const edited = { ...a1, parts: [{ type: "text" as const, text: "new" }] };
+    expect(placeReply([msg("u1", "q1"), a1, a2], edited, "u1")).toEqual([
+      msg("u1", "q1"),
+      edited,
+      a2,
+    ]);
+    expect(placeReply(current, a1, "gone").map((m) => m.id)).toEqual([
+      "u1",
+      "u2",
+      "a1",
+    ]);
+  });
+
+  it("shortens a runaway reply but keeps its approval card", () => {
+    const reply: UIMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "z".repeat(50_000) },
+        {
+          type: "tool-getRevenueSummary",
+          toolCallId: "c1",
+          state: "output-available",
+          input: {},
+          output: { rows: "r".repeat(50_000) },
+        } as never,
+        {
+          type: "tool-createDraftExpense",
+          toolCallId: "c2",
+          state: "approval-requested",
+          input: { a: 1 },
+          approval: { id: "ap", signature: "sig" },
+        } as never,
+      ],
+    };
+
+    const short = shortenReply(reply);
+
+    expect(JSON.stringify(short).length).toBeLessThan(6000);
+    expect(JSON.stringify(short)).toContain("Reply shortened");
+    expect(short.parts[2]).toEqual(reply.parts[2]);
   });
 
   it("keeps the newest 50 threads per user and organisation", async () => {

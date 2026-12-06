@@ -141,8 +141,8 @@ export async function saveThread(
 ): Promise<SaveResult> {
   const json = JSON.stringify(messages);
   if (
-    messages.length > AI_THREAD_LIMITS.maxMessages ||
-    Buffer.byteLength(json, "utf8") > AI_THREAD_LIMITS.maxJsonBytes
+    messages.length > AI_THREAD_LIMITS.hardMaxMessages ||
+    Buffer.byteLength(json, "utf8") > AI_THREAD_LIMITS.hardMaxJsonBytes
   )
     return "too_large";
   const updated = await db

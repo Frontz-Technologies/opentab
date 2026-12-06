@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
-import { AiChatProvider } from "../components/ai/ai-chat-provider";
+import { AiChatProvider, useAiChat } from "../components/ai/ai-chat-provider";
 import { AiChatMessages } from "../components/ai/ai-chat-messages";
 import { AiChatInput } from "../components/ai/ai-chat-input";
 import { AiChatHeader } from "../components/ai/ai-chat-header";
@@ -52,6 +52,34 @@ function controlledResponse() {
   return { response, push, close: () => controller.close() };
 }
 
+/** Calls the thread controls directly, as a fast user or a script could. */
+function PickButtons() {
+  const { selectThread, startNewChat } = useAiChat();
+  return (
+    <>
+      <button onClick={() => void selectThread("t-1")}>pick t-1</button>
+      <button onClick={() => void selectThread("t-2")}>pick t-2</button>
+      <button onClick={startNewChat}>start new</button>
+    </>
+  );
+}
+
+function savedThread(id: string, text: string) {
+  return {
+    id,
+    title: id,
+    messages: [
+      { id: `u-${id}`, role: "user", parts: [{ type: "text", text }] },
+    ],
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
 // The panel is open, as it is when the user can type. Threads load on open.
 async function renderChat() {
   act(() => useAiChatStore.setState({ isOpen: true }));
@@ -61,6 +89,7 @@ async function renderChat() {
         <AiChatHeader />
         <AiChatMessages />
         <AiChatInput />
+        <PickButtons />
       </AiChatProvider>
     </NextIntlClientProvider>,
   );
@@ -294,6 +323,69 @@ describe("AI chat client", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Old chat" }));
 
     expect(await screen.findByText("from t-1")).toBeTruthy();
+  });
+
+  it("shows the last thread picked when two loads finish out of order", async () => {
+    const first = deferred<ReturnType<typeof savedThread>>();
+    const second = deferred<ReturnType<typeof savedThread>>();
+    loadMock.mockImplementation(({ id }: { id: string }) =>
+      id === "t-1" ? first.promise : second.promise,
+    );
+    await renderChat();
+
+    fireEvent.click(screen.getByText("pick t-1"));
+    fireEvent.click(screen.getByText("pick t-2"));
+    await act(async () => second.resolve(savedThread("t-2", "from t-2")));
+    await act(async () => first.resolve(savedThread("t-1", "from t-1")));
+
+    expect(await screen.findByText("from t-2")).toBeTruthy();
+    expect(screen.queryByText("from t-1")).toBeNull();
+  });
+
+  it("keeps a new chat when a thread load finishes after it", async () => {
+    const pending = deferred<ReturnType<typeof savedThread>>();
+    loadMock.mockReturnValue(pending.promise);
+    await renderChat();
+
+    fireEvent.click(screen.getByText("pick t-1"));
+    fireEvent.click(screen.getByText("start new"));
+    await act(async () => pending.resolve(savedThread("t-1", "from t-1")));
+
+    expect(screen.queryByText("from t-1")).toBeNull();
+    expect(screen.getByText("Ask a financial question")).toBeTruthy();
+    expect(
+      (screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("does not show a running reply in the thread opened meanwhile", async () => {
+    const stream = controlledResponse();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(stream.response));
+    loadMock.mockResolvedValue(savedThread("t-2", "from t-2"));
+    await renderChat();
+
+    await sendQuestion("question in the first chat");
+    await act(async () => {
+      stream.push({ type: "start" });
+      stream.push({ type: "text-start", id: "t1" });
+      stream.push({ type: "text-delta", id: "t1", delta: "early text" });
+    });
+    expect(await screen.findByText("early text")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("pick t-2"));
+    expect(await screen.findByText("from t-2")).toBeTruthy();
+    await act(async () => {
+      try {
+        stream.push({ type: "text-delta", id: "t1", delta: " late text" });
+      } catch {
+        // Switching cancelled the request, so the stream is already closed.
+      }
+    });
+
+    expect(screen.queryByText(/early text/)).toBeNull();
+    expect(screen.queryByText(/late text/)).toBeNull();
+    expect(screen.queryByText("question in the first chat")).toBeNull();
   });
 
   it("shows a message when the thread is full", async () => {
