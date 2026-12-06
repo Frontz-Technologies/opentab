@@ -8,7 +8,7 @@ import {
 } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { isSupportedCurrency } from "@/lib/currency";
-import { lockExpense } from "@/lib/expenses";
+import { lockExpense, type ExpenseTx } from "@/lib/expenses";
 import { isAmountEditBlocked } from "@/lib/documents";
 import {
   assertContactInOrg,
@@ -82,25 +82,16 @@ async function nextRate(
   }
 }
 
-/**
- * Saves an edited expense in one transaction: header, then all lines. The
- * caller has checked the role. Nothing is saved unless everything is.
- *
- * Kept as they are: `expense_number`, `source`, `recurring_expense_id`,
- * `file_hash`, `import_idempotency_key` and the attachments.
- */
-export async function runUpdateExpense(
-  org: { id: string; defaultCurrency: string },
-  id: string,
-  formData: FormData,
-): Promise<UpdateExpenseResult> {
-  if (!z.string().uuid().safeParse(id).success) return fail("notFound");
-
+/** Reads and validates the form. Failures are ready to return. */
+function parseForm(formData: FormData) {
   let rawItems: unknown;
   try {
     rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
   } catch {
-    return { success: false, error: { items: ["invalidItems"] } };
+    return {
+      ok: false as const,
+      result: { success: false as const, error: { items: ["invalidItems"] } },
+    };
   }
 
   const parsed = updateExpenseSchema.safeParse({
@@ -118,12 +109,104 @@ export async function runUpdateExpense(
     items: rawItems,
   });
   if (!parsed.success) {
-    return { success: false, error: parsed.error.flatten().fieldErrors };
+    return {
+      ok: false as const,
+      result: {
+        success: false as const,
+        error: parsed.error.flatten().fieldErrors,
+      },
+    };
   }
-  const data = {
-    ...parsed.data,
-    currencyCode: parsed.data.currencyCode.toUpperCase(),
+  return {
+    ok: true as const,
+    data: {
+      ...parsed.data,
+      currencyCode: parsed.data.currencyCode.toUpperCase(),
+    },
   };
+}
+
+type Parsed = Extract<ReturnType<typeof parseForm>, { ok: true }>["data"];
+
+/** Writes the header and replaces all lines. Runs inside the locked transaction. */
+async function writeExpense(
+  tx: ExpenseTx,
+  orgId: string,
+  id: string,
+  input: {
+    data: Parsed;
+    totals: ReturnType<typeof calculateInvoiceTotals>;
+    exchangeRate: string;
+    previousUpdatedAt: Date;
+  },
+) {
+  const { data, totals, exchangeRate, previousUpdatedAt } = input;
+  await tx
+    .update(expenses)
+    .set({
+      contactId: data.contactId || null,
+      categoryId: data.categoryId || null,
+      expenseDate: data.expenseDate,
+      paymentDate: data.paymentDate || null,
+      currencyCode: data.currencyCode,
+      exchangeRate,
+      usesInclusiveTax: data.usesInclusiveTax,
+      subtotal: totals.subtotal,
+      taxAmount: totals.taxAmount,
+      total: totals.total,
+      supplierInvoiceNumber: data.supplierInvoiceNumber || null,
+      contactName: data.contactName || null,
+      contactVatNumber: data.contactVatNumber || null,
+      description: data.description || null,
+      notes: data.notes || null,
+      // Always moves forward, so the next version differs from this one.
+      updatedAt: new Date(
+        Math.max(Date.now(), previousUpdatedAt.getTime() + 1),
+      ),
+    })
+    .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
+
+  await tx.delete(expenseItems).where(eq(expenseItems.expenseId, id));
+  await tx.insert(expenseItems).values(
+    data.items.map((item, index) => {
+      const line = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      return {
+        expenseId: id,
+        sortOrder: index,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        taxAmount: line.taxAmount,
+        lineTotal: line.lineTotal,
+      };
+    }),
+  );
+}
+
+/**
+ * Saves an edited expense in one transaction: header, then all lines. The
+ * caller has checked the role. Nothing is saved unless everything is.
+ *
+ * Kept as they are: `expense_number`, `source`, `recurring_expense_id`,
+ * `file_hash`, `import_idempotency_key` and the attachments.
+ */
+export async function runUpdateExpense(
+  org: { id: string; defaultCurrency: string },
+  id: string,
+  formData: FormData,
+): Promise<UpdateExpenseResult> {
+  if (!z.string().uuid().safeParse(id).success) return fail("notFound");
+
+  const form = parseForm(formData);
+  if (!form.ok) return form.result;
+  const { data } = form;
   const sentVersion = formData.get("version");
 
   const [existing] = await db
@@ -177,53 +260,12 @@ export async function runUpdateExpense(
         return fail("amountLocked");
       }
 
-      await tx
-        .update(expenses)
-        .set({
-          contactId: data.contactId || null,
-          categoryId: data.categoryId || null,
-          expenseDate: data.expenseDate,
-          paymentDate: data.paymentDate || null,
-          currencyCode: data.currencyCode,
-          exchangeRate,
-          usesInclusiveTax: data.usesInclusiveTax,
-          subtotal: totals.subtotal,
-          taxAmount: totals.taxAmount,
-          total: totals.total,
-          supplierInvoiceNumber: data.supplierInvoiceNumber || null,
-          contactName: data.contactName || null,
-          contactVatNumber: data.contactVatNumber || null,
-          description: data.description || null,
-          notes: data.notes || null,
-          // Always moves forward, so the next version differs from this one.
-          updatedAt: new Date(
-            Math.max(Date.now(), locked.updatedAt.getTime() + 1),
-          ),
-        })
-        .where(and(eq(expenses.id, id), eq(expenses.orgId, org.id)));
-
-      await tx.delete(expenseItems).where(eq(expenseItems.expenseId, id));
-      await tx.insert(expenseItems).values(
-        data.items.map((item, index) => {
-          const line = calculateLineTotal({
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            taxRate: item.taxRate,
-            usesInclusiveTax: data.usesInclusiveTax,
-          });
-          return {
-            expenseId: id,
-            sortOrder: index,
-            name: item.name,
-            description: item.description || null,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            taxRate: item.taxRate,
-            taxAmount: line.taxAmount,
-            lineTotal: line.lineTotal,
-          };
-        }),
-      );
+      await writeExpense(tx, org.id, id, {
+        data,
+        totals,
+        exchangeRate,
+        previousUpdatedAt: locked.updatedAt,
+      });
       return { success: true };
     });
   } catch (err) {
