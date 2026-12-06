@@ -590,7 +590,6 @@ export async function updateExpense(id: string, formData: FormData) {
     })),
     usesInclusiveTax,
   );
-
   const next = { total: totals.total, currencyCode: data.currencyCode };
   if (await isAmountEditBlocked(session.org.id, id, existing, next)) {
     return { success: false, error: { _: ["amountLocked"] } };
