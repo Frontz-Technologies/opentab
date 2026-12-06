@@ -84,6 +84,24 @@ describe("createPinnedFetch with the real safeFetchStream", () => {
     expect(text).toContain("[DONE]");
   });
 
+  it("finds the stream flag at the end of a multi-MB request body", async () => {
+    const big = "A".repeat(5 * 1024 * 1024);
+    const res = await pinned()(`${base}/sse`, {
+      method: "POST",
+      body: JSON.stringify({ image: big, stream: true }),
+    });
+    expect((await res.text()).length).toBeGreaterThan(SMALL_CAP * 2);
+  });
+
+  it("falls back to the smaller caps when the flag is far from both ends", async () => {
+    const pad = "A".repeat(2 * 1024 * 1024);
+    const res = await pinned()(`${base}/sse`, {
+      method: "POST",
+      body: JSON.stringify({ pad, stream: true, pad2: pad }),
+    });
+    await expect(res.text()).rejects.toThrow(/too large/i);
+  });
+
   it("does not trust an event-stream header on a non-streaming request", async () => {
     const res = await pinned()(`${base}/sse`, { method: "POST", body: "{}" });
     await expect(res.text()).rejects.toThrow(/too large/i);

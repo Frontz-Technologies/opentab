@@ -76,19 +76,23 @@ export interface PinnedFetchLimits {
   maxStreamedMs?: number;
 }
 
-/** True when the JSON request body asks for a streamed response. */
+// How much of each end of the request body is searched for the stream flag.
+// The body can be several MB of base64, so it is not parsed.
+const STREAM_FLAG_WINDOW_BYTES = 4096;
+const STREAM_FLAG = /"stream"\s*:\s*true/;
+
+/**
+ * True when the JSON request body asks for a streamed response. Looks for
+ * `"stream": true` in the first and last few KB. A miss only means the
+ * smaller caps apply, so the failure direction is safe.
+ */
 function wantsStream(body: string | Buffer | undefined): boolean {
   if (body === undefined) return false;
-  try {
-    const parsed: unknown = JSON.parse(body.toString());
-    return (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      (parsed as { stream?: unknown }).stream === true
-    );
-  } catch {
-    return false;
-  }
+  const bytes = typeof body === "string" ? Buffer.from(body) : body;
+  const head = bytes.subarray(0, STREAM_FLAG_WINDOW_BYTES).toString("latin1");
+  if (STREAM_FLAG.test(head)) return true;
+  const tail = bytes.subarray(-STREAM_FLAG_WINDOW_BYTES).toString("latin1");
+  return STREAM_FLAG.test(tail);
 }
 
 /** Rejects if the next chunk takes longer than `ms`. */
@@ -113,7 +117,8 @@ interface BodyLimits {
 /**
  * Passes the body through while enforcing the idle timeout, a byte cap
  * counted as chunks arrive and a total time limit. Any limit destroys the
- * upstream socket and fails the read.
+ * upstream socket and fails the read. The deadline is checked only while a
+ * chunk is awaited, and it also counts time the consumer is paused.
  */
 async function* guardBody(
   source: Readable,
