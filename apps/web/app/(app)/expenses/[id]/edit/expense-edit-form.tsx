@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
-import { format, parseISO } from "date-fns";
+import { useTranslations } from "next-intl";
 import { Lock } from "lucide-react";
 import type {
   Contact,
@@ -13,19 +12,18 @@ import type {
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { DatePicker } from "@/components/ui/date-picker";
-import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
-import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
 import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
-import type { SupportedCurrencyCode } from "@/lib/currency";
-import { CategoryCombobox } from "../../new/category-combobox";
 import { updateExpense } from "../../actions";
+import {
+  DetailsSection,
+  NotesSection,
+  SupplierSection,
+} from "./expense-edit-sections";
 
 const SAVE_ERROR_CODES = [
   "notFound",
@@ -78,15 +76,10 @@ function firstCode(error: Record<string, string[] | undefined>) {
   return null;
 }
 
-const textareaClass =
-  "w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface";
-
 export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const { expenseId, savedTotal, locked, initial } = props;
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
-  const tContacts = useTranslations("contacts");
-  const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -110,13 +103,6 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const totalNow = (totalCents / 100).toFixed(2);
   const totalMoved =
     locked && totalCents !== Math.round(Number(savedTotal) * 100);
-
-  function groupName(g: ExpenseGroup): string {
-    if (locale === "el" && g.nameEl) return g.nameEl;
-    if (locale === "es" && g.nameEs) return g.nameEs;
-    if (locale === "de" && g.nameDe) return g.nameDe;
-    return g.nameEn;
-  }
 
   function messageFor(code: string | null): string {
     if (code === "categoryRequired") return t("categoryRequired");
@@ -201,131 +187,16 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
         </div>
       )}
 
-      <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <h2 className="font-headline text-lg font-semibold text-on-surface">
-          {t("supplier")}
-        </h2>
-        {values.contactId && selectedContact ? (
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low px-3.5 py-3 border border-outline/15">
-            <div className="flex flex-col min-w-0">
-              <span className="text-sm font-medium text-on-surface truncate">
-                {selectedContact.displayName}
-              </span>
-              {selectedContact.vatNumber && (
-                <span className="text-xs text-on-surface-variant font-mono">
-                  {selectedContact.vatNumber}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => set("contactId", "")}
-              className="shrink-0 text-xs text-on-surface-variant hover:text-on-surface px-2 py-1 rounded hover:bg-surface-container-high"
-            >
-              {tCommon("clear")}
-            </button>
-          </div>
-        ) : (
-          <>
-            <SupplierCombobox
-              value={values.contactName}
-              onChange={(v) => set("contactName", v)}
-              onSelect={(c) =>
-                setValues((v) => ({
-                  ...v,
-                  contactId: c.id,
-                  contactName: c.displayName,
-                  contactVatNumber: c.vatNumber ?? "",
-                }))
-              }
-              contacts={props.contacts}
-              placeholder={t("selectOrTypeSupplier")}
-            />
-            <Input
-              value={values.contactVatNumber}
-              onChange={(e) => set("contactVatNumber", e.target.value)}
-              placeholder={tContacts("vatNumber")}
-              maxLength={50}
-              aria-label={tContacts("vatNumber")}
-            />
-          </>
-        )}
-      </div>
+      <SupplierSection values={values} set={set} contacts={props.contacts} />
 
-      <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <h2 className="font-headline text-lg font-semibold text-on-surface">
-          {t("details")}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("category")} <span className="text-tertiary">*</span>
-            </label>
-            <CategoryCombobox
-              value={values.categoryId || undefined}
-              onChange={(v) => set("categoryId", v)}
-              categories={props.categories.map((c) => ({
-                id: c.id,
-                name: c.name,
-                groupCode: c.groupCode,
-              }))}
-              groupNameForLocale={(code) => {
-                const g = props.groups.find((gr) => gr.code === code);
-                return g ? groupName(g) : code;
-              }}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("supplierInvoiceNumber")}
-            </label>
-            <Input
-              value={values.supplierInvoiceNumber}
-              onChange={(e) => set("supplierInvoiceNumber", e.target.value)}
-              maxLength={100}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("expenseDate")} <span className="text-tertiary">*</span>
-            </label>
-            <DatePicker
-              value={
-                values.expenseDate ? parseISO(values.expenseDate) : undefined
-              }
-              onChange={(d) =>
-                set("expenseDate", d ? format(d, "yyyy-MM-dd") : "")
-              }
-              ariaLabel={t("expenseDate")}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("paymentDate")}
-            </label>
-            <DatePicker
-              value={
-                values.paymentDate ? parseISO(values.paymentDate) : undefined
-              }
-              onChange={(d) =>
-                set("paymentDate", d ? format(d, "yyyy-MM-dd") : "")
-              }
-              ariaLabel={t("paymentDate")}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("currency")}
-            </label>
-            <CurrencyCombobox
-              value={values.currencyCode as SupportedCurrencyCode}
-              onChange={(v) => set("currencyCode", v)}
-              defaultCurrency={props.defaultCurrency as SupportedCurrencyCode}
-              disabled={locked}
-            />
-          </div>
-        </div>
-      </div>
+      <DetailsSection
+        values={values}
+        set={set}
+        categories={props.categories}
+        groups={props.groups}
+        defaultCurrency={props.defaultCurrency}
+        locked={locked}
+      />
 
       <div className="bg-surface-container rounded-xl p-6">
         <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
@@ -360,30 +231,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
         )}
       </div>
 
-      <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <div>
-          <label className="block text-sm font-label text-on-surface/60 mb-1">
-            {t("description")}
-          </label>
-          <textarea
-            value={values.description}
-            onChange={(e) => set("description", e.target.value)}
-            rows={3}
-            className={textareaClass}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-label text-on-surface/60 mb-1">
-            {t("notes")}
-          </label>
-          <textarea
-            value={values.notes}
-            onChange={(e) => set("notes", e.target.value)}
-            rows={2}
-            className={textareaClass}
-          />
-        </div>
-      </div>
+      <NotesSection values={values} set={set} />
 
       <RequiredFieldsHint />
       <div className="flex items-center justify-end gap-2">

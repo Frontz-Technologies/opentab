@@ -16,6 +16,23 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
 import { SaveSupplierBanner } from "./save-supplier-banner";
 
+async function loadCategoryName(
+  orgId: string,
+  categoryId: string | null,
+): Promise<string | null> {
+  if (!categoryId) return null;
+  const [cat] = await db
+    .select()
+    .from(expenseCategories)
+    .where(
+      and(
+        eq(expenseCategories.id, categoryId),
+        eq(expenseCategories.orgId, orgId),
+      ),
+    );
+  return cat?.name ?? null;
+}
+
 export default async function ExpenseDetailPage({
   params,
 }: {
@@ -46,19 +63,10 @@ export default async function ExpenseDetailPage({
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
 
-  let categoryName: string | null = null;
-  if (expense.categoryId) {
-    const [cat] = await db
-      .select()
-      .from(expenseCategories)
-      .where(
-        and(
-          eq(expenseCategories.id, expense.categoryId),
-          eq(expenseCategories.orgId, session.org.id),
-        ),
-      );
-    categoryName = cat?.name ?? null;
-  }
+  const categoryName = await loadCategoryName(
+    session.org.id,
+    expense.categoryId,
+  );
 
   const supplier = expense.contactName ?? "—";
 
