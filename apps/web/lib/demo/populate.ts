@@ -882,6 +882,10 @@ export async function clearOrgData(
   // empty of business records.
   const counts: Record<string, number> = {};
 
+  await db
+    .delete(schema.accountantPackages)
+    .where(eq(schema.accountantPackages.orgId, orgId));
+
   // source records and their dependents (flags and invoice attachments
   // reference invoices, expenses and inbound documents, so they go first)
   await db

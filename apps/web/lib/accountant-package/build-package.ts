@@ -1,0 +1,236 @@
+import { ZipArchive } from "archiver";
+import { and, eq } from "drizzle-orm";
+import {
+  accountantPackages,
+  userPreferences,
+  ACCOUNTANT_PACKAGE_STATUS,
+} from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { isMissingFileError } from "@/lib/expenses";
+import { renderCreditNotePdf, renderInvoicePdf } from "@/lib/invoicing";
+import { createLogger } from "@/lib/logging";
+import { getFileStream, putFileStream } from "@/lib/storage";
+import {
+  collectPackageDocuments,
+  type PackageEntry,
+} from "./collect-documents";
+import { buildEntryName, extensionFor, uniqueNames } from "./file-names";
+import { loadMissingTranslator, renderMissingText } from "./missing-text";
+import { packageStorageKey } from "./storage-key";
+
+const log = createLogger("accountant-package");
+
+/** How long a built ZIP stays downloadable. */
+export const PACKAGE_RETENTION_DAYS = 30;
+const LOG_EVERY_ENTRIES = 25;
+
+export type BuildResult = {
+  entryCount: number;
+  missingCount: number;
+  fileSize: number;
+};
+
+function entryExtension(entry: PackageEntry): string {
+  return entry.source.kind === "stored"
+    ? extensionFor(entry.source.mimeType, entry.source.fileName)
+    : "pdf";
+}
+
+function rssMb(): number {
+  return Math.round(process.memoryUsage().rss / 1024 / 1024);
+}
+
+/**
+ * Appends one entry and waits until the archive has taken it in, so the
+ * next document is not read before this one is written out. Rejects when
+ * the archive reports an error or a warning.
+ */
+async function appendAndWait(
+  archive: ZipArchive,
+  failure: Promise<never>,
+  source: Buffer | NodeJS.ReadableStream | string,
+  name: string,
+): Promise<void> {
+  const taken = new Promise<void>((resolve) => {
+    archive.once("entry", () => resolve());
+  });
+  archive.append(source as Buffer, { name });
+  await Promise.race([taken, failure]);
+}
+
+/** Reads one document's bytes, or null when it no longer exists. */
+async function openSource(
+  orgId: string,
+  entry: PackageEntry,
+): Promise<Buffer | NodeJS.ReadableStream | null> {
+  const { source } = entry;
+  if (source.kind === "invoice-render") {
+    return (await renderInvoicePdf(orgId, source.id))?.pdf ?? null;
+  }
+  if (source.kind === "credit-note-render") {
+    return (await renderCreditNotePdf(orgId, source.id))?.pdf ?? null;
+  }
+  if (source.kind === "stored") {
+    try {
+      return await getFileStream(source.key);
+    } catch (err) {
+      if (isMissingFileError(err)) return null;
+      throw err;
+    }
+  }
+  return null;
+}
+
+async function creatorLocale(
+  orgId: string,
+  packageId: string,
+): Promise<unknown> {
+  const [row] = await db
+    .select({ locale: userPreferences.locale })
+    .from(accountantPackages)
+    .leftJoin(
+      userPreferences,
+      eq(userPreferences.userId, accountantPackages.createdBy),
+    )
+    .where(
+      and(
+        eq(accountantPackages.id, packageId),
+        eq(accountantPackages.orgId, orgId),
+      ),
+    );
+  return row?.locale;
+}
+
+/**
+ * Builds the ZIP for a package row and marks it ready. Documents are
+ * written one at a time into a streaming archive that is uploaded as it
+ * grows, so memory stays flat for large months. A render failure throws
+ * (the job retries); a stored file that has vanished is listed in
+ * `MISSING.txt` instead.
+ */
+export async function buildPackage(
+  orgId: string,
+  packageId: string,
+): Promise<BuildResult> {
+  const [pkg] = await db
+    .select()
+    .from(accountantPackages)
+    .where(
+      and(
+        eq(accountantPackages.id, packageId),
+        eq(accountantPackages.orgId, orgId),
+      ),
+    );
+  if (!pkg) throw new Error("Accountant package not found");
+
+  await db
+    .update(accountantPackages)
+    .set({ status: ACCOUNTANT_PACKAGE_STATUS.BUILDING })
+    .where(
+      and(
+        eq(accountantPackages.id, packageId),
+        eq(accountantPackages.orgId, orgId),
+      ),
+    );
+
+  const entries = await collectPackageDocuments(orgId, pkg.period);
+  const withFile = entries.filter((e) => e.source.kind !== "missing");
+  const names = uniqueNames(
+    withFile.map(
+      (e) =>
+        `${e.section}/${buildEntryName({
+          date: e.date,
+          counterparty: e.counterparty,
+          number: e.number,
+          ext: entryExtension(e),
+        })}`,
+    ),
+  );
+  const nameOf = new Map(withFile.map((e, i) => [e, names[i]]));
+  const missing = new Set(entries.filter((e) => e.source.kind === "missing"));
+
+  const key = packageStorageKey(orgId, packageId);
+  const archive = new ZipArchive({ zlib: { level: 6 } });
+  // A warning must fail the build through the promise chain: throwing in
+  // the listener would crash the worker process.
+  const failure = new Promise<never>((_, reject) => {
+    archive.on("error", reject);
+    archive.on("warning", reject);
+  });
+  failure.catch(() => undefined);
+
+  let added = 0;
+  const upload = putFileStream(key, archive);
+  const feed = (async () => {
+    for (const entry of withFile) {
+      const source = await openSource(orgId, entry);
+      if (source === null) {
+        missing.add(entry);
+        continue;
+      }
+      await appendAndWait(archive, failure, source, nameOf.get(entry)!);
+      added++;
+      if (added % LOG_EVERY_ENTRIES === 0) {
+        log.info("package progress", {
+          packageId,
+          entries: added,
+          rssMb: rssMb(),
+        });
+      }
+    }
+    if (missing.size > 0) {
+      const { t } = await loadMissingTranslator(
+        await creatorLocale(orgId, packageId),
+      );
+      const text = renderMissingText(
+        t,
+        entries.filter((e) => missing.has(e)),
+      );
+      await appendAndWait(
+        archive,
+        failure,
+        Buffer.from(text, "utf8"),
+        "MISSING.txt",
+      );
+    }
+    await archive.finalize();
+  })();
+  const finished = Promise.all([upload, feed]);
+  finished.catch(() => undefined);
+
+  try {
+    await Promise.race([finished, failure]);
+  } catch (err) {
+    archive.abort();
+    archive.destroy();
+    await finished.catch(() => undefined);
+    throw err;
+  }
+
+  const fileSize = archive.pointer();
+  const expiresAt = new Date(Date.now() + PACKAGE_RETENTION_DAYS * 86_400_000);
+  await db
+    .update(accountantPackages)
+    .set({
+      status: ACCOUNTANT_PACKAGE_STATUS.READY,
+      filePath: key,
+      fileSize,
+      entryCount: added,
+      missingCount: missing.size,
+      expiresAt,
+    })
+    .where(
+      and(
+        eq(accountantPackages.id, packageId),
+        eq(accountantPackages.orgId, orgId),
+      ),
+    );
+  log.info("package built", {
+    packageId,
+    entries: added,
+    missing: missing.size,
+    fileSize,
+    rssMb: rssMb(),
+  });
+  return { entryCount: added, missingCount: missing.size, fileSize };
+}

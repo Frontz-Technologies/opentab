@@ -25,6 +25,7 @@
     "hidePassword": "Hide password"
   },
   "nav": {
+    "accountant": "Accountant",
     "ai": "AI",
     "collapse": "Collapse",
     "contacts": "Contacts",
@@ -1045,5 +1046,69 @@
   "insecureConnection": {
     "bannerText": "This connection is not encrypted. Passwords and tax-authority keys can be intercepted. Use HTTPS.",
     "dismiss": "Dismiss warning"
+  },
+  "accountant": {
+    "title": "Accountant package",
+    "subtitle": "Collect a month of issued and received documents into one ZIP for your accountant",
+    "period": {
+      "label": "Month",
+      "show": "Show"
+    },
+    "checklist": {
+      "title": "Month checklist",
+      "issued": "Issued documents",
+      "received": "Received documents",
+      "missing": "Missing files",
+      "allGood": "Every document in this month has a file.",
+      "missingTitle": "Documents without a file",
+      "exceptionsTitle": "Other items to review",
+      "empty": "No documents in this month.",
+      "view": "View"
+    },
+    "section": {
+      "issued": "Issued",
+      "received": "Received"
+    },
+    "documentType": {
+      "invoice": "Invoice",
+      "creditNote": "Credit note",
+      "expense": "Expense"
+    },
+    "exception": {
+      "expense_missing_category": "Expense without a category",
+      "expense_missing_vat": "Expense without VAT",
+      "unprocessed_source_record": "Source record not processed yet",
+      "open_flag": "Open flag to resolve"
+    },
+    "build": {
+      "button": "Build ZIP",
+      "building": "Building...",
+      "futurePeriod": "Choose a month that has already started.",
+      "failedToStart": "Could not start the build. Try again."
+    },
+    "builds": {
+      "title": "Packages",
+      "empty": "No packages built yet.",
+      "month": "Month",
+      "status": "Status",
+      "documents": "Documents",
+      "missing": "Missing",
+      "size": "Size",
+      "created": "Created",
+      "download": "Download",
+      "retry": "Build again",
+      "statusBuilding": "Building",
+      "statusReady": "Ready",
+      "statusFailed": "Failed",
+      "failedHint": "The build failed. Check that the PDF service is running, then build again."
+    },
+    "missingFile": {
+      "title": "Documents without a file",
+      "intro": "These documents have no file attached. Add the files and build the package again.",
+      "line": "{section} | {date} | {counterparty} | {number}",
+      "issued": "Issued",
+      "received": "Received",
+      "none": "-"
+    }
   }
 }

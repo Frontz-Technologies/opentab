@@ -25,6 +25,7 @@
     "hidePassword": "Ocultar contraseña"
   },
   "nav": {
+    "accountant": "Contador",
     "ai": "IA",
     "collapse": "Contraer",
     "contacts": "Contactos",
@@ -1045,5 +1046,69 @@
   "insecureConnection": {
     "bannerText": "Esta conexión no está cifrada. Las contraseñas y las claves de la autoridad tributaria pueden ser interceptadas. Usa HTTPS.",
     "dismiss": "Descartar aviso"
+  },
+  "accountant": {
+    "title": "Paquete del contador",
+    "subtitle": "Reúna un mes de documentos emitidos y recibidos en un ZIP para su contador",
+    "period": {
+      "label": "Mes",
+      "show": "Mostrar"
+    },
+    "checklist": {
+      "title": "Lista de verificación del mes",
+      "issued": "Documentos emitidos",
+      "received": "Documentos recibidos",
+      "missing": "Archivos faltantes",
+      "allGood": "Todos los documentos de este mes tienen archivo.",
+      "missingTitle": "Documentos sin archivo",
+      "exceptionsTitle": "Otros elementos por revisar",
+      "empty": "No hay documentos en este mes.",
+      "view": "Ver"
+    },
+    "section": {
+      "issued": "Emitidos",
+      "received": "Recibidos"
+    },
+    "documentType": {
+      "invoice": "Factura",
+      "creditNote": "Nota de crédito",
+      "expense": "Gasto"
+    },
+    "exception": {
+      "expense_missing_category": "Gasto sin categoría",
+      "expense_missing_vat": "Gasto sin IVA",
+      "unprocessed_source_record": "Registro de origen sin procesar",
+      "open_flag": "Aviso abierto por resolver"
+    },
+    "build": {
+      "button": "Crear ZIP",
+      "building": "Creando...",
+      "futurePeriod": "Seleccione un mes que ya haya comenzado.",
+      "failedToStart": "No se pudo iniciar la creación. Inténtelo de nuevo."
+    },
+    "builds": {
+      "title": "Paquetes",
+      "empty": "Aún no se han creado paquetes.",
+      "month": "Mes",
+      "status": "Estado",
+      "documents": "Documentos",
+      "missing": "Faltantes",
+      "size": "Tamaño",
+      "created": "Creado",
+      "download": "Descargar",
+      "retry": "Crear de nuevo",
+      "statusBuilding": "En curso",
+      "statusReady": "Listo",
+      "statusFailed": "Fallido",
+      "failedHint": "La creación falló. Compruebe que el servicio PDF esté en funcionamiento y vuelva a crear el paquete."
+    },
+    "missingFile": {
+      "title": "Documentos sin archivo",
+      "intro": "Estos documentos no tienen archivo adjunto. Añada los archivos y cree el paquete de nuevo.",
+      "line": "{section} | {date} | {counterparty} | {number}",
+      "issued": "Emitidos",
+      "received": "Recibidos",
+      "none": "-"
+    }
   }
 }
