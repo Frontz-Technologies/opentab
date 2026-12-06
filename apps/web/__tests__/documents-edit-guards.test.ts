@@ -104,7 +104,10 @@ describe("edit guards for source amounts", () => {
 
   it("refuses a new total on a source-linked expense", async () => {
     const expense = await linkedExpense();
-    const result = await updateExpense(expense.id, expenseForm("200.00", "24.00"));
+    const result = await updateExpense(
+      expense.id,
+      expenseForm("200.00", "24.00"),
+    );
     expect(result).toEqual({ success: false, error: { _: ["amountLocked"] } });
     const [row] = await dbHolder.current
       .select()
@@ -115,13 +118,19 @@ describe("edit guards for source amounts", () => {
 
   it("still lets the VAT rate of a source-linked expense be fixed", async () => {
     const expense = await linkedExpense();
-    const result = await updateExpense(expense.id, expenseForm("124.00", "24.00"));
+    const result = await updateExpense(
+      expense.id,
+      expenseForm("124.00", "24.00"),
+    );
     expect(result).toEqual({ success: true });
   });
 
   it("lets an expense with no source link change its total", async () => {
     const expense = await seedExpense(dbHolder.current, orgId);
-    const result = await updateExpense(expense.id, expenseForm("200.00", "24.00"));
+    const result = await updateExpense(
+      expense.id,
+      expenseForm("200.00", "24.00"),
+    );
     expect(result).toEqual({ success: true });
   });
 

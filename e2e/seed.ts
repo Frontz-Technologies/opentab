@@ -63,7 +63,10 @@ export const SEEDED = {
  */
 export async function seedDocuments(): Promise<void> {
   const postgres = loadPostgres();
-  const sql = postgres(resolveSeedDatabaseUrl(), { max: 1, onnotice: () => {} });
+  const sql = postgres(resolveSeedDatabaseUrl(), {
+    max: 1,
+    onnotice: () => {},
+  });
   try {
     const [member] = await sql`
       SELECT m.org_id AS "orgId"
@@ -127,7 +130,13 @@ export async function seedDocuments(): Promise<void> {
         detail_json)
       VALUES (${orgId}, ${kind}, ${expenseId}, ${docId}, ${sql.json(detail)})`;
 
-    const linked = await expense("1", SEEDED.linked, "124.00", "24.00", "mydata");
+    const linked = await expense(
+      "1",
+      SEEDED.linked,
+      "124.00",
+      "24.00",
+      "mydata",
+    );
     await source(SEEDED.linked, {
       amount: "124.00",
       status: 2,

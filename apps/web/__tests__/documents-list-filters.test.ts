@@ -147,13 +147,14 @@ describe("listDocuments filters, count and badges", () => {
   it("filters by date range, inclusive, with the same count", async () => {
     const period = { from: "2026-03-01", to: "2026-03-05" };
     const rows = await listDocuments(orgId, { period });
-    expect(rows.every((r) => r.date >= "2026-03-01" && r.date <= "2026-03-05"))
-      .toBe(true);
+    expect(
+      rows.every((r) => r.date >= "2026-03-01" && r.date <= "2026-03-05"),
+    ).toBe(true);
     expect(rows).toHaveLength(3);
     expect(await countDocuments(orgId, { period })).toBe(3);
-    expect(
-      await countDocuments(orgId, { direction: "issued", period }),
-    ).toBe(2);
+    expect(await countDocuments(orgId, { direction: "issued", period })).toBe(
+      2,
+    );
   });
 
   it("pages a filtered list without gaps", async () => {
@@ -186,6 +187,9 @@ describe("listDocuments filters, count and badges", () => {
     expect(invoiceBadges).toContainEqual(["opentab"]);
     expect(invoiceBadges).toContainEqual([]);
     const sources = rows.filter((r) => r.type === "source");
-    expect(sources.map((r) => r.badges).sort()).toEqual([["email"], ["mydata"]]);
+    expect(sources.map((r) => r.badges).sort()).toEqual([
+      ["email"],
+      ["mydata"],
+    ]);
   });
 });

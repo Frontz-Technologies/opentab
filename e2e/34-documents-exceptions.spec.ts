@@ -165,7 +165,9 @@ test("fits a phone screen without sideways scrolling", async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const url of [all, todo]) {
     await page.goto(url);
-    await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Documents" }),
+    ).toBeVisible();
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
