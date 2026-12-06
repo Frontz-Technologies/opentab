@@ -126,6 +126,57 @@ describe("requestPage: URL and request shape", () => {
     expect(safeFetchMock).not.toHaveBeenCalled();
   });
 
+  it("gives invalid_query at once for a lone surrogate in a continuation key", async () => {
+    const err = await failure(
+      requestPage(
+        config,
+        "RequestDocs",
+        {
+          mark: "0",
+          continuation: { nextPartitionKey: "a\ud83d", nextRowKey: "b" },
+        },
+        opts(),
+      ),
+    );
+    expect(err.code).toBe("invalid_query");
+    expect(safeFetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fails at once for an unknown environment, without a call or retry", async () => {
+    for (const environment of ["staging", "__proto__", "toString", undefined]) {
+      const o = opts();
+      const err = await failure(
+        requestPage(
+          { ...config, environment } as never,
+          "RequestDocs",
+          { mark: "0" },
+          o,
+        ),
+      );
+      expect(err.code).toBe("invalid_query");
+      expect(o.sleep).not.toHaveBeenCalled();
+    }
+    expect(safeFetchMock).not.toHaveBeenCalled();
+  });
+
+  it("turns an unexpected exception into a MydataInboundError without its text", async () => {
+    // Reading the header happens outside the transport try/catch.
+    safeFetchMock.mockResolvedValue({
+      status: 200,
+      get headers(): never {
+        throw new TypeError("PLANTED-BODY-TEXT");
+      },
+      body: Buffer.from("<x/>"),
+      url: "",
+    });
+    const err = await failure(
+      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+    );
+    expect(`${err.message}${err.stack}${JSON.stringify(err)}`).not.toContain(
+      "PLANTED-BODY-TEXT",
+    );
+  });
+
   it("rejects a non-identity content-encoding", async () => {
     safeFetchMock.mockResolvedValue(
       ok("empty-requested-doc.xml", { "content-encoding": "gzip" }),

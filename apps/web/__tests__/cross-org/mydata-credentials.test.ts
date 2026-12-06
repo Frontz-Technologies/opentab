@@ -149,6 +149,12 @@ describe("loadMydataConfig — cross-org", () => {
     );
   });
 
+  it("gives no_credentials for a non-UUID id, with no database text", async () => {
+    for (const id of ["not-a-uuid", "", "1; DROP TABLE x", "x".repeat(500)]) {
+      expect(await codeOf(id)).toBe("no_credentials");
+    }
+  });
+
   it("does not return another organisation's row for the organisation's country", async () => {
     expect(await codeOf(orgOtherCountry)).toBe("no_credentials");
   });

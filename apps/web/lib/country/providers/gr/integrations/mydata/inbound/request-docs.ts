@@ -166,9 +166,25 @@ export async function requestPage(
   query: RequestDocsQuery,
   options: RequestOptions = {},
 ): Promise<RequestedDocPage> {
+  try {
+    return await requestPageUnguarded(config, operation, query, options);
+  } catch (err) {
+    if (err instanceof MydataInboundError) throw err;
+    // Whatever else broke, nothing from it (message, cause) is passed on.
+    throw new MydataInboundError("server_error");
+  }
+}
+
+async function requestPageUnguarded(
+  config: MyDataConfig,
+  operation: MydataReadOperation,
+  query: RequestDocsQuery,
+  options: RequestOptions,
+): Promise<RequestedDocPage> {
   if (
     !printableAscii(config.aadeUserId) ||
-    !printableAscii(config.subscriptionKey)
+    !printableAscii(config.subscriptionKey) ||
+    !Object.hasOwn(MYDATA_BASE_URLS, config.environment)
   ) {
     throw new MydataInboundError("invalid_query");
   }

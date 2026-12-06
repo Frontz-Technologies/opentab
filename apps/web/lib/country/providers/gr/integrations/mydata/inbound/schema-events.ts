@@ -9,7 +9,8 @@ const tokenKey = z
   .string()
   .min(1)
   .max(1024)
-  .regex(/^[^\u0000-\u001f\u007f]*$/);
+  .regex(/^[^\u0000-\u001f\u007f]*$/)
+  .refine((v) => v.isWellFormed());
 
 export const continuationSchema = z.object({
   nextPartitionKey: tokenKey,
