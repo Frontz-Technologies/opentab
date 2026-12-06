@@ -24,7 +24,13 @@ export interface MydataSourceRecord {
  * Credit-note types: 5.1, 5.2, 11.4, 13.31 and 14.31 (type table of the
  * v2.0.2 spec). AADE amounts are never negative.
  */
-const CREDIT_NOTE_TYPES = new Set(["5.1", "5.2", "11.4", "13.31", "14.31"]);
+export const CREDIT_NOTE_TYPES = new Set([
+  "5.1",
+  "5.2",
+  "11.4",
+  "13.31",
+  "14.31",
+]);
 
 /**
  * Cuts to at most `max` UTF-16 units (what the documents schema counts), but
