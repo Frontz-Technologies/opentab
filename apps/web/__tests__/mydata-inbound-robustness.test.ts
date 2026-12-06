@@ -177,6 +177,7 @@ describe("mapper kind", () => {
   it.each([
     ["5.1", "credit_note"],
     ["5.2", "credit_note"],
+    ["8.5", "credit_note"],
     ["11.4", "credit_note"],
     ["13.31", "credit_note"],
     ["14.31", "credit_note"],
