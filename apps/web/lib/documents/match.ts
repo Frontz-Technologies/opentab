@@ -150,6 +150,7 @@ export async function findCanonicalMatch(
     (c) =>
       (number === "" || c.number === "") &&
       cents(c.total) === total &&
+      (!record.currency || c.currencyCode === record.currency) &&
       record.issueDate !== null &&
       withinDays(c.expenseDate, record.issueDate, DUPLICATE_WINDOW_DAYS),
   );

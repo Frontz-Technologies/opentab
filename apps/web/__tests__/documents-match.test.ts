@@ -206,6 +206,22 @@ describe("findCanonicalMatch", () => {
     });
   });
 
+  it("does not flag a near duplicate in a different currency", async () => {
+    await seedExpense(dbHolder.current, orgId, {
+      supplierInvoiceNumber: null,
+      contactVatNumber: "313131313",
+      expenseDate: "2026-03-10",
+      currencyCode: "USD",
+    });
+    const doc = await stored(orgId, {
+      counterpartyTaxId: "313131313",
+      issueDate: "2026-03-11",
+      currency: "EUR",
+    });
+
+    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({ kind: "none" });
+  });
+
   it("returns none 8 days apart", async () => {
     await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
