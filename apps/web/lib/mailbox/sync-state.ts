@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 
@@ -21,6 +21,19 @@ export async function readSyncState(orgId: string, accountId: string) {
   return row ?? null;
 }
 
+async function accountExists(
+  orgId: string,
+  accountId: string,
+): Promise<boolean> {
+  const [account] = await db
+    .select({ id: mailboxAccounts.id })
+    .from(mailboxAccounts)
+    .where(
+      and(eq(mailboxAccounts.id, accountId), eq(mailboxAccounts.orgId, orgId)),
+    );
+  return Boolean(account);
+}
+
 export interface SyncStatePatch {
   cursorJson?: unknown;
   lastStartedAt?: Date;
@@ -38,13 +51,7 @@ export async function writeSyncState(
   accountId: string,
   patch: SyncStatePatch,
 ): Promise<void> {
-  const [account] = await db
-    .select({ id: mailboxAccounts.id })
-    .from(mailboxAccounts)
-    .where(
-      and(eq(mailboxAccounts.id, accountId), eq(mailboxAccounts.orgId, orgId)),
-    );
-  if (!account) return;
+  if (!(await accountExists(orgId, accountId))) return;
   const connector = mailboxConnector(accountId);
   const values = { ...patch, updatedAt: new Date() };
   await db
@@ -54,6 +61,37 @@ export async function writeSyncState(
       target: [connectorSyncStates.orgId, connectorSyncStates.connector],
       set: values,
     });
+}
+
+/**
+ * Moves the cursor only if it still holds what this run last saw. A false
+ * answer means another run moved it, a reset cleared it, or the account is
+ * gone: the caller must stop, never write again. This is what keeps two runs
+ * of one mailbox from rewinding each other.
+ */
+export async function swapCursor(
+  orgId: string,
+  accountId: string,
+  expected: unknown,
+  next: unknown,
+): Promise<boolean> {
+  if (!(await accountExists(orgId, accountId))) return false;
+  const same =
+    expected === null || expected === undefined
+      ? isNull(connectorSyncStates.cursorJson)
+      : sql`${connectorSyncStates.cursorJson} = ${JSON.stringify(expected)}::jsonb`;
+  const rows = await db
+    .update(connectorSyncStates)
+    .set({ cursorJson: next, updatedAt: new Date() })
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        eq(connectorSyncStates.connector, mailboxConnector(accountId)),
+        same,
+      ),
+    )
+    .returning({ id: connectorSyncStates.id });
+  return rows.length === 1;
 }
 
 export async function deleteSyncState(

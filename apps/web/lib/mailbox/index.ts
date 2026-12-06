@@ -30,7 +30,14 @@ export {
   deleteMailboxAccount,
 } from "./account";
 export { testMailboxConnection } from "./test-connection";
-export { pollMailbox } from "./poll";
+export { pollMailbox, resetMailboxCursor } from "./poll";
+export { pickAttachmentParts } from "./attachments";
+export type { AttachmentPart, PickResult, SkipReason } from "./attachments";
+export { readCapped } from "./read-part";
+export { sniffFile, safeFileName, cleanName } from "./sniff";
+export * from "./limits";
+export { mergeCounts, emptyCounts, pushRecentSkipped } from "./tally";
+export type { RunCounts, SkippedItem } from "./tally";
 export { isPrivateMailboxAllowed } from "./endpoint";
 export type {
   MailboxAccountView,

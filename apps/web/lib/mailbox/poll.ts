@@ -1,4 +1,5 @@
 import "server-only";
+import type { Readable } from "node:stream";
 import type { ImapFlow } from "imapflow";
 import { createLogger } from "@/lib/logging";
 import { connectionFromRow, getAccountRow } from "./account";
@@ -11,7 +12,8 @@ import {
 } from "./cursor";
 import { mapImapError } from "./errors";
 import { limitStructure } from "./structure";
-import { readSyncState, writeSyncState } from "./sync-state";
+import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
+import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
 import type { MailboxMessage, PollOptions, PollOutcome } from "./types";
 
 const log = createLogger("mailbox");
@@ -36,6 +38,44 @@ interface RunContext {
   maxMessagesPerRun: number;
   onMessage: OnMessage;
   stored: MailboxCursor | null;
+  /** The cursor JSON this run last saw in the database, for `swapCursor`. */
+  saved: unknown;
+  shouldStop?: PollOptions["shouldStop"];
+  onSkipped?: PollOptions["onSkipped"];
+  /** Counts of this run's own doing (given-up messages). */
+  counts: RunCounts;
+  guard: StreamGuard;
+}
+
+/** Raised when another run or a reset moved the cursor under this run. */
+class ConcurrentRunError extends Error {}
+
+/**
+ * The connection serves one download at a time: an unread stream blocks the
+ * next command. At most one stream is open; a new download, or the end of a
+ * message, destroys the old one.
+ */
+class StreamGuard {
+  private open: Readable | null = null;
+  track(stream: Readable): Readable {
+    this.release();
+    this.open = stream;
+    return stream;
+  }
+  release(): void {
+    this.open?.destroy();
+    this.open = null;
+  }
+}
+
+/** Saves the cursor, or throws when it is no longer ours to move. */
+async function saveCursor(
+  ctx: RunContext,
+  cursor: MailboxCursor,
+): Promise<void> {
+  const ok = await swapCursor(ctx.orgId, ctx.accountId, ctx.saved, cursor);
+  if (!ok) throw new ConcurrentRunError();
+  ctx.saved = cursor;
 }
 
 function advance(cursor: MailboxCursor, uid: number): MailboxCursor {
@@ -76,6 +116,7 @@ async function findCandidates(
 async function fetchMessages(
   client: ImapFlow,
   uids: number[],
+  guard: StreamGuard,
 ): Promise<MailboxMessage[]> {
   if (uids.length === 0) return [];
   const wanted = new Set(uids);
@@ -101,14 +142,17 @@ async function fetchMessages(
         if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
           throw new Error("maxBytes must be a positive integer");
         }
+        // The last stream must be finished before the next download starts.
+        guard.release();
         const res = await client.download(String(m.uid), partId, {
           uid: true,
           maxBytes,
         });
+        if (!res.content) return null;
         // A stream that errors with no listener would crash the process. The
         // caller still sees the error through its own pipeline.
-        res.content?.on("error", () => {});
-        return res.content ?? null;
+        res.content.on("error", () => {});
+        return guard.track(res.content);
       },
     });
   }
@@ -120,12 +164,32 @@ interface HandleResult {
   processed: number;
   skipped: number;
   failed: boolean;
+  stopped: boolean;
+}
+
+/** Records a message given up for good, and tells the caller before moving on. */
+async function giveUp(ctx: RunContext, message: MailboxMessage): Promise<void> {
+  await ctx.onSkipped?.({ uid: message.uid, date: message.date });
+  ctx.counts = mergeCounts(ctx.counts, {
+    skipped: 1,
+    skippedByReason: { handler_failed: 1 },
+    recentSkipped: [
+      {
+        reason: "handler_failed",
+        name: "",
+        date: message.date ? message.date.toISOString().slice(0, 10) : null,
+        uid: message.uid,
+      },
+    ],
+  });
 }
 
 /**
  * Step 3: hand the messages over in UID order. The cursor moves only after a
  * handler succeeds. A handler that fails keeps its UID for the next run; after
  * three runs in a row it is skipped so one bad message cannot block the rest.
+ * A skip is announced through `onSkipped` first: if that fails, the message
+ * stays and is tried again, so a skip is never silent.
  */
 async function handleMessages(
   ctx: RunContext,
@@ -135,29 +199,43 @@ async function handleMessages(
   let cursor = start;
   let processed = 0;
   let skipped = 0;
-  const save = () =>
-    writeSyncState(ctx.orgId, ctx.accountId, { cursorJson: cursor });
   for (const message of messages) {
+    if (await ctx.shouldStop?.()) {
+      return { cursor, processed, skipped, failed: false, stopped: true };
+    }
+    let failure = false;
     try {
       await ctx.onMessage(message);
+    } catch {
+      failure = true;
+    } finally {
+      ctx.guard.release();
+    }
+    if (!failure) {
       cursor = advance(cursor, message.uid);
       processed++;
-      await save();
-    } catch {
-      const runs =
-        cursor.failedUid === message.uid ? (cursor.failCount ?? 0) + 1 : 1;
-      if (runs >= MAX_FAILED_RUNS) {
+      ctx.counts.processed = processed;
+      await saveCursor(ctx, cursor);
+      continue;
+    }
+    const runs =
+      cursor.failedUid === message.uid ? (cursor.failCount ?? 0) + 1 : 1;
+    if (runs >= MAX_FAILED_RUNS) {
+      try {
+        await giveUp(ctx, message);
         cursor = advance(cursor, message.uid);
         skipped++;
-        await save();
+        await saveCursor(ctx, cursor);
         continue;
+      } catch (err) {
+        if (err instanceof ConcurrentRunError) throw err;
       }
-      cursor = { ...cursor, failedUid: message.uid, failCount: runs };
-      await save();
-      return { cursor, processed, skipped, failed: true };
     }
+    cursor = { ...cursor, failedUid: message.uid, failCount: runs };
+    await saveCursor(ctx, cursor);
+    return { cursor, processed, skipped, failed: true, stopped: false };
   }
-  return { cursor, processed, skipped, failed: false };
+  return { cursor, processed, skipped, failed: false, stopped: false };
 }
 
 async function runInFolder(
@@ -195,22 +273,37 @@ async function runInFolder(
     const start = firstRun
       ? { ...fresh, lastUid: anchor }
       : (ctx.stored ?? fresh);
-    const messages = await fetchMessages(client, uids);
-    const result = await handleMessages(ctx, messages, start);
-    const { cursor } = result;
-    if (firstRun && uids.length === 0 && typeof mailbox.uidNext === "number") {
-      await writeSyncState(ctx.orgId, ctx.accountId, { cursorJson: cursor });
-    }
+    const messages = await fetchMessages(client, uids, ctx.guard);
     const reset = decision.mode === "first_run" && decision.reset;
-    if (result.failed) return { kind: "error", code: "handler_failed", reset };
-    return {
-      kind: "ok",
-      processed: result.processed,
-      skipped: result.skipped,
-      lastUid: cursor.lastUid,
-      reset,
-    };
+    try {
+      const result = await handleMessages(ctx, messages, start);
+      const { cursor } = result;
+      if (
+        firstRun &&
+        uids.length === 0 &&
+        typeof mailbox.uidNext === "number"
+      ) {
+        await saveCursor(ctx, cursor);
+      }
+      if (result.failed) {
+        return { kind: "error", code: "handler_failed", reset };
+      }
+      return {
+        kind: "ok",
+        processed: result.processed,
+        skipped: result.skipped,
+        lastUid: cursor.lastUid,
+        stopped: result.stopped,
+        reset,
+      };
+    } catch (err) {
+      if (err instanceof ConcurrentRunError) {
+        return { kind: "error", code: "concurrent_run" };
+      }
+      throw err;
+    }
   } finally {
+    ctx.guard.release();
     lock.release();
   }
 }
@@ -244,6 +337,11 @@ export async function pollMailbox(
     maxMessagesPerRun: settings.maxMessagesPerRun,
     onMessage,
     stored: parseCursor(state?.cursorJson),
+    saved: state?.cursorJson ?? null,
+    shouldStop: opts.shouldStop,
+    onSkipped: opts.onSkipped,
+    counts: emptyCounts(),
+    guard: new StreamGuard(),
   };
   await writeSyncState(orgId, row.id, { lastStartedAt: new Date() });
 
@@ -260,13 +358,14 @@ export async function pollMailbox(
     outcome = { kind: "error", code: mapImapError(err) };
   }
 
-  await recordOutcome(ctx, outcome);
+  await recordOutcome(ctx, outcome, opts.tally);
   return outcome.kind === "ok"
     ? {
         kind: "ok",
         processed: outcome.processed,
         skipped: outcome.skipped,
         lastUid: outcome.lastUid,
+        ...(outcome.stopped ? { stopped: true } : {}),
       }
     : { kind: "error", code: outcome.code };
 }
@@ -274,11 +373,15 @@ export async function pollMailbox(
 async function recordOutcome(
   ctx: RunContext,
   outcome: PollOutcome & { reset?: boolean },
+  tally: Partial<RunCounts> = {},
 ): Promise<void> {
   if (outcome.kind === "error") {
     log.warn("mailbox poll failed", { code: outcome.code });
+    // A run that lost the cursor leaves the status to the run that won it.
+    if (outcome.code === "concurrent_run") return;
     await writeSyncState(ctx.orgId, ctx.accountId, {
       lastError: outcome.code,
+      lastCountsJson: mergeCounts(tally, ctx.counts),
     });
     return;
   }
@@ -286,14 +389,27 @@ async function recordOutcome(
     processed: outcome.processed,
     skipped: outcome.skipped,
     reset: outcome.reset === true,
+    stopped: outcome.stopped === true,
   });
   await writeSyncState(ctx.orgId, ctx.accountId, {
     lastSuccessAt: new Date(),
     lastError: null,
-    lastCountsJson: {
-      processed: outcome.processed,
-      skipped: outcome.skipped,
+    lastCountsJson: mergeCounts(tally, {
+      ...ctx.counts,
       reset: outcome.reset === true,
-    },
+    }),
   });
+}
+
+/**
+ * Clears the saved cursor, so the next run reads the whole `max_age_days`
+ * window again. Safe: mail already imported is recognised and skipped. This is
+ * how a message that was given up after repeated failures gets another try.
+ * A run in progress notices and stops. Returns false when there is no mailbox.
+ */
+export async function resetMailboxCursor(orgId: string): Promise<boolean> {
+  const row = await getAccountRow(orgId);
+  if (!row) return false;
+  await writeSyncState(orgId, row.id, { cursorJson: null });
+  return true;
 }
