@@ -17,7 +17,7 @@ export const SYNC_KINDS = [
   "mailbox",
 ] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
-export type SyncState = "ok" | "error" | "never_synced";
+type SyncState = "ok" | "error" | "never_synced";
 
 export type SyncConnector = {
   kind: SyncKind;
