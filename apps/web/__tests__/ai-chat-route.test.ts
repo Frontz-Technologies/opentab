@@ -40,7 +40,7 @@ vi.mock("@/lib/ai/rate-limiter", () => ({
 vi.mock("ai", () => ({
   convertToModelMessages: convertToModelMessagesMock,
   streamText: streamTextMock,
-  stepCountIs: (n: number) => ({ type: "stepCount", count: n }),
+  isStepCount: (n: number) => ({ type: "stepCount", count: n }),
 }));
 
 describe("POST /api/ai/chat", () => {
@@ -328,6 +328,7 @@ describe("POST /api/ai/chat", () => {
     expect(streamTextMock).toHaveBeenCalledWith(
       expect.objectContaining({
         messages: [{ role: "user", content: "Preserved core message" }],
+        stopWhen: { type: "stepCount", count: 5 },
       }),
     );
   });
