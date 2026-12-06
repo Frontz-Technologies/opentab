@@ -36,8 +36,34 @@ function nameOf(node: MessageStructureObject): string {
   return cleanName(raw, 100);
 }
 
+function sizeOf(node: MessageStructureObject): number {
+  return Number.isFinite(node.size) ? Number(node.size) : 0;
+}
+
 function isPdfByName(node: MessageStructureObject, name: string): boolean {
   return node.type === "application/octet-stream" && /\.pdf$/i.test(name);
+}
+
+/** Decides what to do with one non-multipart node. Pure. */
+function judgeLeaf(
+  node: MessageStructureObject,
+  type: string,
+  parent: string,
+  keptSoFar: number,
+): "keep" | "ignore" | SkipReason {
+  const name = nameOf(node);
+  if (type === "message/rfc822") return "nested_mail";
+  const isImage = IMAGE_TYPES.has(type);
+  if (!(type === "application/pdf" || isImage || isPdfByName(node, name))) {
+    // Bodies and signatures are not attachments; a named file is.
+    return name && !type.startsWith("text/") ? "bad_type" : "ignore";
+  }
+  const size = sizeOf(node);
+  if (!node.part) return "bad_type";
+  if (size > MAX_ENCODED_BYTES) return "too_large";
+  if (isImage && parent === "multipart/related") return "inline_image";
+  if (isImage && size < MIN_IMAGE_BYTES) return "too_small";
+  return keptSoFar >= MAX_PARTS_PER_MESSAGE ? "too_many" : "keep";
 }
 
 /**
@@ -78,35 +104,17 @@ export function pickAttachmentParts(
       }
       continue;
     }
-    const name = nameOf(node);
-    if (type === "message/rfc822") {
-      skip("nested_mail", name);
-      continue;
-    }
-    const isImage = IMAGE_TYPES.has(type);
-    if (!(type === "application/pdf" || isImage || isPdfByName(node, name))) {
-      // Bodies and signatures are not attachments; a named file is.
-      if (name && !type.startsWith("text/")) skip("bad_type", name);
-      continue;
-    }
-    const size = Number.isFinite(node.size) ? Number(node.size) : 0;
-    if (!node.part) {
-      skip("bad_type", name);
-    } else if (size > MAX_ENCODED_BYTES) {
-      skip("too_large", name);
-    } else if (isImage && parent === "multipart/related") {
-      skip("inline_image", name);
-    } else if (isImage && size < MIN_IMAGE_BYTES) {
-      skip("too_small", name);
-    } else if (result.parts.length >= MAX_PARTS_PER_MESSAGE) {
-      skip("too_many", name);
-    } else {
+    const verdict = judgeLeaf(node, type, parent, result.parts.length);
+    if (verdict === "ignore") continue;
+    if (verdict === "keep") {
       result.parts.push({
-        partId: node.part,
-        name,
-        encodedSize: size,
+        partId: node.part as string,
+        name: nameOf(node),
+        encodedSize: sizeOf(node),
         declaredType: type,
       });
+    } else {
+      skip(verdict, nameOf(node));
     }
   }
   return result;
