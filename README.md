@@ -174,15 +174,7 @@ A production compose file is included with Caddy for automatic HTTPS:
 ```bash
 cd docker
 cp .env.sample .env
-```
-
-Edit `.env` with your domain and production credentials. Before starting Caddy
-for network users, follow [Auth ingress setup](docs/auth-ingress.md#network-access-through-a-trusted-reverse-proxy):
-keep the app port private, configure Caddy to replace incoming `X-Forwarded-For`,
-and set `TRUSTED_PROXIES` to your proxy addresses. Leave it blank only for
-local-only access, where all users share one sign-in limit.
-
-```bash
+# Edit .env with production values (strong passwords, your domain, etc.)
 docker compose up -d --build
 ```
 
@@ -194,8 +186,6 @@ Services:
 - **caddy** — Reverse proxy with automatic HTTPS (ports 80/443)
 
 #### HTTPS
-
-See [Auth ingress setup](docs/auth-ingress.md) for local-only access and per-client sign-in limits behind a trusted reverse proxy.
 
 Serve OpenTab over HTTPS. The recommended setup is a reverse proxy in front of the app that terminates TLS, with `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` set to the `https://` address.
 
