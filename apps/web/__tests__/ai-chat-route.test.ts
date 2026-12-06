@@ -344,6 +344,27 @@ describe("POST /api/ai/chat", () => {
       expect(createDraftInvoiceMock).toHaveBeenCalledTimes(1);
     });
 
+    it("works end to end with the e2e mock model script", async () => {
+      const { createMockChatModel } = await import("@/lib/ai/mock-model");
+      createAiProviderMock.mockImplementation(() => createMockChatModel());
+
+      const chunks = await parseUiStreamChunks(
+        await post([userMessage("[e2e:expense] add one")]),
+      );
+      expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(true);
+
+      const resumed = await parseUiStreamChunks(
+        await post([
+          userMessage("[e2e:expense] add one"),
+          assistantFromChunks(chunks, { approved: true }),
+        ]),
+      );
+      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(
+        resumed.filter((c) => c.type === "text-delta").map((c) => c.delta),
+      ).toEqual(["Done."]);
+    });
+
     it("rejects an approval that carries no signature", async () => {
       const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
 

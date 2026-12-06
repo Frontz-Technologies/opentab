@@ -445,16 +445,18 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 - **System prompt** (`lib/ai/system-prompt.ts`) — provides org context, user role, and available capabilities
 - **Tools** (`lib/ai/tools.ts`) — read-only functions that query real financial data (revenue, expenses, invoices, contacts)
 - **Rate limiting** (`lib/ai/rate-limiter.ts`) — per-org rate limits to control API usage
-- **Confirmation flow** (`lib/ai/types.ts`) — write operations require explicit user approval before execution
-- **Custom client** (`lib/ai/chat-client.ts`) — vanilla stream consumer (no `useChat` hook) for full control over message rendering
+- **Tool approval** — the route lists the write tools (`createDraftExpense`, `createDraftInvoice`) under `toolApproval`, so the SDK pauses before they run and streams an approval request. Approval requests are HMAC-signed (`experimental_toolApprovalSecret`, derived from `BETTER_AUTH_SECRET`), so a client cannot forge an approved tool part in the chat history it sends back
+- **Client** (`components/ai/ai-chat-provider.tsx`) — one `useChat` instance with `DefaultChatTransport`, mounted above the sheet so closing the sheet keeps the conversation. Assistant text renders as it streams. Approve and Reject call `addToolApprovalResponse`, and the SDK resumes the same assistant message
+- **Markdown safety** (`components/ai/ai-markdown.tsx`) — model output is untrusted: images are dropped, raw HTML is skipped and links render as plain text with the URL shown
+- **Mock model for e2e** (`lib/ai/mock-model.ts`) — `createAiProvider` returns a scripted `MockLanguageModelV4` only when `OPENTAB_E2E_MOCK_MODEL=1`. Only `playwright.config.ts` and `.github/workflows/e2e.yml` set it. The marker in the last user message picks the script (`[e2e:slow]`, `[e2e:error]`, `[e2e:expense]`)
 
-Tools are role-scoped: accountants see different capabilities than owners. All tool results render inline with the conversation via `DynamicToolUIPart` components.
+Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
 
 ### Security
 
 - API keys are encrypted at rest (AES-256-GCM) and never exposed to the client
 - The chat route validates the session and org membership before every request
-- Tools are read-only by default; write operations go through a confirmation step
+- Tools are read-only by default; write operations pause for a signed user approval
 - Rate limiting prevents runaway API costs
 
 ---
