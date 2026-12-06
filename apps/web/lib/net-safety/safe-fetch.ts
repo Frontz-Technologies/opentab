@@ -141,6 +141,51 @@ async function readBody(
   return Buffer.concat(chunks);
 }
 
+interface RequestState {
+  method: string;
+  body: string | Buffer | undefined;
+  headers: Record<string, string>;
+}
+
+/** Parses a URL and enforces the https-only, no-credentials rules. */
+function parseSafeUrl(raw: string, base?: URL): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, base);
+  } catch {
+    throw new SafeFetchError("Invalid URL");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new SafeFetchError("Only https URLs are allowed");
+  }
+  if (parsed.username || parsed.password) {
+    throw new SafeFetchError("URL credentials are not allowed");
+  }
+  return parsed;
+}
+
+/** State for the next hop: credentials leave on a new origin, POST becomes GET. */
+function stateAfterRedirect(
+  state: RequestState,
+  from: URL,
+  to: URL,
+  status: number,
+): RequestState {
+  let { method, body, headers } = state;
+  if (to.origin !== from.origin) {
+    headers = dropHeaders(headers, CROSS_ORIGIN_STRIPPED);
+  }
+  if (
+    status === 303 ||
+    ((status === 301 || status === 302) && method === "POST")
+  ) {
+    method = "GET";
+    body = undefined;
+    headers = dropHeaders(headers, ["content-type", "content-length"]);
+  }
+  return { method, body, headers };
+}
+
 /**
  * HTTPS-only fetch for URLs that come from outside the app. Every hop
  * (the first request and each redirect) is checked: https scheme, no URL
@@ -161,26 +206,16 @@ export async function safeFetch(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  let method: string = opts.method ?? "GET";
-  let body = opts.body;
-  let headers = { ...opts.headers };
+  let state: RequestState = {
+    method: opts.method ?? "GET",
+    body: opts.body,
+    headers: { ...opts.headers },
+  };
   let current = url;
 
   try {
     for (let hop = 0; hop <= maxRedirects; hop++) {
-      let parsed: URL;
-      try {
-        parsed = new URL(current);
-      } catch {
-        throw new SafeFetchError("Invalid URL");
-      }
-      if (parsed.protocol !== "https:") {
-        throw new SafeFetchError("Only https URLs are allowed");
-      }
-      if (parsed.username || parsed.password) {
-        throw new SafeFetchError("URL credentials are not allowed");
-      }
-
+      const parsed = parseSafeUrl(current);
       const hostname = stripBrackets(parsed.hostname);
       const target = await untilAborted(
         assertPublicAddress(hostname),
@@ -190,42 +225,26 @@ export async function safeFetch(
         parsed,
         hostname,
         target,
-        method,
-        headers,
-        body,
+        state.method,
+        state.headers,
+        state.body,
         controller.signal,
       );
 
       const location = res.headers.location;
       const status = res.statusCode ?? 0;
-      if (REDIRECT_STATUSES.has(status) && location) {
-        res.resume();
-        if (hop === maxRedirects) {
-          throw new SafeFetchError("Too many redirects");
-        }
-        let next: URL;
-        try {
-          next = new URL(location, parsed);
-        } catch {
-          throw new SafeFetchError("Invalid redirect URL");
-        }
-        if (next.origin !== parsed.origin) {
-          headers = dropHeaders(headers, CROSS_ORIGIN_STRIPPED);
-        }
-        if (
-          status === 303 ||
-          ((status === 301 || status === 302) && method === "POST")
-        ) {
-          method = "GET";
-          body = undefined;
-          headers = dropHeaders(headers, ["content-type", "content-length"]);
-        }
-        current = next.toString();
-        continue;
+      if (!REDIRECT_STATUSES.has(status) || !location) {
+        const data = await readBody(res, maxBytes);
+        return { status, headers: res.headers, body: data, url: current };
       }
 
-      const data = await readBody(res, maxBytes);
-      return { status, headers: res.headers, body: data, url: current };
+      res.resume();
+      if (hop === maxRedirects) {
+        throw new SafeFetchError("Too many redirects");
+      }
+      const next = parseSafeUrl(location, parsed);
+      state = stateAfterRedirect(state, parsed, next, status);
+      current = next.toString();
     }
     throw new SafeFetchError("Too many redirects");
   } catch (err) {
