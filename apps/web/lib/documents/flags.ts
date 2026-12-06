@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, TransactionRollbackError } from "drizzle-orm";
 import {
   documentFlags,
   expenses,
@@ -19,6 +19,30 @@ export type ResolveFlagResult =
   | { kind: "dismissed" }
   | { kind: "not_found" }
   | { kind: "unsupported" };
+
+/**
+ * Closes a flag only while it is still open in this org, so settling twice or
+ * settling a dismissed flag changes nothing. Returns whether it closed.
+ */
+async function closeFlag(
+  executor: Pick<typeof db, "update">,
+  orgId: string,
+  flagId: string,
+  status: string,
+): Promise<boolean> {
+  const closed = await executor
+    .update(documentFlags)
+    .set({ status, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.id, flagId),
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    )
+    .returning({ id: documentFlags.id });
+  return closed.length > 0;
+}
 
 /**
  * Keeping the existing record or dismissing the flag settles the source row
@@ -87,34 +111,36 @@ export async function resolveFlag(
         ),
       );
     if (!doc?.amount) return { kind: "unsupported" };
-    const amount = doc.amount;
 
-    const applied = await db.transaction(async (tx) => {
-      if (!(await applySourceTotal(tx, orgId, expenseId, doc))) return false;
-      if (!doc.matchedExpenseId) {
-        await linkDocumentToExpense(
-          tx,
-          orgId,
-          doc,
-          expenseId,
-          INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
-        );
-      }
-      await tx
-        .update(documentFlags)
-        .set({ status, updatedAt: new Date() })
-        .where(
-          and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)),
-        );
-      return true;
-    });
-    return applied ? { kind: "resolved" } : { kind: "unsupported" };
+    const result = await db
+      .transaction(async (tx) => {
+        if (!(await closeFlag(tx, orgId, flagId, status))) return "stale";
+        if (!(await applySourceTotal(tx, orgId, expenseId, doc))) {
+          tx.rollback();
+        }
+        if (!doc.matchedExpenseId) {
+          await linkDocumentToExpense(
+            tx,
+            orgId,
+            doc,
+            expenseId,
+            INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
+          );
+        }
+        return "applied";
+      })
+      .catch((err: unknown) => {
+        if (err instanceof TransactionRollbackError) return "unsupported";
+        throw err;
+      });
+    if (result === "stale") return { kind: "not_found" };
+    if (result === "unsupported") return { kind: "unsupported" };
+    return { kind: "resolved" };
   }
 
-  await db
-    .update(documentFlags)
-    .set({ status, updatedAt: new Date() })
-    .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
+  if (!(await closeFlag(db, orgId, flagId, status))) {
+    return { kind: "not_found" };
+  }
   if (flag.inboundDocumentId) {
     await ignoreUnlinkedSource(orgId, flag.inboundDocumentId, action);
   }

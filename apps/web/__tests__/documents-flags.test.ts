@@ -199,4 +199,26 @@ describe("document flags", () => {
     expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
     expect(doc.ignoreReason).toBe("kept_existing");
   });
+
+  it("resolving twice or resolving a dismissed flag changes nothing", async () => {
+    const dismissed = await mismatch(orgId, "F8");
+    await resolveFlag(orgId, dismissed.flagId, "dismiss");
+    const twice = await mismatch(orgId, "F9");
+    await resolveFlag(orgId, twice.flagId, "keep");
+
+    expect(await resolveFlag(orgId, dismissed.flagId, "use_source")).toEqual({
+      kind: "not_found",
+    });
+    expect(await resolveFlag(orgId, twice.flagId, "use_source")).toEqual({
+      kind: "not_found",
+    });
+
+    expect(await expenseTotal(orgId, dismissed.expense.id)).toBe("124.00");
+    expect(await expenseTotal(orgId, twice.expense.id)).toBe("124.00");
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, dismissed.flagId));
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
+  });
 });
