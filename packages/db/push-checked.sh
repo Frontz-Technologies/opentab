@@ -2,12 +2,11 @@
 set -eu
 
 # The pinned CLI can print a PostgreSQL error and still exit successfully.
-# Require its final success message as well as a successful exit.
+# Require its final success message as well as a successful exit. Output is
+# streamed so a data-loss prompt is visible in the logs while it waits.
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-if ! NO_COLOR=1 pnpm db:push >"$log" 2>&1; then
-  cat "$log" >&2
-  exit 1
-fi
-cat "$log"
+status=$(mktemp)
+trap 'rm -f "$log" "$status"' EXIT
+{ NO_COLOR=1 pnpm db:push 2>&1 || echo failed >"$status"; } | tee "$log"
+[ ! -s "$status" ]
 tail -n 1 "$log" | grep -Eq '^\[(✓|i)\] (Changes applied|No changes detected)$'

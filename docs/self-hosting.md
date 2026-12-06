@@ -50,7 +50,8 @@ docker build -f apps/web/Dockerfile -t "$image" .
 ```
 
 Put that exact tag in `OPENTAB_IMAGE` and set `OPENTAB_PULL_POLICY=never` on the
-same host. Use a clean checkout at the release commit so this tag identifies
+same host. The database, Redis and PDF images are still pulled from their
+registries. Use a clean checkout at the release commit so this tag identifies
 what you built.
 
 ## First boot and first owner
