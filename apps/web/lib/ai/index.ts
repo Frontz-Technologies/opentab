@@ -2,9 +2,20 @@
 // of lib/ai is still reached by deep imports until it migrates (see AGENTS.md,
 // "Migrations in progress").
 
-/** Feature flags and model overrides for the AI features. */
-export { getFeatureModel, isFeatureEnabled } from "./features";
+/** Feature flags and env overrides (models, API key, base URL) for the AI features. */
+export {
+  getEnvAiApiKey,
+  getEnvAiBaseUrl,
+  getFeatureModel,
+  isFeatureEnabled,
+} from "./features";
 export type { AiFeature } from "./features";
 
 /** Error text the chat route sends for a failed stream. */
 export { AI_STREAM_FAILURE_TEXT } from "./types";
+
+/** Provider presets and base URL validation for OpenAI-compatible endpoints. */
+export { AI_PRESETS, findPresetByUrl } from "./presets";
+export type { AiPreset } from "./presets";
+export { isPrivateBaseUrlAllowed, validateAiBaseUrl } from "./base-url";
+export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";

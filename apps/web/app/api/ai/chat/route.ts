@@ -101,7 +101,11 @@ export async function POST(req: Request): Promise<Response> {
     countryCode: session.org.countryCode,
   });
   const messages = await convertToModelMessages(uiMessages, { tools });
-  const model = await createChatModel(settings.apiKey, settings.model);
+  const model = await createChatModel(
+    settings.apiKey,
+    settings.model,
+    settings.baseUrl,
+  );
   const system = await getSystemPrompt(session);
 
   const result = streamText({

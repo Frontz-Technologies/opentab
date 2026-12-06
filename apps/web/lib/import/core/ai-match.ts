@@ -35,6 +35,7 @@ export interface AiSuggestion {
 
 export interface AiMatchInput {
   apiKey: string;
+  baseUrl?: string;
   model: string;
   entityKey: string;
   fields: { name: string; required: boolean }[];
@@ -119,7 +120,7 @@ export async function getAiColumnMatches(
   };
 
   try {
-    const provider = createAiProvider(input.apiKey, input.model);
+    const provider = createAiProvider(input.apiKey, input.model, input.baseUrl);
     const { object } = await generateObject({
       model: provider,
       schema: matchSchema,

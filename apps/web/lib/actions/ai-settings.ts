@@ -3,14 +3,23 @@
 import { generateText } from "ai";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { aiSettings } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { encryptApiKey, decryptApiKey } from "@/lib/ai/encryption";
 import { createAiProvider } from "@/lib/ai/provider";
 import { createLogger } from "@/lib/logging";
-import { getFeatureModel, type AiFeature } from "@/lib/ai";
+import {
+  AI_PRESETS,
+  getEnvAiApiKey,
+  getEnvAiBaseUrl,
+  getFeatureModel,
+  isPrivateBaseUrlAllowed,
+  validateAiBaseUrl,
+  type AiBaseUrlRejection,
+  type AiFeature,
+} from "@/lib/ai";
+import { updateAiSettingsSchema } from "@/lib/entities/ai-settings";
 
 const log = createLogger("ai-settings");
 
@@ -28,14 +37,6 @@ if (
   );
 }
 
-const updateAiSettingsSchema = z.object({
-  enabled: z.boolean(),
-  chatModel: z.string().min(1).max(100).nullable(),
-  extractionModel: z.string().min(1).max(100).nullable(),
-  apiKey: z.string().trim().optional().default(""),
-  receiptExtractionEnabled: z.boolean().default(true),
-});
-
 export type AiSettingsPublic = {
   enabled: boolean;
   chatModel: string | null;
@@ -46,6 +47,8 @@ export type AiSettingsPublic = {
   apiKeyOverriddenByEnv: boolean;
   chatModelOverriddenByEnv: boolean;
   extractionModelOverriddenByEnv: boolean;
+  baseUrl: string | null;
+  baseUrlOverriddenByEnv: boolean;
 };
 
 function assertSettingsAdmin(role: string) {
@@ -77,17 +80,50 @@ export async function getAiSettings(
     apiKeyLast4: settings.apiKeyLast4 ?? null,
     hasApiKey: Boolean(settings.apiKeyEncrypted),
     receiptExtractionEnabled: settings.receiptExtractionEnabled,
-    apiKeyOverriddenByEnv: Boolean(process.env.OPENROUTER_API_KEY),
+    apiKeyOverriddenByEnv: Boolean(getEnvAiApiKey()),
     chatModelOverriddenByEnv: Boolean(process.env.AI_MODEL_CHAT),
     extractionModelOverriddenByEnv: Boolean(process.env.AI_MODEL_EXTRACTION),
+    baseUrl: settings.baseUrl ?? null,
+    baseUrlOverriddenByEnv: isBaseUrlDeploymentControlled(),
   };
+}
+
+// A deployment-supplied key or base URL puts the endpoint in the operator's
+// hands: the org's stored base URL is then neither used nor editable, so an
+// org admin can never point the deployment key at a host of their choice.
+function isBaseUrlDeploymentControlled(): boolean {
+  return Boolean(getEnvAiBaseUrl() || getEnvAiApiKey());
+}
+
+// Validates the endpoint again at use time (not only when saved), so a later
+// env change or a stale row cannot route traffic to a rejected host.
+async function resolveBaseUrl(
+  orgId: string,
+  storedBaseUrl: string | null | undefined,
+): Promise<{ ok: true; baseUrl?: string } | { ok: false }> {
+  const raw =
+    getEnvAiBaseUrl() ??
+    (isBaseUrlDeploymentControlled() ? undefined : storedBaseUrl);
+  if (!raw) return { ok: true };
+
+  const result = await validateAiBaseUrl(raw, {
+    allowPrivate: isPrivateBaseUrlAllowed(),
+  });
+  if (!result.ok) {
+    log.warn("AI base URL rejected at use time", {
+      orgId,
+      reason: result.reason,
+    });
+    return { ok: false };
+  }
+  return { ok: true, baseUrl: result.url };
 }
 
 export async function getAiSettingsSecret(
   orgId: string,
   feature: AiFeature,
-): Promise<{ apiKey: string; model: string } | null> {
-  const envApiKey = process.env.OPENROUTER_API_KEY;
+): Promise<{ apiKey: string; model: string; baseUrl?: string } | null> {
+  const envApiKey = getEnvAiApiKey();
   const envModel = getFeatureModel(feature);
 
   let apiKey: string | undefined = envApiKey;
@@ -112,7 +148,78 @@ export async function getAiSettingsSecret(
   }
   if (!model) return null;
 
-  return { apiKey, model };
+  const endpoint = await resolveBaseUrl(orgId, dbRow?.baseUrl);
+  if (!endpoint.ok) return null;
+
+  return endpoint.baseUrl
+    ? { apiKey, model, baseUrl: endpoint.baseUrl }
+    : { apiKey, model };
+}
+
+type StoredKey = {
+  apiKeyEncrypted: string | null;
+  apiKeyIv: string | null;
+  apiKeyLast4: string | null;
+};
+
+// Key columns to store: unchanged when the deployment supplies the key, new
+// when one was entered, empty when the endpoint changed, else the old ones.
+function nextKeyColumns(
+  existing: Awaited<ReturnType<typeof getAiSettingsRow>>,
+  entered: ReturnType<typeof encryptApiKey> | null,
+  overriddenByEnv: boolean,
+  cleared: boolean,
+): StoredKey {
+  const old: StoredKey = {
+    apiKeyEncrypted: existing?.apiKeyEncrypted ?? null,
+    apiKeyIv: existing?.apiKeyIv ?? null,
+    apiKeyLast4: existing?.apiKeyLast4 ?? null,
+  };
+  if (overriddenByEnv) return old;
+  if (entered) {
+    return {
+      apiKeyEncrypted: entered.encrypted,
+      apiKeyIv: entered.iv,
+      apiKeyLast4: entered.last4,
+    };
+  }
+  if (cleared) {
+    return { apiKeyEncrypted: null, apiKeyIv: null, apiKeyLast4: null };
+  }
+  return old;
+}
+
+const BASE_URL_ERROR_CODES: Record<AiBaseUrlRejection, string> = {
+  invalid: "baseUrlErrorInvalid",
+  scheme: "baseUrlErrorScheme",
+  credentials: "baseUrlErrorCredentials",
+  private: "baseUrlErrorPrivate",
+};
+
+// Decides the base URL to store. Returns a message code (a `settingsAi` key,
+// translated by the form) instead of English text when the URL is rejected.
+async function resolveSavedBaseUrl(
+  requested: string | null | undefined,
+  current: string | null,
+): Promise<{ ok: true; baseUrl: string | null } | { ok: false; code: string }> {
+  if (isBaseUrlDeploymentControlled() || requested === undefined) {
+    return { ok: true, baseUrl: current };
+  }
+  if (!requested) return { ok: true, baseUrl: null };
+
+  const result = await validateAiBaseUrl(requested, {
+    allowPrivate: isPrivateBaseUrlAllowed(),
+  });
+  if (!result.ok) {
+    return { ok: false, code: BASE_URL_ERROR_CODES[result.reason] };
+  }
+  // The default endpoint is stored as "no base URL" so it keeps today's path.
+  const isDefault = result.url === AI_PRESETS[0].baseUrl;
+  return { ok: true, baseUrl: isDefault ? null : result.url };
+}
+
+function hostOf(url: string | null): string | null {
+  return url ? new URL(url).host : null;
 }
 
 export async function updateAiSettings(input: unknown) {
@@ -135,7 +242,7 @@ export async function updateAiSettings(input: unknown) {
   // Env-overridden columns are read-only at the API surface — preserve
   // the existing DB value rather than letting the client overwrite a
   // value that's hidden behind a "Set by deployment" pill in the UI.
-  const apiKeyOverridden = Boolean(process.env.OPENROUTER_API_KEY);
+  const apiKeyOverridden = Boolean(getEnvAiApiKey());
   const chatOverridden = Boolean(process.env.AI_MODEL_CHAT);
   const extractionOverridden = Boolean(process.env.AI_MODEL_EXTRACTION);
 
@@ -162,15 +269,29 @@ export async function updateAiSettings(input: unknown) {
   const nextExtractionModel = extractionOverridden
     ? (existing?.extractionModel ?? null)
     : (next.extractionModel ?? null);
-  const nextApiKeyEncrypted = apiKeyOverridden
-    ? (existing?.apiKeyEncrypted ?? null)
-    : (encryptedKey?.encrypted ?? existing?.apiKeyEncrypted ?? null);
-  const nextApiKeyIv = apiKeyOverridden
-    ? (existing?.apiKeyIv ?? null)
-    : (encryptedKey?.iv ?? existing?.apiKeyIv ?? null);
-  const nextApiKeyLast4 = apiKeyOverridden
-    ? (existing?.apiKeyLast4 ?? null)
-    : (encryptedKey?.last4 ?? existing?.apiKeyLast4 ?? null);
+  const urlChange = await resolveSavedBaseUrl(
+    next.baseUrl,
+    existing?.baseUrl ?? null,
+  );
+  if (!urlChange.ok) {
+    return { success: false, error: { baseUrl: [urlChange.code] } };
+  }
+  const nextBaseUrl = urlChange.baseUrl;
+
+  // A key issued for one provider must never be sent to another host the
+  // admin typed in: when the endpoint changes without a new key, drop the
+  // stored key and make them enter one for the new endpoint.
+  const keyCleared =
+    !apiKeyOverridden &&
+    !encryptedKey &&
+    Boolean(existing?.apiKeyEncrypted) &&
+    nextBaseUrl !== (existing?.baseUrl ?? null);
+  const nextKey = nextKeyColumns(
+    existing,
+    encryptedKey,
+    apiKeyOverridden,
+    keyCleared,
+  );
 
   if (existing) {
     // Defence-in-depth: pair the id check with orgId on the UPDATE
@@ -184,9 +305,8 @@ export async function updateAiSettings(input: unknown) {
         chatModel: nextChatModel,
         extractionModel: nextExtractionModel,
         receiptExtractionEnabled: next.receiptExtractionEnabled,
-        apiKeyEncrypted: nextApiKeyEncrypted,
-        apiKeyIv: nextApiKeyIv,
-        apiKeyLast4: nextApiKeyLast4,
+        baseUrl: nextBaseUrl,
+        ...nextKey,
         updatedAt: new Date(),
       })
       .where(and(eq(aiSettings.id, existing.id), eq(aiSettings.orgId, orgId)));
@@ -197,9 +317,8 @@ export async function updateAiSettings(input: unknown) {
       chatModel: nextChatModel,
       extractionModel: nextExtractionModel,
       receiptExtractionEnabled: next.receiptExtractionEnabled,
-      apiKeyEncrypted: nextApiKeyEncrypted,
-      apiKeyIv: nextApiKeyIv,
-      apiKeyLast4: nextApiKeyLast4,
+      baseUrl: nextBaseUrl,
+      ...nextKey,
     });
   }
 
@@ -210,10 +329,12 @@ export async function updateAiSettings(input: unknown) {
     extractionModel: nextExtractionModel,
     receiptExtractionEnabled: next.receiptExtractionEnabled,
     apiKeyChanged: !!encryptedKey,
+    baseUrlHost: hostOf(nextBaseUrl),
+    keyCleared,
   });
 
   revalidatePath("/settings/ai");
-  return { success: true };
+  return { success: true, keyCleared };
 }
 
 export async function deleteApiKey(orgId: string) {
@@ -260,7 +381,11 @@ export async function testAiConnection(orgId: string) {
 
   const done = log.time("ai-connection-test");
   try {
-    const model = createAiProvider(settings.apiKey, settings.model);
+    const model = createAiProvider(
+      settings.apiKey,
+      settings.model,
+      settings.baseUrl,
+    );
     await generateText({
       model,
       prompt: "Hi",
@@ -288,9 +413,14 @@ export type ModelCapabilities = {
   file: boolean;
 };
 
+// `baseUrl` only tells us the endpoint is not the default; no request is made
+// to it. Custom endpoints cannot report capabilities, so assume text and
+// image (PDFs are sent as images) and no native file input.
 export async function getModelCapabilities(
   model: string,
+  baseUrl?: string | null,
 ): Promise<ModelCapabilities> {
+  if (baseUrl) return { text: true, image: true, file: false };
   const defaults: ModelCapabilities = { text: true, image: false, file: false };
   try {
     const res = await fetch("https://openrouter.ai/api/v1/models", {
@@ -319,7 +449,7 @@ export async function getModelCapabilities(
 export async function isReceiptExtractionEnabled(
   orgId: string,
 ): Promise<boolean> {
-  if (process.env.OPENROUTER_API_KEY) return true;
+  if (getEnvAiApiKey()) return true;
 
   const settings = await getAiSettingsRow(orgId);
   if (!settings) return false;
@@ -337,7 +467,7 @@ export async function isReceiptExtractionEnabled(
 // `OPENROUTER_API_KEY` from env wins over the toggle (deployment-level
 // configuration overrides per-org choices, same as extraction).
 export async function isAiChatEnabled(orgId: string): Promise<boolean> {
-  if (process.env.OPENROUTER_API_KEY) return true;
+  if (getEnvAiApiKey()) return true;
 
   const settings = await getAiSettingsRow(orgId);
   if (!settings) return false;

@@ -248,6 +248,7 @@ export async function extractReceiptData(
   apiKey: string,
   model: string,
   categories: readonly CategoryHint[] = [],
+  baseUrl?: string,
 ): Promise<ExtractedExpenseData | null> {
   if (!isFeatureEnabled("extraction")) {
     throw new Error(
@@ -256,7 +257,7 @@ export async function extractReceiptData(
   }
   try {
     const capTimer = log.time("capability-check");
-    const capabilities = await getModelCapabilities(model);
+    const capabilities = await getModelCapabilities(model, baseUrl);
     capTimer("capabilities resolved", {
       model,
       text: capabilities.text,
@@ -281,7 +282,7 @@ export async function extractReceiptData(
     logSchemaOnce(categoryCodes);
     const prompt = buildExtractionPrompt(categories);
     const content = buildContentBlocks(buffer, mimeType, strategy, prompt);
-    const provider = createAiProvider(apiKey, model);
+    const provider = createAiProvider(apiKey, model, baseUrl);
     const messages = [{ role: "user" as const, content: content as any }];
 
     const aiTimer = log.time("ai-api-call");

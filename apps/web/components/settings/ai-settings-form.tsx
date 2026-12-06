@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AiProviderFields } from "@/components/settings/ai-provider-fields";
+import type { AiPreset } from "@/lib/ai";
 
 interface AiSettingsFormProps {
   orgId: string;
@@ -27,8 +29,14 @@ interface AiSettingsFormProps {
     apiKeyOverriddenByEnv: boolean;
     chatModelOverriddenByEnv: boolean;
     extractionModelOverriddenByEnv: boolean;
+    baseUrl: string | null;
+    baseUrlOverriddenByEnv: boolean;
   };
   initialCapabilities?: ModelCapabilities | null;
+  presets: readonly AiPreset[];
+  initialPresetId: string;
+  /** Endpoint the deployment uses when it controls the base URL, else null. */
+  deploymentBaseUrl: string | null;
 }
 
 function CapabilityBadge({
@@ -79,6 +87,9 @@ export function AiSettingsForm({
   orgId,
   initialData,
   initialCapabilities,
+  presets,
+  initialPresetId,
+  deploymentBaseUrl,
 }: AiSettingsFormProps) {
   const t = useTranslations("settingsAi");
   const [isPending, startTransition] = useTransition();
@@ -91,14 +102,36 @@ export function AiSettingsForm({
   const [receiptExtractionEnabled, setReceiptExtractionEnabled] =
     useState<boolean>(initialData.receiptExtractionEnabled);
 
-  const fetchCapabilities = useCallback((model: string) => {
-    if (!model.trim()) return;
-    setIsLoadingCaps(true);
-    getModelCapabilities(model.trim()).then((caps) => {
-      setCapabilities(caps);
-      setIsLoadingCaps(false);
-    });
-  }, []);
+  const [presetId, setPresetId] = useState<string>(initialPresetId);
+  const [baseUrl, setBaseUrl] = useState<string>(initialData.baseUrl ?? "");
+  const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
+  const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+
+  // OpenRouter is the default and is stored as "no base URL".
+  const requestedBaseUrl =
+    presetId === "openrouter" ? null : baseUrl.trim() || null;
+  const capabilityBaseUrl = initialData.baseUrlOverriddenByEnv
+    ? deploymentBaseUrl
+    : requestedBaseUrl;
+
+  const fetchCapabilities = useCallback(
+    (model: string) => {
+      if (!model.trim()) return;
+      setIsLoadingCaps(true);
+      getModelCapabilities(model.trim(), capabilityBaseUrl).then((caps) => {
+        setCapabilities(caps);
+        setIsLoadingCaps(false);
+      });
+    },
+    [capabilityBaseUrl],
+  );
+
+  function handlePresetChange(id: string) {
+    const next = presets.find((p) => p.id === id);
+    setPresetId(id);
+    setBaseUrl(id === "custom" ? "" : (next?.baseUrl ?? ""));
+    setBaseUrlError(null);
+  }
 
   function handleSubmit(formData: FormData) {
     startTransition(async () => {
@@ -110,12 +143,18 @@ export function AiSettingsForm({
         apiKey: formData.get("apiKey") ?? "",
         receiptExtractionEnabled:
           formData.get("receiptExtractionEnabled") === "on",
+        // Left out when the deployment fixes the endpoint.
+        ...(initialData.baseUrlOverriddenByEnv
+          ? {}
+          : { baseUrl: requestedBaseUrl }),
       });
 
+      setBaseUrlError(null);
       if (result.success) {
-        setStatus(t("saved"));
+        setStatus(result.keyCleared ? t("keyClearedNotice") : t("saved"));
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
+        if (errObj?.baseUrl) setBaseUrlError(errObj.baseUrl[0]);
         const msg = errObj?._ ? errObj._[0] : t("saveFailed");
         setStatus(msg);
       }
@@ -164,6 +203,16 @@ export function AiSettingsForm({
         </label>
       </div>
 
+      <AiProviderFields
+        presets={presets}
+        presetId={presetId}
+        baseUrl={baseUrl}
+        overriddenByEnv={initialData.baseUrlOverriddenByEnv}
+        errorKey={baseUrlError}
+        onPresetChange={handlePresetChange}
+        onBaseUrlChange={setBaseUrl}
+      />
+
       <section className="space-y-3">
         <h3 className="text-sm font-medium text-on-surface">
           {t("chatSection")}
@@ -187,6 +236,9 @@ export function AiSettingsForm({
               defaultValue={initialData.chatModel ?? ""}
               placeholder="openai/gpt-4o-mini"
             />
+            <p className="text-xs text-on-surface/50">
+              {t(preset.modelHintKey)}
+            </p>
           </div>
         )}
       </section>
@@ -215,6 +267,9 @@ export function AiSettingsForm({
               placeholder="openai/gpt-4o"
               onBlur={(e) => fetchCapabilities(e.target.value)}
             />
+            <p className="text-xs text-on-surface/50">
+              {t(preset.modelHintKey)}
+            </p>
             <div className="flex items-center gap-2 min-h-[24px]">
               {isLoadingCaps ? (
                 <span className="text-xs text-on-surface/40">

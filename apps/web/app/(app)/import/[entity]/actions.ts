@@ -713,6 +713,7 @@ export async function getAiSuggestions(
 
   return getAiColumnMatches({
     apiKey: aiSecrets.apiKey,
+    baseUrl: aiSecrets.baseUrl,
     model: aiSecrets.model,
     entityKey,
     fields: importer.fields.map((f) => ({

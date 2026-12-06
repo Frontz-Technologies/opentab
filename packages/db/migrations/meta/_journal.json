@@ -29,6 +29,13 @@
       "when": 1796542801941,
       "tag": "0003_greedy_nitro",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796550024072,
+      "tag": "0004_wealthy_hercules",
+      "breakpoints": true
     }
   ]
 }
