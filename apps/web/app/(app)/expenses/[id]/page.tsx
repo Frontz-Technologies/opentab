@@ -14,8 +14,7 @@ import { eq, and, asc } from "drizzle-orm";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
 import { SaveSupplierBanner } from "./save-supplier-banner";
-import { PdfFetchStatus } from "./pdf-fetch-status";
-import { getPdfStateForExpense } from "@/lib/document-fetch";
+import { ExpensePdfStatus } from "./expense-pdf-status";
 
 export default async function ExpenseDetailPage({
   params,
@@ -45,8 +44,6 @@ export default async function ExpenseDetailPage({
     .select()
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
-
-  const pdfState = await getPdfStateForExpense(session.org.id, id);
 
   let categoryName: string | null = null;
   if (expense.categoryId) {
@@ -91,13 +88,11 @@ export default async function ExpenseDetailPage({
           />
         )}
 
-      {pdfState && (
-        <PdfFetchStatus
-          documentId={pdfState.documentId}
-          state={pdfState.state}
-          canRetry={session.role === "owner" || session.role === "admin"}
-        />
-      )}
+      <ExpensePdfStatus
+        orgId={session.org.id}
+        expenseId={expense.id}
+        role={session.role}
+      />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div className="grid grid-cols-2 gap-6">
