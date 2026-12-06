@@ -32,7 +32,11 @@ function currentPeriod(length: 1 | 3) {
 
 async function savePeriod(label: string) {
   await page.goto("/settings/organisation");
-  await chooseSelectOption(page, page.getByTestId("vat-period"), label);
+  await chooseSelectOption(
+    page,
+    page.locator('[data-testid="vat-period"]:visible'),
+    label,
+  );
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByText("Changes saved successfully")).toBeVisible();
 }
@@ -40,7 +44,9 @@ async function savePeriod(label: string) {
 test("the VAT report opens on the period the business files for", async () => {
   await savePeriod("Monthly");
   await page.reload();
-  await expect(page.getByTestId("vat-period")).toContainText("Monthly");
+  await expect(
+    page.locator('[data-testid="vat-period"]:visible'),
+  ).toContainText("Monthly");
 
   const month = currentPeriod(1);
   await page.goto("/reports/vat");
@@ -58,7 +64,9 @@ test("the VAT report opens on the period the business files for", async () => {
 test("setting it back to not set keeps the page on the assumed quarter", async () => {
   await savePeriod("Not set (quarterly is assumed)");
   await page.reload();
-  await expect(page.getByTestId("vat-period")).toContainText("Not set");
+  await expect(
+    page.locator('[data-testid="vat-period"]:visible'),
+  ).toContainText("Not set");
   const quarter = currentPeriod(3);
   await page.goto("/reports/vat");
   await expect(page.getByRole("button", { name: "Date range" })).toContainText(
