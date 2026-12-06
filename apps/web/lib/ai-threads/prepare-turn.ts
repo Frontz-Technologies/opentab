@@ -71,7 +71,8 @@ export async function prepareTurn(
   } catch (error) {
     log.warn("Stored AI thread failed validation", {
       orgId,
-      error: error instanceof Error ? error.message : String(error),
+      // The message of a validation error can quote stored tool output.
+      error: error instanceof Error ? error.name : "unknown",
     });
     return { ok: false, status: 400, message: "Invalid thread" };
   }

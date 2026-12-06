@@ -141,10 +141,13 @@ export function useAiThreads(enabled: boolean): {
   const removeThread = useCallback(
     async (id: string) => {
       setFailed(false);
+      const seq = latest.current;
       const result = await deleteAiThread({ id }).catch(() => ({ ok: false }));
       if (!result.ok) setFailed(true);
       await refreshThreads();
-      if (result.ok && id === active.id) startNewChat();
+      // Skip when the user picked another thread while the delete ran.
+      if (result.ok && id === active.id && seq === latest.current)
+        startNewChat();
     },
     [active.id, refreshThreads, startNewChat],
   );

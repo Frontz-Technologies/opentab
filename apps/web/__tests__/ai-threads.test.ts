@@ -289,6 +289,28 @@ describe("ai threads store", () => {
     ).toEqual(["u1", "u2", "a1"]);
   });
 
+  it("moves an already stored reply with a pending card to the end", () => {
+    const card: UIMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-createDraftExpense",
+          toolCallId: "c1",
+          state: "approval-requested",
+          input: {},
+          approval: { id: "ap", signature: "sig" },
+        } as never,
+      ],
+    };
+
+    expect(
+      placeReply([msg("u1", "q1"), card, msg("u2", "q2")], card, "u1").map(
+        (m) => m.id,
+      ),
+    ).toEqual(["u1", "u2", "a1"]);
+  });
+
   it("shortens a runaway reply but keeps its approval card", () => {
     const reply: UIMessage = {
       id: "a1",

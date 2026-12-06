@@ -153,6 +153,7 @@ Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against mai
 ## Conventions
 
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
+- Small PRs and short descriptions: `docs/CONVENTIONS.md#git-workflow`
 - File naming: kebab-case (`user-menu.tsx`), PascalCase components (`UserMenu`)
 - All user-facing strings through next-intl
 - Zod validation on all server action inputs

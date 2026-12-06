@@ -1,0 +1,128 @@
+import { z } from "zod";
+import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+
+const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
+
+/**
+ * What a source record is. Closed on purpose: an unknown or misspelt kind
+ * must be rejected, never treated as an ordinary invoice. Only `invoice` and
+ * `receipt` records may become expenses; a `credit_note` is stored and left
+ * unmatched.
+ */
+export const SOURCE_RECORD_KIND = {
+  INVOICE: "invoice",
+  RECEIPT: "receipt",
+  CREDIT_NOTE: "credit_note",
+} as const;
+
+const kinds = Object.values(SOURCE_RECORD_KIND) as [string, ...string[]];
+
+/** Largest source file accepted, in bytes (25 MB). */
+export const SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
+
+// Control characters (including NUL) break the database or log lines.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/** A string with a length cap and no control characters. */
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((v) => !CONTROL_CHARS.test(v), "Control characters not allowed");
+
+/** `YYYY-MM-DD` that is a real calendar date. */
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  }, "Not a calendar date");
+
+/** Raw payload must serialise to JSON that PostgreSQL can store. */
+const rawPayload = z.unknown().refine((v) => {
+  try {
+    const json = JSON.stringify(v);
+    // jsonb rejects a NUL escape inside strings.
+    return json === undefined || !json.includes("\\u0000");
+  } catch {
+    return false;
+  }
+}, "Payload is not storable JSON");
+
+/** A source record, already normalised by its connector. */
+export const sourceRecordSchema = z.object({
+  source: z.enum(sources),
+  externalRef: text(255).min(1),
+  kind: z.enum(kinds),
+  counterpartyTaxId: text(50).nullish(),
+  counterpartyName: text(255).nullish(),
+  /** Gross total, non-negative decimal that fits numeric(12,2). */
+  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  currency: z
+    .string()
+    .regex(/^[A-Za-z]{3}$/)
+    .nullish(),
+  issueDate: isoDate,
+  /** Series and number joined by the caller, as printed. */
+  documentNumber: text(100).nullish(),
+  rawPayload: rawPayload.optional(),
+  file: z
+    .object({
+      buffer: z
+        .instanceof(Buffer)
+        .refine((b) => b.length > 0, "File is empty")
+        .refine((b) => b.length <= SOURCE_FILE_MAX_BYTES, "File is too large"),
+      name: text(255).min(1),
+      mimeType: text(100).min(1),
+    })
+    .optional(),
+});
+
+export type SourceRecordInput = z.input<typeof sourceRecordSchema>;
+export type SourceRecord = z.output<typeof sourceRecordSchema>;
+
+export type IngestOutcome =
+  | { kind: "created"; inboundDocumentId: string; expenseId: string }
+  | {
+      kind: "linked";
+      inboundDocumentId: string;
+      expenseId?: string;
+      invoiceId?: string;
+    }
+  | { kind: "flagged"; inboundDocumentId: string; flagIds: string[] }
+  | { kind: "duplicate"; inboundDocumentId: string }
+  | { kind: "ignored"; inboundDocumentId: string }
+  // Issued record with no canonical match: kept for review, nothing is created.
+  | { kind: "unmatched"; inboundDocumentId: string };
+
+export type ExceptionKind =
+  | "expense_missing_receipt"
+  | "expense_missing_category"
+  | "expense_missing_vat"
+  | "issued_missing_pdf"
+  | "received_missing_pdf"
+  | "unprocessed_source_record"
+  | "open_flag";
+
+export type ExceptionRow = {
+  kind: ExceptionKind;
+  expenseId: string | null;
+  invoiceId: string | null;
+  inboundDocumentId: string | null;
+  flagId: string | null;
+  /** ISO date used for the period filter, when the row has one. */
+  date: string | null;
+};
+
+export type DocumentRow = {
+  type: "expense" | "invoice" | "source";
+  id: string;
+  date: string;
+  number: string | null;
+  counterparty: string | null;
+  amount: string;
+  currency: string | null;
+  /** Distinct origins: "opentab" for in-app records plus linked source names. */
+  foundIn: string[];
+};

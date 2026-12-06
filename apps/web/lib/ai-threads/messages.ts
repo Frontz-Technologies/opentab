@@ -226,11 +226,14 @@ export function placeReply(
   afterId: string,
 ): UIMessage[] {
   const own = current.findIndex((message) => message.id === reply.id);
-  if (own >= 0) return current.map((m, i) => (i === own ? reply : m));
-  const after = current.findIndex((message) => message.id === afterId);
   // A card waiting for an answer must stay the last message, where an
   // approval is accepted, even if another tab added messages meanwhile.
-  if (after < 0 || reply.parts.some(isPending)) return [...current, reply];
+  const pending = reply.parts.some(isPending);
+  if (own >= 0 && !pending)
+    return current.map((m, i) => (i === own ? reply : m));
+  if (own >= 0) return [...current.filter((_, i) => i !== own), reply];
+  const after = current.findIndex((message) => message.id === afterId);
+  if (after < 0 || pending) return [...current, reply];
   return [...current.slice(0, after + 1), reply, ...current.slice(after + 1)];
 }
 

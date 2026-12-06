@@ -1,3 +1,11 @@
+import { MYDATA_BASE_URLS } from "./endpoints";
+import type {
+  PageIteratorOptions,
+  RequestOptions,
+} from "./inbound/request-docs";
+import { iteratePages, requestPage } from "./inbound/request-docs";
+import type { RequestDocsQuery } from "./inbound/request-query";
+import type { RequestedDocPage } from "./inbound/types";
 import type { MyDataConfig, MyDataInvoice, SendInvoiceResult } from "./types";
 import { buildInvoicesDoc } from "./xml-builder";
 import { parseResponse } from "./xml-parser";
@@ -5,17 +13,16 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("mydata-client");
 
-const ENDPOINTS = {
-  production: "https://mydatapi.aade.gr/myDATA",
-  sandbox: "https://mydataapidev.aade.gr/myDATA",
-} as const;
+const ENDPOINTS = MYDATA_BASE_URLS;
 
 export class MyDataClient {
   private baseUrl: string;
+  private config: MyDataConfig;
   private aadeUserId: string;
   private subscriptionKey: string;
 
   constructor(config: MyDataConfig) {
+    this.config = config;
     this.baseUrl = ENDPOINTS[config.environment];
     this.aadeUserId = config.aadeUserId;
     this.subscriptionKey = config.subscriptionKey;
@@ -83,6 +90,31 @@ export class MyDataClient {
         responseXml,
       );
     }
+  }
+
+  /** Documents received by this entity (read-only). */
+  requestDocs(
+    query: RequestDocsQuery,
+    options?: RequestOptions,
+  ): Promise<RequestedDocPage> {
+    return requestPage(this.config, "RequestDocs", query, options);
+  }
+
+  /** Documents transmitted by this entity (read-only). */
+  requestTransmittedDocs(
+    query: RequestDocsQuery,
+    options?: RequestOptions,
+  ): Promise<RequestedDocPage> {
+    return requestPage(this.config, "RequestTransmittedDocs", query, options);
+  }
+
+  /** Pages of one read operation, one at a time; see `iteratePages`. */
+  pages(
+    operation: "RequestDocs" | "RequestTransmittedDocs",
+    query: RequestDocsQuery,
+    options?: PageIteratorOptions,
+  ): AsyncGenerator<RequestedDocPage> {
+    return iteratePages(this.config, operation, query, options);
   }
 
   async cancelInvoice(mark: string): Promise<{
