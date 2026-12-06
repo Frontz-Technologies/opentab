@@ -67,8 +67,17 @@ export function isAllowedInPrivateMode(ip: string): boolean {
   } catch {
     return false;
   }
-  if (addr.kind() === "ipv6" && (addr as ipaddr.IPv6).isIPv4MappedAddress()) {
-    addr = (addr as ipaddr.IPv6).toIPv4Address();
+  if (addr.kind() === "ipv6") {
+    const v6 = addr as ipaddr.IPv6;
+    if (v6.isIPv4MappedAddress()) {
+      addr = v6.toIPv4Address();
+    } else if (
+      v6.parts.slice(0, 6).every((part) => part === 0) &&
+      !(v6.parts[6] === 0 && v6.parts[7] === 1)
+    ) {
+      // IPv4-compatible (::a.b.c.d) is never allowed; ::1 stays loopback.
+      return false;
+    }
   }
   if (METADATA_ADDRESSES.has(addr.toString())) return false;
   return PRIVATE_MODE_RANGES.has(addr.range());

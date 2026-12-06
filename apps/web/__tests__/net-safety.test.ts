@@ -495,6 +495,8 @@ describe("safeFetch allowPrivate", () => {
     ["link-local IPv6", "fe80::1"],
     ["AWS IPv6 metadata", "fd00:ec2::254"],
     ["IPv4-mapped metadata", "::ffff:169.254.169.254"],
+    ["IPv4-compatible loopback", "::7f00:1"],
+    ["IPv4-compatible metadata", "::a9fe:a9fe"],
     ["carrier-grade NAT (Alibaba metadata range)", "100.100.100.200"],
     ["multicast", "224.0.0.1"],
     ["unspecified", "0.0.0.0"],
