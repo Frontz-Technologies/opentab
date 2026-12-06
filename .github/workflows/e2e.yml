@@ -77,6 +77,7 @@ jobs:
       DEMO_SAMPLE_DATA_ENABLED: "true"
       NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true"
       NEXT_PUBLIC_FEATURE_AI_CHAT: "on"
+      FEATURE_MCP: "on"
       # Scripted chat model and dummy settings: the chat works with no real key.
       OPENTAB_E2E_MOCK_MODEL: "1"
       OPENROUTER_API_KEY: e2e-mock-key

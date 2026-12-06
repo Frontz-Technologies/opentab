@@ -18,6 +18,7 @@ import { buildMcpAuthOptions, mcpAuthOptions } from "@/lib/mcp";
 import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { GET as serverMetadata } from "@/app/.well-known/oauth-authorization-server/api/auth/route";
 import ConsentPage from "@/app/(auth)/consent/page";
+import { POST as mcpRoute } from "@/app/api/mcp/route";
 
 const WELL_KNOWN = "http://localhost:3000/.well-known/oauth-protected-resource";
 
@@ -48,6 +49,19 @@ describe("MCP with the flag off", () => {
       ConsentPage({ searchParams: Promise.resolve({}) }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
     expect(notFound).toHaveBeenCalled();
+  });
+
+  it("answers 404 on /api/mcp, whatever the request carries", async () => {
+    vi.stubEnv("FEATURE_MCP", "");
+    const res = await mcpRoute(
+      new Request("http://localhost:3000/api/mcp", {
+        method: "POST",
+        headers: { authorization: "Bearer anything" },
+        body: "{}",
+      }),
+    );
+    expect(res.status).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it("serves the metadata when the flag is on", async () => {
