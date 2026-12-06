@@ -3,6 +3,7 @@ import {
   SafeFetchError,
   UnsafeAddressError,
 } from "@/lib/net-safety";
+import { findPdfLink } from "./html-links";
 import { checkPdfUrl } from "./url-policy";
 import { looksLikeHtml, looksLikePdf, MAX_PDF_BYTES } from "./pdf-check";
 
@@ -26,6 +27,8 @@ export type FetchOutcome =
   | { kind: "html"; body: Buffer; url: string }
   | { kind: "blocked"; reason: string }
   | { kind: "not_a_pdf" }
+  | { kind: "login_required" }
+  | { kind: "ambiguous_links" }
   | { kind: "too_large" }
   | { kind: "http"; status: number; retryAfterSec?: number }
   | { kind: "transient"; reason: "timeout" | "network" };
@@ -59,14 +62,12 @@ function outcomeForError(err: unknown): FetchOutcome {
 }
 
 /**
- * Downloads one provider link through the guarded client and says what came
- * back. A PDF is returned only when its bytes pass `looksLikePdf`. A web page
- * is returned unread for the caller to decide. Nothing is stored here, and
- * the link is never logged (it can act as a bearer token).
+ * One guarded request. A PDF is returned only when its bytes pass
+ * `looksLikePdf`; a web page is returned unread.
  */
-export async function fetchPdf(
+async function fetchOnce(
   link: string,
-  fetchImpl: typeof safeFetch = safeFetch,
+  fetchImpl: typeof safeFetch,
 ): Promise<FetchOutcome> {
   const checked = checkPdfUrl(link);
   if (!checked.ok) return { kind: "blocked", reason: checked.reason };
@@ -97,4 +98,33 @@ export async function fetchPdf(
     return { kind: "html", body: res.body, url: res.url };
   }
   return { kind: "not_a_pdf" };
+}
+
+export interface PageHint {
+  mark: string | null;
+  number: string | null;
+}
+
+/**
+ * Downloads the PDF behind one provider link through the guarded client and
+ * says what came back. When the link answers with a web page, looks one
+ * level into it for a single PDF link on the same site and fetches that (a
+ * second web page is not followed). Nothing is stored here, and no link is
+ * logged (it can act as a bearer token).
+ */
+export async function fetchPdf(
+  link: string,
+  fetchImpl: typeof safeFetch = safeFetch,
+  hint: PageHint = { mark: null, number: null },
+): Promise<FetchOutcome> {
+  const first = await fetchOnce(link, fetchImpl);
+  if (first.kind !== "html") return first;
+
+  const found = findPdfLink(first.body, first.url, hint);
+  if (found.kind === "login") return { kind: "login_required" };
+  if (found.kind === "ambiguous") return { kind: "ambiguous_links" };
+  if (found.kind === "none") return first;
+
+  const second = await fetchOnce(found.url, fetchImpl);
+  return second.kind === "html" ? { kind: "not_a_pdf" } : second;
 }

@@ -112,7 +112,7 @@ describe("fetchPdf", () => {
           headers: { "content-type": "application/pdf" },
         }),
       ),
-    ).toMatchObject({ kind: "html" });
+    ).toMatchObject({ kind: "login_required" });
     expect(await fetchPdf(LINK, reply("hello".repeat(100)))).toEqual({
       kind: "not_a_pdf",
     });

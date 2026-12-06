@@ -158,10 +158,10 @@ describe("fetchDocumentPdf", () => {
   it("stores nothing for a login page, and records the reason", async () => {
     const { doc, expense } = await linkedDoc();
     const f = answer("<html><input type=password></html>", 200, "text/html");
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("pending");
+    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("unavailable");
     expect(await attachments(expense.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
-      pdfReason: "html_no_pdf_link",
+      pdfReason: "login_required",
       filePath: null,
     });
   });
