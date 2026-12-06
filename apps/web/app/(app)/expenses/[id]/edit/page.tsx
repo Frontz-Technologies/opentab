@@ -15,7 +15,7 @@ import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { isAmountLocked } from "@/lib/documents";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { randomUUID } from "@/lib/random-uuid";
 import { expenseVersion } from "../../update-expense";
 import { ExpenseEditForm } from "./expense-edit-form";
