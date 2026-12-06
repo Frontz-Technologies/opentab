@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   organisations,
   contacts,
@@ -140,7 +140,9 @@ describe("imported invoices and credit notes carry their VAT in the header", () 
     const [h] = await db
       .select()
       .from(invoices)
-      .where(eq(invoices.invoiceNumber, "INV-3001"));
+      .where(
+        and(eq(invoices.invoiceNumber, "INV-3001"), eq(invoices.orgId, orgId)),
+      );
     expect(h.taxAmount).toBe("24.00");
     expect(h.subtotal).toBe("150.00");
     expect(h.total).toBe("174.00");
