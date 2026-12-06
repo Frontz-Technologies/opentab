@@ -182,11 +182,6 @@ export const inboundDocuments = pgTable(
       table.orgId,
       table.contentSha256,
     ),
-    index("inbound_document_org_vat_number_idx").on(
-      table.orgId,
-      table.counterpartyTaxId,
-      table.documentNumberNormalized,
-    ),
   ],
 );
 
