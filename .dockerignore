@@ -3,6 +3,7 @@
 .gitignore
 .github
 .env*
+**/.env*
 .claude
 .research
 
@@ -19,6 +20,7 @@ dist
 coverage
 test-results
 playwright-report
+work-tmp
 
 # Generated assets and caches
 *.tsbuildinfo
