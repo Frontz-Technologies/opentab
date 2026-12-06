@@ -1,31 +1,24 @@
 import { z } from "zod";
 import { deleteTempFile } from "@/lib/expenses/file-storage";
 import { createLogger } from "@/lib/logging";
+import { isOrgStorageKey } from "@/lib/storage";
 
 const log = createLogger("job:delete-expense-files");
 
 // Boundary validation, defence-in-depth. Reject obviously-invalid
 // payloads so a poisoned Redis value can't trigger a path-traversal
 // delete via a forged filePath. orgId + expenseId are non-empty by
-// contract; filePaths must start with the org id (every storeFile
-// call writes to `<orgId>/expenses/...`) and must not contain a
-// parent-directory segment.
+// contract; filePaths must be well-formed keys of the org (every
+// storeFile call writes to `<orgId>/expenses/...`).
 const deleteExpenseFilesPayloadSchema = z
   .object({
     orgId: z.string().min(1),
     expenseId: z.string().min(1),
     filePaths: z.array(z.string().min(1)),
   })
-  .refine(
-    (p) =>
-      p.filePaths.every(
-        (fp) => fp.startsWith(`${p.orgId}/`) && !fp.includes(".."),
-      ),
-    {
-      message:
-        "filePaths must start with orgId/ and contain no parent-dir segment",
-    },
-  );
+  .refine((p) => p.filePaths.every((fp) => isOrgStorageKey(p.orgId, fp)), {
+    message: "filePaths must be well-formed storage keys of orgId",
+  });
 
 export async function processDeleteExpenseFiles(
   rawPayload: unknown,
