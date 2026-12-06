@@ -784,6 +784,7 @@
     "deleteConfirm": "¿Está seguro de que desea eliminar este gasto?",
     "itemRequired": "Se requiere al menos una partida",
     "categoryRequired": "La categoría es obligatoria",
+    "attachmentInvalid": "Este adjunto no es válido. Sube el recibo de nuevo.",
     "saveSupplierPrompt": "¿Guardar este proveedor como contacto?",
     "saveAsSupplier": "Guardar como proveedor",
     "skipSupplier": "Omitir",

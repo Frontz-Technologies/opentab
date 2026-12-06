@@ -1,9 +1,10 @@
 import { randomUUID } from "crypto";
 import { createReadStream, createWriteStream } from "fs";
 import { mkdir, rename, stat, unlink } from "fs/promises";
-import { dirname, join, resolve, sep } from "path";
+import { dirname } from "path";
 import { pipeline } from "stream/promises";
 import type { Readable } from "stream";
+import { resolveLocalPath } from "./local-path";
 
 // Streaming counterparts of the buffered helpers in
 // lib/expenses/file-storage.ts. The backend is chosen per call (S3 when
@@ -11,21 +12,6 @@ import type { Readable } from "stream";
 
 function isS3Enabled(): boolean {
   return !!process.env.S3_ENDPOINT;
-}
-
-/**
- * Resolves a storage key to an absolute path under the uploads directory.
- * Throws when the key points outside it.
- */
-function resolveLocalPath(key: string): string {
-  const root = resolve(
-    process.env.UPLOADS_DIR || join(process.cwd(), "uploads"),
-  );
-  const target = resolve(root, key);
-  if (!target.startsWith(root + sep)) {
-    throw new Error("Invalid storage key");
-  }
-  return target;
 }
 
 /**

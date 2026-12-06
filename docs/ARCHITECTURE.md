@@ -302,6 +302,10 @@ apps/web/lib/country/
                 ├── document-types.ts
                 ├── classification-codes.ts
                 ├── retry.ts
+                ├── endpoints.ts     # Fixed production and sandbox base URLs
+                ├── inbound/         # Read-only RequestDocs / RequestTransmittedDocs client,
+                │                    #   strict XML parser (saxes) and mapper; GET only,
+                │                    #   never submits, cancels or classifies
                 ├── encryption.ts
                 └── services/aade.ts  # AFM lookup SOAP call
 ```
