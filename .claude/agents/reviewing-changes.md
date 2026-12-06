@@ -34,6 +34,10 @@ Cross-module imports through `index.ts` (the `boundaries/dependencies` rule). En
 
 Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs set up their own user (a register-or-login `beforeAll`), so they pass when run alone. No skipped or weakened tests.
 
+### Size
+
+The branch makes one change. Past 500 lines of code (tests, translations, migrations and generated files don't count), say where to split it.
+
 ### Docs and skills
 
 Claims in changed docs, skills and comments match the code on this branch. Skill text also has to be true on `main` once merged.

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { getFile, getPresignedUrl } from "@/lib/expenses/file-storage";
+import { isOrgStorageKey } from "@/lib/storage";
 
 export async function GET(
   request: NextRequest,
@@ -14,9 +15,10 @@ export async function GET(
   const { path } = await params;
   const relativePath = path.join("/");
 
-  // Ensure user can only access their org's files
-  if (!relativePath.startsWith(session.org.id)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Only well-formed keys of the caller's org. A bad key gets the same
+  // answer as a missing file.
+  if (!isOrgStorageKey(session.org.id, relativePath)) {
+    return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
   try {
@@ -41,6 +43,7 @@ export async function GET(
       headers: {
         "Content-Type": mimeTypes[ext ?? ""] || "application/octet-stream",
         "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {
