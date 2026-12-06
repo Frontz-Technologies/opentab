@@ -161,3 +161,5 @@ docker compose -f docker/docker-compose.backup-test.yml down --volumes
 ```
 
 The second command removes only this disposable test project's resources.
+
+A developer machine usually lacks `restic`, `age` and `rclone`, so it cannot run a full backup or restore. The CI job "Filesystem and S3 backup recovery" (`.github/workflows/backup-recovery.yml`) runs the compose command above and is the end-to-end check for changes under `apps/web/lib/jobs/backup/` or `packages/db/`. Locally, run the manifest and file-reference SQL from `apps/web/lib/jobs/backup/combined.ts` and `recovery.ts` directly against a disposable PostgreSQL database.

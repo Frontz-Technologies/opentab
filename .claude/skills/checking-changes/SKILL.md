@@ -33,6 +33,7 @@ node scripts/quality-gate.mjs
 - Unit tests use in-process PGlite and are slow on small machines. Stop dev servers and builds on the same machine before running them.
 - Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
 - CI skips "Lint, Test & Build" and "Playwright e2e" on pull requests that only change markdown or `docs/` (the `changes` job in `pr-check.yml` and `e2e.yml`, using `dorny/paths-filter`). Format and the docs-reference test always run.
+- CI runs `pnpm test -- --coverage` and fails below the thresholds in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts`; `pnpm check` does not measure coverage. After adding schema files or new modules, run `pnpm test -- --coverage` (slow, so not every time) and compare with the thresholds.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
 - Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.
 - In Claude Code, a Stop hook already lints and typechecks changed files. It doesn't replace this full run.
