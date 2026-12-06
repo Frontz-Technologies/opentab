@@ -1,52 +1,59 @@
-import {
-  startOfMonth,
-  startOfQuarter,
-  startOfYear,
-  endOfMonth,
-  endOfQuarter,
-  endOfYear,
-  subDays,
-  subMonths,
-  subQuarters,
-  subYears,
-} from "date-fns";
+import { resolvePeriod, type PeriodPreset } from "@/lib/tool-catalogue";
 import type { PeriodKey, DateRange } from "./types";
 
-export function periodToDateRange(period: PeriodKey): DateRange {
-  const now = new Date();
+const DAY_MS = 86_400_000;
+const ALL_TIME_START = "2000-01-01";
+
+const PRESET: Record<"month" | "quarter" | "year", PeriodPreset> = {
+  month: "this_month",
+  quarter: "this_quarter",
+  year: "this_year",
+};
+
+const PREVIOUS_PRESET: Record<"month" | "quarter" | "year", PeriodPreset> = {
+  month: "last_month",
+  quarter: "last_quarter",
+  year: "last_year",
+};
+
+/** UTC-midnight Date for a YYYY-MM-DD string; queries read it with toISOString. */
+const utcDay = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const shiftDays = (iso: string, days: number) =>
+  new Date(utcDay(iso).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * First and last day of a dashboard period. `today` is the user's calendar
+ * date (YYYY-MM-DD), so the server clock and zone never matter.
+ */
+export function periodToDateRange(period: PeriodKey, today: string): DateRange {
   switch (period) {
     case "month":
-      return { start: startOfMonth(now), end: endOfMonth(now) };
-    case "30days":
-      return { start: subDays(now, 30), end: now };
     case "quarter":
-      return { start: startOfQuarter(now), end: endOfQuarter(now) };
-    case "year":
-      return { start: startOfYear(now), end: endOfYear(now) };
+    case "year": {
+      const r = resolvePeriod({ period: PRESET[period] }, today);
+      return { start: utcDay(r.start), end: utcDay(r.end) };
+    }
+    case "30days":
+      return { start: utcDay(shiftDays(today, -30)), end: utcDay(today) };
     case "all":
-      return { start: new Date(2000, 0, 1), end: now };
+      return { start: utcDay(ALL_TIME_START), end: utcDay(today) };
   }
 }
 
-export function previousPeriodRange(period: PeriodKey): DateRange | null {
-  if (period === "all") return null;
-  const current = periodToDateRange(period);
+export function previousPeriodRange(
+  period: PeriodKey,
+  today: string,
+): DateRange | null {
   switch (period) {
-    case "month": {
-      const prev = subMonths(current.start, 1);
-      return { start: startOfMonth(prev), end: endOfMonth(prev) };
-    }
+    case "all":
+      return null;
     case "30days": {
-      const end = subDays(current.start, 1);
-      return { start: subDays(end, 29), end };
+      const end = shiftDays(today, -31);
+      return { start: utcDay(shiftDays(end, -29)), end: utcDay(end) };
     }
-    case "quarter": {
-      const prev = subQuarters(current.start, 1);
-      return { start: startOfQuarter(prev), end: endOfQuarter(prev) };
-    }
-    case "year": {
-      const prev = subYears(current.start, 1);
-      return { start: startOfYear(prev), end: endOfYear(prev) };
+    default: {
+      const r = resolvePeriod({ period: PREVIOUS_PRESET[period] }, today);
+      return { start: utcDay(r.start), end: utcDay(r.end) };
     }
   }
 }

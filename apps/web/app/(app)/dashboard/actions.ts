@@ -2,6 +2,7 @@
 
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import type { DashboardData, PeriodKey } from "@/lib/reports/types";
 import {
   periodToDateRange,
@@ -43,12 +44,16 @@ export async function getDashboardData(
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
   const t = await getTranslations("dashboard");
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const { start, end } = periodToDateRange(period, today);
+  const startKey = start.toISOString().slice(0, 10);
+  const endKey = end.toISOString().slice(0, 10);
 
   return getCachedOrCompute(
-    `reports:${orgId}:dashboard:${period}`,
+    `reports:${orgId}:dashboard:${period}:${startKey}:${endKey}`,
     async () => {
-      const { start, end } = periodToDateRange(period);
-      const prevRange = previousPeriodRange(period);
+      const prevRange = previousPeriodRange(period, today);
       const bucket = timeBucket(period);
 
       // Use Promise.allSettled to prevent one failed query from crashing the dashboard
