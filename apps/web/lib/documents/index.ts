@@ -23,7 +23,11 @@ export { listDocuments, countDocuments } from "./list";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
-export { isAmountLocked, amountsChanged } from "./amount-lock";
+export {
+  amountsChanged,
+  isAmountEditBlocked,
+  isAmountLocked,
+} from "./amount-lock";
 export {
   createExpenseFromSourceRecord,
   ignoreSourceRecord,

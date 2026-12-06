@@ -59,6 +59,30 @@ async function ignoreUnlinkedSource(
     );
 }
 
+/** "Not a duplicate": drafts the received record as its own expense. */
+async function resolveNotDuplicate(
+  orgId: string,
+  flag: { id: string; kind: string; inboundDocumentId: string | null },
+): Promise<ResolveFlagResult> {
+  if (
+    flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
+    !flag.inboundDocumentId
+  ) {
+    return { kind: "unsupported" };
+  }
+  const drafted = await createExpenseFromSourceRecord(
+    orgId,
+    flag.inboundDocumentId,
+    { closeFlagId: flag.id },
+  );
+  if (drafted.kind === "created") {
+    return { kind: "created", expenseId: drafted.expenseId };
+  }
+  return drafted.kind === "unsupported"
+    ? { kind: "unsupported", reason: drafted.reason }
+    : { kind: "not_found" };
+}
+
 /**
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
  * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
@@ -90,25 +114,7 @@ export async function resolveFlag(
     return { kind: "not_found" };
   }
 
-  if (action === "not_duplicate") {
-    if (
-      flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
-      !flag.inboundDocumentId
-    ) {
-      return { kind: "unsupported" };
-    }
-    const drafted = await createExpenseFromSourceRecord(
-      orgId,
-      flag.inboundDocumentId,
-      { closeFlagId: flagId },
-    );
-    if (drafted.kind === "created") {
-      return { kind: "created", expenseId: drafted.expenseId };
-    }
-    return drafted.kind === "unsupported"
-      ? { kind: "unsupported", reason: drafted.reason }
-      : { kind: "not_found" };
-  }
+  if (action === "not_duplicate") return resolveNotDuplicate(orgId, flag);
 
   const status =
     action === "dismiss"

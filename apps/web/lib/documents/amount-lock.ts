@@ -40,6 +40,22 @@ export async function isAmountLocked(
   return Boolean(link);
 }
 
+/**
+ * Whether an expense edit must be refused: the edit changes the gross total
+ * or currency of an expense whose amounts come from a linked source record.
+ */
+export async function isAmountEditBlocked(
+  orgId: string,
+  expenseId: string,
+  existing: { total: string; currencyCode: string },
+  next: { total: string; currencyCode: string },
+): Promise<boolean> {
+  return (
+    amountsChanged(existing, next) &&
+    (await isAmountLocked(orgId, { expenseId }))
+  );
+}
+
 const cents = (amount: string) => Math.round(Number(amount) * 100);
 
 /**

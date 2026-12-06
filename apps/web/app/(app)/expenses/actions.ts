@@ -164,11 +164,7 @@ import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/actions/ai-settings";
-import {
-  amountsChanged,
-  isAmountLocked,
-  markSourceRecordsDeleted,
-} from "@/lib/documents";
+import { isAmountEditBlocked, markSourceRecordsDeleted } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("expenses");
@@ -595,15 +591,8 @@ export async function updateExpense(id: string, formData: FormData) {
     usesInclusiveTax,
   );
 
-  // Amounts that come from a linked source record stay as imported: only
-  // the VAT split, category and descriptive fields may change.
-  if (
-    amountsChanged(existing, {
-      total: totals.total,
-      currencyCode: data.currencyCode,
-    }) &&
-    (await isAmountLocked(session.org.id, { expenseId: id }))
-  ) {
+  const next = { total: totals.total, currencyCode: data.currencyCode };
+  if (await isAmountEditBlocked(session.org.id, id, existing, next)) {
     return { success: false, error: { _: ["amountLocked"] } };
   }
 
