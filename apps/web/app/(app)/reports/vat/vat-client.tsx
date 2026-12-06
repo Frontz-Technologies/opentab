@@ -6,8 +6,7 @@ import { useTranslations } from "next-intl";
 import { type DateRange } from "react-day-picker";
 import type { VatReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { getVatReport } from "../actions";
-import { getLastYearRange } from "@/lib/reports/presets";
+import { getVatReport, resolveReportPeriod } from "../actions";
 
 type Preset = "month" | "lastMonth" | "quarter" | "year" | "lastYear";
 
@@ -42,39 +41,14 @@ export function VatClient({
     });
   }, [startDate, endDate]);
 
+  // The server works out the dates from today in the user's time zone.
   const setPreset = (preset: Preset) => {
-    const now = new Date();
-    let s: Date;
-    let e: Date;
-    switch (preset) {
-      case "month":
-        s = new Date(now.getFullYear(), now.getMonth(), 1);
-        e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        break;
-      case "lastMonth":
-        s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        e = new Date(now.getFullYear(), now.getMonth(), 0);
-        break;
-      case "quarter": {
-        const q = Math.floor(now.getMonth() / 3);
-        s = new Date(now.getFullYear(), q * 3, 1);
-        e = new Date(now.getFullYear(), q * 3 + 3, 0);
-        break;
-      }
-      case "year":
-        s = new Date(now.getFullYear(), 0, 1);
-        e = new Date(now.getFullYear(), 11, 31);
-        break;
-      case "lastYear": {
-        const range = getLastYearRange(now);
-        s = range.start;
-        e = range.end;
-        break;
-      }
-    }
-    setActivePreset(preset);
-    setStartDate(s.toISOString().slice(0, 10));
-    setEndDate(e.toISOString().slice(0, 10));
+    startTransition(async () => {
+      const { start, end } = await resolveReportPeriod(preset);
+      setActivePreset(preset);
+      setStartDate(start);
+      setEndDate(end);
+    });
   };
 
   const handleRangeChange = (r: DateRange | undefined) => {
