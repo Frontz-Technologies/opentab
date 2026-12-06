@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
     opts: unknown;
   }[],
   limit: vi.fn(),
+  limitFetch: vi.fn(),
+  sweep: vi.fn(),
   reconcile: vi.fn(),
   process: vi.fn(),
   errors: [] as string[],
@@ -38,6 +40,7 @@ vi.mock("../../lib/jobs/queues", () => ({
   getRedisConnection: vi.fn(() => ({})),
   getRegisteredQueues: vi.fn(() => []),
   limitMydataSyncConcurrency: h.limit,
+  limitDocumentFetchConcurrency: h.limitFetch,
 }));
 vi.mock("../../lib/jobs/mydata-schedulers", () => ({
   reconcileMydataSchedulers: h.reconcile,
@@ -51,6 +54,9 @@ vi.mock("../../lib/jobs/processors/cleanup-temp-files", () => ({
 }));
 vi.mock("../../lib/jobs/processors/delete-expense-files", () => ({
   processDeleteExpenseFiles: vi.fn(),
+}));
+vi.mock("../../lib/jobs/processors/document-fetch", () => ({
+  processDocumentFetch: h.sweep,
 }));
 vi.mock("../../lib/jobs/processors/backup", () => ({ processBackup: vi.fn() }));
 vi.mock("../../lib/jobs/processors/fx-prewarm-rates", () => ({
@@ -80,6 +86,8 @@ async function boot() {
 
 beforeEach(() => {
   h.limit.mockReset().mockResolvedValue(undefined);
+  h.limitFetch.mockReset().mockResolvedValue(undefined);
+  h.sweep.mockReset().mockResolvedValue({});
   h.reconcile.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
   h.process.mockReset().mockResolvedValue({ status: "completed" });
   delete process.env.BACKUP_MODE;
@@ -107,5 +115,17 @@ describe("worker wiring for the myDATA sync", () => {
     await boot();
     expect(h.errors).toContain("mydata scheduler setup failed");
     expect(h.workers.map((x) => x.name)).toContain("mydata-sync");
+  });
+});
+
+describe("worker wiring for the PDF sweep", () => {
+  it("starts a document-fetch worker, limited to one active job", async () => {
+    await boot();
+    const w = h.workers.find((x) => x.name === "document-fetch");
+    expect(w).toBeDefined();
+    expect(w!.opts).toMatchObject({ lockDuration: 60_000 });
+    await w!.handler({ data: {} });
+    expect(h.sweep).toHaveBeenCalledTimes(1);
+    expect(h.limitFetch).toHaveBeenCalledTimes(1);
   });
 });
