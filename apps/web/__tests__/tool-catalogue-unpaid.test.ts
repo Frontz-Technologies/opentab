@@ -24,8 +24,10 @@ const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repea
 //   P2 200, due today                              -> not_due
 //   P3 300, due 07-16, hostile client name         -> not_due
 //   P6 400, no due date                            -> no_due_date
-// Total 2050, overdue 1150 (3 invoices). Draft, published, cancelled and
-// paid (balance 0) invoices are not unpaid.
+//   P7 PUBLISHED 999, due 01-01 (195 days late)    -> 999, over_90
+// Total 3049, overdue 2149 (4 invoices). A published invoice is a real
+// receivable (gross, VAT included). Draft, cancelled and paid (balance 0)
+// invoices are not unpaid.
 describe("list_unpaid_invoices", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
@@ -84,17 +86,17 @@ describe("list_unpaid_invoices", () => {
   it("sums totals and buckets by hand-computed values", async () => {
     const out = await run();
     expect(out.totals).toEqual({
-      outstanding: 2050,
-      overdue: 1150,
-      count: 6,
-      overdueCount: 3,
+      outstanding: 3049,
+      overdue: 2149,
+      count: 7,
+      overdueCount: 4,
     });
     expect(out.ageing.map((a: any) => [a.bucket, a.total, a.count])).toEqual([
       ["not_due", 500, 2],
       ["overdue_1_30", 100, 1],
       ["overdue_31_60", 0, 0],
       ["overdue_61_90", 150, 1],
-      ["overdue_over_90", 900, 1],
+      ["overdue_over_90", 1899, 2],
       ["no_due_date", 400, 1],
     ]);
   });
@@ -126,6 +128,7 @@ describe("list_unpaid_invoices", () => {
   it("lists rows oldest due date first, with converted and original balances", async () => {
     const out = await run();
     expect(out.invoices.map((i: any) => [i.dueDate, i.balance])).toEqual([
+      ["2026-01-01", 999],
       ["2026-04-01", 900],
       ["2026-05-01", 150],
       ["2026-07-14", 100],
@@ -133,35 +136,35 @@ describe("list_unpaid_invoices", () => {
       ["2026-07-16", 300],
       [null, 400],
     ]);
-    expect(out.invoices[0]).toMatchObject({
+    expect(out.invoices[1]).toMatchObject({
       balanceOriginal: 1000,
       currencyCode: "USD",
       daysOverdue: 105,
     });
-    expect(out.invoices[3].daysOverdue).toBe(0); // due today is not overdue
-    expect(out.invoices[2].daysOverdue).toBe(1);
+    expect(out.invoices[4].daysOverdue).toBe(0); // due today is not overdue
+    expect(out.invoices[3].daysOverdue).toBe(1);
   });
 
   it("takes the basis from the reports module", async () => {
     const out = await run();
     expect(out.meta.basis).toEqual(OUTSTANDING_BASIS);
-    expect(out.meta.sourceCount).toBe(6);
-    expect(out.meta.sources).toHaveLength(6);
+    expect(out.meta.sourceCount).toBe(7);
+    expect(out.meta.sources).toHaveLength(7);
   });
 
   it("pages without repeating or dropping rows", async () => {
     const seen: string[] = [];
-    for (const offset of [0, 2, 4]) {
+    for (const offset of [0, 2, 4, 6]) {
       const out = await run({ limit: 2, offset });
       seen.push(...out.invoices.map((i: any) => i.id));
       expect(out.page).toEqual({
-        total: 6,
+        total: 7,
         limit: 2,
         offset,
-        hasMore: offset < 4,
+        hasMore: offset < 6,
       });
     }
-    expect(new Set(seen).size).toBe(6);
+    expect(new Set(seen).size).toBe(7);
   });
 
   it("reports the real total when the offset is past the last row", async () => {
@@ -181,8 +184,10 @@ describe("list_unpaid_invoices", () => {
   it("filter=overdue narrows the rows but not the totals", async () => {
     const all = await run();
     const out = await run({ filter: "overdue" });
-    expect(out.invoices.map((i: any) => i.balance)).toEqual([900, 150, 100]);
-    expect(out.page.total).toBe(3);
+    expect(out.invoices.map((i: any) => i.balance)).toEqual([
+      999, 900, 150, 100,
+    ]);
+    expect(out.page.total).toBe(4);
     expect(out.totals).toEqual(all.totals);
     expect(out.ageing).toEqual(all.ageing);
   });
@@ -193,8 +198,8 @@ describe("list_unpaid_invoices", () => {
       .set({ status: S.PAID, amountPaid: "100.00", balance: "0.00" })
       .where(eq(invoices.id, p1));
     const out = await run();
-    expect(out.totals.outstanding).toBe(1950);
-    expect(out.totals.overdue).toBe(1050);
+    expect(out.totals.outstanding).toBe(2949);
+    expect(out.totals.overdue).toBe(2049);
     expect(out.invoices.some((i: any) => i.id === p1)).toBe(false);
   });
 
@@ -226,6 +231,6 @@ describe("list_unpaid_invoices", () => {
       {},
     )) as Record<string, any>;
     expect(out.meta.asOfDate).toBe("2026-07-16");
-    expect(out.totals.overdue).toBe(1050 + 200);
+    expect(out.totals.overdue).toBe(2049 + 200);
   });
 });

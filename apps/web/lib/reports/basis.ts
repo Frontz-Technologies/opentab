@@ -12,6 +12,7 @@ export const REVENUE_INVOICE_STATUSES = [
   INVOICE_STATUS.SENT,
   INVOICE_STATUS.PARTIAL,
   INVOICE_STATUS.PAID,
+  INVOICE_STATUS.PUBLISHED,
 ] as const;
 
 /** Credit note statuses subtracted from revenue (database values). */
@@ -24,6 +25,7 @@ export const REVENUE_CREDIT_NOTE_STATUSES = [
 export const OUTSTANDING_INVOICE_STATUSES = [
   INVOICE_STATUS.SENT,
   INVOICE_STATUS.PARTIAL,
+  INVOICE_STATUS.PUBLISHED,
 ] as const;
 
 const INVOICE_STATUS_NAMES = {
@@ -58,7 +60,10 @@ function creditNoteStatusNames(ids: readonly number[]): string[] {
 export type ReportBasis = {
   /** Column that decides which period a document falls in. */
   dateField: "issue_date" | "due_date";
-  /** `gross_incl_vat` sums `total`; `net_excl_vat` would sum `subtotal`. */
+  /**
+   * `net_excl_vat` sums `total - tax_amount`; `gross_incl_vat` sums `total`
+   * (`balance` for unpaid invoices).
+   */
   amounts: "gross_incl_vat" | "net_excl_vat";
   /** Invoice statuses counted, by name. */
   statuses: string[];
@@ -70,17 +75,23 @@ export type ReportBasis = {
   conversion: "exchange_rate_stored_on_each_document";
 };
 
-/** Basis of `getRevenue`, `getRevenueByClient` and `getRevenueByPeriod`. */
+/**
+ * Basis of `getRevenue`, `getRevenueByClient` and `getRevenueByPeriod`.
+ * Revenue never includes VAT: VAT collected is owed to the tax office.
+ */
 export const REVENUE_BASIS: ReportBasis = {
   dateField: "issue_date",
-  amounts: "gross_incl_vat",
+  amounts: "net_excl_vat",
   statuses: invoiceStatusNames(REVENUE_INVOICE_STATUSES),
   creditNotes: "netted",
   creditNoteStatuses: creditNoteStatusNames(REVENUE_CREDIT_NOTE_STATUSES),
   conversion: "exchange_rate_stored_on_each_document",
 };
 
-/** Basis of `getOutstanding` and the unpaid-invoice queries (`balance`). */
+/**
+ * Basis of `getOutstanding` and the unpaid-invoice queries (`balance`).
+ * Outstanding stays with VAT: it is the amount the client still has to pay.
+ */
 export const OUTSTANDING_BASIS: ReportBasis = {
   dateField: "due_date",
   amounts: "gross_incl_vat",

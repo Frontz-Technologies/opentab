@@ -2,7 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -513,6 +513,23 @@ async function linkParentInvoiceIds(
 // On a re-import where every header row is a duplicate, every group
 // finds no header id and the items insert is a no-op — same as the
 // runner's ON-CONFLICT-DO-NOTHING contract for header rows.
+// The import writes header tax_amount = 0 (the file has only a total), but
+// the lines carry the real VAT. Reports read the header, so set it from the
+// lines: tax_amount = sum of line tax, subtotal = total - tax_amount. Sums in
+// cents so the header never drifts from the lines.
+function sumTaxByHeader(
+  rows: { id: string; taxAmount?: string | null }[],
+): Map<string, string> {
+  const cents = new Map<string, number>();
+  for (const r of rows) {
+    cents.set(
+      r.id,
+      (cents.get(r.id) ?? 0) + Math.round(Number(r.taxAmount ?? 0) * 100),
+    );
+  }
+  return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
+}
+
 async function insertLineItemsForHeaderImport(
   entityKey: "invoices" | "credit-notes",
   orgId: string,
@@ -605,6 +622,18 @@ async function insertLineItemsForHeaderImport(
     }
     if (itemRows.length > 0) {
       await db.insert(invoiceItems).values(itemRows);
+      const taxes = sumTaxByHeader(
+        itemRows.map((r) => ({ id: r.invoiceId, taxAmount: r.taxAmount })),
+      );
+      for (const [id, tax] of taxes) {
+        await db
+          .update(invoices)
+          .set({
+            taxAmount: tax,
+            subtotal: sql`${invoices.total}::numeric - ${tax}::numeric`,
+          })
+          .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
+      }
     }
     return;
   }
@@ -671,6 +700,18 @@ async function insertLineItemsForHeaderImport(
   }
   if (itemRows.length > 0) {
     await db.insert(creditNoteItems).values(itemRows);
+    const taxes = sumTaxByHeader(
+      itemRows.map((r) => ({ id: r.creditNoteId, taxAmount: r.taxAmount })),
+    );
+    for (const [id, tax] of taxes) {
+      await db
+        .update(creditNotes)
+        .set({
+          taxAmount: tax,
+          subtotal: sql`${creditNotes.total}::numeric - ${tax}::numeric`,
+        })
+        .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
+    }
   }
 }
 

@@ -18,6 +18,9 @@ import {
   INVOICE_STATUS,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
+// basis.ts holds only status constants (no database import), so it is safe in
+// a client file. The list uses the same unpaid statuses as the dashboard.
+import { OUTSTANDING_INVOICE_STATUSES } from "@/lib/reports/basis";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
@@ -41,8 +44,15 @@ const statusColors: Record<number, string> = {
   [INVOICE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
 
-function isOverdue(invoice: Invoice): boolean {
-  if (invoice.status !== INVOICE_STATUS.SENT) return false;
+export function isOverdue(
+  invoice: Pick<Invoice, "status" | "dueDate">,
+): boolean {
+  if (
+    !(OUTSTANDING_INVOICE_STATUSES as readonly number[]).includes(
+      invoice.status,
+    )
+  )
+    return false;
   if (!invoice.dueDate) return false;
   return new Date(invoice.dueDate) < new Date();
 }

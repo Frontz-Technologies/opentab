@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import type { Db } from "@opentab/db";
 import {
   REVENUE_INVOICE_STATUSES,
   REVENUE_CREDIT_NOTE_STATUSES,
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
+import { inList, rowsOf, netBaseAmount, grossBaseAmount } from "./sql";
+import type { DbInstance } from "./sql";
+import { resolveReclaimsVat } from "./vat-status";
 import type {
   RevenueByCientRow,
   TimeBucketRow,
@@ -16,31 +18,18 @@ import type {
   OutstandingInvoiceRow,
 } from "./types";
 
-type DbInstance = Pick<Db, "execute">;
-
 // Status lists come from ./basis, the single place that says what counts.
-// The values are integer constants, so sql.raw cannot carry user input.
-const inList = (ids: readonly number[]) => sql.raw(ids.join(", "));
 const REVENUE_INVOICE_IN = inList(REVENUE_INVOICE_STATUSES);
 const REVENUE_CREDIT_NOTE_IN = inList(REVENUE_CREDIT_NOTE_STATUSES);
-const OUTSTANDING_IN = inList(OUTSTANDING_INVOICE_STATUSES);
 
-// drizzle's `db.execute()` returns `RowList[]` for postgres-js but
-// `{ rows: RowList[] }` for PGlite. Normalise so test + prod agree.
-function rowsOf(result: unknown): Record<string, unknown>[] {
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  if (
-    result &&
-    typeof result === "object" &&
-    Array.isArray((result as { rows?: unknown }).rows)
-  ) {
-    return (result as { rows: Record<string, unknown>[] }).rows;
-  }
-  return [];
-}
+// One definition of "unpaid", used by every outstanding query.
+const outstandingFilter = (orgId: string) => sql`
+  org_id = ${orgId}
+  AND status IN (${inList(OUTSTANDING_INVOICE_STATUSES)})
+  AND balance::numeric > 0`;
 
-// Revenue is computed as: SUM(invoice.total) − SUM(credit_note.total)
-// for the same period. Which statuses count is set in ./basis
+// Revenue is computed as: SUM(invoice.total − tax_amount) − SUM(credit_note
+// .total − tax_amount) for the same period, so it never includes VAT. Which statuses count is set in ./basis
 // (REVENUE_INVOICE_STATUSES, REVENUE_CREDIT_NOTE_STATUSES); cancelled
 // documents are excluded on both sides.
 //
@@ -58,14 +47,14 @@ export async function getRevenue(
   const endDate = end.toISOString().slice(0, 10);
   const [invResult, cnResult] = await Promise.all([
     dbInstance.execute(sql`
-      SELECT COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS total, COUNT(*)::int AS count
+      SELECT COALESCE(SUM(${netBaseAmount()}), 0) AS total, COUNT(*)::int AS count
       FROM invoice
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_INVOICE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
     dbInstance.execute(sql`
-      SELECT COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS credits
+      SELECT COALESCE(SUM(${netBaseAmount()}), 0) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
@@ -93,7 +82,7 @@ export async function getRevenueByClient(
     WITH inv AS (
       SELECT contact_id,
         (array_agg(contact_name ORDER BY issue_date DESC, id))[1] AS contact_name,
-        SUM(total::numeric * exchange_rate::numeric) AS total, COUNT(*)::int AS invoice_count
+        SUM(${netBaseAmount()}) AS total, COUNT(*)::int AS invoice_count
       FROM invoice
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_INVOICE_IN})
@@ -101,7 +90,7 @@ export async function getRevenueByClient(
       GROUP BY contact_id
     ),
     cn AS (
-      SELECT contact_id, SUM(total::numeric * exchange_rate::numeric) AS credits
+      SELECT contact_id, SUM(${netBaseAmount()}) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
@@ -140,7 +129,7 @@ export async function getRevenueByPeriod(
   const result = await dbInstance.execute(sql`
     WITH inv AS (
       SELECT date_trunc(${bucket}, issue_date::timestamp) AS bucket,
-        SUM(total::numeric * exchange_rate::numeric) AS total
+        SUM(${netBaseAmount()}) AS total
       FROM invoice
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_INVOICE_IN})
@@ -149,7 +138,7 @@ export async function getRevenueByPeriod(
     ),
     cn AS (
       SELECT date_trunc(${bucket}, issue_date::timestamp) AS bucket,
-        SUM(total::numeric * exchange_rate::numeric) AS credits
+        SUM(${netBaseAmount()}) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
@@ -169,14 +158,21 @@ export async function getRevenueByPeriod(
   }));
 }
 
+// Expenses are shown without VAT only when the business reclaims it (see
+// resolveReclaimsVat). Otherwise VAT paid is a cost and the full amount stays.
+function expenseAmount(reclaimsVat: boolean, alias: "" | "e" = "") {
+  return reclaimsVat ? netBaseAmount(alias) : grossBaseAmount(alias);
+}
+
 export async function getExpenseTotal(
   orgId: string,
   start: Date,
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<{ total: number; count: number }> {
+  const amount = expenseAmount(await resolveReclaimsVat(orgId, dbInstance));
   const result = await dbInstance.execute(sql`
-    SELECT COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS total, COUNT(*)::int AS count
+    SELECT COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
     FROM expense
     WHERE org_id = ${orgId}
       AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
@@ -193,15 +189,19 @@ export async function getExpensesByCategory(
 ): Promise<ExpenseByCategoryRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
+  const amount = expenseAmount(
+    await resolveReclaimsVat(orgId, dbInstance),
+    "e",
+  );
   const result = await dbInstance.execute(sql`
     SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
-      COALESCE(SUM(e.total::numeric * e.exchange_rate::numeric), 0) AS total
+      COALESCE(SUM(${amount}), 0) AS total
     FROM expense e
     LEFT JOIN expense_category ec ON ec.id = e.category_id
     WHERE e.org_id = ${orgId}
       AND e.expense_date BETWEEN ${startDate} AND ${endDate}
     GROUP BY e.category_id, ec.name
-    ORDER BY SUM(e.total::numeric * e.exchange_rate::numeric) DESC
+    ORDER BY SUM(${amount}) DESC
   `);
   const rows = rowsOf(result);
   const totalExpenses = rows.reduce((sum, r) => sum + Number(r.total), 0);
@@ -239,9 +239,7 @@ export async function getOutstanding(
       COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN balance::numeric * exchange_rate::numeric ELSE 0 END), 0) AS overdue_total,
       COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN 1 ELSE 0 END), 0)::int AS overdue_count
     FROM invoice
-    WHERE org_id = ${orgId}
-      AND status IN (${OUTSTANDING_IN})
-      AND balance::numeric > 0
+    WHERE ${outstandingFilter(orgId)}
   `);
   const row = rowsOf(result)[0] ?? {
     total: 0,
@@ -286,9 +284,7 @@ export async function getOutstandingAgeing(
       COALESCE(SUM(balance::numeric * exchange_rate::numeric), 0) AS total,
       COUNT(*)::int AS count
     FROM invoice
-    WHERE org_id = ${orgId}
-      AND status IN (${OUTSTANDING_IN})
-      AND balance::numeric > 0
+    WHERE ${outstandingFilter(orgId)}
     GROUP BY 1
   `);
   const byName = new Map(rowsOf(result).map((r) => [String(r.bucket), r]));
@@ -325,9 +321,7 @@ export async function listOutstandingInvoices(
       CASE WHEN due_date IS NULL THEN 0
         ELSE GREATEST(${opts.today}::date - due_date, 0) END AS days_overdue
     FROM invoice
-    WHERE org_id = ${orgId}
-      AND status IN (${OUTSTANDING_IN})
-      AND balance::numeric > 0
+    WHERE ${outstandingFilter(orgId)}
       ${overdueOnly}
     ORDER BY due_date ASC NULLS LAST, id ASC
     LIMIT ${Math.trunc(opts.limit)} OFFSET ${Math.trunc(opts.offset)}
@@ -360,23 +354,43 @@ export async function listOutstandingInvoices(
   };
 }
 
+// VAT collected per rate: invoices counted as revenue, minus credit notes
+// counted as revenue (by the credit note's own date). The base is the net
+// amount (line_total - tax_amount), also for tax-inclusive prices, so
+// base + VAT per rate equals the document line totals.
 export async function getOutputVat(
   orgId: string,
   start: Date,
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
+  const startDate = start.toISOString().slice(0, 10);
+  const endDate = end.toISOString().slice(0, 10);
   const result = await dbInstance.execute(sql`
-    SELECT ii.tax_rate,
-      COALESCE(SUM(ii.quantity::numeric * ii.unit_price::numeric * i.exchange_rate::numeric), 0) AS taxable_base,
-      COALESCE(SUM(ii.tax_amount::numeric * i.exchange_rate::numeric), 0) AS vat_amount
-    FROM invoice_item ii
-    JOIN invoice i ON i.id = ii.invoice_id
-    WHERE i.org_id = ${orgId}
-      AND i.status IN (2, 3, 4)
-      AND i.issue_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
-    GROUP BY ii.tax_rate
-    ORDER BY ii.tax_rate DESC
+    WITH lines AS (
+      SELECT ii.tax_rate,
+        (ii.line_total::numeric - ii.tax_amount::numeric) * i.exchange_rate::numeric AS base,
+        ii.tax_amount::numeric * i.exchange_rate::numeric AS vat
+      FROM invoice_item ii
+      JOIN invoice i ON i.id = ii.invoice_id
+      WHERE i.org_id = ${orgId}
+        AND i.status IN (${REVENUE_INVOICE_IN})
+        AND i.issue_date BETWEEN ${startDate} AND ${endDate}
+      UNION ALL
+      SELECT ci.tax_rate,
+        -(ci.line_total::numeric - ci.tax_amount::numeric) * c.exchange_rate::numeric,
+        -ci.tax_amount::numeric * c.exchange_rate::numeric
+      FROM credit_note_item ci
+      JOIN credit_note c ON c.id = ci.credit_note_id
+      WHERE c.org_id = ${orgId}
+        AND c.status IN (${REVENUE_CREDIT_NOTE_IN})
+        AND c.issue_date BETWEEN ${startDate} AND ${endDate}
+    )
+    SELECT tax_rate, COALESCE(SUM(base), 0) AS taxable_base,
+      COALESCE(SUM(vat), 0) AS vat_amount
+    FROM lines
+    GROUP BY tax_rate
+    ORDER BY tax_rate DESC
   `);
   const rows = rowsOf(result);
   return rows.map((r) => ({
@@ -395,7 +409,7 @@ export async function getInputVat(
 ): Promise<VatLineRow[]> {
   const result = await dbInstance.execute(sql`
     SELECT ei.tax_rate,
-      COALESCE(SUM(ei.quantity::numeric * ei.unit_price::numeric * e.exchange_rate::numeric), 0) AS taxable_base,
+      COALESCE(SUM((ei.line_total::numeric - ei.tax_amount::numeric) * e.exchange_rate::numeric), 0) AS taxable_base,
       COALESCE(SUM(ei.tax_amount::numeric * e.exchange_rate::numeric), 0) AS vat_amount
     FROM expense_item ei
     JOIN expense e ON e.id = ei.expense_id
@@ -420,9 +434,10 @@ export async function getExpensesByPeriod(
   bucket: "day" | "week" | "month",
   dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
+  const amount = expenseAmount(await resolveReclaimsVat(orgId, dbInstance));
   const result = await dbInstance.execute(sql`
     SELECT date_trunc(${bucket}, expense_date::timestamp) AS bucket,
-      COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS total
+      COALESCE(SUM(${amount}), 0) AS total
     FROM expense
     WHERE org_id = ${orgId}
       AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}

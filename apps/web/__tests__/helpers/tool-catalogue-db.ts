@@ -66,6 +66,7 @@ export async function addInvoice(
     status: number;
     total: string;
     subtotal?: string;
+    taxAmount?: string;
     balance?: string;
     dueDate?: string | null;
     currencyCode?: string;
@@ -86,6 +87,7 @@ export async function addInvoice(
       currencyCode: v.currencyCode ?? "EUR",
       exchangeRate: v.exchangeRate ?? "1.000000",
       subtotal: v.subtotal ?? v.total,
+      taxAmount: v.taxAmount ?? "0.00",
       total: v.total,
       balance: v.balance ?? v.total,
     })
@@ -101,6 +103,7 @@ export async function addCreditNote(
     issueDate: string;
     status: number;
     total: string;
+    taxAmount?: string;
   },
 ) {
   seq += 1;
@@ -112,7 +115,7 @@ export async function addCreditNote(
     issueDate: v.issueDate,
     status: v.status,
     subtotal: v.total,
-    taxAmount: "0.00",
+    taxAmount: v.taxAmount ?? "0.00",
     total: v.total,
     reason: CREDIT_NOTE_REASON.RETURN,
   });

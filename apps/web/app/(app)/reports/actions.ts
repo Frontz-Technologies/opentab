@@ -13,6 +13,7 @@ import {
   getOutputVat,
   getInputVat,
 } from "@/lib/reports/queries";
+import { resolveReclaimsVat } from "@/lib/reports/vat-status";
 import { getCountryProvider } from "@/lib/country";
 import { pnlToCsv } from "@/lib/reports/export/csv";
 
@@ -37,13 +38,15 @@ export async function getPnlReport(
 
   const bucket = timeBucket("month");
 
-  const [rev, revByClient, revByPeriod, exp, expByCat] = await Promise.all([
-    getRevenue(orgId, start, end),
-    getRevenueByClient(orgId, start, end),
-    getRevenueByPeriod(orgId, start, end, bucket),
-    getExpenseTotal(orgId, start, end),
-    getExpensesByCategory(orgId, start, end),
-  ]);
+  const [rev, revByClient, revByPeriod, exp, expByCat, expensesExcludeVat] =
+    await Promise.all([
+      getRevenue(orgId, start, end),
+      getRevenueByClient(orgId, start, end),
+      getRevenueByPeriod(orgId, start, end, bucket),
+      getExpenseTotal(orgId, start, end),
+      getExpensesByCategory(orgId, start, end),
+      resolveReclaimsVat(orgId),
+    ]);
 
   const [prevRev, prevExp] = await Promise.all([
     getRevenue(orgId, prevStart, prevEnd),
@@ -66,6 +69,7 @@ export async function getPnlReport(
     },
     netProfit,
     profitMargin,
+    expensesExcludeVat,
     comparison: {
       revenueChange:
         prevRev.total > 0
