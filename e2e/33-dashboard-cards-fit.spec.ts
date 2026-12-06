@@ -45,14 +45,15 @@ test.describe("Dashboard summary cards never cut an amount", () => {
       type: "supplier",
     });
 
-    // Eight-digit revenue.
+    // Eight-digit revenue. Whole numbers: the form reads "." as a thousands
+    // separator in the default number format.
     await page.goto("/invoices/new");
     await pickClient(page, "Cards Fit Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {
       name: "Large project",
       qty: "1",
-      price: "12345678.90",
+      price: "12345678",
     });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/invoices", { timeout: 15000 });
