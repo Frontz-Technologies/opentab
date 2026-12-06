@@ -1,5 +1,8 @@
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 
+// Safe upper bound for one character of a bold tabular figure, in em.
+const EM_PER_CHAR = 0.7;
+
 interface KpiCardProps {
   label: string;
   value: string;
@@ -18,8 +21,7 @@ export function KpiCard({
   variant = "default",
 }: KpiCardProps) {
   // Largest size per breakpoint; the inline font-size then shrinks the value
-  // until it fits the card, whatever the amount or currency symbol. 0.7em is
-  // a safe upper bound for one character of a bold tabular figure.
+  // until it fits the card, whatever the amount or currency symbol.
   const capClass =
     variant === "hero"
       ? "[--cap:1.875rem] sm:[--cap:2.25rem] lg:[--cap:3rem]"
@@ -39,7 +41,7 @@ export function KpiCard({
           data-testid="kpi-value"
           className={valueClass}
           style={{
-            fontSize: `min(var(--cap), calc(100cqw / ${(Math.max(value.length, 1) * 7) / 10}))`,
+            fontSize: `min(var(--cap), calc(100cqw / ${Math.max(value.length, 1) * EM_PER_CHAR}))`,
           }}
         >
           {value}
