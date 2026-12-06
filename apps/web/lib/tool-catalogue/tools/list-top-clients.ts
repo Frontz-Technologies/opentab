@@ -18,8 +18,6 @@ import {
 } from "./shared";
 
 const MAX_LIMIT = 25;
-// Rows read before merging renamed clients and cutting to `limit`.
-const FETCH_LIMIT = 50;
 
 const inputSchema = z.object({
   ...periodInputShape,
@@ -69,36 +67,14 @@ export const listTopClients = defineCatalogueTool({
     const [revenue, rows] = await Promise.all([
       getRevenue(ctx.orgId, start, end, ctx.db),
       getRevenueByClient(ctx.orgId, start, end, ctx.db, {
-        limit: FETCH_LIMIT,
+        limit: input.limit,
       }),
     ]);
 
-    // A client renamed between invoices comes back as several rows.
-    const merged = new Map<
-      string,
-      { name: string; total: number; invoiceCount: number }
-    >();
-    for (const r of rows) {
-      const m = merged.get(r.contactId);
-      if (m) {
-        m.total += r.total;
-        m.invoiceCount += r.invoiceCount;
-      } else {
-        merged.set(r.contactId, {
-          name: r.displayName,
-          total: r.total,
-          invoiceCount: r.invoiceCount,
-        });
-      }
-    }
-    const listed = [...merged.entries()]
-      .sort((a, b) => b[1].total - a[1].total)
-      .slice(0, input.limit);
-
     const total = roundMoney(revenue.total);
-    const clients = listed.map(([contactId, c]) => ({
-      contactId,
-      name: sanitizeUntrusted(c.name),
+    const clients = rows.map((c) => ({
+      contactId: c.contactId,
+      name: sanitizeUntrusted(c.displayName),
       invoiceCount: c.invoiceCount,
       total: roundMoney(c.total),
       share: percentOf(c.total, total),
@@ -124,7 +100,7 @@ export const listTopClients = defineCatalogueTool({
           id: c.contactId,
           label: c.name,
         })),
-        clients.length,
+        revenue.count,
       ),
     };
   },

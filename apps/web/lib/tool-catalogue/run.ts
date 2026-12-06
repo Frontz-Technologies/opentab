@@ -28,7 +28,20 @@ export async function executeTool(
         .join("; "),
     );
   }
-  const raw = await tool.handler(ctx, parsed.data);
+  let raw: unknown;
+  try {
+    raw = await tool.handler(ctx, parsed.data);
+  } catch (e) {
+    if (e instanceof ToolError) throw e;
+    // A database or library error can carry SQL and parameters (the org
+    // id); the AI SDK hands tool error text to the model, so keep it out.
+    log.error("tool handler failed", {
+      tool: tool.name,
+      orgId: ctx.orgId,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    throw new ToolError("failed", `${tool.name} could not be completed`);
+  }
   const checked = tool.outputSchema.safeParse(raw);
   if (!checked.success) {
     log.error("tool output failed its schema", {

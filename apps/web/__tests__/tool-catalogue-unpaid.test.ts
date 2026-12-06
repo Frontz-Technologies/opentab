@@ -164,6 +164,20 @@ describe("list_unpaid_invoices", () => {
     expect(new Set(seen).size).toBe(6);
   });
 
+  it("reports the real total when the offset is past the last row", async () => {
+    const out = await run({ limit: 2, offset: 100 });
+    expect(out.invoices).toEqual([]);
+    expect(out.page).toEqual({
+      total: 6,
+      limit: 2,
+      offset: 100,
+      hasMore: false,
+    });
+    expect(out.meta.sourceCount).toBe(6);
+    const overdue = await run({ filter: "overdue", offset: 100 });
+    expect(overdue.page.total).toBe(3);
+  });
+
   it("filter=overdue narrows the rows but not the totals", async () => {
     const all = await run();
     const out = await run({ filter: "overdue" });

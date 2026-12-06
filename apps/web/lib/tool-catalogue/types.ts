@@ -67,6 +67,7 @@ export function defineCatalogueTool<
 export type ToolErrorCode =
   | "invalid_input"
   | "invalid_output"
+  | "failed"
   | "output_too_large";
 
 /** Failure a caller can show to a user or a model. Message has no secrets. */

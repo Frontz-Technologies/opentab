@@ -316,14 +316,14 @@ export async function listOutstandingInvoices(
 ): Promise<{ rows: OutstandingInvoiceRow[]; total: number }> {
   const overdueOnly =
     opts.filter === "overdue" ? sql`AND due_date < ${opts.today}::date` : sql``;
-  const result = await dbInstance.execute(sql`
+  const [result, countResult] = await Promise.all([
+    dbInstance.execute(sql`
     SELECT id, invoice_number, contact_id, contact_name, issue_date, due_date,
       currency_code,
       balance::numeric AS balance_original,
       balance::numeric * exchange_rate::numeric AS balance,
       CASE WHEN due_date IS NULL THEN 0
-        ELSE GREATEST(${opts.today}::date - due_date, 0) END AS days_overdue,
-      COUNT(*) OVER()::int AS total_rows
+        ELSE GREATEST(${opts.today}::date - due_date, 0) END AS days_overdue
     FROM invoice
     WHERE org_id = ${orgId}
       AND status IN (${OUTSTANDING_IN})
@@ -331,7 +331,17 @@ export async function listOutstandingInvoices(
       ${overdueOnly}
     ORDER BY due_date ASC NULLS LAST, id ASC
     LIMIT ${Math.trunc(opts.limit)} OFFSET ${Math.trunc(opts.offset)}
-  `);
+  `),
+    // Counted apart so a page past the end still reports the real total.
+    dbInstance.execute(sql`
+    SELECT COUNT(*)::int AS total
+    FROM invoice
+    WHERE org_id = ${orgId}
+      AND status IN (${OUTSTANDING_IN})
+      AND balance::numeric > 0
+      ${overdueOnly}
+  `),
+  ]);
   const rows = rowsOf(result);
   return {
     rows: rows.map((r) => ({
@@ -346,7 +356,7 @@ export async function listOutstandingInvoices(
       balance: Number(r.balance),
       daysOverdue: Number(r.days_overdue),
     })),
-    total: rows.length > 0 ? Number(rows[0].total_rows) : 0,
+    total: Number(rowsOf(countResult)[0]?.total ?? 0),
   };
 }
 

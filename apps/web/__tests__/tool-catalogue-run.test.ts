@@ -148,6 +148,33 @@ describe("tool catalogue", () => {
         handler: async () => output as never,
       });
 
+    it("hides the text of an unexpected handler error", async () => {
+      const leaky = defineCatalogueTool({
+        name: "get_leaky_thing",
+        title: "Leaky",
+        description: "Leaky",
+        inputSchema: z.object({}),
+        outputSchema: z.object({ a: z.string() }),
+        annotations: {
+          readOnlyHint: true,
+          openWorldHint: false,
+          idempotentHint: true,
+        },
+        handler: async () => {
+          throw new Error(
+            `Failed query: select * from invoice params: ${ORG_A}`,
+          );
+        },
+      });
+      const err = (await executeTool(leaky, ctxFor(db, ORG_A), {}).catch(
+        (e) => e,
+      )) as ToolError;
+      expect(err).toBeInstanceOf(ToolError);
+      expect(err.code).toBe("failed");
+      expect(err.message).not.toMatch(/select|invoice|params/i);
+      expect(err.message).not.toContain(ORG_A);
+    });
+
     it("rejects invalid input before running the handler", async () => {
       await expect(
         executeTool(fake({ a: "x" }), ctxFor(db, ORG_A), { n: "no" }),

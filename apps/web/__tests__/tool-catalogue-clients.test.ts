@@ -121,6 +121,12 @@ describe("list_top_clients", () => {
     expect(out.otherShare).toBe(-5.4);
   });
 
+  it("counts the invoices behind the figures in meta.sourceCount", async () => {
+    const out = await run({ ...APRIL, limit: 1 });
+    expect(out.meta.sourceCount).toBe(4);
+    expect(out.meta.sources).toHaveLength(1);
+  });
+
   it("returns a plain one-line name of at most 80 characters", async () => {
     const out = await run(APRIL);
     const name: string = out.clients[2].name;
