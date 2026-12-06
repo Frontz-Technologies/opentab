@@ -34,7 +34,7 @@ Walk this list for a change before you call it verified. Skip an item only when 
 
 ## Feature and data limits
 
-- The AI chat route returns 404 unless `NEXT_PUBLIC_FEATURE_AI_CHAT=true` was set before the server started. Live AI checks also need a model key (`OPENROUTER_API_KEY`) from the environment. Never print it or let it appear in logs or screenshots.
+- The AI chat route returns 404 unless `NEXT_PUBLIC_FEATURE_AI_CHAT=on` was set before the server started. Live AI checks also need a model key (`OPENROUTER_API_KEY`) from the environment. Never print it or let it appear in logs or screenshots.
 - The demo data has no confirmed e-invoicing submission, so the PDF footer for a confirmed submission can only be checked by unit tests.
 
 ## Evidence for a PR

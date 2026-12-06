@@ -12,7 +12,6 @@
 // Exit codes: 0 ok, 1 a file got worse, 2 tool error.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,7 +128,7 @@ async function main() {
       (await eslint.lintText(code, { filePath }))[0]?.messages ?? [];
     files.push({
       path: e.path,
-      head: await lint(readFileSync(filePath, "utf8")),
+      head: await lint(git(["show", `HEAD:${e.path}`])),
       base: e.basePath
         ? await lint(git(["show", `${mergeBase}:${e.basePath}`]))
         : null,
