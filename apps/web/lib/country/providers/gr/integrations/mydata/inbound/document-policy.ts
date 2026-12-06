@@ -1,6 +1,6 @@
 // What each myDATA document type becomes. Types are from the spec's invoice
 // type table (section 8.1, v2.0.2). An unknown code never throws: it is
-// stored as ignored. Credit types are 5.1, 5.2, 11.4, 13.31 and 14.31.
+// stored as ignored. Credit types are 5.1, 5.2, 8.5, 11.4, 13.31 and 14.31.
 
 export type PolicyDirection = "received" | "issued";
 
@@ -17,6 +17,8 @@ export const IGNORE_REASON = {
   TYPE_NOT_USED: "type_not_used",
   UNKNOWN_TYPE: "unknown_type",
   EVENT_NOT_USED: "event_not_used",
+  /** Records a card payment of a sale that has its own document. */
+  POS_PAYMENT_RECORD: "pos_payment_record",
   ISSUED_HERE: "issued_here",
 } as const;
 
@@ -37,7 +39,7 @@ export interface PolicyResult {
 interface Row {
   kind: PolicyKind;
   /** What the type is, before direction. */
-  group: "money" | "retail" | "credit" | "manual" | "unused";
+  group: "money" | "retail" | "credit" | "manual" | "pos_payment" | "unused";
 }
 
 const ROWS: Record<string, Row> = {};
@@ -55,10 +57,16 @@ set(["2.1", "2.2", "2.3", "2.4"], { kind: "invoice", group: "money" });
 // simplified invoice, 11.5 retail receipt on behalf of third parties.
 set(["11.1", "11.2", "11.5"], { kind: "receipt", group: "retail" });
 set(["11.3"], { kind: "invoice", group: "retail" });
-set(["5.1", "5.2", "11.4", "13.31", "14.31"], {
+// 8.5 is the POS refund receipt: it gives money back, so it goes the credit
+// way (stored for the user, never an expense or an invoice).
+set(["5.1", "5.2", "8.5", "11.4", "13.31", "14.31"], {
   kind: "credit_note",
   group: "credit",
 });
+// 8.4 is the POS payment receipt. It records the card payment of a sale that
+// is reported by its own document, so drafting it would count the same money
+// twice. It is ignored, with its own reason.
+set(["8.4"], { kind: "receipt", group: "pos_payment" });
 // Recorded by the receiver (13.x, 14.x, 15.1, 16.1). The spec does not say
 // which party is the supplier in these types, so they are never drafted.
 set(["13.1", "13.2", "13.3", "13.4", "13.30"], {
@@ -69,8 +77,8 @@ set(["14.1", "14.2", "14.3", "14.4", "14.5", "14.30", "15.1", "16.1"], {
   kind: "invoice",
   group: "manual",
 });
-// Acquisition titles, contracts, rents and special income records: money may
-// be involved but the right treatment needs a person.
+// Acquisition titles, contracts, rents (8.1, 8.2) and special income records:
+// money may be involved but the right treatment needs a person. Never drafted.
 set(["3.1", "3.2", "7.1", "8.1", "8.2"], { kind: "invoice", group: "manual" });
 // Self-delivery, POS collection records, purchase orders, delivery and
 // dispatch documents, type 12, accounting entries 17.x.
@@ -78,8 +86,6 @@ set(
   [
     "6.1",
     "6.2",
-    "8.4",
-    "8.5",
     "8.6",
     "9.1",
     "9.2",
@@ -96,6 +102,11 @@ set(
   ],
   { kind: "invoice", group: "unused" },
 );
+
+/** The invoice types that give money back, for tests against the mapper. */
+export function creditInvoiceTypes(): string[] {
+  return Object.keys(ROWS).filter((t) => ROWS[t]!.group === "credit");
+}
 
 const base = { paidOnSpot: false, manualOnly: false };
 
@@ -119,6 +130,13 @@ export function documentPolicy(
         action: "ignore",
         kind: row.kind,
         reason: IGNORE_REASON.TYPE_NOT_USED,
+      };
+    case "pos_payment":
+      return {
+        ...base,
+        action: "ignore",
+        kind: row.kind,
+        reason: IGNORE_REASON.POS_PAYMENT_RECORD,
       };
     case "credit":
       return { ...base, action: "credit", kind: row.kind };

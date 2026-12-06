@@ -3,7 +3,9 @@ import {
   documentPolicy,
   paidByCashOrCard,
   IGNORE_REASON,
+  creditInvoiceTypes,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/document-policy";
+import { CREDIT_NOTE_TYPES } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
 
 describe("documentPolicy", () => {
   it("turns received money documents into expenses and issued ones into invoices", () => {
@@ -66,7 +68,7 @@ describe("documentPolicy", () => {
   });
 
   it("ignores 17.x, delivery documents and POS records with a reason", () => {
-    for (const t of ["17.1", "17.6", "9.3", "10.1", "8.4", "6.1", "12"]) {
+    for (const t of ["17.1", "17.6", "9.3", "10.1", "6.1", "12"]) {
       expect(documentPolicy(t, "received")).toMatchObject({
         action: "ignore",
         reason: IGNORE_REASON.TYPE_NOT_USED,
@@ -90,5 +92,45 @@ describe("paidByCashOrCard", () => {
     expect(paidByCashOrCard(["3", "7"])).toBe(true);
     expect(paidByCashOrCard(["3", "5"])).toBe(false);
     expect(paidByCashOrCard([])).toBe(false);
+  });
+});
+
+describe("group 8 and credit types", () => {
+  it("agrees with the mapper on which types give money back", () => {
+    expect([...CREDIT_NOTE_TYPES].sort()).toEqual(creditInvoiceTypes().sort());
+    for (const t of CREDIT_NOTE_TYPES) {
+      for (const d of ["received", "issued"] as const) {
+        expect(documentPolicy(t, d)).toMatchObject({
+          action: "credit",
+          kind: "credit_note",
+        });
+      }
+    }
+  });
+
+  it("never turns 8.4, 8.5, 8.1 or 8.2 into an expense or an invoice", () => {
+    for (const d of ["received", "issued"] as const) {
+      expect(documentPolicy("8.4", d)).toMatchObject({
+        action: "ignore",
+        reason: IGNORE_REASON.POS_PAYMENT_RECORD,
+      });
+      expect(documentPolicy("8.5", d).action).toBe("credit");
+      for (const t of ["8.1", "8.2"]) {
+        expect(documentPolicy(t, d)).toMatchObject({
+          action: "unmatched",
+          manualOnly: true,
+        });
+      }
+    }
+  });
+
+  it("gives no known type a plain money action by default", () => {
+    for (const t of ["8.6", "9.3", "17.1", "99.9", ""]) {
+      for (const d of ["received", "issued"] as const) {
+        expect(["expense", "invoice"]).not.toContain(
+          documentPolicy(t, d).action,
+        );
+      }
+    }
   });
 });
