@@ -21,6 +21,7 @@ const STRICT_LIB_MODULES = [
   "fx",
   "net-safety",
   "tool-catalogue",
+  "documents",
 ];
 
 const eslintConfig = [

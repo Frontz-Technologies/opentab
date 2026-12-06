@@ -1,0 +1,34 @@
+/**
+ * Documents module — ingests normalised source records (tax-authority or
+ * mailbox documents) into `inbound_document`, links them to existing
+ * expenses and invoices, drafts expenses for unmatched received records,
+ * raises flags on conflicts and lists exceptions.
+ *
+ * Records are only read and linked. Nothing here issues an invoice or
+ * submits anything to a tax system, and there is no network access.
+ *
+ * @example
+ *   import { ingestSourceRecord, listExceptions } from "@/lib/documents";
+ *
+ *   const outcome = await ingestSourceRecord(orgId, record);
+ *   if (outcome.kind === "flagged") notify(outcome.flagIds);
+ */
+export { ingestSourceRecord } from "./ingest";
+export { findCanonicalMatch } from "./match";
+export type { CanonicalMatch, MatchTarget } from "./match";
+export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+export { listExceptions } from "./exceptions";
+export type { ExceptionPeriod } from "./exceptions";
+export { listDocuments } from "./list";
+export { resolveFlag, confirmNoVat } from "./flags";
+export type { FlagAction, ResolveFlagResult } from "./flags";
+export { markSourceRecordsDeleted } from "./delete-hook";
+export { sourceRecordSchema } from "./types";
+export type {
+  DocumentRow,
+  ExceptionKind,
+  ExceptionRow,
+  IngestOutcome,
+  SourceRecord,
+  SourceRecordInput,
+} from "./types";
