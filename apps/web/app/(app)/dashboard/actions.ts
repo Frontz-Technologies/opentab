@@ -16,7 +16,7 @@ import {
   getRevenueByClient,
   getExpensesByCategory,
 } from "@/lib/reports/queries";
-import { resolveReclaimsVat } from "@/lib/reports/vat-status";
+import { resolveReclaimsVat } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";

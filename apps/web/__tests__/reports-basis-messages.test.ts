@@ -21,9 +21,9 @@ describe("basis and VAT status messages", () => {
   for (const [locale, messages] of Object.entries(LOCALES)) {
     it(`${locale} has every key, filled in`, () => {
       for (const [ns, key] of KEYS) {
-        const value = (messages as Record<string, Record<string, string>>)[ns][
-          key
-        ];
+        const value = (
+          messages as unknown as Record<string, Record<string, string>>
+        )[ns][key];
         expect(value, `${locale}.${ns}.${key}`).toBeTruthy();
       }
     });

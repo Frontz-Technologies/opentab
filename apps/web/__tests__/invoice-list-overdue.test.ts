@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { INVOICE_STATUS as S } from "@opentab/db/schema";
-import { OUTSTANDING_INVOICE_STATUSES } from "@/lib/reports/basis";
+import { OUTSTANDING_INVOICE_STATUSES } from "@/lib/reports";
 import { isOverdue } from "@/app/(app)/invoices/invoice-list";
 
 // The invoice list marks an invoice overdue for the same statuses that the

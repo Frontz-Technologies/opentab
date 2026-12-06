@@ -1,4 +1,8 @@
-import { INVOICE_STATUS, CREDIT_NOTE_STATUS } from "@opentab/db/schema";
+import {
+  INVOICE_STATUS,
+  CREDIT_NOTE_STATUS,
+  UNPAID_INVOICE_STATUSES,
+} from "@opentab/db/schema";
 
 /**
  * What the report queries count, in one place. The SQL in `queries.ts` reads
@@ -22,11 +26,7 @@ export const REVENUE_CREDIT_NOTE_STATUSES = [
 ] as const;
 
 /** Invoice statuses counted as unpaid, together with `balance > 0`. */
-export const OUTSTANDING_INVOICE_STATUSES = [
-  INVOICE_STATUS.SENT,
-  INVOICE_STATUS.PARTIAL,
-  INVOICE_STATUS.PUBLISHED,
-] as const;
+export const OUTSTANDING_INVOICE_STATUSES = UNPAID_INVOICE_STATUSES;
 
 const INVOICE_STATUS_NAMES = {
   [INVOICE_STATUS.DRAFT]: "draft",

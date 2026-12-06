@@ -13,7 +13,7 @@ import {
   getOutputVat,
   getInputVat,
 } from "@/lib/reports/queries";
-import { resolveReclaimsVat } from "@/lib/reports/vat-status";
+import { resolveReclaimsVat } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import { pnlToCsv } from "@/lib/reports/export/csv";
 
