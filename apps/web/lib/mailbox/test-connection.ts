@@ -31,11 +31,6 @@ function throttled(orgId: string, rowTime: Date | null): boolean {
   return throttleTestConnection(latest) !== null;
 }
 
-/** Test hook: clears the in-process throttle. */
-export function resetTestThrottle(): void {
-  lastTestByOrg.clear();
-}
-
 type Resolved =
   | { ok: true; conn: MailboxConnection }
   | { ok: false; code: MailboxErrorCode };
@@ -49,7 +44,10 @@ function resolveConnection(
   if (!row || !sameDestination(row, data)) {
     return { ok: false, code: "password_required" };
   }
-  return { ok: true, conn: { ...data, password: decryptField(row.passwordEncrypted) } };
+  return {
+    ok: true,
+    conn: { ...data, password: decryptField(row.passwordEncrypted) },
+  };
 }
 
 /**

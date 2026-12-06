@@ -52,7 +52,10 @@ export interface MailboxMessage {
    * a size limit asks for `limit + 1` and treats "more than limit" as too big.
    * Resolves to null when the part is not found.
    */
-  download(partId: string, opts: { maxBytes: number }): Promise<Readable | null>;
+  download(
+    partId: string,
+    opts: { maxBytes: number },
+  ): Promise<Readable | null>;
 }
 
 export interface PollOptions {

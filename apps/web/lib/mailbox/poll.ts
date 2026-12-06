@@ -11,11 +11,7 @@ import {
 } from "./cursor";
 import { mapImapError } from "./errors";
 import { readSyncState, writeSyncState } from "./sync-state";
-import type {
-  MailboxMessage,
-  PollOptions,
-  PollOutcome,
-} from "./types";
+import type { MailboxMessage, PollOptions, PollOutcome } from "./types";
 
 const log = createLogger("mailbox");
 
