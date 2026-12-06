@@ -225,16 +225,33 @@ export async function buildPackage(
     throw err;
   }
 
-  const fileSize = archive.pointer();
+  return markReady(orgId, packageId, key, {
+    entryCount: added,
+    missingCount: missing.size,
+    fileSize: archive.pointer(),
+  });
+}
+
+/**
+ * Sets the row `ready`, but only while it is still `building`. When the row
+ * was given up during the build, the ZIP just written is deleted and the
+ * row stays as it is.
+ */
+async function markReady(
+  orgId: string,
+  packageId: string,
+  key: string,
+  result: BuildResult,
+): Promise<BuildResult> {
   const expiresAt = new Date(Date.now() + PACKAGE_RETENTION_DAYS * 86_400_000);
   const updated = await db
     .update(accountantPackages)
     .set({
       status: ACCOUNTANT_PACKAGE_STATUS.READY,
       filePath: key,
-      fileSize,
-      entryCount: added,
-      missingCount: missing.size,
+      fileSize: result.fileSize,
+      entryCount: result.entryCount,
+      missingCount: result.missingCount,
       expiresAt,
     })
     .where(
@@ -246,19 +263,12 @@ export async function buildPackage(
     )
     .returning({ id: accountantPackages.id });
   if (updated.length === 0) {
-    // The row was given up while this job ran: drop the ZIP it just wrote.
     await deleteStoredFile(key);
     log.warn("package was given up during the build, ZIP removed", {
       packageId,
     });
     return { entryCount: 0, missingCount: 0, fileSize: 0 };
   }
-  log.info("package built", {
-    packageId,
-    entries: added,
-    missing: missing.size,
-    fileSize,
-    rssMb: rssMb(),
-  });
-  return { entryCount: added, missingCount: missing.size, fileSize };
+  log.info("package built", { packageId, ...result, rssMb: rssMb() });
+  return result;
 }
