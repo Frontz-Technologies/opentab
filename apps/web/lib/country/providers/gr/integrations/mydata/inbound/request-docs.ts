@@ -182,7 +182,11 @@ export async function requestPage(
     if ("page" in outcome) return outcome.page;
 
     const { error, waitMs } = outcome;
-    if (waitMs !== null && waitMs > REQUEST_LIMITS.maxWaitMs) {
+    if (
+      isRetryable(error) &&
+      waitMs !== null &&
+      waitMs > REQUEST_LIMITS.maxWaitMs
+    ) {
       throw new MydataInboundError("rate_limited", {
         status: error.status,
         retryAfterMs: waitMs,

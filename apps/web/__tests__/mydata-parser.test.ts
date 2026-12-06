@@ -239,6 +239,14 @@ describe("parseRequestedDoc: page-level rejections", () => {
     expect(err.code).toBe("too_large");
   });
 
+  it("does not count indentation between many children as text", () => {
+    const one = "<invoice/>";
+    const pad = "\n      ";
+    const body = `<RequestedDoc xmlns="${NS}"><invoicesDoc>${(pad + one).repeat(2000)}\n</invoicesDoc></RequestedDoc>`;
+    const page = parseRequestedDoc(Buffer.from(body));
+    expect(page.rejected).toHaveLength(2000);
+  });
+
   it("limits the length of one text value", () => {
     const xml = `<RequestedDoc xmlns="${NS}"><x>${"a".repeat(XML_LIMITS.maxTextLength + 1)}</x></RequestedDoc>`;
     expect(parseError(Buffer.from(xml)).code).toBe("unsafe_xml");

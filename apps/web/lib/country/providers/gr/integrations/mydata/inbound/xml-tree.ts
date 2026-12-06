@@ -72,13 +72,16 @@ export function parseXmlTree(body: Buffer): XmlNode {
       children: [],
     };
     const parent = stack[stack.length - 1];
+    // Text before a child is only layout (indentation), so drop it.
+    if (parent) parent.text = "";
     if (parent) parent.children.push(node);
     else root = node;
     stack.push(node);
   });
   const onText = (chunk: string) => {
     const current = stack[stack.length - 1];
-    if (!current) return;
+    // Only leaf text is kept; text between and after children is layout.
+    if (!current || current.children.length > 0) return;
     current.text += chunk;
     if (current.text.length > XML_LIMITS.maxTextLength) {
       throw new MydataInboundError("unsafe_xml");
