@@ -7,6 +7,11 @@
  * Records are only read and linked. Nothing here issues an invoice or
  * submits anything to a tax system, and there is no network access.
  *
+ * Ingests of one organisation take turns. A connector must catch the error
+ * of each record on its own, so one failing record does not stop a batch:
+ * a record the schema rejects (a ZodError) is permanent, so skip it; an
+ * `OrgLockTimeoutError` stored nothing, so run the record again later.
+ *
  * @example
  *   import { ingestSourceRecord, listExceptions } from "@/lib/documents";
  *
@@ -14,6 +19,7 @@
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
 export { ingestSourceRecord } from "./ingest";
+export { OrgLockTimeoutError } from "./lock";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";

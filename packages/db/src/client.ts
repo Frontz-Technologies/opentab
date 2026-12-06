@@ -11,6 +11,27 @@ export function createDb(connectionString: string) {
 export type Database = ReturnType<typeof createDb>;
 
 /**
+ * A small separate connection pool for advisory locks. It must stay apart
+ * from the shared pool: lock waiters hold their connection while they wait,
+ * and the lock holder needs the shared pool to do its work.
+ *
+ * `queue_timeout` is in seconds and `lock_timeout` in milliseconds, so a
+ * waiter gives up after about a minute in the queue plus a minute at the lock.
+ * `idle_in_transaction_session_timeout` ends a turn that holds the lock for
+ * more than five minutes.
+ */
+export function createLockClient(connectionString: string) {
+  return postgres(connectionString, {
+    max: 4,
+    queue_timeout: 60,
+    connection: {
+      lock_timeout: 60_000,
+      idle_in_transaction_session_timeout: 300_000,
+    },
+  });
+}
+
+/**
  * Common Postgres-flavoured Drizzle DB type satisfied by BOTH the
  * production `postgres-js` client and the `pglite` in-memory client
  * used in tests. Use this for `dbInstance` parameters in `apps/web/lib`
