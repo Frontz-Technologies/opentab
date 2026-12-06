@@ -138,7 +138,8 @@ function requestOnce(
 }
 
 // Errors that mean no connection was made, so the next address may be tried.
-// Timeouts after connecting and aborts are not in this list.
+// Timeouts after connecting and aborts are not in this list. An address that
+// never answers uses the whole deadline on purpose; no later one is tried.
 const CONNECT_FAILURE_CODES = new Set([
   "ECONNREFUSED",
   "EHOSTUNREACH",

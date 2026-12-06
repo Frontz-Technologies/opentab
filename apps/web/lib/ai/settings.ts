@@ -121,7 +121,9 @@ export async function isStoredBaseUrlRejected(
   const result = await validateAiBaseUrl(storedBaseUrl, {
     allowPrivate: isPrivateBaseUrlAllowed(),
   });
-  return !result.ok;
+  // "invalid" also covers a failed DNS lookup, which says nothing about the
+  // address being refused, so it does not raise the notice.
+  return !result.ok && result.reason !== "invalid";
 }
 
 const NOT_CONFIGURED = { ok: false, reason: "not_configured" } as const;
