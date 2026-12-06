@@ -280,6 +280,7 @@ describe("stage and complete a mailbox file", () => {
   it("keeps a not-invoice file, blocks its twin, and imports it anyway once", async () => {
     const orgF = await seedOrg(db(), "stage-import");
     const id = await stage(orgF, "newsletter");
+    expect(await ignoreStagedSource(orgB, id, NOT_INVOICE_REASON)).toBe(false);
     expect(await ignoreStagedSource(orgF, id, NOT_INVOICE_REASON)).toBe(true);
     expect(await stageSourceFile(orgF, input(pdf("newsletter")))).toEqual({
       kind: "duplicate",

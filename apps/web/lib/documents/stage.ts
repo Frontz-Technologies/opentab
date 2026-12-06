@@ -31,6 +31,7 @@ const stageSchema = z.object({
     .refine((b) => b.length > 0 && b.length <= SOURCE_FILE_MAX_BYTES),
   name: text(255),
   mimeType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
+  /** Unique per file: the caller joins the mail id and the file's sha256. */
   externalRef: text(255),
   /** The mail's own day (`YYYY-MM-DD`), kept for the period of a file no one read. */
   mailDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

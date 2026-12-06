@@ -25,8 +25,10 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** "1 234,5 €" style text to a plain decimal with at most 2 places, or "". */
 function toAmount(v: string | null): string {
-  const n = Number((v ?? "").replace(/[€$£¥\s]/g, "").replace(",", "."));
-  return Number.isFinite(n) && n >= 0 ? Number(n.toFixed(2)).toString() : "";
+  const plain = (v ?? "").replace(/[€$£¥\s]/g, "").replace(",", ".");
+  // Digits only: Number() would also take "0x10" or "1e3".
+  if (!/^\d+(\.\d+)?$/.test(plain)) return "";
+  return Number(Number(plain).toFixed(2)).toString();
 }
 
 /** Trimmed text, null when empty, undefined when unusable (control, too long). */

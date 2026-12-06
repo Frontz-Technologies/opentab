@@ -74,6 +74,7 @@ export async function completeSourceRecord(
         and(
           eq(inboundDocuments.id, inboundDocumentId),
           eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
           eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
           isNull(inboundDocuments.amount),
         ),
