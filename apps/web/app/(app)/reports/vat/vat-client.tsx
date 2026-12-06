@@ -15,15 +15,17 @@ function formatEur(n: number): string {
   return `€${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+interface VatClientProps {
+  defaultStart: string;
+  defaultEnd: string;
+  defaultPreset: Preset;
+}
+
 export function VatClient({
   defaultStart,
-  defaultPreset,
   defaultEnd,
-}: {
-  defaultStart: string;
-  defaultPreset: "month" | "quarter";
-  defaultEnd: string;
-}) {
+  defaultPreset,
+}: VatClientProps) {
   const t = useTranslations("reports");
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
