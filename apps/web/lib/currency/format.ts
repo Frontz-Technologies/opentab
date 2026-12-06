@@ -29,7 +29,12 @@ function getFormatter(currency: string, compact: boolean): Intl.NumberFormat {
             notation: "compact",
             maximumFractionDigits: 1,
           }
-        : { style: "currency", currency },
+        : {
+            style: "currency",
+            currency,
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          },
     );
     formatterCache.set(key, f);
   }
@@ -37,8 +42,8 @@ function getFormatter(currency: string, compact: boolean): Intl.NumberFormat {
 }
 
 /**
- * The one way to turn an amount into text. Digits come from the currency's
- * own rules (2 for EUR, 0 for JPY, 3 for KWD); separators from `numberFormat`.
+ * The one way to turn an amount into text. Always two decimals, as stored and
+ * printed on documents; separators from `numberFormat`.
  */
 export function formatMoney(
   amount: number,

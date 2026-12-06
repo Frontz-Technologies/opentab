@@ -36,3 +36,19 @@ describe("KpiCard value", () => {
     expect(el.style.fontSize).toContain("/ 9.1");
   });
 });
+
+describe("KpiCard shared size", () => {
+  it("sizes a short value like the longest value of its row", () => {
+    render(
+      <KpiCard
+        label="Expenses"
+        value="€9,00"
+        sizeChars={13}
+        icon={TrendingUp}
+        changePercent={null}
+        secondary=""
+      />,
+    );
+    expect(screen.getByTestId("kpi-value").style.fontSize).toContain("/ 9.1");
+  });
+});

@@ -99,6 +99,13 @@ export function DashboardClient({
     data.cashFlow.expenses,
   );
 
+  // The three smaller cards share the size the longest of them needs.
+  const sharedChars = Math.max(
+    money(data.outstanding.value).length,
+    money(data.expenses.value).length,
+    money(data.netProfit.value).length,
+  );
+
   return (
     <div className={isPending ? "opacity-60 transition-opacity" : ""}>
       <div className="mb-6">
@@ -126,6 +133,7 @@ export function DashboardClient({
         <KpiCard
           label={t("outstanding")}
           value={money(data.outstanding.value)}
+          sizeChars={sharedChars}
           icon={Clock}
           changePercent={data.outstanding.changePercent}
           secondary={data.outstanding.secondary}
@@ -133,6 +141,7 @@ export function DashboardClient({
         <KpiCard
           label={t("expenses")}
           value={money(data.expenses.value)}
+          sizeChars={sharedChars}
           icon={CreditCard}
           changePercent={data.expenses.changePercent}
           secondary={data.expenses.secondary}
@@ -140,6 +149,7 @@ export function DashboardClient({
         <KpiCard
           label={t("netProfit")}
           value={money(data.netProfit.value)}
+          sizeChars={sharedChars}
           icon={PiggyBank}
           changePercent={data.netProfit.changePercent}
           secondary={data.netProfit.secondary}

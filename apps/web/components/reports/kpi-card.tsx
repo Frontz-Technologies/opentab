@@ -9,6 +9,8 @@ interface KpiCardProps {
   icon: LucideIcon;
   changePercent: number | null;
   secondary: string;
+  /** Length of the longest value in the row: cards in a row share one size. */
+  sizeChars?: number;
   variant?: "default" | "hero";
 }
 
@@ -18,6 +20,7 @@ export function KpiCard({
   icon: Icon,
   changePercent,
   secondary,
+  sizeChars = 0,
   variant = "default",
 }: KpiCardProps) {
   // Largest size per breakpoint; the inline font-size then shrinks the value
@@ -41,7 +44,7 @@ export function KpiCard({
           data-testid="kpi-value"
           className={valueClass}
           style={{
-            fontSize: `min(var(--cap), calc(100cqw / ${Math.max(value.length, 1) * EM_PER_CHAR}))`,
+            fontSize: `min(var(--cap), calc(100cqw / ${Math.max(value.length, sizeChars, 1) * EM_PER_CHAR}))`,
           }}
         >
           {value}

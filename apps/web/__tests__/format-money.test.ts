@@ -38,10 +38,10 @@ describe("formatMoney", () => {
     expect(formatMoney(0, "EUR", { numberFormat: "us" })).toBe("€0.00");
   });
 
-  it("follows the currency's own digits", () => {
+  it("always shows two decimals, as stored and printed on documents", () => {
     const o = { numberFormat: "us" } as const;
-    expect(formatMoney(1234, "JPY", o)).toBe("¥1,234");
-    expect(formatMoney(1.5, "KWD", o)).toBe("KWD 1.500");
+    expect(formatMoney(1128.87, "JPY", o)).toBe("¥1,128.87");
+    expect(formatMoney(1.5, "KWD", o)).toBe("KWD\u00a01.50");
   });
 
   it("uses the given currency, not EUR", () => {
