@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -12,6 +12,20 @@ import en from "../messages/en.json";
 import { AiChatProvider } from "../components/ai/ai-chat-provider";
 import { AiChatMessages } from "../components/ai/ai-chat-messages";
 import { AiChatInput } from "../components/ai/ai-chat-input";
+import { AiChatHeader } from "../components/ai/ai-chat-header";
+import { useAiChatStore } from "../hooks/use-ai-chat-store";
+
+const { listMock, loadMock, deleteMock } = vi.hoisted(() => ({
+  listMock: vi.fn(),
+  loadMock: vi.fn(),
+  deleteMock: vi.fn(),
+}));
+
+vi.mock("@/lib/actions/ai-threads", () => ({
+  listAiThreads: listMock,
+  loadAiThread: loadMock,
+  deleteAiThread: deleteMock,
+}));
 
 const encoder = new TextEncoder();
 
@@ -38,15 +52,25 @@ function controlledResponse() {
   return { response, push, close: () => controller.close() };
 }
 
-function renderChat() {
-  return render(
+// The panel is open, as it is when the user can type. Threads load on open.
+async function renderChat() {
+  act(() => useAiChatStore.setState({ isOpen: true }));
+  const view = render(
     <NextIntlClientProvider locale="en" messages={en}>
       <AiChatProvider>
+        <AiChatHeader />
         <AiChatMessages />
         <AiChatInput />
       </AiChatProvider>
     </NextIntlClientProvider>,
   );
+  await vi.waitFor(() =>
+    expect(
+      (screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement)
+        .disabled,
+    ).toBe(false),
+  );
+  return view;
 }
 
 async function sendQuestion(text: string) {
@@ -59,15 +83,24 @@ async function sendQuestion(text: string) {
 }
 
 describe("AI chat client", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    listMock.mockResolvedValue([]);
+    loadMock.mockResolvedValue(null);
+    deleteMock.mockResolvedValue({ ok: true });
+  });
+
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.resetAllMocks();
+    act(() => useAiChatStore.setState({ isOpen: false }));
   });
 
   it("renders assistant text while the response is still streaming", async () => {
     const stream = controlledResponse();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(stream.response));
-    renderChat();
+    await renderChat();
 
     await sendQuestion("hello");
     await act(async () => {
@@ -111,7 +144,7 @@ describe("AI chat client", () => {
       .mockResolvedValueOnce(first.response)
       .mockResolvedValueOnce(second.response);
     vi.stubGlobal("fetch", fetchMock);
-    renderChat();
+    await renderChat();
 
     await sendQuestion("add an expense");
     await act(async () => {
@@ -145,11 +178,10 @@ describe("AI chat client", () => {
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
-    const part = body.messages
-      .at(-1)
-      .parts.find(
-        (p: { type: string }) => p.type === "tool-createDraftExpense",
-      );
+    expect(Object.keys(body).sort()).toEqual(["id", "message"]);
+    const part = body.message.parts.find(
+      (p: { type: string }) => p.type === "tool-createDraftExpense",
+    );
     expect(part.state).toBe("approval-responded");
     expect(part.approval).toMatchObject({ id: "approval-1", approved });
     second.close();
@@ -162,7 +194,7 @@ describe("AI chat client", () => {
         .fn()
         .mockResolvedValue(new Response("AI not configured", { status: 400 })),
     );
-    renderChat();
+    await renderChat();
 
     await sendQuestion("hello");
 
@@ -183,13 +215,99 @@ describe("AI chat client", () => {
           new Response("AI rate limit exceeded", { status: 429 }),
         ),
     );
-    renderChat();
+    await renderChat();
 
     await sendQuestion("hello");
 
     expect(
       await screen.findByText(
         "Too many requests. Wait a moment and try again.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("sends only the newest message with the thread id", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async () => controlledResponse().response);
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+
+    await sendQuestion("first question");
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.messages).toBeUndefined();
+    expect(JSON.stringify(body.message)).toContain("first question");
+  });
+
+  it("restores the thread this tab had open", async () => {
+    window.sessionStorage.setItem("opentab.ai.thread", "thread-7");
+    listMock.mockResolvedValue([
+      { id: "thread-7", title: "Saved", updatedAt: "2026-01-01T00:00:00Z" },
+    ]);
+    loadMock.mockResolvedValue({
+      id: "thread-7",
+      title: "Saved",
+      messages: [
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "old question" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [{ type: "text", text: "old answer" }],
+        },
+      ],
+    });
+    await renderChat();
+
+    expect(await screen.findByText("old question")).toBeTruthy();
+    expect(screen.getByText("old answer")).toBeTruthy();
+    expect(loadMock).toHaveBeenCalledWith({ id: "thread-7" });
+  });
+
+  it("starts a new chat when the remembered thread is gone", async () => {
+    window.sessionStorage.setItem("opentab.ai.thread", "someone-elses");
+    await renderChat();
+
+    expect(screen.getByText("Ask a financial question")).toBeTruthy();
+  });
+
+  it("switches to a saved thread from the history menu", async () => {
+    listMock.mockResolvedValue([
+      { id: "t-1", title: "Old chat", updatedAt: "2026-01-01T00:00:00Z" },
+    ]);
+    loadMock.mockImplementation(async ({ id }: { id: string }) => ({
+      id,
+      title: "Old chat",
+      messages: [
+        { id: "u1", role: "user", parts: [{ type: "text", text: "from t-1" }] },
+      ],
+    }));
+    await renderChat();
+
+    fireEvent.click(screen.getByRole("button", { name: "Chat history" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Old chat" }));
+
+    expect(await screen.findByText("from t-1")).toBeTruthy();
+  });
+
+  it("shows a message when the thread is full", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("thread_full", { status: 413 })),
+    );
+    await renderChat();
+
+    await sendQuestion("one more");
+
+    expect(
+      await screen.findByText(
+        "This chat is full. Start a new chat to continue.",
       ),
     ).toBeTruthy();
   });
