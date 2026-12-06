@@ -24,6 +24,12 @@ export const CAVEAT_TEXT = {
     "A connector is configured but has not completed a sync yet, so documents from the source may be missing.",
   sync_error:
     "At least one connector failed its last sync, so documents from the source may be missing.",
+  period_open:
+    "The VAT period has not ended yet, so these figures can still change.",
+  vat_period_assumed:
+    "No VAT filing period is set for this business, so quarterly (calendar quarters) is assumed.",
+  carry_forward_not_modelled:
+    "VAT credit carried forward from earlier periods and VAT already paid are not included.",
 } as const;
 
 export type CaveatCode = keyof typeof CAVEAT_TEXT;
