@@ -1,32 +1,21 @@
-## Summary
+<!-- One change per PR, described on one screen. Long lists and logs go in a <details> block. -->
 
-<!-- What changed and why, 2-3 sentences. -->
+## What and why
+
+<!-- Two or three sentences. Add a diagram or a before/after screenshot if it helps. -->
 
 Closes #
 
-## Verified how
+## Checked
 
-<!-- One row per acceptance criterion from the issue, plus edge cases and neighbouring flows you checked. Evidence is a screenshot, video, test name or log excerpt. -->
+<!-- One line per acceptance criterion. CI already runs the tests, lint and types. -->
 
-| AC   | Check | Result | Evidence |
-| ---- | ----- | ------ | -------- |
-| AC-1 |       |        |          |
+| Check | Result |
+| ----- | ------ |
+|       |        |
 
-## Not verified
+## Worth knowing
 
-<!-- Anything you could not check and why. Write "Nothing" if everything was checked. -->
+<!-- Migrations, settings, risks, anything not tested. Delete if there is nothing. -->
 
-## Risks
-
-<!-- What could break, migrations, config or env changes. Optional. -->
-
-## Checklist
-
-- [ ] Tests pass locally (`pnpm test`)
-- [ ] Formatting is correct (`pnpm format:check`)
-- [ ] Lint passes (`pnpm lint`)
-- [ ] Typecheck passes (`pnpm --filter @opentab/web exec tsc --noEmit`)
-- [ ] User-facing strings go through next-intl
-- [ ] Schema changes include a generated migration (`pnpm db:generate`)
-- [ ] Evidence has no hostnames, IPs, emails, tokens or real customer data
-- [ ] No unrelated changes included
+<!-- Before you publish: no hostnames, IPs, emails, tokens or customer data in the text or images. -->

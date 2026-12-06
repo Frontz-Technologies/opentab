@@ -519,5 +519,7 @@ const t = useTranslations("invoices");
 - **Branch off `main`**, rebase onto `main` before opening a PR.
 - **Squash or clean up commits** before merging — the `main` history should read like a changelog of features, not a stream of WIP saves.
 - **PR titles** follow the same Conventional Commits format as commit messages.
+- **Small PRs.** One PR makes one change, in about 300 lines of code and 500 at most (tests, translations, migrations and generated files don't count). Split a bigger feature so that `main` works after every merge: make room, then schema, then logic, then the screen.
+- **Short text.** A PR description, plan or comment fits on one screen. Use a diagram, a before/after table or a screenshot where it explains faster than words. Logs and long lists go in a `<details>` block.
 
 **Commit granularity:** commit at logical checkpoints, not at save points. A commit should represent a complete, coherent change that could be reverted independently without breaking the app.
