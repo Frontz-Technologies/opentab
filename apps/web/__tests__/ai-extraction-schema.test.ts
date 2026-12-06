@@ -5,7 +5,7 @@ import {
   normalizeExtractedData,
 } from "../lib/expenses/ai-extraction";
 
-// AI SDK v6 calls zod v4's `z.toJSONSchema()` under the hood when a Zod
+// The AI SDK calls zod v4's `z.toJSONSchema()` under the hood when a Zod
 // schema is passed to `generateObject({ schema })`. Any feature the
 // converter cannot represent (e.g. `.transform()`) makes the whole call
 // throw before any network request. These tests pin that the extraction
