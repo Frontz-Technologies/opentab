@@ -39,6 +39,7 @@ export {
   verifyShareCookie,
 } from "./share-cookie";
 export { releaseEmailSlot, reserveEmailSlot } from "./share-email-quota";
+export { getShareTranslator, pickShareLocale } from "./share-i18n";
 export { buildShareEmail } from "./share-email";
 export type { ShareLocale } from "./share-email";
 export {

@@ -1,7 +1,4 @@
-import {
-  getShareTranslator,
-  pickShareLocale,
-} from "@/lib/accountant-package/share-i18n";
+import { getShareTranslator, pickShareLocale } from "@/lib/accountant-package";
 
 /** Escapes text for an HTML body or a double-quoted attribute. */
 function esc(s: string): string {

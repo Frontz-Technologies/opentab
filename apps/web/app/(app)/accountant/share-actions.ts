@@ -20,7 +20,7 @@ import {
   shareMatchesToken,
   type ShareLocale,
 } from "@/lib/accountant-package";
-import { isEmailConfigured, sendEmail } from "@/lib/email/transport";
+import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("accountant-share-actions");
@@ -47,7 +47,6 @@ const recipientSchema = z
   .toLowerCase()
   .max(254)
   .email()
-  // eslint-disable-next-line no-control-regex
   .refine((v) => !/[\s,;<>\u0000-\u001F\u007F]/.test(v));
 
 const emailSchema = z.object({

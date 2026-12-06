@@ -8,10 +8,7 @@ import {
   SHARE_COOKIE_NAME,
   verifyShareCookie,
 } from "@/lib/accountant-package";
-import {
-  getShareTranslator,
-  pickShareLocale,
-} from "@/lib/accountant-package/share-i18n";
+import { getShareTranslator, pickShareLocale } from "@/lib/accountant-package";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
