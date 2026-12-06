@@ -106,23 +106,37 @@ async function issuedInvoiceEntries(
             ),
           )
           .orderBy(asc(invoiceAttachments.uploadedAt));
-  const firstFile = new Map<string, (typeof files)[number]>();
+  const filesByInvoice = new Map<string, typeof files>();
   for (const file of files) {
-    if (!firstFile.has(file.invoiceId)) firstFile.set(file.invoiceId, file);
+    filesByInvoice.set(file.invoiceId, [
+      ...(filesByInvoice.get(file.invoiceId) ?? []),
+      file,
+    ]);
   }
 
-  return rows.map((r) => ({
-    section: "issued" as const,
-    documentType: "invoice" as const,
-    documentId: r.id,
-    date: r.date,
-    counterparty: r.counterparty,
-    number: r.number,
-    source:
-      r.origin === "external"
-        ? storedSource(orgId, firstFile.get(r.id))
-        : { kind: "invoice-render" as const, id: r.id },
-  }));
+  return rows.flatMap((r) => {
+    const base = {
+      section: "issued" as const,
+      documentType: "invoice" as const,
+      documentId: r.id,
+      date: r.date,
+      counterparty: r.counterparty,
+      number: r.number,
+    };
+    if (r.origin !== "external") {
+      return [
+        { ...base, source: { kind: "invoice-render" as const, id: r.id } },
+      ];
+    }
+    const attached = filesByInvoice.get(r.id) ?? [];
+    if (attached.length === 0) {
+      return [{ ...base, source: { kind: "missing" as const } }];
+    }
+    return attached.map((file) => ({
+      ...base,
+      source: storedSource(orgId, file),
+    }));
+  });
 }
 
 async function issuedCreditNoteEntries(

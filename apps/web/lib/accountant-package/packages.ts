@@ -18,25 +18,29 @@ export async function createBuildingPackage(
   userId: string,
   period: string,
 ): Promise<{ id: string; created: boolean }> {
-  const [row] = await db
-    .insert(accountantPackages)
-    .values({ orgId, createdBy: userId, period })
-    .onConflictDoNothing()
-    .returning({ id: accountantPackages.id });
-  if (row) return { id: row.id, created: true };
+  // The building row can finish between the conflicting insert and the
+  // select, so try the pair twice before giving up.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [row] = await db
+      .insert(accountantPackages)
+      .values({ orgId, createdBy: userId, period })
+      .onConflictDoNothing()
+      .returning({ id: accountantPackages.id });
+    if (row) return { id: row.id, created: true };
 
-  const [existing] = await db
-    .select({ id: accountantPackages.id })
-    .from(accountantPackages)
-    .where(
-      and(
-        eq(accountantPackages.orgId, orgId),
-        eq(accountantPackages.period, period),
-        eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.BUILDING),
-      ),
-    );
-  if (!existing) throw new Error("Could not create the package");
-  return { id: existing.id, created: false };
+    const [existing] = await db
+      .select({ id: accountantPackages.id })
+      .from(accountantPackages)
+      .where(
+        and(
+          eq(accountantPackages.orgId, orgId),
+          eq(accountantPackages.period, period),
+          eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.BUILDING),
+        ),
+      );
+    if (existing) return { id: existing.id, created: false };
+  }
+  throw new Error("Could not create the package");
 }
 
 /** The org's packages for a month, newest first. */

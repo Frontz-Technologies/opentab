@@ -9,6 +9,7 @@ import { accountantPackages } from "@opentab/db/schema";
 import { readZip } from "./helpers/read-zip";
 import {
   attachToExpense,
+  attachToInvoice,
   seedCreditNote,
   seedInvoice,
   seedOrgWithUser,
@@ -187,6 +188,27 @@ describe("accountant package build, edge cases", () => {
       seen++;
     }
     expect(seen).toBe(3);
+  });
+
+  it("includes every file of an external invoice with several attachments", async () => {
+    const org = await seedOrgWithUser(db, "edge-multi");
+    const inv = await seedInvoice(db, org, {
+      origin: "external",
+      invoiceNumber: "E-1",
+      contactName: "Multi",
+    });
+    for (const n of ["a", "b"]) {
+      const key = `${org.orgId}/sources/multi-${n}.pdf`;
+      await writeUpload(uploads, key, `file ${n}`);
+      await attachToInvoice(db, inv.id, key);
+    }
+    const pkg = await build(org);
+    await buildPackage(org.orgId, pkg.id);
+    const zip = readZip(await zipBuffer(pkg.id));
+    expect([...zip.values()].map((b) => b.toString()).sort()).toEqual([
+      "file a",
+      "file b",
+    ]);
   });
 
   it("fails, and does not hang, when a stored file breaks half-way", async () => {

@@ -87,6 +87,18 @@ describe("buildEntryName", () => {
   });
 });
 
+describe("buildEntryName direction marks", () => {
+  it("replaces bidi and zero-width characters", () => {
+    const name = buildEntryName({
+      date: "2026-03-01",
+      counterparty: "Acme‮fdp.exe​",
+      number: "1",
+      ext: "pdf",
+    });
+    expect(name).toBe("2026-03-01_Acme_fdp.exe__1.pdf");
+  });
+});
+
 describe("extensionFor", () => {
   it("prefers the mime type", () => {
     expect(extensionFor("application/pdf", "scan.dat")).toBe("pdf");

@@ -6,7 +6,7 @@ function sanitizePart(value: string | null, fallback: string): string {
   if (value === null || value === "") return fallback;
 
   let s = value.normalize("NFC");
-  s = s.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, "_");
+  s = s.replace(/[/\\:*?"<>|\u0000-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, "_");
   s = s.trim();
   s = s.replace(/^\.+/, "");
   s = s.replace(/[.\s]+$/, "");
