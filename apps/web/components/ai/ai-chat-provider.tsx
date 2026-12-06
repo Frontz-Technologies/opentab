@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -15,7 +16,6 @@ import {
 } from "ai";
 import { useAiChatStore } from "@/hooks/use-ai-chat-store";
 import { useAiThreads, type AiThreadControls } from "@/hooks/use-ai-threads";
-import { loadAiThread } from "@/lib/actions/ai-threads";
 
 type AiChat = UseChatHelpers<UIMessage> &
   AiThreadControls & {
@@ -61,8 +61,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       last?.role === "user"
         ? last.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
         : "";
-    const saved = await loadAiThread({ id: threadId }).catch(() => null);
-    if (current && saved) current.setMessages(saved.messages);
+    const saved = await controls.loadMessages(threadId);
+    if (current && saved) current.setMessages(saved);
     else if (current && last?.role === "user")
       current.setMessages(current.messages.slice(0, -1));
     if (text) setRestoredText((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
@@ -78,7 +78,9 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       if (error.message === "Conflict") void handleConflict(active.id);
     },
   });
-  chatRef.current = chat;
+  useEffect(() => {
+    chatRef.current = chat;
+  });
 
   return (
     <AiChatContext.Provider value={{ ...chat, ...controls, restoredText }}>

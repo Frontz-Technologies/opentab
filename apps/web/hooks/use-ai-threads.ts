@@ -25,6 +25,8 @@ export type AiThreadControls = {
   startNewChat: () => void;
   selectThread: (id: string) => Promise<void>;
   removeThread: (id: string) => Promise<void>;
+  /** The stored messages of a thread, or null when it cannot be read. */
+  loadMessages: (id: string) => Promise<UIMessage[] | null>;
   /** Re-reads the thread list, e.g. after a reply was saved. */
   refreshThreads: () => Promise<void>;
 };
@@ -156,6 +158,11 @@ export function useAiThreads(enabled: boolean): {
     [active.id, refreshThreads, startNewChat],
   );
 
+  const loadMessages = useCallback(async (id: string) => {
+    const thread = await loadAiThread({ id }).catch(() => null);
+    return thread ? thread.messages : null;
+  }, []);
+
   return {
     active,
     controls: {
@@ -168,6 +175,7 @@ export function useAiThreads(enabled: boolean): {
       selectThread,
       removeThread,
       refreshThreads,
+      loadMessages,
     },
   };
 }

@@ -33,9 +33,11 @@ export function AiChatInput() {
 
   // A message the server did not take comes back, unless the user already
   // typed something new.
-  useEffect(() => {
-    if (restoredText) setValue((current) => current || restoredText.text);
-  }, [restoredText]);
+  const [restoredSeen, setRestoredSeen] = useState(0);
+  if (restoredText && restoredText.n !== restoredSeen) {
+    setRestoredSeen(restoredText.n);
+    setValue((current) => current || restoredText.text);
+  }
 
   // After picking a thread from the history menu, typing continues here.
   useEffect(() => {
