@@ -1,5 +1,5 @@
 {
-  "id": "1a0fee13-9786-46aa-8f55-73c4e47f04a7",
+  "id": "69f1e06d-108f-4419-9642-915318d55054",
   "prevId": "a1fd736c-e127-4822-a990-5543a18b0762",
   "version": "7",
   "dialect": "postgresql",
@@ -2652,6 +2652,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "document_number": {
+          "name": "document_number",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "document_number_normalized": {
+          "name": "document_number_normalized",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "raw_payload_json": {
           "name": "raw_payload_json",
           "type": "jsonb",
@@ -3771,12 +3783,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "vat_registered": {
-          "name": "vat_registered",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

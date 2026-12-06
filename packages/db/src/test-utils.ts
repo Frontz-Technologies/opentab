@@ -553,6 +553,8 @@ async function pushSchema(pglite: PGlite) {
       "currency" varchar(3),
       "issue_date" date,
       "external_ref" varchar(255),
+      "document_number" varchar(100),
+      "document_number_normalized" varchar(100),
       "raw_payload_json" jsonb,
       "source" varchar(30) NOT NULL DEFAULT 'mydata_received',
       "content_sha256" varchar(64),

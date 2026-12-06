@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   contacts,
+  EXPENSE_SOURCE,
   expenses,
   expenseItems,
   invoiceSequences,
@@ -118,6 +119,7 @@ async function generateExpenseNumber(orgId: string) {
 export async function createDraftExpense(
   orgId: string,
   input: CreateDraftExpenseInput,
+  options: { source?: string } = {},
 ) {
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
@@ -201,6 +203,7 @@ export async function createDraftExpense(
       contactVatNumber: data.contactVatNumber || contact?.vatNumber || null,
       description: data.description || null,
       notes: data.notes || null,
+      source: options.source ?? EXPENSE_SOURCE.MANUAL,
     })
     .returning();
 
