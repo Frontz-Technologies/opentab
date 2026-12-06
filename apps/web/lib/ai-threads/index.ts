@@ -14,12 +14,11 @@
  * database and must never end up in a client bundle.
  *
  * @example
- *   import { prepareTurn, saveThread, sanitizeForSave } from "@/lib/ai-threads";
+ *   import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
  *
  *   const turn = await prepareTurn(orgId, userId, await req.json());
  *   if (!turn.ok) return new Response(turn.message, { status: turn.status });
- *   // ...stream, then in onEnd:
- *   await saveThread(orgId, userId, turn.threadId, sanitizeForSave(messages));
+ *   // ...stream with onEnd: saveOnEnd(orgId, userId, turn.threadId)
  */
 
 /** Per-user thread storage. Every call takes the org and the user. */
@@ -33,6 +32,7 @@ export {
 
 /** Request handling for the chat route. */
 export { prepareTurn } from "./prepare-turn";
+export { saveOnEnd } from "./save-on-end";
 
 /** Pure helpers on the stored history. */
 export { deriveTitle, mergeIncomingMessage, sanitizeForSave } from "./messages";

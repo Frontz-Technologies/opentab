@@ -55,7 +55,12 @@ export async function prepareTurn(
 
   const existing = await loadThread(orgId, userId, id);
   const merged = mergeIncomingMessage(existing?.messages ?? [], message);
-  if (!merged.ok) return FAILURE[merged.code];
+  if (!merged.ok) {
+    // An approval for a thread this user does not have looks like any other
+    // unknown thread.
+    if (!existing && merged.code === "no_matching_approval") return NOT_FOUND;
+    return FAILURE[merged.code];
+  }
 
   if (!existing) {
     // Someone else's id, or one we cannot read, looks the same as no thread.

@@ -1,5 +1,11 @@
 import { createHmac } from "node:crypto";
-import { convertToModelMessages, isStepCount, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createIdGenerator,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+} from "ai";
 import {
   getAiSettingsSecret,
   isAiChatEnabled,
@@ -9,11 +15,13 @@ import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
-import { prepareTurn, sanitizeForSave, saveThread } from "@/lib/ai-threads";
+import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-chat");
+
+const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
  * Chat history comes from the browser, so a client could forge an approved
@@ -117,29 +125,10 @@ export async function POST(req: Request): Promise<Response> {
     messageCount: messages.length,
   });
 
-  // Keep reading when the browser goes away, so the reply is still saved.
-  void result.consumeStream();
-
-  return result.toUIMessageStreamResponse({
+  const uiStream = result.toUIMessageStream({
     originalMessages: turn.messages,
-    onEnd: async ({ messages: finished }) => {
-      try {
-        const saved = await saveThread(
-          orgId,
-          session.user.id,
-          turn.threadId,
-          sanitizeForSave(finished),
-        );
-        if (saved !== "saved") {
-          log.warn("AI chat thread not saved", { orgId, result: saved });
-        }
-      } catch (error) {
-        log.error("AI chat thread save failed", {
-          orgId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    },
+    generateMessageId,
+    onEnd: saveOnEnd(orgId, session.user.id, turn.threadId),
     onError: (error) => {
       log.error("AI chat stream error", {
         orgId,
@@ -148,4 +137,10 @@ export async function POST(req: Request): Promise<Response> {
       return AI_STREAM_FAILURE_TEXT;
     },
   });
+  // The server reads its own copy to the end, so the reply is saved even
+  // when the browser goes away half-way.
+  const [toBrowser, toServer] = uiStream.tee();
+  void toServer.pipeTo(new WritableStream()).catch(() => undefined);
+
+  return createUIMessageStreamResponse({ stream: toBrowser });
 }
