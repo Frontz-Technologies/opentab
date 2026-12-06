@@ -13,7 +13,7 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { MyDataClient, MyDataApiError } from "./client";
-import { decrypt } from "./encryption";
+import { decryptCredentials } from "./inbound/credentials";
 import { resolveDocumentType } from "./document-types";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import {
@@ -24,21 +24,6 @@ import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("mydata");
-
-interface MydataCredentials {
-  aadeUserId: string;
-  subscriptionKey: string;
-  environment: "production" | "sandbox";
-}
-
-function decryptCredentials(raw: unknown): MyDataConfig {
-  const cfg = raw as MydataCredentials;
-  return {
-    aadeUserId: cfg.aadeUserId,
-    subscriptionKey: decrypt(cfg.subscriptionKey),
-    environment: cfg.environment,
-  };
-}
 
 async function findParentMark(
   orgId: string,
