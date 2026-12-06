@@ -83,7 +83,7 @@
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",
         "approval-requested": "Esperando aprobación",
-        "approval-responded": "Aprobado",
+        "approval-responded": "Respuesta enviada",
         "output-available": "Completado",
         "output-error": "Fallido",
         "output-denied": "Rechazado"

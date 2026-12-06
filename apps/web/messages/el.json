@@ -83,7 +83,7 @@
         "input-streaming": "Προετοιμασία",
         "input-available": "Εκτέλεση",
         "approval-requested": "Αναμονή έγκρισης",
-        "approval-responded": "Εγκρίθηκε",
+        "approval-responded": "Η απάντηση στάλθηκε",
         "output-available": "Ολοκληρώθηκε",
         "output-error": "Απέτυχε",
         "output-denied": "Απορρίφθηκε"

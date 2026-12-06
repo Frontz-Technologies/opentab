@@ -14,6 +14,7 @@ import { isFeatureEnabled } from "@/lib/ai";
 import { createAiProvider } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
+import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai/types";
 import { createTools } from "@/lib/ai/tools";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
@@ -129,7 +130,7 @@ export async function POST(req: Request): Promise<Response> {
         orgId,
         error: error instanceof Error ? error.message : String(error),
       });
-      return "AI request failed";
+      return AI_STREAM_FAILURE_TEXT;
     },
   });
 }

@@ -2,14 +2,23 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { isToolUIPart } from "ai";
 import { Send, Square } from "lucide-react";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
 
 export function AiChatInput() {
   const t = useTranslations("ai");
   const [value, setValue] = useState("");
-  const { sendMessage, status, stop, clearError } = useAiChat();
-  const isBusy = status === "submitted" || status === "streaming";
+  const { sendMessage, status, stop, clearError, messages } = useAiChat();
+  const isStreaming = status === "submitted" || status === "streaming";
+  // A new message while an approval card is open would leave that tool call
+  // unanswered in the history the server receives.
+  const awaitsApproval = messages
+    .at(-1)
+    ?.parts.some(
+      (part) => isToolUIPart(part) && part.state === "approval-requested",
+    );
+  const isBusy = isStreaming || Boolean(awaitsApproval);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,7 +43,7 @@ export function AiChatInput() {
           disabled={isBusy}
           className="min-h-[72px] flex-1 resize-none bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface/40"
         />
-        {isBusy ? (
+        {isStreaming ? (
           <button
             type="button"
             onClick={() => void stop()}
@@ -46,6 +55,7 @@ export function AiChatInput() {
         ) : (
           <button
             type="submit"
+            disabled={isBusy}
             className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
             aria-label={t("send")}
           >

@@ -135,6 +135,10 @@ describe("AI chat client", () => {
     });
 
     expect(await screen.findByText("Create draft expense")).toBeTruthy();
+    expect(
+      (screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement)
+        .disabled,
+    ).toBe(true);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
     });

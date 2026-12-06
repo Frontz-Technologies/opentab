@@ -4,9 +4,7 @@ import { useTranslations } from "next-intl";
 import { MessagesSquare } from "lucide-react";
 import { AiMessage, hasVisibleContent } from "@/components/ai/ai-message";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
-
-/** Text the chat route returns for a stream failure (see its `onError`). */
-const STREAM_FAILURE_TEXT = "AI request failed";
+import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai/types";
 
 export function AiChatMessages() {
   const t = useTranslations("ai");
@@ -36,7 +34,7 @@ export function AiChatMessages() {
   let errorText: string | null = null;
   if (error) {
     if (/rate limit/i.test(error.message)) errorText = t("rateLimited");
-    else if (error.message === STREAM_FAILURE_TEXT)
+    else if (error.message === AI_STREAM_FAILURE_TEXT)
       errorText = t("streamError");
     else errorText = t("requestFailed");
   }
