@@ -23,3 +23,19 @@ export type { AiBaseUrlRejection, AiBaseUrlResult } from "./base-url";
 /** Maps a failed connection test to a message code, never the raw message. */
 export { classifyAiConnectionError } from "./connection-error";
 export type { AiConnectionErrorCode } from "./connection-error";
+
+/**
+ * Server-only settings readers (they can return the decrypted API key).
+ * Never import these from a client component; `server-only` fails the build
+ * if that happens. They are deliberately not in the "use server" actions file.
+ */
+export {
+  getAiSettings,
+  getAiSettingsRow,
+  getAiSettingsSecret,
+  getModelCapabilities,
+  isAiChatEnabled,
+  isBaseUrlDeploymentControlled,
+  isReceiptExtractionEnabled,
+} from "./settings";
+export type { AiSettingsPublic, ModelCapabilities } from "./settings";

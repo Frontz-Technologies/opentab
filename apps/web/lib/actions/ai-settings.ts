@@ -12,18 +12,16 @@ import { createLogger } from "@/lib/logging";
 import {
   AI_PRESETS,
   classifyAiConnectionError,
+  getAiSettingsRow,
+  getAiSettingsSecret,
   getEnvAiApiKey,
+  getModelCapabilities,
+  isBaseUrlDeploymentControlled,
   isPrivateBaseUrlAllowed,
   validateAiBaseUrl,
   type AiBaseUrlRejection,
-} from "@/lib/ai";
-import {
-  getAiSettingsRow,
-  getAiSettingsSecret,
-  getModelCapabilities,
-  isBaseUrlDeploymentControlled,
   type ModelCapabilities,
-} from "@/lib/ai/settings";
+} from "@/lib/ai";
 import { updateAiSettingsSchema } from "@/lib/entities";
 
 const log = createLogger("ai-settings");

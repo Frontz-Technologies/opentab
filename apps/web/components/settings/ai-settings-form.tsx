@@ -9,13 +9,12 @@ import {
   deleteApiKey,
   checkModelCapabilities,
 } from "@/lib/actions/ai-settings";
-import type { ModelCapabilities } from "@/lib/ai/settings";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AiProviderFields } from "@/components/settings/ai-provider-fields";
-import type { AiPreset } from "@/lib/ai";
+import type { AiPreset, ModelCapabilities } from "@/lib/ai";
 
 interface AiSettingsFormProps {
   orgId: string;
@@ -37,6 +36,32 @@ interface AiSettingsFormProps {
   initialPresetId: string;
   /** Endpoint the deployment uses when it controls the base URL, else null. */
   deploymentBaseUrl: string | null;
+}
+
+/** URL a preset fills in; the custom preset has none. */
+function presetUrl(presets: readonly AiPreset[], id: string): string {
+  return presets.find((p) => p.id === id)?.baseUrl ?? "";
+}
+
+/** OpenRouter is the default and is stored as "no base URL". */
+function requestedUrl(presetId: string, baseUrl: string): string | null {
+  return presetId === "openrouter" ? null : baseUrl.trim() || null;
+}
+
+/** `settingsAi` key for a connection test result. */
+function testMessageKey(result: {
+  success: boolean;
+  errorCode?: string;
+}): string {
+  return result.success
+    ? "testSuccess"
+    : `testError.${result.errorCode ?? "failed"}`;
+}
+
+/** Only message keys from the server are shown; anything else is "invalid". */
+function baseUrlErrorKey(code: string | undefined): string | null {
+  if (!code) return null;
+  return code.startsWith("baseUrlError") ? code : "baseUrlErrorInvalid";
 }
 
 function CapabilityBadge({
@@ -104,16 +129,13 @@ export function AiSettingsForm({
 
   const [presetId, setPresetId] = useState<string>(initialPresetId);
   const [baseUrl, setBaseUrl] = useState<string>(
-    initialData.baseUrl ??
-      presets.find((p) => p.id === initialPresetId)?.baseUrl ??
-      "",
+    initialData.baseUrl ?? presetUrl(presets, initialPresetId),
   );
   const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
   const preset = presets.find((p) => p.id === presetId) ?? presets[0];
 
   // OpenRouter is the default and is stored as "no base URL".
-  const requestedBaseUrl =
-    presetId === "openrouter" ? null : baseUrl.trim() || null;
+  const requestedBaseUrl = requestedUrl(presetId, baseUrl);
   const capabilityBaseUrl = initialData.baseUrlOverriddenByEnv
     ? deploymentBaseUrl
     : requestedBaseUrl;
@@ -131,9 +153,8 @@ export function AiSettingsForm({
   );
 
   function handlePresetChange(id: string) {
-    const next = presets.find((p) => p.id === id);
     setPresetId(id);
-    setBaseUrl(id === "custom" ? "" : (next?.baseUrl ?? ""));
+    setBaseUrl(presetUrl(presets, id));
     setBaseUrlError(null);
   }
 
@@ -158,12 +179,7 @@ export function AiSettingsForm({
         setStatus(result.keyCleared ? t("keyClearedNotice") : t("saved"));
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
-        if (errObj?.baseUrl) {
-          const code = errObj.baseUrl[0];
-          setBaseUrlError(
-            code?.startsWith("baseUrlError") ? code : "baseUrlErrorInvalid",
-          );
-        }
+        setBaseUrlError(baseUrlErrorKey(errObj?.baseUrl?.[0]));
         const msg = errObj?._ ? errObj._[0] : t("saveFailed");
         setStatus(msg);
       }
@@ -173,11 +189,7 @@ export function AiSettingsForm({
   function handleTest() {
     startTransition(async () => {
       const result = await testAiConnection(orgId);
-      setStatus(
-        result.success
-          ? t("testSuccess")
-          : t(`testError.${result.errorCode ?? "failed"}`),
-      );
+      setStatus(t(testMessageKey(result)));
     });
   }
 
