@@ -10,7 +10,43 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   DOCUMENT_FLAG_KIND,
 } from "../schema/index";
-import { and, eq } from "drizzle-orm";
+import { and, eq, getTableName } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
+import { expenseAttachments, invoiceAttachments } from "../schema/index";
+
+describe("documents schema foreign keys", () => {
+  // Foreign-key targets are lazy callbacks; resolving them proves each one
+  // points at the table the migration references.
+  const targets = (table: Parameters<typeof getTableConfig>[0]) =>
+    getTableConfig(table).foreignKeys.map((fk) => [
+      fk.reference().columns[0].name,
+      getTableName(fk.reference().foreignTable),
+    ]);
+
+  it("document_flag links to org, invoice, expense and inbound document", () => {
+    expect(targets(documentFlags)).toEqual([
+      ["org_id", "organisation"],
+      ["invoice_id", "invoice"],
+      ["expense_id", "expense"],
+      ["inbound_document_id", "inbound_document"],
+    ]);
+  });
+
+  it("attachments link back to the source record", () => {
+    expect(targets(invoiceAttachments)).toContainEqual([
+      "inbound_document_id",
+      "inbound_document",
+    ]);
+    expect(targets(expenseAttachments)).toContainEqual([
+      "inbound_document_id",
+      "inbound_document",
+    ]);
+  });
+
+  it("connector_sync_state belongs to an org", () => {
+    expect(targets(connectorSyncStates)).toEqual([["org_id", "organisation"]]);
+  });
+});
 
 describe("documents schema org isolation", () => {
   let db: TestDatabase;
