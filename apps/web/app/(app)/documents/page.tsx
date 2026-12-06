@@ -18,6 +18,7 @@ import {
 import { and, asc, eq } from "drizzle-orm";
 import { expenseCategories } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { getSession } from "@/lib/session";
 import { DocumentList } from "./document-list";
 import { DocumentsFilters } from "./documents-filters";
@@ -66,10 +67,15 @@ export default async function DocumentsPage({
   const exceptions = await listExceptions(orgId, { period });
   let body;
   if (filters.tab === "todo") {
+    const canEdit = session.role !== "accountant";
+    // A new organisation has no categories until one is first needed.
+    if (canEdit) {
+      await ensureCategoriesSeeded(orgId, session.org.countryCode);
+    }
     body = (
       <TodoList
         groups={await describeGroups(orgId, groupExceptions(exceptions))}
-        canEdit={session.role !== "accountant"}
+        canEdit={canEdit}
         categories={await activeCategories(orgId)}
       />
     );
