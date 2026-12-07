@@ -43,15 +43,21 @@ export async function listConnections(
     .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
     .where(eq(oauthConsent.userId, userId))
     .orderBy(desc(oauthConsent.createdAt));
-  return rows.map((r) => {
+  // The table has no unique key on (user, client): show an app once.
+  const seen = new Set<string>();
+  const apps: ConnectedApp[] = [];
+  for (const r of rows) {
+    if (seen.has(r.clientId)) continue;
+    seen.add(r.clientId);
     const host = hostOf(r.clientId);
-    return {
+    apps.push({
       clientId: r.clientId,
       name: sanitizeUntrusted(r.name ?? "", 60) || host,
       host,
       grantedAt: r.grantedAt,
-    };
-  });
+    });
+  }
+  return apps;
 }
 
 /**
