@@ -172,6 +172,19 @@
     "complete": "completado"
   },
   "settings": {
+    "mailbox": {
+      "presets": {
+        "gmail": "Use una contraseña de aplicación, no su contraseña de Google. Google ofrece contraseñas de aplicación solo con la verificación en 2 pasos activada, y un administrador de Workspace puede desactivar IMAP o las contraseñas de aplicación. Si su cuenta no tiene contraseña de aplicación, reenvíe las facturas a un buzón de otro proveedor.",
+        "fastmail": "Cree una contraseña de aplicación para esta conexión en la configuración de Fastmail. Algunos planes no incluyen acceso IMAP.",
+        "icloud": "Use una contraseña específica de aplicación de su cuenta de Apple. El nombre de usuario suele ser su dirección sin el dominio; si eso no funciona, use la dirección completa.",
+        "yahoo": "Use una contraseña de aplicación de la página de seguridad de su cuenta de Yahoo. El nombre de usuario es su dirección completa.",
+        "proton-bridge": "Se conecta a Proton Mail Bridge, que se ejecuta en el mismo equipo que este servidor. Use la contraseña que genera Bridge, no su contraseña de Proton. El propietario del servidor debe permitir hosts de correo privados y confiar en el certificado de Bridge.",
+        "self-hosted": "Su propio servidor de correo. El propietario del servidor debe permitir hosts de correo privados si el servidor está en una red privada.",
+        "custom": "Cualquier servidor de correo que admita IMAP sobre TLS. Introduzca el host, el puerto y el modo de seguridad que le indique su proveedor.",
+        "passwordNotAccepted": "Las cuentas de Microsoft (Microsoft 365 y la mayoría de Outlook.com) ya no aceptan una contraseña a través de IMAP, por lo que no se pueden conectar aquí.",
+        "useForwardingOrUpload": "Reenvíe las facturas a un buzón de otro proveedor, o súbalas."
+      }
+    },
     "company": "Empresa",
     "companyInfo": "Información de la empresa",
     "organisationHeading": "Configuración de la organización",
@@ -203,12 +216,12 @@
   "settingsAi": {
     "settings": "Ajustes",
     "title": "Ajustes de IA",
-    "description": "Configure el modelo y las credenciales de OpenRouter utilizados por el asistente de IA.",
+    "description": "Configure el proveedor de IA, los modelos y las credenciales utilizados por el asistente de IA.",
     "enabled": "Habilitar asistente de IA",
     "enabledHelp": "Permitir que esta organización use el asistente de IA",
-    "model": "Modelo de OpenRouter",
-    "apiKey": "Clave API de OpenRouter",
-    "apiKeyPlaceholder": "sk-or-...",
+    "model": "Modelo de IA",
+    "apiKey": "Clave API",
+    "apiKeyPlaceholder": "sk-...",
     "apiKeyStored": "Clave almacenada terminada en {last4}",
     "save": "Guardar ajustes de IA",
     "saved": "Ajustes guardados.",
@@ -227,7 +240,38 @@
     "extractionModelLabel": "Modelo de extracción",
     "setByDeployment": "Definido por el despliegue",
     "setByDeploymentHelp": "Configurado mediante variable de entorno. Edita la configuración del despliegue para cambiar.",
-    "apiKeySetByDeployment": "Clave API definida por el despliegue"
+    "apiKeySetByDeployment": "Clave API definida por el despliegue",
+    "providerSection": "Proveedor",
+    "presetLabel": "Proveedor",
+    "presetOpenrouter": "OpenRouter (predeterminado)",
+    "presetMistral": "Mistral",
+    "presetRequestyEu": "Requesty EU",
+    "presetCustom": "Personalizado (compatible con OpenAI)",
+    "baseUrlLabel": "URL base",
+    "baseUrlHelp": "El punto de acceso de la API compatible con OpenAI. Si lo cambia sin introducir una nueva clave API, se elimina la clave almacenada.",
+    "baseUrlPlaceholder": "https://api.example.com/v1",
+    "baseUrlSetByDeployment": "Punto de acceso definido por el despliegue",
+    "baseUrlErrorInvalid": "Introduzca una URL válida sin cadena de consulta ni fragmento.",
+    "baseUrlErrorScheme": "La URL debe usar https.",
+    "baseUrlErrorCredentials": "La URL no debe contener nombre de usuario ni contraseña.",
+    "baseUrlErrorPrivate": "La URL apunta a una dirección privada o interna, lo cual no está permitido.",
+    "baseUrlRejectedNotice": "La dirección guardada del endpoint ya no está permitida en este servidor. Introduce una nueva dirección y guarda.",
+    "keyClearedNotice": "Ajustes guardados. El punto de acceso cambió, por lo que se eliminó la clave API almacenada. Introduzca una clave para el nuevo punto de acceso.",
+    "modelHintOpenrouter": "Use identificadores de modelo de OpenRouter, por ejemplo openai/gpt-4o-mini.",
+    "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
+    "modelHintRequestyEu": "Use identificadores de modelo que terminen en @eu para mantener el procesamiento en la UE.",
+    "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso.",
+    "testError": {
+      "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
+      "auth_failed": "El punto de acceso rechazó la clave API.",
+      "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
+      "blocked_address": "La dirección del punto de acceso no está permitida (privada o interna).",
+      "redirect": "El punto de acceso redirigió la solicitud, y las redirecciones no se siguen. Usa su URL final como URL base.",
+      "timeout": "El punto de acceso no respondió a tiempo.",
+      "failed": "La conexión ha fallado.",
+      "no_api_key": "No hay ninguna clave API configurada.",
+      "base_url_rejected": "La dirección guardada del endpoint ya no está permitida en este servidor."
+    }
   },
   "settingsNav": {
     "organisation": "Organización",

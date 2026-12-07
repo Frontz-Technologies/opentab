@@ -165,7 +165,7 @@ import {
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
-} from "@/lib/actions/ai-settings";
+} from "@/lib/ai/settings";
 import { markSourceRecordsDeleted } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 import { isOrgTempKey } from "@/lib/storage";
@@ -463,6 +463,7 @@ export async function uploadAndExtractReceipt(
         aiSecrets.apiKey,
         aiSecrets.model,
         activeCategories.map((c) => ({ code: c.code, name: c.name })),
+        aiSecrets.baseUrl,
       );
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",

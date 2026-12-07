@@ -22,6 +22,7 @@ const STRICT_LIB_MODULES = [
   "net-safety",
   "tool-catalogue",
   "documents",
+  "mailbox",
 ];
 
 const eslintConfig = [

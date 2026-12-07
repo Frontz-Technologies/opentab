@@ -172,6 +172,19 @@
     "complete": "complete"
   },
   "settings": {
+    "mailbox": {
+      "presets": {
+        "gmail": "Use an app password, not your Google password. Google offers app passwords only with 2-Step Verification turned on, and a Workspace admin can turn IMAP or app passwords off. If your account has no app password, forward invoices to a mailbox from another provider instead.",
+        "fastmail": "Create an app password for this connection in your Fastmail settings. Some plans do not include IMAP access.",
+        "icloud": "Use an app-specific password from your Apple account. The user name is usually your address without the domain; if that fails, use the full address.",
+        "yahoo": "Use an app password from your Yahoo account security page. The user name is your full address.",
+        "proton-bridge": "Connects to Proton Mail Bridge running on the same machine as this server. Use the password Bridge generates, not your Proton password. The server owner must allow private mail hosts and trust the Bridge certificate.",
+        "self-hosted": "Your own mail server. The server owner must allow private mail hosts if the server is on a private network.",
+        "custom": "Any mail server that supports IMAP over TLS. Enter the host, port and security mode your provider gives you.",
+        "passwordNotAccepted": "Microsoft accounts (Microsoft 365 and most Outlook.com) no longer accept a password over IMAP, so they cannot be connected here.",
+        "useForwardingOrUpload": "Forward the invoices to a mailbox from another provider, or upload them."
+      }
+    },
     "company": "Company",
     "companyInfo": "Company Information",
     "organisationHeading": "Organisation Settings",
@@ -203,12 +216,12 @@
   "settingsAi": {
     "settings": "Settings",
     "title": "AI Settings",
-    "description": "Configure the OpenRouter model and credentials used by the AI assistant.",
+    "description": "Configure the AI provider, models and credentials used by the AI assistant.",
     "enabled": "Enable AI assistant",
     "enabledHelp": "Allow this organisation to use the AI assistant",
-    "model": "OpenRouter model",
-    "apiKey": "OpenRouter API key",
-    "apiKeyPlaceholder": "sk-or-...",
+    "model": "AI model",
+    "apiKey": "API key",
+    "apiKeyPlaceholder": "sk-...",
     "apiKeyStored": "Stored key ending in {last4}",
     "save": "Save AI settings",
     "saved": "Settings saved.",
@@ -227,7 +240,38 @@
     "extractionModelLabel": "Extraction model",
     "setByDeployment": "Set by deployment",
     "setByDeploymentHelp": "Configured via environment variable. Edit the deployment config to change.",
-    "apiKeySetByDeployment": "API key set by deployment"
+    "apiKeySetByDeployment": "API key set by deployment",
+    "providerSection": "Provider",
+    "presetLabel": "Provider",
+    "presetOpenrouter": "OpenRouter (default)",
+    "presetMistral": "Mistral",
+    "presetRequestyEu": "Requesty EU",
+    "presetCustom": "Custom (OpenAI-compatible)",
+    "baseUrlLabel": "Base URL",
+    "baseUrlHelp": "The OpenAI-compatible API endpoint. Changing it without entering a new API key removes the stored key.",
+    "baseUrlPlaceholder": "https://api.example.com/v1",
+    "baseUrlSetByDeployment": "Endpoint set by deployment",
+    "baseUrlErrorInvalid": "Enter a valid URL without a query string or fragment.",
+    "baseUrlErrorScheme": "The URL must use https.",
+    "baseUrlErrorCredentials": "The URL must not contain a username or password.",
+    "baseUrlErrorPrivate": "The URL points to a private or internal address, which is not allowed.",
+    "baseUrlRejectedNotice": "The saved endpoint address is no longer allowed on this server. Enter a new address and save.",
+    "keyClearedNotice": "Settings saved. The endpoint changed, so the stored API key was removed. Enter a key for the new endpoint.",
+    "modelHintOpenrouter": "Use OpenRouter model IDs, for example openai/gpt-4o-mini.",
+    "modelHintMistral": "Use Mistral model IDs, for example mistral-small-latest.",
+    "modelHintRequestyEu": "Use model IDs ending in @eu to keep processing in the EU.",
+    "modelHintCustom": "Use the model ID your endpoint expects.",
+    "testError": {
+      "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
+      "auth_failed": "The endpoint rejected the API key.",
+      "bad_response": "The endpoint answered, but not with a valid response. Check the model ID and that it is OpenAI-compatible.",
+      "blocked_address": "The endpoint address is not allowed (private or internal).",
+      "redirect": "The endpoint redirected the request, which is not followed. Use its final URL as the base URL.",
+      "timeout": "The endpoint did not answer in time.",
+      "failed": "Connection failed.",
+      "no_api_key": "No API key is configured.",
+      "base_url_rejected": "The saved endpoint address is no longer allowed on this server."
+    }
   },
   "settingsNav": {
     "organisation": "Organisation",
