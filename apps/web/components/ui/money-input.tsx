@@ -144,10 +144,13 @@ export function MoneyInput({
         const input = e.target;
         const typed = cleanDraft(input.value, allowNegative);
         const text = cutDraft(typed, fmt, decimalScale);
-        // Showing a shorter text moves the caret to the end: put it back.
-        if (text !== typed) {
+        // Showing other text than was typed (a dropped character, a cut
+        // decimal) moves the caret to the end: put it back, after the kept
+        // characters that were left of it.
+        if (text !== input.value) {
+          const left = input.value.slice(0, input.selectionStart ?? undefined);
           caret.current = Math.min(
-            input.selectionStart ?? text.length,
+            cleanDraft(left, allowNegative).length,
             text.length,
           );
           // The text may equal the last one: render anyway to restore the caret.

@@ -409,6 +409,18 @@ describe("MoneyInput shows no digit past the decimal limit", () => {
     expect(input.value).toBe("1.234,56");
   });
 
+  it("a space typed mid-number is dropped and the caret stays after the 1", async () => {
+    const user = userEvent.setup();
+    render(<Wrap format="eu" initial="1234" />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    await user.click(input);
+    await user.type(input, " 9", {
+      initialSelectionStart: 1,
+      initialSelectionEnd: 1,
+    });
+    expect(input.value).toBe("19234");
+  });
+
   it("keeps the caret where the typed digit went", async () => {
     const user = userEvent.setup();
     render(<Wrap format="eu" initial="12.34" />);
