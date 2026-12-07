@@ -59,7 +59,7 @@ function creditNoteStatusNames(ids: readonly number[]): string[] {
 
 export type ReportBasis = {
   /** Column that decides which period a document falls in. */
-  dateField: "issue_date" | "due_date";
+  dateField: "issue_date" | "due_date" | "expense_date";
   /**
    * `net_excl_vat` sums `total - tax_amount`; `gross_incl_vat` sums `total`
    * (`balance` for unpaid invoices).
@@ -101,6 +101,23 @@ export const OUTSTANDING_BASIS: ReportBasis = {
   conversion: "exchange_rate_stored_on_each_document",
 };
 
+/**
+ * Basis of `getExpenseTotal` and `getExpensesByCategory`. Expenses have no
+ * status, so every expense dated in the period counts at once, drafts created
+ * from a receipt included. VAT is left out only when the business reclaims it
+ * (`resolveReclaimsVat`). Supplier credit notes do not exist in the model.
+ */
+export function expenseBasis(reclaimsVat: boolean): ReportBasis {
+  return {
+    dateField: "expense_date",
+    amounts: reclaimsVat ? "net_excl_vat" : "gross_incl_vat",
+    statuses: [],
+    creditNotes: "not_applied",
+    creditNoteStatuses: [],
+    conversion: "exchange_rate_stored_on_each_document",
+  };
+}
+
 /** One-line plain text of a basis, for tool descriptions. */
 export function describeBasis(basis: ReportBasis): string {
   const amounts =
@@ -109,5 +126,5 @@ export function describeBasis(basis: ReportBasis): string {
     basis.creditNotes === "netted"
       ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted`
       : "credit notes are not applied";
-  return `Amounts are ${amounts}; counted invoice statuses: ${basis.statuses.join(", ")}; dated by ${basis.dateField}; ${credits}.`;
+  return `Amounts are ${amounts}; ${basis.statuses.length > 0 ? `counted invoice statuses: ${basis.statuses.join(", ")}; ` : ""}dated by ${basis.dateField}; ${credits}.`;
 }
