@@ -32,6 +32,8 @@ test.afterAll(async () => {
 });
 
 const field = (name: string) => page.getByLabel(name, { exact: true });
+// The settings layout renders the page twice (desktop and phone), one hidden.
+// Text that does not change with the form exists in both copies.
 const provider = () => page.getByRole("combobox", { name: "Mail provider" });
 
 test("a preset fills the server, port and security", async () => {
@@ -76,7 +78,9 @@ test("saved paused: the password never comes back", async () => {
   await field("User name").fill(USER);
   await field("Password").fill(PASSWORD);
   await expect(
-    page.getByText(/may hold mail that is not about invoices/),
+    page
+      .locator("main:visible")
+      .getByText(/may hold mail that is not about invoices/),
   ).toBeVisible();
   const reading = page.getByRole("switch", { name: "Read this mailbox" });
   await reading.click();
