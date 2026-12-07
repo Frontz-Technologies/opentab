@@ -377,6 +377,18 @@ describe("mailbox imap", () => {
       expect((await poll()).seen).toEqual([]);
     });
 
+    it("finishes the open backlog first, then reads mail that arrived later without the age filter", async () => {
+      setMessages([msg(1), msg(2)]);
+      expect((await poll(undefined, { maxMessagesPerRun: 1 })).seen).toEqual([
+        1,
+      ]);
+      setMessages([msg(1), msg(2), msg(3, { internalDate: old() })]);
+      const second = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(second.seen).toEqual([2]);
+      const third = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(third.seen).toEqual([3]);
+    });
+
     it("applies the first read's age window after a failed first run", async () => {
       setMessages([msg(1), msg(2, { internalDate: old() }), msg(3)]);
       const failOn1 = async (m: MailboxMessage) => {
