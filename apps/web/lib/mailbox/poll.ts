@@ -10,7 +10,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError } from "./errors";
+import { mapImapError, StopRun } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
 import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
@@ -83,30 +83,51 @@ function advance(cursor: MailboxCursor, uid: number): MailboxCursor {
     folder: cursor.folder,
     uidValidity: cursor.uidValidity,
     lastUid: uid,
+    ...(cursor.backlog ? { backlog: cursor.backlog } : {}),
   };
 }
 
-/** Step 1: ask the server which UIDs are new, oldest first, cut to the cap. */
+interface Candidates {
+  uids: number[];
+  /** More matching mail is left for a later run. */
+  truncated: boolean;
+}
+
+/**
+ * Step 1: ask the server which UIDs are new, oldest first, cut to the cap.
+ * While the first read's backlog is open, the search stays inside it: UIDs
+ * above `upTo` that are older than the window cannot appear, and none of the
+ * backlog's own UIDs below it lose the date filter.
+ */
 async function findCandidates(
   client: ImapFlow,
   decision: CursorDecision,
   lastUid: number,
   max: number,
-): Promise<number[]> {
-  if (decision.mode === "idle") return [];
-  const found =
-    decision.mode === "first_run"
-      ? await client.search({ since: decision.since }, { uid: true })
-      : await client.search({ uid: `${decision.fromUid}:*` }, { uid: true });
+  backlog: { upTo: number; since: Date } | null,
+): Promise<Candidates> {
+  if (decision.mode === "idle") return { uids: [], truncated: false };
+  let query: Record<string, unknown>;
+  if (backlog) {
+    if (backlog.upTo <= lastUid) return { uids: [], truncated: false };
+    query = {
+      uid: `${lastUid + 1}:${backlog.upTo}`,
+      since: backlog.since,
+    };
+  } else if (decision.mode === "first_run") {
+    query = { since: decision.since };
+  } else {
+    query = { uid: `${decision.fromUid}:*` };
+  }
+  const found = await client.search(query, { uid: true });
   // A refused SEARCH resolves to false. Treating it as "no mail" would move
   // the cursor past mail we never saw, so it is an error.
   if (!Array.isArray(found)) throw new Error("search failed");
-  const uids = found;
   // `N:*` always includes the last message, even when its UID is below N.
-  return [...new Set(uids)]
-    .filter((uid) => uid > lastUid)
-    .sort((a, b) => a - b)
-    .slice(0, max);
+  const all = [...new Set(found)]
+    .filter((uid) => uid > lastUid && (!backlog || uid <= backlog.upTo))
+    .sort((a, b) => a - b);
+  return { uids: all.slice(0, max), truncated: all.length > max };
 }
 
 /**
@@ -204,12 +225,18 @@ async function handleMessages(
       return { cursor, processed, skipped, failed: false, stopped: true };
     }
     let failure = false;
+    let stopRun = false;
     try {
       await ctx.onMessage(message);
-    } catch {
-      failure = true;
+    } catch (err) {
+      if (err instanceof StopRun) stopRun = true;
+      else failure = true;
     } finally {
       ctx.guard.release();
+    }
+    // Not a failure: the mail keeps its place and no try is counted against it.
+    if (stopRun) {
+      return { cursor, processed, skipped, failed: false, stopped: true };
     }
     if (!failure) {
       cursor = advance(cursor, message.uid);
@@ -239,6 +266,45 @@ async function handleMessages(
   return { cursor, processed, skipped, failed: false, stopped: false };
 }
 
+interface Backlog {
+  upTo: number;
+  since: Date;
+}
+
+/**
+ * The first read of a folder is a backlog: the window's date filter is pinned
+ * to the UIDs that existed then, so it holds across pages, retries and later
+ * polls. Mail that arrives afterwards is read without it.
+ */
+function backlogOf(
+  decision: CursorDecision,
+  stored: MailboxCursor | null,
+  uidNext: number | undefined,
+): Backlog | null {
+  if (decision.mode === "first_run" && typeof uidNext === "number") {
+    return { upTo: Math.max(0, uidNext - 1), since: decision.since };
+  }
+  return stored?.backlog
+    ? { upTo: stored.backlog.upTo, since: new Date(stored.backlog.since) }
+    : null;
+}
+
+/**
+ * Where a first run starts. Without a UID high-water mark from the server it
+ * anchors just below the oldest mail in the window instead.
+ */
+function firstCursor(
+  fresh: MailboxCursor,
+  backlog: Backlog | null,
+  uids: number[],
+): MailboxCursor {
+  if (!backlog) return { ...fresh, lastUid: uids.length > 0 ? uids[0] - 1 : 0 };
+  return {
+    ...fresh,
+    backlog: { upTo: backlog.upTo, since: backlog.since.toISOString() },
+  };
+}
+
 async function runInFolder(
   client: ImapFlow,
   ctx: RunContext,
@@ -260,30 +326,26 @@ async function runInFolder(
       lastUid: 0,
     };
     const firstRun = decision.mode === "first_run";
-    const uids = await findCandidates(
+    const stored = firstRun ? null : ctx.stored;
+    const backlog = backlogOf(decision, stored, mailbox.uidNext);
+    const { uids, truncated } = await findCandidates(
       client,
       decision,
-      firstRun ? 0 : (ctx.stored?.lastUid ?? 0),
+      stored?.lastUid ?? 0,
       ctx.maxMessagesPerRun,
+      backlog,
     );
-    // A first run anchors the age window: the cursor starts just below the
-    // oldest message in it (or at the end of the folder when it is empty), so
-    // a later run, even after a failed handler, never reads older mail.
-    const anchor =
-      uids.length > 0 ? uids[0] - 1 : Math.max(0, (mailbox.uidNext ?? 1) - 1);
     const start = firstRun
-      ? { ...fresh, lastUid: anchor }
+      ? firstCursor(fresh, backlog, uids)
       : (ctx.stored ?? fresh);
     const messages = await fetchMessages(client, uids, ctx.guard);
     const reset = decision.mode === "first_run" && decision.reset;
     try {
       const result = await handleMessages(ctx, messages, start);
-      const { cursor } = result;
-      if (
-        firstRun &&
-        uids.length === 0 &&
-        typeof mailbox.uidNext === "number"
-      ) {
+      let cursor = result.cursor;
+      if (backlog && !result.failed && !result.stopped && !truncated) {
+        // The whole backlog has been seen: later mail has no date filter.
+        cursor = { ...fresh, lastUid: backlog.upTo };
         await saveCursor(ctx, cursor);
       }
       if (result.failed) {

@@ -11,7 +11,7 @@ import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import { READ_STATE } from "./read-state";
-import { setReadStateSql } from "./staged";
+import { markSourceSettled, setReadStateSql } from "./staged";
 import { sourceRecordSchema, type IngestOutcome } from "./types";
 
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
@@ -81,6 +81,10 @@ export async function completeSourceRecord(
       )
       .returning();
     if (!updated) return { kind: "duplicate", inboundDocumentId };
-    return settleStoredRow(orgId, updated);
+    const outcome = await settleStoredRow(orgId, updated);
+    if (outcome.kind !== "unmatched" && outcome.kind !== "duplicate") {
+      await markSourceSettled(orgId, inboundDocumentId);
+    }
+    return outcome;
   });
 }
