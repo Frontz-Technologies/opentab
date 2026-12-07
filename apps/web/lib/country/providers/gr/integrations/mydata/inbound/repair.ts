@@ -21,7 +21,11 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
-import { isLegitimatelyUnmatched, resumeSourceRecord } from "@/lib/documents";
+import {
+  isLegitimatelyUnmatched,
+  resumeSourceRecord,
+  type IngestOutcome,
+} from "@/lib/documents";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
@@ -42,6 +46,16 @@ import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
 
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
+
+/** Counts what a repaired row turned into. */
+function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
+  if (outcome.kind === "ignored") {
+    addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
+  } else if (outcome.kind === "created" || outcome.kind === "created_invoice") {
+    counts.created++;
+  } else if (outcome.kind === "linked") counts.linked++;
+  else if (outcome.kind === "flagged") counts.flagged++;
+}
 
 /**
  * Finds received rows that are still UNMATCHED with no target and builds the
@@ -129,12 +143,7 @@ export async function completeUnfinished(
       });
       if (!outcome) continue;
       next = clearAttempt(next, mark);
-      if (outcome.kind === "ignored") {
-        addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-      } else if (outcome.kind === "created") counts.created++;
-      else if (outcome.kind === "created_invoice") counts.created++;
-      else if (outcome.kind === "linked") counts.linked++;
-      else if (outcome.kind === "flagged") counts.flagged++;
+      tallyRepair(counts, outcome);
       if (
         invoice.cancelledByMark &&
         (outcome.kind === "created" ||
