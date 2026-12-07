@@ -170,4 +170,31 @@ describe("resumeSourceRecord", () => {
         .where(and(eq(expenseAttachments.expenseId, expense.id))),
     ).toHaveLength(0);
   });
+  it("a repeat link to the same expense counts as linked, another expense does not", async () => {
+    const id = await unmatchedRow("RESUME-REPEAT");
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, id));
+    const first = await seedExpense(db(), orgId);
+    const other = await seedExpense(db(), orgId);
+    const link = (expenseId: string) =>
+      appDb.transaction((tx) =>
+        linkDocumentToExpense(
+          tx,
+          orgId,
+          row!,
+          expenseId,
+          INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        ),
+      );
+    expect(await link(first.id)).toBe(true);
+    expect(await link(first.id)).toBe(true);
+    expect(await link(other.id)).toBe(false);
+    const [after] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, id));
+    expect(after!.matchedExpenseId).toBe(first.id);
+  });
 });
