@@ -157,6 +157,32 @@ function isSeriesOf(bare: string, other: string): boolean {
   return !/\d/.test(long[long.length - short.length - 1] ?? "");
 }
 
+/** Rule: a bare number against one with a series, same total and a close date. */
+function findSeriesMatch<
+  T extends {
+    id: string;
+    expenseDate: string;
+    total: string;
+    currencyCode: string;
+    number: string;
+  },
+>(
+  candidates: T[],
+  number: string,
+  total: string | null,
+  record: { currency: string | null; issueDate: string | null },
+): T | undefined {
+  const { currency, issueDate } = record;
+  if (total === null || issueDate === null) return undefined;
+  return candidates.find(
+    (c) =>
+      isSeriesOf(number, c.number) &&
+      cents(c.total) === total &&
+      (!currency || c.currencyCode === currency) &&
+      withinDays(c.expenseDate, issueDate, SERIES_WINDOW_DAYS),
+  );
+}
+
 /** The record's amount minus its withheld part (as `cents` text), or null when nothing was withheld. */
 function amountAfterWithholding(record: {
   amount: string | null;
@@ -345,16 +371,7 @@ export async function findCanonicalMatch(
   if (sameBill) {
     return { kind: "possible_duplicate", target: target(sameBill) };
   }
-  const series =
-    total === null || record.issueDate === null
-      ? undefined
-      : withNumbers.find(
-          (c) =>
-            isSeriesOf(number, c.number) &&
-            cents(c.total) === total &&
-            (!record.currency || c.currencyCode === record.currency) &&
-            withinDays(c.expenseDate, record.issueDate!, SERIES_WINDOW_DAYS),
-        );
+  const series = findSeriesMatch(withNumbers, number, total, record);
   if (series) {
     return { kind: "possible_duplicate", target: target(series.id) };
   }
