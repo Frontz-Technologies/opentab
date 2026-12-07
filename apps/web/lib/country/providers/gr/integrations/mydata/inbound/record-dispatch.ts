@@ -13,18 +13,18 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { db } from "@/lib/db";
 import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
+import type { MydataCursor } from "./cursor";
 import {
   documentPolicy,
-  expenseInvoiceTypes,
   IGNORE_REASON,
   type PolicyResult,
 } from "./document-policy";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { BuildError, buildReceivedExpense } from "./received-builder";
+import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "./types";
 
 export interface RecordContext {
@@ -253,37 +253,6 @@ export async function dispatchInvoice(
   }
 }
 
-/** Mirrors the filter of the repair step: whether it will draft this row. */
-async function willBeRepaired(
-  orgId: string,
-  direction: MydataDirection,
-  rowId: string,
-  row: { payload: unknown; kind: string | null; currency: string | null },
-): Promise<boolean> {
-  const header = (row.payload as Partial<ParsedInvoice> | null)?.invoiceHeader;
-  if (
-    direction !== "received" ||
-    row.kind === "credit_note" ||
-    !header ||
-    !expenseInvoiceTypes().includes(header.invoiceType) ||
-    (row.currency !== null &&
-      !(SUPPORTED_CURRENCY_CODES as readonly string[]).includes(row.currency))
-  ) {
-    return false;
-  }
-  const [flag] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, rowId),
-      ),
-    )
-    .limit(1);
-  return !flag;
-}
-
 /**
  * A cancellation event. A linked target gets a `cancelled_in_source` flag. A
  * stored row with no target yet remembers the cancellation in its payload, so
@@ -293,6 +262,7 @@ async function willBeRepaired(
 export async function applyCancellation(
   ctx: RecordContext,
   event: { invoiceMark: string; cancellationMark: string },
+  cursor: MydataCursor,
 ): Promise<void> {
   const { orgId, counts } = ctx;
   const source = sourceForDirection(ctx.direction);
@@ -311,11 +281,7 @@ export async function applyCancellation(
   }
   if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
     const [current] = await db
-      .select({
-        payload: inboundDocuments.rawPayloadJson,
-        kind: inboundDocuments.kind,
-        currency: inboundDocuments.currency,
-      })
+      .select({ payload: inboundDocuments.rawPayloadJson })
       .from(inboundDocuments)
       .where(
         and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
@@ -339,11 +305,13 @@ export async function applyCancellation(
         );
     }
     // The repair step flags it once it builds the expense. A row it will
-    // never pick up (not drafted by type, or a person already has a flag for
-    // it) is flagged now, on the source row alone.
+    // never pick up (not drafted by type, a person already has a flag for
+    // it, or it gave up after five tries) is flagged now, on the source row
+    // alone.
     if (
       current &&
-      !(await willBeRepaired(orgId, ctx.direction, row.id, current))
+      (ctx.direction !== "received" ||
+        !(await willBeRepaired(orgId, cursor, row.id)))
     ) {
       await flagCancelled(orgId, { inboundDocumentId: row.id });
     }
