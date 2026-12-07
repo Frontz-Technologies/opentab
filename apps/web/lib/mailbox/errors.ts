@@ -47,7 +47,9 @@ const TLS_CODES = new Set([
  * `responseText`, so server text cannot leak through it.
  */
 export function mapImapError(err: unknown): MailboxErrorCode {
-  if (err instanceof UnsafeAddressError) return "unsafe_host";
+  if (err instanceof UnsafeAddressError) {
+    return err.reason === "unresolved" ? "connect_failed" : "unsafe_host";
+  }
   if (typeof err !== "object" || err === null) return "unknown";
   const e = err as {
     code?: unknown;
@@ -88,5 +90,17 @@ export class StopRun extends Error {
   constructor() {
     super("stop_run");
     this.name = "StopRun";
+  }
+}
+
+/**
+ * Thrown by a message handler when our own side failed (storage or the
+ * database is down), not the mail. The run ends with an error, and nothing is
+ * counted against the mail, so an outage never gives up a good one.
+ */
+export class OwnSideFault extends Error {
+  constructor() {
+    super("own_side_fault");
+    this.name = "OwnSideFault";
   }
 }

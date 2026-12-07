@@ -2,11 +2,27 @@ import ipaddr from "ipaddr.js";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
-/** Thrown when a hostname resolves to a non-public (private, loopback, etc.) address. */
+/**
+ * Thrown when a hostname resolves to a non-public (private, loopback, etc.)
+ * address. `reason` is `unresolved` when it resolved to nothing usable (no
+ * answer, or 0.0.0.0 from a DNS filter): not a private network.
+ */
 export class UnsafeAddressError extends Error {
   name = "UnsafeAddressError";
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly reason: "non_public" | "unresolved" = "non_public",
+  ) {
     super(message);
+  }
+}
+
+/** 0.0.0.0 or :: : what a DNS filter answers for a blocked name. */
+function isUnspecified(ip: string): boolean {
+  try {
+    return ipaddr.parse(ip).range() === "unspecified";
+  } catch {
+    return false;
   }
 }
 
@@ -113,6 +129,7 @@ export async function assertPublicAddresses(
   if (answers.length === 0) {
     throw new UnsafeAddressError(
       `Refusing to connect: ${host} resolves to no address`,
+      "unresolved",
     );
   }
 
@@ -123,6 +140,7 @@ export async function assertPublicAddresses(
     if (!allowed) {
       throw new UnsafeAddressError(
         `Refusing to connect: ${host} resolves to a non-public address`,
+        isUnspecified(ans.address) ? "unresolved" : "non_public",
       );
     }
   }

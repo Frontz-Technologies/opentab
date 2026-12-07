@@ -71,6 +71,24 @@ describe("mailbox network safety", () => {
       expect(server.constructed).toHaveLength(0);
     });
 
+    it.each([
+      ["no DNS answer", []],
+      [
+        "a blocked name that answers 0.0.0.0",
+        [{ address: "0.0.0.0", family: 4 }],
+      ],
+    ])(
+      "calls a name with %s unreachable, not private",
+      async (_name, answers) => {
+        lookupMock.mockResolvedValue(answers);
+        expect(await connect("nowhere.example.test")).toEqual({
+          kind: "error",
+          code: "connect_failed",
+        });
+        expect(server.constructed).toHaveLength(0);
+      },
+    );
+
     it("accepts a public name", async () => {
       expect((await connect("mail.example.test")).kind).toBe("ok");
     });

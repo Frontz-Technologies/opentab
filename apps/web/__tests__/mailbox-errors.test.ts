@@ -60,6 +60,12 @@ describe("mapImapError", () => {
     );
   });
 
+  it("maps a name that did not resolve to connect_failed", () => {
+    expect(
+      mapImapError(new UnsafeAddressError("no address", "unresolved")),
+    ).toBe("connect_failed");
+  });
+
   it.each([null, undefined, "boom", 42])("maps %p to unknown", (value) => {
     expect(mapImapError(value)).toBe("unknown");
   });

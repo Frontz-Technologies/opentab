@@ -36,7 +36,9 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 
 import {
   createExpenseFromSourceRecord,
+  describeExceptions,
   isAmountLocked,
+  listExceptions,
   resolveFlag,
 } from "@/lib/documents";
 
@@ -126,6 +128,13 @@ describe("create expense from an unread file that may already be an expense", ()
         .where(eq(documentFlags.inboundDocumentId, row.id)),
     ).toHaveLength(1);
 
+    // The to-do row of the flag knows the file was never read, so the page
+    // opens the new draft for editing after "Not a duplicate".
+    const view = (
+      await describeExceptions(orgId, await listExceptions(orgId))
+    ).find((r) => r.flagId === flag.id);
+    expect(view?.readState).toBe("unreadable");
+
     const settled = await resolveFlag(orgId, flag.id, "not_duplicate");
     expect(settled.kind).toBe("created");
     expect(await expensesOf(orgId)).toHaveLength(2);
@@ -155,7 +164,7 @@ describe("create expense from an unread file that may already be an expense", ()
 
     const result = await createExpenseFromSourceRecord(orgId, row.id);
 
-    expect(result).toEqual({ kind: "created", expenseId: existing.id });
+    expect(result).toEqual({ kind: "exists", expenseId: existing.id });
     expect(await expensesOf(orgId)).toHaveLength(1);
     const linked = await rowOf(row.id);
     expect(linked).toMatchObject({

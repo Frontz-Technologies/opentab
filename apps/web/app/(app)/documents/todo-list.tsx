@@ -97,7 +97,9 @@ export async function TodoList({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {row.readState && row.readState !== "reading" ? (
+                    {row.kind === "unprocessed_source_record" &&
+                    row.readState &&
+                    row.readState !== "reading" ? (
                       <p className="text-sm">
                         {t(`readState.${row.readState}`)}
                         {row.readState === "waiting_ai" ? (

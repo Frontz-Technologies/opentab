@@ -105,7 +105,7 @@ describe("create expense from a document: one expense per invoice", () => {
 
     expect(a.kind).toBe("created");
     expect(b).toEqual({
-      kind: "created",
+      kind: "exists",
       expenseId: a.kind === "created" ? a.expenseId : "",
     });
     expect(await expensesOf(org)).toHaveLength(1);
@@ -122,7 +122,7 @@ describe("create expense from a document: one expense per invoice", () => {
 
     const result = await createExpenseFromSourceRecord(org, doc.id);
 
-    expect(result).toEqual({ kind: "created", expenseId: typed.id });
+    expect(result).toEqual({ kind: "exists", expenseId: typed.id });
     expect(await expensesOf(org)).toHaveLength(1);
   });
 
@@ -136,10 +136,10 @@ describe("create expense from a document: one expense per invoice", () => {
       createExpenseFromSourceRecord(org, second.id),
     ]);
 
-    expect(a.kind).toBe("created");
-    expect(b.kind).toBe("created");
+    // One makes the expense, the other finds it.
+    expect([a.kind, b.kind].sort()).toEqual(["created", "exists"]);
     expect(await expensesOf(org)).toHaveLength(1);
-    if (a.kind === "created" && b.kind === "created") {
+    if ("expenseId" in a && "expenseId" in b) {
       expect(a.expenseId).toBe(b.expenseId);
     }
   });

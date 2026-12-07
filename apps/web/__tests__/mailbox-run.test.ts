@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { UnrecoverableError } from "bullmq";
+import { ZodError } from "zod";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
@@ -29,7 +30,7 @@ import {
 // limits, the saved list of given-up mails, and the sweep. Models and the
 // queue are replaced; nothing here reads a file with AI.
 
-const { dbHolder, lookupMock, logs, queued, files } = vi.hoisted(() => ({
+const { dbHolder, lookupMock, logs, queued, files, ai } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -39,6 +40,8 @@ const { dbHolder, lookupMock, logs, queued, files } = vi.hoisted(() => ({
   logs: [] as unknown[],
   queued: [] as string[],
   files: new Map<string, Buffer>(),
+  // AI as the sweep sees it: off, on, or on with a key that cannot be decrypted.
+  ai: { mode: "off" as "off" | "on" | "undecryptable" },
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
@@ -54,9 +57,10 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/expenses/file-storage", () => ({
   storeSourceFile: vi.fn(
     async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      if (buffer.toString("latin1").includes("BROKEN")) {
-        throw new Error("storage down");
-      }
+      const text = buffer.toString("latin1");
+      // The store refuses this file: the mail is at fault.
+      if (text.includes("BROKEN")) throw new ZodError([]);
+      if (text.includes("STORAGE_DOWN")) throw new Error("storage down");
       const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
       files.set(key, buffer);
       return key;
@@ -87,6 +91,15 @@ vi.mock("imapflow", async () => {
   return { ImapFlow: m.FakeImapFlow };
 });
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
+vi.mock("@/lib/ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai")>()),
+  isFeatureEnabled: () => ai.mode !== "off",
+  getAiSettings: async () => null,
+  getAiSettingsSecret: async () => {
+    if (ai.mode === "undecryptable") throw new Error("bad decrypt");
+    return ai.mode === "on" ? { apiKey: "k", model: "m" } : null;
+  },
+}));
 
 import {
   processMailboxPoll,
@@ -185,6 +198,7 @@ describe("mailbox poll job", () => {
     resetServer();
     logs.length = 0;
     queued.length = 0;
+    ai.mode = "off";
     lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     n++;
     const [org] = await db()
@@ -440,6 +454,16 @@ describe("mailbox poll job", () => {
     expect(await names()).toEqual(["f0.pdf"]);
   });
 
+  it("never gives up a good mail because storage is down", async () => {
+    setMessages([msg(1, "STORAGE_DOWN"), msg(2, "fine")]);
+    for (let i = 0; i < 5; i++) await processMailboxPoll({ orgId });
+    expect(await counts()).not.toHaveProperty("givenUp");
+    // Storage is back: the same mail is read and stored.
+    setMessages([msg(1, "fine again"), msg(2, "fine")]);
+    await processMailboxPoll({ orgId });
+    expect(await counts()).toMatchObject({ received: 2 });
+  });
+
   it("keeps a given-up mail only in the given-up list, not in the skipped files", async () => {
     setMessages([msg(1, "BROKEN"), msg(2, "fine")]);
     for (let i = 0; i < 3; i++) await processMailboxPoll({ orgId });
@@ -562,6 +586,48 @@ describe("mailbox poll job", () => {
       status: "not_configured",
     });
     expect(queued).toEqual([]);
+  });
+
+  describe("files that wait for a resumed mailbox or for AI", () => {
+    const stageWaiting = async (
+      text: string,
+      state: string,
+      ageMin: number,
+    ) => {
+      const out = await stageSourceFile(orgId, {
+        buffer: pdf(text),
+        name: "w.pdf",
+        mimeType: "application/pdf",
+        externalRef: `w-${text}`,
+        mailDate: "2026-03-09",
+      });
+      if (out.kind !== "staged") throw new Error("expected staged");
+      await db()
+        .update(inboundDocuments)
+        .set({
+          rawPayloadJson: { read: { state } },
+          updatedAt: new Date(Date.now() - ageMin * 60_000),
+        })
+        .where(eq(inboundDocuments.id, out.inboundDocumentId));
+      return out.inboundDocumentId;
+    };
+
+    it("queues a stopped file at once, but a pending one only after the wait", async () => {
+      setMessages([]);
+      const stopped = await stageWaiting("stopped", "stopped", 1);
+      await stageWaiting("fresh", "pending", 1);
+      await processMailboxPoll({ orgId });
+      expect(queued).toEqual([stopped]);
+    });
+
+    it("treats a key that cannot be decrypted as AI off: no error, no waiting-for-AI file queued", async () => {
+      setMessages([]);
+      ai.mode = "undecryptable";
+      const lost = await stageWaiting("lost", "pending", 20);
+      await stageWaiting("noai", "no_ai", 20);
+      await processMailboxPoll({ orgId });
+      expect(queued).toEqual([lost]);
+    });
   });
 
   it("queues a file that was read but never settled, with a pause and a limit, and keeps it listed", async () => {
