@@ -17,6 +17,7 @@
     "rateHint": "1 {from} ≈ {rate} {to} (rate of {date}, ECB)",
     "rateHintStale": "Using {date}'s rate (live source unavailable)",
     "rateUnavailable": "Couldn't fetch the exchange rate for {currency}. Try again shortly, or change the currency.",
+    "externalInvoiceRefused": "This invoice was issued in another system, so it can't be changed here.",
     "soonBadge": "Soon",
     "pickRange": "Pick a range",
     "pickDate": "Pick a date",
@@ -602,7 +603,8 @@
     "mydataCancelSuccess": "Cancellation sent",
     "mydataFailedTooltip": "Last error: {error}",
     "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
-    "issueCreditNote": "Issue Credit Note"
+    "issueCreditNote": "Issue Credit Note",
+    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
   },
   "creditNotes": {
     "title": "Credit Notes",
