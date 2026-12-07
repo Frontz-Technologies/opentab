@@ -194,8 +194,26 @@ describe("MailboxForm", () => {
       password: "s3cret-typed",
       folder: "Invoices",
       maxAgeDays: 30,
-      enabled: true,
     });
+  });
+
+  it("does not carry the enabled flag for a saved mailbox, so a paused one stays paused", async () => {
+    saveMailbox.mockResolvedValue({ ok: true });
+    show({ ...saved, enabled: false });
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.change(field("First read: mail from the last (days)"), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveMailbox).toHaveBeenCalledTimes(1));
+    const sent = saveMailbox.mock.calls[0][0];
+    expect(sent).toMatchObject({ maxAgeDays: 10 });
+    expect(sent).not.toHaveProperty("enabled");
+  });
+
+  it("lets a new mailbox start paused or running", () => {
+    show();
+    expect(screen.getByRole("switch")).toBeTruthy();
   });
 
   it("states that the first-read window applies to the first read only", () => {

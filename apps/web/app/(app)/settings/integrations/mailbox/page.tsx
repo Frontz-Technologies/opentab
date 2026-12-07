@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { listExceptions, listNotInvoiceSources } from "@/lib/documents";
+import { countMailboxReads, listNotInvoiceSources } from "@/lib/documents";
 import {
   getMailboxAccountView,
   MAILBOX_PRESETS,
@@ -31,9 +31,11 @@ export default async function MailboxSettingsPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const orgId = session.org.id;
   const view = await getMailboxAccountView(orgId);
-  const [ai, todo, notInvoice] = await Promise.all([
+  const [ai, reads, notInvoice] = await Promise.all([
     getMailboxAiState(orgId),
-    view ? listExceptions(orgId) : Promise.resolve([]),
+    view
+      ? countMailboxReads(orgId)
+      : Promise.resolve({ waiting: 0, needsAttention: 0 }),
     view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
   ]);
 
@@ -81,7 +83,7 @@ export default async function MailboxSettingsPage() {
           <StatusCard
             account={view}
             sync={view.sync}
-            todoCount={todo.length}
+            reads={reads}
             limits={{ perRun: MAX_FILES_PER_RUN, perDay: MAX_FILES_PER_DAY }}
           />
         )}
