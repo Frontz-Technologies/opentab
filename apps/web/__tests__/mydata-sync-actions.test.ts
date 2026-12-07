@@ -192,6 +192,34 @@ describe("myDATA sync actions", () => {
     });
   });
 
+  describe("Check history again during a run", () => {
+    const setRun = (over: object) =>
+      db()
+        .update(connectorSyncStates)
+        .set(over)
+        .where(eq(connectorSyncStates.orgId, orgId));
+
+    it("says a run is already going, and changes and queues nothing", async () => {
+      await connect();
+      const before = await cursorOf(orgId);
+      await setRun({ lastStartedAt: new Date(), lastSuccessAt: null });
+      expect(await syncActions.rescan()).toEqual({
+        ok: false,
+        error: "running",
+      });
+      expect(await cursorOf(orgId)).toEqual(before);
+      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+    });
+
+    it("is allowed once the run has finished", async () => {
+      await connect();
+      const started = new Date(Date.now() - 60_000);
+      await setRun({ lastStartedAt: started, lastSuccessAt: new Date() });
+      expect(await syncActions.rescan()).toEqual({ ok: true });
+      expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+    });
+  });
+
   describe("Check history again", () => {
     it("sends the baseline back to zero, keeps the start date, then queues", async () => {
       await connect();

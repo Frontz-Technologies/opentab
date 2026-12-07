@@ -1139,7 +1139,8 @@
         "deleteAction": "Eliminar credenciales",
         "actionForbidden": "Solo el propietario o un administrador puede hacerlo.",
         "actionNoCredentials": "Conecta myDATA primero.",
-        "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo."
+        "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
+        "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine."
       }
     },
     "common": {
