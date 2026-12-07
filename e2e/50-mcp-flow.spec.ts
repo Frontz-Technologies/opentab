@@ -143,6 +143,8 @@ test("connect an app, use its tools, then disconnect it", async ({
     resource: `${baseURL}/api/mcp`,
   }).toString();
 
+  // The sign-in limit allows 3 sign-ins, then counts again after 10 s.
+  await page.waitForTimeout(11_000);
   await page.goto(authorize.toString());
   await expect(page).toHaveURL(/\/login/);
   await page.getByRole("textbox", { name: "Email" }).fill(TEST_USER.email);

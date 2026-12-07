@@ -20,7 +20,7 @@ If the address is missing or not `https`, the feature stays off and the log says
 
 If you run OpenTab behind a proxy, it must pass the original `Host` header and forward `POST /api/mcp`, `/api/auth/*` and the `/.well-known/*` paths unchanged.
 
-Changing `NEXT_PUBLIC_APP_URL` signs every connected app out: connect them again. Do not change `BETTER_AUTH_SECRET` while apps are connected: the signing keys are stored encrypted with it.
+Changing `NEXT_PUBLIC_APP_URL` signs every connected app out: connect them again. Do not change `BETTER_AUTH_SECRET` once MCP has been used: the signing keys are stored encrypted with it, and after a change no app can connect until the rows in the `jwks` table are deleted.
 
 ## Connect an app
 
