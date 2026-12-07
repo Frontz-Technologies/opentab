@@ -140,8 +140,16 @@ import {
   generateTempId,
   storeTempFile,
   deleteTempFile,
+  deleteStoredFile,
+  getFile,
   moveTempToExpense,
 } from "@/lib/expenses/file-storage";
+import {
+  attachStoredFile,
+  checkReceiptFile,
+  MAX_RECEIPT_BYTES,
+} from "@/lib/expenses";
+
 import {
   extractReceiptData,
   type ExtractedExpenseData,
@@ -149,7 +157,7 @@ import {
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
-} from "@/lib/actions/ai-settings";
+} from "@/lib/ai/settings";
 import { markSourceRecordsDeleted } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 import { runUpdateExpense } from "./update-expense";
@@ -225,6 +233,52 @@ async function generateExpenseNumber(orgId: string): Promise<string> {
   });
 }
 
+/**
+ * Checks the attachment of a new expense before anything is saved. It is
+ * client input and must name a temp file of the caller's org. The upload
+ * checked the file, but this request is client input too: the stored bytes are
+ * read again, and type, size and hash come from them, not the client.
+ */
+async function readAttachmentInput(
+  orgId: string,
+  attachmentJson: string | null,
+): Promise<
+  | { ok: true; attachment: ExpenseAttachmentInput | null }
+  | { ok: false; error: { attachment: string[] } }
+> {
+  if (!attachmentJson) return { ok: true, attachment: null };
+  const invalid = {
+    ok: false as const,
+    error: { attachment: ["attachmentInvalid"] },
+  };
+  let rawAttachment: unknown;
+  try {
+    rawAttachment = JSON.parse(attachmentJson);
+  } catch {
+    rawAttachment = null;
+  }
+  const parsed = expenseAttachmentInputSchema.safeParse(rawAttachment);
+  if (!parsed.success || !isOrgTempKey(orgId, parsed.data.filePath)) {
+    return invalid;
+  }
+  const stored = await getFile(parsed.data.filePath).catch(() => null);
+  const check = stored && checkReceiptFile(stored);
+  if (!stored || !check) return invalid;
+  if (!check.ok) {
+    await deleteTempFile(parsed.data.filePath).catch(() => {});
+    return { ok: false, error: { attachment: [check.code] } };
+  }
+  return {
+    ok: true,
+    attachment: {
+      ...parsed.data,
+      mimeType: check.mime,
+      fileSize: stored.length,
+      fileHash: computeFileHash(stored),
+    },
+  };
+}
+
 export async function createExpense(formData: FormData) {
   const session = await getWriterSession();
   if (!session) return { success: false, error: { _: ["forbidden"] } };
@@ -257,50 +311,83 @@ export async function createExpense(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  // Check the attachment before anything is saved. It is client input and
-  // must name a temp file of the caller's org.
-  const attachmentJson = formData.get("attachment") as string | null;
-  let attachment: ExpenseAttachmentInput | null = null;
-  if (attachmentJson) {
-    let rawAttachment: unknown;
-    try {
-      rawAttachment = JSON.parse(attachmentJson);
-    } catch {
-      rawAttachment = null;
-    }
-    const parsedAttachment =
-      expenseAttachmentInputSchema.safeParse(rawAttachment);
-    if (
-      !parsedAttachment.success ||
-      !isOrgTempKey(session.org.id, parsedAttachment.data.filePath)
-    ) {
-      return { success: false, error: { attachment: ["attachmentInvalid"] } };
-    }
-    attachment = parsedAttachment.data;
-  }
+  const checked = await readAttachmentInput(
+    session.org.id,
+    formData.get("attachment") as string | null,
+  );
+  if (!checked.ok) return { success: false, error: checked.error };
+  const attachment = checked.attachment;
 
   const { expense } = await createDraftExpense(session.org.id, parsed.data);
 
+  let fileNotAttached = false;
   if (attachment) {
-    const finalPath = await moveTempToExpense(
-      attachment.filePath,
+    const attached = await attachNewFile(
       session.org.id,
       expense.id,
+      attachment,
     );
+    if (attached.kind === "refused") {
+      await db
+        .delete(expenses)
+        .where(
+          and(eq(expenses.id, expense.id), eq(expenses.orgId, session.org.id)),
+        );
+      return {
+        success: false,
+        error: { attachment: ["usedElsewhere"] },
+        ...(attached.expenseId && { expenseId: attached.expenseId }),
+      };
+    }
+    fileNotAttached = attached.kind === "failed";
+  }
 
-    await db.insert(expenseAttachments).values({
-      expenseId: expense.id,
+  revalidatePath("/expenses");
+  // On a storage error the expense stays and is returned, so a retry cannot
+  // make a second one. The form tells the user the file is not attached.
+  if (fileNotAttached) return { success: true, expense, fileNotAttached: true };
+  return { success: true, expense };
+}
+
+/**
+ * Moves the uploaded file to the new expense and claims it, the same way as
+ * adding a file to a saved expense. A file used elsewhere is "refused" and the
+ * stored copy is removed. A storage error is "failed": the caller keeps the
+ * expense.
+ */
+async function attachNewFile(
+  orgId: string,
+  expenseId: string,
+  attachment: ExpenseAttachmentInput,
+): Promise<
+  | { kind: "attached" }
+  | { kind: "failed" }
+  | { kind: "refused"; expenseId?: string }
+> {
+  try {
+    const finalPath = await moveTempToExpense(
+      attachment.filePath,
+      orgId,
+      expenseId,
+    );
+    const attached = await attachStoredFile(orgId, expenseId, {
       filePath: finalPath,
       fileName: attachment.fileName,
       mimeType: attachment.mimeType,
       fileSize: attachment.fileSize,
       fileHash: attachment.fileHash,
-      aiStatus: "completed",
     });
+    if (attached.kind !== "refused") return { kind: "attached" };
+    await deleteStoredFile(finalPath).catch(() => {});
+    return { kind: "refused", expenseId: attached.expenseId };
+  } catch (err) {
+    log.error("could not attach the file to a new expense", {
+      orgId,
+      expenseId,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    return { kind: "failed" };
   }
-
-  revalidatePath("/expenses");
-  return { success: true, expense };
 }
 
 export interface UploadedFileInfo {
@@ -346,6 +433,25 @@ export type UploadReceiptResult =
     }
   | { success: false; error: string };
 
+/**
+ * Reads an uploaded receipt and runs the same checks as for a file added to a
+ * saved expense. Too large a file is refused before its bytes are read.
+ */
+async function readReceiptUpload(file: File): Promise<
+  | {
+      ok: true;
+      buffer: Buffer;
+      check: Extract<ReturnType<typeof checkReceiptFile>, { ok: true }>;
+    }
+  | { ok: false; error: string }
+> {
+  if (file.size > MAX_RECEIPT_BYTES) return { ok: false, error: "tooLarge" };
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const check = checkReceiptFile(buffer);
+  if (!check.ok) return { ok: false, error: check.code };
+  return { ok: true, buffer, check };
+}
+
 export async function uploadAndExtractReceipt(
   formData: FormData,
 ): Promise<UploadReceiptResult> {
@@ -356,16 +462,18 @@ export async function uploadAndExtractReceipt(
   if (!file) return { success: false, error: "No file provided" };
 
   const totalTimer = log.time("upload-and-extract");
-  const mimeType = file.type || "application/octet-stream";
-
   log.info("receipt upload started", {
     orgId: session.org.id,
     fileName: file.name,
-    mimeType,
+    claimedType: file.type,
     fileSize: file.size,
   });
 
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const read = await readReceiptUpload(file);
+  if (!read.ok) return { success: false, error: read.error };
+  const { buffer, check } = read;
+  // The type comes from the bytes, never from the browser or the file name.
+  const mimeType = check.mime;
   const hash = computeFileHash(buffer);
 
   // Check for duplicates — scope by orgId so a hash collision in
@@ -409,7 +517,7 @@ export async function uploadAndExtractReceipt(
     session.org.id,
     tempId,
     buffer,
-    file.name,
+    `receipt.${check.ext}`,
   );
   storeTimer("file stored", { tempId, filePath });
 
@@ -458,6 +566,7 @@ export async function uploadAndExtractReceipt(
         aiSecrets.apiKey,
         aiSecrets.model,
         activeCategories.map((c) => ({ code: c.code, name: c.name })),
+        aiSecrets.baseUrl,
       );
       extractTimer(
         raw ? "ai extraction succeeded" : "ai extraction returned no data",

@@ -1,0 +1,73 @@
+import { test, expect, type Page } from "@playwright/test";
+import { registerTestUser, loginTestUser } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+
+// A public IP literal needs no DNS lookup, so saving it works offline and
+// the spec does not depend on any provider being reachable.
+const PUBLIC_CUSTOM_URL = "https://8.8.8.8/v1";
+const PRIVATE_CUSTOM_URL = "https://127.0.0.1/v1";
+
+test.describe("AI provider settings", () => {
+  let page: Page;
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
+    try {
+      await registerTestUser(page);
+    } catch {
+      await loginTestUser(page);
+    }
+  });
+
+  test.afterAll(async () => {
+    await page.close();
+  });
+
+  async function choosePreset(name: string) {
+    await page.getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("option", { name }).click();
+  }
+
+  test("a preset fills in its base URL", async () => {
+    await page.goto("/settings/integrations/ai");
+    await choosePreset("Mistral");
+    await expect(page.getByLabel("Base URL")).toHaveValue(
+      "https://api.mistral.ai/v1",
+    );
+  });
+
+  test("a private custom URL is rejected with a translated message", async () => {
+    await page.goto("/settings/integrations/ai");
+    await choosePreset("Custom (OpenAI-compatible)");
+    await page.getByLabel("Base URL").fill(PRIVATE_CUSTOM_URL);
+    await page.getByRole("button", { name: "Save AI settings" }).click();
+    await expect(page.getByText(/private or internal address/i)).toBeVisible();
+  });
+
+  test("a public custom URL is saved and survives a reload", async () => {
+    await page.goto("/settings/integrations/ai");
+    await choosePreset("Custom (OpenAI-compatible)");
+    await page.getByLabel("Base URL").fill(PUBLIC_CUSTOM_URL);
+    await page.getByRole("button", { name: "Save AI settings" }).click();
+    await expect(page.getByText("Settings saved.")).toBeVisible();
+
+    await page.reload();
+    await expect(
+      page.getByRole("combobox", { name: "Provider" }),
+    ).toContainText("Custom");
+    await expect(page.getByLabel("Base URL")).toHaveValue(PUBLIC_CUSTOM_URL);
+  });
+
+  test("switching back to OpenRouter restores the default", async () => {
+    await page.goto("/settings/integrations/ai");
+    await choosePreset("OpenRouter (default)");
+    await page.getByRole("button", { name: "Save AI settings" }).click();
+    await expect(page.getByText("Settings saved.")).toBeVisible();
+
+    await page.reload();
+    await expect(
+      page.getByRole("combobox", { name: "Provider" }),
+    ).toContainText("OpenRouter");
+  });
+});

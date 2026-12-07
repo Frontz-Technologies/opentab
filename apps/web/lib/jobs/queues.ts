@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
-import type { QueueName, JobPayload } from "./types";
+import { QUEUE, type QueueName, type JobPayload } from "./types";
 
 // Single Redis connection reused across queues + workers in this
 // process. Lazy so importing this module from a server action never
@@ -47,10 +47,17 @@ const DEFAULT_JOB_OPTS = {
   removeOnFail: { age: 60 * 60 * 24 * 7, count: 1000 }, // 7d / 1k
 };
 
+interface EnqueueOpts extends Partial<typeof DEFAULT_JOB_OPTS> {
+  // A second add with the same id is dropped while the first job is waiting
+  // or running (no ttl).
+  deduplication?: { id: string; ttl?: number };
+  delay?: number;
+}
+
 export async function enqueue<Q extends QueueName>(
   queue: Q,
   payload: JobPayload<Q>,
-  opts: Partial<typeof DEFAULT_JOB_OPTS> = {},
+  opts: EnqueueOpts = {},
 ): Promise<{ id: string }> {
   const job = await getQueue(queue).add(queue, payload, {
     ...DEFAULT_JOB_OPTS,
@@ -63,6 +70,81 @@ export async function enqueue<Q extends QueueName>(
     throw new Error(`enqueue: BullMQ assigned no id for queue "${queue}"`);
   }
   return { id: job.id };
+}
+
+// myDATA inbound sync. One job scheduler per organisation. BullMQ rejects a
+// custom id that contains ":", so ids use "-".
+export const MYDATA_SYNC_INTERVAL_MS = 4 * 60 * 60 * 1000;
+const MYDATA_SCHEDULER_PREFIX = "mydata-sync-";
+
+export function mydataSchedulerId(orgId: string): string {
+  return `${MYDATA_SCHEDULER_PREFIX}${orgId}`;
+}
+
+/** Creates or updates the org's scheduler. Safe to call on every save and boot. */
+export async function scheduleMydataSync(orgId: string): Promise<void> {
+  await getQueue(QUEUE.MYDATA_SYNC).upsertJobScheduler(
+    mydataSchedulerId(orgId),
+    { every: MYDATA_SYNC_INTERVAL_MS },
+    {
+      name: QUEUE.MYDATA_SYNC,
+      data: { orgId, trigger: "schedule" },
+      opts: {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 60_000 },
+        removeOnComplete: DEFAULT_JOB_OPTS.removeOnComplete,
+        removeOnFail: DEFAULT_JOB_OPTS.removeOnFail,
+      },
+    },
+  );
+}
+
+export async function unscheduleMydataSync(orgId: string): Promise<void> {
+  await getQueue(QUEUE.MYDATA_SYNC).removeJobScheduler(
+    mydataSchedulerId(orgId),
+  );
+}
+
+/** Org ids that have a scheduler right now (read from Redis). */
+export async function listMydataScheduledOrgIds(): Promise<string[]> {
+  const schedulers = await getQueue(QUEUE.MYDATA_SYNC).getJobSchedulers();
+  return schedulers
+    .map((s) => s.key)
+    .filter((k) => k.startsWith(MYDATA_SCHEDULER_PREFIX))
+    .map((k) => k.slice(MYDATA_SCHEDULER_PREFIX.length));
+}
+
+/**
+ * Queues one sync for the org. While one is waiting or running for the same
+ * org a second add is dropped, so Sync now cannot pile up runs.
+ */
+export function enqueueMydataSync(
+  orgId: string,
+  trigger: "manual" | "continue",
+  opts: { delay?: number } = {},
+): Promise<{ id: string }> {
+  return enqueue(
+    QUEUE.MYDATA_SYNC,
+    { orgId, trigger },
+    {
+      // A follow-up is queued from inside the running job, so it must not be
+      // dropped as a duplicate of that job.
+      ...(trigger === "manual"
+        ? { deduplication: { id: mydataSchedulerId(orgId) } }
+        : {}),
+      delay: opts.delay,
+    },
+  );
+}
+
+/** At most one myDATA sync runs at a time across all worker processes. */
+export async function limitMydataSyncConcurrency(): Promise<void> {
+  await getQueue(QUEUE.MYDATA_SYNC).setGlobalConcurrency(1);
+}
+
+/** At most one PDF sweep runs at a time across all worker processes (host spacing relies on it). */
+export async function limitDocumentFetchConcurrency(): Promise<void> {
+  await getQueue(QUEUE.DOCUMENT_FETCH).setGlobalConcurrency(1);
 }
 
 export function getRegisteredQueues(): Queue[] {
