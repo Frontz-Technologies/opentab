@@ -270,7 +270,7 @@ describe("get_vat_position", () => {
   it("the previous period steps back one filing period", async () => {
     const out = await run({ which: "previous" }, ORG_A, "2026-07-15T12:00:00Z");
     expect(out.figures.direction).toBe("payable");
-    // Q1 has only a large purchase: more input than output VAT.
+    // Q1 is the quarter before the one that holds 15 April.
     const q1 = await run({ which: "previous" }, ORG_A, "2026-04-15T12:00:00Z");
     expect(q1.period.start).toBe("2026-01-01");
     expect(q1.figures.totalOutput).toBe(777);
