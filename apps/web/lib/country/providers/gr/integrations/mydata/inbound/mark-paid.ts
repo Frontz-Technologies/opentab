@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   ACTIVITY_TYPE,
@@ -22,6 +22,9 @@ export interface MarkPaidPreview {
   count: number;
   /** Sum of the balances in the organisation currency, 2 decimals. */
   total: string;
+  /** Oldest and newest issue date in the set; null when it is empty. */
+  oldest: string | null;
+  newest: string | null;
 }
 
 export type MarkPaidResult =
@@ -51,10 +54,12 @@ async function summarise(
     .select({
       count: sql<number>`count(*)::int`,
       total: sql<string>`coalesce(sum(${invoices.balance} * ${invoices.exchangeRate}), 0)::numeric(14,2)::text`,
+      oldest: sql<string | null>`min(${invoices.issueDate})::text`,
+      newest: sql<string | null>`max(${invoices.issueDate})::text`,
     })
     .from(invoices)
     .where(scope(orgId, cutoff));
-  return { count: row.count, total: row.total };
+  return row;
 }
 
 /** Count and balance of what a confirm with the same date would change. */
@@ -74,7 +79,7 @@ export function confirmMarkPaid(
   orgId: string,
   userId: string,
   cutoff: string,
-  expected: MarkPaidPreview,
+  expected: Pick<MarkPaidPreview, "count" | "total">,
 ): Promise<MarkPaidResult> {
   return db.transaction(async (tx) => {
     const rows = await tx
@@ -91,14 +96,30 @@ export function confirmMarkPaid(
       .for("update");
     const current = await summarise(tx, orgId, cutoff);
     if (current.count === 0) return { status: "nothing" };
-    if (current.count !== expected.count || current.total !== expected.total) {
+    // A row that appeared after the lock is not in `rows`: treat it as a change.
+    if (
+      rows.length !== current.count ||
+      current.count !== expected.count ||
+      current.total !== expected.total
+    ) {
       return { status: "changed", preview: current };
     }
 
-    await tx
+    // Only the locked rows are written, so each one gets its activity row.
+    const written = await tx
       .update(invoices)
       .set(paidColumns(new Date()))
-      .where(scope(orgId, cutoff));
+      .where(
+        and(
+          scope(orgId, cutoff),
+          inArray(
+            invoices.id,
+            rows.map((r) => r.id),
+          ),
+        ),
+      )
+      .returning({ id: invoices.id });
+    if (written.length !== rows.length) tx.rollback();
 
     const batchId = randomUUID();
     const entries: (typeof activities.$inferInsert)[] = rows.map((r) => ({

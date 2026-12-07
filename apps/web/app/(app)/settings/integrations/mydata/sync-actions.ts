@@ -7,8 +7,8 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { todayInZone } from "@/lib/tool-catalogue";
-import { countryIntegrationCredentials, users } from "@opentab/db/schema";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { enqueueMydataSync } from "@/lib/jobs";
@@ -34,7 +34,11 @@ const startDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /** The session org when the user may manage the sync and credentials exist. */
 async function managerOrg(): Promise<
-  { orgId: string } | { error: "forbidden" | "noCredentials" }
+  | {
+      orgId: string;
+      session: NonNullable<Awaited<ReturnType<typeof getSession>>>;
+    }
+  | { error: "forbidden" | "noCredentials" }
 > {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
@@ -51,7 +55,7 @@ async function managerOrg(): Promise<
         eq(countryIntegrationCredentials.isActive, true),
       ),
     );
-  return cred ? { orgId: session.org.id } : { error: "noCredentials" };
+  return cred ? { orgId: session.org.id, session } : { error: "noCredentials" };
 }
 
 /** Queues a run. A second request while one waits or runs is dropped. */
@@ -95,15 +99,21 @@ export async function saveStartDate(date: string): Promise<SyncActionResult> {
   return { ok: true };
 }
 
-export type MarkPaidActionResult =
+export type MarkPaidError =
+  | "forbidden"
+  | "noCredentials"
+  | "invalidDate"
+  | "invalidInput"
+  | "nothing";
+
+export type MarkPaidPreviewResult =
   | { ok: true; preview: MarkPaidPreview }
-  | { ok: false; error: "forbidden" | "invalidDate" | "invalidInput" }
-  | { ok: false; error: "nothing" }
-  | { ok: false; error: "changed"; preview: MarkPaidPreview };
+  | { ok: false; error: MarkPaidError };
 
 export type MarkPaidConfirmResult =
   | { ok: true; count: number }
-  | Exclude<MarkPaidActionResult, { ok: true }>;
+  | { ok: false; error: MarkPaidError }
+  | { ok: false; error: "changed"; preview: MarkPaidPreview };
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const confirmSchema = z.object({
@@ -122,27 +132,24 @@ function validCutoff(value: string, today: string): boolean {
   );
 }
 
+/** The manager of a connected organisation, with today in their time zone. */
 async function manager() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-  if (session.role !== "owner" && session.role !== "admin") return null;
-  const [row] = await db
-    .select({ timezone: users.timezone })
-    .from(users)
-    .where(eq(users.id, session.user.id));
+  const who = await managerOrg();
+  if ("error" in who) return who;
+  const { timeZone } = await getToolContext(who.session);
   return {
-    orgId: session.org.id,
-    userId: session.user.id,
-    today: todayInZone(new Date(), row?.timezone ?? "UTC"),
+    orgId: who.orgId,
+    userId: who.session.user.id,
+    today: todayInZone(new Date(), timeZone),
   };
 }
 
 /** Count and total of what marking everything before `date` would change. */
 export async function previewMarkImportedPaid(
   date: string,
-): Promise<MarkPaidActionResult> {
+): Promise<MarkPaidPreviewResult> {
   const who = await manager();
-  if (!who) return { ok: false, error: "forbidden" };
+  if ("error" in who) return { ok: false, error: who.error };
   if (!isoDate.safeParse(date).success || !validCutoff(date, who.today)) {
     return { ok: false, error: "invalidDate" };
   }
@@ -154,7 +161,7 @@ export async function confirmMarkImportedPaid(
   input: unknown,
 ): Promise<MarkPaidConfirmResult> {
   const who = await manager();
-  if (!who) return { ok: false, error: "forbidden" };
+  if ("error" in who) return { ok: false, error: who.error };
   const parsed = confirmSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalidInput" };
   const { date, count, total } = parsed.data;

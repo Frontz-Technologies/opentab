@@ -9,7 +9,14 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { activities, contacts, invoices, users } from "@opentab/db/schema";
+import {
+  activities,
+  contacts,
+  countryIntegrationCredentials,
+  invoiceItems,
+  invoices,
+  users,
+} from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 // "Mark imported invoices before a date as paid": scope, one transaction,
@@ -46,6 +53,7 @@ vi.mock(
   async (orig) => ({ ...(await orig<object>()), MyDataClient: m.client }),
 );
 
+const queries = await import("../lib/reports/queries");
 const lib = await import("../lib/country/providers/gr/integrations/mydata");
 const bulk =
   await import("../app/(app)/settings/integrations/mydata/sync-actions");
@@ -112,6 +120,12 @@ describe("mark imported invoices as paid", () => {
       .insert(contacts)
       .values({ orgId, displayName: "Client" })
       .returning();
+    await db().insert(countryIntegrationCredentials).values({
+      orgId,
+      countryCode: "GR",
+      kind: "mydata",
+      configJson: {},
+    });
     for (const f of Object.values(m)) f.mockReset();
     m.getSession.mockResolvedValue({
       role: "owner",
@@ -123,7 +137,12 @@ describe("mark imported invoices as paid", () => {
   describe("scope", () => {
     it("counts only unpaid imported sales invoices of this org before the date", async () => {
       await seed({ balance: "100.00" });
-      await seed({ total: "50.00", balance: "30.00", amountPaid: "20.00" });
+      await seed({
+        total: "50.00",
+        balance: "30.00",
+        amountPaid: "20.00",
+        issueDate: "2026-01-05",
+      });
       await seed({ origin: "opentab" });
       await seed({ status: 1 });
       await seed({ status: 5 });
@@ -134,6 +153,8 @@ describe("mark imported invoices as paid", () => {
       expect(await lib.previewMarkPaid(orgId, CUTOFF)).toEqual({
         count: 2,
         total: "130.00",
+        oldest: "2026-01-05",
+        newest: "2026-02-10",
       });
     });
 
@@ -238,7 +259,9 @@ describe("mark imported invoices as paid", () => {
       expect(await activityRows()).toHaveLength(before);
     });
 
-    it("two runs at once pay and log once", async () => {
+    // PGlite has one connection, so the calls are serialised: this checks the
+    // result of overlapping calls, not the row lock. The lock needs real Postgres.
+    it("two overlapping calls pay and log once", async () => {
       await seed();
       const expected = { count: 1, total: "100.00" };
       const results = await Promise.all([
@@ -261,7 +284,12 @@ describe("mark imported invoices as paid", () => {
       });
       expect(result).toEqual({
         status: "changed",
-        preview: { count: 2, total: "200.00" },
+        preview: {
+          count: 2,
+          total: "200.00",
+          oldest: "2026-02-10",
+          newest: "2026-02-10",
+        },
       });
       expect((await row(first.id)).status).toBe(2);
       expect(await activityRows()).toHaveLength(0);
@@ -303,6 +331,51 @@ describe("mark imported invoices as paid", () => {
           .from(activities)
           .where(and(eq(activities.orgId, otherOrgId))),
       ).toHaveLength(0);
+    });
+  });
+
+  describe("reports", () => {
+    it("Outstanding and Overdue fall by the previewed total; revenue and VAT stay", async () => {
+      const a = await seed({ dueDate: "2026-03-12" });
+      const b = await seed({
+        total: "50.00",
+        balance: "30.00",
+        amountPaid: "20.00",
+        dueDate: "2999-01-01",
+      });
+      for (const inv of [a, b]) {
+        await db().insert(invoiceItems).values({
+          invoiceId: inv.id,
+          name: "Service",
+          unitPrice: inv.total,
+          taxRate: "24.00",
+          taxAmount: "10.00",
+          lineTotal: inv.total,
+        });
+      }
+      const range = [new Date("2026-01-01"), new Date("2026-12-31")] as const;
+      const snapshot = async () => ({
+        out: await queries.getOutstanding(orgId, undefined, {
+          today: "2026-06-01",
+        }),
+        revenue: await queries.getRevenue(orgId, ...range),
+        vat: await queries.getOutputVat(orgId, ...range),
+      });
+      const before = await snapshot();
+      const preview = await lib.previewMarkPaid(orgId, CUTOFF);
+      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, preview);
+      const after = await snapshot();
+
+      expect(before.out.total - after.out.total).toBeCloseTo(
+        Number(preview.total),
+        2,
+      );
+      expect(before.out.total).toBeCloseTo(130, 2);
+      expect(after.out.total).toBe(0);
+      expect(before.out.overdueTotal).toBeCloseTo(100, 2);
+      expect(after.out.overdueTotal).toBe(0);
+      expect(after.revenue).toEqual(before.revenue);
+      expect(after.vat).toEqual(before.vat);
     });
   });
 
@@ -366,7 +439,12 @@ describe("mark imported invoices as paid", () => {
       await seed();
       expect(await bulk.previewMarkImportedPaid(CUTOFF)).toEqual({
         ok: true,
-        preview: { count: 1, total: "100.00" },
+        preview: {
+          count: 1,
+          total: "100.00",
+          oldest: "2026-02-10",
+          newest: "2026-02-10",
+        },
       });
       const input = { date: CUTOFF, count: 1, total: "100.00" };
       expect(await bulk.confirmMarkImportedPaid(input)).toEqual({
@@ -397,6 +475,16 @@ describe("mark imported invoices as paid", () => {
         .update(users)
         .set({ timezone: "UTC" })
         .where(eq(users.id, "u1"));
+    });
+
+    it("is refused when myDATA is not connected", async () => {
+      await db()
+        .delete(countryIntegrationCredentials)
+        .where(eq(countryIntegrationCredentials.orgId, orgId));
+      expect(await bulk.previewMarkImportedPaid(CUTOFF)).toEqual({
+        ok: false,
+        error: "noCredentials",
+      });
     });
 
     it("never calls the tax authority", async () => {

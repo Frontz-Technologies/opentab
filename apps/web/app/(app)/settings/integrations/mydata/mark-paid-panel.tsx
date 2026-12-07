@@ -29,10 +29,13 @@ interface Preview {
   date: string;
   count: number;
   total: string;
+  oldest: string | null;
+  newest: string | null;
 }
 
 const ERROR_KEY = {
   forbidden: "actionForbidden",
+  noCredentials: "noCredentials",
   invalidDate: "invalidDate",
   invalidInput: "invalidDate",
   nothing: "nothing",
@@ -51,6 +54,11 @@ export function MarkPaidPanel({ today, currency }: Props) {
 
   const money = (total: string) =>
     format.number(Number(total), { style: "currency", currency });
+  const day = (d: string) =>
+    format.dateTime(new Date(`${d}T00:00:00Z`), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
   const valid = date !== "" && date <= today;
 
   function showPreview() {
@@ -145,6 +153,14 @@ export function MarkPaidPanel({ today, currency }: Props) {
               total: money(preview.total),
             })}
           </p>
+          {preview.oldest && preview.newest && (
+            <p className="text-xs text-on-surface/60">
+              {t("range", {
+                from: day(preview.oldest),
+                to: day(preview.newest),
+              })}
+            </p>
+          )}
           <Button
             type="button"
             disabled={pending}

@@ -1045,7 +1045,9 @@
         "invalidDate": "Pick a date up to today.",
         "nothing": "Nothing to change: no unpaid imported invoice is left before that date.",
         "changed": "The invoices changed since the preview. Nothing was marked. Check the new numbers and confirm again.",
-        "actionForbidden": "Only an owner or admin can do this."
+        "actionForbidden": "Only an owner or admin can do this.",
+        "noCredentials": "Connect myDATA first.",
+        "range": "Issued between {from} and {to}."
       }
     },
     "common": {

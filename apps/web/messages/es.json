@@ -1045,7 +1045,9 @@
         "invalidDate": "Elige una fecha hasta hoy.",
         "nothing": "Nada que cambiar: no queda ninguna factura importada impagada antes de esa fecha.",
         "changed": "Las facturas cambiaron desde la vista previa. No se marcó nada. Revisa las nuevas cifras y confirma de nuevo.",
-        "actionForbidden": "Solo un propietario o administrador puede hacerlo."
+        "actionForbidden": "Solo un propietario o administrador puede hacerlo.",
+        "noCredentials": "Conecta myDATA primero.",
+        "range": "Emitidas entre {from} y {to}."
       }
     },
     "common": {

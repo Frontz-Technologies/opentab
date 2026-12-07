@@ -76,6 +76,7 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
   const preview = shown(page.getByTestId("mark-paid-preview"));
   await expect(preview).toContainText("2 invoices");
   await expect(preview).toContainText("300.50");
+  await expect(preview).toContainText("Issued between");
 
   await preview
     .getByRole("button", { name: "Mark 2 invoices as paid" })
