@@ -8,7 +8,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { withinDays } from "./date-window";
+import { daysApart, withinDays } from "./date-window";
 import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
 import { matchIssuedInvoice } from "./match-invoice";
@@ -16,6 +16,31 @@ import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
+/**
+ * A supplier may restart its numbers each year, so a number only matches
+ * documents dated within 90 days of each other. That covers a late or
+ * corrected date and stays far below a year. The record's `issueDate` is
+ * compared with `expenses.expenseDate`, which the user can edit.
+ */
+const NUMBER_MATCH_WINDOW_DAYS = 90;
+
+/** The candidate dated closest to `issueDate`, within `windowDays`. */
+function closestInWindow<T extends { expenseDate: string }>(
+  candidates: T[],
+  issueDate: string,
+  windowDays: number,
+): T | undefined {
+  let best: T | undefined;
+  let bestGap = Infinity;
+  for (const c of candidates) {
+    const gap = daysApart(c.expenseDate, issueDate);
+    if (gap <= windowDays && gap < bestGap) {
+      best = c;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
 
 export type MatchTarget =
   | { type: "expense"; id: string }
@@ -32,6 +57,49 @@ export type CanonicalMatch =
   | { kind: "amount_mismatch"; target: MatchTarget }
   | { kind: "number_conflict"; target: MatchTarget };
 
+/**
+ * Decides on candidates that carry the record's number. Without a record
+ * date the window cannot tell a re-send from next year's invoice, so a
+ * number match is flagged, never linked.
+ */
+function matchByNumber<T extends { id: string; expenseDate: string }>(
+  sameNumber: T[],
+  isExact: (c: T) => boolean,
+  issueDate: string | null,
+): CanonicalMatch | null {
+  const expense = (id: string): MatchTarget => ({ type: "expense", id });
+  if (issueDate === null) {
+    const exact = sameNumber.find(isExact);
+    if (exact) {
+      return { kind: "possible_duplicate", target: expense(exact.id) };
+    }
+    const first = sameNumber[0];
+    return first
+      ? { kind: "amount_mismatch", target: expense(first.id) }
+      : null;
+  }
+  const exact = closestInWindow(
+    sameNumber.filter(isExact),
+    issueDate,
+    NUMBER_MATCH_WINDOW_DAYS,
+  );
+  if (exact) {
+    return {
+      kind: "linked",
+      target: expense(exact.id),
+      method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+    };
+  }
+  const mismatch = closestInWindow(
+    sameNumber,
+    issueDate,
+    NUMBER_MATCH_WINDOW_DAYS,
+  );
+  return mismatch
+    ? { kind: "amount_mismatch", target: expense(mismatch.id) }
+    : null;
+}
+
 const cents = (value: string) => Number(value).toFixed(2);
 
 /**
@@ -40,9 +108,11 @@ const cents = (value: string) => Number(value).toFixed(2);
  * `document_number_normalized` column, never from the raw payload.
  * Order, strongest first:
  * 1. MARK equals the submission id of an invoice OpenTab sent (`mark`).
- * 2. Same tax ID, number, total and currency as a received expense
- *    (`vat_number_amount`).
- * 3. Same tax ID and number, different total: `amount_mismatch`, no link.
+ * 2. Same tax ID, number, total and currency as a received expense dated
+ *    within 90 days, the closest in date (`vat_number_amount`). A record
+ *    without a date gets `possible_duplicate`, no link.
+ * 3. Same tax ID and number within 90 days, different total:
+ *    `amount_mismatch`, no link.
  * 4. Same tax ID and total, dates within 7 days, number missing on either
  *    side: `possible_duplicate`, no link.
  * 5. An issued (transmitted) record is compared with invoices instead, see
@@ -119,27 +189,16 @@ export async function findCanonicalMatch(
   }));
   const target = (id: string): MatchTarget => ({ type: "expense", id });
 
-  const exact = withNumbers.find(
+  const sameNumber =
+    number === "" ? [] : withNumbers.filter((c) => c.number === number);
+  const byNumber = matchByNumber(
+    sameNumber,
     (c) =>
-      number !== "" &&
-      c.number === number &&
       cents(c.total) === total &&
       (!record.currency || c.currencyCode === record.currency),
+    record.issueDate,
   );
-  if (exact) {
-    return {
-      kind: "linked",
-      target: target(exact.id),
-      method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
-    };
-  }
-
-  const sameNumber = withNumbers.find(
-    (c) => number !== "" && c.number === number,
-  );
-  if (sameNumber) {
-    return { kind: "amount_mismatch", target: target(sameNumber.id) };
-  }
+  if (byNumber) return byNumber;
 
   const nearDuplicate = withNumbers.find(
     (c) =>

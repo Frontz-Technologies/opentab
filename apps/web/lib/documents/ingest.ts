@@ -14,14 +14,10 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { createDraftExpense, storeSourceFile } from "@/lib/expenses";
-import {
-  isSupportedCurrency,
-  type SupportedCurrencyCode,
-} from "@/lib/currency";
-import { getFxRateWithFallback } from "@/lib/fx";
-import { expenseSourceFor } from "./expense-source";
+import { storeSourceFile } from "@/lib/expenses";
+import { canDraftWithRealRate, createExpenseFromRecord } from "./draft-expense";
 import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
+import { withOrgLock } from "./lock";
 import {
   findCanonicalMatch,
   type CanonicalMatch,
@@ -172,38 +168,6 @@ async function applyLink(
   };
 }
 
-/**
- * A draft expense needs the real exchange rate to base currency. An
- * unsupported currency, or a supported one with no rate available, would be
- * drafted at rate 1 or fail the whole sync, so the record stays unmatched
- * for review instead. A missing currency means the organisation default.
- */
-async function canDraftWithRealRate(
-  orgId: string,
-  record: { currency?: string | null; issueDate: string },
-): Promise<boolean> {
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  const base = org?.defaultCurrency ?? "EUR";
-  const currency = record.currency?.toUpperCase() ?? base;
-  if (!isSupportedCurrency(currency) || !isSupportedCurrency(base)) {
-    return false;
-  }
-  if (currency === base) return true;
-  try {
-    await getFxRateWithFallback(
-      new Date(`${record.issueDate}T00:00:00Z`),
-      currency as SupportedCurrencyCode,
-      base as SupportedCurrencyCode,
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function draftFromRecord(
   orgId: string,
   row: StoredRow,
@@ -213,49 +177,21 @@ async function draftFromRecord(
     const { expenseId } = await build(row);
     return { kind: "created", inboundDocumentId: row.id, expenseId };
   }
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  const { expense } = await createDraftExpense(
-    orgId,
-    {
-      expenseDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
-      currencyCode: row.currency ?? org?.defaultCurrency ?? "EUR",
-      usesInclusiveTax: true,
-      supplierInvoiceNumber: row.documentNumber ?? "",
-      contactName: row.counterpartyName ?? "",
-      contactVatNumber: row.counterpartyTaxId ?? "",
-      categoryId: "",
-      description: "",
-      notes: "",
-      items: [
-        {
-          sortOrder: 0,
-          name: row.counterpartyName ?? row.documentNumber ?? row.kind,
-          description: "",
-          quantity: "1",
-          unitPrice: row.amount ?? "0",
-          taxRate: "0.00",
-        },
-      ],
-    },
-    { source: expenseSourceFor(row.source) },
-  );
+  const expenseId = await createExpenseFromRecord(orgId, {
+    ...row,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+    amount: row.amount ?? "0",
+  });
   await db.transaction((tx) =>
     linkDocumentToExpense(
       tx,
       orgId,
       row,
-      expense.id,
+      expenseId,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ),
   );
-  return {
-    kind: "created",
-    inboundDocumentId: row.id,
-    expenseId: expense.id,
-  };
+  return { kind: "created", inboundDocumentId: row.id, expenseId };
 }
 
 export interface IngestOptions {
@@ -350,6 +286,12 @@ export async function isLegitimatelyUnmatched(
  * own connection for the FX lookup and number, so the steps are sequential
  * rather than one transaction. A crash between them leaves an UNMATCHED row,
  * which `listExceptions` reports.
+ *
+ * Ingests of one organisation take turns (`withOrgLock`), so two sources
+ * cannot both draft an expense for the same document. The record is checked
+ * before the wait, so a bad one stores nothing. When the turn does not come
+ * in time it throws `OrgLockTimeoutError` before anything is stored; the
+ * caller can run the whole record again.
  */
 export async function ingestSourceRecord(
   orgId: string,
@@ -357,7 +299,14 @@ export async function ingestSourceRecord(
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
+  return withOrgLock(orgId, () => ingestLocked(orgId, record, options));
+}
 
+async function ingestLocked(
+  orgId: string,
+  record: SourceRecord,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
     return {
