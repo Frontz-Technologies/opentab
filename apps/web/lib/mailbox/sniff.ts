@@ -24,7 +24,10 @@ const UNSAFE = /[\\/:*?"<>|]/g;
 /** A file name safe to store and show: no control or bidi characters, no path. */
 export function cleanName(raw: string | null | undefined, max: number): string {
   if (typeof raw !== "string") return "";
+  // A lone surrogate (a name in a broken charset can decode to one) is refused
+  // by the file store and by jsonb, so it becomes U+FFFD first.
   const text = raw
+    .toWellFormed()
     .replace(INVISIBLE, "")
     .replace(UNSAFE, "_")
     .replace(/\s+/g, " ")
