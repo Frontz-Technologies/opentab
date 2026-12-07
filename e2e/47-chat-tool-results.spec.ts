@@ -11,6 +11,20 @@ async function openChat(page: Page) {
   await expect(page.getByPlaceholder(/Ask about revenue/)).toBeVisible();
 }
 
+// The chat needs the assistant switched on and a key stored for the org. Other
+// specs change the AI settings (the provider spec clears the key when it
+// changes the endpoint), so this spec saves its own dummy key. The scripted
+// model never sends it anywhere.
+async function saveDummyAiKey(page: Page) {
+  await page.goto("/settings/integrations/ai");
+  // The settings layout renders the form twice (desktop and mobile), so a role
+  // skips the hidden copy.
+  await page.getByRole("checkbox").first().check();
+  await page.getByLabel("API key").fill("e2e-dummy");
+  await page.getByRole("button", { name: "Save AI settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+}
+
 async function send(page: Page, text: string) {
   await page.getByPlaceholder(/Ask about revenue/).fill(text);
   await page.getByRole("button", { name: "Send message" }).click();
@@ -26,6 +40,7 @@ test.describe("AI chat tool results", () => {
     } catch {
       await loginTestUser(page);
     }
+    await saveDummyAiKey(page);
     session = await page.context().cookies();
     await page.close();
   });
