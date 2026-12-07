@@ -77,12 +77,12 @@ export function MoneyInput({
         // Only text the user typed or pasted (meta is set, more than one
         // character changed) is read with the "." / "," rule. Text the
         // library formatted itself is parsed as is.
-        numeric.removeFormatting?.(
+        numeric.removeFormatting!(
           meta && meta.to.end - meta.to.start > 1
             ? readMoneyText(text, fmt, decimalScale)
             : text,
           meta,
-        ) ?? text
+        )
       }
     />
   );

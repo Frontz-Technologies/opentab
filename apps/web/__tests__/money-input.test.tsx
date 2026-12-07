@@ -209,7 +209,7 @@ describe("MoneyInput reads typed and pasted text", () => {
         await new Promise((r) => setTimeout(r, 5));
         fireEvent.blur(input);
         for (const [v] of onChange.mock.calls) {
-          expect(Number(v)).toBe(Number(stored));
+          expect(v).toBe(stored);
         }
         view.unmount();
       }

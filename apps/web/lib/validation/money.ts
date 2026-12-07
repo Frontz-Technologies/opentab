@@ -121,9 +121,8 @@ export function readMoneyText(
     lastChar !== own &&
     !s.includes(other)
   ) {
-    const before = last;
     const after = s.length - last - 1;
-    if (after === 3 && before >= 1 && before <= 3) isDecimal = false;
+    if (after === 3 && last >= 1 && last <= 3) isDecimal = false;
   }
 
   if (!isDecimal) return sign + s.replace(/[.,]/g, "");
