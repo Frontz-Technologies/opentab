@@ -23,7 +23,12 @@ export type ExpenseFileError =
 
 export type ExpenseFileResult =
   | { success: true }
-  | { success: false; error: ExpenseFileError };
+  | {
+      success: false;
+      error: ExpenseFileError;
+      /** With `usedElsewhere`: the expense of the caller's org that holds the file. */
+      expenseId?: string;
+    };
 
 const uuid = z.string().uuid();
 
@@ -61,7 +66,13 @@ export async function addExpenseFile(
     bytes: Buffer.from(await file.arrayBuffer()),
     name: file.name,
   });
-  if (result.kind === "refused") return { success: false, error: result.code };
+  if (result.kind === "refused") {
+    return {
+      success: false,
+      error: result.code,
+      ...(result.expenseId && { expenseId: result.expenseId }),
+    };
+  }
   refresh(expenseId);
   return { success: true };
 }

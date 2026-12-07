@@ -32,20 +32,26 @@ export type AddFileResult =
         | "alreadyAttached"
         | "usedElsewhere"
         | "failed";
+      /** With `usedElsewhere`: the other expense that holds the file. */
+      expenseId?: string;
     };
 
 const refused = (code: Extract<AddFileResult, { kind: "refused" }>["code"]) =>
   ({ kind: "refused", code }) as const;
 
-/** True when the same bytes are already stored for another expense or received document of the org. */
+/**
+ * Where the same bytes are already stored for another expense or received
+ * document of the org, or null. `expenseId` is set when another expense holds
+ * them.
+ */
 async function usedElsewhere(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   orgId: string,
   expenseId: string,
   sha: string,
-): Promise<boolean> {
+): Promise<{ expenseId?: string } | null> {
   const [onExpense] = await tx
-    .select({ id: expenseAttachments.id })
+    .select({ expenseId: expenseAttachments.expenseId })
     .from(expenseAttachments)
     .innerJoin(expenses, eq(expenses.id, expenseAttachments.expenseId))
     .where(
@@ -56,7 +62,7 @@ async function usedElsewhere(
       ),
     )
     .limit(1);
-  if (onExpense) return true;
+  if (onExpense) return { expenseId: onExpense.expenseId };
   const [onDocument] = await tx
     .select({ id: inboundDocuments.id })
     .from(inboundDocuments)
@@ -72,7 +78,7 @@ async function usedElsewhere(
       ),
     )
     .limit(1);
-  return Boolean(onDocument);
+  return onDocument ? {} : null;
 }
 
 /**
@@ -134,9 +140,8 @@ export async function addFileToExpense(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`expense-file:${orgId}:${sha}`}, 0))`,
       );
-      if (await usedElsewhere(tx, orgId, expenseId, sha)) {
-        return refused("usedElsewhere");
-      }
+      const used = await usedElsewhere(tx, orgId, expenseId, sha);
+      if (used) return { ...refused("usedElsewhere"), ...used };
       await tx.insert(expenseAttachments).values({
         id: attachmentId,
         expenseId,

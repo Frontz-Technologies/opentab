@@ -96,7 +96,7 @@ describe("the same file added to two expenses at once", () => {
     ]);
     expect(results.filter((r) => r.kind === "added")).toHaveLength(1);
     expect(results.filter((r) => r.kind === "refused")).toEqual([
-      { kind: "refused", code: "usedElsewhere" },
+      { kind: "refused", code: "usedElsewhere", expenseId: expect.any(String) },
     ]);
     const rows = await real.select().from(expenseAttachments);
     const held = rows.filter((r) => [a.id, b.id].includes(r.expenseId));
