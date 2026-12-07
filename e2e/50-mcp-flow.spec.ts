@@ -8,9 +8,12 @@ import { registerTestUser } from "./helpers";
 // on the consent page, get a token, list and call a tool, then Disconnect and
 // see the same token and the refresh token stop working. A real client needs
 // a public https client document, so this spec stores the client row itself
-// (the same row the server stores after it reads such a document). Nothing
+// (the rows the server stores for a client that read such a document). Nothing
 // leaves the machine: the redirect goes to a loopback address that is
 // answered inside the browser. Tokens are never printed.
+
+// A trace would keep the tokens.
+test.use({ trace: "off" });
 
 const CLIENT_ID = "https://e2e-client.example.test/client.json";
 const REDIRECT_URI = "http://127.0.0.1:9/callback";
@@ -25,7 +28,7 @@ function loadPostgres() {
 }
 
 /** Stores the public PKCE client, and removes what an earlier run left. */
-async function storeClient(): Promise<void> {
+async function storeClient(resource: string): Promise<void> {
   const url = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
   if (!url) throw new Error("no database URL for the MCP e2e spec");
   const target = new URL(url);
@@ -53,6 +56,14 @@ async function storeClient(): Promise<void> {
         ${sql.array(["code"])}, true,
         ${sql.array(["mcp:read", "offline_access"])}, false, now(), now()
       )`;
+    // The server only accepts a client that is linked to the resource.
+    await sql`
+      INSERT INTO oauth_resource (id, identifier, name)
+      VALUES (${randomBytes(12).toString("hex")}, ${resource}, 'OpenTab')
+      ON CONFLICT (identifier) DO NOTHING`;
+    await sql`
+      INSERT INTO oauth_client_resource (id, client_id, resource_id, created_at)
+      VALUES (${randomBytes(12).toString("hex")}, ${CLIENT_ID}, ${resource}, now())`;
   } finally {
     await sql.end();
   }
@@ -70,11 +81,27 @@ async function rpc(
   method: string,
   params?: object,
 ) {
+  // The 2026-07-28 envelope: the endpoint refuses older protocol revisions.
+  const name = (params as { name?: string } | undefined)?.name;
   return request.post("/api/mcp", {
-    data: { jsonrpc: "2.0", id: 1, method, params },
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    },
     headers: {
       authorization: `Bearer ${token}`,
       accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": method,
+      ...(name ? { "mcp-name": name } : {}),
     },
   });
 }
@@ -94,7 +121,7 @@ test("connect an app, use its tools, then disconnect it", async ({
   request,
   baseURL,
 }) => {
-  await storeClient();
+  await storeClient(`${baseURL}/api/mcp`);
   await registerTestUser(page);
   await page.route("http://127.0.0.1:9/**", (route) =>
     route.fulfill({ status: 200, body: "done" }),
