@@ -913,6 +913,8 @@
     "dateRequired": "Enter the expense date.",
     "lineNameRequired": "Enter a name for this line.",
     "linePriceRequired": "Enter a price for this line.",
+    "lineQuantityRequired": "Enter a quantity for this line.",
+    "lineTaxRateRequired": "Enter a VAT rate for this line (0 for none).",
     "fixHighlighted": "Fill in the fields marked below.",
     "totalMustStay": "Total now {now}, must stay {saved}.",
     "savedAmounts": "Saved amounts",

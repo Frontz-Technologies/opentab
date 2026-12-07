@@ -913,6 +913,8 @@
     "dateRequired": "Introduzca la fecha del gasto.",
     "lineNameRequired": "Introduzca un nombre para esta línea.",
     "linePriceRequired": "Introduzca un precio para esta línea.",
+    "lineQuantityRequired": "Introduzca una cantidad para esta línea.",
+    "lineTaxRateRequired": "Introduzca un tipo de IVA para esta línea (0 si no hay).",
     "fixHighlighted": "Rellene los campos marcados abajo.",
     "totalMustStay": "Total ahora {now}, debe seguir en {saved}.",
     "savedAmounts": "Importes guardados",

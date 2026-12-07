@@ -60,6 +60,19 @@ describe("validateExpenseEdit", () => {
     expect(hasFieldErrors(errors)).toBe(true);
   });
 
+  it("names a blank quantity and VAT rate", () => {
+    const errors = validateExpenseEdit(
+      {
+        expenseDate: "2026-03-10",
+        items: [item({ quantity: "", taxRate: "" })],
+      },
+      true,
+    );
+    expect(errors.lines).toEqual([
+      { quantity: "lineQuantityRequired", taxRate: "lineTaxRateRequired" },
+    ]);
+  });
+
   it("accepts a filled form and ignores lines when amounts are kept", () => {
     const filled = { expenseDate: "2026-03-10", items: [item()] };
     expect(hasFieldErrors(validateExpenseEdit(filled, true))).toBe(false);
