@@ -24,9 +24,10 @@ export interface SafeFetchOptions {
   /** Caller abort signal. Aborting rejects with the signal's own error. */
   signal?: AbortSignal;
   /**
-   * Opt-in for self-hosted deployments: allows `http:` and private,
-   * loopback and link-local addresses. The caller must take this from
-   * deployment config, never from user input.
+   * Opt-in for self-hosted deployments: allows `http:` and private and
+   * loopback addresses. Link-local addresses (and cloud metadata endpoints)
+   * stay blocked. The caller must take this from deployment config, never
+   * from user input.
    */
   allowPrivate?: boolean;
   /**

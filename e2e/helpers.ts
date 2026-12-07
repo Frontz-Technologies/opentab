@@ -31,7 +31,7 @@ export const TEST_USER = {
  * cookie. Right after sign-up the session cookie is already stored, so the
  * next sign-in POST got a 403 without it. Always send the app origin.
  */
-async function postAuth(
+export async function postAuth(
   page: Page,
   path: string,
   data: Record<string, string>,
