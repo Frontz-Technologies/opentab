@@ -17,12 +17,11 @@ jobs:
   size:
     name: PR size
     runs-on: ubuntu-latest
-    # Skipped for the size-approved label, for pull requests opened before this
-    # check existed, and for edits that did not change the base branch.
+    # Skipped for the size-approved label and for pull requests opened before
+    # this check existed. Every edit runs it: a skipped run would hide a failed one.
     if: >-
       github.event.pull_request.number > 559
       && !contains(github.event.pull_request.labels.*.name, 'size-approved')
-      && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v7
         with:
