@@ -43,6 +43,23 @@ export function sameDestination(
   );
 }
 
+/**
+ * True when `b` is still the mailbox `a` was: same account, same server and
+ * login, same folder. A save that changes any of them ends a run in progress.
+ */
+export function sameMailbox(
+  a: Pick<
+    MailboxAccount,
+    "id" | "host" | "port" | "security" | "username" | "folder"
+  >,
+  b: Pick<
+    MailboxAccount,
+    "id" | "host" | "port" | "security" | "username" | "folder"
+  >,
+): boolean {
+  return a.id === b.id && a.folder === b.folder && sameDestination(a, b);
+}
+
 /** Decrypts the stored password. Call only to open a connection. */
 export function connectionFromRow(row: MailboxAccount): MailboxConnection {
   return {
