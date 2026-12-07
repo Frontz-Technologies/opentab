@@ -153,6 +153,7 @@ export async function fetchDocumentPdf(
 interface Claimed {
   payload: unknown;
   mark: string | null;
+  number: string | null;
   attempts: number;
 }
 
