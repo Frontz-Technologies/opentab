@@ -20,6 +20,12 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -343,6 +349,103 @@ describe("findCanonicalMatch", () => {
       kind: "linked",
       target: { type: "invoice", id: invoice.id },
       method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+    });
+  });
+
+  describe("90-day number window", () => {
+    const stub = (taxId: string, fields = {}) => ({
+      counterpartyTaxId: taxId,
+      documentNumberNormalized: "WIN1",
+      ...fields,
+    });
+
+    it("links a same-number document dated 20 days apart", async () => {
+      const expense = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000001",
+        expenseDate: "2026-02-18",
+      });
+      const doc = await stored(orgId, stub("600000001"));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: expense.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("does not link a same-number, same-total document 11 months apart", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000002",
+        expenseDate: "2025-04-10",
+      });
+      const doc = await stored(orgId, stub("600000002"));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "none",
+      });
+    });
+
+    it("raises no mismatch for a different total 11 months apart", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000003",
+        expenseDate: "2025-04-10",
+      });
+      const doc = await stored(orgId, stub("600000003", { amount: "99.00" }));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "none",
+      });
+    });
+
+    it("still raises a mismatch for a different total inside the window", async () => {
+      const expense = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000004",
+        expenseDate: "2026-02-18",
+      });
+      const doc = await stored(orgId, stub("600000004", { amount: "99.00" }));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "amount_mismatch",
+        target: { type: "expense", id: expense.id },
+      });
+    });
+
+    it("picks the closest date, not the oldest expense", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000005",
+        expenseDate: "2026-01-20",
+      });
+      const closer = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000005",
+        expenseDate: "2026-03-08",
+      });
+      const doc = await stored(orgId, stub("600000005"));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: closer.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("flags, and never links, a record without a date", async () => {
+      const expense = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000006",
+        expenseDate: "2026-03-10",
+      });
+      const doc = await stored(orgId, stub("600000006", { issueDate: null }));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "possible_duplicate",
+        target: { type: "expense", id: expense.id },
+      });
     });
   });
 });
