@@ -260,10 +260,10 @@ export async function isLegitimatelyUnmatched(
  * user deleted the linked document. Nothing here issues or submits an
  * invoice: transmitted records are only linked to existing invoices.
  *
- * The draft expense is created through `createDraftExpense`, which uses its
- * own connection for the FX lookup and number, so the steps are sequential
- * rather than one transaction. A crash between them leaves an UNMATCHED row,
- * which `listExceptions` reports.
+ * The draft expense is prepared first (FX rate and number use their own
+ * connections), then the claim of the row, the expense insert and the link are
+ * one transaction: a crash leaves the row UNMATCHED and no draft, which
+ * `listExceptions` reports.
  *
  * Ingests of one organisation take turns (`withOrgLock`), so two sources
  * cannot both draft an expense for the same document. The record is checked

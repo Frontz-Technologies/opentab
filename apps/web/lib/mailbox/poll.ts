@@ -465,11 +465,25 @@ export async function pollMailbox(
     : { kind: "error", code: outcome.code };
 }
 
+async function accountChanged(ctx: RunContext): Promise<boolean> {
+  const current = await getAccountRow(ctx.orgId);
+  return !current || !sameMailbox(current, ctx.account);
+}
+
 async function recordOutcome(
   ctx: RunContext,
   outcome: PollOutcome & { reset?: boolean },
   tally: Partial<RunCounts> = {},
 ): Promise<void> {
+  // A save that changed the login or folder while this run went: the saved
+  // state, if any, belongs to the new settings. The run writes nothing about
+  // the old ones, whether it stopped or failed.
+  if (
+    (outcome.kind === "error" || outcome.stopped) &&
+    (await accountChanged(ctx))
+  ) {
+    return;
+  }
   if (outcome.kind === "error") {
     log.warn("mailbox poll failed", { code: outcome.code });
     // A run that lost the cursor leaves the status to the run that won it.
@@ -486,12 +500,6 @@ async function recordOutcome(
     reset: outcome.reset === true,
     stopped: outcome.stopped === true,
   });
-  // A stop because a save changed the login or folder: the saved state, if
-  // any, belongs to the new settings. The run writes nothing about the old.
-  if (outcome.stopped) {
-    const current = await getAccountRow(ctx.orgId);
-    if (!current || !sameMailbox(current, ctx.account)) return;
-  }
   await writeSyncState(ctx.orgId, ctx.accountId, {
     lastSuccessAt: new Date(),
     lastError: null,
