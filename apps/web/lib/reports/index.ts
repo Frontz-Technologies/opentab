@@ -35,6 +35,7 @@ export {
   taxSettingsSchema,
 } from "./tax/settings";
 export type { ReportBasis } from "./basis";
+export type { TaxProjectionResult } from "./tax/types";
 export type {
   AgeingBucketName,
   AgeingBucketRow,

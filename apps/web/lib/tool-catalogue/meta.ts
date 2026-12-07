@@ -31,6 +31,29 @@ export const CAVEAT_TEXT = {
     "No VAT filing period is set for this business, so quarterly (calendar quarters) is assumed.",
   carry_forward_not_modelled:
     "VAT credit carried forward from earlier periods and VAT already paid are not included.",
+  tax_freelancer_only: "The estimate is for a freelancer (sole trader) only.",
+  tax_rules_unreviewed:
+    "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
+  tax_income_basis:
+    "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
+  tax_expenses_all:
+    "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
+  tax_efka_not_deducted:
+    "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",
+  tax_youth_relief_not_applied:
+    "Reduced rates for young freelancers are not applied, so the income tax is overstated for them.",
+  tax_no_allowances:
+    "Allowances, tax credits, other income, losses carried forward, and trade or municipal fees are not included.",
+  tax_withheld_not_offset:
+    "Tax already withheld and advance payments already made are not subtracted, so the amount still to set aside may be lower.",
+  tax_annualised_straight_line:
+    "The full-year scenario scales the year to date in a straight line by days, with no seasonality.",
+  tax_set_aside_not_tracked:
+    "OpenTab does not know how much money has already been set aside.",
+  tax_minimum_income_not_modelled:
+    "The minimum income the tax office presumes for the self-employed is not modelled, so with a low profit the real tax can be higher.",
+  tax_contributions_double_counted:
+    "Social security contributions that were also entered as expenses are counted twice.",
 } as const;
 
 export type CaveatCode = keyof typeof CAVEAT_TEXT;
