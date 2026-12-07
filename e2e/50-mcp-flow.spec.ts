@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { registerTestUser } from "./helpers";
+import { registerTestUser, TEST_USER } from "./helpers";
 
 // The whole MCP flow with a test client: authorize with PKCE, sign in, agree
 // on the consent page, get a token, list and call a tool, then Disconnect and
@@ -16,7 +16,8 @@ import { registerTestUser } from "./helpers";
 test.use({ trace: "off" });
 
 const CLIENT_ID = "https://e2e-client.example.test/client.json";
-const REDIRECT_URI = "http://127.0.0.1:9/callback";
+// A port Chrome allows: it blocks some low ones before the request is routed.
+const REDIRECT_URI = "http://127.0.0.1:47123/callback";
 const CLIENT_NAME = "E2E Test Assistant";
 
 function loadPostgres() {
@@ -51,10 +52,10 @@ async function storeClient(resource: string): Promise<void> {
         created_at, updated_at
       ) VALUES (
         ${randomBytes(12).toString("hex")}, ${CLIENT_ID}, ${CLIENT_NAME},
-        ${sql.array([REDIRECT_URI])}, 'none',
-        ${sql.array(["authorization_code", "refresh_token"])},
-        ${sql.array(["code"])}, true,
-        ${sql.array(["mcp:read", "offline_access"])}, false, now(), now()
+        ${[REDIRECT_URI]}, 'none',
+        ${["authorization_code", "refresh_token"]},
+        ${["code"]}, true,
+        ${["mcp:read", "offline_access"]}, false, now(), now()
       )`;
     // The server only accepts a client that is linked to the resource.
     await sql`
@@ -123,7 +124,9 @@ test("connect an app, use its tools, then disconnect it", async ({
 }) => {
   await storeClient(`${baseURL}/api/mcp`);
   await registerTestUser(page);
-  await page.route("http://127.0.0.1:9/**", (route) =>
+  // The app starts with no session: the sign-in happens inside the flow.
+  await page.context().clearCookies();
+  await page.route("http://127.0.0.1:47123/**", (route) =>
     route.fulfill({ status: 200, body: "done" }),
   );
 
@@ -141,13 +144,17 @@ test("connect an app, use its tools, then disconnect it", async ({
   }).toString();
 
   await page.goto(authorize.toString());
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByRole("textbox", { name: "Email" }).fill(TEST_USER.email);
+  await page.getByLabel("Password", { exact: true }).fill(TEST_USER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/consent/);
   await expect(page.getByText(CLIENT_NAME)).toBeVisible();
   await expect(
     page.getByText(/Settings > Integrations > Connected apps/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Allow read-only access" }).click();
-  await page.waitForURL(/127\.0\.0\.1:9\/callback/);
+  await page.waitForURL(/127\.0\.0\.1:47123\/callback/);
   const back = new URL(page.url());
   expect(back.searchParams.get("state")).toBe("e2e-state");
   const code = back.searchParams.get("code")!;
@@ -181,6 +188,18 @@ test("connect an app, use its tools, then disconnect it", async ({
   expect(call.isError).not.toBe(true);
   expect(call.structuredContent.total).toBeDefined();
 
+  // Control: the refresh token works while the app is connected.
+  const control = await request.post("/api/auth/oauth2/token", {
+    form: {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: CLIENT_ID,
+      resource: `${baseURL}/api/mcp`,
+    },
+  });
+  expect(control.status()).toBe(200);
+  const rotated = (await control.json()).refresh_token as string | undefined;
+
   await page.goto("/settings/integrations/connected-apps");
   const row = page.getByRole("listitem").filter({ hasText: CLIENT_NAME });
   await expect(row).toContainText("e2e-client.example.test");
@@ -192,7 +211,7 @@ test("connect an app, use its tools, then disconnect it", async ({
   const refreshed = await request.post("/api/auth/oauth2/token", {
     form: {
       grant_type: "refresh_token",
-      refresh_token: refreshToken,
+      refresh_token: rotated ?? refreshToken,
       client_id: CLIENT_ID,
       resource: `${baseURL}/api/mcp`,
     },
