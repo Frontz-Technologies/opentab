@@ -104,6 +104,35 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 const cents = (value: string) => Number(value).toFixed(2);
 
 /**
+ * Rule 4: same total within a week, the number missing on either side. Without
+ * a known total (`null`) there is nothing to compare.
+ */
+function findNearDuplicate<
+  T extends {
+    id: string;
+    expenseDate: string;
+    total: string;
+    currencyCode: string;
+    number: string;
+  },
+>(
+  candidates: T[],
+  number: string,
+  total: string | null,
+  record: { currency: string | null; issueDate: string | null },
+): T | undefined {
+  const { currency, issueDate } = record;
+  if (total === null || issueDate === null) return undefined;
+  return candidates.find(
+    (c) =>
+      (number === "" || c.number === "") &&
+      cents(c.total) === total &&
+      (!currency || c.currencyCode === currency) &&
+      withinDays(c.expenseDate, issueDate, DUPLICATE_WINDOW_DAYS),
+  );
+}
+
+/**
  * Finds the existing expense or invoice a stored source row belongs to,
  * without changing anything. The number is read from the row's
  * `document_number_normalized` column, never from the raw payload.
@@ -197,8 +226,10 @@ export async function findCanonicalMatch(
     .orderBy(asc(expenses.createdAt));
 
   const number = record.documentNumberNormalized ?? "";
-  const total = cents(options.amount ?? record.amount ?? "0");
-  const anyTotal = options.amountUnknown === true;
+  // Null: the total is unknown and not compared.
+  const total = options.amountUnknown
+    ? null
+    : cents(options.amount ?? record.amount ?? "0");
   const withNumbers = candidates.map((c) => ({
     ...c,
     number: normalizeDocumentNumber(c.supplierInvoiceNumber ?? ""),
@@ -210,22 +241,13 @@ export async function findCanonicalMatch(
   const byNumber = matchByNumber(
     sameNumber,
     (c) =>
-      (anyTotal || cents(c.total) === total) &&
+      (total === null || cents(c.total) === total) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );
   if (byNumber) return byNumber;
-  // Without a total the near-duplicate rule has nothing to compare.
-  if (anyTotal) return { kind: "none" };
 
-  const nearDuplicate = withNumbers.find(
-    (c) =>
-      (number === "" || c.number === "") &&
-      cents(c.total) === total &&
-      (!record.currency || c.currencyCode === record.currency) &&
-      record.issueDate !== null &&
-      withinDays(c.expenseDate, record.issueDate, DUPLICATE_WINDOW_DAYS),
-  );
+  const nearDuplicate = findNearDuplicate(withNumbers, number, total, record);
   if (nearDuplicate) {
     return { kind: "possible_duplicate", target: target(nearDuplicate.id) };
   }

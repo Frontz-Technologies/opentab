@@ -100,6 +100,50 @@ function matchOptions(row: InboundDocument, saved: string | null) {
   return saved ? { amount: saved } : { amountUnknown: true };
 }
 
+/** A row nobody could read: no amount or no date. */
+const isUnread = (row: InboundDocument) => !row.amount || !row.issueDate;
+
+/** Why this row cannot become an expense at all, or null. */
+function refusalFor(row: InboundDocument): CreateFromSourceResult | null {
+  if (!canBecomeExpense(row.source)) {
+    return { kind: "unsupported", reason: "issued" };
+  }
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    return { kind: "unsupported", reason: "credit_note" };
+  }
+  if (!isUnread(row)) return null;
+  if (row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) {
+    return { kind: "unsupported", reason: "incomplete" };
+  }
+  return readStateOf(row, new Date()) === "reading"
+    ? { kind: "unsupported", reason: "reading" }
+    : null;
+}
+
+async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
+  const [flagged] = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, rowId),
+        eq(inboundDocuments.orgId, orgId),
+        exists(openFlagOn(orgId)),
+      ),
+    );
+  return Boolean(flagged);
+}
+
+/** What the steps after the checks share. */
+interface Draft {
+  orgId: string;
+  row: InboundDocument;
+  record: DraftableRecord;
+  unread: boolean;
+  saved: string | null;
+  claim: ClaimOptions;
+}
+
 async function createLocked(
   orgId: string,
   inboundDocumentId: string,
@@ -116,80 +160,78 @@ async function createLocked(
       ),
     );
   if (!row) return { kind: "not_found" };
-
-  if (!canBecomeExpense(row.source)) {
-    return { kind: "unsupported", reason: "issued" };
-  }
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    return { kind: "unsupported", reason: "credit_note" };
-  }
-  const unread = !row.amount || !row.issueDate;
-  if (unread && row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) {
-    return { kind: "unsupported", reason: "incomplete" };
-  }
-  if (unread && readStateOf(row, new Date()) === "reading") {
-    return { kind: "unsupported", reason: "reading" };
-  }
-  if (!options.closeFlagId) {
-    const [flagged] = await db
-      .select({ id: inboundDocuments.id })
-      .from(inboundDocuments)
-      .where(
-        and(
-          eq(inboundDocuments.id, row.id),
-          eq(inboundDocuments.orgId, orgId),
-          exists(openFlagOn(orgId)),
-        ),
-      );
-    if (flagged) return { kind: "unsupported", reason: "flagged" };
+  const refused = refusalFor(row);
+  if (refused) return refused;
+  if (!options.closeFlagId && (await hasOpenFlag(orgId, row.id))) {
+    return { kind: "unsupported", reason: "flagged" };
   }
 
+  const unread = isUnread(row);
   const saved = unread ? savedTotal(row.rawPayloadJson) : null;
-  const record: DraftableRecord = {
-    ...row,
-    amount: row.amount ?? saved ?? "0.00",
-    issueDate: row.issueDate ?? effectiveSourceDate(row),
+  const draft: Draft = {
+    orgId,
+    row,
+    unread,
+    saved,
+    record: {
+      ...row,
+      amount: row.amount ?? saved ?? "0.00",
+      issueDate: row.issueDate ?? effectiveSourceDate(row),
+    },
+    claim: { closeFlagId: options.closeFlagId, wasUnread: row.amount === null },
   };
-  const claim: ClaimOptions = {
-    closeFlagId: options.closeFlagId,
-    wasUnread: row.amount === null,
-  };
-
-  // The same document may already be an expense, from another source. The
-  // user who says "not a duplicate" about an unread file has settled this.
+  // The user who says "not a duplicate" about an unread file has settled the
+  // match: it is not asked again.
   if (!(unread && options.closeFlagId)) {
-    const match = await findCanonicalMatch(
-      orgId,
-      row.id,
-      matchOptions(row, saved),
-    );
-    if (match.kind === "linked") {
-      if (match.target.type !== "expense") {
-        return { kind: "unsupported", reason: "issued" };
-      }
-      const target = match.target.id;
-      const linked = await inOneTransaction(async (tx) =>
-        (await claimAndLink(tx, orgId, row, target, match.method, claim))
-          ? target
-          : null,
-      );
-      return linked
-        ? { kind: "created", expenseId: linked }
-        : { kind: "not_found" };
-    }
-    if (unread && match.kind !== "none") {
-      // Not sure enough to link, and a second expense would be a copy:
-      // the user decides, with the flag's own actions.
-      await createFlag(
-        orgId,
-        DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-        match.target.id,
-        { id: row.id, amount: record.amount },
-      );
-      return { kind: "unsupported", reason: "flagged" };
-    }
+    const settled = await settleByMatch(draft);
+    if (settled) return settled;
   }
+  return draftAndLink(draft);
+}
 
+/**
+ * The same document may already be an expense, from another source: link to
+ * it. For an unread file that is only maybe the same document, a
+ * `possible_duplicate` flag is raised instead, so a person decides. Null when
+ * nothing matches (or, for a read record, nothing sure): draft a new expense.
+ */
+async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
+  const { orgId, row } = d;
+  const match = await findCanonicalMatch(
+    orgId,
+    row.id,
+    matchOptions(row, d.saved),
+  );
+  if (match.kind === "linked") {
+    if (match.target.type !== "expense") {
+      return { kind: "unsupported", reason: "issued" };
+    }
+    const target = match.target.id;
+    const linked = await inOneTransaction(async (tx) =>
+      (await claimAndLink(tx, orgId, row, target, match.method, d.claim))
+        ? target
+        : null,
+    );
+    return linked
+      ? { kind: "created", expenseId: linked }
+      : { kind: "not_found" };
+  }
+  if (d.unread && match.kind !== "none") {
+    // Not sure enough to link, and a second expense would be a copy.
+    await createFlag(
+      orgId,
+      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      match.target.id,
+      { id: row.id, amount: d.record.amount },
+    );
+    return { kind: "unsupported", reason: "flagged" };
+  }
+  return null;
+}
+
+/** Makes the draft, claims the row and links them, in one transaction. */
+async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
+  const { orgId, row, record, unread } = d;
   const usable = await canDraftWithRealRate(orgId, record);
   if (!unread && !usable) return { kind: "unsupported", reason: "currency" };
   // Without a usable rate the read number would be taken in the wrong
@@ -199,17 +241,11 @@ async function createLocked(
     orgId,
     usable ? record : { ...record, ...fallback, currency: null },
   );
+  const method = unread
+    ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED
+    : INBOUND_DOCUMENT_LINK_METHOD.NEW;
   const expenseId = await inOneTransaction((tx) =>
-    claimDraftAndLink(
-      tx,
-      orgId,
-      row,
-      prepared,
-      unread
-        ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED
-        : INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      claim,
-    ),
+    claimDraftAndLink(tx, orgId, row, prepared, method, d.claim),
   );
   return expenseId ? { kind: "created", expenseId } : { kind: "not_found" };
 }
