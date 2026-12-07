@@ -3,9 +3,8 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { MyDataSettingsForm } from "./mydata-settings-form";
-import { getMyDataCredentialsStatus } from "./actions";
+import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
 import { SyncStatusCard } from "./sync-status-card";
-import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -20,7 +19,7 @@ export default async function MyDataIntegrationPage() {
   const t = await getTranslations("integrations.mydata");
   const tInt = await getTranslations("settingsIntegrations");
   const credentials = await getMyDataCredentialsStatus();
-  const status = credentials ? await getSyncStatus(session.org.id) : null;
+  const status = credentials ? await getMyDataSyncStatus() : null;
 
   return (
     <>
