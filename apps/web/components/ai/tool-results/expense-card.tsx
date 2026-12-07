@@ -14,7 +14,6 @@ export function ExpenseCard({ data }: { data: z.output<typeof expenseView> }) {
   const numberFormat = useNumberFormat();
   const { currency } = data.meta;
   const money = (v: number) => formatMoney(v, currency, { numberFormat });
-  const { comparison } = data;
   const rows = data.categories.map((c) => ({
     label: labelOrFallback(c.name, t("unnamedCategory")),
     value: c.total,
@@ -43,16 +42,6 @@ export function ExpenseCard({ data }: { data: z.output<typeof expenseView> }) {
           {t("expenses.count", { count: data.expenseCount })}
         </p>
       </div>
-      <p className="text-xs text-on-surface/70">
-        {t("expenses.comparison", {
-          start: comparison.start,
-          end: comparison.end,
-          total: money(comparison.total),
-        })}{" "}
-        {comparison.deltaPercent === null
-          ? t("revenue.noComparison")
-          : t("revenue.delta", { percent: comparison.deltaPercent })}
-      </p>
       <ToolBarChart
         horizontal
         title={t("expenses.title")}

@@ -2,13 +2,10 @@ import { z } from "zod";
 import { safeHref } from "./labels";
 import { metaView, type CardMeta } from "./views";
 
-// One small view per tool for the generic card. Each reads only the fields it
-// shows and maps them to the same `GenericCard` shape, so the card has no
-// per-tool code. A tool that is added later needs a view here (or its own
-// card): the contract test fails until it has one.
-//
-// Keys (`t`) are translation keys under `ai.tool.card`; `text` is text from
-// the books and is only ever shown as plain text.
+// One small view per tool for the generic card: it reads only the fields the
+// card shows and maps them to `GenericCard`. A new tool needs a view here (or
+// its own card), or the contract test fails. `t` is a translation key under
+// `ai.tool.card`; `text` comes from the books and is shown as plain text only.
 
 export type Text = { t: string } | { text: string };
 export type Cell =
@@ -90,16 +87,12 @@ export const exceptionsView = z
     }),
   );
 
-const vatRow = z.object({ label: z.string(), vatAmount: z.number() });
-
 export const vatView = z
   .object({
     status: z.enum(["ok", "not_vat_registered", "unsupported_country"]),
     period: z.object({ start: date, end: date }),
     figures: z
       .object({
-        outputVat: z.array(vatRow),
-        inputVat: z.array(vatRow),
         totalOutput: z.number(),
         totalInput: z.number(),
         netPayable: z.number(),
@@ -118,12 +111,6 @@ export const vatView = z
     const { currency } = d.meta;
     const f = d.figures;
     const gaps = d.dataGaps;
-    const rows = (list: z.output<typeof vatRow>[], side: string) =>
-      list.map((r) => ({
-        label: { text: r.label },
-        detail: [{ t: `vat.${side}` }],
-        cell: money(r.vatAmount, currency),
-      }));
     return {
       title: "vat.title",
       period: d.period,
@@ -137,9 +124,7 @@ export const vatView = z
             },
           ]
         : [],
-      rows: f
-        ? [...rows(f.outputVat, "output"), ...rows(f.inputVat, "input")]
-        : [],
+      rows: [],
       notes: [
         ...(d.status === "ok" ? [] : [{ key: `vat.status.${d.status}` }]),
         ...(gaps?.expensesMissingVat

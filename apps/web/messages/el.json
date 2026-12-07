@@ -149,7 +149,6 @@
         "expenses": {
           "title": "Έξοδα ανά κατηγορία",
           "count": "{count, plural, one {# έξοδο} other {# έξοδα}}",
-          "comparison": "Ίδιες ημερομηνίες έναν χρόνο πριν ({start} έως {end}): {total}.",
           "uncategorised": "Χωρίς κατηγορία",
           "other": "Άλλες κατηγορίες"
         },

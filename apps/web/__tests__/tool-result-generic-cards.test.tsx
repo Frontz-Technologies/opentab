@@ -140,7 +140,6 @@ describe("expense breakdown card", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("12.345,67");
     expect(text).not.toMatch(/\dK\b|\dM\b/);
-    expect(text).toContain("Nothing to compare with.");
     expect(text).toContain("expense date");
     expect(
       container.querySelector('[data-testid="tool-bar-chart"]'),

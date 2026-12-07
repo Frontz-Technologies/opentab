@@ -149,7 +149,6 @@
         "expenses": {
           "title": "Expenses by category",
           "count": "{count, plural, one {# expense} other {# expenses}}",
-          "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
           "uncategorised": "No category",
           "other": "Other categories"
         },

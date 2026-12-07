@@ -83,12 +83,6 @@ export const expenseView = z.object({
   period,
   total: z.number(),
   expenseCount: z.number().int(),
-  comparison: z.object({
-    start: z.iso.date(),
-    end: z.iso.date(),
-    total: z.number(),
-    deltaPercent: z.number().nullable(),
-  }),
   categories: z.array(
     z.object({ categoryId: z.string(), name: z.string(), total: z.number() }),
   ),
