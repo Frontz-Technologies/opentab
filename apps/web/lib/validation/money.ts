@@ -105,7 +105,8 @@ export function readMoneyText(
 ): string {
   const kept = text.replace(/[^0-9.,-]/g, "");
   const negative = kept.startsWith("-");
-  const s = kept.replace(/-/g, "");
+  // A sign with no digit after it ("42,50 kr.", "42.") is not a decimal sign.
+  const s = kept.replace(/-/g, "").replace(/[.,]+$/, "");
   const sign = negative ? "-" : "";
 
   const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
