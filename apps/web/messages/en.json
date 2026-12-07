@@ -273,7 +273,7 @@
         "waiting": "{count, plural, =0 {No files waiting to be read.} one {# file waiting to be read.} other {# files waiting to be read.}}",
         "attention": "{count, plural, =0 {No files need your attention.} one {# file needs your attention.} other {# files need your attention.}}",
         "todoLink": "Open the to-do list",
-        "paused": "Reading is paused. Nothing is read until you switch it on.",
+        "paused": "Reading is paused. Nothing is read until you press Resume.",
         "runLimit": "Reading stopped after {count} files in one run. It continues at the next run.",
         "dayLimit": "{count} files were read in the last 24 hours. Reading continues later.",
         "skippedTitle": "Recently skipped",

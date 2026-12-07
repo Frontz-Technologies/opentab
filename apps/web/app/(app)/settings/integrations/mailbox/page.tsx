@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { countMailboxReads } from "@/lib/documents";
+import { countOpenMailFiles } from "@/lib/documents";
 import {
   getMailboxAccountView,
   MAILBOX_PRESETS,
@@ -32,7 +32,7 @@ export default async function MailboxSettingsPage() {
   const [ai, reads] = await Promise.all([
     getMailboxAiState(orgId),
     view
-      ? countMailboxReads(orgId)
+      ? countOpenMailFiles(orgId)
       : Promise.resolve({ waiting: 0, needsAttention: 0 }),
   ]);
 
