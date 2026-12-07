@@ -87,3 +87,46 @@ export function localizeSeparators(
 }
 
 export const NUMBER_FORMATS: readonly NumberFormat[] = ["us", "eu", "fr"];
+
+// Reads text typed or pasted into a money field and returns it with the
+// format's own decimal sign and nothing but digits and a leading "-", so the
+// number input can parse it. Digit grouping is dropped.
+//
+// The last "." or "," is the decimal sign, unless that sign appears more than
+// once (then every one is a thousands separator). One exception: in a money
+// field (2 decimals) a lone sign that is not the format's own one is a
+// thousands separator when exactly three digits follow it and one to three
+// precede it ("1.000" in "eu" is one thousand). Quantity fields (4 decimals)
+// have no exception: "1.500" is 1.5.
+export function readMoneyText(
+  text: string,
+  format: NumberFormat,
+  decimalScale: 2 | 4,
+): string {
+  const kept = text.replace(/[^0-9.,-]/g, "");
+  const negative = kept.startsWith("-");
+  const s = kept.replace(/-/g, "");
+  const sign = negative ? "-" : "";
+
+  const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
+  if (last < 0) return sign + s;
+
+  const own = SEPARATORS[format].decimal;
+  const lastChar = s[last];
+  const other = lastChar === "." ? "," : ".";
+  let isDecimal = s.split(lastChar).length === 2;
+  if (
+    isDecimal &&
+    decimalScale === 2 &&
+    lastChar !== own &&
+    !s.includes(other)
+  ) {
+    const before = last;
+    const after = s.length - last - 1;
+    if (after === 3 && before >= 1 && before <= 3) isDecimal = false;
+  }
+
+  if (!isDecimal) return sign + s.replace(/[.,]/g, "");
+  const whole = s.slice(0, last).replace(/[.,]/g, "");
+  return `${sign}${whole}${own}${s.slice(last + 1)}`;
+}

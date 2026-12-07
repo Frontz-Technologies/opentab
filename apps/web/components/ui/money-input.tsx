@@ -1,10 +1,10 @@
 "use client";
 
-import { NumericFormat } from "react-number-format";
-import type { ComponentPropsWithoutRef } from "react";
+import { NumberFormatBase, useNumericFormat } from "react-number-format";
+import { useState, type ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/utils";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { SEPARATORS } from "@/lib/validation/money";
+import { SEPARATORS, readMoneyText } from "@/lib/validation/money";
 
 type MoneyInputProps = {
   value: string;
@@ -32,28 +32,58 @@ export function MoneyInput({
   placeholder,
   disabled,
   className,
+  onFocus,
+  onBlur,
   ...rest
 }: MoneyInputProps) {
   const fmt = useNumberFormat();
   const sep = SEPARATORS[fmt];
+  const [focused, setFocused] = useState(false);
+
+  const numeric = useNumericFormat({
+    // The iOS decimal keypad has no minus key, so fields that allow a
+    // negative keep the library default.
+    ...(allowNegative ? {} : { inputMode: "decimal" as const }),
+    value,
+    onValueChange: (values) => onChange(values.value ?? ""),
+    decimalSeparator: sep.decimal,
+    // No grouping while typing: it would rewrite the text under the cursor.
+    thousandSeparator: focused ? false : sep.thousand,
+    decimalScale,
+    fixedDecimalScale: false,
+    allowedDecimalSeparators: [".", ","],
+    allowNegative,
+    placeholder,
+    disabled,
+    className: cn(
+      "h-8 w-full rounded-lg border border-border bg-input px-2.5 py-1 text-sm text-right font-mono outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+      className,
+    ),
+    ...rest,
+    onFocus: (e) => {
+      setFocused(true);
+      onFocus?.(e);
+    },
+    onBlur: (e) => {
+      setFocused(false);
+      onBlur?.(e);
+    },
+  });
 
   return (
-    <NumericFormat
-      value={value}
-      onValueChange={(values) => onChange(values.value ?? "")}
-      decimalSeparator={sep.decimal}
-      thousandSeparator={sep.thousand}
-      decimalScale={decimalScale}
-      fixedDecimalScale={false}
-      allowedDecimalSeparators={[".", ","]}
-      allowNegative={allowNegative}
-      placeholder={placeholder}
-      disabled={disabled}
-      className={cn(
-        "h-8 w-full rounded-lg border border-border bg-input px-2.5 py-1 text-sm text-right font-mono outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
-        className,
-      )}
-      {...rest}
+    <NumberFormatBase
+      {...numeric}
+      removeFormatting={(text, meta) =>
+        // Only text the user typed or pasted (meta is set, more than one
+        // character changed) is read with the "." / "," rule. Text the
+        // library formatted itself is parsed as is.
+        numeric.removeFormatting?.(
+          meta && meta.to.end - meta.to.start > 1
+            ? readMoneyText(text, fmt, decimalScale)
+            : text,
+          meta,
+        ) ?? text
+      }
     />
   );
 }

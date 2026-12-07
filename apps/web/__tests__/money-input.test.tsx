@@ -84,3 +84,174 @@ describe("MoneyInput", () => {
     expect(onChange).toHaveBeenLastCalledWith("1234.56");
   });
 });
+
+type Format = "us" | "eu" | "fr";
+
+function paste(format: Format, text: string, decimalScale: 2 | 4 = 2) {
+  const onChange = vi.fn();
+  const view = render(
+    <Wrap format={format} decimalScale={decimalScale} onChange={onChange} />,
+  );
+  const input = screen.getByLabelText("amount") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: text } });
+  const last = onChange.mock.calls.at(-1)?.[0];
+  view.unmount();
+  return last;
+}
+
+describe("MoneyInput reads typed and pasted text", () => {
+  const money: [Format, string, string][] = [
+    ["eu", "42.50", "42.50"],
+    ["eu", "62.5", "62.5"],
+    ["eu", "1.000", "1000"],
+    ["eu", "1.234,56", "1234.56"],
+    ["eu", "1,234.56", "1234.56"],
+    ["eu", "1.234.567", "1234567"],
+    ["eu", "1 234,56", "1234.56"],
+    ["eu", "€ 42,50", "42.50"],
+    ["eu", "42,50", "42.50"],
+    ["eu", "0.5", "0.5"],
+    ["eu", "1234.567", "1234.56"],
+    ["fr", "42.50", "42.50"],
+    ["fr", "1 234,56", "1234.56"],
+    ["fr", "1.000", "1000"],
+    ["us", "42,50", "42.50"],
+    ["us", "1,000", "1000"],
+    ["us", "1.234,56", "1234.56"],
+    ["us", "1,234.56", "1234.56"],
+    ["us", "42.50", "42.50"],
+  ];
+  it.each(money)("%s money: %j reads as %j", (format, text, expected) => {
+    expect(paste(format, text)).toBe(expected);
+  });
+
+  it("reads .5 as a half", () => {
+    expect(Number(paste("eu", ".5"))).toBe(0.5);
+  });
+
+  const quantity: [Format, string, string][] = [
+    ["eu", "1.500", "1.500"],
+    ["eu", "1.5", "1.5"],
+    ["eu", "1.000", "1.000"],
+    ["us", "1,500", "1.500"],
+    ["eu", "1.234,5", "1234.5"],
+  ];
+  it.each(quantity)("%s quantity: %j reads as %j", (format, text, expected) => {
+    expect(paste(format, text, 4)).toBe(expected);
+  });
+
+  it("clearing the field emits an empty string", () => {
+    const onChange = vi.fn();
+    render(<Wrap format="eu" initial="12.5" onChange={onChange} />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith("");
+  });
+
+  it("zero stays zero", () => {
+    expect(paste("eu", "0")).toBe("0");
+  });
+
+  it("a pasted negative is dropped when negatives are not allowed", () => {
+    expect(paste("eu", "-42.50")).toBe("42.50");
+  });
+
+  it("a pasted negative is kept when allowed", () => {
+    const onChange = vi.fn();
+    render(
+      <NumberFormatProvider value="eu">
+        <MoneyInput value="" onChange={onChange} allowNegative aria-label="a" />
+      </NumberFormatProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("a"), {
+      target: { value: "-1.234,50" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith("-1234.50");
+  });
+
+  it("typing key by key gives 42.50 with a dot or a comma", () => {
+    for (const sep of [".", ","]) {
+      const onChange = vi.fn();
+      const view = render(<Wrap format="eu" onChange={onChange} />);
+      const input = screen.getByLabelText("amount") as HTMLInputElement;
+      for (const ch of ["4", "2", sep, "5", "0"]) {
+        fireEvent.change(input, { target: { value: input.value + ch } });
+      }
+      expect(onChange).toHaveBeenLastCalledWith("42.50");
+      expect(input.value).toBe("42,50");
+      view.unmount();
+    }
+  });
+
+  it("shows no thousands separator while focused and groups on blur", () => {
+    render(<Wrap format="eu" initial="1234567.5" />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    expect(input.value).toBe("1.234.567,5");
+    fireEvent.focus(input);
+    return vi
+      .waitFor(() => expect(input.value).toBe("1234567,5"))
+      .then(() => {
+        fireEvent.blur(input);
+        expect(input.value).toBe("1.234.567,5");
+      });
+  });
+
+  it.each<Format>(["us", "eu", "fr"])(
+    "%s: a stored value opened, focused and left is not changed",
+    async (format) => {
+      for (const stored of ["1234.50", "1000", "0.5", "42.5", "1234567.89"]) {
+        const onChange = vi.fn();
+        const view = render(
+          <Wrap format={format} initial={stored} onChange={onChange} />,
+        );
+        const input = screen.getByLabelText("amount") as HTMLInputElement;
+        fireEvent.focus(input);
+        await new Promise((r) => setTimeout(r, 5));
+        fireEvent.blur(input);
+        for (const [v] of onChange.mock.calls) {
+          expect(Number(v)).toBe(Number(stored));
+        }
+        view.unmount();
+      }
+    },
+  );
+
+  it("a value set from outside while focused is shown ungrouped", async () => {
+    const view = render(
+      <NumberFormatProvider value="eu">
+        <MoneyInput value="1" onChange={() => {}} aria-label="a" />
+      </NumberFormatProvider>,
+    );
+    const input = screen.getByLabelText("a") as HTMLInputElement;
+    fireEvent.focus(input);
+    await new Promise((r) => setTimeout(r, 5));
+    view.rerender(
+      <NumberFormatProvider value="eu">
+        <MoneyInput value="1234.5" onChange={() => {}} aria-label="a" />
+      </NumberFormatProvider>,
+    );
+    expect(input.value).toBe("1234,5");
+  });
+
+  it("switching the number format reformats the same value", () => {
+    const tree = (format: Format) => (
+      <NumberFormatProvider value={format}>
+        <MoneyInput value="1234.5" onChange={() => {}} aria-label="a" />
+      </NumberFormatProvider>
+    );
+    const view = render(tree("eu"));
+    const input = screen.getByLabelText("a") as HTMLInputElement;
+    expect(input.value).toBe("1.234,5");
+    view.rerender(tree("us"));
+    expect(input.value).toBe("1,234.5");
+    view.rerender(tree("fr"));
+    expect(input.value).toBe("1 234,5");
+  });
+
+  it("asks phones for the decimal keypad", () => {
+    render(<Wrap format="eu" />);
+    expect(screen.getByLabelText("amount").getAttribute("inputmode")).toBe(
+      "decimal",
+    );
+  });
+});
