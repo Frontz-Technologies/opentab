@@ -10,7 +10,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError } from "./errors";
+import { mapImapError, OwnSideFault } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
 import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
@@ -225,10 +225,12 @@ async function handleMessages(
       return { cursor, processed, skipped, failed: false, stopped: true };
     }
     let failure = false;
+    let ownSide = false;
     try {
       await ctx.onMessage(message);
-    } catch {
+    } catch (err) {
       failure = true;
+      ownSide = err instanceof OwnSideFault;
     } finally {
       ctx.guard.release();
     }
@@ -238,6 +240,10 @@ async function handleMessages(
       ctx.counts.processed = processed;
       await saveCursor(ctx, cursor);
       continue;
+    }
+    // Our own side is down: the mail is not at fault, so no try is counted.
+    if (ownSide) {
+      return { cursor, processed, skipped, failed: true, stopped: false };
     }
     const runs =
       cursor.failedUid === message.uid ? (cursor.failCount ?? 0) + 1 : 1;
