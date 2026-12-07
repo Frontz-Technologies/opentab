@@ -29,6 +29,12 @@ export interface SafeFetchOptions {
    * deployment config, never from user input.
    */
   allowPrivate?: boolean;
+  /**
+   * Ports a URL may use (a URL with no port counts as 443). Checked on the
+   * first URL and on every redirect hop, before any DNS lookup or connection.
+   * Not set: any port is allowed.
+   */
+  allowedPorts?: readonly number[];
 }
 
 export interface SafeFetchResponse {
@@ -216,7 +222,12 @@ interface RequestState {
 }
 
 /** Parses a URL and enforces the https-only, no-credentials rules. */
-function parseSafeUrl(raw: string, base?: URL, allowPrivate = false): URL {
+function parseSafeUrl(
+  raw: string,
+  base?: URL,
+  allowPrivate = false,
+  allowedPorts?: readonly number[],
+): URL {
   let parsed: URL;
   try {
     parsed = new URL(raw, base);
@@ -229,6 +240,10 @@ function parseSafeUrl(raw: string, base?: URL, allowPrivate = false): URL {
   }
   if (parsed.username || parsed.password) {
     throw new SafeFetchError("URL credentials are not allowed");
+  }
+  const port = Number(parsed.port || (parsed.protocol === "http:" ? 80 : 443));
+  if (allowedPorts && !allowedPorts.includes(port)) {
+    throw new SafeFetchError("URL port is not allowed");
   }
   return parsed;
 }
@@ -279,7 +294,12 @@ async function openResponse(
   let current = url;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const parsed = parseSafeUrl(current, undefined, allowPrivate);
+    const parsed = parseSafeUrl(
+      current,
+      undefined,
+      allowPrivate,
+      opts.allowedPorts,
+    );
     const hostname = stripBrackets(parsed.hostname);
     const targets = await untilAborted(
       assertPublicAddresses(hostname, { allowPrivate }),
@@ -307,7 +327,12 @@ async function openResponse(
         maxRedirects === 0 ? "Redirects are not allowed" : "Too many redirects",
       );
     }
-    const next = parseSafeUrl(location, parsed, allowPrivate);
+    const next = parseSafeUrl(
+      location,
+      parsed,
+      allowPrivate,
+      opts.allowedPorts,
+    );
     state = stateAfterRedirect(state, parsed, next, status);
     current = next.toString();
   }
