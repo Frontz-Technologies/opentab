@@ -211,6 +211,22 @@ describe("myDATA sync actions", () => {
       expect(m.enqueueMydataSync).not.toHaveBeenCalled();
     });
 
+    it("says a run is going also when an error from an earlier run is stored", async () => {
+      await connect();
+      const before = await cursorOf(orgId);
+      await setRun({
+        lastStartedAt: new Date(),
+        lastSuccessAt: null,
+        lastError: "auth",
+      });
+      expect(await syncActions.rescan()).toEqual({
+        ok: false,
+        error: "running",
+      });
+      expect(await cursorOf(orgId)).toEqual(before);
+      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+    });
+
     it("is allowed once the run has finished", async () => {
       await connect();
       const started = new Date(Date.now() - 60_000);

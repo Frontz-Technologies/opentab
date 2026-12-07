@@ -116,23 +116,27 @@ function currentError(rows: StateRow[]): string | null {
   return (ran.length ? ran : rows).find((r) => r.lastError)?.lastError ?? null;
 }
 
-/** `running` is derived: a run started, none finished since, and it wrote lately. */
-export function deriveSyncPhase(
-  rows: StateRow[],
-  now: Date = new Date(),
-): SyncPhase {
-  if (currentError(rows)) return "error";
-  const running = rows.some(
+/** A run started, none finished since, and it wrote lately. */
+function hasRunningRun(rows: StateRow[], now: Date): boolean {
+  return rows.some(
     (r) =>
       r.lastStartedAt &&
       (!r.lastSuccessAt || r.lastStartedAt > r.lastSuccessAt) &&
       now.getTime() - r.updatedAt.getTime() < RUNNING_STALE_MS,
   );
-  if (running) return "running";
+}
+
+/** `running` is derived; a stored error is shown first, whether or not a run is going. */
+export function deriveSyncPhase(
+  rows: StateRow[],
+  now: Date = new Date(),
+): SyncPhase {
+  if (currentError(rows)) return "error";
+  if (hasRunningRun(rows, now)) return "running";
   return rows.some((r) => r.lastSuccessAt) ? "ok" : "never";
 }
 
-/** True while a run of this organisation started and has not finished (see `deriveSyncPhase`). */
+/** True while a run of this organisation started and has not finished, also when an error is stored. */
 export async function isSyncRunning(
   orgId: string,
   now: Date = new Date(),
@@ -149,7 +153,7 @@ export async function isSyncRunning(
         ),
       ),
     );
-  return deriveSyncPhase(rows, now) === "running";
+  return hasRunningRun(rows, now);
 }
 
 function directionStatus(
