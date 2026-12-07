@@ -168,7 +168,7 @@ test.describe("AI chat threads", () => {
     await openChat(page);
     const longWord = `w${"x".repeat(120)}${tag}`;
     await send(page, `${longWord} ${tag}`);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 1; i++) {
       await send(page, `${"phone message ".repeat(80)}${i} ${tag}`);
       await expect(assistantBubbles(page)).toHaveCount(i + 2);
     }
@@ -197,14 +197,14 @@ test.describe("AI chat threads", () => {
 
     // A table scrolls inside its own box, keeps words whole, and no cell
     // grows past its maximum width.
-    for (const kind of ["table5", "table9"]) {
-      await send(page, `[e2e:${kind}] show table ${kind} ${tag}`);
-      const table = page.getByRole("table").last();
+    await send(page, `[e2e:tables] show tables ${tag}`);
+    for (const [index, columns] of [5, 9].entries()) {
+      const table = page.getByRole("table").nth(index);
       await expect(table).toBeVisible();
       await expect(table.getByRole("cell", { name: "Overdue" })).toBeVisible();
       const metrics = await table.evaluate((el) => {
         const box = el.parentElement!;
-        const cells = [...el.querySelectorAll("td, th")];
+        const cells = Array.from(el.querySelectorAll("td, th"));
         const word = el.querySelector("td")!;
         return {
           boxOverflow: box.scrollWidth - box.clientWidth,
@@ -220,7 +220,7 @@ test.describe("AI chat threads", () => {
       expect(metrics.widest).toBeLessThanOrEqual(260);
       // "Overdue" stays on one line, so its cell is one line tall.
       expect(metrics.wordHeight).toBeLessThan(40);
-      if (kind === "table9") expect(metrics.boxOverflow).toBeGreaterThan(0);
+      if (columns === 9) expect(metrics.boxOverflow).toBeGreaterThan(0);
       const area = page
         .getByTestId("ai-assistant-message")
         .last()

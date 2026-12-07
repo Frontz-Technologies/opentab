@@ -8,8 +8,7 @@ export type MockScriptKind =
   | "error"
   | "expense"
   | "code"
-  | "table5"
-  | "table9"
+  | "tables"
   | "after-tool";
 export type MockChunk = Record<string, unknown> & { type: string };
 
@@ -34,8 +33,7 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:error]")) return "error";
   if (text.includes("[e2e:expense]")) return "expense";
   if (text.includes("[e2e:code]")) return "code";
-  if (text.includes("[e2e:table5]")) return "table5";
-  if (text.includes("[e2e:table9]")) return "table9";
+  if (text.includes("[e2e:tables]")) return "tables";
   return "default";
 }
 
@@ -103,10 +101,11 @@ export function buildMockScript(kind: MockScriptKind): MockChunk[] {
         ]),
         finish("stop"),
       ];
-    case "table5":
-      return [...textBlock("t1", [mockTable(5)]), finish("stop")];
-    case "table9":
-      return [...textBlock("t1", [mockTable(9)]), finish("stop")];
+    case "tables":
+      return [
+        ...textBlock("t1", [`${mockTable(5)}\n\n${mockTable(9)}`]),
+        finish("stop"),
+      ];
     case "slow":
       return [...textBlock("t1", MOCK_SLOW_DELTAS), finish("stop")];
     case "error":
