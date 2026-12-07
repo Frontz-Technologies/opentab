@@ -152,7 +152,14 @@ describe("get_accountant_checklist", () => {
     expect(out.counts.received).toBe(55);
     expect(out.counts.missing).toBe(55);
     expect(out.missing).toHaveLength(50);
-    expect(out.exceptions.rows.length).toBeLessThanOrEqual(50);
+    expect(out.meta.sourceCount).toBe(55);
+    expect(out.meta.sources).toHaveLength(25);
+    const sum = Object.values(out.exceptions.byKind).reduce(
+      (a: number, b) => a + (b as number),
+      0,
+    );
+    expect(sum).toBe(out.exceptions.total);
+    expect(out.exceptions.rows).toHaveLength(Math.min(50, sum));
     const page = await getMonthChecklist(ORG_A, "2026-04");
     expect(out.exceptions.total).toBe(page.exceptions.length);
   });

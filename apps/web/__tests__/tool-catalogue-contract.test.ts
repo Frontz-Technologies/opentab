@@ -47,6 +47,18 @@ const NO_SYNC_DATA = new Set([
   "get_vat_position",
 ]);
 
+/**
+ * Tools that return no named rows: connector status and totals only. Their
+ * isolation is covered by their own tests (the figures differ per org).
+ */
+const NO_OWN_ROWS = new Set([
+  "get_sync_status",
+  "get_vat_position",
+  "get_revenue_summary",
+  "get_expense_breakdown",
+  "get_tax_set_aside",
+]);
+
 const TABLES = [
   "invoice",
   "expense",
@@ -224,6 +236,14 @@ describe("tool catalogue contract", () => {
         for (const id of own[foreign].ids) expect(text[seen]).not.toContain(id);
         for (const name of own[foreign].names) {
           expect(text[seen]).not.toContain(name);
+        }
+      }
+      // Control: the tool does return the caller's own rows, so the checks
+      // above are not passing only because the output is empty.
+      if (!NO_OWN_ROWS.has(_name)) {
+        for (const key of ["a", "b"] as const) {
+          const mine = [...own[key].ids, ...own[key].names];
+          expect(mine.some((m) => text[key].includes(m))).toBe(true);
         }
       }
       expect(text.a).not.toContain(ORG_B);
