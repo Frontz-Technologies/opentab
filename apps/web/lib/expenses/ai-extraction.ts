@@ -273,6 +273,20 @@ Otherwise, use null if you cannot determine the VAT percentage.
 Return ONLY valid JSON.`;
 }
 
+/** Thrown when `beforeSend` says the file may not leave after all. */
+export class ExtractionDeclined extends Error {
+  constructor() {
+    super("extraction_declined");
+    this.name = "ExtractionDeclined";
+  }
+}
+
+/**
+ * `beforeSend` runs right before each call that carries the file to the
+ * model. When it returns false nothing is sent and `ExtractionDeclined` is
+ * thrown: that is a decision, not a failure, so it is neither logged nor
+ * turned into `null`.
+ */
 export async function extractReceiptData(
   buffer: Buffer,
   mimeType: string,
@@ -280,7 +294,11 @@ export async function extractReceiptData(
   model: string,
   categories: readonly CategoryHint[] = [],
   baseUrl?: string,
+  beforeSend?: () => Promise<boolean>,
 ): Promise<ExtractedExpenseData | null> {
+  const maySend = async () => {
+    if (beforeSend && !(await beforeSend())) throw new ExtractionDeclined();
+  };
   if (!isFeatureEnabled("extraction")) {
     throw new Error(
       "AI extraction is disabled. Set FEATURE_AI_EXTRACTION=on to enable.",
@@ -318,6 +336,7 @@ export async function extractReceiptData(
 
     const aiTimer = log.time("ai-api-call");
     try {
+      await maySend();
       const result = await generateObject({
         model: provider,
         schema: extractionSchema,
@@ -349,6 +368,7 @@ export async function extractReceiptData(
     }
 
     // Fallback: generateText + manual JSON parse + Zod coercion
+    await maySend();
     const { text } = await generateText({
       model: provider,
       messages,
@@ -374,6 +394,7 @@ export async function extractReceiptData(
 
     return normalized;
   } catch (err) {
+    if (err instanceof ExtractionDeclined) throw err;
     // The message can echo the document or the model's answer: name only.
     log.error("extraction failed", {
       model,

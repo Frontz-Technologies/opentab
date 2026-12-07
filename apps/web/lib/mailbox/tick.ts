@@ -4,6 +4,7 @@ import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { enqueueMailboxPoll } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
+import { removeExpiredNotInvoiceFiles } from "./expire";
 
 const log = createLogger("job:mailbox-poll-tick");
 
@@ -47,7 +48,8 @@ export function isMailboxDue(a: MailboxDueInput, now: Date): boolean {
  * Queues a poll for every enabled mailbox that is due. A poll still waiting
  * or running for a mailbox is not doubled (the queue drops the add), and one
  * that failed for good does not block the next tick. One mailbox that cannot
- * be queued never stops the others.
+ * be queued never stops the others. It also removes the old files of mail
+ * judged not to be invoices, for every organisation.
  */
 export async function processMailboxTick(
   now: Date = new Date(),
@@ -83,6 +85,18 @@ export async function processMailboxTick(
       log.warn("could not queue a mailbox poll");
     }
   }
-  log.info("mailbox tick", { mailboxes: rows.length, due: due.length, queued });
+  // Retention of old files: every organisation, whatever its mailbox does.
+  let removed = 0;
+  try {
+    removed = await removeExpiredNotInvoiceFiles(now);
+  } catch {
+    log.warn("removing old files failed");
+  }
+  log.info("mailbox tick", {
+    mailboxes: rows.length,
+    due: due.length,
+    queued,
+    removed,
+  });
   return { due: due.length, queued };
 }

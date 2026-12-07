@@ -169,7 +169,17 @@ async function fetchMessages(
           uid: true,
           maxBytes,
         });
-        if (!res.content) return null;
+        if (!res.content) {
+          // imapflow answers `{}` both for a part the server does not have
+          // and for a connection that has dropped (no mailbox any more). The
+          // second is not a bad file: the mail must be tried again.
+          if (client.usable === false || !client.mailbox) {
+            throw Object.assign(new Error("connection lost"), {
+              code: "NoConnection",
+            });
+          }
+          return null;
+        }
         // A stream that errors with no listener would crash the process. The
         // caller still sees the error through its own pipeline.
         res.content.on("error", () => {});
@@ -185,6 +195,8 @@ interface HandleResult {
   processed: number;
   skipped: number;
   failed: boolean;
+  /** The failure was a dropped connection. */
+  lost?: boolean;
   stopped: boolean;
 }
 
@@ -226,11 +238,18 @@ async function handleMessages(
     }
     let failure = false;
     let stopRun = false;
+    let lost = false;
     try {
       await ctx.onMessage(message);
     } catch (err) {
       if (err instanceof StopRun) stopRun = true;
-      else failure = true;
+      else {
+        failure = true;
+        // A dropped connection is counted against the mail like any failure
+        // (a mail that always kills the connection is still given up), but
+        // the run reports it as a connection error.
+        lost = mapImapError(err) === "connect_failed";
+      }
     } finally {
       ctx.guard.release();
     }
@@ -261,7 +280,7 @@ async function handleMessages(
     }
     cursor = { ...cursor, failedUid: message.uid, failCount: runs };
     await saveCursor(ctx, cursor);
-    return { cursor, processed, skipped, failed: true, stopped: false };
+    return { cursor, processed, skipped, failed: true, lost, stopped: false };
   }
   return { cursor, processed, skipped, failed: false, stopped: false };
 }
@@ -349,7 +368,11 @@ async function runInFolder(
         await saveCursor(ctx, cursor);
       }
       if (result.failed) {
-        return { kind: "error", code: "handler_failed", reset };
+        return {
+          kind: "error",
+          code: result.lost ? "connect_failed" : "handler_failed",
+          reset,
+        };
       }
       return {
         kind: "ok",
