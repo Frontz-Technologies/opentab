@@ -72,7 +72,8 @@ export function MoneyInput({
   const sep = SEPARATORS[fmt];
   const [focused, setFocused] = useState(false);
   // What the user typed, as typed. It is shown as is until the field loses
-  // focus, so what is shown while typing and what is saved cannot differ.
+  // focus, so typing and pasting the same text give the same amount. Extra
+  // decimals show until blur but are cut from the saved value.
   const [draft, setDraft] = useState<string | null>(null);
 
   const format = (thousandSeparator: string | false) =>
