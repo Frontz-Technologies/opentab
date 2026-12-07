@@ -10,7 +10,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError } from "./errors";
+import { mapImapError, StopRun } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
 import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
@@ -225,12 +225,18 @@ async function handleMessages(
       return { cursor, processed, skipped, failed: false, stopped: true };
     }
     let failure = false;
+    let stopRun = false;
     try {
       await ctx.onMessage(message);
-    } catch {
-      failure = true;
+    } catch (err) {
+      if (err instanceof StopRun) stopRun = true;
+      else failure = true;
     } finally {
       ctx.guard.release();
+    }
+    // Not a failure: the mail keeps its place and no try is counted against it.
+    if (stopRun) {
+      return { cursor, processed, skipped, failed: false, stopped: true };
     }
     if (!failure) {
       cursor = advance(cursor, message.uid);

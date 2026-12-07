@@ -322,3 +322,20 @@ export async function deleteTempFile(key: string): Promise<void> {
     throw err;
   }
 }
+
+/**
+ * Removes one source file. Only a key under the organisation's own
+ * `sources/` folder is accepted; anything else throws. A file that is already
+ * gone is not an error.
+ */
+export async function deleteSourceFile(
+  orgId: string,
+  key: string,
+): Promise<void> {
+  if (!key.startsWith(`${orgId}/sources/`) || key.includes("..")) {
+    throw new Error(
+      "deleteSourceFile: key is not in the organisation's folder",
+    );
+  }
+  await deleteTempFile(key);
+}

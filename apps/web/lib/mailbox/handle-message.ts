@@ -4,6 +4,7 @@ import { stageSourceFile } from "@/lib/documents";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { pickAttachmentParts } from "./attachments";
+import { StopRun } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -45,6 +46,11 @@ export function createMessageHandler(
   orgId: string,
   tally: Partial<RunCounts>,
   deps: HandlerDeps = defaultDeps,
+  /**
+   * Asked before each file is stored, with the number stored from this mail so
+   * far. False ends the run in the middle of the mail with `StopRun`.
+   */
+  mayStage: (storedFromThisMail: number) => Promise<boolean> = async () => true,
 ): (message: MailboxMessage) => Promise<void> {
   return async (message) => {
     const day = (message.date ?? deps.now()).toISOString().slice(0, 10);
@@ -61,6 +67,7 @@ export function createMessageHandler(
       local.recentSkipped!.push(item);
     };
     let done = false;
+    let stopped = false;
     try {
       const picked = pickAttachmentParts(message.bodyStructure);
       if (!message.bodyStructure) skip("too_complex", "");
@@ -103,6 +110,10 @@ export function createMessageHandler(
           skip("too_small", part.name);
           continue;
         }
+        if (!(await mayStage(local.received ?? 0))) {
+          stopped = true;
+          throw new StopRun();
+        }
         const outcome = await deps.stage(orgId, {
           buffer: read.buffer,
           name: safeFileName(part.name, type.ext),
@@ -125,7 +136,9 @@ export function createMessageHandler(
       done = true;
     } finally {
       // A mail that throws is read again next run: count it once it is done.
-      if (done) Object.assign(tally, mergeCounts(tally, local));
+      // One that stopped half-way counts the files it did store, so the run's
+      // limit holds; they come back as known when the mail is read again.
+      if (done || stopped) Object.assign(tally, mergeCounts(tally, local));
     }
   };
 }

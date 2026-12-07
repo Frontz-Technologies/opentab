@@ -15,3 +15,5 @@ export const MAX_FILES_PER_DAY = 100;
 export const MAX_PICK_NODES = 300;
 export const MAX_PICK_DEPTH = 6;
 export const MAX_RECENT_SKIPPED = 20;
+/** Days a file judged not to be an invoice is kept after it arrived. */
+export const NOT_INVOICE_KEEP_DAYS = 30;
