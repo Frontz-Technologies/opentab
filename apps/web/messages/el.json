@@ -540,7 +540,8 @@
     "mydataCancelSuccess": "Η ακύρωση στάλθηκε",
     "mydataFailedTooltip": "Τελευταίο σφάλμα: {error}",
     "directSubmissionOff": "Η άμεση υποβολή στη φορολογική αρχή είναι απενεργοποιημένη σε αυτή την εγκατάσταση.",
-    "issueCreditNote": "Έκδοση Πιστωτικού"
+    "issueCreditNote": "Έκδοση Πιστωτικού",
+    "importedReadOnly": "Εισαγωγή από το myDATA. Μόνο για ανάγνωση: εκδόθηκε αλλού."
   },
   "creditNotes": {
     "title": "Πιστωτικά Τιμολόγια",

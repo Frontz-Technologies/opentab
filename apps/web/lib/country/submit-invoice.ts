@@ -433,6 +433,26 @@ export async function cancelInvoiceOnPlugins(
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
+  // A cancellation goes to the tax authority. An invoice received from
+  // another system was never issued by this org, so this org cannot cancel it.
+  const [target] = await db
+    .select({ origin: invoices.origin })
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgCtx.id)));
+  if (target?.origin === "external") {
+    log.warn("cancel: refusing external invoice", {
+      invoiceId,
+      orgId: orgCtx.id,
+    });
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: "EXTERNAL_INVOICE",
+        error: "External invoices cannot be cancelled",
+      },
+    ];
+  }
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
   if (!isDirectSubmissionEnabled()) {
