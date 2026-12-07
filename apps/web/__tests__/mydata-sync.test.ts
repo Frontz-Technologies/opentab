@@ -560,6 +560,16 @@ describe("runMydataSync", () => {
       expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
     });
 
+    it("a document that arrives already cancelled, of a type never drafted, is flagged at once", async () => {
+      m.requestPage.mockResolvedValueOnce(
+        page([inv(1, { type: "3.1", cancelledByMark: mark(70) })]),
+      );
+      await sync();
+      expect((await flagsOf()).map((f) => f.kind)).toEqual([
+        "cancelled_in_source",
+      ]);
+    });
+
     it("a row already flagged by a person's check gets the cancellation flag too", async () => {
       await seedExpense(db(), orgId, {
         contactVatNumber: "123456789",

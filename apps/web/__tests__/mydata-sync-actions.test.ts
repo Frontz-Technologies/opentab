@@ -59,6 +59,8 @@ process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
 const credentialActions =
   await import("../app/(app)/settings/integrations/mydata/actions");
+const { markRunStarted } =
+  await import("../lib/country/providers/gr/integrations/mydata/inbound/sync-state");
 const syncActions =
   await import("../app/(app)/settings/integrations/mydata/sync-actions");
 
@@ -211,20 +213,26 @@ describe("myDATA sync actions", () => {
       expect(m.enqueueMydataSync).not.toHaveBeenCalled();
     });
 
-    it("says a run is going also when an error from an earlier run is stored", async () => {
+    it("says a run is going when it started after an earlier failed run", async () => {
       await connect();
       const before = await cursorOf(orgId);
-      await setRun({
-        lastStartedAt: new Date(),
-        lastSuccessAt: null,
-        lastError: "auth",
-      });
+      await setRun({ lastError: "auth", lastStartedAt: new Date() });
+      await markRunStarted(orgId, "mydata:received");
       expect(await syncActions.rescan()).toEqual({
         ok: false,
         error: "running",
       });
       expect(await cursorOf(orgId)).toEqual(before);
-      expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+    });
+
+    it("is allowed after a run that failed, not told it is still running", async () => {
+      await connect();
+      await setRun({
+        lastStartedAt: new Date(),
+        lastSuccessAt: null,
+        lastError: "auth",
+      });
+      expect(await syncActions.rescan()).toEqual({ ok: true });
     });
 
     it("is allowed once the run has finished", async () => {

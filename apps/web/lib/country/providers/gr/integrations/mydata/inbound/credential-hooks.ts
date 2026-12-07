@@ -45,11 +45,9 @@ async function queueSync(orgId: string, runNow: boolean): Promise<void> {
   }
 }
 
-/** Call after myDATA credentials were deleted or deactivated. Never throws. */
+/** Call after myDATA credentials were deleted or deactivated. Never throws and never waits for the queue. */
 export async function onMydataCredentialsRemoved(orgId: string): Promise<void> {
-  try {
-    await unscheduleMydataSync(orgId);
-  } catch (err) {
-    warn("could not remove mydata scheduler", orgId, err);
-  }
+  void unscheduleMydataSync(orgId).catch((err: unknown) =>
+    warn("could not remove mydata scheduler", orgId, err),
+  );
 }
