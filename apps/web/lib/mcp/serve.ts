@@ -17,9 +17,6 @@ import { guardRequest, MAX_BODY_BYTES } from "./guard";
 
 const log = createLogger("mcp");
 
-/** Tools served over MCP. A tool is not reachable until it is named here. */
-const MCP_TOOL_NAMES = ["get_revenue_summary"];
-
 const CALLS_PER_MINUTE = 30;
 
 type Auth = Parameters<typeof requireMcpAuth>[0];
@@ -59,10 +56,6 @@ export function createMcpPost(deps: McpRouteDeps) {
     max: CALLS_PER_MINUTE,
     windowMs: 60_000,
   });
-  const tools = catalogueTools.filter((t) => MCP_TOOL_NAMES.includes(t.name));
-  if (tools.length !== MCP_TOOL_NAMES.length) {
-    throw new Error("mcp: a served tool is missing from the catalogue");
-  }
   const contexts = new WeakMap<Request, ToolContext>();
 
   const mcpHandler = createMcpHandler(
@@ -70,7 +63,9 @@ export function createMcpPost(deps: McpRouteDeps) {
       const ctx = mcpCtx.requestInfo && contexts.get(mcpCtx.requestInfo);
       if (!ctx) throw new Error("mcp: no verified context for this request");
       const server = new McpServer({ name: "opentab", version: "0.1.0" });
-      registerCatalogueTools(server, tools, ctx);
+      // The whole registry: a tool added there is served with no change here.
+      // The adapter refuses any tool that is not marked read-only.
+      registerCatalogueTools(server, catalogueTools, ctx);
       return server;
     },
     { legacy: "reject", maxRequestBodySize: MAX_BODY_BYTES },
