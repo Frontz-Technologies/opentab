@@ -373,6 +373,60 @@ describe("mailbox poll job", () => {
     }
   });
 
+  it("writes nothing when the run stopped because the login was changed", async () => {
+    setMessages([threeFiles()]);
+    const { enqueueSourceRead } = await import("@/lib/jobs");
+    vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
+      queued.push(id);
+      // A real save: a new login deletes the sync row of the old one.
+      await saveMailboxAccount(orgId, {
+        ...base,
+        username: "other@acme-books.test",
+        password: "other-test-password",
+      });
+      return { id };
+    });
+    await processMailboxPoll({ orgId });
+    const [acct] = await db()
+      .select()
+      .from(mailboxAccounts)
+      .where(eq(mailboxAccounts.orgId, orgId));
+    const sync = await db()
+      .select()
+      .from(connectorSyncStates)
+      .where(
+        and(
+          eq(connectorSyncStates.orgId, orgId),
+          eq(connectorSyncStates.connector, `mailbox:${acct.id}`),
+        ),
+      );
+    expect(sync).toHaveLength(0);
+  });
+
+  it("lists the skipped files of a mail cut by the run limit once, when the mail is read again", async () => {
+    const withZip = multi(20, 3, "cut");
+    withZip.parts = { ...withZip.parts, "1": Buffer.from("PK zip") };
+    setMessages([
+      ...Array.from({ length: 19 }, (_, i) => msg(i + 1, `single ${i}`)),
+      withZip,
+    ]);
+    const names = async () =>
+      ((await counts()).recentSkipped as { name: string }[]).map((i) => i.name);
+    await processMailboxPoll({ orgId });
+    expect(await counts()).toMatchObject({ pausedBy: "run_limit" });
+    await processMailboxPoll({ orgId });
+    expect(await names()).toEqual(["f0.pdf"]);
+  });
+
+  it("keeps a given-up mail only in the given-up list, not in the skipped files", async () => {
+    setMessages([msg(1, "BROKEN"), msg(2, "fine")]);
+    for (let i = 0; i < 3; i++) await processMailboxPoll({ orgId });
+    const saved = await counts();
+    expect(saved.givenUp).toMatchObject([{ uid: 1 }]);
+    expect(saved.recentSkipped).toEqual([]);
+    expect(saved).toMatchObject({ skipped: 1 });
+  });
+
   it("keeps the skipped files of earlier runs in the list, and drops them on reset", async () => {
     const zip = (uid: number): FakeMessage => ({
       ...msg(uid, "x", `skip-${uid}.pdf`),
