@@ -85,7 +85,7 @@ export async function processPage(
       ctx,
       state,
       event.cancellationMark,
-      () => applyCancellation(ctx, event),
+      () => applyCancellation(ctx, event, state.cursor),
       async () => false,
     );
   }
