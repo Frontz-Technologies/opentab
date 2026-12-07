@@ -200,6 +200,12 @@ export interface IngestOptions {
    * default one-item draft. It must be safe to run twice for one row.
    */
   build?: (row: InboundDocument) => Promise<{ expenseId: string }>;
+  /**
+   * Creates the external invoice for an unmatched issued record. Without it
+   * an issued record stays unmatched. It must be safe to run twice for one
+   * row, and it must never number, send or submit the invoice.
+   */
+  buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
   /** Match and link as usual, but never draft: the row stays unmatched. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason; nothing else happens. */
@@ -209,6 +215,17 @@ export interface IngestOptions {
    * IGNORED with this reason instead of drafting or leaving it unmatched.
    */
   ignoreIfUnmatched?: string;
+}
+
+/**
+ * An issued document becomes an invoice only in euro. The myDATA
+ * documentation says the rate is the one "against euro" but never says the
+ * amounts are always euro, so a document in another currency stays unmatched
+ * for a person to see, like an unsupported currency on the received side.
+ * No currency means euro (the default of the format).
+ */
+export function isEuroOrUnstated(currency: string | null): boolean {
+  return currency === null || currency.toUpperCase() === "EUR";
 }
 
 async function hasOpenFlag(
@@ -380,8 +397,19 @@ async function matchAndBuild(
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 
+  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    if (
+      options.manualOnly ||
+      !options.buildInvoice ||
+      !isEuroOrUnstated(row.currency)
+    ) {
+      return { kind: "unmatched", inboundDocumentId: row.id };
+    }
+    const { invoiceId } = await options.buildInvoice(row);
+    return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+  }
+
   if (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED ||
     options.manualOnly ||
     !(await canDraftWithRealRate(orgId, {
       currency: row.currency,
