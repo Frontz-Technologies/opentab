@@ -93,16 +93,35 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
   return turns;
 }
 
-/** Moves a document of a failing host out by an hour without counting an attempt. */
+/**
+ * Moves a document of a failing host out by an hour without counting an
+ * attempt. Only a document that is still waiting and due: one that was
+ * attached, failed, skipped or claimed by another run since the scan stays as
+ * it is.
+ */
 async function pauseDocument(c: Candidate): Promise<void> {
+  const now = new Date();
   await db
     .update(inboundDocuments)
     .set({
       pdfState: STATE.PENDING,
-      pdfNextAttemptAt: new Date(Date.now() + HOST_PAUSE_MS),
+      pdfNextAttemptAt: new Date(now.getTime() + HOST_PAUSE_MS),
     })
     .where(
-      and(eq(inboundDocuments.id, c.id), eq(inboundDocuments.orgId, c.orgId)),
+      and(
+        eq(inboundDocuments.id, c.id),
+        eq(inboundDocuments.orgId, c.orgId),
+        inArray(inboundDocuments.status, LINKED),
+        isNull(inboundDocuments.filePath),
+        or(
+          isNull(inboundDocuments.pdfState),
+          eq(inboundDocuments.pdfState, STATE.PENDING),
+        ),
+        or(
+          isNull(inboundDocuments.pdfNextAttemptAt),
+          lte(inboundDocuments.pdfNextAttemptAt, now),
+        ),
+      ),
     );
 }
 
