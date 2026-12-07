@@ -6,6 +6,7 @@ import {
   inboundDocuments,
   invoiceAttachments,
   invoices,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -17,7 +18,7 @@ import {
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
-import { sourceDateSql } from "./source-date";
+import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -277,7 +278,10 @@ export async function listDocuments(
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,
-      date: d.issueDate,
+      date:
+        d.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+          ? effectiveSourceDate(d)
+          : d.issueDate,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
       amount: d.amount,
