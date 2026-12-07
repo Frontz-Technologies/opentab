@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { expenseCategories, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { getFxRateWithFallback } from "@/lib/fx";
 import type { RowResult } from "./core/types";
 
