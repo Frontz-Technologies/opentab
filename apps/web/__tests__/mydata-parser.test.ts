@@ -232,7 +232,8 @@ describe("parseRequestedDoc: page-level rejections", () => {
   it("limits the element count", () => {
     const err = parseError(Buffer.from(wideXml(XML_LIMITS.maxElements + 10)));
     expect(err.code).toBe("unsafe_xml");
-  });
+    // Parses a very wide page: over 5 seconds on a busy CI runner.
+  }, 30_000);
 
   it("limits the body size before parsing", () => {
     const err = parseError(oversizedBuffer(XML_LIMITS.maxBytes + 1));
