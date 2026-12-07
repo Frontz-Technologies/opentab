@@ -16,7 +16,9 @@ export interface McpConfig {
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const log = createLogger("mcp");
-let lastLoggedProblem = "";
+// Next bundles this file once per route group, so a module-level variable would
+// log once per bundle. The process-wide global makes it once per start.
+const globalState = globalThis as { __mcpLastLoggedProblem?: string };
 
 /**
  * Off unless `FEATURE_MCP` is exactly "on" and the public URL is usable. A bad
@@ -30,8 +32,8 @@ export function isMcpEnabled(env: Env = process.env): boolean {
     return true;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    if (reason !== lastLoggedProblem) {
-      lastLoggedProblem = reason;
+    if (reason !== globalState.__mcpLastLoggedProblem) {
+      globalState.__mcpLastLoggedProblem = reason;
       log.error("MCP is switched off: the public address is not usable", {
         reason,
       });
