@@ -342,7 +342,10 @@ describe("myDATA sync actions", () => {
       expect(
         await credentialActions.saveMyDataCredentials(form("2024-07-01")),
       ).toMatchObject({ success: true });
-      expect(m.scheduledStartDates).toEqual(["2024-07-01"]);
+      // The save does not wait for the queue, so the schedule call lands later.
+      await vi.waitFor(() =>
+        expect(m.scheduledStartDates).toEqual(["2024-07-01"]),
+      );
     });
 
     it("refuses a bad start date and saves nothing", async () => {
