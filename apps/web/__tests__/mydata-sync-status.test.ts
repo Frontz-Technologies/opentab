@@ -104,6 +104,12 @@ describe("deriveSyncPhase", () => {
       "error",
     );
   });
+  it("ignores an error stored on a direction that never ran once another direction ran", () => {
+    const done = { lastStartedAt: ago(5 * MIN), lastSuccessAt: ago(4 * MIN) };
+    const neverRan = row({ lastError: "timeout" });
+    expect(deriveSyncPhase([row(done), neverRan], NOW)).toBe("ok");
+    expect(deriveSyncPhase([neverRan], NOW)).toBe("error");
+  });
 });
 
 describe("getSyncStatus", () => {
