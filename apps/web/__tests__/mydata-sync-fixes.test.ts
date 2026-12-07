@@ -31,6 +31,7 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
   m: {
     requestPage: vi.fn(),
+    transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
     fx: vi.fn(),
   },
@@ -67,7 +68,10 @@ vi.mock(
     return {
       ...actual,
       REQUEST_LIMITS: { ...actual.REQUEST_LIMITS, defaultMaxPages: 3 },
-      requestPage: m.requestPage,
+      requestPage: (c: unknown, op: string, q: unknown) =>
+        op === "RequestTransmittedDocs"
+          ? m.transmitted(c, op, q)
+          : m.requestPage(c, op, q),
     };
   },
 );
@@ -116,6 +120,8 @@ afterAll(async () => {
 beforeEach(async () => {
   orgId = await seedOrg(db(), `fixes-${++slugCounter}`);
   m.requestPage.mockReset();
+  m.transmitted.mockReset();
+  m.transmitted.mockResolvedValue(page([]));
   m.loadMydataConfig.mockReset();
   m.loadMydataConfig.mockResolvedValue(production);
   m.fx.mockReset();
@@ -192,6 +198,57 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(exp.notes).toContain("withheld 20.00");
   });
 
+  it("stores what the document cost (gross + withheld), not what was paid", async () => {
+    // net 100 + VAT 24 = 124 owed; 20 is withheld, so 104 is paid.
+    await run({
+      summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+    });
+    const [row] = await rows();
+    expect(row!.amount).toBe("124.00");
+    expect(await flagRows()).toEqual([]);
+  });
+
+  it("links an existing expense of 124.00 to a document with 20.00 withheld: no second expense, no flag", async () => {
+    const existing = await seedExpense(db(), orgId, {
+      total: "124.00",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+    });
+    m.requestPage.mockResolvedValueOnce(
+      page([
+        inv(1, {
+          summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+        }),
+      ]),
+    );
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+    expect(await flagRows()).toEqual([]);
+    const [row] = await rows();
+    expect(row!.matchedExpenseId).toBe(existing.id);
+  });
+
+  it("flags a typed-in expense of the amount paid (104.00) as a possible duplicate: no second expense", async () => {
+    await seedExpense(db(), orgId, {
+      total: "104.00",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "",
+      expenseDate: `${new Date().getUTCFullYear()}-03-10`,
+    });
+    m.requestPage.mockResolvedValueOnce(
+      page([
+        inv(1, {
+          summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+        }),
+      ]),
+    );
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+    expect((await flagRows()).map((f) => f.kind)).toEqual([
+      "possible_duplicate",
+    ]);
+  });
+
   it("fees and withholding together", async () => {
     const { exp } = await run({
       summary: {
@@ -226,6 +283,66 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
     expect(exp.notes ?? "").toBe("");
+    expect(await flagRows()).toEqual([]);
+  });
+
+  describe("an amount the expense cannot hold opens an amount-mismatch flag", () => {
+    const expectOneFlag = async (expenseId: string) => {
+      const flags = await flagRows();
+      expect(flags).toHaveLength(1);
+      expect(flags[0]).toMatchObject({
+        kind: "amount_mismatch",
+        status: "open",
+        expenseId,
+      });
+      expect(flags[0]!.inboundDocumentId).toBeTruthy();
+      return flags[0]!;
+    };
+
+    it("deductions bigger than the fees", async () => {
+      const { exp } = await run({
+        summary: { totalDeductionsAmount: "5.00", totalGrossValue: "119.00" },
+      });
+      const flag = await expectOneFlag(exp.id);
+      expect(flag.detailJson).toEqual({
+        documentAmount: "119.00",
+        canonicalAmount: "124.00",
+      });
+    });
+
+    it("a sum that does not match the gross value", async () => {
+      const { exp } = await run({
+        summary: { totalFeesAmount: "3.00", totalGrossValue: "999.00" },
+      });
+      await expectOneFlag(exp.id);
+    });
+
+    it("a gross value that is off by more than a cent with no extras", async () => {
+      const { exp } = await run({ summary: { totalGrossValue: "130.00" } });
+      expect(exp.total).toBe("124.00");
+      await expectOneFlag(exp.id);
+    });
+
+    it("is raised once, even when the sync runs again", async () => {
+      m.requestPage.mockResolvedValue(
+        page([inv(1, { summary: { totalGrossValue: "130.00" } })]),
+      );
+      await sync();
+      await sync();
+      expect(await flagRows()).toHaveLength(1);
+    });
+
+    it("not for withholding alone", async () => {
+      await run({
+        summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+      });
+      expect(await flagRows()).toEqual([]);
+    });
+
+    it("not for a gross value within a cent", async () => {
+      await run({ summary: { totalGrossValue: "124.01" } });
+      expect(await flagRows()).toEqual([]);
+    });
   });
 });
 
@@ -420,6 +537,17 @@ describe("control characters in names and numbers", () => {
     await sync();
     expect(await rows()).toHaveLength(1);
     expect((await cursor())!.baselineMark).toBe(mark(1));
+  });
+
+  it("a 4096-character supplier name is stored cut and drafts the expense", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { issuerName: "n".repeat(4096) })]),
+    );
+    await sync();
+    const [row] = await rows();
+    expect(row!.counterpartyName).toHaveLength(255);
+    const { exp } = await onlyExpense();
+    expect(exp.total).toBe("124.00");
   });
 });
 

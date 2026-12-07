@@ -61,13 +61,18 @@ interface Direction {
   operation: MydataReadOperation;
 }
 
-// Issued invoices are read in a later change; only received documents are
-// pulled for now.
+// Two chains per organisation, each with its own cursor and state row. Both
+// operations are GET reads.
 const DIRECTIONS: Direction[] = [
   {
     direction: "received",
     connector: MYDATA_CONNECTOR.received,
     operation: "RequestDocs",
+  },
+  {
+    direction: "transmitted",
+    connector: MYDATA_CONNECTOR.transmitted,
+    operation: "RequestTransmittedDocs",
   },
 ];
 
@@ -238,7 +243,9 @@ async function runDirection(
   };
 
   try {
-    if (!dryRun) cursor = await completeUnfinished(orgId, cursor, counts);
+    if (!dryRun) {
+      cursor = await completeUnfinished(orgId, cursor, counts, dir.direction);
+    }
     const result = await runPages({
       orgId,
       dir,
@@ -270,10 +277,19 @@ export async function runMydataSync(
   opts: { trigger: MydataSyncTrigger },
 ): Promise<MydataSyncResult> {
   let result: MydataSyncResult = { status: "completed", more: false };
+  let more = false;
+  let partial = false;
   for (const dir of DIRECTIONS) {
     result = await runDirection(orgId, dir, opts.trigger);
+    // Either chain stopped at its page cap: a follow-up run is needed.
+    more = more || result.more;
+    partial = partial || result.status === "partial";
     if (result.status !== "completed" && result.status !== "partial") break;
   }
+  // A gap in the first chain is not hidden by a clean second one.
+  const status =
+    partial && result.status === "completed" ? "partial" : result.status;
+  result = { status, more };
   log.info("mydata sync run", {
     orgId,
     trigger: opts.trigger,

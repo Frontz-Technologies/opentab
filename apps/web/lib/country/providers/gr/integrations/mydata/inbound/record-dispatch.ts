@@ -12,17 +12,22 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
+  INVOICE_STATUS,
+  invoices,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
+import type { MydataCursor } from "./cursor";
 import {
   documentPolicy,
   IGNORE_REASON,
   type PolicyResult,
 } from "./document-policy";
+import { buildExternalInvoice } from "./issued-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { BuildError, buildReceivedExpense } from "./received-builder";
+import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "./types";
 
 export interface RecordContext {
@@ -100,6 +105,42 @@ export async function flagCancelled(
   });
 }
 
+/**
+ * What a cancellation at the tax authority does to a linked target. An
+ * external invoice is a copy of a document issued elsewhere and is not ours
+ * to keep, so it becomes CANCELLED (and drops out of revenue and VAT). Any
+ * other target, an invoice issued here or an expense, is the user's own
+ * record: it is only flagged `cancelled_in_source` and left as it is. Safe to
+ * repeat. Nothing is sent to the tax authority.
+ */
+export async function applyCancelledTarget(
+  orgId: string,
+  target: { inboundDocumentId: string; expenseId?: string; invoiceId?: string },
+): Promise<void> {
+  if (target.invoiceId) {
+    const [inv] = await db
+      .select({ origin: invoices.origin, status: invoices.status })
+      .from(invoices)
+      .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)));
+    if (inv?.origin === "external") {
+      if (inv.status !== INVOICE_STATUS.CANCELLED) {
+        await db
+          .update(invoices)
+          .set({ status: INVOICE_STATUS.CANCELLED, updatedAt: new Date() })
+          .where(
+            and(
+              eq(invoices.id, target.invoiceId),
+              eq(invoices.orgId, orgId),
+              eq(invoices.origin, "external"),
+            ),
+          );
+      }
+      return;
+    }
+  }
+  await flagCancelled(orgId, target);
+}
+
 /** True when the MARK is a credit note OpenTab itself submitted. */
 async function isOwnCreditNote(orgId: string, mark: string): Promise<boolean> {
   const [row] = await db
@@ -139,6 +180,7 @@ function tally(
 ) {
   switch (outcome.kind) {
     case "created":
+    case "created_invoice":
       counts.created++;
       break;
     case "linked":
@@ -159,20 +201,42 @@ function tally(
   }
 }
 
+/** The policy action that makes a document of this direction a record. */
+export const createsAction = (
+  direction: MydataDirection,
+): PolicyResult["action"] => (direction === "received" ? "expense" : "invoice");
+
 /** What a run would do, from reads only. */
 function dryRunRecord(
   counts: SyncCounts,
   policy: PolicyResult,
   known: boolean,
   cancelled: boolean,
+  creates: PolicyResult["action"],
 ): void {
   if (known) counts.skipped++;
   else if (policy.action === "ignore") {
     addIgnored(counts, policy.reason ?? IGNORE_REASON.TYPE_NOT_USED);
-  } else if (policy.action === "expense" && cancelled) {
+  } else if (policy.action === creates && cancelled) {
     addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-  } else if (policy.action === "expense") counts.wouldCreate++;
+  } else if (policy.action === creates) counts.wouldCreate++;
   else counts.skipped++;
+}
+
+/** An outcome that names a source row (and maybe a target) to cancel. */
+function hasCancellableTarget(
+  outcome: IngestOutcome,
+): outcome is Extract<
+  IngestOutcome,
+  { kind: "created" | "created_invoice" | "linked" | "unmatched" | "flagged" }
+> {
+  return (
+    outcome.kind === "created" ||
+    outcome.kind === "created_invoice" ||
+    outcome.kind === "linked" ||
+    outcome.kind === "unmatched" ||
+    outcome.kind === "flagged"
+  );
 }
 
 export async function dispatchInvoice(
@@ -194,21 +258,22 @@ export async function dispatchInvoice(
     sourceForDirection(direction),
     invoice.mark,
   );
-  const cancelledNew = policy.action === "expense" && !!invoice.cancelledByMark;
+  const creates = createsAction(direction);
+  const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
   if (ctx.dryRun) {
-    return dryRunRecord(counts, policy, !!known, cancelledNew);
+    return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
   // A row that exists is never ingested again. A half-finished one is
   // completed by the repair step at the start of the next run.
   if (known) {
     counts.skipped++;
-    // The cancellation flag is raised after the link; a crash in between
-    // would otherwise lose it for good. The flag call is idempotent.
+    // The cancellation is applied after the link; a crash in between would
+    // otherwise lose it for good. Applying it twice changes nothing.
     if (
       invoice.cancelledByMark &&
       (known.matchedExpenseId || known.matchedInvoiceId)
     ) {
-      await flagCancelled(orgId, {
+      await applyCancelledTarget(orgId, {
         inboundDocumentId: known.id,
         expenseId: known.matchedExpenseId ?? undefined,
         invoiceId: known.matchedInvoiceId ?? undefined,
@@ -223,15 +288,16 @@ export async function dispatchInvoice(
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
     {
       ...(ignoreReason ? { ignoreReason } : {}),
-      // Only received money documents are drafted. Everything else is stored
-      // and left for the user (issued invoices are handled separately).
-      manualOnly: policy.action !== "expense",
+      // Only money documents of this direction become records. Everything
+      // else is stored and left for the user.
+      manualOnly: policy.action !== creates,
       // A document cancelled before it was first seen is usually reissued:
-      // drafting it would count the money twice. A match is still linked.
+      // creating it would count the money twice. A match is still linked.
       ...(cancelledNew
         ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
         : {}),
       build: (row) => buildReceivedExpense(orgId, row, invoice),
+      buildInvoice: (row) => buildExternalInvoice(orgId, row, invoice),
     },
   );
   tally(
@@ -240,23 +306,23 @@ export async function dispatchInvoice(
     ignoreReason ?? (cancelledNew ? IGNORE_REASON.CANCELLED_IN_SOURCE : null),
   );
 
-  if (
-    invoice.cancelledByMark &&
-    (outcome.kind === "created" || outcome.kind === "linked")
-  ) {
-    await flagCancelled(orgId, outcome);
+  if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
+    await applyCancelledTarget(orgId, outcome);
   }
 }
 
 /**
- * A cancellation event. A linked target gets a `cancelled_in_source` flag. A
- * stored row with no target yet remembers the cancellation in its payload, so
- * it is flagged as soon as the repair step creates the target. A document not
- * stored yet carries its own `cancelledByMark` when it arrives.
+ * A cancellation event. A linked target is handled by `applyCancelledTarget`
+ * (an external invoice is cancelled, anything else is flagged). A stored row
+ * with no target yet remembers the cancellation in its payload, so the repair
+ * step applies it once it creates or links the target (a row it then ignores
+ * gets no flag). A document not stored yet carries its own `cancelledByMark`
+ * when it arrives.
  */
 export async function applyCancellation(
   ctx: RecordContext,
   event: { invoiceMark: string; cancellationMark: string },
+  cursor: MydataCursor,
 ): Promise<void> {
   const { orgId, counts } = ctx;
   const source = sourceForDirection(ctx.direction);
@@ -266,7 +332,7 @@ export async function applyCancellation(
     return;
   }
   if (row.matchedExpenseId || row.matchedInvoiceId) {
-    await flagCancelled(orgId, {
+    await applyCancelledTarget(orgId, {
       inboundDocumentId: row.id,
       expenseId: row.matchedExpenseId ?? undefined,
       invoiceId: row.matchedInvoiceId ?? undefined,
@@ -297,6 +363,16 @@ export async function applyCancellation(
             eq(inboundDocuments.orgId, orgId),
           ),
         );
+    }
+    // The repair step applies it when it builds the expense or invoice (or
+    // ignores the row, with no flag). A row it will never pick up (not a
+    // money record by type, a person already has a flag for it, or it gave
+    // up after five tries) is flagged now, on the source row alone.
+    if (
+      current &&
+      !(await willBeRepaired(orgId, ctx.direction, cursor, row.id))
+    ) {
+      await flagCancelled(orgId, { inboundDocumentId: row.id });
     }
   }
   counts.skipped++;

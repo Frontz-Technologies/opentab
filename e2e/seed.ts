@@ -50,6 +50,8 @@ export const SEEDED = {
   duplicate: `DUP-${tag}`,
   duplicateSource: `DUPSRC-${tag}`,
   noVat: `NOV-${tag}`,
+  /** Written like the CSV importer does: amounts on the header, no line items. */
+  imported: `IMP-${tag}`,
   cancelled: `CAN-${tag}`,
   cancelledSource: `CANSRC-${tag}`,
   receivedRecord: `REC-${tag}`,
@@ -183,6 +185,12 @@ export async function seedDocuments(): Promise<void> {
 
     await expense("4", SEEDED.noVat, "50.00", "0.00");
 
+    await sql`
+      INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
+        expense_date, total, subtotal, tax_amount, contact_name, source)
+      VALUES (${orgId}, ${`E2E-${tag}-6`}, ${SEEDED.imported}, '2031-05-10',
+        '100.00', '80.65', '19.35', ${`Supplier ${SEEDED.imported}`}, 'import')`;
+
     await source(SEEDED.receivedRecord, { amount: "77.00" });
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
     await source(SEEDED.issuedRecord, {
@@ -194,6 +202,27 @@ export async function seedDocuments(): Promise<void> {
       amount: "6.00",
       counterparty: "y".repeat(255),
     });
+  } finally {
+    await sql.end();
+  }
+}
+
+/**
+ * Changes the role of the e2e user in its organisation, so a spec can see a
+ * page as an accountant. Put the role back when the spec is done.
+ */
+export async function setTestUserRole(
+  role: "owner" | "accountant",
+): Promise<void> {
+  const postgres = loadPostgres();
+  const sql = postgres(resolveSeedDatabaseUrl(), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    await sql`
+      UPDATE org_membership SET role = ${role}
+      WHERE user_id = (SELECT id FROM "user" WHERE email = ${TEST_USER.email})`;
   } finally {
     await sql.end();
   }
