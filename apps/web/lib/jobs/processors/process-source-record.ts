@@ -64,7 +64,10 @@ async function gate(
   if (settings && (!settings.enabled || !settings.receiptExtractionEnabled)) {
     return { state: "no_ai" };
   }
-  const secret = await getAiSettingsSecret(orgId, "extraction");
+  // A stored key that cannot be decrypted counts as AI off, not as a failure.
+  const secret = await getAiSettingsSecret(orgId, "extraction").catch(
+    () => null,
+  );
   return secret ? { secret } : { state: "no_ai" };
 }
 
