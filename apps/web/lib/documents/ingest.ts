@@ -160,16 +160,22 @@ async function draftFromRecord(
     const { expenseId } = await build(row);
     return { kind: "created", inboundDocumentId: row.id, expenseId };
   }
-  const expenseId = await createExpenseFromRecord(orgId, {
-    source: row.source,
-    kind: row.kind,
-    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
-    amount: row.amount ?? "0",
-    currency: row.currency,
-    documentNumber: row.documentNumber,
-    counterpartyName: row.counterpartyName,
-    counterpartyTaxId: row.counterpartyTaxId,
-  });
+  // The key is the row: drafting and linking are two steps, so a retry after
+  // a failed link finds the first draft instead of making another.
+  const expenseId = await createExpenseFromRecord(
+    orgId,
+    {
+      source: row.source,
+      kind: row.kind,
+      issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+      amount: row.amount ?? "0",
+      currency: row.currency,
+      documentNumber: row.documentNumber,
+      counterpartyName: row.counterpartyName,
+      counterpartyTaxId: row.counterpartyTaxId,
+    },
+    `doc:${row.id}`,
+  );
   await db.transaction((tx) =>
     linkDocumentToExpense(
       tx,
