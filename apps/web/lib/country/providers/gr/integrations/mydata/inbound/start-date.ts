@@ -1,6 +1,7 @@
 import { loadMydataConfig } from "./credentials";
 import {
   accountKeyFor,
+  type MydataCursor,
   cursorForIdentity,
   isValidStartDate,
   withStartDate,
@@ -17,24 +18,19 @@ const MAX_TRIES = 3;
 export type SetStartDateResult = { ok: true } | { ok: false; reason: string };
 
 /**
- * Sets the first issue date the sync keeps, for every direction. Moving it
- * earlier rescans from the start (the baseline goes back to zero); moving it
- * later only changes the local filter. The save bumps the cursor revision, so
- * a run that is in progress stops without writing and the next run uses the
- * new date. Throws `no_credentials` when the organisation has no active
- * myDATA credentials, as the cursor belongs to a credential.
+ * Rewrites the cursor of every direction with `change`, bumping the revision
+ * so a run in progress stops without writing. Throws `no_credentials` when the
+ * organisation has no active myDATA credentials, as the cursor belongs to a
+ * credential.
  */
-export async function setStartDate(
+async function updateCursors(
   orgId: string,
-  date: string,
-  now: Date = new Date(),
+  startDate: string,
+  change: (cursor: MydataCursor) => MydataCursor,
 ): Promise<SetStartDateResult> {
-  if (!isValidStartDate(date, now.toISOString().slice(0, 10))) {
-    return { ok: false, reason: "invalid_start_date" };
-  }
   const config = await loadMydataConfig(orgId);
   const identity = {
-    startDate: date,
+    startDate,
     environment: config.environment,
     accountKey: accountKeyFor(config.aadeUserId, config.environment),
   };
@@ -44,10 +40,43 @@ export async function setStartDate(
     for (let i = 0; i < MAX_TRIES && !saved; i++) {
       const state = await readSyncState(orgId, connector);
       const { cursor } = cursorForIdentity(state?.rawCursor, identity);
-      const next = { ...withStartDate(cursor, date), rev: cursor.rev + 1 };
+      const next = { ...change(cursor), rev: cursor.rev + 1 };
       saved = await saveCursor(orgId, connector, next, state?.rev ?? null);
     }
     if (!saved) return { ok: false, reason: "busy" };
   }
   return { ok: true };
+}
+
+/**
+ * Sets the first issue date the sync keeps, for every direction. Moving it
+ * earlier rescans from the start (the baseline goes back to zero); moving it
+ * later only changes the local filter.
+ */
+export async function setStartDate(
+  orgId: string,
+  date: string,
+  now: Date = new Date(),
+): Promise<SetStartDateResult> {
+  if (!isValidStartDate(date, now.toISOString().slice(0, 10))) {
+    return { ok: false, reason: "invalid_start_date" };
+  }
+  return updateCursors(orgId, date, (cursor) => withStartDate(cursor, date));
+}
+
+/**
+ * Reads the whole history again from the saved start date: baseline and
+ * token go back to zero. Safe to repeat, as every document is stored once.
+ */
+export async function rescanHistory(
+  orgId: string,
+): Promise<SetStartDateResult> {
+  return updateCursors(orgId, `${new Date().getUTCFullYear()}-01-01`, (c) => ({
+    ...c,
+    baselineMark: "0",
+    maxMarkSeen: "0",
+    continuation: null,
+    partial: false,
+    attempts: {},
+  }));
 }

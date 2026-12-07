@@ -1,0 +1,132 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+
+const { dbHolder, sessionMock } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  sessionMock: vi.fn(),
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { getPdfStateForExpense, retryPdfFetch } from "@/lib/document-fetch";
+import { retryPdfFetchAction } from "../app/(app)/expenses/[id]/pdf-fetch-actions";
+
+describe("retry and status of a PDF fetch", () => {
+  let teardown: () => Promise<void>;
+  let orgA: string;
+  let orgB: string;
+  let n = 0;
+  const db = () => dbHolder.current;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgA = await seedOrg(ctx.db, "retry-a");
+    orgB = await seedOrg(ctx.db, "retry-b");
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+
+  async function failedDoc(orgId: string, state = "failed") {
+    n += 1;
+    const expense = await seedExpense(db(), orgId);
+    const [doc] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        externalRef: `6000${n}`,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: expense.id,
+        pdfState: state,
+        pdfReason: "timeout",
+        pdfAttempts: 5,
+        pdfHost: "p.example",
+      })
+      .returning();
+    return { doc, expense };
+  }
+  const row = async (id: string) =>
+    (
+      await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id))
+    )[0];
+
+  it("reads the state for an expense, only in its own org", async () => {
+    const { doc, expense } = await failedDoc(orgA);
+    expect(await getPdfStateForExpense(orgA, expense.id)).toEqual({
+      documentId: doc.id,
+      state: "failed",
+      reason: "timeout",
+      host: "p.example",
+    });
+    expect(await getPdfStateForExpense(orgB, expense.id)).toBeNull();
+    expect(await getPdfStateForExpense(orgA, "nope")).toBeNull();
+  });
+
+  it("resets a failed document, and only that", async () => {
+    const failed = await failedDoc(orgA);
+    const unavailable = await failedDoc(orgA, "unavailable");
+    expect(await retryPdfFetch(orgA, failed.doc.id)).toBe(true);
+    expect(await row(failed.doc.id)).toMatchObject({
+      pdfState: "pending",
+      pdfAttempts: 0,
+      pdfNextAttemptAt: null,
+    });
+    expect(await retryPdfFetch(orgA, unavailable.doc.id)).toBe(false);
+    expect(await row(unavailable.doc.id)).toMatchObject({
+      pdfState: "unavailable",
+    });
+  });
+
+  it("refuses another organisation and a bad id", async () => {
+    const { doc } = await failedDoc(orgA);
+    expect(await retryPdfFetch(orgB, doc.id)).toBe(false);
+    expect(await retryPdfFetch(orgA, "not-a-uuid")).toBe(false);
+    expect((await row(doc.id)).pdfState).toBe("failed");
+  });
+
+  it("the action needs a session, a role of owner or admin, and a uuid", async () => {
+    const { doc } = await failedDoc(orgA);
+    sessionMock.mockResolvedValue(null);
+    await expect(retryPdfFetchAction({ documentId: doc.id })).rejects.toThrow();
+
+    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "member" });
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
+      success: false,
+    });
+    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "owner" });
+    expect(await retryPdfFetchAction({ documentId: "x" })).toEqual({
+      success: false,
+    });
+    expect((await row(doc.id)).pdfState).toBe("failed");
+
+    sessionMock.mockResolvedValue({ org: { id: orgB }, role: "owner" });
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
+      success: false,
+    });
+    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "admin" });
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
+      success: true,
+    });
+    expect((await row(doc.id)).pdfState).toBe("pending");
+  });
+});

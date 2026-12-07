@@ -54,11 +54,14 @@ async function postAuth(
  * fails when the user exists and the login still runs. Call it in `beforeAll`
  * of any spec that may run on its own.
  */
-export async function registerTestUser(page: Page): Promise<void> {
+export async function registerTestUser(
+  page: Page,
+  user: typeof TEST_USER = TEST_USER,
+): Promise<void> {
   const response = await postAuth(page, "/api/auth/sign-up/email", {
-    name: TEST_USER.name,
-    email: TEST_USER.email,
-    password: TEST_USER.password,
+    name: user.name,
+    email: user.email,
+    password: user.password,
   });
 
   // 2xx = created successfully. Non-2xx usually means "user already
@@ -68,12 +71,12 @@ export async function registerTestUser(page: Page): Promise<void> {
   // a precise 4xx status.
   if (!response.ok()) {
     console.info(
-      `[e2e helpers] sign-up returned ${response.status()} for ${TEST_USER.email} ` +
+      `[e2e helpers] sign-up returned ${response.status()} for ${user.email} ` +
         `(expected 'already exists' on repeat calls; proceeding to login)`,
     );
   }
 
-  await loginTestUser(page);
+  await loginTestUser(page, user);
 }
 
 /**
@@ -81,16 +84,17 @@ export async function registerTestUser(page: Page): Promise<void> {
  * if the credentials are rejected, for example when the user was never
  * registered.
  */
-export async function loginTestUser(page: Page): Promise<void> {
+export async function loginTestUser(
+  page: Page,
+  user: typeof TEST_USER = TEST_USER,
+): Promise<void> {
   const response = await postAuth(page, "/api/auth/sign-in/email", {
-    email: TEST_USER.email,
-    password: TEST_USER.password,
+    email: user.email,
+    password: user.password,
   });
 
   if (!response.ok()) {
-    throw new Error(
-      `Login API failed: ${response.status()} for ${TEST_USER.email}`,
-    );
+    throw new Error(`Login API failed: ${response.status()} for ${user.email}`);
   }
 
   // Navigate to dashboard with session cookie set.

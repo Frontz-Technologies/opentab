@@ -14,6 +14,7 @@ import { eq, and, asc } from "drizzle-orm";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
 import { SaveSupplierBanner } from "./save-supplier-banner";
+import { ExpensePdfStatus } from "./expense-pdf-status";
 
 export default async function ExpenseDetailPage({
   params,
@@ -86,6 +87,12 @@ export default async function ExpenseDetailPage({
             supplierVat={expense.contactVatNumber}
           />
         )}
+
+      <ExpensePdfStatus
+        orgId={session.org.id}
+        expenseId={expense.id}
+        role={session.role}
+      />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <div className="grid grid-cols-2 gap-6">
