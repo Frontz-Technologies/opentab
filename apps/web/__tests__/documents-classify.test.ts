@@ -76,6 +76,15 @@ describe("classifyExtraction", () => {
     expect(kindOf(override)).toBe("incomplete");
   });
 
+  it.each(["1.234", "1,234"])(
+    "never turns a total of %s into 1.23 or any record",
+    (totalAmount) => {
+      const result = classifyExtraction(data({ totalAmount }), NOW);
+      expect(result.kind).toBe("incomplete");
+      expect(result).not.toHaveProperty("record");
+    },
+  );
+
   it("accepts the edges of the date window and a comma total", () => {
     expect(kindOf({ date: "2017-06-02" })).toBe("complete");
     expect(kindOf({ date: "2026-06-30" })).toBe("complete");
