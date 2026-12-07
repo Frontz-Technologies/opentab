@@ -14,6 +14,7 @@ import {
   documentFlags,
   inboundDocuments,
   invoices,
+  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
@@ -191,6 +192,28 @@ describe("issued document matches an invoice that exists", () => {
       documentAmount: "124.00",
       canonicalAmount: "200.00",
     });
+  });
+
+  it("flags, and does not link, a cancelled invoice of the same number sent again", async () => {
+    const cancelled = await seedInvoice(orgId, {
+      invoiceNumber: "A 0035",
+      contactVatNumber: "987654321",
+      total: "124.00",
+      status: INVOICE_STATUS.CANCELLED,
+    });
+    const outcome = await ingest(orgId, issued(35, { aa: "0035" }));
+    expect(outcome.kind).toBe("flagged");
+    expect(await invoiceRows()).toHaveLength(1);
+    const [flag] = await flagRows();
+    expect(flag).toMatchObject({
+      kind: "number_conflict",
+      invoiceId: cancelled.id,
+    });
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.orgId, orgId));
+    expect(row.matchedInvoiceId).toBeNull();
   });
 
   it("raises number_conflict for the same number with another VAT number", async () => {
