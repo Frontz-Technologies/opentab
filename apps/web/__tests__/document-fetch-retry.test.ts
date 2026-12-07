@@ -97,6 +97,21 @@ describe("retry and status of a PDF fetch", () => {
     });
   });
 
+  it("succeeds when the document is already waiting, as in a second tab", async () => {
+    const { doc } = await failedDoc(orgA);
+    expect(await retryPdfFetch(orgA, doc.id)).toBe(true);
+    expect(await retryPdfFetch(orgA, doc.id)).toBe(true);
+    expect(await row(doc.id)).toMatchObject({
+      pdfState: "pending",
+      pdfAttempts: 0,
+    });
+    sessionMock.mockResolvedValue({ org: { id: orgA }, role: "owner" });
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
+      success: true,
+    });
+    expect(await retryPdfFetch(orgB, doc.id)).toBe(false);
+  });
+
   it("refuses another organisation and a bad id", async () => {
     const { doc } = await failedDoc(orgA);
     expect(await retryPdfFetch(orgB, doc.id)).toBe(false);

@@ -1,5 +1,5 @@
 {
-  "id": "434ec5d8-bb71-4c3f-9383-f963b75909eb",
+  "id": "2ff3230e-2ead-4f57-b137-139cf65d63bc",
   "prevId": "69f1e06d-108f-4419-9642-915318d55054",
   "version": "7",
   "dialect": "postgresql",
@@ -2713,43 +2713,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pdf_state": {
-          "name": "pdf_state",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_reason": {
-          "name": "pdf_reason",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_attempts": {
-          "name": "pdf_attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "pdf_next_attempt_at": {
-          "name": "pdf_next_attempt_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_url_hash": {
-          "name": "pdf_url_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_host": {
-          "name": "pdf_host",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "link_method": {
           "name": "link_method",
           "type": "varchar(30)",
@@ -2886,27 +2849,6 @@
             },
             {
               "expression": "content_sha256",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "inbound_document_pdf_state_idx": {
-          "name": "inbound_document_pdf_state_idx",
-          "columns": [
-            {
-              "expression": "pdf_state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "pdf_next_attempt_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3841,6 +3783,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "vat_registered": {
+          "name": "vat_registered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

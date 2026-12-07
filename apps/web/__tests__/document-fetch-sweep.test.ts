@@ -126,6 +126,34 @@ describe("runDocumentFetchSweep", () => {
     expect(rows.filter((r) => r.pdfState === "fetched")).toHaveLength(11);
   });
 
+  it("a failing host does not use up the places of the same organisation's other documents", async () => {
+    await reset();
+    for (let i = 0; i < 50; i++) await doc(orgA, `https://down.example/${i}`);
+    const healthy: Awaited<ReturnType<typeof doc>>[] = [];
+    for (let i = 0; i < 12; i++) {
+      healthy.push(await doc(orgA, `https://up.example/${i}`));
+    }
+    const f = server((url) =>
+      url.includes("down.example")
+        ? { status: 503 }
+        : { status: 200, body: PDF },
+    );
+    const first = await runDocumentFetchSweep({
+      fetchImpl: f,
+      pacer: instant(),
+    });
+    expect(first.skippedHosts).toEqual(["down.example"]);
+    const done = async () =>
+      (await Promise.all(healthy.map((d) => state(d.id)))).filter(
+        (d) => d.pdfState === "fetched",
+      ).length;
+    // The three real attempts on the failing host used 3 of the 10 places; the
+    // 47 paused ones used none.
+    expect(await done()).toBe(7);
+    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(await done()).toBe(12);
+  });
+
   it("stops at 40 requests per sweep and the rest wait for the next one", async () => {
     await reset();
     for (let i = 0; i < 6; i++) {
