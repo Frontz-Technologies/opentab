@@ -6,6 +6,7 @@ import {
   inboundDocuments,
   invoiceAttachments,
   invoices,
+  INBOUND_DOCUMENT_PDF_STATE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -91,7 +92,9 @@ async function attachToTarget(
  * lock, so two runs attach one file, and a file the user added meanwhile wins
  * (the bytes are dropped). A row that was deleted, ignored or unlinked in the
  * meantime gives "gone". The content-keyed blob under `sources/` is kept in
- * those cases, as for other deleted source rows.
+ * those cases, as for other deleted source rows. With `markFetched` the PDF
+ * state becomes `fetched` in the same transaction, so a crash cannot leave a
+ * stored file with a state that still says pending.
  */
 export async function storeAndAttachFile(
   orgId: string,
@@ -99,6 +102,7 @@ export async function storeAndAttachFile(
   buffer: Buffer,
   fileName: string,
   mimeType: string,
+  markFetched = false,
 ): Promise<AttachResult> {
   if (!isUuid(docId)) return "gone";
   const sha256 = createHash("sha256").update(buffer).digest("hex");
@@ -143,6 +147,13 @@ export async function storeAndAttachFile(
         fileSize: buffer.length,
         fetchedAt: new Date(),
         updatedAt: new Date(),
+        ...(markFetched
+          ? {
+              pdfState: INBOUND_DOCUMENT_PDF_STATE.FETCHED,
+              pdfReason: null,
+              pdfNextAttemptAt: null,
+            }
+          : {}),
       })
       .where(
         and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),

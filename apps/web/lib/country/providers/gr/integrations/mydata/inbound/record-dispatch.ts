@@ -13,11 +13,13 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { db } from "@/lib/db";
 import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
 import {
   documentPolicy,
+  expenseInvoiceTypes,
   IGNORE_REASON,
   type PolicyResult,
 } from "./document-policy";
@@ -248,6 +250,37 @@ export async function dispatchInvoice(
   }
 }
 
+/** Mirrors the filter of the repair step: whether it will draft this row. */
+async function willBeRepaired(
+  orgId: string,
+  direction: MydataDirection,
+  rowId: string,
+  row: { payload: unknown; kind: string | null; currency: string | null },
+): Promise<boolean> {
+  const header = (row.payload as Partial<ParsedInvoice> | null)?.invoiceHeader;
+  if (
+    direction !== "received" ||
+    row.kind === "credit_note" ||
+    !header ||
+    !expenseInvoiceTypes().includes(header.invoiceType) ||
+    (row.currency !== null &&
+      !(SUPPORTED_CURRENCY_CODES as readonly string[]).includes(row.currency))
+  ) {
+    return false;
+  }
+  const [flag] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, rowId),
+      ),
+    )
+    .limit(1);
+  return !flag;
+}
+
 /**
  * A cancellation event. A linked target gets a `cancelled_in_source` flag. A
  * stored row with no target yet remembers the cancellation in its payload, so
@@ -275,7 +308,11 @@ export async function applyCancellation(
   }
   if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
     const [current] = await db
-      .select({ payload: inboundDocuments.rawPayloadJson })
+      .select({
+        payload: inboundDocuments.rawPayloadJson,
+        kind: inboundDocuments.kind,
+        currency: inboundDocuments.currency,
+      })
       .from(inboundDocuments)
       .where(
         and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
@@ -297,6 +334,15 @@ export async function applyCancellation(
             eq(inboundDocuments.orgId, orgId),
           ),
         );
+    }
+    // The repair step flags it once it builds the expense. A row it will
+    // never pick up (not drafted by type, or a person already has a flag for
+    // it) is flagged now, on the source row alone.
+    if (
+      current &&
+      !(await willBeRepaired(orgId, ctx.direction, row.id, current))
+    ) {
+      await flagCancelled(orgId, { inboundDocumentId: row.id });
     }
   }
   counts.skipped++;

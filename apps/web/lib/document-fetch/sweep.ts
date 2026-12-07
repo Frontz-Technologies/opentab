@@ -20,6 +20,7 @@ export const SWEEP_LIMITS = {
   perHost: 20,
   durationMs: 4 * 60 * 1000,
   scan: 500,
+  scanPerOrg: 100,
 } as const;
 const HOST_PAUSE_MS = 60 * 60 * 1000;
 
@@ -53,21 +54,34 @@ interface Candidate {
 
 /**
  * Documents due now, oldest waiting first, organisations taking turns. At most
- * `scan` rows are read. The per-organisation cap is applied by the caller, on
- * documents it really fetches: one that waits behind a paused host must not
- * use up a place.
+ * `scanPerOrg` rows per organisation and `scan` in all are read, best-ranked
+ * first (each organisation's oldest, then the next oldest of each), so one
+ * organisation with a long backlog cannot hide the others. The
+ * per-organisation cap of places is applied by the caller, on documents it
+ * really fetches: one that waits behind a paused host must not use up a
+ * place. A blank link, or one that is not text, is never due.
  */
 async function dueDocuments(now: Date): Promise<Candidate[]> {
   const link = sql<string>`${inboundDocuments.rawPayloadJson}->>'downloadingInvoiceUrl'`;
-  const rows = await db
-    .select({ id: inboundDocuments.id, orgId: inboundDocuments.orgId, link })
+  const waiting = sql<Date>`coalesce(${inboundDocuments.pdfNextAttemptAt}, ${inboundDocuments.createdAt})`;
+  const ranked = db
+    .select({
+      id: inboundDocuments.id,
+      orgId: inboundDocuments.orgId,
+      link: link.as("link"),
+      waiting: waiting.as("waiting"),
+      rank: sql<number>`row_number() over (partition by ${inboundDocuments.orgId} order by ${waiting} asc, ${inboundDocuments.id} asc)`.as(
+        "rank",
+      ),
+    })
     .from(inboundDocuments)
     .where(
       and(
         inArray(inboundDocuments.status, LINKED),
         inArray(inboundDocuments.source, SOURCES),
         isNull(inboundDocuments.filePath),
-        sql`${link} is not null`,
+        sql`jsonb_typeof(${inboundDocuments.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
+        sql`${link} ~ '[^[:space:]]'`,
         or(
           isNull(inboundDocuments.pdfState),
           sql`${inboundDocuments.pdfState} = ${STATE.PENDING}`,
@@ -78,11 +92,12 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
         ),
       ),
     )
-    .orderBy(
-      asc(
-        sql`coalesce(${inboundDocuments.pdfNextAttemptAt}, ${inboundDocuments.createdAt})`,
-      ),
-    )
+    .as("ranked");
+  const rows = await db
+    .select({ id: ranked.id, orgId: ranked.orgId, link: ranked.link })
+    .from(ranked)
+    .where(lte(ranked.rank, SWEEP_LIMITS.scanPerOrg))
+    .orderBy(asc(ranked.rank), asc(ranked.waiting))
     .limit(SWEEP_LIMITS.scan);
 
   const byOrg = new Map<string, Candidate[]>();
