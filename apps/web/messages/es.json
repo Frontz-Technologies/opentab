@@ -99,6 +99,7 @@
       "created": "Borrador creado. Puede encontrarlo en la lista.",
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
+      "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",

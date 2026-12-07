@@ -421,9 +421,49 @@ describe("POST /api/ai/chat", () => {
     expect(createDraftExpenseMock).not.toHaveBeenCalled();
     expect(createDraftInvoiceMock).not.toHaveBeenCalled();
     const toolNames = (model.doStreamCalls[0].tools ?? []).map((t) => t.name);
-    expect(toolNames).toContain("getRevenueSummary");
+    expect(toolNames).toContain("get_revenue_summary");
+    expect(toolNames).not.toContain("getRevenueSummary");
     expect(toolNames).not.toContain("createDraftExpense");
     expect(toolNames).not.toContain("createDraftInvoice");
+  });
+
+  it("answers in a thread that holds the result of a removed tool", async () => {
+    await dbHolder.current.insert(aiChatThreads).values({
+      id: threadId,
+      orgId: ids.org,
+      userId: "user-1",
+      title: "old",
+      messagesJson: JSON.stringify([
+        userMessage("old question"),
+        {
+          id: "a-old",
+          role: "assistant",
+          parts: [
+            { type: "step-start" },
+            {
+              type: "tool-getRevenueSummary",
+              toolCallId: "old-1",
+              state: "output-available",
+              input: {},
+              output: { total: 123456 },
+            },
+            { type: "text", text: "Old answer" },
+          ],
+        },
+      ]),
+    });
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+
+    const response = await send(userMessage("new question"));
+    const chunks = await parseUiStreamChunks(response);
+
+    expect(response.status).toBe(200);
+    expect(chunks.some((c) => c.type === "error")).toBe(false);
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain("Old answer");
+    expect(prompt).not.toContain("getRevenueSummary");
+    expect(prompt).not.toContain("123456");
   });
 
   it("returns a generic error text when the model stream fails", async () => {

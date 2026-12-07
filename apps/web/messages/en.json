@@ -99,6 +99,7 @@
       "created": "Draft created. You can find it in the list.",
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
+      "resultLoaded": "Data loaded from your books for this answer.",
       "state": {
         "input-streaming": "Preparing",
         "input-available": "Running",

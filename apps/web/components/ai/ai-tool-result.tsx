@@ -37,9 +37,13 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
   let body: string | null = null;
   if (part.state === "output-denied") body = t("denied");
   else if (part.state === "output-error") body = t("failed");
-  else if (part.state === "output-available" && isWriteTool) {
-    body = t("created");
+  else if (part.state === "output-available") {
+    body = isWriteTool ? t("created") : t("resultLoaded");
   }
+
+  // A failed or read-only lookup shows no tool name and none of its output:
+  // the answer text carries the figures, and error text stays off the screen.
+  const showName = isWriteTool && part.state !== "output-error";
 
   return (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
@@ -49,16 +53,12 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
         </p>
         <p className="text-xs text-on-surface/50">{t(`state.${part.state}`)}</p>
       </div>
-      <p className="mt-1 text-sm font-medium text-on-surface">
-        {formatToolName(toolName)}
-      </p>
-      {body ? (
-        <p className="mt-3 text-sm text-on-surface/80">{body}</p>
-      ) : part.state === "output-available" ? (
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-background/40 p-3 text-xs text-on-surface/80">
-          {JSON.stringify(part.output, null, 2)}
-        </pre>
+      {showName ? (
+        <p className="mt-1 text-sm font-medium text-on-surface">
+          {formatToolName(toolName)}
+        </p>
       ) : null}
+      {body ? <p className="mt-3 text-sm text-on-surface/80">{body}</p> : null}
     </div>
   );
 }
