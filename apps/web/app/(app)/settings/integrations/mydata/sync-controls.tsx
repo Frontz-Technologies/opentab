@@ -47,7 +47,11 @@ export function SyncControls({ startDate, today }: Props) {
 
   function run(action: () => Promise<SyncActionResult>, done: string) {
     startTransition(async () => {
-      const result = await action();
+      // A failed queue (for example Redis down) throws: say so, never stay silent.
+      const result: SyncActionResult = await action().catch(() => ({
+        ok: false,
+        error: "busy",
+      }));
       if (result.ok) toast.success(done);
       else toast.error(t(ERROR_KEY[result.error]));
     });
