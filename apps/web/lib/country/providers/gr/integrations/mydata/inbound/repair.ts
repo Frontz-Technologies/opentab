@@ -2,25 +2,9 @@
 // was stored but the expense was not created. The builder is idempotent per
 // MARK, so running it again can never make a second expense.
 
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNull,
-  ne,
-  notExists,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
-import {
-  documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-} from "@opentab/db/schema";
+import { asc } from "drizzle-orm";
+import { inboundDocuments } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import {
   isLegitimatelyUnmatched,
   resumeSourceRecord,
@@ -28,21 +12,17 @@ import {
 } from "@/lib/documents";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
-import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
-import {
-  documentPolicy,
-  expenseInvoiceTypes,
-  IGNORE_REASON,
-} from "./document-policy";
+import { clearAttempt, recordAttempt } from "./cursor-advance";
+import { documentPolicy, IGNORE_REASON } from "./document-policy";
 import { buildExternalInvoice } from "./issued-builder";
 import type { MydataDirection } from "./mapper";
 import {
   applyCancelledTarget,
   createsAction,
   failureCode,
-  sourceForDirection,
 } from "./record-dispatch";
 import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
+import { repairableRows } from "./repair-filter";
 
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
@@ -71,53 +51,10 @@ export async function completeUnfinished(
   direction: MydataDirection = "received",
 ): Promise<MydataCursor> {
   const received = direction === "received";
-  const gaveUp = Object.keys(cursor.attempts).filter((m) =>
-    isExhausted(cursor, m),
-  );
   const rows = await db
     .select()
     .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, sourceForDirection(direction)),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        isNull(inboundDocuments.matchedExpenseId),
-        isNull(inboundDocuments.matchedInvoiceId),
-        ne(inboundDocuments.kind, "credit_note"),
-        // Only the types that become records (expenses or invoices, the
-        // same types): rows that stay unmatched on purpose must not fill the
-        // batch and starve the others.
-        inArray(
-          sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
-          expenseInvoiceTypes(),
-        ),
-        // Same for a currency that can never be drafted (an issued document
-        // only becomes an invoice in euro) and a row a person already has a
-        // flag for (of any status).
-        or(
-          isNull(inboundDocuments.currency),
-          inArray(
-            inboundDocuments.currency,
-            received ? [...SUPPORTED_CURRENCY_CODES] : ["EUR"],
-          ),
-        ),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(documentFlags)
-            .where(
-              and(
-                eq(documentFlags.orgId, orgId),
-                eq(documentFlags.inboundDocumentId, inboundDocuments.id),
-              ),
-            ),
-        ),
-        gaveUp.length > 0
-          ? notInArray(inboundDocuments.externalRef, gaveUp)
-          : undefined,
-      ),
-    )
+    .where(repairableRows(orgId, direction, cursor))
     .orderBy(asc(inboundDocuments.createdAt))
     .limit(REPAIR_BATCH);
 
