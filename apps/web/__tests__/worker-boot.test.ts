@@ -32,6 +32,9 @@ describe("worker boot", () => {
         timeout: 90_000,
         env: {
           ...process.env,
+          // The image runs the production builds of the libraries; the
+          // development ones load differently.
+          NODE_ENV: "production",
           DATABASE_URL: "postgres://u:p@localhost:5432/none",
           REDIS_URL: "redis://localhost:6379",
           ENCRYPTION_KEY: "ab".repeat(32),

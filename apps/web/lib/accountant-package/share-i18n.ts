@@ -1,4 +1,4 @@
-import { createTranslator } from "next-intl";
+import { createTranslator } from "use-intl/core";
 import type { ShareLocale } from "./share-email";
 
 const LOCALES: readonly ShareLocale[] = ["en", "el", "es"];
