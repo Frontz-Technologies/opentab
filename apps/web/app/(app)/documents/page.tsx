@@ -15,11 +15,30 @@ import {
   DEFAULT_PAGE_SIZE,
   paginationOffset,
 } from "@/lib/pagination";
+import { and, asc, eq } from "drizzle-orm";
+import { expenseCategories } from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { getSession } from "@/lib/session";
+import { getUserNumberFormat } from "./user-number-format";
 import { DocumentList } from "./document-list";
 import { DocumentsFilters } from "./documents-filters";
 import { DocumentsTabs } from "./documents-tabs";
 import { TodoList } from "./todo-list";
+
+/** Active categories of the org, for the "missing category" rows. */
+async function activeCategories(orgId: string) {
+  return db
+    .select({ id: expenseCategories.id, name: expenseCategories.name })
+    .from(expenseCategories)
+    .where(
+      and(
+        eq(expenseCategories.orgId, orgId),
+        eq(expenseCategories.active, true),
+      ),
+    )
+    .orderBy(asc(expenseCategories.sortOrder));
+}
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -44,15 +63,23 @@ export default async function DocumentsPage({
     page: first(params.page),
   });
   const orgId = session.org.id;
+  const numberFormat = await getUserNumberFormat(session.user.id);
   const period = { from: filters.from, to: filters.to };
 
   const exceptions = await listExceptions(orgId, { period });
   let body;
   if (filters.tab === "todo") {
+    const canEdit = session.role !== "accountant";
+    // A new organisation has no categories until one is first needed.
+    if (canEdit) {
+      await ensureCategoriesSeeded(orgId, session.org.countryCode);
+    }
     body = (
       <TodoList
         groups={await describeGroups(orgId, groupExceptions(exceptions))}
-        canEdit={session.role !== "accountant"}
+        canEdit={canEdit}
+        numberFormat={numberFormat}
+        categories={await activeCategories(orgId)}
       />
     );
   } else {
@@ -68,7 +95,11 @@ export default async function DocumentsPage({
     const filtered = Boolean(filters.direction || filters.from || filters.to);
     body = (
       <>
-        <DocumentList rows={rows} filtered={filtered} />
+        <DocumentList
+          rows={rows}
+          filtered={filtered}
+          numberFormat={numberFormat}
+        />
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}

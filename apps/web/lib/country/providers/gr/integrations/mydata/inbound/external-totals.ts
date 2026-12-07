@@ -13,12 +13,14 @@ export interface SummaryAmounts {
 }
 
 export interface ExternalTotals {
+  /** The document's net value. */
   subtotal: string;
   taxAmount: string;
-  /** Net plus VAT: what revenue and VAT reports use. */
+  /** Net plus VAT. Fees, stamp duty and other taxes are not modelled. */
   total: string;
   /** The withheld part. The client pays it to the tax office, so it is never owed to the user. */
   amountPaid: string;
+  /** Total less the paid part, never below zero. */
   balance: string;
   /** Amounts OpenTab does not model, kept for the notes. Non-zero only. */
   extras: Partial<
@@ -32,7 +34,13 @@ export interface ExternalTotals {
   grossMatchesFormula: boolean;
 }
 
-/** Totals of an issued document imported as an external invoice. */
+/**
+ * Totals of an issued document imported as an external invoice: net, VAT and
+ * their sum, as the plan for the sync says. Fees, stamp duty, other taxes and
+ * deductions are not modelled; they go to the notes (`extras`). The withheld
+ * part counts as paid: the client pays it to the tax office, never to the
+ * issuer.
+ */
 export function computeExternalTotals(s: SummaryAmounts): ExternalTotals {
   const net = toCents(s.totalNetValue);
   const vat = toCents(s.totalVatAmount);
@@ -50,7 +58,8 @@ export function computeExternalTotals(s: SummaryAmounts): ExternalTotals {
   add("deductions", s.totalDeductionsAmount);
 
   const formula =
-    total +
+    net +
+    vat +
     toCents(s.totalFeesAmount) +
     toCents(s.totalStampDutyAmount) +
     toCents(s.totalOtherTaxesAmount) -
@@ -68,6 +77,26 @@ export function computeExternalTotals(s: SummaryAmounts): ExternalTotals {
   };
 }
 
+/** The amounts left out of the total, as one line for the notes. */
+export function externalExtrasNote(
+  extras: ExternalTotals["extras"],
+  withheld: string,
+): string {
+  const labels = {
+    fees: "fees",
+    stampDuty: "stamp duty",
+    otherTaxes: "other taxes",
+    deductions: "deductions",
+  } as const;
+  const parts = (Object.keys(labels) as (keyof typeof labels)[])
+    .filter((k) => extras[k])
+    .map((k) => `${labels[k]} ${extras[k]}`);
+  if (toCents(withheld) > ZERO) parts.push(`withheld ${withheld}`);
+  return parts.length > 0
+    ? `myDATA amounts not in the total: ${parts.join(", ")}`
+    : "";
+}
+
 export interface ReceivedExtras {
   /**
    * Amount for one extra 0% VAT item that brings the expense to what the
@@ -76,6 +105,13 @@ export interface ReceivedExtras {
   itemAmount: string | null;
   /** Amounts left out of the expense, for its notes. Empty when none. */
   note: string;
+  /**
+   * True when the expense total cannot follow the document: deductions bigger
+   * than the fees, or a gross value the amounts do not add up to (more than a
+   * cent off). The caller opens an amount-mismatch flag so a person checks it.
+   * Withholding alone never sets it.
+   */
+  mismatch: boolean;
 }
 
 /**
@@ -97,7 +133,8 @@ export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
   const formula =
     toCents(s.totalNetValue) + toCents(s.totalVatAmount) + extra - withheld;
   const diff = formula - toCents(s.totalGrossValue);
-  const addItem = extra > ZERO && diff >= -ONE && diff <= ONE;
+  const consistent = diff >= -ONE && diff <= ONE;
+  const addItem = extra > ZERO && consistent;
 
   const parts: string[] = [];
   const add = (label: string, cents: bigint) => {
@@ -116,5 +153,6 @@ export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
       parts.length > 0
         ? `myDATA amounts not in the total: ${parts.join(", ")}`
         : "",
+    mismatch: extra < ZERO || !consistent,
   };
 }
