@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Bot, Coins, Plug, RefreshCw, Search } from "lucide-react";
-import { canUseMcp, isMcpEnabled } from "@/lib/mcp";
+import { isMcpEnabled } from "@/lib/mcp";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
@@ -98,7 +98,7 @@ export default async function IntegrationsPage() {
               statusLabels={statusLabels}
             />
           )}
-          {isMcpEnabled() && canUseMcp(session.role) && (
+          {isMcpEnabled() && (
             <IntegrationCard
               icon={Plug}
               name={t("connectedAppsName")}
