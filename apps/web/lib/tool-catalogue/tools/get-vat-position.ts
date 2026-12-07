@@ -12,6 +12,7 @@ import {
   vatPeriodRange,
 } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
+import { countOpenFlagsInPeriod } from "./count-open-flags";
 import { buildMeta, type CaveatCode } from "../meta";
 import { todayInZone } from "../period";
 import { defineCatalogueTool, type ToolContext } from "../types";
@@ -71,7 +72,7 @@ export const getVatPositionTool = defineCatalogueTool({
     "netPayable is output minus input; a negative value means a credit (direction says which). " +
     "The period follows the business's own setting; period.source default_assumed means it was not set and quarterly is assumed. " +
     "Read period.complete and meta.caveats before stating a figure as final: an open period can still change, and VAT credit carried forward is not included. " +
-    "dataGaps counts documents that may be missing. status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
+    "dataGaps counts documents that may be missing or in conflict (missing VAT, unprocessed source records, open flags).status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
     describeBasis(REVENUE_BASIS) +
     " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by expense date.",
   inputSchema,
@@ -92,7 +93,10 @@ export const getVatPositionTool = defineCatalogueTool({
       input.which,
     );
     const complete = today > range.end;
-    const caveats: CaveatCode[] = ["carry_forward_not_modelled"];
+    const caveats: CaveatCode[] = [
+      "carry_forward_not_modelled",
+      "supplier_credit_notes_not_modelled",
+    ];
     if (range.assumed) caveats.push("vat_period_assumed");
     if (!complete) caveats.push("period_open");
 
@@ -110,7 +114,7 @@ export const getVatPositionTool = defineCatalogueTool({
       );
       const totalOutput = roundMoney(position.totalOutput);
       const totalInput = roundMoney(position.totalInput);
-      const net = roundMoney(totalOutput - totalInput);
+      const net = roundMoney(position.netPayable);
       const rounded = (rows: typeof position.output) =>
         rows.map((r) => ({
           ...r,
@@ -137,6 +141,10 @@ export const getVatPositionTool = defineCatalogueTool({
       dataGaps = {
         expensesMissingVat: count("expense_missing_vat"),
         unprocessedSourceRecords: count("unprocessed_source_record"),
+        openFlags: await countOpenFlagsInPeriod(db, ctx.orgId, exceptions, {
+          from: range.start,
+          to: range.end,
+        }),
       };
       if (dataGaps.expensesMissingVat > 0) {
         caveats.push("missing_vat_is_a_guess");
