@@ -57,6 +57,29 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
     });
   }
 
+  // An invoice issued elsewhere is a read-only copy: the only action left is
+  // to record that it was paid.
+  if (invoice.origin === "external") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-on-surface-variant">
+          {t("importedReadOnly")}
+        </span>
+        {(invoice.status === INVOICE_STATUS.SENT ||
+          invoice.status === INVOICE_STATUS.PARTIAL) && (
+          <Button
+            size="sm"
+            onClick={() => handleAction(markAsPaid, t("paidConfirm"))}
+            disabled={isPending}
+          >
+            <CheckCircle2 className="h-4 w-4 mr-1" />
+            {t("markAsPaid")}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex gap-2">
       {invoice.status === INVOICE_STATUS.DRAFT && (

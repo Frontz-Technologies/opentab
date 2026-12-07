@@ -25,6 +25,7 @@ import {
 } from "@/lib/invoicing/calculations";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
+import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -150,6 +151,9 @@ export async function updateInvoice(id: string, formData: FormData) {
   if (!existing) {
     log.warn("invoice not found for update", { orgId, invoiceId: id });
     return { success: false, error: { _: ["Invoice not found"] } };
+  }
+  if (isExternalInvoice(existing)) {
+    return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
   }
   if (existing.status !== INVOICE_STATUS.DRAFT) {
     log.warn("attempted update on non-draft invoice", {
@@ -332,6 +336,9 @@ export async function sendInvoice(id: string) {
     log.warn("invoice not found for send", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
   }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
+  }
   if (
     invoice.status !== INVOICE_STATUS.DRAFT &&
     invoice.status !== INVOICE_STATUS.PUBLISHED
@@ -427,6 +434,9 @@ export async function publishInvoice(id: string) {
   if (!invoice) {
     log.warn("invoice not found for publish", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
+  }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
   }
   if (invoice.status !== INVOICE_STATUS.DRAFT) {
     log.warn("attempted publish on non-draft invoice", {
@@ -544,6 +554,9 @@ export async function cancelInvoice(id: string) {
     log.warn("invoice not found for cancel", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
   }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
+  }
   if (invoice.status === INVOICE_STATUS.PAID) {
     log.warn("attempted cancel on paid invoice", { orgId, invoiceId: id });
     return { success: false, error: "Paid invoices cannot be cancelled" };
@@ -604,6 +617,9 @@ export async function deleteInvoice(id: string) {
   if (!invoice) {
     log.warn("invoice not found for delete", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
+  }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
   }
   if (invoice.status !== INVOICE_STATUS.DRAFT) {
     log.warn("attempted delete on non-draft invoice", {

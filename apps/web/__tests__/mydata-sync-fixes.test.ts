@@ -226,6 +226,66 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
     expect(exp.notes ?? "").toBe("");
+    expect(await flagRows()).toEqual([]);
+  });
+
+  describe("an amount the expense cannot hold opens an amount-mismatch flag", () => {
+    const expectOneFlag = async (expenseId: string) => {
+      const flags = await flagRows();
+      expect(flags).toHaveLength(1);
+      expect(flags[0]).toMatchObject({
+        kind: "amount_mismatch",
+        status: "open",
+        expenseId,
+      });
+      expect(flags[0]!.inboundDocumentId).toBeTruthy();
+      return flags[0]!;
+    };
+
+    it("deductions bigger than the fees", async () => {
+      const { exp } = await run({
+        summary: { totalDeductionsAmount: "5.00", totalGrossValue: "119.00" },
+      });
+      const flag = await expectOneFlag(exp.id);
+      expect(flag.detailJson).toEqual({
+        documentAmount: "119.00",
+        canonicalAmount: "124.00",
+      });
+    });
+
+    it("a sum that does not match the gross value", async () => {
+      const { exp } = await run({
+        summary: { totalFeesAmount: "3.00", totalGrossValue: "999.00" },
+      });
+      await expectOneFlag(exp.id);
+    });
+
+    it("a gross value that is off by more than a cent with no extras", async () => {
+      const { exp } = await run({ summary: { totalGrossValue: "130.00" } });
+      expect(exp.total).toBe("124.00");
+      await expectOneFlag(exp.id);
+    });
+
+    it("is raised once, even when the sync runs again", async () => {
+      m.requestPage.mockResolvedValue(
+        page([inv(1, { summary: { totalGrossValue: "130.00" } })]),
+      );
+      await sync();
+      await sync();
+      expect(await flagRows()).toHaveLength(1);
+    });
+
+    it("not for withholding alone", async () => {
+      await run({
+        summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+      });
+      expect(await flagRows()).toEqual([]);
+    });
+
+    it("not for a gross value within a cent", async () => {
+      await run({ summary: { totalGrossValue: "124.01" } });
+      expect(await flagRows()).toEqual([]);
+    });
   });
 });
 
@@ -420,6 +480,17 @@ describe("control characters in names and numbers", () => {
     await sync();
     expect(await rows()).toHaveLength(1);
     expect((await cursor())!.baselineMark).toBe(mark(1));
+  });
+
+  it("a 4096-character supplier name is stored cut and drafts the expense", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { issuerName: "n".repeat(4096) })]),
+    );
+    await sync();
+    const [row] = await rows();
+    expect(row!.counterpartyName).toHaveLength(255);
+    const { exp } = await onlyExpense();
+    expect(exp.total).toBe("124.00");
   });
 });
 

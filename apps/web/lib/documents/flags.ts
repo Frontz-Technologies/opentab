@@ -11,7 +11,7 @@ import {
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
 import { isUuid } from "./ids";
-import { linkDocumentToExpense } from "./link";
+import { linkDocumentToExpense, type Tx } from "./link";
 
 const FLAG_ACTIONS = ["use_source", "keep", "dismiss"] as const;
 
@@ -158,6 +158,46 @@ export async function resolveFlag(
     await ignoreUnlinkedSource(orgId, flag.inboundDocumentId, action);
   }
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
+}
+
+/**
+ * Opens an `amount_mismatch` flag for a drafted expense whose total cannot
+ * follow the source document, so the user checks it on the to-do list. A flag
+ * of this kind for the same source row, open or already handled, is never
+ * raised twice. Meant to run in the same transaction as the draft.
+ */
+export async function raiseAmountMismatch(
+  tx: Tx,
+  orgId: string,
+  target: {
+    expenseId: string;
+    inboundDocumentId: string;
+    documentAmount: string;
+    canonicalAmount: string;
+  },
+): Promise<void> {
+  const [existing] = await tx
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, target.inboundDocumentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
+      ),
+    )
+    .limit(1);
+  if (existing) return;
+  await tx.insert(documentFlags).values({
+    orgId,
+    kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+    expenseId: target.expenseId,
+    inboundDocumentId: target.inboundDocumentId,
+    detailJson: {
+      documentAmount: target.documentAmount,
+      canonicalAmount: target.canonicalAmount,
+    },
+  });
 }
 
 /**

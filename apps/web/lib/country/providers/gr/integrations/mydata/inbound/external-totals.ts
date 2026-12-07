@@ -92,6 +92,13 @@ export interface ReceivedExtras {
   itemAmount: string | null;
   /** Amounts left out of the expense, for its notes. Empty when none. */
   note: string;
+  /**
+   * True when the expense total cannot follow the document: deductions bigger
+   * than the fees, or a gross value the amounts do not add up to (more than a
+   * cent off). The caller opens an amount-mismatch flag so a person checks it.
+   * Withholding alone never sets it.
+   */
+  mismatch: boolean;
 }
 
 /**
@@ -113,7 +120,8 @@ export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
   const formula =
     toCents(s.totalNetValue) + toCents(s.totalVatAmount) + extra - withheld;
   const diff = formula - toCents(s.totalGrossValue);
-  const addItem = extra > ZERO && diff >= -ONE && diff <= ONE;
+  const consistent = diff >= -ONE && diff <= ONE;
+  const addItem = extra > ZERO && consistent;
 
   const parts: string[] = [];
   const add = (label: string, cents: bigint) => {
@@ -132,5 +140,6 @@ export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
       parts.length > 0
         ? `myDATA amounts not in the total: ${parts.join(", ")}`
         : "",
+    mismatch: extra < ZERO || !consistent,
   };
 }
