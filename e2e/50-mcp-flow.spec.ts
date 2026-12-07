@@ -155,9 +155,11 @@ test("connect an app, use its tools, then disconnect it", async ({
   await expect(
     page.getByText(/Settings > Integrations > Connected apps/),
   ).toBeVisible();
+  // Read the address from the request: the page itself may abort while the
+  // browser leaves for the loopback address.
+  const callback = page.waitForRequest((r) => r.url().startsWith(REDIRECT_URI));
   await page.getByRole("button", { name: "Allow read-only access" }).click();
-  await page.waitForURL(/127\.0\.0\.1:47123\/callback/);
-  const back = new URL(page.url());
+  const back = new URL((await callback).url());
   expect(back.searchParams.get("state")).toBe("e2e-state");
   const code = back.searchParams.get("code")!;
 
