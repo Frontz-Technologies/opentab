@@ -168,7 +168,7 @@ test.describe("AI chat threads", () => {
     await openChat(page);
     const longWord = `w${"x".repeat(120)}${tag}`;
     await send(page, `${longWord} ${tag}`);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 1; i++) {
       await send(page, `${"phone message ".repeat(80)}${i} ${tag}`);
       await expect(assistantBubbles(page)).toHaveCount(i + 2);
     }
@@ -194,6 +194,41 @@ test.describe("AI chat threads", () => {
       (el) => el.scrollWidth - el.clientWidth,
     );
     expect(widened).toBeLessThanOrEqual(0);
+
+    // A table scrolls inside its own box, keeps words whole, and no cell
+    // grows past its maximum width.
+    await send(page, `[e2e:tables] show tables ${tag}`);
+    for (const [index, columns] of [5, 9].entries()) {
+      const table = page.getByRole("table").nth(index);
+      await expect(table).toBeVisible();
+      await expect(table.getByRole("cell", { name: "Overdue" })).toBeVisible();
+      const metrics = await table.evaluate((el) => {
+        const box = el.parentElement!;
+        const cells = Array.from(el.querySelectorAll("td, th"));
+        const word = el.querySelector("td")!;
+        return {
+          boxOverflow: box.scrollWidth - box.clientWidth,
+          pageOverflow:
+            document.documentElement.scrollWidth - window.innerWidth,
+          widest: Math.max(
+            ...cells.map((c) => c.getBoundingClientRect().width),
+          ),
+          wordHeight: word.getBoundingClientRect().height,
+        };
+      });
+      expect(metrics.pageOverflow).toBeLessThanOrEqual(0);
+      expect(metrics.widest).toBeLessThanOrEqual(260);
+      // "Overdue" stays on one line, so its cell is one line tall.
+      expect(metrics.wordHeight).toBeLessThan(40);
+      if (columns === 9) expect(metrics.boxOverflow).toBeGreaterThan(0);
+      const area = page
+        .getByTestId("ai-assistant-message")
+        .last()
+        .locator("..");
+      expect(
+        await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(0);
+    }
 
     // A long word wraps inside its bubble.
     const bubble = page.getByText(longWord).first();

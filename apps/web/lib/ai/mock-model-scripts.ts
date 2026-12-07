@@ -10,6 +10,7 @@ export type MockScriptKind =
   | "code"
   | "tool"
   | "tool-fail"
+  | "tables"
   | "after-tool";
 export type MockChunk = Record<string, unknown> & { type: string };
 
@@ -36,6 +37,7 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:code]")) return "code";
   if (text.includes("[e2e:tool-fail]")) return "tool-fail";
   if (/\[e2e:tool:[a-z_]+\]/.test(text)) return "tool";
+  if (text.includes("[e2e:tables]")) return "tables";
   return "default";
 }
 
@@ -99,6 +101,19 @@ function textBlock(id: string, deltas: string[]): MockChunk[] {
   return chunks;
 }
 
+/** A markdown table with the given number of columns and two rows. */
+function mockTable(columns: number): string {
+  const row = (cell: (i: number) => string) =>
+    `| ${Array.from({ length: columns }, (_, i) => cell(i)).join(" | ")} |`;
+  return [
+    "Table:\n",
+    row((i) => (i === 0 ? "Status" : `Column ${i}`)),
+    row(() => "---"),
+    row((i) => (i === 0 ? "Overdue" : `value${i}`)),
+    row((i) => (i === 0 ? "Paid" : "long-word-".repeat(i === 1 ? 40 : 1))),
+  ].join("\n");
+}
+
 function toolCall(toolName: string, input: unknown): MockChunk[] {
   return [
     {
@@ -135,6 +150,11 @@ export function buildMockScript(
           `${"wide-code-".repeat(30)}\n`,
           "```",
         ]),
+        finish("stop"),
+      ];
+    case "tables":
+      return [
+        ...textBlock("t1", [`${mockTable(5)}\n\n${mockTable(9)}`]),
         finish("stop"),
       ];
     case "slow":
