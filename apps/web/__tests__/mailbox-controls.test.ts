@@ -223,6 +223,10 @@ describe("mailbox controls", () => {
     const theirAcc = await seed(theirs);
     asRole("owner", mine);
     expect(await rereadMailboxFolder()).toEqual({ ok: true });
+    expect(await rereadMailboxFolder()).toEqual({
+      ok: false,
+      code: "too_soon",
+    });
     const state = async (orgId: string, id: string) =>
       (
         await dbHolder.current
