@@ -1,7 +1,7 @@
 import type { CountryProvider } from "@/lib/country";
 import { formatMoney } from "@/lib/currency";
 import type { SessionContext } from "@/lib/session";
-import { localizeSeparators, type NumberFormat } from "@/lib/validation";
+import type { NumberFormat } from "@/lib/validation";
 import type { CompanyFormData } from "./company-form";
 
 /** EFKA choices for the form, or null when the country has no tax estimate. */
@@ -18,10 +18,9 @@ export function efkaOptions(
       value: String(c.level),
       label: label(
         c.level,
-        localizeSeparators(
-          formatMoney(String(c.monthly), "EUR", "en"),
-          numberFormat as NumberFormat,
-        ),
+        formatMoney(c.monthly, "EUR", {
+          numberFormat: numberFormat as NumberFormat,
+        }),
       ),
     })) ?? null
   );
