@@ -16,6 +16,14 @@ const MAX_CAVEATS = 16;
 export const CAVEAT_TEXT = {
   supplier_credit_notes_not_modelled:
     "Credit notes received from suppliers are not recorded in OpenTab, so they are not subtracted.",
+  missing_vat_is_a_guess:
+    "Expenses flagged for missing VAT are a guess: a domestic or unknown supplier and every line at 0% VAT. Some may be correct (exempt or zero-rated).",
+  no_connectors:
+    "No connector is configured, so these figures cover only what was typed or imported in OpenTab.",
+  never_synced:
+    "A connector is configured but has not completed a sync yet, so documents from the source may be missing.",
+  sync_error:
+    "At least one connector failed its last sync, so documents from the source may be missing.",
 } as const;
 
 export type CaveatCode = keyof typeof CAVEAT_TEXT;
