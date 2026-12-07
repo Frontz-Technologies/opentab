@@ -56,7 +56,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 // Disable AI extraction so the action returns immediately after the
 // duplicate check + file store — the test only cares about the dup gate.
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   isReceiptExtractionEnabled: vi.fn().mockResolvedValue(false),
   getAiSettingsSecret: vi.fn().mockResolvedValue(null),
 }));
