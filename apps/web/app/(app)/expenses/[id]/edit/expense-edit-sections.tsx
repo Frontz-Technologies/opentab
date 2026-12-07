@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { format, parseISO } from "date-fns";
+import { Lock } from "lucide-react";
 import type {
   Contact,
   ExpenseCategory,
@@ -26,6 +27,35 @@ type SectionProps = {
 
 const textareaClass =
   "w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface";
+
+/**
+ * Says why the amount is fixed. The To do link is shown only when an open
+ * "amount differs" item exists there; otherwise the way out is a new expense.
+ */
+export function LockedBanner({ hasFlag }: { hasFlag: boolean }) {
+  const t = useTranslations("expenses");
+  return (
+    <div
+      role="note"
+      className="flex gap-3 rounded-lg border border-outline/20 bg-surface-container-low p-4 text-sm text-on-surface"
+    >
+      <Lock className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
+      <div className="space-y-1">
+        <p>{t("lockedBanner")}</p>
+        {hasFlag ? (
+          <Link
+            href="/documents?tab=todo"
+            className="text-primary underline underline-offset-2"
+          >
+            {t("lockedBannerLink")}
+          </Link>
+        ) : (
+          <p>{t("lockedBannerDelete")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function SupplierSection({
   values,

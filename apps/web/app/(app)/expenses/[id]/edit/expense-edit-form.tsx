@@ -1,10 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Lock } from "lucide-react";
 import type {
   Contact,
   ExpenseCategory,
@@ -22,6 +20,7 @@ import { updateExpense } from "../../actions";
 import { SavedAmounts } from "./saved-amounts";
 import { hasFieldErrors, validateExpenseEdit } from "./validate-expense-edit";
 import {
+  LockedBanner,
   DetailsSection,
   NotesSection,
   SupplierSection,
@@ -193,27 +192,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     <div className="space-y-6 max-w-4xl">
       <UnsavedChangesGuard isDirty={isDirty} />
 
-      {locked && (
-        <div
-          role="note"
-          className="flex gap-3 rounded-lg border border-outline/20 bg-surface-container-low p-4 text-sm text-on-surface"
-        >
-          <Lock className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
-          <div className="space-y-1">
-            <p>{t("lockedBanner")}</p>
-            {props.hasAmountMismatchFlag ? (
-              <Link
-                href="/documents?tab=todo"
-                className="text-primary underline underline-offset-2"
-              >
-                {t("lockedBannerLink")}
-              </Link>
-            ) : (
-              <p>{t("lockedBannerDelete")}</p>
-            )}
-          </div>
-        </div>
-      )}
+      {locked && <LockedBanner hasFlag={props.hasAmountMismatchFlag} />}
 
       {error && (
         <div
