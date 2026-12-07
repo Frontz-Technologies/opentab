@@ -367,6 +367,16 @@ describe("get_tax_set_aside", () => {
       const out = await run(id);
       expect(out.status).toBe("entity_not_supported");
       noAmounts(out);
+      // A company type wins over a missing EFKA category.
+      const other = "88888888-8888-4888-8888-888888888888";
+      await newOrg(other, { entityType: "ae" });
+      expect((await run(other)).status).toBe("entity_not_supported");
+    });
+
+    it("pins the unreviewed wording until an accountant has reviewed", () => {
+      // The statement and the tax_rules_unreviewed caveat say "unreviewed".
+      // Whoever sets reviewedOn must change that text and this test.
+      expect(getCountryProvider("GR").taxRules?.reviewedOn).toBeNull();
     });
 
     it("refuses a year without rules, by the user's own today", async () => {
@@ -409,10 +419,22 @@ describe("get_tax_set_aside", () => {
       expect(early.scenarios.annualised).toBeNull();
       expect(early.scenarios.annualisedUnavailable).toBe("too_early_in_year");
       expect(early.scenarios.yearToDate.setAsideNow).toBe(2640.96);
+      // 6,000 sold on day 60 scales to 6,000 x 365 / 60 = 36,500. Tax:
+      // 900 + 2,000 + 2,600 + 6,500 x 34% (2,210) = 7,710. EFKA category 1
+      // is 220.08 x 12 = 2,640.96. Set aside 7,710 + 2,640.96 = 10,350.96.
+      const client = await addContact(db, id, "Client 7");
+      await addInvoice(db, {
+        orgId: id,
+        contactId: client,
+        issueDate: "2026-03-01",
+        status: S.SENT,
+        total: "6000.00",
+      });
       const day60 = await run(id, "2026-03-01T12:00:00Z");
       expect(day60.scenarios.annualisedUnavailable).toBeNull();
-      // Category 1 is 220.08 x 12 = 2,640.96 with no profit, so no tax.
-      expect(day60.scenarios.annualised.setAsideNow).toBe(2640.96);
+      expect(day60.scenarios.annualised.revenue).toBe(36500);
+      expect(day60.scenarios.annualised.incomeTaxForYear).toBe(7710);
+      expect(day60.scenarios.annualised.setAsideNow).toBe(10350.96);
     });
 
     it("counts days with the leap year", () => {
