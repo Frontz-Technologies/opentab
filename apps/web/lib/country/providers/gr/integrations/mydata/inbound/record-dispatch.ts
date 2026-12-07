@@ -313,10 +313,11 @@ export async function dispatchInvoice(
 
 /**
  * A cancellation event. A linked target is handled by `applyCancelledTarget`
- * (an external invoice is cancelled, anything else is flagged). A
- * stored row with no target yet remembers the cancellation in its payload, so
- * it is flagged as soon as the repair step creates the target. A document not
- * stored yet carries its own `cancelledByMark` when it arrives.
+ * (an external invoice is cancelled, anything else is flagged). A stored row
+ * with no target yet remembers the cancellation in its payload, so the repair
+ * step applies it once it creates or links the target (a row it then ignores
+ * gets no flag). A document not stored yet carries its own `cancelledByMark`
+ * when it arrives.
  */
 export async function applyCancellation(
   ctx: RecordContext,
@@ -363,10 +364,10 @@ export async function applyCancellation(
           ),
         );
     }
-    // The repair step flags it once it builds the expense. A row it will
-    // never pick up (not drafted by type, a person already has a flag for
-    // it, or it gave up after five tries) is flagged now, on the source row
-    // alone.
+    // The repair step applies it when it builds the expense or invoice (or
+    // ignores the row, with no flag). A row it will never pick up (not a
+    // money record by type, a person already has a flag for it, or it gave
+    // up after five tries) is flagged now, on the source row alone.
     if (
       current &&
       !(await willBeRepaired(orgId, ctx.direction, cursor, row.id))
