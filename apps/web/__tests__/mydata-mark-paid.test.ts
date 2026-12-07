@@ -146,6 +146,7 @@ describe("mark imported invoices as paid", () => {
       await seed({ origin: "opentab" });
       await seed({ status: 1 });
       await seed({ status: 5 });
+      await seed({ status: 3, amountPaid: "10.00", balance: "90.00" });
       await seed({ status: 4, balance: "0.00", amountPaid: "100.00" });
       await seed({ issueDate: CUTOFF });
       await seed({ issueDate: "2026-04-01" });
