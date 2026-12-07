@@ -1,13 +1,22 @@
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
+  expenseAttachments,
   expenses,
   inboundDocuments,
+  invoiceAttachments,
   invoices,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { deriveBadges } from "./badges";
 import { isSourceRecordExpense } from "./expense-source";
+import {
+  expenseConditions,
+  invoiceConditions,
+  sourceConditions,
+  type DocumentFilters,
+} from "./list-filters";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -61,17 +70,11 @@ const wholeNumber = (value: number | undefined, fallback: number) =>
 type DocumentKey = { type: DocumentRow["type"]; id: string };
 
 /**
- * The ids of one page, in the list's single stable order: date descending
- * (rows with no date last), then type, then id. The database sorts and cuts
- * one UNION of the three tables, so paging gives each row exactly once. A
- * filter or a count can be added to the same UNION.
+ * The keys of every document that passes the filters: one UNION of the three
+ * tables, so a page and the total count read the same rows.
  */
-async function pageKeys(
-  orgId: string,
-  limit: number,
-  offset: number,
-): Promise<DocumentKey[]> {
-  const rows = await unionAll(
+function documentKeys(orgId: string, filters: DocumentFilters) {
+  return unionAll(
     db
       .select({
         type: sql<DocumentKey["type"]>`'expense'::text`.as("type"),
@@ -79,7 +82,7 @@ async function pageKeys(
         sort_date: sql<string | null>`${expenses.expenseDate}`.as("sort_date"),
       })
       .from(expenses)
-      .where(eq(expenses.orgId, orgId)),
+      .where(expenseConditions(orgId, filters)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'invoice'::text`.as("type"),
@@ -87,7 +90,7 @@ async function pageKeys(
         sort_date: sql<string | null>`${invoices.issueDate}`.as("sort_date"),
       })
       .from(invoices)
-      .where(eq(invoices.orgId, orgId)),
+      .where(invoiceConditions(orgId, filters)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
@@ -97,17 +100,69 @@ async function pageKeys(
         ),
       })
       .from(inboundDocuments)
-      .where(
-        and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        ),
-      ),
-  )
+      .where(sourceConditions(orgId, filters)),
+  );
+}
+
+/**
+ * The ids of one page, in the list's single stable order: date descending
+ * (rows with no date last), then type, then id. The database sorts and cuts
+ * the UNION, so paging gives each row exactly once.
+ */
+async function pageKeys(
+  orgId: string,
+  filters: DocumentFilters,
+  limit: number,
+  offset: number,
+): Promise<DocumentKey[]> {
+  const rows = await documentKeys(orgId, filters)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
     .limit(limit)
     .offset(offset);
   return rows.map(({ type, id }) => ({ type, id }));
+}
+
+/** How many documents pass the filters, counted over the same UNION as the list. */
+export async function countDocuments(
+  orgId: string,
+  filters: DocumentFilters = {},
+): Promise<number> {
+  const [row] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(documentKeys(orgId, filters).as("document_keys"));
+  return row?.total ?? 0;
+}
+
+/** Ids of documents that have a file the user added, not one from a source row. */
+async function withManualAttachment(
+  expenseIds: string[],
+  invoiceIds: string[],
+): Promise<Set<string>> {
+  const [fromExpenses, fromInvoices] = await Promise.all([
+    expenseIds.length
+      ? db
+          .selectDistinct({ id: expenseAttachments.expenseId })
+          .from(expenseAttachments)
+          .where(
+            and(
+              inArray(expenseAttachments.expenseId, expenseIds),
+              isNull(expenseAttachments.inboundDocumentId),
+            ),
+          )
+      : [],
+    invoiceIds.length
+      ? db
+          .selectDistinct({ id: invoiceAttachments.invoiceId })
+          .from(invoiceAttachments)
+          .where(
+            and(
+              inArray(invoiceAttachments.invoiceId, invoiceIds),
+              isNull(invoiceAttachments.inboundDocumentId),
+            ),
+          )
+      : [],
+  ]);
+  return new Set([...fromExpenses, ...fromInvoices].map((r) => r.id));
 }
 
 /**
@@ -119,14 +174,22 @@ async function pageKeys(
  */
 export async function listDocuments(
   orgId: string,
-  options: { limit?: number; offset?: number } = {},
+  options: { limit?: number; offset?: number } & DocumentFilters = {},
 ): Promise<DocumentRow[]> {
   const limit = Math.min(
     wholeNumber(options.limit, DEFAULT_PAGE_SIZE),
     MAX_PAGE_SIZE,
   );
   const offset = wholeNumber(options.offset, 0);
-  const keys = limit === 0 ? [] : await pageKeys(orgId, limit, offset);
+  const keys =
+    limit === 0
+      ? []
+      : await pageKeys(
+          orgId,
+          { direction: options.direction, period: options.period },
+          limit,
+          offset,
+        );
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
   const expenseIds = idsOf("expense");
@@ -163,7 +226,10 @@ export async function listDocuments(
       : [],
   ]);
 
-  const sourcesFor = await linkedSources(orgId, expenseIds, invoiceIds);
+  const [sourcesFor, uploaded] = await Promise.all([
+    linkedSources(orgId, expenseIds, invoiceIds),
+    withManualAttachment(expenseIds, invoiceIds),
+  ]);
   const foundIn = (id: string, fromApp: boolean) => [
     ...(fromApp ? [OPENTAB] : []),
     ...(sourcesFor.get(id) ?? []),
@@ -179,7 +245,14 @@ export async function listDocuments(
       counterparty: e.contactName,
       amount: e.total,
       currency: e.currencyCode,
+      fileName: null,
       foundIn: foundIn(e.id, !isSourceRecordExpense(e.source)),
+      badges: deriveBadges({
+        type: "expense",
+        expenseSource: e.source,
+        linkedSources: sourcesFor.get(e.id) ?? [],
+        hasManualAttachment: uploaded.has(e.id),
+      }),
     });
   }
   for (const i of invoiceRows) {
@@ -191,19 +264,28 @@ export async function listDocuments(
       counterparty: i.contactName,
       amount: i.total,
       currency: i.currencyCode,
+      fileName: null,
       foundIn: foundIn(i.id, i.origin !== "external"),
+      badges: deriveBadges({
+        type: "invoice",
+        invoiceOrigin: i.origin,
+        linkedSources: sourcesFor.get(i.id) ?? [],
+        hasManualAttachment: uploaded.has(i.id),
+      }),
     });
   }
   for (const d of sourceRows) {
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,
-      date: d.issueDate ?? "",
+      date: d.issueDate,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
-      amount: d.amount ?? "0.00",
+      amount: d.amount,
       currency: d.currency,
+      fileName: d.fileName,
       foundIn: [d.source],
+      badges: deriveBadges({ type: "source", linkedSources: [d.source] }),
     });
   }
 
