@@ -968,6 +968,7 @@
     "dateRange": "Rango de fechas",
     "pnlEmptyTitle": "Aún nada que reportar",
     "pnlComparedWith": "Los cambios se comparan con las mismas fechas del año pasado.",
+    "pnlComparedWithSoFar": "Los cambios se comparan con las mismas fechas del año pasado, y el periodo aún no ha terminado.",
     "basisNote": "Los importes no incluyen IVA.",
     "basisNoteVatNotReclaimed": "Los ingresos no incluyen IVA. Los gastos incluyen IVA, que su negocio no puede recuperar.",
     "pnlEmptySubtext": "Tu informe de Pérdidas y Ganancias tomará forma en cuanto añadas una factura o un gasto para el período seleccionado.",

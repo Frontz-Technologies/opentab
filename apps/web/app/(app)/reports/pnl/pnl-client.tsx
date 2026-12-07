@@ -216,7 +216,11 @@ export function PnlClient({
             </div>
           </div>
           <p className="mb-8 text-xs text-on-surface-variant">
-            {t("pnlComparedWith")}
+            {t(
+              data.comparison.periodRunning
+                ? "pnlComparedWithSoFar"
+                : "pnlComparedWith",
+            )}
           </p>
 
           {/* Revenue by Client */}

@@ -268,6 +268,13 @@ describe("overdue and the earlier period are one rule", () => {
     expect(messages.dashboard.comparedWith).toBe("vs same dates last year");
   });
 
+  it("the P&L says when the period is not over yet, as the dashboard does", async () => {
+    const running = await getPnlReport("2026-12-01", "2026-12-31");
+    const over = await getPnlReport("2026-11-01", "2026-11-30");
+    expect(running.comparison.periodRunning).toBe(true);
+    expect(over.comparison.periodRunning).toBe(false);
+  });
+
   it("shows no percentage when the earlier profit was a loss", async () => {
     const [row] = await db
       .insert(expenses)

@@ -32,6 +32,8 @@ interface InvoiceListProps {
   overdueOnly?: boolean;
   /** The chip to start on when the page opens without the overdue filter. */
   initialFilter?: "draft" | "sent" | "paid";
+  /** The search text kept in the URL (`?q=`) when a chip reloads the page. */
+  initialSearch?: string;
   baseCurrency: string;
   showMyData?: boolean;
   mydataStatusByInvoice?: Record<string, number | null>;
@@ -87,9 +89,12 @@ function matchesStatus(
 }
 
 /** The page a chip opens when the overdue filter (a server filter) changes. */
-function filterHref(key: StatusFilter): string {
-  if (key === "overdue") return "/invoices?filter=overdue";
-  return key === "all" ? "/invoices" : `/invoices?status=${key}`;
+function filterHref(key: StatusFilter, search: string): string {
+  let href = "/invoices";
+  if (key === "overdue") href = "/invoices?filter=overdue";
+  else if (key !== "all") href = `/invoices?status=${key}`;
+  if (!search) return href;
+  return `${href}${href.includes("?") ? "&" : "?"}q=${encodeURIComponent(search)}`;
 }
 
 function MyDataStatusIcon({ status }: { status: number | null }) {
@@ -135,13 +140,14 @@ export function InvoiceList({
   today,
   overdueOnly = false,
   initialFilter,
+  initialSearch,
   baseCurrency,
   showMyData,
   mydataStatusByInvoice,
 }: InvoiceListProps) {
   const t = useTranslations("invoices");
   const router = useRouter();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
     overdueOnly ? "overdue" : (initialFilter ?? "all"),
   );
@@ -158,7 +164,8 @@ export function InvoiceList({
   // "Overdue" is a server filter, so its count and pages cover every invoice,
   // not only the page on screen; the other chips filter the loaded page.
   const changeFilter = (key: StatusFilter) => {
-    if ((key === "overdue") !== overdueOnly) router.push(filterHref(key));
+    if ((key === "overdue") !== overdueOnly)
+      router.push(filterHref(key, search));
     else setStatusFilter(key);
   };
   const filters: { key: StatusFilter; label: string }[] = [

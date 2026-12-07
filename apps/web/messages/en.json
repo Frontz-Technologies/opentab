@@ -968,6 +968,7 @@
     "dateRange": "Date range",
     "pnlEmptyTitle": "Nothing to report yet",
     "pnlComparedWith": "Changes compare with the same dates last year.",
+    "pnlComparedWithSoFar": "Changes compare with the same dates last year, and this period is not over yet.",
     "basisNote": "Amounts exclude VAT.",
     "basisNoteVatNotReclaimed": "Revenue excludes VAT. Expenses include VAT, which your business cannot reclaim.",
     "pnlEmptySubtext": "Your P&L report will take shape as soon as you add an invoice or an expense for the selected period.",

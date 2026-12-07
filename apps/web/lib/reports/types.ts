@@ -103,6 +103,8 @@ export interface PnlReportData {
     revenueChange: number | null;
     expenseChange: number | null;
     profitChange: number | null;
+    /** The period has not ended yet, so the figures are the part so far. */
+    periodRunning: boolean;
   };
 }
 
