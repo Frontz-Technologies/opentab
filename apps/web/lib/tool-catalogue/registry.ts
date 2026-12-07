@@ -1,5 +1,6 @@
 import type { CatalogueTool } from "./types";
 import { getExpenseBreakdown } from "./tools/get-expense-breakdown";
+import { listExpenseExceptions } from "./tools/list-expense-exceptions";
 import { getRevenueSummary } from "./tools/get-revenue-summary";
 import { listTopClients } from "./tools/list-top-clients";
 import { listUnpaidInvoices } from "./tools/list-unpaid-invoices";
@@ -10,6 +11,7 @@ export const catalogueTools: readonly CatalogueTool[] = [
   listTopClients,
   listUnpaidInvoices,
   getExpenseBreakdown,
+  listExpenseExceptions,
 ];
 
 const byName = new Map(catalogueTools.map((t) => [t.name, t]));
