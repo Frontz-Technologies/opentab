@@ -54,6 +54,14 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // The page streams, so its own notFound() would still answer 200.
+  if (
+    process.env.FEATURE_MCP !== "on" &&
+    pathname.startsWith("/settings/integrations/connected-apps")
+  ) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+
   return frameBlocked(pathname);
 }
 

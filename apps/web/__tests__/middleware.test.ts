@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { middleware } from "@/middleware";
 
@@ -71,6 +71,17 @@ describe("middleware publicPaths", () => {
     expect(consent.headers.get("x-frame-options")).toBe("DENY");
     const other = middleware(makeRequest("/dashboard", true));
     expect(other.headers.get("content-security-policy")).toBeNull();
+  });
+
+  it("answers a real 404 on connected apps when the flag is off, and serves it when on", () => {
+    const path = "/settings/integrations/connected-apps";
+    vi.stubEnv("FEATURE_MCP", "");
+    expect(middleware(makeRequest(path, true)).status).toBe(404);
+    expect(middleware(makeRequest(`${path}/`, true)).status).toBe(404);
+    expect(middleware(makeRequest("/settings", true)).status).toBe(200);
+    vi.stubEnv("FEATURE_MCP", "on");
+    expect(middleware(makeRequest(path, true)).status).toBe(200);
+    vi.unstubAllEnvs();
   });
 
   it("keeps /consent behind sign-in", () => {
