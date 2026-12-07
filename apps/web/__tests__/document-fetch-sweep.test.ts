@@ -254,6 +254,77 @@ describe("runDocumentFetchSweep", () => {
     expect(after.pdfNextAttemptAt!.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it("a blank or non-text link is never due and uses up no place", async () => {
+    await reset();
+    for (const value of ["", "   ", 12345, null]) {
+      for (let i = 0; i < 5; i++) {
+        await doc(orgA, "x", {
+          rawPayloadJson: { downloadingInvoiceUrl: value },
+        });
+      }
+    }
+    const real: Awaited<ReturnType<typeof doc>>[] = [];
+    for (let i = 0; i < 3; i++) {
+      real.push(await doc(orgA, `https://real.example/${i}`));
+    }
+    const f = server(() => ({ status: 200, body: PDF }));
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.considered).toBe(3);
+    expect(res.states).toEqual({ fetched: 3 });
+    const rows = await db().select().from(inboundDocuments);
+    expect(rows.filter((r) => r.pdfState === null)).toHaveLength(20);
+  });
+
+  it("an organisation with more than the scan size of old documents cannot hide another's", async () => {
+    await reset();
+    const expense = await seedExpense(db(), orgA);
+    const old = new Date(Date.now() - 86_400_000);
+    for (let start = 0; start < 520; start += 130) {
+      await db()
+        .insert(inboundDocuments)
+        .values(
+          Array.from({ length: 130 }, (_, i) => ({
+            orgId: orgA,
+            countryCode: "GR",
+            kind: "invoice",
+            externalRef: `old-${start + i}`,
+            status: INBOUND_DOCUMENT_STATUS.MATCHED,
+            matchedExpenseId: expense.id,
+            rawPayloadJson: {
+              downloadingInvoiceUrl: `https://big.example/${start + i}`,
+            },
+            createdAt: old,
+          })),
+        );
+    }
+    const small = await doc(orgB, "https://small.example/1");
+    const f = server(() => ({ status: 200, body: PDF }));
+    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect((await state(small.id)).pdfState).toBe("fetched");
+  });
+
+  it("makes at most 20 requests to one host per sweep; the rest wait for the next", async () => {
+    await reset();
+    for (let o = 0; o < 3; o++) {
+      const org = await seedOrg(db(), `host-cap-${o}-${Math.random()}`);
+      for (let i = 0; i < 10; i++) {
+        await doc(org, `https://busy.example/${o}/${i}`);
+      }
+    }
+    const f = server(() => ({ status: 200, body: PDF }));
+    const first = await runDocumentFetchSweep({
+      fetchImpl: f,
+      pacer: instant(),
+    });
+    expect(first.requests).toBe(20);
+    expect(first.states).toEqual({ fetched: 20 });
+    const second = await runDocumentFetchSweep({
+      fetchImpl: f,
+      pacer: instant(),
+    });
+    expect(second.requests).toBe(10);
+  });
+
   it("one document that always fails does not block the others", async () => {
     await reset();
     const broken = await doc(orgA, "https://broken.example/1");
