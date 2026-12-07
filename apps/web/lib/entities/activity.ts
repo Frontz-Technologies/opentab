@@ -35,6 +35,7 @@ export const ACTIVITY_TYPE = {
   MYDATA_CONFIRMED: "mydata.confirmed",
   MYDATA_FAILED: "mydata.failed",
   IMPORT_RUN_COMPLETED: "import.run_completed",
+  MYDATA_BULK_PAID: "mydata.bulk_paid",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];

@@ -213,6 +213,54 @@ describe("get_expense_breakdown", () => {
     expect(cut.otherTotal).toBe(150);
   });
 
+  it("puts a rounding remainder in otherTotal so the parts add up to the cent", async () => {
+    const ids = [
+      await addCategory(ORG_A, "r1", "Round one"),
+      await addCategory(ORG_A, "r2", "Round two"),
+      await addCategory(ORG_A, "r3", "Round three"),
+    ];
+    // 10.00 at 0.333333 is 3.33333 each: three lines of 3.33 against 10.00.
+    for (const categoryId of ids) {
+      await addExpense({
+        categoryId,
+        date: "2026-01-15",
+        total: "10.00",
+        currency: "USD",
+        rate: "0.333333",
+      });
+    }
+    const out = await run({
+      period: "custom",
+      from: "2026-01-01",
+      to: "2026-01-31",
+      limit: 25,
+    });
+    expect(out.total).toBe(10);
+    const cents = (n: number) => Math.round(n * 100);
+    const parts =
+      out.categories.reduce((s: number, c: any) => s + cents(c.total), 0) +
+      cents(out.uncategorised.total) +
+      cents(out.otherTotal);
+    expect(parts).toBe(cents(out.total));
+    expect(out.otherTotal).toBe(0.01);
+  });
+
+  it("adds a period_open caveat only while the period is not over", async () => {
+    const codes = async (p: object) =>
+      (await run(p)).meta.caveats.map((c: any) => c.code) as string[];
+    // Today is 2026-07-15.
+    expect(
+      await codes({ period: "custom", from: "2026-07-01", to: "2026-07-31" }),
+    ).toContain("period_open");
+    expect(
+      await codes({ period: "custom", from: "2026-07-01", to: "2026-07-15" }),
+    ).toContain("period_open");
+    expect(
+      await codes({ period: "custom", from: "2026-07-01", to: "2026-07-14" }),
+    ).not.toContain("period_open");
+    expect(await codes(APRIL)).not.toContain("period_open");
+  });
+
   it("follows the VAT status: net when reclaimed, gross when not, detected when unset", async () => {
     const net = await run(APRIL);
     expect(net.meta.basis).toEqual(expenseBasis(true));

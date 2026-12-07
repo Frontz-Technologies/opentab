@@ -23,6 +23,8 @@ const STRICT_LIB_MODULES = [
   "tool-catalogue",
   "documents",
   "mailbox",
+  "mcp",
+  "document-fetch",
 ];
 
 const eslintConfig = [
