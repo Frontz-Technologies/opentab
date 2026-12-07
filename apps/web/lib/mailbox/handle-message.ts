@@ -31,6 +31,21 @@ function isOverflow(err: unknown): boolean {
 }
 
 /**
+ * Ends the run in the middle of a mail when no more files may be stored. The
+ * files this mail already stored count first, so the run's limit holds; they
+ * come back as known when the mail is read again.
+ */
+async function ensureRoom(
+  mayStage: (storedFromThisMail: number) => Promise<boolean>,
+  local: Partial<RunCounts>,
+  tally: Partial<RunCounts>,
+): Promise<void> {
+  if (await mayStage(local.received ?? 0)) return;
+  Object.assign(tally, mergeCounts(tally, local));
+  throw new StopRun();
+}
+
+/**
  * Takes one mail through the checks and into storage. Each attachment goes
  * through size, real file type and duplicate checks, is kept as an unread
  * file, and a read job is queued for it. Nothing is read, opened or trusted
@@ -67,7 +82,6 @@ export function createMessageHandler(
       local.recentSkipped!.push(item);
     };
     let done = false;
-    let stopped = false;
     try {
       const picked = pickAttachmentParts(message.bodyStructure);
       if (!message.bodyStructure) skip("too_complex", "");
@@ -110,10 +124,7 @@ export function createMessageHandler(
           skip("too_small", part.name);
           continue;
         }
-        if (!(await mayStage(local.received ?? 0))) {
-          stopped = true;
-          throw new StopRun();
-        }
+        await ensureRoom(mayStage, local, tally);
         const outcome = await deps.stage(orgId, {
           buffer: read.buffer,
           name: safeFileName(part.name, type.ext),
@@ -136,9 +147,7 @@ export function createMessageHandler(
       done = true;
     } finally {
       // A mail that throws is read again next run: count it once it is done.
-      // One that stopped half-way counts the files it did store, so the run's
-      // limit holds; they come back as known when the mail is read again.
-      if (done || stopped) Object.assign(tally, mergeCounts(tally, local));
+      if (done) Object.assign(tally, mergeCounts(tally, local));
     }
   };
 }

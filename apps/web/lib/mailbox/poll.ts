@@ -266,6 +266,45 @@ async function handleMessages(
   return { cursor, processed, skipped, failed: false, stopped: false };
 }
 
+interface Backlog {
+  upTo: number;
+  since: Date;
+}
+
+/**
+ * The first read of a folder is a backlog: the window's date filter is pinned
+ * to the UIDs that existed then, so it holds across pages, retries and later
+ * polls. Mail that arrives afterwards is read without it.
+ */
+function backlogOf(
+  decision: CursorDecision,
+  stored: MailboxCursor | null,
+  uidNext: number | undefined,
+): Backlog | null {
+  if (decision.mode === "first_run" && typeof uidNext === "number") {
+    return { upTo: Math.max(0, uidNext - 1), since: decision.since };
+  }
+  return stored?.backlog
+    ? { upTo: stored.backlog.upTo, since: new Date(stored.backlog.since) }
+    : null;
+}
+
+/**
+ * Where a first run starts. Without a UID high-water mark from the server it
+ * anchors just below the oldest mail in the window instead.
+ */
+function firstCursor(
+  fresh: MailboxCursor,
+  backlog: Backlog | null,
+  uids: number[],
+): MailboxCursor {
+  if (!backlog) return { ...fresh, lastUid: uids.length > 0 ? uids[0] - 1 : 0 };
+  return {
+    ...fresh,
+    backlog: { upTo: backlog.upTo, since: backlog.since.toISOString() },
+  };
+}
+
 async function runInFolder(
   client: ImapFlow,
   ctx: RunContext,
@@ -287,19 +326,8 @@ async function runInFolder(
       lastUid: 0,
     };
     const firstRun = decision.mode === "first_run";
-    // The first read of a folder is a backlog: the window's date filter is
-    // pinned to the UIDs that existed then, so it holds across pages, retries
-    // and later polls. Mail that arrives afterwards is read without it.
     const stored = firstRun ? null : ctx.stored;
-    let backlog = stored?.backlog
-      ? { upTo: stored.backlog.upTo, since: new Date(stored.backlog.since) }
-      : null;
-    if (decision.mode === "first_run" && typeof mailbox.uidNext === "number") {
-      backlog = {
-        upTo: Math.max(0, mailbox.uidNext - 1),
-        since: decision.since,
-      };
-    }
+    const backlog = backlogOf(decision, stored, mailbox.uidNext);
     const { uids, truncated } = await findCandidates(
       client,
       decision,
@@ -307,22 +335,8 @@ async function runInFolder(
       ctx.maxMessagesPerRun,
       backlog,
     );
-    // Without a UID high-water mark from the server, a first run anchors just
-    // below the oldest mail in the window instead.
-    const anchor = uids.length > 0 ? uids[0] - 1 : 0;
-    const start: MailboxCursor = firstRun
-      ? {
-          ...fresh,
-          lastUid: backlog ? 0 : anchor,
-          ...(backlog
-            ? {
-                backlog: {
-                  upTo: backlog.upTo,
-                  since: backlog.since.toISOString(),
-                },
-              }
-            : {}),
-        }
+    const start = firstRun
+      ? firstCursor(fresh, backlog, uids)
       : (ctx.stored ?? fresh);
     const messages = await fetchMessages(client, uids, ctx.guard);
     const reset = decision.mode === "first_run" && decision.reset;
