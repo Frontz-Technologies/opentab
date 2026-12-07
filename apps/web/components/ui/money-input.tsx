@@ -57,7 +57,7 @@ function readDraft(
 
 // The characters a money field keeps in its text while the user types.
 function cleanDraft(text: string, allowNegative: boolean): string {
-  const kept = text.replace(/[^0-9.,-]/g, "");
+  const kept = text.replace(/\p{L}+\.?/gu, "").replace(/[^0-9.,-]/g, "");
   const minus = allowNegative && kept.startsWith("-") ? "-" : "";
   return minus + kept.replace(/-/g, "");
 }
@@ -93,8 +93,8 @@ export function MoneyInput({
   const sep = SEPARATORS[fmt];
   const [focused, setFocused] = useState(false);
   // What the user typed, as typed. It is shown as is until the field loses
-  // focus, so typing and pasting the same text give the same amount. Extra
-  // decimals show until blur but are cut from the saved value.
+  // focus, so typing and pasting the same text give the same amount. Decimals
+  // past the limit are cut from it as they are typed.
   const [draft, setDraft] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
