@@ -149,6 +149,7 @@ export async function getDashboardData(
         revenueByClient,
         countryCode: session.org.countryCode,
         period,
+        today,
         periodUnfinished: unfinished,
       });
 
