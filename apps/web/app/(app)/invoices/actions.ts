@@ -167,13 +167,6 @@ export async function updateInvoice(id: string, formData: FormData) {
     };
   }
 
-  // An invoice that came from outside is a record of someone else's
-  // document: its values are not edited here.
-  if (existing.origin === "external") {
-    log.warn("attempted update on external invoice", { orgId, invoiceId: id });
-    return { success: false, error: { _: ["externalInvoiceLocked"] } };
-  }
-
   let rawItems: unknown;
   try {
     rawItems = JSON.parse((formData.get("items") as string) ?? "[]");

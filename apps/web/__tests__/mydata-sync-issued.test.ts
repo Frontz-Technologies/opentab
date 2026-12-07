@@ -40,6 +40,12 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -276,7 +282,7 @@ describe("amounts equal the document's to the cent", () => {
     // Doc B: 200.00 at 24% (VAT 48.00) = 248.00, with 40.00 withheld, so the
     //        client still owes 208.00.
     // Doc C: retail receipt 10.00 + VAT 2.40 = 12.40, paid on the spot.
-    // Revenue 180.50 + 248.00 + 12.40 = 440.90. VAT 24%: base 310.00, VAT
+    // Revenue is net of VAT: 150.00 + 200.00 + 10.00 = 360.00. VAT 24%: base 310.00, VAT
     // 74.40. VAT 13%: base 50.00, VAT 6.50. Unpaid 180.50 + 208.00 = 388.50.
     nextIssued(
       issued(20, {
@@ -301,7 +307,7 @@ describe("amounts equal the document's to the cent", () => {
     const start = new Date(Date.UTC(year, 0, 1));
     const end = new Date(Date.UTC(year, 11, 31));
     expect((await getRevenue(orgId, start, end, db())).total).toBeCloseTo(
-      440.9,
+      360,
       2,
     );
     const vat = await getOutputVat(orgId, start, end, db());
