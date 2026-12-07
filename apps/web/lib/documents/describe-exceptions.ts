@@ -28,6 +28,8 @@ export type ExceptionView = ExceptionRow & {
   draftBlockedBy: NotDraftableReason | null;
   /** Source rows only: how far reading an unread mail file got, if it is unread. */
   readState: ReadState | null;
+  /** Where the source record came from, for a record or a flag on one. */
+  recordSource: string | null;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -131,6 +133,7 @@ export async function describeExceptions(
         recordKind: d.kind,
         draftBlockedBy: blockedBy(d, readStateOf(d, new Date())),
         readState: readStateOf(d, new Date()),
+        recordSource: d.source,
       },
     ]),
   );
@@ -139,6 +142,10 @@ export async function describeExceptions(
     // A flag on an unread file needs the file's read state too.
     const docReadState =
       (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)?.readState) ||
+      null;
+    const docSource =
+      (row.inboundDocumentId &&
+        byDoc.get(row.inboundDocumentId)?.recordSource) ||
       null;
     const own =
       (row.expenseId && byExpense.get(row.expenseId)) ||
@@ -155,6 +162,7 @@ export async function describeExceptions(
       recordKind: null,
       draftBlockedBy: null,
       readState: docReadState,
+      recordSource: docSource,
       ...own,
     };
   });

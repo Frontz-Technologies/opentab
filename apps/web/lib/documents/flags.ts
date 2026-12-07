@@ -9,6 +9,7 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -91,6 +92,62 @@ async function resolveNotDuplicate(
 }
 
 /**
+ * "It is a duplicate" and "Keep mine" on a mail file mean the file belongs to
+ * the expense the flag names: the record is linked to it and its PDF attached,
+ * once, with the amounts left as they are. One transaction: a second click,
+ * a second tab or an expense that is gone changes nothing and is `not_found`.
+ * The link takes the expense lock inside the org, so a file never reaches
+ * another organisation's expense.
+ */
+async function linkMailFile(
+  orgId: string,
+  flag: { id: string; expenseId: string; inboundDocumentId: string },
+  status: string,
+): Promise<ResolveFlagResult> {
+  const [doc] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, flag.inboundDocumentId),
+        eq(inboundDocuments.orgId, orgId),
+      ),
+    );
+  if (!doc) return { kind: "not_found" };
+  const done = await db
+    .transaction(async (tx) => {
+      if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
+      const linked = await linkDocumentToExpense(
+        tx,
+        orgId,
+        doc,
+        flag.expenseId,
+        INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
+      );
+      if (!linked) tx.rollback();
+      return true;
+    })
+    .catch((err: unknown) => {
+      if (err instanceof TransactionRollbackError) return false;
+      throw err;
+    });
+  if (!done) return { kind: "not_found" };
+  return {
+    kind: status === DOCUMENT_FLAG_STATUS.DISMISSED ? "dismissed" : "resolved",
+  };
+}
+
+async function isMailFile(orgId: string, docId: string): Promise<boolean> {
+  const [doc] = await db
+    .select({ source: inboundDocuments.source })
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
+    );
+  return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
+}
+
+/**
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
  * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
  * source total and links the source row when it is not linked yet, with
@@ -146,7 +203,13 @@ export async function resolveFlag(
           eq(inboundDocuments.orgId, orgId),
         ),
       );
-    if (!doc?.amount) return { kind: "unsupported" };
+    // Only a document from the tax office may overwrite the amounts.
+    if (
+      doc?.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+      !doc.amount
+    ) {
+      return { kind: "unsupported" };
+    }
 
     const result = await db
       .transaction(async (tx) => {
@@ -172,6 +235,24 @@ export async function resolveFlag(
     if (result === "stale") return { kind: "not_found" };
     if (result === "unsupported") return { kind: "unsupported" };
     return { kind: "resolved" };
+  }
+
+  if (
+    (flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
+      flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) &&
+    flag.expenseId &&
+    flag.inboundDocumentId &&
+    (await isMailFile(orgId, flag.inboundDocumentId))
+  ) {
+    return linkMailFile(
+      orgId,
+      {
+        id: flag.id,
+        expenseId: flag.expenseId,
+        inboundDocumentId: flag.inboundDocumentId,
+      },
+      status,
+    );
   }
 
   if (!(await closeFlag(db, orgId, flagId, status))) {
