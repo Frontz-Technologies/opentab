@@ -13,6 +13,7 @@ export {
 } from "./draft-expenses";
 export type {
   CreateDraftExpenseInput,
+  DraftExpenseOptions,
   PreparedDraftExpense,
 } from "./draft-expenses";
 export { matchSupplier } from "./supplier-matching";

@@ -14,13 +14,14 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
+import { claimAndLink, claimDraftAndLink, inOneTransaction } from "./claim";
 import {
   canDraftWithRealRate,
-  createExpenseFromRecord,
-  draftKeyFor,
   findDraftForRow,
+  isDraftFor,
+  prepareExpenseFromRecord,
 } from "./draft-expense";
-import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
+import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch, type CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
@@ -64,7 +65,7 @@ async function storeFile(orgId: string, record: SourceRecord) {
   };
 }
 
-async function createFlag(
+export async function createFlag(
   orgId: string,
   kind: string,
   expenseId: string,
@@ -141,11 +142,14 @@ async function applyLink(
   match: Extract<CanonicalMatch, { kind: "linked" }>,
 ): Promise<IngestOutcome | null> {
   const { target, method } = match;
-  const linked = await db.transaction((tx) =>
+  const linked =
     target.type === "expense"
-      ? linkDocumentToExpense(tx, orgId, row, target.id, method)
-      : linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
-  );
+      ? await inOneTransaction(async (tx) =>
+          (await claimAndLink(tx, orgId, row, target.id, method)) ? true : null,
+        )
+      : await db.transaction((tx) =>
+          linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
+        );
   if (!linked) return null;
   return {
     kind: "linked",
@@ -165,26 +169,23 @@ async function draftFromRecord(
     const { expenseId } = await build(row);
     return { kind: "created", inboundDocumentId: row.id, expenseId };
   }
-  // The key is the row: drafting and linking are two steps, so a retry after
-  // a failed link finds the first draft instead of making another.
-  const expenseId = await createExpenseFromRecord(
-    orgId,
-    {
-      ...row,
-      issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
-      amount: row.amount ?? "0",
-    },
-    draftKeyFor(row.id),
-  );
-  await db.transaction((tx) =>
-    linkDocumentToExpense(
+  // The claim, the draft and the link are one transaction: a failure leaves
+  // no draft, and a row someone else settled in the meantime is not drafted.
+  const prepared = await prepareExpenseFromRecord(orgId, {
+    ...row,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+    amount: row.amount ?? "0",
+  });
+  const expenseId = await inOneTransaction((tx) =>
+    claimDraftAndLink(
       tx,
       orgId,
       row,
-      expenseId,
+      prepared,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ),
   );
+  if (!expenseId) return { kind: "unmatched", inboundDocumentId: row.id };
   return { kind: "created", inboundDocumentId: row.id, expenseId };
 }
 
@@ -331,19 +332,27 @@ export async function settleStoredRow(
 
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
-  const earlier = await findDraftForRow(orgId, row.id);
-  if (earlier) {
-    const linked = await db.transaction((tx) =>
-      linkDocumentToExpense(
+  // Only when it is the expense this row would make: a draft of a row that
+  // was not read yet has another total.
+  const earlier = await findDraftForRow(db, orgId, row.id);
+  if (earlier && isDraftFor(earlier, row)) {
+    const linked = await inOneTransaction(async (tx) =>
+      (await claimAndLink(
         tx,
         orgId,
         row,
-        earlier,
+        earlier.id,
         INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      ),
+      ))
+        ? true
+        : null,
     );
     if (linked) {
-      return { kind: "created", inboundDocumentId: row.id, expenseId: earlier };
+      return {
+        kind: "created",
+        inboundDocumentId: row.id,
+        expenseId: earlier.id,
+      };
     }
   }
 

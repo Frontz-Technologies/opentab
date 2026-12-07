@@ -2,7 +2,8 @@ import "server-only";
 import type { Readable } from "node:stream";
 import type { ImapFlow } from "imapflow";
 import { createLogger } from "@/lib/logging";
-import { connectionFromRow, getAccountRow } from "./account";
+import type { MailboxAccount } from "@opentab/db/schema";
+import { connectionFromRow, getAccountRow, sameMailbox } from "./account";
 import { withMailboxClient } from "./connect";
 import {
   decideCursor,
@@ -32,6 +33,8 @@ type OnMessage = (message: MailboxMessage) => Promise<void>;
 
 interface RunContext {
   orgId: string;
+  /** The account as the run found it, to tell whether a save changed it. */
+  account: MailboxAccount;
   accountId: string;
   folder: string;
   maxAgeDays: number;
@@ -214,7 +217,7 @@ async function giveUp(ctx: RunContext, message: MailboxMessage): Promise<void> {
   ctx.counts = mergeCounts(ctx.counts, {
     skipped: 1,
     skippedByReason: { handler_failed: 1 },
-    recentSkipped: [item],
+    // Listed as given up only, not also among the skipped files.
     givenUp: [item],
   });
 }
@@ -421,6 +424,7 @@ export async function pollMailbox(
   const state = await readSyncState(orgId, row.id);
   const ctx: RunContext = {
     orgId,
+    account: row,
     accountId: row.id,
     folder: row.folder,
     maxAgeDays: row.maxAgeDays,
@@ -482,6 +486,12 @@ async function recordOutcome(
     reset: outcome.reset === true,
     stopped: outcome.stopped === true,
   });
+  // A stop because a save changed the login or folder: the saved state, if
+  // any, belongs to the new settings. The run writes nothing about the old.
+  if (outcome.stopped) {
+    const current = await getAccountRow(ctx.orgId);
+    if (!current || !sameMailbox(current, ctx.account)) return;
+  }
   await writeSyncState(ctx.orgId, ctx.accountId, {
     lastSuccessAt: new Date(),
     lastError: null,

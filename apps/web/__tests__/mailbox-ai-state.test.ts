@@ -61,6 +61,11 @@ describe("getMailboxAiState", () => {
     expect(await getMailboxAiState("o")).toEqual({ on: false, provider: null });
   });
 
+  it("is off, and does not throw, when the stored key cannot be decrypted", async () => {
+    ai.getAiSettingsSecret.mockRejectedValue(new Error("bad decrypt"));
+    expect(await getMailboxAiState("o")).toEqual({ on: false, provider: null });
+  });
+
   it("is on with a key and no org settings", async () => {
     ai.getAiSettings.mockResolvedValue(null);
     expect((await getMailboxAiState("o")).on).toBe(true);
