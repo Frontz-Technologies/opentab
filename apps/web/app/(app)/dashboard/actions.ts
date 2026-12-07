@@ -39,7 +39,9 @@ export async function getDashboardData(
   const prevRange = period === "all" ? null : comparisonRange({ start, end });
   // A month, quarter or year still running is compared whole with the same
   // dates last year, so the figure so far is the smaller one.
-  const unfinished = endKey > today;
+  // The last day counts as running until it is over; the last 30 days end
+  // today by definition and are compared whole.
+  const unfinished = period !== "30days" && endKey >= today;
   const comparisonLabel = prevRange
     ? t(unfinished ? "comparedWithSoFar" : "comparedWith")
     : null;

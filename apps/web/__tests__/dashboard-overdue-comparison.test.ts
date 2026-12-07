@@ -277,6 +277,45 @@ describe("overdue and the earlier period are one rule", () => {
     expect(over.comparison.periodRunning).toBe(false);
   });
 
+  describe("a period runs to the end of its last day in the user's time zone", () => {
+    const inZone = async (zone: string, at: string) => {
+      vi.setSystemTime(new Date(at));
+      await db
+        .update(users)
+        .set({ timezone: zone })
+        .where(eq(users.id, "u1"));
+    };
+    afterEach(async () => {
+      await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+    });
+
+    it.each(["Europe/Athens", "America/Los_Angeles"])(
+      "on the last day of the month, in %s, both say the period is not over",
+      async (zone) => {
+        await inZone(zone, "2026-12-31T12:00:00Z");
+        const data = await getDashboardData("month");
+        const pnl = await getPnlReport("2026-12-01", "2026-12-31");
+        expect(data.comparisonLabel).toBe("comparedWithSoFar");
+        expect(pnl.comparison.periodRunning).toBe(true);
+      },
+    );
+
+    it("the day after, the P&L says the period is over", async () => {
+      await inZone("Europe/Athens", "2027-01-01T12:00:00Z");
+      const pnl = await getPnlReport("2026-12-01", "2026-12-31");
+      expect(pnl.comparison.periodRunning).toBe(false);
+    });
+
+    it("the zone decides the day: 05:00 UTC on 1 January is still 31 December in Los Angeles", async () => {
+      await inZone("America/Los_Angeles", "2027-01-01T05:00:00Z");
+      const la = await getPnlReport("2026-12-01", "2026-12-31");
+      expect(la.comparison.periodRunning).toBe(true);
+      await inZone("Europe/Athens", "2027-01-01T05:00:00Z");
+      const athens = await getPnlReport("2026-12-01", "2026-12-31");
+      expect(athens.comparison.periodRunning).toBe(false);
+    });
+  });
+
   it("shows no percentage when the earlier profit was a loss", async () => {
     const [row] = await db
       .insert(expenses)

@@ -32,6 +32,21 @@ describe("chart money", () => {
     expect(document.body.textContent).not.toContain("€");
   });
 
+  it("donut centre shortens a long total so it fits the ring", () => {
+    render(
+      <NumberFormatProvider value="eu">
+        <ExpenseCategoryDonut
+          currency="GBP"
+          totalExpenses={12209792.28}
+          data={[{ category: "Rent", total: 12209792.28, percentage: 100 }]}
+        />
+      </NumberFormatProvider>,
+    );
+    const centre = screen.getByTestId("donut-total");
+    expect(centre.textContent).toBe("£12,2M");
+    expect(centre.getAttribute("title")).toBe("£12.209.792,28");
+  });
+
   it("client bar legend uses the org currency and the user's format", () => {
     render(
       <NumberFormatProvider value="eu">

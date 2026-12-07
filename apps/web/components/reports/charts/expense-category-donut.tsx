@@ -41,7 +41,7 @@ export function ExpenseCategoryDonut({
   currency: string;
 }) {
   const theme = useChartTheme();
-  const { full: formatCurrency } = useChartMoney(currency);
+  const { full: formatCurrency, axis: short } = useChartMoney(currency);
   if (!data.length) return null;
   const colors = theme.series;
   return (
@@ -72,8 +72,13 @@ export function ExpenseCategoryDonut({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-          <p className="text-lg font-bold text-on-surface">
-            {formatCurrency(totalExpenses)}
+          {/* The ring is 120px wide inside: show the short form, full amount on hover and in the legend. */}
+          <p
+            data-testid="donut-total"
+            title={formatCurrency(totalExpenses)}
+            className="max-w-[110px] truncate text-lg font-bold text-on-surface"
+          >
+            {short(totalExpenses)}
           </p>
           <p className="text-xs text-on-surface-variant">Total</p>
         </div>
