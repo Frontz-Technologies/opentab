@@ -7,6 +7,7 @@ import { listTopClients } from "./tools/list-top-clients";
 import { listUnpaidInvoices } from "./tools/list-unpaid-invoices";
 import { getSyncStatus } from "./tools/get-sync-status";
 import { searchDocumentsTool } from "./tools/search-documents";
+import { getTaxSetAside } from "./tools/get-tax-set-aside";
 
 /** Every tool, read-only. Add new tools here and nowhere else. */
 export const catalogueTools: readonly CatalogueTool[] = [
@@ -18,6 +19,7 @@ export const catalogueTools: readonly CatalogueTool[] = [
   getVatPositionTool,
   getSyncStatus,
   searchDocumentsTool,
+  getTaxSetAside,
 ];
 
 const byName = new Map(catalogueTools.map((t) => [t.name, t]));
