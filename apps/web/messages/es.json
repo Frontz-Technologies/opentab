@@ -101,6 +101,29 @@
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
+      "card": {
+        "unnamedClient": "Cliente sin nombre",
+        "noNumber": "Sin número",
+        "basis": "{amounts}, por {field}",
+        "amounts": {
+          "gross_incl_vat": "importes con IVA",
+          "net_excl_vat": "importes sin IVA"
+        },
+        "dateField": {
+          "issue_date": "fecha de emisión",
+          "due_date": "fecha de vencimiento"
+        },
+        "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
+        "lastSynced": "Última sincronización {time}",
+        "noSync": "Ninguna fuente conectada se ha sincronizado todavía",
+        "revenue": {
+          "title": "Ingresos",
+          "invoices": "{count, plural, one {# factura} other {# facturas}}",
+          "comparison": "Mismas fechas un año antes ({start} a {end}): {total}.",
+          "delta": "Variación del {percent, number}%.",
+          "noComparison": "No hay con qué comparar."
+        }
+      },
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",

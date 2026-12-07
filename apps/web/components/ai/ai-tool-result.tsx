@@ -3,6 +3,7 @@
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
+import { ToolResultCard } from "@/components/ai/tool-results";
 
 type AiToolResultProps = {
   part: ToolUIPart | DynamicToolUIPart;
@@ -45,7 +46,7 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
   // the answer text carries the figures, and error text stays off the screen.
   const showName = isWriteTool && part.state !== "output-error";
 
-  return (
+  const plain = (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-on-surface/50">
@@ -61,4 +62,15 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
       {body ? <p className="mt-3 text-sm text-on-surface/80">{body}</p> : null}
     </div>
   );
+
+  if (part.state === "output-available" && !isWriteTool) {
+    return (
+      <ToolResultCard
+        toolName={toolName}
+        output={part.output}
+        fallback={plain}
+      />
+    );
+  }
+  return plain;
 }

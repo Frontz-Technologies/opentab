@@ -101,6 +101,29 @@
       "denied": "Απορρίψατε αυτή την ενέργεια. Δεν δημιουργήθηκε τίποτα.",
       "failed": "Αυτή η ενέργεια απέτυχε.",
       "resultLoaded": "Τα στοιχεία φορτώθηκαν από τα βιβλία σας για αυτή την απάντηση.",
+      "card": {
+        "unnamedClient": "Πελάτης χωρίς όνομα",
+        "noNumber": "Χωρίς αριθμό",
+        "basis": "{amounts}, ανά {field}",
+        "amounts": {
+          "gross_incl_vat": "τα ποσά περιλαμβάνουν ΦΠΑ",
+          "net_excl_vat": "τα ποσά δεν περιλαμβάνουν ΦΠΑ"
+        },
+        "dateField": {
+          "issue_date": "ημερομηνία έκδοσης",
+          "due_date": "ημερομηνία λήξης"
+        },
+        "source": "Πηγή: {count, plural, one {# εγγραφή} other {# εγγραφές}}",
+        "lastSynced": "Τελευταίος συγχρονισμός {time}",
+        "noSync": "Δεν έχει γίνει ακόμη συγχρονισμός με συνδεδεμένη πηγή",
+        "revenue": {
+          "title": "Έσοδα",
+          "invoices": "{count, plural, one {# τιμολόγιο} other {# τιμολόγια}}",
+          "comparison": "Ίδιες ημερομηνίες έναν χρόνο πριν ({start} έως {end}): {total}.",
+          "delta": "Μεταβολή {percent, number}%.",
+          "noComparison": "Δεν υπάρχει βάση σύγκρισης."
+        }
+      },
       "state": {
         "input-streaming": "Προετοιμασία",
         "input-available": "Εκτέλεση",

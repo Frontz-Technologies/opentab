@@ -101,6 +101,29 @@
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
       "resultLoaded": "Data loaded from your books for this answer.",
+      "card": {
+        "unnamedClient": "Unnamed client",
+        "noNumber": "No number",
+        "basis": "{amounts}, by {field}",
+        "amounts": {
+          "gross_incl_vat": "amounts include VAT",
+          "net_excl_vat": "amounts exclude VAT"
+        },
+        "dateField": {
+          "issue_date": "issue date",
+          "due_date": "due date"
+        },
+        "source": "Source: {count, plural, one {# record} other {# records}}",
+        "lastSynced": "Last synced {time}",
+        "noSync": "No connected source has synced yet",
+        "revenue": {
+          "title": "Revenue",
+          "invoices": "{count, plural, one {# invoice} other {# invoices}}",
+          "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
+          "delta": "{percent, number}% change.",
+          "noComparison": "Nothing to compare with."
+        }
+      },
       "state": {
         "input-streaming": "Preparing",
         "input-available": "Running",
