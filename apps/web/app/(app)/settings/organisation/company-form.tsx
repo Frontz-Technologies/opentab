@@ -264,7 +264,11 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                   </SelectItem>
                 </SelectContent>
               </Select>
-              <input type="hidden" name="vatPeriod" value={vatPeriod} />
+              {/* Sent only when changed in this tab, so a save from an older
+                  tab cannot undo another tab's saved value. */}
+              {vatPeriod !== initialData.vatPeriod && (
+                <input type="hidden" name="vatPeriod" value={vatPeriod} />
+              )}
             </Field>
           </div>
         </section>
@@ -294,7 +298,9 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                     <SelectItem value="ae">{t("entityAe")}</SelectItem>
                   </SelectContent>
                 </Select>
-                <input type="hidden" name="entityType" value={entityType} />
+                {entityType !== initialData.entityType && (
+                  <input type="hidden" name="entityType" value={entityType} />
+                )}
               </Field>
               <Field label={t("efkaCategory")} hint={t("efkaCategoryHelp")}>
                 <Select
@@ -313,7 +319,13 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                     ))}
                   </SelectContent>
                 </Select>
-                <input type="hidden" name="efkaCategory" value={efkaCategory} />
+                {efkaCategory !== initialData.efkaCategory && (
+                  <input
+                    type="hidden"
+                    name="efkaCategory"
+                    value={efkaCategory}
+                  />
+                )}
               </Field>
               <Field label={t("firstYear")}>
                 <Select
@@ -329,7 +341,9 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                     <SelectItem value="no">{t("no")}</SelectItem>
                   </SelectContent>
                 </Select>
-                <input type="hidden" name="firstYear" value={firstYear} />
+                {firstYear !== initialData.firstYear && (
+                  <input type="hidden" name="firstYear" value={firstYear} />
+                )}
               </Field>
             </div>
           </section>

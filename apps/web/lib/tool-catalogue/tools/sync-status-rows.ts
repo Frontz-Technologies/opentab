@@ -22,6 +22,8 @@ type SyncState = "ok" | "error" | "never_synced";
 export type SyncConnector = {
   kind: SyncKind;
   state: SyncState;
+  /** What the state does and does not say. */
+  note: string;
   lastSuccessAt: string | null;
   lastStartedAt: string | null;
   hoursSinceSuccess: number | null;
@@ -38,9 +40,21 @@ function resolveKind(connector: string): SyncKind | null {
   return null;
 }
 
+/** Fixed text per state, so a reader does not read "ok" as "complete". */
+const STATE_NOTE: Record<SyncState, string> = {
+  ok: "The last run finished. It does not mean every document arrived.",
+  error: "The last run failed. lastError holds a short code.",
+  never_synced: "This connector is set up but has not completed a run yet.",
+};
+
+/**
+ * A stored error is `code` or `code:detail numbers` (for example `auth:101`).
+ * Only the code leaves, and only when it is a short lowercase word.
+ */
 function safeError(lastError: string | null): string | null {
   if (!lastError) return null;
-  return /^[a-z][a-z0-9_]{0,39}$/.test(lastError) ? lastError : "error";
+  const code = lastError.split(":", 1)[0];
+  return /^[a-z][a-z0-9_]{0,39}$/.test(code) ? code : "error";
 }
 
 function safeCounts(raw: unknown): Record<string, number> {
@@ -80,6 +94,7 @@ export function normalizeConnectorRow(
   return {
     kind,
     state,
+    note: STATE_NOTE[state],
     lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
     lastStartedAt: row.lastStartedAt?.toISOString() ?? null,
     hoursSinceSuccess: hours,
@@ -92,6 +107,7 @@ export function neverSyncedConnector(kind: SyncKind): SyncConnector {
   return {
     kind,
     state: "never_synced",
+    note: STATE_NOTE.never_synced,
     lastSuccessAt: null,
     lastStartedAt: null,
     hoursSinceSuccess: null,

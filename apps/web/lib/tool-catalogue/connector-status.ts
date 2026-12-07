@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notLike, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import {
   connectorSyncStates,
   countryIntegrationCredentials,
@@ -6,6 +7,18 @@ import {
 import { db as defaultDb } from "@/lib/db";
 import type { CaveatCode } from "./meta";
 import type { ToolContext } from "./types";
+
+/**
+ * Condition on `connector_sync_state` rows that still count. A myDATA row is
+ * left behind when the credentials are removed, so it counts only while an
+ * active myDATA credential exists. Other connectors always count.
+ */
+export function connectedStates(orgId: string): SQL {
+  return or(
+    notLike(connectorSyncStates.connector, "mydata:%"),
+    sql`exists (select 1 from ${countryIntegrationCredentials} where ${countryIntegrationCredentials.orgId} = ${orgId} and ${countryIntegrationCredentials.kind} = 'mydata' and ${countryIntegrationCredentials.isActive} = true)`,
+  ) as SQL;
+}
 
 /**
  * Caveats about documents that live outside OpenTab until a connector brings
@@ -29,7 +42,9 @@ export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
       lastError: connectorSyncStates.lastError,
     })
     .from(connectorSyncStates)
-    .where(eq(connectorSyncStates.orgId, ctx.orgId));
+    .where(
+      and(eq(connectorSyncStates.orgId, ctx.orgId), connectedStates(ctx.orgId)),
+    );
 
   if ((credentials?.n ?? 0) === 0 && states.length === 0) {
     return ["no_connectors"];
