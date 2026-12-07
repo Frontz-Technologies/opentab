@@ -1,9 +1,20 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { getMailboxAccountView, MAILBOX_PRESETS } from "@/lib/mailbox";
+import { listExceptions } from "@/lib/documents";
+import {
+  getMailboxAccountView,
+  MAILBOX_PRESETS,
+  MAX_FILE_BYTES,
+  MAX_FILES_PER_DAY,
+  MAX_FILES_PER_RUN,
+  MAX_PARTS_PER_MESSAGE,
+} from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
+import { getMailboxAiState } from "./ai-state";
 import { MailboxForm, type PresetOption } from "./mailbox-form";
+import { PrivacyNotice } from "./privacy-notice";
+import { StatusCard } from "./status-card";
 
 export default async function MailboxSettingsPage() {
   const session = await getSession();
@@ -16,7 +27,12 @@ export default async function MailboxSettingsPage() {
 
   const t = await getTranslations("settings.mailbox");
   const tInt = await getTranslations("settingsIntegrations");
-  const view = await getMailboxAccountView(session.org.id);
+  const orgId = session.org.id;
+  const view = await getMailboxAccountView(orgId);
+  const [ai, todo] = await Promise.all([
+    getMailboxAiState(orgId),
+    view ? listExceptions(orgId) : Promise.resolve([]),
+  ]);
 
   // Only fields the form needs: no password, no counts.
   const account = view && {
@@ -46,11 +62,26 @@ export default async function MailboxSettingsPage() {
       />
       <main className="space-y-6">
         <p className="text-sm text-on-surface/60">{t("description")}</p>
+        <PrivacyNotice
+          folder={view?.folder ?? null}
+          maxAgeDays={view?.maxAgeDays ?? 60}
+          ai={ai}
+          maxFileMb={MAX_FILE_BYTES / (1024 * 1024)}
+          maxPerMail={MAX_PARTS_PER_MESSAGE}
+        />
         <MailboxForm
           key={view?.id ?? "new"}
           account={account}
           presets={presets}
         />
+        {view && (
+          <StatusCard
+            account={view}
+            sync={view.sync}
+            todoCount={todo.length}
+            limits={{ perRun: MAX_FILES_PER_RUN, perDay: MAX_FILES_PER_DAY }}
+          />
+        )}
       </main>
     </>
   );

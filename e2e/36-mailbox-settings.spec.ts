@@ -34,6 +34,18 @@ test.afterAll(async () => {
 const field = (name: string) => page.getByLabel(name, { exact: true });
 const provider = () => page.getByRole("combobox", { name: "Mail provider" });
 
+test("the page says what is read, kept and sent", async () => {
+  await page.goto("/settings/integrations/mailbox");
+  await expect(
+    page.getByText(/Only the folder you choose is read/),
+  ).toBeVisible();
+  await expect(page.getByText(/opened read-only/)).toBeVisible();
+  await expect(
+    page.getByText(/Mail text, subjects and senders are not kept/),
+  ).toBeVisible();
+  await expect(page.getByText(/What goes to the AI provider/)).toBeVisible();
+});
+
 test("a preset fills the server, port and security", async () => {
   await page.goto("/settings/integrations/mailbox");
   await expect(
