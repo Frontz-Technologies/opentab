@@ -361,6 +361,8 @@
     "passwordChanged": "Ο κωδικός άλλαξε επιτυχώς",
     "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν",
     "wrongPassword": "Ο τρέχων κωδικός είναι λανθασμένος",
+    "passwordTooShort": "Ο νέος κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες",
+    "passwordChangeFailed": "Δεν ήταν δυνατή η αλλαγή του κωδικού. Δοκιμάστε ξανά.",
     "profileSaved": "Το προφίλ ενημερώθηκε"
   },
   "settingsAppearance": {

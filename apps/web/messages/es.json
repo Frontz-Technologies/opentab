@@ -361,6 +361,8 @@
     "passwordChanged": "Contraseña cambiada exitosamente",
     "passwordMismatch": "Las contraseñas no coinciden",
     "wrongPassword": "La contraseña actual es incorrecta",
+    "passwordTooShort": "La nueva contraseña debe tener al menos 8 caracteres",
+    "passwordChangeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo.",
     "profileSaved": "Perfil actualizado"
   },
   "settingsAppearance": {
