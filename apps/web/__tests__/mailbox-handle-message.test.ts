@@ -196,14 +196,14 @@ describe("createMessageHandler", () => {
     expect(tally.received).toBe(1);
   });
 
-  it("fails the mail when storing fails, and still counts it", async () => {
+  it("fails the mail when storing fails, and does not count it (it is read again)", async () => {
     const { handler, deps, tally } = setup();
     vi.mocked(deps.stage).mockRejectedValueOnce(new Error("db"));
     const { message } = mail([node("2", "application/pdf", "a.pdf")], {
       "2": PDF,
     });
     await expect(handler(message)).rejects.toThrow("db");
-    expect(tally.messages).toBe(1);
+    expect(tally.messages).toBe(0);
   });
 
   it("builds a key from the uid when the mail has no Message-ID", async () => {

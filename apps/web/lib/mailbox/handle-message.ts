@@ -60,6 +60,7 @@ export function createMessageHandler(
       const item: SkippedItem = { reason, name, date: day };
       local.recentSkipped!.push(item);
     };
+    let done = false;
     try {
       const picked = pickAttachmentParts(message.bodyStructure);
       if (!message.bodyStructure) skip("too_complex", "");
@@ -121,8 +122,10 @@ export function createMessageHandler(
           log.warn("could not queue a file for reading");
         }
       }
+      done = true;
     } finally {
-      Object.assign(tally, mergeCounts(tally, local));
+      // A mail that throws is read again next run: count it once it is done.
+      if (done) Object.assign(tally, mergeCounts(tally, local));
     }
   };
 }
