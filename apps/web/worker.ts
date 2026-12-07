@@ -12,10 +12,12 @@ import { Worker, Queue } from "bullmq";
 import { QUEUE } from "./lib/jobs/types";
 import { getRedisConnection, getRegisteredQueues } from "./lib/jobs/queues";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
+import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processBackup } from "./lib/jobs/processors/backup";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
+import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { beforeSend } from "./lib/sentry/before-send";
 
@@ -129,7 +131,22 @@ async function main() {
     : [
         new Worker(
           QUEUE.CLEANUP_TEMP_FILES,
-          async (job) => processCleanupTempFiles(job.data),
+          async (job) => {
+            // Each step runs even if the other fails; the first error is
+            // rethrown so BullMQ still shows the job as failed.
+            let firstError: unknown;
+            try {
+              await processCleanupTempFiles(job.data);
+            } catch (err) {
+              firstError = err;
+            }
+            try {
+              await processExpirePackages();
+            } catch (err) {
+              firstError ??= err;
+            }
+            if (firstError) throw firstError;
+          },
           { connection: getRedisConnection() },
         ),
         new Worker(
@@ -148,6 +165,14 @@ async function main() {
           QUEUE.FX_PRUNE_CACHE,
           async (job) => processFxPruneCache(job.data),
           { connection: getRedisConnection() },
+        ),
+        new Worker(
+          QUEUE.BUILD_ACCOUNTANT_PACKAGE,
+          async (job) =>
+            processBuildAccountantPackage(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
+          { connection: getRedisConnection(), concurrency: 1 },
         ),
       ];
   if (backupEnabled) {

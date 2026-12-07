@@ -10,4 +10,4 @@ export {
   createDraftExpenseInputSchema,
 } from "./draft-expenses";
 export type { CreateDraftExpenseInput } from "./draft-expenses";
-export { storeSourceFile, getFile } from "./file-storage";
+export { storeSourceFile, getFile, isMissingFileError } from "./file-storage";

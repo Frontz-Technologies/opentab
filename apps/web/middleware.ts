@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isSharePath, SHARE_HEADERS } from "@/lib/share-paths";
 
 const publicPaths = [
   "/login",
@@ -14,14 +15,28 @@ const publicPaths = [
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // The accountant share link is public by design and protected by its own
+  // token, password and cookie. It is matched exactly, before any prefix
+  // list, and always carries the no-referrer, no-store and CSP headers.
+  if (isSharePath(pathname)) {
+    const response = NextResponse.next();
+    for (const [name, value] of Object.entries(SHARE_HEADERS)) {
+      response.headers.set(name, value);
+    }
+    return response;
+  }
+
   if (publicPaths.some((path) => pathname.startsWith(path))) {
     return NextResponse.next();
   }
 
+  // A dot normally means a static file and skips the session check. Nothing
+  // under /share is a file, so a dotted path there is not exempt.
+  const underShare = pathname === "/share" || pathname.startsWith("/share/");
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
-    pathname.includes(".")
+    (pathname.includes(".") && !underShare)
   ) {
     return NextResponse.next();
   }

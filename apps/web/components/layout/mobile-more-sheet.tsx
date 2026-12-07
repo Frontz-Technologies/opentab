@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import {
   BarChart3,
   FileText,
+  FolderArchive,
   MoreHorizontal,
   Package,
   RefreshCw,
@@ -31,6 +32,7 @@ const baseItems: MoreItem[] = [
   { icon: Undo2, labelKey: "creditNotes", href: "/credit-notes" },
   { icon: FileText, labelKey: "quotes", href: "/quotes" },
   { icon: BarChart3, labelKey: "reports", href: "/reports" },
+  { icon: FolderArchive, labelKey: "accountant", href: "/accountant" },
   { icon: Settings, labelKey: "settings", href: "/settings" },
 ];
 

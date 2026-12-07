@@ -22,6 +22,7 @@ const STRICT_LIB_MODULES = [
   "net-safety",
   "tool-catalogue",
   "documents",
+  "accountant-package",
 ];
 
 const eslintConfig = [
