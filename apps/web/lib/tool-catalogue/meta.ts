@@ -17,7 +17,7 @@ export const CAVEAT_TEXT = {
   supplier_credit_notes_not_modelled:
     "Credit notes received from suppliers are not recorded in OpenTab, so they are not subtracted.",
   period_open:
-    "The period has not ended yet, so these figures are partial: more documents dated inside it may still be added.",
+    "The period has not ended yet, so these figures can still change: more documents dated inside it may still be added.",
   missing_vat_is_a_guess:
     "Expenses flagged for missing VAT are a guess: a domestic or unknown supplier and every line at 0% VAT. Some may be correct (exempt or zero-rated).",
   no_connectors:
@@ -26,6 +26,10 @@ export const CAVEAT_TEXT = {
     "A connector is configured but has not completed a sync yet, so documents from the source may be missing.",
   sync_error:
     "At least one connector failed its last sync, so documents from the source may be missing.",
+  vat_period_assumed:
+    "No VAT filing period is set for this business, so quarterly (calendar quarters) is assumed.",
+  carry_forward_not_modelled:
+    "VAT credit carried forward from earlier periods and VAT already paid are not included.",
 } as const;
 
 export type CaveatCode = keyof typeof CAVEAT_TEXT;
