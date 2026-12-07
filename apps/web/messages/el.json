@@ -165,7 +165,23 @@
     "outstandingVatHint": "με ΦΠΑ",
     "marginLabel": "{value}% περιθώριο",
     "comparedWith": "έναντι των ίδιων ημερομηνιών πέρυσι",
-    "comparedWithSoFar": "έναντι των ίδιων ημερομηνιών πέρυσι, η περίοδος δεν έχει τελειώσει"
+    "comparedWithSoFar": "έναντι των ίδιων ημερομηνιών πέρυσι, η περίοδος δεν έχει τελειώσει",
+    "insights": {
+      "overdueTitle": "{count, plural, one {# εκπρόθεσμο τιμολόγιο} other {# εκπρόθεσμα τιμολόγια}}",
+      "overdueDescription": "Το ποσό {amount} είναι εκπρόθεσμο.",
+      "overdueAction": "Προβολή εκπρόθεσμων",
+      "revenueUpTitle": "Τα έσοδα αυξήθηκαν",
+      "revenueDownTitle": "Τα έσοδα μειώθηκαν",
+      "revenueChange": "Τα έσοδα άλλαξαν κατά {change}% σε σχέση με τις ίδιες ημερομηνίες πέρυσι.",
+      "vatEndsTodayTitle": "Η περίοδος ΦΠΑ λήγει σήμερα",
+      "vatEndsInTitle": "{days, plural, one {Η περίοδος ΦΠΑ λήγει σε # ημέρα} other {Η περίοδος ΦΠΑ λήγει σε # ημέρες}}",
+      "vatDescription": "Ετοιμάστε την αναφορά ΦΠΑ.",
+      "vatAction": "Προβολή αναφοράς ΦΠΑ",
+      "expenseSpikeTitle": "Απότομη αύξηση εξόδων: {category}",
+      "expenseSpikeDescription": "Η κατηγορία {category} είναι {multiple} φορές πάνω από τον μέσο όρο δαπανών κατηγορίας.",
+      "topClientTitle": "Μεγάλη συγκέντρωση πελατών",
+      "topClientDescription": "Ο πελάτης {client} αντιπροσωπεύει το {percent}% των εσόδων σας."
+    }
   },
   "quickSetup": {
     "title": "Ξεκινήστε",

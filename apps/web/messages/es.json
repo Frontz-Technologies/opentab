@@ -165,7 +165,23 @@
     "outstandingVatHint": "con IVA",
     "marginLabel": "{value}% margen",
     "comparedWith": "frente a las mismas fechas del año pasado",
-    "comparedWithSoFar": "frente a las mismas fechas del año pasado, el periodo no ha terminado"
+    "comparedWithSoFar": "frente a las mismas fechas del año pasado, el periodo no ha terminado",
+    "insights": {
+      "overdueTitle": "{count, plural, one {# factura vencida} other {# facturas vencidas}}",
+      "overdueDescription": "{amount} está vencido.",
+      "overdueAction": "Ver vencidas",
+      "revenueUpTitle": "Los ingresos suben",
+      "revenueDownTitle": "Los ingresos bajan",
+      "revenueChange": "Los ingresos han cambiado un {change}% respecto a las mismas fechas del año pasado.",
+      "vatEndsTodayTitle": "El periodo de IVA termina hoy",
+      "vatEndsInTitle": "{days, plural, one {El periodo de IVA termina en # día} other {El periodo de IVA termina en # días}}",
+      "vatDescription": "Prepara tu informe de IVA.",
+      "vatAction": "Ver informe de IVA",
+      "expenseSpikeTitle": "Pico de gastos: {category}",
+      "expenseSpikeDescription": "{category} es {multiple} veces el gasto medio por categoría.",
+      "topClientTitle": "Alta concentración de clientes",
+      "topClientDescription": "{client} representa el {percent}% de tus ingresos."
+    }
   },
   "quickSetup": {
     "title": "Primeros pasos",

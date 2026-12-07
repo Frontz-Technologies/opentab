@@ -18,6 +18,7 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     outstanding: { total: 0, overdueTotal: 0, overdueCount: 0 },
     revenueByClient: [],
     countryCode: null,
+    currency: "EUR",
     period: "month",
     today: "2026-12-10",
     periodUnfinished: false,
@@ -84,6 +85,17 @@ describe("overdueInvoicesInsight", () => {
     expect(card!.action?.href).toBe("/invoices?filter=overdue");
   });
 
+  it("names the overdue amount in the organisation's currency", () => {
+    const card = overdueInvoicesInsight(
+      makeCtx({
+        currency: "USD",
+        outstanding: { total: 500, overdueTotal: 100, overdueCount: 1 },
+      }),
+    );
+    expect(card!.money).toEqual({ amount: { amount: 100, currency: "USD" } });
+    expect(card!.values).toEqual({ count: 1 });
+  });
+
   it("returns null when no overdue", () => {
     const card = overdueInvoicesInsight(
       makeCtx({
@@ -121,8 +133,7 @@ describe("topClientInsight", () => {
     );
     expect(card).not.toBeNull();
     expect(card!.type).toBe("info");
-    expect(card!.description).toContain("Big Corp");
-    expect(card!.description).toContain("60%");
+    expect(card!.values).toEqual({ client: "Big Corp", percent: "60" });
   });
 
   it("returns null when max client is 40%", () => {
@@ -187,7 +198,7 @@ describe("expenseSpikeInsight", () => {
     );
     expect(card).not.toBeNull();
     expect(card!.type).toBe("risk");
-    expect(card!.description).toContain("Software");
+    expect(card!.values?.category).toBe("Software");
   });
 
   it("returns null when categories are balanced", () => {
@@ -265,6 +276,7 @@ describe("InsightCard.icon shape", () => {
         },
       ],
       countryCode: "GR",
+      currency: "EUR",
       period: "month",
       today: "2026-12-10",
       periodUnfinished: false,
@@ -315,12 +327,14 @@ describe("vatFilingInsight", () => {
   const gr = (today: string) => makeCtx({ countryCode: "GR", today });
 
   it.each([
-    ["2026-12-15", "VAT period ends in 16 days"],
-    ["2026-12-30", "VAT period ends in 1 day"],
-    ["2026-12-31", "VAT period ends today"],
-    ["2026-03-20", "VAT period ends in 11 days"],
-  ])("on %s says %s", (today, title) => {
-    expect(vatFilingInsight(gr(today))?.title).toBe(title);
+    ["2026-12-15", "vatEndsInTitle", 16],
+    ["2026-12-30", "vatEndsInTitle", 1],
+    ["2026-12-31", "vatEndsTodayTitle", 0],
+    ["2026-03-20", "vatEndsInTitle", 11],
+  ])("on %s says %s with %i days", (today, titleKey, days) => {
+    const card = vatFilingInsight(gr(today));
+    expect(card?.titleKey).toBe(titleKey);
+    expect(card?.values).toEqual({ days });
   });
 
   it("stays quiet more than 20 days before the quarter ends", () => {
@@ -329,8 +343,8 @@ describe("vatFilingInsight", () => {
 
   it("names no amount", () => {
     const card = vatFilingInsight(gr("2026-12-15"))!;
-    expect(`${card.title} ${card.description}`).not.toMatch(/[€$%]/);
-    expect(card.description).not.toMatch(/\d/);
+    expect(card.money).toBeUndefined();
+    expect(Object.keys(card.values ?? {})).toEqual(["days"]);
   });
 
   it("is absent without a VAT report", () => {

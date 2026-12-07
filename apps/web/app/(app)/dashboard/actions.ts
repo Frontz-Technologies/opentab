@@ -148,6 +148,7 @@ export async function getDashboardData(
         },
         revenueByClient,
         countryCode: session.org.countryCode,
+        currency: session.org.defaultCurrency,
         period,
         today,
         periodUnfinished: unfinished,
