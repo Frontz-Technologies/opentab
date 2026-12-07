@@ -54,6 +54,10 @@ export async function readMailboxNow(): Promise<ControlResult> {
   }
 }
 
+/** A re-read may start at most this often per organisation (one instance). */
+const REREAD_GAP_MS = 60 * 1000;
+const lastReread = new Map<string, number>();
+
 /**
  * "Re-read the folder": starts the first-read window again and gives mails
  * that failed another try. Mails already received are not created twice.
@@ -61,6 +65,11 @@ export async function readMailboxNow(): Promise<ControlResult> {
 export async function rereadMailboxFolder(): Promise<ControlResult> {
   const orgId = await adminOrgId();
   if (!orgId) return FORBIDDEN;
+  const last = lastReread.get(orgId);
+  if (last !== undefined && Date.now() - last < REREAD_GAP_MS) {
+    return { ok: false, code: "too_soon" };
+  }
+  lastReread.set(orgId, Date.now());
   const done = await resetMailboxCursor(orgId);
   refresh();
   return done ? { ok: true } : { ok: false, code: "not_configured" };
