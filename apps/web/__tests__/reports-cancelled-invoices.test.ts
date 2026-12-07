@@ -94,6 +94,7 @@ describe("cancelled invoices and their credit notes in the reports", () => {
     net: number,
     date: string,
     status: number = CN.PUBLISHED,
+    currencyCode = "EUR",
   ) {
     const m = money(net);
     const [cn] = await db
@@ -106,6 +107,7 @@ describe("cancelled invoices and their credit notes in the reports", () => {
         invoiceId,
         issueDate: date,
         status,
+        currencyCode,
         subtotal: m.net,
         taxAmount: m.tax,
         total: m.total,
@@ -198,6 +200,14 @@ describe("cancelled invoices and their credit notes in the reports", () => {
     await creditNote(o, inv, 100, "2026-04-11", CN.CANCELLED);
     expect(await figures(o, Q1)).toEqual({ revenue: 0, vat: 0 });
     expect(await figures(o, Q2)).toEqual({ revenue: 0, vat: 0 });
+  });
+
+  it("a note in another currency with the same number does not make the credit full", async () => {
+    const o = await org();
+    const inv = await invoice(o, S.CANCELLED, 100, "2026-03-31");
+    // 124.00 in JPY is not 124.00 in EUR: the invoice stays uncredited.
+    await creditNote(o, inv, 100, "2026-04-10", CN.PUBLISHED, "JPY");
+    expect(await figures(o, Q1)).toEqual({ revenue: 0, vat: 0 });
   });
 
   it("another organisation's note neither completes the credit nor counts", async () => {

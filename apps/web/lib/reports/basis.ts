@@ -8,8 +8,8 @@ import {
  * What the report queries count, in one place. The SQL in `queries.ts` reads
  * the status lists below, and the tool catalogue reads the same constants for
  * its `meta.basis` and descriptions, so a change to what "revenue" or "unpaid"
- * means is made here. One more rule lives in `creditNoteOfLiveInvoice`
- * (`sql.ts`, `invoiceCounts` and `creditNoteCounts`): a cancelled invoice
+ * means is made here. One more rule lives in `sql.ts` (`invoiceCounts` and
+ * `creditNoteCounts`): a cancelled invoice
  * credited in full still counts, and any other cancelled invoice and its
  * credit notes count as nothing.
  */
