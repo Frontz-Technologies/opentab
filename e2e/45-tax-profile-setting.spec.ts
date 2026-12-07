@@ -63,7 +63,17 @@ test("setting a field back to not set clears it", async () => {
 });
 
 test("a save from an older tab does not undo what another tab saved", async () => {
-  const stale = await page.context().newPage();
+  // A second tab of the same signed-in user (the shared page has its own
+  // context, so a new context carries over its session).
+  const staleContext = await page
+    .context()
+    .browser()!
+    .newContext({
+      storageState: await page.context().storageState(),
+      baseURL: new URL(page.url()).origin,
+      viewport: page.viewportSize() ?? undefined,
+    });
+  const stale = await staleContext.newPage();
   await stale.goto("/settings/organisation");
   await expect(
     stale.locator('[data-testid="vat-period"]:visible'),
@@ -83,7 +93,7 @@ test("a save from an older tab does not undo what another tab saved", async () =
     .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(stale.getByText("Changes saved successfully")).toBeVisible();
-  await stale.close();
+  await staleContext.close();
 
   await page.reload();
   await expect(trigger("vat-period")).toContainText("Quarterly");
