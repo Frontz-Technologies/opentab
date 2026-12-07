@@ -57,7 +57,14 @@ export function sameMailbox(
     "id" | "host" | "port" | "security" | "username" | "folder"
   >,
 ): boolean {
-  return a.id === b.id && a.folder === b.folder && sameDestination(a, b);
+  return (
+    a.id === b.id &&
+    a.folder === b.folder &&
+    a.host === b.host &&
+    a.port === b.port &&
+    a.security === b.security &&
+    a.username === b.username
+  );
 }
 
 /** Decrypts the stored password. Call only to open a connection. */
