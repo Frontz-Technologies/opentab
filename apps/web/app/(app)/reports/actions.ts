@@ -69,6 +69,8 @@ export async function getPnlReport(
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
 
   const start = new Date(startDate);
   const end = new Date(endDate);
@@ -112,6 +114,7 @@ export async function getPnlReport(
       revenueChange: percentChange(rev.total, prevRev.total),
       expenseChange: percentChange(exp.total, prevExp.total),
       profitChange: percentChange(netProfit, prevNetProfit),
+      periodRunning: endDate > today,
     },
   };
 }

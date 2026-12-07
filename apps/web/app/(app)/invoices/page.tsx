@@ -49,7 +49,7 @@ export default async function InvoicesPage({
       .select()
       .from(invoices)
       .where(where)
-      .orderBy(desc(invoices.createdAt))
+      .orderBy(desc(invoices.createdAt), desc(invoices.id))
       .limit(DEFAULT_PAGE_SIZE)
       .offset(paginationOffset(page)),
     db.select({ total: count() }).from(invoices).where(where),
@@ -143,6 +143,9 @@ export default async function InvoicesPage({
           today={today}
           overdueOnly={overdueOnly}
           initialFilter={initialFilter}
+          initialSearch={
+            typeof params.q === "string" ? params.q.slice(0, 200) : undefined
+          }
           baseCurrency={session.org.defaultCurrency}
           showMyData={mydataConnected}
           mydataStatusByInvoice={mydataStatusByInvoice}

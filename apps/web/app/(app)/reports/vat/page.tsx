@@ -30,7 +30,11 @@ export default async function VatReportPage() {
       />
       <main className="px-8 py-8 max-w-7xl mx-auto">
         <ReportsTabs active="vat" provider={provider} />
-        <VatClient defaultStart={startDate} defaultEnd={endDate} />
+        <VatClient
+          defaultStart={startDate}
+          defaultEnd={endDate}
+          currency={session.org.defaultCurrency}
+        />
       </main>
     </>
   );

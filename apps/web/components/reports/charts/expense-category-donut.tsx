@@ -2,6 +2,7 @@
 
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
 import { useChartTheme } from "@/hooks/use-chart-theme";
+import { useChartMoney } from "./use-chart-money";
 
 interface CategoryData {
   category: string;
@@ -9,16 +10,14 @@ interface CategoryData {
   percentage: number;
 }
 
-function formatCurrency(value: number): string {
-  return `\u20AC${value.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function CustomTooltip({
   active,
   payload,
+  formatCurrency,
 }: {
   active?: boolean;
   payload?: Array<{ payload: CategoryData }>;
+  formatCurrency: (n: number) => string;
 }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
@@ -35,11 +34,14 @@ function CustomTooltip({
 export function ExpenseCategoryDonut({
   data,
   totalExpenses,
+  currency,
 }: {
   data: CategoryData[];
   totalExpenses: number;
+  currency: string;
 }) {
   const theme = useChartTheme();
+  const { full: formatCurrency } = useChartMoney(currency);
   if (!data.length) return null;
   const colors = theme.series;
   return (
@@ -64,7 +66,9 @@ export function ExpenseCategoryDonut({
                 />
               ))}
             </Pie>
-            <Tooltip content={<CustomTooltip />} />
+            <Tooltip
+              content={<CustomTooltip formatCurrency={formatCurrency} />}
+            />
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
