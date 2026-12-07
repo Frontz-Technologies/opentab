@@ -262,7 +262,7 @@ export function MyDataSettingsForm({
           {tCommon("decryptNotice")}
         </p>
 
-        <div className="flex gap-2 pt-2">
+        <div className="flex flex-wrap gap-2 pt-2">
           <Button type="submit" disabled={isPending}>
             {t("save")}
           </Button>
