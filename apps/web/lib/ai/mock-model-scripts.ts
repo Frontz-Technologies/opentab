@@ -8,6 +8,8 @@ export type MockScriptKind =
   | "error"
   | "expense"
   | "code"
+  | "tool"
+  | "tool-fail"
   | "after-tool";
 export type MockChunk = Record<string, unknown> & { type: string };
 
@@ -32,7 +34,32 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:error]")) return "error";
   if (text.includes("[e2e:expense]")) return "expense";
   if (text.includes("[e2e:code]")) return "code";
+  if (text.includes("[e2e:tool-fail]")) return "tool-fail";
+  if (/\[e2e:tool:[a-z_]+\]/.test(text)) return "tool";
   return "default";
+}
+
+/**
+ * Text after a tool ran: the headline number of the last tool result, so a
+ * test can compare the text with the card, or a neutral line after a failure.
+ */
+export function afterToolText(prompt: Prompt): string {
+  const last = prompt[prompt.length - 1];
+  const result =
+    last?.role === "tool"
+      ? last.content.find((p) => p.type === "tool-result")
+      : undefined;
+  const output = (result as { output?: { type: string; value?: unknown } })
+    ?.output;
+  if (!output || output.type !== "json") {
+    return result ? "The data could not be loaded." : "Done.";
+  }
+  const value = output.value as {
+    total?: number;
+    totals?: { outstanding?: number };
+  };
+  const headline = value.total ?? value.totals?.outstanding;
+  return typeof headline === "number" ? `Total: ${headline}` : "Done.";
 }
 
 export const MOCK_SLOW_DELTAS = [
@@ -70,8 +97,30 @@ function textBlock(id: string, deltas: string[]): MockChunk[] {
   return chunks;
 }
 
-export function buildMockScript(kind: MockScriptKind): MockChunk[] {
+function toolCall(toolName: string, input: unknown): MockChunk[] {
+  return [
+    {
+      type: "tool-call",
+      toolCallId: `call-${toolName}-1`,
+      toolName,
+      input: JSON.stringify(input),
+    },
+    finish("tool-calls"),
+  ];
+}
+
+export function buildMockScript(
+  kind: MockScriptKind,
+  prompt: Prompt = [],
+): MockChunk[] {
   switch (kind) {
+    case "tool": {
+      const name = /\[e2e:tool:([a-z_]+)\]/.exec(getLastUserText(prompt))?.[1];
+      return toolCall(name ?? "unknown", {});
+    }
+    case "tool-fail":
+      // A period no tool accepts: the tool refuses it with an error text.
+      return toolCall("get_revenue_summary", { period: "never" });
     case "default":
       return [
         ...textBlock("t1", ["Hello", " from", " the", " mock", " model."]),
@@ -112,6 +161,9 @@ export function buildMockScript(kind: MockScriptKind): MockChunk[] {
         finish("tool-calls"),
       ];
     case "after-tool":
-      return [...textBlock("t1", ["Done."]), finish("stop")];
+      return [
+        ...textBlock("t1", [afterToolText(prompt) || "Done."]),
+        finish("stop"),
+      ];
   }
 }

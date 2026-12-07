@@ -12,6 +12,8 @@ const CHUNK_DELAY_MS: Record<MockScriptKind, number> = {
   error: 0,
   expense: 0,
   code: 0,
+  tool: 0,
+  "tool-fail": 0,
   "after-tool": 0,
 };
 
@@ -25,7 +27,7 @@ export function createMockChatModel() {
       const kind = pickMockScriptKind(options.prompt);
       return {
         stream: simulateReadableStream({
-          chunks: buildMockScript(kind),
+          chunks: buildMockScript(kind, options.prompt),
           initialDelayInMs: 0,
           chunkDelayInMs: CHUNK_DELAY_MS[kind],
         }),

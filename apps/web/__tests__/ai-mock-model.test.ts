@@ -41,6 +41,61 @@ describe("mock chat model scripts", () => {
     expect(pickMockScriptKind(prompt)).toBe("after-tool");
   });
 
+  it("picks the tool scripts from their markers", () => {
+    expect(
+      pickMockScriptKind(userPrompt("[e2e:tool:list_top_clients] x")),
+    ).toBe("tool");
+    expect(pickMockScriptKind(userPrompt("[e2e:tool-fail] x"))).toBe(
+      "tool-fail",
+    );
+  });
+
+  it("calls the named catalogue tool with empty input", () => {
+    const call = buildMockScript(
+      "tool",
+      userPrompt("[e2e:tool:get_revenue_summary]"),
+    ).find((chunk) => chunk.type === "tool-call");
+    expect(call).toMatchObject({
+      toolName: "get_revenue_summary",
+      input: "{}",
+    });
+  });
+
+  it("calls a tool with input it refuses for the tool-fail script", () => {
+    const call = buildMockScript("tool-fail").find(
+      (chunk) => chunk.type === "tool-call",
+    );
+    expect(call).toMatchObject({ toolName: "get_revenue_summary" });
+  });
+
+  it("writes the headline number of the tool result after a tool ran", () => {
+    const withOutput = (output: unknown): Prompt => [
+      ...userPrompt("[e2e:tool:get_revenue_summary]"),
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "c",
+            toolName: "get_revenue_summary",
+            output,
+          },
+        ],
+      } as never,
+    ];
+    const text = (prompt: Prompt) =>
+      buildMockScript("after-tool", prompt).find(
+        (chunk) => chunk.type === "text-delta",
+      )?.delta;
+
+    expect(text(withOutput({ type: "json", value: { total: 1240.5 } }))).toBe(
+      "Total: 1240.5",
+    );
+    expect(text(withOutput({ type: "error-text", value: "boom" }))).toBe(
+      "The data could not be loaded.",
+    );
+  });
+
   it("streams the slow script as one text delta per word", () => {
     const deltas = buildMockScript("slow").filter(
       (chunk) => chunk.type === "text-delta",

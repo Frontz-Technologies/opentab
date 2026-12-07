@@ -15,6 +15,8 @@ import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
+import { dropUnknownToolParts } from "@/lib/ai/drop-unknown-tool-parts";
+import { getToolContext } from "@/lib/tool-catalogue";
 import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
@@ -93,7 +95,9 @@ export async function POST(req: Request): Promise<Response> {
   // Set up before the turn is saved: a failure here must leave the thread
   // as it was, so the user's retry (or approval) still works.
   const model = await createChatModel(settings.apiKey, settings.model);
-  const system = await getSystemPrompt(session);
+  // Read once per turn: the tools and the prompt share the user's "today".
+  const toolContext = await getToolContext(session);
+  const system = await getSystemPrompt(session, toolContext.timeZone);
 
   const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
   if (!turn.ok) {
@@ -101,11 +105,16 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const tools = createTools(orgId, {
+  const tools = createTools(toolContext, {
     role: session.role,
     countryCode: session.org.countryCode,
   });
-  const messages = await convertToModelMessages(turn.messages, {
+  // Saved threads can hold results of tools this version no longer offers.
+  const history = dropUnknownToolParts(
+    turn.messages,
+    new Set(Object.keys(tools)),
+  );
+  const messages = await convertToModelMessages(history, {
     tools,
     ignoreIncompleteToolCalls: true,
   });
