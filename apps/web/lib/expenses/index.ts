@@ -24,3 +24,4 @@ export type {
 } from "./ai-extraction";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
+export { ensureCategoriesSeeded } from "./category-seed";
