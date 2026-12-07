@@ -5,10 +5,9 @@ const { m } = vi.hoisted(() => ({ m: { request: vi.fn() } }));
 
 vi.mock("node:https", () => ({ request: m.request }));
 vi.mock("@/lib/net-safety/assert-public-address", () => ({
-  assertPublicAddress: vi.fn(async () => ({
-    address: "93.184.216.34",
-    family: 4,
-  })),
+  assertPublicAddresses: vi.fn(async () => [
+    { address: "93.184.216.34", family: 4 },
+  ]),
 }));
 
 const { safeFetch } = await import("@/lib/net-safety/safe-fetch");
