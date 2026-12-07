@@ -99,7 +99,7 @@ export async function processSourceRecord(
   }
 
   try {
-    return await readAndSettle(orgId, id, row, allowed.secret);
+    return await readAndSettle(orgId, id, row);
   } catch (err) {
     log.warn("reading a file failed", {
       // Only our own codes: other messages can hold what the model read.
@@ -121,20 +121,26 @@ async function readAndSettle(
   orgId: string,
   id: string,
   row: NonNullable<Awaited<ReturnType<typeof getStagedSource>>>,
-  secret: AiSecret,
 ): Promise<{ status: SourceReadStatus }> {
   if (!row.mimeType || !READABLE_TYPES.has(row.mimeType)) {
     await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
     return { status: "incomplete" };
   }
   const buffer = await getFile(row.filePath!);
+  // Storage can be slow: Pause, Disconnect or AI off may have happened since
+  // the first check. Look again right before the file leaves.
+  const now = await gate(orgId);
+  if ("state" in now) {
+    await setReadState(orgId, id, now.state, { from: WAITING });
+    return { status: now.state };
+  }
   const data = await extractReceiptData(
     buffer,
     row.mimeType,
-    secret.apiKey,
-    secret.model,
+    now.secret.apiKey,
+    now.secret.model,
     [],
-    secret.baseUrl,
+    now.secret.baseUrl,
   );
   // `null` is a provider or parsing failure, not a verdict: retry.
   if (!data) throw new Error("read_failed");
