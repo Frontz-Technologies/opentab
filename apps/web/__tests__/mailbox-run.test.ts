@@ -1,0 +1,300 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { and, eq } from "drizzle-orm";
+import { UnrecoverableError } from "bullmq";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  connectorSyncStates,
+  inboundDocuments,
+  mailboxAccounts,
+  organisations,
+} from "@opentab/db/schema";
+import {
+  resetServer,
+  server,
+  setMessages,
+  type FakeMessage,
+} from "./helpers/fake-imap";
+
+// The poll job end to end on the fake mail server and PGlite: staging,
+// limits, the saved list of given-up mails, and the sweep. Models and the
+// queue are replaced; nothing here reads a file with AI.
+
+const { dbHolder, lookupMock, logs, queued, files } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  lookupMock: vi.fn(),
+  logs: [] as unknown[],
+  queued: [] as string[],
+  files: new Map<string, Buffer>(),
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(
+    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
+      if (buffer.toString("latin1").includes("BROKEN")) {
+        throw new Error("storage down");
+      }
+      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
+      files.set(key, buffer);
+      return key;
+    },
+  ),
+  getFile: vi.fn(async (key: string) => files.get(key)),
+}));
+vi.mock("@/lib/jobs", () => ({
+  enqueueSourceRead: vi.fn(async (_org: string, id: string) => {
+    queued.push(id);
+  }),
+  enqueueMailboxPoll: vi.fn(),
+}));
+vi.mock("@/lib/logging", () => {
+  const record = (msg: string, data?: unknown) => logs.push([msg, data]);
+  return {
+    createLogger: () => ({
+      debug: record,
+      info: record,
+      warn: record,
+      error: record,
+      time: () => () => undefined,
+    }),
+  };
+});
+vi.mock("imapflow", async () => {
+  const m = await import("./helpers/fake-imap");
+  return { ImapFlow: m.FakeImapFlow };
+});
+vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
+
+import {
+  processMailboxPoll,
+  resetMailboxCursor,
+  saveMailboxAccount,
+} from "@/lib/mailbox";
+import { stageSourceFile } from "@/lib/documents";
+
+const HOST = "imap.acme-books.test";
+const base = {
+  preset: "custom" as const,
+  host: HOST,
+  port: 993,
+  security: "tls" as const,
+  username: "robot@acme-books.test",
+  password: "imap-test-password",
+  folder: "INBOX",
+  enabled: true,
+  maxAgeDays: 60,
+};
+const SECRET_NAME = "invoice-secret-name.pdf";
+
+const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);
+const msg = (uid: number, text: string, name = SECRET_NAME): FakeMessage => ({
+  uid,
+  messageId: `<m${uid}@mail.test>`,
+  internalDate: new Date(Date.now() - 2 * 86_400_000),
+  bodyStructure: {
+    type: "application/pdf",
+    part: "1",
+    size: 100,
+    dispositionParameters: { filename: name },
+  },
+  parts: { "1": pdf(text) },
+});
+
+describe("mailbox poll job", () => {
+  let teardown: () => Promise<void>;
+  let n = 0;
+  let orgId: string;
+  const db = () => dbHolder.current;
+
+  const rows = () =>
+    db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.orgId, orgId));
+  async function counts() {
+    const [acct] = await db()
+      .select()
+      .from(mailboxAccounts)
+      .where(eq(mailboxAccounts.orgId, orgId));
+    const [row] = await db()
+      .select()
+      .from(connectorSyncStates)
+      .where(
+        and(
+          eq(connectorSyncStates.orgId, orgId),
+          eq(connectorSyncStates.connector, `mailbox:${acct.id}`),
+        ),
+      );
+    return row.lastCountsJson as Record<string, unknown> & {
+      givenUp?: { uid: number }[];
+    };
+  }
+
+  beforeAll(async () => {
+    process.env.ENCRYPTION_KEY = "cd".repeat(32);
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+  beforeEach(async () => {
+    resetServer();
+    logs.length = 0;
+    queued.length = 0;
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    n++;
+    const [org] = await db()
+      .insert(organisations)
+      .values({ name: `Org ${n}`, slug: `run-org-${n}` })
+      .returning();
+    orgId = org.id;
+    const saved = await saveMailboxAccount(orgId, base);
+    if (saved.kind !== "ok") throw new Error("setup failed");
+  });
+
+  it("stores one unread file per new PDF, queues one read, and finds nothing the second time", async () => {
+    setMessages([msg(1, "one")]);
+    expect(await processMailboxPoll({ orgId })).toEqual({ status: "ok" });
+    const [row] = await rows();
+    expect(row).toMatchObject({
+      source: "mailbox",
+      amount: null,
+      fileName: "invoice-secret-name.pdf",
+    });
+    expect(row.externalRef).toMatch(/^[0-9a-f]{32}#[0-9a-f]{64}$/);
+    expect(queued).toEqual([row.id]);
+
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(1);
+
+    // The same bytes in another mail are known, not stored again.
+    setMessages([msg(1, "one"), msg(2, "one")]);
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(1);
+    expect(await counts()).toMatchObject({ known: 1, received: 0 });
+  });
+
+  it("logs counts and codes only: no file name, Message-ID or host", async () => {
+    setMessages([msg(1, "logged")]);
+    await processMailboxPoll({ orgId });
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain("invoice-secret-name");
+    expect(text).not.toContain("m1@mail.test");
+    expect(text).not.toContain(HOST);
+    expect(text).not.toContain("imap-test-password");
+    expect(logs.length).toBeGreaterThan(0);
+  });
+
+  it("stops at 20 new files in a run, keeps the cursor, and the next run continues", async () => {
+    setMessages(Array.from({ length: 25 }, (_, i) => msg(i + 1, `file ${i}`)));
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(20);
+    expect(await counts()).toMatchObject({
+      pausedBy: "run_limit",
+      received: 20,
+    });
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(25);
+    expect(await counts()).not.toHaveProperty("pausedBy");
+  });
+
+  it("stops before the first mail when 100 files came in the last 24 hours", async () => {
+    await db()
+      .insert(inboundDocuments)
+      .values(
+        Array.from({ length: 100 }, (_, i) => ({
+          orgId,
+          countryCode: "GR",
+          kind: "invoice",
+          source: "mailbox",
+          externalRef: `old-${i}`,
+          fetchedAt: new Date(),
+        })),
+      );
+    setMessages([msg(1, "late")]);
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(100);
+    expect(await counts()).toMatchObject({ pausedBy: "day_limit" });
+  });
+
+  it("keeps a mail given up after three runs in the saved list, and drops it on reset", async () => {
+    setMessages([msg(1, "BROKEN"), msg(2, "fine")]);
+    for (let i = 0; i < 3; i++) await processMailboxPoll({ orgId });
+    expect((await counts()).givenUp).toMatchObject([{ uid: 1 }]);
+    // A later run with other mail does not forget it.
+    setMessages([msg(1, "BROKEN"), msg(2, "fine"), msg(3, "newer")]);
+    await processMailboxPoll({ orgId });
+    expect((await counts()).givenUp).toMatchObject([{ uid: 1 }]);
+    expect(JSON.stringify(await counts())).not.toContain("invoice-secret");
+    await resetMailboxCursor(orgId);
+    expect(await counts()).not.toHaveProperty("givenUp");
+  });
+
+  it("queues stored files that wait, but not fresh ones, and nothing when the mailbox is off", async () => {
+    setMessages([]);
+    const stage = async (text: string) => {
+      const out = await stageSourceFile(orgId, {
+        buffer: pdf(text),
+        name: "w.pdf",
+        mimeType: "application/pdf",
+        externalRef: `w-${text}`,
+        mailDate: "2026-03-09",
+      });
+      if (out.kind !== "staged") throw new Error("expected staged");
+      return out.inboundDocumentId;
+    };
+    const stale = await stage("stale");
+    await stage("fresh");
+    await db()
+      .update(inboundDocuments)
+      .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
+      .where(eq(inboundDocuments.id, stale));
+    await processMailboxPoll({ orgId });
+    expect(queued).toEqual([stale]);
+
+    queued.length = 0;
+    await db()
+      .update(mailboxAccounts)
+      .set({ enabled: false })
+      .where(eq(mailboxAccounts.orgId, orgId));
+    expect(await processMailboxPoll({ orgId })).toEqual({
+      status: "not_configured",
+    });
+    expect(queued).toEqual([]);
+  });
+
+  it("ends quietly with a code on a refused login, and rejects a bad payload", async () => {
+    server.connectError = Object.assign(new Error("no"), {
+      authenticationFailed: true,
+    });
+    expect(await processMailboxPoll({ orgId })).toEqual({
+      status: "auth_failed",
+    });
+    await expect(processMailboxPoll({ orgId: "x" })).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
+  });
+});

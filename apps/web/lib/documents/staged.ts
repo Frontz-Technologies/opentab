@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import {
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
@@ -138,4 +138,34 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
     )
     .orderBy(desc(inboundDocuments.fetchedAt))
     .limit(Math.min(Math.max(limit, 1), 100));
+}
+
+/**
+ * Ids of stored, unread mailbox files that have waited since before `before`
+ * with no reading under way: still `pending` (the job was lost), or waiting
+ * for AI or a resumed mailbox. The caller queues them again. Oldest first,
+ * at most `limit`.
+ */
+export async function listWaitingSources(
+  orgId: string,
+  before: Date,
+  limit = 50,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        isNull(inboundDocuments.amount),
+        isNotNull(inboundDocuments.filePath),
+        lt(inboundDocuments.updatedAt, before),
+        sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${READ_STATE.PENDING}, ${READ_STATE.NO_AI}, ${READ_STATE.STOPPED})`,
+      ),
+    )
+    .orderBy(inboundDocuments.updatedAt)
+    .limit(Math.min(Math.max(limit, 1), 200));
+  return rows.map((r) => r.id);
 }

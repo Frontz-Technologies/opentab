@@ -40,6 +40,10 @@ export * from "./limits";
 export { mergeCounts, emptyCounts, pushRecentSkipped } from "./tally";
 export type { RunCounts, SkippedItem } from "./tally";
 export { createMessageHandler } from "./handle-message";
+export { processMailboxPoll } from "./run";
+export { processMailboxTick, isMailboxDue } from "./tick";
+export { requestMailboxPoll } from "./request";
+export type { RequestPollOutcome } from "./request";
 export { isPrivateMailboxAllowed } from "./endpoint";
 export type {
   MailboxAccountView,

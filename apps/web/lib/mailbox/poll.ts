@@ -395,10 +395,11 @@ async function recordOutcome(
   await writeSyncState(ctx.orgId, ctx.accountId, {
     lastSuccessAt: new Date(),
     lastError: null,
-    lastCountsJson: mergeCounts(tally, {
-      ...ctx.counts,
-      reset: outcome.reset === true,
-    }),
+    // After a renumbering the old UIDs mean other mails: drop them.
+    lastCountsJson: mergeCounts(
+      outcome.reset ? { ...tally, givenUp: undefined } : tally,
+      { ...ctx.counts, reset: outcome.reset === true },
+    ),
   });
 }
 

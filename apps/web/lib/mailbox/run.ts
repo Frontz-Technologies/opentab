@@ -1,0 +1,157 @@
+import "server-only";
+import { UnrecoverableError } from "bullmq";
+import { z } from "zod";
+import { countSourceFilesSince, listWaitingSources } from "@/lib/documents";
+import { enqueueSourceRead } from "@/lib/jobs";
+import { createLogger } from "@/lib/logging";
+import { getAccountRow, isMailboxEnabled } from "./account";
+import { createMessageHandler } from "./handle-message";
+import {
+  MAX_FILES_PER_DAY,
+  MAX_FILES_PER_RUN,
+  MAX_RECENT_SKIPPED,
+} from "./limits";
+import { pollMailbox } from "./poll";
+import { readSyncState, writeSyncState } from "./sync-state";
+import {
+  emptyCounts,
+  mergeCounts,
+  type RunCounts,
+  type SkippedItem,
+} from "./tally";
+
+const log = createLogger("job:mailbox-poll");
+
+const payloadSchema = z.object({ orgId: z.string().uuid() });
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A stored file untouched this long has no read under way. */
+const SWEEP_AFTER_MS = 15 * 60 * 1000;
+
+/** The mails given up in earlier runs, read back from the saved counts. */
+function storedGivenUp(counts: unknown): SkippedItem[] {
+  const list = (counts as { givenUp?: unknown } | null)?.givenUp;
+  if (!Array.isArray(list)) return [];
+  return list
+    .flatMap((i): SkippedItem[] =>
+      typeof i?.uid === "number"
+        ? [
+            {
+              reason: "handler_failed",
+              name: "",
+              date: typeof i.date === "string" ? i.date.slice(0, 10) : null,
+              uid: i.uid,
+            },
+          ]
+        : [],
+    )
+    .slice(-MAX_RECENT_SKIPPED);
+}
+
+/**
+ * Saves a given-up mail at once, not only at the end of the run: a run that
+ * dies after the cursor passed the mail must still leave it listed.
+ */
+async function recordGivenUp(
+  orgId: string,
+  accountId: string,
+  info: { uid: number; date: Date | null },
+): Promise<void> {
+  const state = await readSyncState(orgId, accountId);
+  const stored = state?.lastCountsJson;
+  const item: SkippedItem = {
+    reason: "handler_failed",
+    name: "",
+    date: info.date ? info.date.toISOString().slice(0, 10) : null,
+    uid: info.uid,
+  };
+  await writeSyncState(orgId, accountId, {
+    lastCountsJson: mergeCounts(
+      typeof stored === "object" && stored !== null ? stored : {},
+      { givenUp: [item] },
+    ),
+  });
+}
+
+/**
+ * Queues stored files that nobody is reading: a job lost between storing and
+ * queueing, files that waited for AI, files of a mailbox that was paused. Only
+ * while the mailbox is on, so a disconnected mailbox sends nothing more.
+ */
+async function sweep(orgId: string): Promise<number> {
+  if (!(await isMailboxEnabled(orgId))) return 0;
+  const ids = await listWaitingSources(
+    orgId,
+    new Date(Date.now() - SWEEP_AFTER_MS),
+  );
+  let queued = 0;
+  for (const id of ids) {
+    try {
+      await enqueueSourceRead(orgId, id);
+      queued++;
+    } catch {
+      break; // Queue trouble: the next run tries again.
+    }
+  }
+  return queued;
+}
+
+/**
+ * One poll of one organisation's mailbox: new mails go through the handler,
+ * at most 20 new files per run and 100 per day (the cursor stays where it
+ * stopped, so a later run continues), then stored files that wait are queued
+ * again. A refused login or any other error ends the run quietly with its
+ * code saved; the tick decides when to try again. Logs hold counts and codes
+ * only.
+ */
+export async function processMailboxPoll(
+  rawPayload: unknown,
+): Promise<{ status: string }> {
+  const parsed = payloadSchema.safeParse(rawPayload);
+  if (!parsed.success) throw new UnrecoverableError("invalid_payload");
+  const { orgId } = parsed.data;
+
+  const row = await getAccountRow(orgId);
+  if (!row || !row.enabled) return { status: "not_configured" };
+
+  const previous = await readSyncState(orgId, row.id);
+  const tally: Partial<RunCounts> = {
+    ...emptyCounts(),
+    givenUp: storedGivenUp(previous?.lastCountsJson),
+  };
+  const shouldStop = async () => {
+    if ((tally.received ?? 0) >= MAX_FILES_PER_RUN) {
+      tally.pausedBy = "run_limit";
+      return true;
+    }
+    const day = await countSourceFilesSince(
+      orgId,
+      new Date(Date.now() - DAY_MS),
+    );
+    if (day >= MAX_FILES_PER_DAY) {
+      tally.pausedBy = "day_limit";
+      return true;
+    }
+    return false;
+  };
+
+  const outcome = await pollMailbox(orgId, createMessageHandler(orgId, tally), {
+    shouldStop,
+    onSkipped: (info) => recordGivenUp(orgId, row.id, info),
+    tally,
+  });
+
+  let queued = 0;
+  try {
+    queued = await sweep(orgId);
+  } catch {
+    log.warn("sweep failed");
+  }
+  const status = outcome.kind === "ok" ? "ok" : outcome.code;
+  log.info("mailbox run finished", {
+    status,
+    received: tally.received ?? 0,
+    known: tally.known ?? 0,
+    queued,
+  });
+  return { status };
+}
