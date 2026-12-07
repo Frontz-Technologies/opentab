@@ -39,6 +39,7 @@ services:
       AI_MODEL_CHAT: ${AI_MODEL_CHAT:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      LOG_FORWARD_LEVEL: ${LOG_FORWARD_LEVEL:-}
       ENABLE_QUEUE_DASHBOARD: ${ENABLE_QUEUE_DASHBOARD:-false}
       LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
       LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
@@ -95,6 +96,7 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      LOG_FORWARD_LEVEL: ${LOG_FORWARD_LEVEL:-}
     depends_on:
       db:
         condition: service_healthy
