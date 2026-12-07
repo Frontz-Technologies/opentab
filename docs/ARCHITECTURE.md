@@ -125,6 +125,10 @@ Better Auth manages its own session/account/verification tables alongside these.
 
 `ingestSourceRecord(orgId, record)` stores one normalised source record in `inbound_document`, then links it or drafts it. Calling it again with the same `(source, external_ref)` returns `duplicate` (or `ignored` after the user deleted the linked expense). The document number is stored as printed (`document_number`) and normalised (`document_number_normalized`, see `normalizeDocumentNumber`), and matching reads the normalised column. Expenses keep the printed supplier number, so the org's expenses are filtered by normalised tax ID in SQL and the number is compared in code (no extra index). `findCanonicalMatch` is conservative: a link needs the same tax ID, normalised number, total and currency (`vat_number_amount`), or the MARK of an invoice OpenTab sent (`mark`). A different total raises an `amount_mismatch` flag, and the same tax ID and total within 7 days with a number missing raises `possible_duplicate`; neither links. An unmatched received record becomes a draft expense (`expense.source = 'mydata'`); an unmatched transmitted record stays UNMATCHED. The module never issues an invoice or submits to a tax system, and makes no network calls. `listExceptions` reports what needs attention (missing receipt, category or VAT, missing PDFs, unprocessed records, open flags), `resolveFlag` and `confirmNoVat` settle flags, and `markSourceRecordsDeleted` runs inside `deleteExpense` so the source row is IGNORED instead of being drafted again.
 
+**Documents page** (`/documents`). One list of expenses, invoices and unlinked source records, built by `listDocuments` and `countDocuments`: one database UNION with a fixed order (date, type, id) that carries the direction (issued or received) and date filters, so a page and its total always agree. Each row has "found in" badges (myDATA, Email, Upload, OpenTab) derived by `deriveBadges`. The "To do" tab shows `listExceptions` rows described by `describeExceptions` and the actions on them: amount-mismatch flags (`use_source`, `keep`), possible duplicates (`not_duplicate` drafts the received record as its own expense and closes the flag in one transaction; `dismiss` ignores it), missing VAT (`confirmNoVat`), and unprocessed source records (create an expense through the same drafting code ingest uses, only for received invoices and receipts in a convertible currency; or ignore, for every kind). Create and ignore claim the source row with a conditional update, so a double click or a second tab produces one expense. The actions are in `app/(app)/documents/actions.ts`: session, Zod and org from the session; accountants are read-only. The page issues and submits nothing.
+
+**Amount lock.** `isAmountLocked` is true for an expense with a live source link and for an external invoice. `updateExpense` then refuses a changed gross total or currency (category, VAT split and notes stay editable so a drafted expense can get its VAT rate), and `updateInvoice` refuses any edit of an external invoice.
+
 ### File storage keys
 
 Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Invoice attachment files are not in the manifest yet.
@@ -195,6 +199,7 @@ pnpm e2e             # Playwright end-to-end suite (locally builds + starts the 
 
 - `e2e/global-setup.ts` warms cold Next.js dev routes before tests run, so the first spec doesn't time out on first-compile cost.
 - `e2e/helpers.ts` exposes `TEST_USER` (email randomised per run to avoid cross-run state leakage) plus `registerTestUser` / `loginTestUser`.
+- `e2e/seed.ts` inserts rows the UI cannot create (source records, open flags) with plain SQL, for spec 34. It refuses to run unless the database host is `localhost`, `127.0.0.1` or `[::1]` and the run is a local Playwright run (`E2E_DATABASE_URL`) or CI. It is never imported by the app.
 - Specs share a single worker (`workers: 1` in `playwright.config.ts`) — rely on serial execution; tests are not parallel-safe.
 - Post-auth assertion style: prefer `expect(page).toHaveURL(/\/dashboard/)` over `getByRole("heading", …)` — URL stability is the stable post-auth marker.
 
@@ -414,6 +419,16 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
 - `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)
+
+### What the numbers mean (VAT basis)
+
+`lib/reports/basis.ts` states what the queries count; the SQL reads the same constants.
+
+- **Revenue is net of VAT**: `SUM((total - tax_amount) * exchange_rate)` over invoices in status sent, partly paid, paid or published, minus published or sent credit notes, by issue date. A credit note reduces revenue once.
+- **Expenses** are net of VAT only when the business reclaims VAT. `organisation.vat_registered` decides (true, false, or null = detect: the business has issued an invoice that charged VAT). A business that does not reclaim VAT keeps expenses at the full amount, because VAT paid is a cost for it. `resolveReclaimsVat()` in `vat-status.ts` is the one place that answers this.
+- **Outstanding and overdue stay gross** (`balance`, what the client still owes) and count published, sent and partly paid invoices.
+- **VAT report**: output VAT counts the same invoices as revenue and subtracts credit notes; the taxable base is `line_total - tax_amount`, so base plus VAT equals the line totals also for tax-inclusive prices.
+- Read `total - tax_amount`, not `subtotal`: imported rows may leave `subtotal` unreliable.
 
 ### Cache Strategy
 
