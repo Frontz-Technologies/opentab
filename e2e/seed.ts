@@ -242,10 +242,10 @@ export async function seedUnreadMail(): Promise<void> {
     ] as const) {
       await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
-          external_ref, file_name, mime_type, status, raw_payload_json)
+          external_ref, file_name, mime_type, status, fetched_at, raw_payload_json)
         VALUES (${orgId}, 'GR', 'invoice', 'mailbox',
           ${`SEED-MAIL-${tag}-${key}`}, ${UNREAD_FILES[key]}, 'application/pdf',
-          1, ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;
+          1, now(), ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;
     }
   } finally {
     await sql.end();
