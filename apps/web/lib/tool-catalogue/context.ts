@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { users } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { getCountryProvider } from "@/lib/country";
 import type { SessionContext } from "@/lib/session";
 import type { ToolContext } from "./types";
 
@@ -23,6 +24,8 @@ export function buildToolContext(input: {
   baseCurrency: string;
   role: ToolContext["role"];
   timeZone?: string | null;
+  /** Used while the saved zone is still the column default, "UTC". */
+  defaultTimeZone?: string | null;
   now?: () => Date;
   db?: ToolContext["db"];
 }): ToolContext {
@@ -33,7 +36,11 @@ export function buildToolContext(input: {
     countryCode: input.countryCode,
     locale: input.locale,
     baseCurrency: input.baseCurrency,
-    timeZone: validZone(input.timeZone),
+    timeZone: validZone(
+      input.timeZone && input.timeZone !== "UTC"
+        ? input.timeZone
+        : (input.defaultTimeZone ?? input.timeZone),
+    ),
     now: input.now ?? (() => new Date()),
     db: input.db,
   };
@@ -56,5 +63,7 @@ export async function getToolContext(
     baseCurrency: session.org.defaultCurrency,
     role: session.role,
     timeZone: row?.timezone,
+    defaultTimeZone: getCountryProvider(session.org.countryCode)
+      .defaultTimeZone,
   });
 }
