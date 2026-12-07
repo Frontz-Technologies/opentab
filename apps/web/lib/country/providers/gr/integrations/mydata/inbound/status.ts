@@ -116,11 +116,12 @@ function currentError(rows: StateRow[]): string | null {
   return (ran.length ? ran : rows).find((r) => r.lastError)?.lastError ?? null;
 }
 
-/** A run started, none finished since, and it wrote lately. */
+/** A run started, none finished since (a failed one stores its error), and it wrote lately. */
 function hasRunningRun(rows: StateRow[], now: Date): boolean {
   return rows.some(
     (r) =>
       r.lastStartedAt &&
+      !r.lastError &&
       (!r.lastSuccessAt || r.lastStartedAt > r.lastSuccessAt) &&
       now.getTime() - r.updatedAt.getTime() < RUNNING_STALE_MS,
   );
