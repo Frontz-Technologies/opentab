@@ -873,7 +873,11 @@
       "cancel": "Cancel",
       "markDone": "Mark as done",
       "doneTitle": "Mark this as done?",
-      "doneBody": "It leaves the to-do list. If it comes from a source record that is not linked to an expense, that record is ignored and does not become an expense."
+      "doneBody": "It leaves the to-do list. If it comes from a source record that is not linked to an expense, that record is ignored and does not become an expense.",
+      "editExpense": "Edit",
+      "category": "Category",
+      "chooseCategory": "Choose a category",
+      "saveCategory": "Save"
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
@@ -889,7 +893,8 @@
       "notFound": "Already handled or no longer available. The list was refreshed.",
       "unsupported": "This action is not available for this item.",
       "forbidden": "Your role cannot change documents.",
-      "error": "Something went wrong. Try again."
+      "error": "Something went wrong. Try again.",
+      "categorySaved": "Category saved."
     }
   },
   "expenses": {
@@ -912,6 +917,7 @@
     "receiptNoDataTitle": "Couldn't read this receipt",
     "receiptNoDataBody": "The file was saved but the AI couldn't extract any fields. Fill the form manually.",
     "duplicateReceiptTitle": "This receipt was already uploaded.",
+    "fileNotAttached": "The expense was saved, but the file could not be attached. Open the expense to add it again.",
     "duplicateReceiptOpen": "Open existing expense",
     "dismiss": "Dismiss",
     "removeAttachment": "Remove",
@@ -976,7 +982,49 @@
     "categoryGroup": "Category Group",
     "allGroups": "All Groups",
     "seedingCategories": "Setting up expense categories...",
-    "noCategories": "No categories found"
+    "noCategories": "No categories found",
+    "edit": "Edit",
+    "lockedBanner": "The total and currency come from a received document and cannot be changed here. You can change the category, VAT split, supplier and dates.",
+    "lockedBannerLink": "To fix the amount, go to To do in Documents",
+    "lockedBannerDelete": "To change the amount, delete this expense and add it again.",
+    "dateRequired": "Enter the expense date.",
+    "lineNameRequired": "Enter a name for this line.",
+    "linePriceRequired": "Enter a price for this line.",
+    "lineQuantityRequired": "Enter a quantity for this line.",
+    "lineTaxRateRequired": "Enter a VAT rate for this line (0 for none).",
+    "fixHighlighted": "Fill in the fields marked below.",
+    "totalMustStay": "Total now {now}, must stay {saved}.",
+    "savedAmounts": "Saved amounts",
+    "savedAmountsHint": "This expense has no line items, so its amounts stay as saved. To change them, enter line items.",
+    "enterLineItems": "Enter line items",
+    "keepSavedAmounts": "Keep the saved amounts",
+    "saveError": {
+      "notFound": "This expense no longer exists.",
+      "forbidden": "Your role cannot change expenses.",
+      "referenceNotFound": "The supplier or category was not found. Choose it again.",
+      "amountLocked": "The total and currency come from a received document and cannot be changed.",
+      "rateUnavailable": "Could not get the exchange rate. Try again shortly, or change the currency or date.",
+      "changedElsewhere": "This expense was changed elsewhere. Your entries are kept. Save again to overwrite it.",
+      "invalidItems": "The line items are not valid.",
+      "itemsRequired": "This expense now has line items. Reload the page to edit them.",
+      "saveFailed": "Could not save. Your entries are kept. Try again."
+    },
+    "addFile": "Add file",
+    "fileAdded": "File added.",
+    "removeFile": "Remove file",
+    "removeFileConfirm": "Remove this file from the expense? A file that also sits in Documents stays there.",
+    "removeLastFileConfirm": "Remove the last file? The file stays in Documents if it came from there. This expense will show in To do as missing a receipt.",
+    "fileError": {
+      "forbidden": "Your role cannot change expenses.",
+      "notFound": "This expense or file no longer exists.",
+      "empty": "The file is empty.",
+      "tooLarge": "The file is larger than 10 MB.",
+      "type": "Only PDF, JPEG, PNG and WebP files can be added.",
+      "tooMany": "An expense can hold up to 10 files.",
+      "alreadyAttached": "This file is already attached to this expense.",
+      "usedElsewhere": "This file is already attached to another expense or document.",
+      "failed": "Could not change the file. Try again."
+    }
   },
   "recurringExpenses": {
     "title": "Recurring Expenses",
