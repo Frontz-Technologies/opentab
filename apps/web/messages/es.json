@@ -188,7 +188,7 @@
     "vatStatusNo": "No sujeto a IVA",
     "vatStatusHelp": "Decide si los gastos se muestran sin IVA.",
     "vatPeriod": "Periodo de presentación del IVA",
-    "vatPeriodUnset": "Sin definir (se asume trimestral)",
+    "vatPeriodUnset": "Sin definir (se asume mensual)",
     "vatPeriodMonthly": "Mensual",
     "vatPeriodQuarterly": "Trimestral",
     "vatPeriodHelp": "Con qué frecuencia presenta la declaración de IVA. El informe de IVA y el asistente la usan para elegir el periodo.",

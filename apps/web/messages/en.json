@@ -188,7 +188,7 @@
     "vatStatusNo": "Not VAT registered",
     "vatStatusHelp": "Decides whether expenses are shown without VAT.",
     "vatPeriod": "VAT filing period",
-    "vatPeriodUnset": "Not set (quarterly is assumed)",
+    "vatPeriodUnset": "Not set (monthly is assumed)",
     "vatPeriodMonthly": "Monthly",
     "vatPeriodQuarterly": "Quarterly",
     "vatPeriodHelp": "How often you file your VAT return. The VAT report and the assistant use it to pick the period.",
