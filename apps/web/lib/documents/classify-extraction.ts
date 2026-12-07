@@ -78,6 +78,8 @@ export interface UsableFields {
   documentNumber?: string;
   counterpartyName?: string;
   counterpartyTaxId?: string;
+  /** Only set for a credit note, so it is never drafted as an expense. */
+  kind?: typeof SOURCE_RECORD_KIND.CREDIT_NOTE;
 }
 
 /**
@@ -102,6 +104,9 @@ export function usableFields(
   if (name) fields.counterpartyName = name;
   const taxId = clean(data.vendorVat, 50);
   if (taxId) fields.counterpartyTaxId = taxId;
+  if (data.documentType === "credit_note") {
+    fields.kind = SOURCE_RECORD_KIND.CREDIT_NOTE;
+  }
   return fields;
 }
 
