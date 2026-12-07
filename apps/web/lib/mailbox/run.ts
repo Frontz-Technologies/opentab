@@ -2,14 +2,11 @@ import "server-only";
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 import {
-  claimExpiredNotInvoiceFiles,
   claimUnsettledSources,
   countSourceFilesSince,
   listWaitingSources,
   releaseUnsettledTries,
-  restoreExpiredFile,
 } from "@/lib/documents";
-import { deleteSourceFile } from "@/lib/expenses";
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
@@ -19,7 +16,6 @@ import {
   MAX_FILES_PER_DAY,
   MAX_FILES_PER_RUN,
   MAX_RECENT_SKIPPED,
-  NOT_INVOICE_KEEP_DAYS,
 } from "./limits";
 import { pollMailbox } from "./poll";
 import { readSyncState, writeSyncState } from "./sync-state";
@@ -123,25 +119,6 @@ async function sweep(orgId: string): Promise<number> {
 }
 
 /**
- * Removes the stored file of mail judged not to be an invoice, a month after
- * it arrived. The row, hash and name stay, so the file is not imported again.
- * A delete that fails puts the path back and is tried again by a later run.
- */
-async function removeOldNonInvoices(orgId: string): Promise<void> {
-  const cutoff = new Date(Date.now() - NOT_INVOICE_KEEP_DAYS * DAY_MS);
-  for (const { id, filePath } of await claimExpiredNotInvoiceFiles(
-    orgId,
-    cutoff,
-  )) {
-    try {
-      await deleteSourceFile(orgId, filePath);
-    } catch {
-      await restoreExpiredFile(orgId, id, filePath);
-    }
-  }
-}
-
-/**
  * One poll of one organisation's mailbox: new mails go through the handler,
  * at most 20 new files per run and 100 per day (the cursor stays where it
  * stopped, so a later run continues), then stored files that wait are queued
@@ -158,10 +135,6 @@ export async function processMailboxPoll(
 
   const row = await getAccountRow(orgId);
   if (!row || !row.enabled) {
-    // The retention of old files does not depend on the mailbox being on.
-    await removeOldNonInvoices(orgId).catch(() =>
-      log.warn("removing old files failed"),
-    );
     return { status: "not_configured" };
   }
 
@@ -211,11 +184,6 @@ export async function processMailboxPoll(
     queued = await sweep(orgId);
   } catch {
     log.warn("sweep failed");
-  }
-  try {
-    await removeOldNonInvoices(orgId);
-  } catch {
-    log.warn("removing old files failed");
   }
   const status = outcome.kind === "ok" ? "ok" : outcome.code;
   log.info("mailbox run finished", {

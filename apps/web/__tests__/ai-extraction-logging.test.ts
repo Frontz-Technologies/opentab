@@ -89,11 +89,55 @@ describe("extractReceiptData logging", () => {
     generateObjectMock.mockRejectedValueOnce(
       new FakeNoObjectGeneratedError("no object", "x"),
     );
+    // The answer starts with the sentinel: JSON.parse quotes the start of the
+    // text in its error message. A short prefix is enough to prove a leak.
     generateTextMock.mockResolvedValueOnce({
-      text: `Sorry, here is ${SENTINEL} in prose`,
+      text: `${SENTINEL} in prose, not JSON`,
     });
     expect(await run()).toBeNull();
-    expect(lines.join("\n")).not.toContain(SENTINEL);
+    expect(lines.some((l) => l.includes("extraction failed"))).toBe(true);
+    expect(lines.join("\n")).not.toContain("SENTINEL");
+  });
+
+  async function runWith(beforeSend: () => Promise<boolean>) {
+    const { extractReceiptData } =
+      await import("../lib/expenses/ai-extraction");
+    return extractReceiptData(
+      Buffer.from("fake-pdf"),
+      "application/pdf",
+      "apiKey",
+      "some/model",
+      [],
+      undefined,
+      beforeSend,
+    );
+  }
+
+  it("sends nothing when the check says no, and does not log it as a failure", async () => {
+    const { ExtractionDeclined } =
+      await import("../lib/expenses/ai-extraction");
+    await expect(runWith(async () => false)).rejects.toBeInstanceOf(
+      ExtractionDeclined,
+    );
+    expect(generateObjectMock).not.toHaveBeenCalled();
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(lines.some((l) => l.includes("extraction failed"))).toBe(false);
+  });
+
+  it("checks again before the text fallback sends the file a second time", async () => {
+    const { ExtractionDeclined } =
+      await import("../lib/expenses/ai-extraction");
+    generateObjectMock.mockRejectedValueOnce(
+      new FakeNoObjectGeneratedError("no object", "x"),
+    );
+    const checks = vi
+      .fn<() => Promise<boolean>>()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    await expect(runWith(checks)).rejects.toBeInstanceOf(ExtractionDeclined);
+    expect(checks).toHaveBeenCalledTimes(2);
+    expect(generateObjectMock).toHaveBeenCalledTimes(1);
+    expect(generateTextMock).not.toHaveBeenCalled();
   });
 
   it("logs nothing of a provider error that echoes the document", async () => {
