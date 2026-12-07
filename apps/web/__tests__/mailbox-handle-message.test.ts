@@ -1,0 +1,219 @@
+import { describe, it, expect, vi } from "vitest";
+import { Readable } from "node:stream";
+import type { MessageStructureObject } from "imapflow";
+
+vi.mock("@/lib/documents", () => ({ stageSourceFile: vi.fn() }));
+vi.mock("@/lib/jobs", () => ({ enqueueSourceRead: vi.fn() }));
+
+import {
+  createMessageHandler,
+  type HandlerDeps,
+} from "@/lib/mailbox/handle-message";
+import { MAX_FILE_BYTES } from "@/lib/mailbox/limits";
+import { emptyCounts, type RunCounts } from "@/lib/mailbox/tally";
+import type { MailboxMessage } from "@/lib/mailbox/types";
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const PDF = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(200, 1)]);
+const ZIP = Buffer.concat([
+  Buffer.from("PK\u0003\u0004"),
+  Buffer.alloc(200, 2),
+]);
+
+const node = (
+  part: string,
+  type: string,
+  name: string,
+  size = 1000,
+): MessageStructureObject =>
+  ({
+    part,
+    type,
+    size,
+    dispositionParameters: { filename: name },
+  }) as MessageStructureObject;
+
+function mail(
+  parts: MessageStructureObject[],
+  files: Record<string, Buffer | Error>,
+  extra: Partial<MailboxMessage> = {},
+) {
+  const opened: Readable[] = [];
+  const message: MailboxMessage = {
+    uid: 7,
+    messageId: "<abc@example.test>",
+    date: new Date("2026-11-03T10:00:00Z"),
+    bodyStructure: {
+      type: "multipart/mixed",
+      childNodes: [{ part: "1", type: "text/plain" }, ...parts],
+    } as MessageStructureObject,
+    download: async (partId) => {
+      // One stream at a time: the last one must be finished first.
+      expect(opened.every((s) => s.destroyed)).toBe(true);
+      const file = files[partId];
+      if (!file) return null;
+      const stream =
+        file instanceof Error
+          ? new Readable({
+              read() {
+                this.destroy(file);
+              },
+            })
+          : Readable.from([file]);
+      opened.push(stream);
+      return stream;
+    },
+    ...extra,
+  };
+  return { message, opened };
+}
+
+function setup() {
+  const staged: {
+    name: string;
+    mimeType: string;
+    externalRef: string;
+    mailDate: string;
+  }[] = [];
+  const queued: string[] = [];
+  const deps: HandlerDeps = {
+    stage: vi.fn(async (_org, input) => {
+      staged.push(input as never);
+      return {
+        kind: "staged" as const,
+        inboundDocumentId: `row-${staged.length}`,
+      };
+    }),
+    enqueueRead: vi.fn(async (_org, id) => void queued.push(id)),
+    now: () => new Date("2026-12-01T00:00:00Z"),
+  };
+  const tally: Partial<RunCounts> = emptyCounts();
+  return {
+    deps,
+    staged,
+    queued,
+    tally,
+    handler: createMessageHandler(ORG, tally, deps),
+  };
+}
+
+describe("createMessageHandler", () => {
+  it("stages a PDF by its real type and queues one read", async () => {
+    const { handler, staged, queued, tally } = setup();
+    const { message, opened } = mail(
+      [node("2", "application/pdf", "../inv:oice.pdf")],
+      { "2": PDF },
+    );
+    await handler(message);
+    expect(staged).toHaveLength(1);
+    expect(staged[0]).toMatchObject({
+      name: "_inv_oice.pdf",
+      mimeType: "application/pdf",
+      mailDate: "2026-11-03",
+    });
+    expect(staged[0].externalRef).toMatch(/^[0-9a-f]{32}#[0-9a-f]{64}$/);
+    expect(queued).toEqual(["row-1"]);
+    expect(tally).toMatchObject({ messages: 1, received: 1, known: 0 });
+    expect(opened.every((s) => s.destroyed)).toBe(true);
+  });
+
+  it("follows the bytes, not the name: a zip called .pdf is bad_type", async () => {
+    const { handler, staged, tally } = setup();
+    const { message } = mail([node("2", "application/pdf", "fake.pdf")], {
+      "2": ZIP,
+    });
+    await handler(message);
+    expect(staged).toHaveLength(0);
+    expect(tally.skippedByReason).toEqual({ bad_type: 1 });
+  });
+
+  it("calls a file that streams past the limit too_large", async () => {
+    const { handler, staged, tally } = setup();
+    const big = Buffer.concat([
+      Buffer.from("%PDF-"),
+      Buffer.alloc(MAX_FILE_BYTES + 1),
+    ]);
+    const { message } = mail([node("2", "application/pdf", "big.pdf", 1000)], {
+      "2": big,
+    });
+    await handler(message);
+    expect(staged).toHaveLength(0);
+    expect(tally.skippedByReason).toEqual({ too_large: 1 });
+  });
+
+  it("calls a DownloadOverflow error too_large and carries on", async () => {
+    const { handler, staged, tally } = setup();
+    const overflow = Object.assign(new Error("x"), {
+      code: "DownloadOverflow",
+    });
+    const { message } = mail(
+      [
+        node("2", "application/pdf", "a.pdf"),
+        node("3", "application/pdf", "b.pdf"),
+      ],
+      { "2": overflow, "3": PDF },
+    );
+    await handler(message);
+    expect(staged).toHaveLength(1);
+    expect(tally.skippedByReason).toEqual({ too_large: 1 });
+  });
+
+  it("counts bytes the organisation already holds as known", async () => {
+    const { handler, deps, queued, tally } = setup();
+    vi.mocked(deps.stage).mockResolvedValueOnce({ kind: "duplicate" });
+    const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+      "2": PDF,
+    });
+    await handler(message);
+    expect(queued).toHaveLength(0);
+    expect(tally).toMatchObject({ known: 1, received: 0 });
+  });
+
+  it("skips a tiny image and a part the server cannot find", async () => {
+    const { handler, tally } = setup();
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(50),
+    ]);
+    const { message } = mail(
+      [
+        node("2", "image/png", "dot.png", 20_000),
+        node("3", "application/pdf", "gone.pdf"),
+      ],
+      { "2": png },
+    );
+    await handler(message);
+    expect(tally.skippedByReason).toEqual({ too_small: 1, bad_type: 1 });
+  });
+
+  it("keeps the file when queueing fails", async () => {
+    const { handler, deps, tally } = setup();
+    vi.mocked(deps.enqueueRead).mockRejectedValueOnce(new Error("redis"));
+    const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+      "2": PDF,
+    });
+    await expect(handler(message)).resolves.toBeUndefined();
+    expect(tally.received).toBe(1);
+  });
+
+  it("fails the mail when storing fails, and still counts it", async () => {
+    const { handler, deps, tally } = setup();
+    vi.mocked(deps.stage).mockRejectedValueOnce(new Error("db"));
+    const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+      "2": PDF,
+    });
+    await expect(handler(message)).rejects.toThrow("db");
+    expect(tally.messages).toBe(1);
+  });
+
+  it("builds a key from the uid when the mail has no Message-ID", async () => {
+    const { handler, staged } = setup();
+    const { message } = mail(
+      [node("2", "application/pdf", "a.pdf")],
+      { "2": PDF },
+      { messageId: null },
+    );
+    await handler(message);
+    expect(staged[0].externalRef.length).toBeLessThanOrEqual(255);
+  });
+});

@@ -137,6 +137,26 @@ export function enqueueMydataSync(
   );
 }
 
+/**
+ * Queues the reading of one stored mail file. A second add for the same row is
+ * dropped while a read is waiting or running, and accepted again once it has
+ * ended, so a file that was waiting for AI can be read later. A failed read is
+ * tried 3 times, a minute apart.
+ */
+export function enqueueSourceRead(
+  orgId: string,
+  inboundDocumentId: string,
+): Promise<{ id: string }> {
+  return enqueue(
+    QUEUE.PROCESS_SOURCE_RECORD,
+    { orgId, inboundDocumentId },
+    {
+      deduplication: { id: `process-source-${inboundDocumentId}` },
+      backoff: { type: "exponential", delay: 60_000 },
+    },
+  );
+}
+
 /** At most one myDATA sync runs at a time across all worker processes. */
 export async function limitMydataSyncConcurrency(): Promise<void> {
   await getQueue(QUEUE.MYDATA_SYNC).setGlobalConcurrency(1);

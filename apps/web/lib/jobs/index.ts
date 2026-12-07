@@ -8,6 +8,7 @@ export type { QueueName, JobPayload, MydataSyncTrigger } from "./types";
 export {
   enqueue,
   enqueueMydataSync,
+  enqueueSourceRead,
   scheduleMydataSync,
   unscheduleMydataSync,
 } from "./queues";

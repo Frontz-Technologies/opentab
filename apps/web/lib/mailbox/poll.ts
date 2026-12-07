@@ -170,17 +170,17 @@ interface HandleResult {
 /** Records a message given up for good, and tells the caller before moving on. */
 async function giveUp(ctx: RunContext, message: MailboxMessage): Promise<void> {
   await ctx.onSkipped?.({ uid: message.uid, date: message.date });
+  const item = {
+    reason: "handler_failed",
+    name: "",
+    date: message.date ? message.date.toISOString().slice(0, 10) : null,
+    uid: message.uid,
+  };
   ctx.counts = mergeCounts(ctx.counts, {
     skipped: 1,
     skippedByReason: { handler_failed: 1 },
-    recentSkipped: [
-      {
-        reason: "handler_failed",
-        name: "",
-        date: message.date ? message.date.toISOString().slice(0, 10) : null,
-        uid: message.uid,
-      },
-    ],
+    recentSkipped: [item],
+    givenUp: [item],
   });
 }
 
@@ -411,6 +411,12 @@ async function recordOutcome(
 export async function resetMailboxCursor(orgId: string): Promise<boolean> {
   const row = await getAccountRow(orgId);
   if (!row) return false;
-  await writeSyncState(orgId, row.id, { cursorJson: null });
+  // The mails given up are read again, so they leave the list.
+  const { givenUp: gone, ...counts } = ((await readSyncState(orgId, row.id))
+    ?.lastCountsJson ?? {}) as Partial<RunCounts>;
+  await writeSyncState(orgId, row.id, {
+    cursorJson: null,
+    ...(gone ? { lastCountsJson: counts } : {}),
+  });
   return true;
 }

@@ -38,6 +38,7 @@ export { sniffFile, safeFileName, cleanName } from "./sniff";
 export * from "./limits";
 export { mergeCounts, emptyCounts, pushRecentSkipped } from "./tally";
 export type { RunCounts, SkippedItem } from "./tally";
+export { createMessageHandler } from "./handle-message";
 export { isPrivateMailboxAllowed } from "./endpoint";
 export type {
   MailboxAccountView,

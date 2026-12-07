@@ -21,6 +21,14 @@ export interface RunCounts {
   known: number;
   skippedByReason: Record<string, number>;
   recentSkipped: SkippedItem[];
+  /**
+   * Mails given up after repeated failures (date and uid only), kept from run
+   * to run until the user re-reads the folder, so the status screen can list
+   * them and offer a retry. Absent when there are none.
+   */
+  givenUp?: SkippedItem[];
+  /** Why the run stopped before the last message, when a cap ended it. */
+  pausedBy?: "run_limit" | "day_limit";
 }
 
 export function emptyCounts(): RunCounts {
@@ -62,7 +70,17 @@ export function mergeCounts(
   for (const item of [...(a.recentSkipped ?? []), ...(b.recentSkipped ?? [])]) {
     recent = pushRecentSkipped(recent, item);
   }
+  // One entry per mail: a mail given up again after a reset replaces its old one.
+  const given = new Map<number, SkippedItem>();
+  for (const item of [...(a.givenUp ?? []), ...(b.givenUp ?? [])]) {
+    given.delete(item.uid ?? -1);
+    given.set(item.uid ?? -1, item);
+  }
+  const givenUp = [...given.values()].slice(-MAX_RECENT_SKIPPED);
+  const pausedBy = b.pausedBy ?? a.pausedBy;
   return {
+    ...(givenUp.length > 0 ? { givenUp } : {}),
+    ...(pausedBy ? { pausedBy } : {}),
     processed: (a.processed ?? 0) + (b.processed ?? 0),
     skipped: (a.skipped ?? 0) + (b.skipped ?? 0),
     reset: a.reset === true || b.reset === true,

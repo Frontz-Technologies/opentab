@@ -83,4 +83,30 @@ describe("mergeCounts", () => {
     expect(merged[19]).toBe("b9");
     expect(a.recentSkipped).toHaveLength(15);
   });
+
+  const gone = (uid: number, date: string): SkippedItem => ({
+    reason: "handler_failed",
+    name: "",
+    date,
+    uid,
+  });
+
+  it("keeps given-up mails from both sides, one entry per uid", () => {
+    const merged = mergeCounts(
+      { givenUp: [gone(1, "2026-11-01"), gone(2, "2026-11-02")] },
+      { givenUp: [gone(1, "2026-11-09")] },
+    );
+    expect(merged.givenUp).toEqual([
+      gone(2, "2026-11-02"),
+      gone(1, "2026-11-09"),
+    ]);
+  });
+
+  it("carries the pause reason and adds neither field when unset", () => {
+    expect(mergeCounts({}, {})).not.toHaveProperty("givenUp");
+    expect(mergeCounts({}, {})).not.toHaveProperty("pausedBy");
+    expect(mergeCounts({ pausedBy: "day_limit" }, {}).pausedBy).toBe(
+      "day_limit",
+    );
+  });
 });

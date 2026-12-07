@@ -1,0 +1,128 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { stageSourceFile } from "@/lib/documents";
+import { enqueueSourceRead } from "@/lib/jobs";
+import { createLogger } from "@/lib/logging";
+import { pickAttachmentParts } from "./attachments";
+import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
+import { readCapped } from "./read-part";
+import { safeFileName, sniffFile } from "./sniff";
+import { mergeCounts, type RunCounts, type SkippedItem } from "./tally";
+import type { MailboxMessage } from "./types";
+
+const log = createLogger("mailbox");
+
+export interface HandlerDeps {
+  stage: typeof stageSourceFile;
+  enqueueRead: (orgId: string, inboundDocumentId: string) => Promise<unknown>;
+  now: () => Date;
+}
+
+const defaultDeps: HandlerDeps = {
+  stage: stageSourceFile,
+  enqueueRead: enqueueSourceRead,
+  now: () => new Date(),
+};
+
+/** imapflow raises this code when a download passes its own size bound. */
+function isOverflow(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === "DownloadOverflow";
+}
+
+/**
+ * Takes one mail through the checks and into storage. Each attachment goes
+ * through size, real file type and duplicate checks, is kept as an unread
+ * file, and a read job is queued for it. Nothing is read, opened or trusted
+ * from the mail beyond the bytes of the chosen files: the body, subject and
+ * sender are never looked at. Safe to run again for the same mail: bytes the
+ * organisation already holds come back as `duplicate`.
+ *
+ * Downloads are one at a time, and each stream is read to its end or
+ * destroyed before the next starts. `tally` receives counts and reasons only.
+ * It throws when storing fails, so the mail is tried again next run.
+ */
+export function createMessageHandler(
+  orgId: string,
+  tally: Partial<RunCounts>,
+  deps: HandlerDeps = defaultDeps,
+): (message: MailboxMessage) => Promise<void> {
+  return async (message) => {
+    const day = (message.date ?? deps.now()).toISOString().slice(0, 10);
+    const local: Partial<RunCounts> = {
+      messages: 1,
+      skippedByReason: {},
+      recentSkipped: [],
+    };
+    const skip = (reason: string, name: string) => {
+      local.skipped = (local.skipped ?? 0) + 1;
+      local.skippedByReason![reason] =
+        (local.skippedByReason![reason] ?? 0) + 1;
+      const item: SkippedItem = { reason, name, date: day };
+      local.recentSkipped!.push(item);
+    };
+    try {
+      const picked = pickAttachmentParts(message.bodyStructure);
+      if (!message.bodyStructure) skip("too_complex", "");
+      for (const s of picked.skipped) skip(s.reason, s.name);
+
+      const mailKey = createHash("sha256")
+        .update(message.messageId ?? `uid:${message.uid}`)
+        .digest("hex")
+        .slice(0, 32);
+
+      for (const part of picked.parts) {
+        const stream = await message.download(part.partId, {
+          maxBytes: MAX_FILE_BYTES + 1,
+        });
+        if (!stream) {
+          skip("bad_type", part.name);
+          continue;
+        }
+        let read;
+        try {
+          read = await readCapped(stream, MAX_FILE_BYTES);
+        } catch (err) {
+          if (!isOverflow(err)) throw err;
+          read = { kind: "too_large" as const };
+        }
+        if (read.kind === "too_large") {
+          skip("too_large", part.name);
+          continue;
+        }
+        // The declared type and name are never trusted: the bytes decide.
+        const type = sniffFile(read.buffer.subarray(0, 16));
+        if (!type) {
+          skip("bad_type", part.name);
+          continue;
+        }
+        if (
+          type.mime !== "application/pdf" &&
+          read.buffer.length < MIN_IMAGE_BYTES
+        ) {
+          skip("too_small", part.name);
+          continue;
+        }
+        const outcome = await deps.stage(orgId, {
+          buffer: read.buffer,
+          name: safeFileName(part.name, type.ext),
+          mimeType: type.mime as "application/pdf" | "image/jpeg" | "image/png",
+          externalRef: `${mailKey}#${read.sha256}`,
+          mailDate: day,
+        });
+        if (outcome.kind === "duplicate") {
+          local.known = (local.known ?? 0) + 1;
+          continue;
+        }
+        local.received = (local.received ?? 0) + 1;
+        try {
+          await deps.enqueueRead(orgId, outcome.inboundDocumentId);
+        } catch {
+          // The file is kept; the sweep of a later run queues it again.
+          log.warn("could not queue a file for reading");
+        }
+      }
+    } finally {
+      Object.assign(tally, mergeCounts(tally, local));
+    }
+  };
+}
