@@ -190,6 +190,31 @@ test.describe("Accountant package", () => {
     }
   });
 
+  test("does not scroll sideways on a phone in Greek and Spanish", async () => {
+    const origin = new URL(page.url()).origin;
+    const period = new Date().toISOString().slice(0, 7);
+    await page.setViewportSize({ width: 375, height: 812 });
+    try {
+      for (const locale of ["el", "es"]) {
+        await page
+          .context()
+          .addCookies([{ name: "locale", value: locale, url: origin }]);
+        await page.goto(`/accountant?period=${period}`);
+        // The builds table from the test above is on the page.
+        await expect(page.getByTestId("accountant-builds")).toBeVisible();
+        const overflow = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        );
+        expect(overflow, `locale ${locale}`).toBeLessThanOrEqual(0);
+      }
+    } finally {
+      await page.context().clearCookies({ name: "locale" });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+  });
+
   test("answers 404 for an unknown package id", async () => {
     const response = await page.request.get(
       "/api/accountant/packages/00000000-0000-4000-8000-000000000000/download",
