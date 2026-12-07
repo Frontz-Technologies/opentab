@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import {
+  calculateInvoiceTotals,
+  calculateLineTotal,
+} from "@/lib/invoicing/calculations";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 
@@ -204,17 +207,18 @@ export function LineItemsBuilder({
   }, [usesInclusiveTax]);
 
   // Calculate totals
-  const subtotal = items.reduce((sum, item) => {
-    const net = usesInclusiveTax
-      ? parseFloat(item.lineTotal || "0") - parseFloat(item.taxAmount || "0")
-      : parseFloat(item.quantity || "0") * parseFloat(item.unitPrice || "0");
-    return sum + net;
-  }, 0);
-  const totalTax = items.reduce(
-    (sum, item) => sum + parseFloat(item.taxAmount || "0"),
-    0,
+  // The same function the server uses, so the footer equals what is saved.
+  const totals = calculateInvoiceTotals(
+    items.map((item) => ({
+      quantity: item.quantity || "0",
+      unitPrice: item.unitPrice || "0",
+      taxRate: item.taxRate || "0",
+    })),
+    usesInclusiveTax,
   );
-  const total = subtotal + totalTax;
+  const subtotal = Number(totals.subtotal);
+  const totalTax = Number(totals.taxAmount);
+  const total = Number(totals.total);
 
   return (
     <div className="space-y-4">
