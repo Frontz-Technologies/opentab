@@ -150,7 +150,14 @@ class Fake {
     const sorted = [...server.messages].sort((a, b) => a.uid - b.uid);
     if (query.since instanceof Date) {
       const since = query.since;
-      return sorted.filter((m) => m.internalDate >= since).map((m) => m.uid);
+      // An optional `a:b` UID range narrows the date search.
+      const [from, to] =
+        typeof query.uid === "string"
+          ? query.uid.split(":").map((p) => (p === "*" ? Infinity : Number(p)))
+          : [0, Infinity];
+      return sorted
+        .filter((m) => m.internalDate >= since && m.uid >= from && m.uid <= to)
+        .map((m) => m.uid);
     }
     if (typeof query.uid === "string") {
       const from = Number.parseInt(query.uid, 10);

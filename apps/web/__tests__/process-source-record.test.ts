@@ -18,13 +18,15 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
-const { dbHolder, files, ai } = vi.hoisted(() => ({
+const { dbHolder, files, storage, ai } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
   files: new Map<string, Buffer>(),
+  /** Runs while a file is being read, to act during a slow storage read. */
+  storage: { during: null as null | (() => Promise<void>) },
   ai: {
     feature: true,
     settings: null as null | {
@@ -57,7 +59,10 @@ vi.mock("@/lib/expenses/file-storage", () => ({
       return key;
     },
   ),
-  getFile: vi.fn(async (key: string) => files.get(key)),
+  getFile: vi.fn(async (key: string) => {
+    await storage.during?.();
+    return files.get(key);
+  }),
 }));
 vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/expenses/ai-extraction")>()),
@@ -129,6 +134,7 @@ describe("process-source-record", () => {
     ai.settings = null;
     ai.secret = { apiKey: "k", model: "m" };
     ai.extract.mockReset();
+    storage.during = null;
     await db()
       .update(mailboxAccounts)
       .set({ enabled: true })
@@ -253,6 +259,57 @@ describe("process-source-record", () => {
         .where(eq(mailboxAccounts.orgId, orgA));
       ai.extract.mockResolvedValue(reading({ documentNumber: "N-4" }));
       expect(await run(orgA, id)).toEqual({ status: "done" });
+    });
+  });
+
+  describe("consent changes while the file is being read from storage", () => {
+    it("makes no call when the mailbox is paused during the read", async () => {
+      const id = await stage();
+      storage.during = async () => {
+        await db()
+          .update(mailboxAccounts)
+          .set({ enabled: false })
+          .where(eq(mailboxAccounts.orgId, orgA));
+      };
+      expect(await run(orgA, id)).toEqual({ status: "stopped" });
+      expect(ai.extract).not.toHaveBeenCalled();
+      expect((await stateOf(id)).read.state).toBe("stopped");
+    });
+
+    it("makes no call when the mailbox is disconnected during the read", async () => {
+      const id = await stage();
+      storage.during = async () => {
+        await db()
+          .update(mailboxAccounts)
+          .set({ enabled: false })
+          .where(eq(mailboxAccounts.orgId, orgA));
+        await db()
+          .delete(mailboxAccounts)
+          .where(eq(mailboxAccounts.orgId, orgA));
+      };
+      try {
+        expect(await run(orgA, id)).toEqual({ status: "stopped" });
+        expect(ai.extract).not.toHaveBeenCalled();
+      } finally {
+        // restore for the tests that follow
+        await db().insert(mailboxAccounts).values({
+          orgId: orgA,
+          preset: "custom",
+          host: "mail.example.test",
+          port: 993,
+          username: "u",
+          passwordEncrypted: "x",
+        });
+      }
+    });
+
+    it("makes no call when AI is switched off during the read", async () => {
+      const id = await stage();
+      storage.during = async () => {
+        ai.settings = { enabled: false, receiptExtractionEnabled: true };
+      };
+      expect(await run(orgA, id)).toEqual({ status: "no_ai" });
+      expect(ai.extract).not.toHaveBeenCalled();
     });
   });
 
