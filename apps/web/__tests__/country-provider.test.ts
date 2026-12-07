@@ -92,4 +92,25 @@ describe("getCountryProvider", () => {
     const ctx = await provider.aiContext!({ orgId: "test-org" });
     expect(ctx).toContain("VAT rates");
   });
+
+  it("the Greek prompt text states the same brackets as the tax table", async () => {
+    const provider = getCountryProvider("GR");
+    const text = await provider.aiContext!({ orgId: "test-org" });
+    // 9, 20, 26, 34, 39 and 44 percent, from the table the calculator uses.
+    expect(text).toContain(
+      "0k-10k 9%, 10k-20k 20%, 20k-30k 26%, 30k-40k 34%, 40k-60k 39%, 60k+ 44%",
+    );
+    expect(text).not.toMatch(/22%|28%|36%/);
+    expect(provider.incomeTaxBrackets?.map((b) => b.rate)).toEqual([
+      0.09, 0.2, 0.26, 0.34, 0.39, 0.44,
+    ]);
+  });
+
+  it("Greece names its one tax year and says it is unreviewed", () => {
+    expect(getCountryProvider("GR").taxRules).toEqual({
+      year: 2026,
+      reviewedOn: null,
+    });
+    expect(getCountryProvider(null).taxRules).toBeUndefined();
+  });
 });

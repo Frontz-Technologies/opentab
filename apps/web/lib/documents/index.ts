@@ -37,6 +37,8 @@ export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
+export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions, describeGroups } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
@@ -52,6 +54,7 @@ export type {
 } from "./group-exceptions";
 export {
   amountsChanged,
+  hasOpenAmountMismatch,
   isAmountEditBlocked,
   isAmountLocked,
 } from "./amount-lock";

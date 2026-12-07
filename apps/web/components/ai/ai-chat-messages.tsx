@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { MessagesSquare } from "lucide-react";
 import { AiMessage, hasVisibleContent } from "@/components/ai/ai-message";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
-import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai";
+import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 
 export function AiChatMessages() {
   const t = useTranslations("ai");
