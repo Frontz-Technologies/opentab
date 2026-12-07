@@ -63,6 +63,7 @@ import {
   testMailboxConnection,
 } from "@/lib/mailbox";
 import { decryptField } from "@/lib/country";
+import { writeSyncState } from "@/lib/mailbox/sync-state";
 
 const PASSWORD = 'p@ss "quoted" w0rd-ünï-9f3a';
 const USER = "invoices.robot@acme-books.test";
@@ -287,6 +288,45 @@ describe("mailbox credentials", () => {
         expect(server.constructed).toHaveLength(0);
       },
     );
+  });
+
+  describe("a saved error ends when the user fixes the login", () => {
+    async function failedAccount() {
+      const orgId = await newOrg();
+      const saved = await saveMailboxAccount(orgId, base);
+      if (saved.kind !== "ok") throw new Error("setup failed");
+      await writeSyncState(orgId, saved.account.id, {
+        lastError: "auth_failed",
+      });
+      return orgId;
+    }
+    const errorOf = async (orgId: string) =>
+      (await getMailboxAccountView(orgId))?.sync?.lastError ?? null;
+
+    it("clears it when the password is corrected and saved", async () => {
+      const orgId = await failedAccount();
+      expect(await errorOf(orgId)).toBe("auth_failed");
+      await saveMailboxAccount(orgId, { ...base, password: "new-password" });
+      expect(await errorOf(orgId)).toBeNull();
+    });
+
+    it("clears it when a test with the stored password works, not one with a typed password", async () => {
+      const orgId = await failedAccount();
+      await testMailboxConnection(orgId, { ...base, password: "typed" });
+      expect(await errorOf(orgId)).toBe("auth_failed");
+      vi.setSystemTime(Date.now() + 60_000);
+      await testMailboxConnection(orgId, { ...base, password: "" });
+      expect(await errorOf(orgId)).toBeNull();
+    });
+
+    it("keeps it when the test fails", async () => {
+      const orgId = await failedAccount();
+      server.connectError = Object.assign(new Error("no"), {
+        authenticationFailed: true,
+      });
+      await testMailboxConnection(orgId, { ...base, password: "" });
+      expect(await errorOf(orgId)).toBe("auth_failed");
+    });
   });
 
   describe("outputs and logs (AC-5, AC-6)", () => {
