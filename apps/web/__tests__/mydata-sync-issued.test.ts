@@ -467,6 +467,73 @@ describe("cancelled at the tax authority", () => {
     await sync();
     expect((await invoiceRows())[0].status).toBe(5);
   });
+
+  describe("cancelled and sent again under the same number and total, in one page", () => {
+    const resent = (n: number, extra: InvoiceSpec = {}) =>
+      issued(n, { aa: "SAME-1", ...extra });
+    const expectNoLiveInvoice = async (resentMark: number) => {
+      const all = await invoiceRows();
+      expect(all.filter((i) => i.status !== 5)).toHaveLength(0);
+      expect(all).toHaveLength(1);
+      const row = (await rows()).find(
+        (r) => r.externalRef === mark(resentMark),
+      );
+      expect(row?.matchedInvoiceId ?? null).toBeNull();
+      expect(
+        (await flagRows()).filter((f) => f.kind === "number_conflict"),
+      ).toHaveLength(1);
+      const start = new Date(Date.UTC(year, 0, 1));
+      const end = new Date(Date.UTC(year, 11, 31));
+      expect((await getRevenue(orgId, start, end, db())).total).toBe(0);
+    };
+
+    it("stored earlier, the cancellation event comes in the page of the re-sent document", async () => {
+      nextIssued(resent(40));
+      await sync();
+      m.transmitted.mockResolvedValueOnce(
+        page([resent(41)], { cancelledInvoices: [cancelEvent(40)] }),
+      );
+      await sync();
+      await expectNoLiveInvoice(41);
+    });
+
+    it.each([
+      ["original first", [40, 41]],
+      ["re-sent first", [41, 40]],
+    ])(
+      "both new in the page, %s, cancellation event after both",
+      async (_name, order) => {
+        m.transmitted.mockResolvedValueOnce(
+          page(
+            order.map((n) => resent(n)),
+            { cancelledInvoices: [cancelEvent(40)] },
+          ),
+        );
+        await sync();
+        await expectNoLiveInvoice(41);
+      },
+    );
+
+    it.each([
+      ["original first", [40, 41]],
+      ["re-sent first", [41, 40]],
+    ])(
+      "stored earlier and listed again as cancelled, %s",
+      async (_name, order) => {
+        nextIssued(resent(40));
+        await sync();
+        m.transmitted.mockResolvedValueOnce(
+          page(
+            order.map((n) =>
+              n === 40 ? resent(40, { cancelledByMark: mark(540) }) : resent(n),
+            ),
+          ),
+        );
+        await sync();
+        await expectNoLiveInvoice(41);
+      },
+    );
+  });
 });
 
 describe("other issued documents", () => {
