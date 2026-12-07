@@ -38,6 +38,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 
 import { fetchDocumentPdf } from "@/lib/document-fetch";
+import { storeAndAttachFile } from "@/lib/documents";
 import { storeSourceFile } from "@/lib/expenses/file-storage";
 import type { safeFetch } from "@/lib/net-safety";
 
@@ -199,6 +200,71 @@ describe("fetchDocumentPdf", () => {
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("skipped");
     const rows = await attachments(expense.id);
     expect(rows.map((r) => r.fileName)).toEqual(["mine.pdf"]);
+  });
+
+  it("drops the result when the document is ignored during the download", async () => {
+    const { doc, expense } = await linkedDoc();
+    const f = vi.fn(async () => {
+      await db()
+        .update(inboundDocuments)
+        .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
+        .where(eq(inboundDocuments.id, doc.id));
+      return { status: 200, headers: {}, body: PDF, url: LINK };
+    }) as unknown as typeof safeFetch;
+    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
+    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await reload(doc.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      filePath: null,
+      pdfState: "pending",
+    });
+  });
+
+  it("drops the result when the document is deleted during the download", async () => {
+    const { doc, expense } = await linkedDoc();
+    const f = vi.fn(async () => {
+      await db()
+        .delete(inboundDocuments)
+        .where(eq(inboundDocuments.id, doc.id));
+      return { status: 200, headers: {}, body: PDF, url: LINK };
+    }) as unknown as typeof safeFetch;
+    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
+    expect(await attachments(expense.id)).toHaveLength(0);
+  });
+
+  it("does not fetch again after the user removed the fetched file", async () => {
+    const { doc, expense } = await linkedDoc();
+    const f = answer(PDF);
+    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
+    await db()
+      .delete(expenseAttachments)
+      .where(eq(expenseAttachments.expenseId, expense.id));
+    await db()
+      .update(inboundDocuments)
+      .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
+      .where(eq(inboundDocuments.id, doc.id));
+    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("not_claimed");
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(await attachments(expense.id)).toHaveLength(0);
+    expect((await reload(doc.id)).pdfState).toBe("fetched");
+  });
+
+  it("stores the file and the fetched state together", async () => {
+    const { doc } = await linkedDoc();
+    const result = await storeAndAttachFile(
+      orgId,
+      doc.id,
+      PDF,
+      "a.pdf",
+      "application/pdf",
+      true,
+    );
+    expect(result).toBe("attached");
+    expect(await reload(doc.id)).toMatchObject({
+      pdfState: "fetched",
+      pdfReason: null,
+      pdfNextAttemptAt: null,
+    });
   });
 
   it("two runs at once make one request and one attachment", async () => {
