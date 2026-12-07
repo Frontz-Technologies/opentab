@@ -894,6 +894,7 @@
     "receiptNoDataTitle": "Couldn't read this receipt",
     "receiptNoDataBody": "The file was saved but the AI couldn't extract any fields. Fill the form manually.",
     "duplicateReceiptTitle": "This receipt was already uploaded.",
+    "fileNotAttached": "The expense was saved, but the file could not be attached. Open the expense to add it again.",
     "duplicateReceiptOpen": "Open existing expense",
     "dismiss": "Dismiss",
     "removeAttachment": "Remove",
@@ -984,6 +985,22 @@
       "invalidItems": "The line items are not valid.",
       "itemsRequired": "This expense now has line items. Reload the page to edit them.",
       "saveFailed": "Could not save. Your entries are kept. Try again."
+    },
+    "addFile": "Add file",
+    "fileAdded": "File added.",
+    "removeFile": "Remove file",
+    "removeFileConfirm": "Remove this file from the expense? A file that also sits in Documents stays there.",
+    "removeLastFileConfirm": "Remove the last file? The file stays in Documents if it came from there. This expense will show in To do as missing a receipt.",
+    "fileError": {
+      "forbidden": "Your role cannot change expenses.",
+      "notFound": "This expense or file no longer exists.",
+      "empty": "The file is empty.",
+      "tooLarge": "The file is larger than 10 MB.",
+      "type": "Only PDF, JPEG, PNG and WebP files can be added.",
+      "tooMany": "An expense can hold up to 10 files.",
+      "alreadyAttached": "This file is already attached to this expense.",
+      "usedElsewhere": "This file is already attached to another expense or document.",
+      "failed": "Could not add the file. Try again."
     }
   },
   "recurringExpenses": {

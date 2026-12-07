@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { AddFileButton } from "@/components/expenses/expense-file-buttons";
 import {
   Dialog,
   DialogContent,
@@ -138,11 +139,18 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   }
 
-  if (buttons.length === 0 && !props.draftBlockedBy) return null;
+  // A receipt row is cleared by attaching a file.
+  const addsFile =
+    props.kind === "expense_missing_receipt" ||
+    props.kind === "received_missing_pdf";
+  if (buttons.length === 0 && !props.draftBlockedBy && !addsFile) return null;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
+        {addsFile && expenseId ? (
+          <AddFileButton expenseId={expenseId} variant="default" />
+        ) : null}
         {buttons.map((b, i) => (
           <Button
             key={b.label}
