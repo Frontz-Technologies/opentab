@@ -148,10 +148,9 @@ describe("external invoice amounts", () => {
     ]);
   });
 
-  it("counts withholding as paid and fees as one 0% item, so the balance is the document's gross", async () => {
-    // Net 1000.00, VAT 240.00, fees 5.00, stamp duty 1.50, withheld 200.00:
-    // gross = 1000 + 240 + 5 + 1.5 - 200 = 1046.50. The invoice charged
-    // 1246.50, 200.00 of it goes to the tax office, 1046.50 is still owed.
+  it("counts withholding as paid; fees and stamp duty add no line and no total", async () => {
+    // Net 1000.00, VAT 240.00, fees 5.00, stamp duty 1.50, withheld 200.00.
+    // The invoice is net + VAT; the rest goes to the notes.
     const doc = issued(2, {
       lines: [{ net: "1000.00", vat: "240.00", cat: "1" }],
       gross: "1046.50",
@@ -164,20 +163,25 @@ describe("external invoice amounts", () => {
     await ingest(orgId, doc);
     const [inv] = await invoiceRows();
     expect(inv).toMatchObject({
-      subtotal: "1006.50",
+      subtotal: "1000.00",
       taxAmount: "240.00",
-      total: "1246.50",
+      total: "1240.00",
       amountPaid: "200.00",
-      balance: "1046.50",
+      balance: "1040.00",
     });
     const items = await itemRows(inv.id);
     expect(items.map((i) => [i.unitPrice, i.taxRate, i.lineTotal])).toEqual([
       ["1000.00", "24.00", "1240.00"],
-      ["6.50", "0.00", "6.50"],
     ]);
+    expect(items.map((i) => i.description ?? "")).not.toContain(
+      "Fees, stamp duty and other charges",
+    );
+    expect(inv.internalNotes).toContain("fees 5.00");
+    expect(inv.internalNotes).toContain("stamp duty 1.50");
+    expect(inv.internalNotes).toContain("withheld 200.00");
   });
 
-  it("guesses nothing when the gross does not follow the formula: extras go to the notes", async () => {
+  it("keeps the extras in the notes when the gross does not follow the formula", async () => {
     const doc = issued(3, {
       lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
       gross: "130.00",
@@ -279,11 +283,15 @@ describe("external invoice is read only", () => {
     expect(await invoiceRows()).toHaveLength(0);
   });
 
-  it("notes the original currency and rate when AADE reports another one", async () => {
-    await ingest(orgId, issued(15, { currency: "USD" }));
-    const [inv] = await invoiceRows();
-    expect(inv.currencyCode).toBe("EUR");
-    expect(inv.internalNotes).toContain("myDATA currency USD");
+  it("keeps a document in another currency unmatched: no invoice, source row visible", async () => {
+    const out = await ingest(orgId, issued(15, { currency: "USD" }));
+    expect(out.kind).toBe("unmatched");
+    expect(await invoiceRows()).toHaveLength(0);
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.orgId, orgId));
+    expect(row).toMatchObject({ status: 1, matchedInvoiceId: null });
   });
 });
 
