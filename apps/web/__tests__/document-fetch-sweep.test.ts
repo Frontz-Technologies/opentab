@@ -1,0 +1,296 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(
+    async (orgId: string, sha256: string, _b: Buffer, name: string) =>
+      `${orgId}/sources/${sha256}.${name.split(".").pop()}`,
+  ),
+  getFile: vi.fn(),
+  deleteTempFile: vi.fn(),
+}));
+
+import { getPdfCoverage, runDocumentFetchSweep } from "@/lib/document-fetch";
+import { HostPacer } from "@/lib/document-fetch/host-pacing";
+import type { safeFetch } from "@/lib/net-safety";
+
+const PDF = Buffer.from(`%PDF-1.4\n${"x".repeat(300)}\n%%EOF\n`, "latin1");
+
+type Fetch = typeof safeFetch & ReturnType<typeof vi.fn>;
+function server(
+  handler: (url: string) => { status: number; body?: Buffer } | Error,
+): Fetch {
+  return vi.fn(async (url: string) => {
+    const r = handler(url);
+    if (r instanceof Error) throw r;
+    return {
+      status: r.status,
+      headers: {},
+      body: r.body ?? Buffer.alloc(0),
+      url,
+    };
+  }) as unknown as Fetch;
+}
+const instant = () => new HostPacer(0, async () => undefined);
+
+describe("runDocumentFetchSweep", () => {
+  let teardown: () => Promise<void>;
+  let orgA: string;
+  let orgB: string;
+  let n = 0;
+  const db = () => dbHolder.current;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgA = await seedOrg(ctx.db, "sweep-a");
+    orgB = await seedOrg(ctx.db, "sweep-b");
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+
+  async function doc(orgId: string, link: string | null, over = {}) {
+    n += 1;
+    const expense = await seedExpense(db(), orgId);
+    const [row] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        externalRef: `5000${n}`,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: expense.id,
+        rawPayloadJson: link ? { downloadingInvoiceUrl: link } : {},
+        ...over,
+      })
+      .returning();
+    return row;
+  }
+  const state = async (id: string) =>
+    (
+      await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id))
+    )[0];
+  async function reset() {
+    await db().delete(inboundDocuments);
+  }
+
+  it("fetches due documents and leaves the rest alone", async () => {
+    await reset();
+    const due = await doc(orgA, "https://one.example/a");
+    const noLink = await doc(orgA, null);
+    const unlinked = await doc(orgA, "https://one.example/b", {
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      matchedExpenseId: null,
+    });
+    const f = server(() => ({ status: 200, body: PDF }));
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.states).toEqual({ fetched: 1 });
+    expect((await state(due.id)).pdfState).toBe("fetched");
+    expect((await state(noLink.id)).pdfState).toBeNull();
+    expect((await state(unlinked.id)).pdfState).toBeNull();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves at most 10 documents per organisation, so a big org cannot starve another", async () => {
+    await reset();
+    for (let i = 0; i < 15; i++) await doc(orgA, `https://big.example/${i}`);
+    const small = await doc(orgB, "https://small.example/1");
+    const f = server(() => ({ status: 200, body: PDF }));
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.considered).toBe(11);
+    expect(res.requests).toBe(11);
+    expect((await state(small.id)).pdfState).toBe("fetched");
+    const rows = await db().select().from(inboundDocuments);
+    expect(rows.filter((r) => r.pdfState === "fetched")).toHaveLength(11);
+  });
+
+  it("a failing host does not use up the places of the same organisation's other documents", async () => {
+    await reset();
+    for (let i = 0; i < 50; i++) await doc(orgA, `https://down.example/${i}`);
+    const healthy: Awaited<ReturnType<typeof doc>>[] = [];
+    for (let i = 0; i < 12; i++) {
+      healthy.push(await doc(orgA, `https://up.example/${i}`));
+    }
+    const f = server((url) =>
+      url.includes("down.example")
+        ? { status: 503 }
+        : { status: 200, body: PDF },
+    );
+    const first = await runDocumentFetchSweep({
+      fetchImpl: f,
+      pacer: instant(),
+    });
+    expect(first.skippedHosts).toEqual(["down.example"]);
+    const done = async () =>
+      (await Promise.all(healthy.map((d) => state(d.id)))).filter(
+        (d) => d.pdfState === "fetched",
+      ).length;
+    // The three real attempts on the failing host used 3 of the 10 places; the
+    // 47 paused ones used none.
+    expect(await done()).toBe(7);
+    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(await done()).toBe(12);
+  });
+
+  it("stops at 40 requests per sweep and the rest wait for the next one", async () => {
+    await reset();
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 10; j++) {
+        const org = await seedOrg(db(), `cap-${i}-${j}-${Math.random()}`);
+        await doc(org, `https://h${i}.example/${j}`);
+      }
+    }
+    const f = server(() => ({ status: 200, body: PDF }));
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.requests).toBe(40);
+    const second = await runDocumentFetchSweep({
+      fetchImpl: f,
+      pacer: instant(),
+    });
+    expect(second.requests).toBe(20);
+  });
+
+  it("makes one request for the same link in one organisation, not across organisations", async () => {
+    await reset();
+    const link = "https://same.example/x";
+    await doc(orgA, link);
+    await doc(orgA, link);
+    await doc(orgB, link);
+    const f = server(() => ({ status: 200, body: PDF }));
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.requests).toBe(2);
+    expect(res.states).toEqual({ fetched: 3 });
+  });
+
+  it("skips a host after three transient failures, without counting attempts", async () => {
+    await reset();
+    const bad = [];
+    for (let i = 0; i < 5; i++)
+      bad.push(await doc(orgA, `https://down.example/${i}`));
+    const ok = await doc(orgB, "https://up.example/1");
+    const f = server((url) =>
+      url.includes("down.example")
+        ? { status: 503 }
+        : { status: 200, body: PDF },
+    );
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.skippedHosts).toEqual(["down.example"]);
+    expect(res.requests).toBe(4);
+    expect((await state(ok.id)).pdfState).toBe("fetched");
+    const skipped = await Promise.all(bad.map((d) => state(d.id)));
+    expect(skipped.filter((d) => d.pdfAttempts === 0)).toHaveLength(2);
+    expect(skipped.every((d) => d.pdfState === "pending")).toBe(true);
+    // Nothing is due again right away.
+    const again = await runDocumentFetchSweep({
+      fetchImpl: f,
+      pacer: instant(),
+    });
+    expect(again.requests).toBe(0);
+  });
+
+  it("pausing a document of a failing host never overwrites one that just moved on", async () => {
+    for (const settled of [
+      { pdfState: "fetched", filePath: "x/sources/a.pdf" },
+      { pdfState: "failed", pdfAttempts: 5 },
+      { pdfState: "skipped", pdfReason: "user_file" },
+    ]) {
+      await reset();
+      const d = await doc(orgA, "https://down.example/1");
+      // The state changes between the scan and the pause, as a second run would.
+      class RacePacer extends HostPacer {
+        override tripped(): boolean {
+          void db()
+            .update(inboundDocuments)
+            .set(settled)
+            .where(eq(inboundDocuments.id, d.id))
+            .then(() => undefined);
+          return true;
+        }
+      }
+      await runDocumentFetchSweep({
+        fetchImpl: server(() => ({ status: 200, body: PDF })),
+        pacer: new RacePacer(0, async () => undefined),
+      });
+      const after = await state(d.id);
+      expect(after.pdfState).toBe(settled.pdfState);
+      expect(after.pdfNextAttemptAt).toBeNull();
+    }
+  });
+
+  it("pausing a document of a failing host still delays one that is waiting", async () => {
+    await reset();
+    const d = await doc(orgA, "https://down.example/1");
+    const pacer = instant();
+    for (let i = 0; i < 3; i++) pacer.record("down.example", true);
+    await runDocumentFetchSweep({
+      fetchImpl: server(() => ({ status: 200, body: PDF })),
+      pacer,
+    });
+    const after = await state(d.id);
+    expect(after.pdfState).toBe("pending");
+    expect(after.pdfAttempts).toBe(0);
+    expect(after.pdfNextAttemptAt!.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("one document that always fails does not block the others", async () => {
+    await reset();
+    const broken = await doc(orgA, "https://broken.example/1");
+    const fine = await doc(orgA, "https://fine.example/1");
+    const f = server((url) =>
+      url.includes("broken")
+        ? new Error("ECONNRESET")
+        : { status: 200, body: PDF },
+    );
+    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect((await state(broken.id)).pdfState).toBe("pending");
+    expect((await state(fine.id)).pdfState).toBe("fetched");
+  });
+
+  it("getPdfCoverage counts fetched of linked, from the database", async () => {
+    await reset();
+    await doc(orgA, "https://ok.example/1");
+    await doc(orgA, "https://page.example/1");
+    await doc(orgA, "http://plain.example/1");
+    await doc(orgA, null);
+    await doc(orgB, "https://ok.example/2");
+    const f = server((url) =>
+      url.includes("page.example")
+        ? { status: 403 }
+        : { status: 200, body: PDF },
+    );
+    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(await getPdfCoverage(orgA)).toEqual({
+      withLink: 3,
+      fetched: 1,
+      pending: 0,
+      failed: 0,
+      unavailable: { login_required: 1 },
+      blocked: { not_https: 1 },
+      topHosts: [{ host: "page.example", count: 1 }],
+    });
+    expect((await getPdfCoverage(orgB)).withLink).toBe(1);
+    expect((await getPdfCoverage("nope")).withLink).toBe(0);
+  });
+});
