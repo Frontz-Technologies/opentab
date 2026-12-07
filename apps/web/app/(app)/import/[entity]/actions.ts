@@ -35,7 +35,7 @@ import { getAiSettingsSecret } from "@/lib/actions/ai-settings";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
-import { resolveExpenseRows } from "@/lib/import/resolve-expense-rows";
+import { resolveExpenseRows } from "@/lib/import";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
