@@ -32,6 +32,7 @@
     "creditNotes": "Credit Notes",
     "dashboard": "Dashboard",
     "expand": "Expand",
+    "documents": "Documents",
     "expenses": "Expenses",
     "insights": "Insights",
     "integrations": "Integrations",
@@ -717,6 +718,108 @@
     "training": "Training & Education",
     "taxes_contributions": "Taxes & Contributions",
     "other": "Other"
+  },
+  "documents": {
+    "title": "Documents",
+    "tabs": {
+      "all": "All",
+      "todo": "To do"
+    },
+    "filters": {
+      "all": "All",
+      "issued": "Issued",
+      "received": "Received",
+      "from": "From",
+      "to": "To",
+      "clear": "Clear"
+    },
+    "columns": {
+      "date": "Date",
+      "number": "Number",
+      "counterparty": "Counterparty",
+      "amount": "Amount",
+      "foundIn": "Found in",
+      "type": "Type"
+    },
+    "type": {
+      "expense": "Expense",
+      "invoice": "Invoice",
+      "source": "Source record"
+    },
+    "badge": {
+      "mydata": "myDATA",
+      "email": "Email",
+      "upload": "Upload",
+      "opentab": "OpenTab"
+    },
+    "empty": {
+      "all": "No documents yet.",
+      "todo": "Nothing to do. Every document is in order.",
+      "filtered": "Nothing matches these filters."
+    },
+    "todo": {
+      "kind": {
+        "expense_missing_receipt": "Missing receipt",
+        "expense_missing_category": "Missing category",
+        "expense_missing_vat": "Missing VAT",
+        "issued_missing_pdf": "Issued document without a file",
+        "received_missing_pdf": "Received document without a file",
+        "unprocessed_source_record": "Unprocessed source record",
+        "amount_mismatch": "Amount differs from the source",
+        "possible_duplicate": "Possible duplicate",
+        "other_flag": "Needs review",
+        "number_conflict": "Number used twice",
+        "cancelled_in_source": "Cancelled at the source"
+      },
+      "hint": {
+        "expense_missing_receipt": "Attach the receipt to this expense.",
+        "expense_missing_category": "Choose a category for this expense.",
+        "expense_missing_vat": "The VAT is 0%. Fix the rate, or confirm that no VAT applies.",
+        "issued_missing_pdf": "No file is stored for this issued document.",
+        "received_missing_pdf": "No file is stored for this received document.",
+        "unprocessed_source_record": "Found in a source and not yet turned into a document.",
+        "amount_mismatch": "The source shows a different total than your record.",
+        "possible_duplicate": "A received document looks like an expense you already have.",
+        "other_flag": "Open the document to review it.",
+        "number_conflict": "Two documents carry the same number.",
+        "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there."
+      },
+      "sourceAmount": "Source: {amount}",
+      "yourAmount": "Yours: {amount}",
+      "heading": "{kind} ({count})",
+      "showing": "Showing {shown} of {total}. Settle some, or choose a shorter date range."
+    },
+    "action": {
+      "useSource": "Use myDATA values",
+      "keepMine": "Keep mine",
+      "notDuplicate": "Not a duplicate",
+      "itIsDuplicate": "It is a duplicate",
+      "markNoVat": "Mark as no VAT",
+      "createExpense": "Create expense",
+      "ignore": "Ignore",
+      "ignoreTitle": "Ignore this record?",
+      "ignoreBody": "It leaves the to-do list and is not turned into a document. It stays stored.",
+      "cancel": "Cancel",
+      "markDone": "Mark as done",
+      "doneTitle": "Mark this as done?",
+      "doneBody": "It leaves the to-do list. If it comes from a source record that is not linked to an expense, that record is ignored and does not become an expense."
+    },
+    "notDraftable": {
+      "issued": "Issued records are not turned into expenses.",
+      "credit_note": "Credit notes are not turned into expenses.",
+      "currency": "This currency cannot be converted, so no expense can be created.",
+      "incomplete": "The record has no amount or date, so no expense can be created.",
+      "flagged": "Settle the open flag on this record first."
+    },
+    "result": {
+      "done": "Done.",
+      "created": "Expense created.",
+      "ignored": "Record ignored.",
+      "notFound": "Already handled or no longer available. The list was refreshed.",
+      "unsupported": "This action is not available for this item.",
+      "forbidden": "Your role cannot change documents.",
+      "error": "Something went wrong. Try again."
+    }
   },
   "expenses": {
     "title": "Expenses",
