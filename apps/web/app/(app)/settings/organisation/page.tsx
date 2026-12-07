@@ -32,6 +32,7 @@ export default async function OrganisationSettingsPage() {
             region: session.org.region ?? "",
             phone: session.org.phone ?? "",
             email: session.org.email ?? "",
+            vatPeriod: session.org.vatPeriod ?? "unset",
             vatStatus:
               session.org.vatRegistered === null
                 ? "auto"
