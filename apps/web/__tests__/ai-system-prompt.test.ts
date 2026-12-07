@@ -30,6 +30,7 @@ describe("AI system prompt", () => {
         isDemo: false,
         vatRegistered: null,
         vatPeriod: null,
+        taxProfile: {},
         setupCompletedSteps: [],
       },
       role: "owner",
