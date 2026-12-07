@@ -82,7 +82,9 @@ vi.mock("@/lib/fx", () => ({
 import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import {
+  createExpenseFromSourceRecord,
   getStagedSource,
+  savedTotal,
   stageSourceFile,
   setReadState,
 } from "@/lib/documents";
@@ -214,6 +216,40 @@ describe("process-source-record", () => {
     expect((await stateOf(id)).read.state).toBe("incomplete");
     expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeNull();
     expect(await run(orgA, id)).toEqual({ status: "skipped" });
+  });
+
+  it("keeps what was usable from an incomplete reading, and Create expense starts from it", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading({ date: null }));
+    expect(await run(orgA, id)).toEqual({ status: "incomplete" });
+    const row = await getStagedSource(orgA, id);
+    expect(row).toMatchObject({
+      amount: null,
+      counterpartyName: "Supplier SA",
+      documentNumber: "TPY 0012",
+      currency: "EUR",
+    });
+    expect(row?.counterpartyTaxId).toBeTruthy();
+    expect(savedTotal(row?.rawPayloadJson)).toBe("124");
+    const created = await createExpenseFromSourceRecord(orgA, id);
+    if (created.kind !== "created") throw new Error("expected created");
+    const [expense] = await db()
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, created.expenseId));
+    expect(expense).toMatchObject({
+      total: "124.00",
+      contactName: "Supplier SA",
+    });
+  });
+
+  it("does not keep a total that is ambiguous", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading({ totalAmount: "1,234" }));
+    expect(await run(orgA, id)).toEqual({ status: "incomplete" });
+    expect(
+      savedTotal((await getStagedSource(orgA, id))?.rawPayloadJson),
+    ).toBeNull();
   });
 
   describe("when nothing may go to the model", () => {
