@@ -28,6 +28,17 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+// Ingesting a record locks, converts currency and queues jobs; none of that
+// is under test, so the lock, rates and queue are stubbed.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+
 import { ingestSourceRecord } from "@/lib/documents";
 import { catalogueTools, executeTool } from "@/lib/tool-catalogue";
 
@@ -180,7 +191,7 @@ describe("tool catalogue contract", () => {
 
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s has a description, schemas, and read-only hints",
-    (_name, tool) => {
+    (name, tool) => {
       expect(tool.title.length).toBeGreaterThan(0);
       expect(tool.description.length).toBeGreaterThanOrEqual(40);
       expect(tool.inputSchema.safeParse({}).success).toBe(true);
@@ -195,7 +206,7 @@ describe("tool catalogue contract", () => {
 
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s runs on an empty and a seeded organisation, within its schema",
-    async (_name, tool) => {
+    async (name, tool) => {
       const before = await countRows();
       for (const org of [ORG_EMPTY, ORG_A, ORG_B]) {
         const out = (await executeTool(tool, ctxFor(db, org), {})) as Out;
@@ -214,7 +225,7 @@ describe("tool catalogue contract", () => {
 
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s never returns another organisation's rows",
-    async (_name, tool) => {
+    async (name, tool) => {
       const outA = (await executeTool(tool, ctxFor(db, ORG_A), {})) as Out;
       const outB = (await executeTool(tool, ctxFor(db, ORG_B), {})) as Out;
       const outEmpty = (await executeTool(
@@ -240,7 +251,7 @@ describe("tool catalogue contract", () => {
       }
       // Control: the tool does return the caller's own rows, so the checks
       // above are not passing only because the output is empty.
-      if (!NO_OWN_ROWS.has(_name)) {
+      if (!NO_OWN_ROWS.has(name)) {
         for (const key of ["a", "b"] as const) {
           const mine = [...own[key].ids, ...own[key].names];
           expect(mine.some((m) => text[key].includes(m))).toBe(true);
@@ -248,7 +259,9 @@ describe("tool catalogue contract", () => {
       }
       expect(text.a).not.toContain(ORG_B);
       expect(text.b).not.toContain(ORG_A);
-      expect(text.empty).not.toContain("SECRET");
+      for (const t of Object.values(text)) {
+        expect(t).not.toContain("SECRET");
+      }
       // Every source the tool names belongs to the caller.
       const rowIds = (o: Out) =>
         o.meta.sources

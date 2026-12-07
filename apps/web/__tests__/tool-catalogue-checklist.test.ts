@@ -7,6 +7,7 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { seedExpense } from "./helpers/documents-fixtures";
 import {
   seedInvoice,
   seedReceived,
@@ -45,8 +46,8 @@ describe("get_accountant_checklist", () => {
     contactB = await addContact(db, ORG_B, "Client B");
 
     const a = { orgId: ORG_A, contactId: contactA };
-    // June: one external invoice without a file, two received (one without
-    // a file), one more with a hostile name.
+    // June: two invoices (one external, without a file) and two expenses
+    // without a file, one with a hostile name.
     await seedInvoice(db, a, {
       issueDate: "2026-06-10",
       origin: "external",
@@ -115,7 +116,7 @@ describe("get_accountant_checklist", () => {
     expect(closed.meta.caveats.map((c: Out) => c.code)).not.toContain(
       "month_open",
     );
-    // On the last day of the month the month is still open, in the zone.
+    // The last day of the month still counts as open.
     const lastDay = await run(
       ctxFor(db, ORG_A, "2026-06-30T20:00:00Z", "America/Los_Angeles"),
       { month: "2026-06" },
@@ -131,6 +132,34 @@ describe("get_accountant_checklist", () => {
     }
     await expect(run(ctxFor(db, ORG_A), { month: "2026-08" })).rejects.toThrow(
       ToolError,
+    );
+  });
+
+  it("rejects a month that is in the future by the page's UTC rule", async () => {
+    // 30 June 22:00 UTC is already 1 July in Athens, but July is not past
+    // by UTC, so the page offers June at most as last month and rejects July
+    // as a future month only after UTC passes it.
+    const ctx = ctxFor(db, ORG_A, "2026-06-30T22:00:00Z", "Europe/Athens");
+    expect((await run(ctx)).period).toBe("2026-05");
+    await expect(run(ctx, { month: "2026-07" })).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+  });
+
+  it("adds the possibly-missing-VAT caveat when expenses lack VAT", async () => {
+    const before = await run(ctxFor(db, ORG_A), { month: "2026-02" });
+    expect(before.meta.caveats.map((c: Out) => c.code)).not.toContain(
+      "missing_vat_is_a_guess",
+    );
+    await seedExpense(db, ORG_A, {
+      expenseDate: "2026-02-10",
+      taxRate: "0.00",
+      taxAmount: "0.00",
+    });
+    const out = await run(ctxFor(db, ORG_A), { month: "2026-02" });
+    expect(out.exceptions.byKind.expense_missing_vat).toBe(1);
+    expect(out.meta.caveats.map((c: Out) => c.code)).toContain(
+      "missing_vat_is_a_guess",
     );
   });
 
@@ -176,7 +205,7 @@ describe("get_accountant_checklist", () => {
     expect(b.counts).toEqual({ issued: 1, received: 1, missing: 2 });
   });
 
-  it("is read-only: no share link, token or password in the output", async () => {
+  it("returns no share link, token or password", async () => {
     const out = await run(ctxFor(db, ORG_A), { month: "2026-06" });
     const text = JSON.stringify(out).toLowerCase();
     for (const word of ["share", "token", "password", "http"]) {
