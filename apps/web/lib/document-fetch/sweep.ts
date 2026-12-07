@@ -131,6 +131,25 @@ async function pauseDocument(c: Candidate): Promise<void> {
     );
 }
 
+/** Fetches one document and tallies its state; a throw is logged and counted, never raised. */
+async function fetchOne(
+  c: Candidate,
+  guarded: typeof safeFetch,
+  result: SweepResult,
+): Promise<void> {
+  try {
+    const state = await fetchDocumentPdf(c.orgId, c.id, guarded);
+    result.states[state] = (result.states[state] ?? 0) + 1;
+  } catch (err) {
+    result.states.error = (result.states.error ?? 0) + 1;
+    log.error("document pdf failed", {
+      orgId: c.orgId,
+      documentId: c.id,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 /**
  * One pass over the documents that are due. Bounded and polite: at most 40
  * requests, 10 documents per organisation, 20 requests per host and 4
@@ -200,17 +219,7 @@ export async function runDocumentFetchSweep(
     }) as typeof safeFetch;
 
     fetched.set(c.orgId, (fetched.get(c.orgId) ?? 0) + 1);
-    try {
-      const state = await fetchDocumentPdf(c.orgId, c.id, guarded);
-      result.states[state] = (result.states[state] ?? 0) + 1;
-    } catch (err) {
-      result.states.error = (result.states.error ?? 0) + 1;
-      log.error("document pdf failed", {
-        orgId: c.orgId,
-        documentId: c.id,
-        errorMessage: err instanceof Error ? err.message : String(err),
-      });
-    }
+    await fetchOne(c, guarded, result);
   }
 
   log.info("document fetch sweep", { ...result });
