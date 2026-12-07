@@ -902,6 +902,10 @@
     "lockedBanner": "The total and currency come from a received document and cannot be changed here. You can change the category, VAT split, supplier and dates.",
     "lockedBannerLink": "To fix the amount, go to To do in Documents",
     "totalMustStay": "Total now {now}, must stay {saved}.",
+    "savedAmounts": "Saved amounts",
+    "savedAmountsHint": "This expense has no line items, so its amounts stay as saved. To change them, enter line items.",
+    "enterLineItems": "Enter line items",
+    "keepSavedAmounts": "Keep the saved amounts",
     "saveError": {
       "notFound": "This expense no longer exists.",
       "forbidden": "Your role cannot change expenses.",
@@ -910,6 +914,7 @@
       "rateUnavailable": "Could not get the exchange rate. Try again shortly, or change the currency or date.",
       "changedElsewhere": "This expense was changed elsewhere. Your entries are kept. Save again to overwrite it.",
       "invalidItems": "The line items are not valid.",
+      "itemsRequired": "This expense needs at least one line item.",
       "saveFailed": "Could not save. Your entries are kept. Try again."
     },
     "addFile": "Add file",

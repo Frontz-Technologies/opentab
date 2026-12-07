@@ -50,6 +50,8 @@ export const SEEDED = {
   duplicate: `DUP-${tag}`,
   duplicateSource: `DUPSRC-${tag}`,
   noVat: `NOV-${tag}`,
+  /** Written like the CSV importer does: amounts on the header, no line items. */
+  imported: `IMP-${tag}`,
   cancelled: `CAN-${tag}`,
   cancelledSource: `CANSRC-${tag}`,
   receivedRecord: `REC-${tag}`,
@@ -182,6 +184,12 @@ export async function seedDocuments(): Promise<void> {
     await flag("cancelled_in_source", cancelled, cancelledDoc, {});
 
     await expense("4", SEEDED.noVat, "50.00", "0.00");
+
+    await sql`
+      INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
+        expense_date, total, subtotal, tax_amount, contact_name, source)
+      VALUES (${orgId}, ${`E2E-${tag}-6`}, ${SEEDED.imported}, '2031-05-10',
+        '100.00', '80.65', '19.35', ${`Supplier ${SEEDED.imported}`}, 'csv')`;
 
     await source(SEEDED.receivedRecord, { amount: "77.00" });
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });

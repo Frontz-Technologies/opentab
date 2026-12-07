@@ -74,6 +74,51 @@ test("an expense linked to a received document keeps its total", async () => {
   ).toBeDisabled();
 });
 
+test("an imported expense without line items saves without retyping the money", async () => {
+  await openExpense(SEEDED.imported);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+
+  // The amounts show read-only, with a way to enter line items instead.
+  const amounts = page.getByTestId("saved-amounts");
+  await expect(amounts).toContainText("100.00");
+  await expect(amounts).toContainText("80.65");
+  await expect(amounts).toContainText("19.35");
+  await expect(
+    page.getByRole("button", { name: "Enter line items" }),
+  ).toBeVisible();
+
+  await pickCategory();
+  await page.locator("textarea").last().fill("Imported, checked");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Imported, checked")).toBeVisible();
+  await expect(page.getByText(/100\.00/).first()).toBeVisible();
+
+  // The amounts are still the stored ones when the form opens again.
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  await expect(page.getByTestId("saved-amounts")).toContainText("100.00");
+});
+
+test("an imported expense can switch to entering line items", async () => {
+  await openExpense(SEEDED.imported);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  await page.getByRole("button", { name: "Enter line items" }).click();
+  await expect(page.getByTestId("saved-amounts")).toHaveCount(0);
+
+  // With no line typed yet, saving asks for one instead of wiping the amounts.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "At least one line item" }),
+  ).toBeVisible();
+
+  // Back to the saved amounts.
+  await page.getByRole("button", { name: "Keep the saved amounts" }).click();
+  await expect(page.getByTestId("saved-amounts")).toBeVisible();
+});
+
 /** True when the page is wider than the window, so it scrolls sideways. */
 const scrollsSideways = () =>
   page.evaluate(

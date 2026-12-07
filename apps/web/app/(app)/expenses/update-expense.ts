@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { expenses, expenseItems, updateExpenseSchema } from "@/lib/entities";
+import {
+  expenses,
+  expenseItems,
+  expenseLineItemSchema,
+  updateExpenseSchema,
+} from "@/lib/entities";
 import {
   calculateLineTotal,
   calculateInvoiceTotals,
@@ -27,6 +32,7 @@ export type UpdateExpenseCode =
   | "notFound"
   | "referenceNotFound"
   | "amountLocked"
+  | "itemsRequired"
   | "rateUnavailable"
   | "changedElsewhere"
   | "saveFailed";
@@ -82,6 +88,15 @@ async function nextRate(
   }
 }
 
+/**
+ * The form without the "at least one line" rule: a save without lines is only
+ * valid when the stored expense has none either. That is checked against the
+ * stored row inside the transaction, never from anything the client sends.
+ */
+const updateFormSchema = updateExpenseSchema.extend({
+  items: z.array(expenseLineItemSchema),
+});
+
 /** Reads and validates the form. Failures are ready to return. */
 function parseForm(formData: FormData) {
   let rawItems: unknown;
@@ -94,7 +109,7 @@ function parseForm(formData: FormData) {
     };
   }
 
-  const parsed = updateExpenseSchema.safeParse({
+  const parsed = updateFormSchema.safeParse({
     contactId: formData.get("contactId") ?? "",
     categoryId: formData.get("categoryId") ?? "",
     expenseDate: formData.get("expenseDate"),
@@ -128,14 +143,18 @@ function parseForm(formData: FormData) {
 
 type Parsed = Extract<ReturnType<typeof parseForm>, { ok: true }>["data"];
 
-/** Writes the header and replaces all lines. Runs inside the locked transaction. */
+/**
+ * Writes the header and replaces all lines. Runs inside the locked
+ * transaction. With `totals` null the saved amounts and tax mode stay as they
+ * are, and no lines are written.
+ */
 async function writeExpense(
   tx: ExpenseTx,
   orgId: string,
   id: string,
   input: {
     data: Parsed;
-    totals: ReturnType<typeof calculateInvoiceTotals>;
+    totals: ReturnType<typeof calculateInvoiceTotals> | null;
     exchangeRate: string;
     previousUpdatedAt: Date;
   },
@@ -150,10 +169,12 @@ async function writeExpense(
       paymentDate: data.paymentDate || null,
       currencyCode: data.currencyCode,
       exchangeRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
+      ...(totals && {
+        usesInclusiveTax: data.usesInclusiveTax,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
+      }),
       supplierInvoiceNumber: data.supplierInvoiceNumber || null,
       contactName: data.contactName || null,
       contactVatNumber: data.contactVatNumber || null,
@@ -165,6 +186,8 @@ async function writeExpense(
       ),
     })
     .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
+
+  if (!totals) return;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, id));
   await tx.insert(expenseItems).values(
@@ -188,6 +211,15 @@ async function writeExpense(
       };
     }),
   );
+}
+
+async function hasItems(tx: ExpenseTx, id: string): Promise<boolean> {
+  const [item] = await tx
+    .select({ id: expenseItems.id })
+    .from(expenseItems)
+    .where(eq(expenseItems.expenseId, id))
+    .limit(1);
+  return Boolean(item);
 }
 
 /**
@@ -232,15 +264,19 @@ export async function runUpdateExpense(
   const exchangeRate = await nextRate(existing, data, org.defaultCurrency);
   if (exchangeRate === null) return fail("rateUnavailable");
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((i) => ({
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-    })),
-    data.usesInclusiveTax,
-  );
-  const next = { total: totals.total, currencyCode: data.currencyCode };
+  // No lines sent: valid only when the stored expense has none (checked in the
+  // transaction). The stored amounts then stay.
+  const totals =
+    data.items.length === 0
+      ? null
+      : calculateInvoiceTotals(
+          data.items.map((i) => ({
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            taxRate: i.taxRate,
+          })),
+          data.usesInclusiveTax,
+        );
 
   try {
     return await db.transaction(async (tx): Promise<UpdateExpenseResult> => {
@@ -256,6 +292,12 @@ export async function runUpdateExpense(
         locked.expenseDate !== existing.expenseDate;
       if (stale) return fail("changedElsewhere", expenseVersion(locked));
 
+      if (!totals && (await hasItems(tx, id))) return fail("itemsRequired");
+
+      const next = {
+        total: totals?.total ?? locked.total,
+        currencyCode: data.currencyCode,
+      };
       if (await isAmountEditBlocked(org.id, id, locked, next, tx)) {
         return fail("amountLocked");
       }
