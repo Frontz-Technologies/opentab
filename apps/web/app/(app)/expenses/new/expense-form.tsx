@@ -574,7 +574,7 @@ export function ExpenseForm({
               variant="outline"
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              disabled={isUploading || isPending}
             >
               {isUploading ? (
                 <Hourglass className="h-[18px] w-[18px] mr-1" />
