@@ -379,3 +379,43 @@ describe("MoneyInput typed key by key gives what a paste gives", () => {
     expect(onChange).toHaveBeenLastCalledWith("-1000");
   });
 });
+
+describe("MoneyInput shows no digit past the decimal limit", () => {
+  it.each<[Format, string, 2 | 4, string]>([
+    ["eu", "1234,567", 2, "1234,56"],
+    ["eu", "1.234,567", 2, "1.234,56"],
+    ["eu", "1234.567", 2, "1234.56"],
+    ["us", "1,234.567", 2, "1,234.56"],
+    ["eu", "1,23456", 4, "1,2345"],
+    ["eu", "-1234,567", 2, "-1234,56"],
+  ])("%s: pasting %j shows %j", (format, text, scale, shown) => {
+    render(<Wrap format={format} decimalScale={scale} allowNegative />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: text } });
+    expect(input.value).toBe(shown);
+  });
+
+  it("typing key by key never shows a third decimal", async () => {
+    const user = userEvent.setup();
+    render(<Wrap format="eu" />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    await user.click(input);
+    await user.type(input, "1234,567");
+    expect(input.value).toBe("1234,56");
+    await user.tab();
+    expect(input.value).toBe("1.234,56");
+  });
+
+  it("keeps the caret where the typed digit went", async () => {
+    const user = userEvent.setup();
+    render(<Wrap format="eu" initial="12.34" />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    await user.click(input);
+    await user.type(input, "5", {
+      initialSelectionStart: 3,
+      initialSelectionEnd: 3,
+    });
+    expect(input.value).toBe("12,53");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([4, 4]);
+  });
+});

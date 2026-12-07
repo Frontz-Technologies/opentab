@@ -2,7 +2,13 @@
 
 import { numericFormatter } from "react-number-format";
 import { flushSync } from "react-dom";
-import { useState, type ComponentPropsWithoutRef } from "react";
+import {
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+} from "react";
 import { cn } from "@/lib/utils";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import {
@@ -56,6 +62,21 @@ function cleanDraft(text: string, allowNegative: boolean): string {
   return minus + kept.replace(/-/g, "");
 }
 
+// The text without the decimals past the limit. The text is read the same way
+// as for the saved value, so what stays on screen is what is saved.
+function cutDraft(
+  text: string,
+  format: NumberFormat,
+  decimalScale: 2 | 4,
+): string {
+  const own = SEPARATORS[format].decimal;
+  const fraction = readMoneyText(text, format, decimalScale).split(own)[1];
+  const extra = (fraction?.length ?? 0) - decimalScale;
+  if (extra <= 0) return text;
+  const trimmed = text.replace(/[.,]+$/, "");
+  return trimmed.slice(0, trimmed.length - extra);
+}
+
 export function MoneyInput({
   value,
   onChange,
@@ -75,6 +96,15 @@ export function MoneyInput({
   // focus, so typing and pasting the same text give the same amount. Extra
   // decimals show until blur but are cut from the saved value.
   const [draft, setDraft] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+
+  useLayoutEffect(() => {
+    if (caret.current === null) return;
+    inputRef.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
 
   const format = (thousandSeparator: string | false) =>
     value === ""
@@ -108,9 +138,21 @@ export function MoneyInput({
         className,
       )}
       {...rest}
+      ref={inputRef}
       value={shown}
       onChange={(e) => {
-        const text = cleanDraft(e.target.value, allowNegative);
+        const input = e.target;
+        const typed = cleanDraft(input.value, allowNegative);
+        const text = cutDraft(typed, fmt, decimalScale);
+        // Showing a shorter text moves the caret to the end: put it back.
+        if (text !== typed) {
+          caret.current = Math.min(
+            input.selectionStart ?? text.length,
+            text.length,
+          );
+          // The text may equal the last one: render anyway to restore the caret.
+          rerender();
+        }
         setDraft(text);
         onChange(readDraft(text, fmt, decimalScale, allowNegative));
       }}
