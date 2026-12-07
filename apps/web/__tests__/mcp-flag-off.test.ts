@@ -18,7 +18,11 @@ import { buildMcpAuthOptions, mcpAuthOptions } from "@/lib/mcp";
 import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { GET as serverMetadata } from "@/app/.well-known/oauth-authorization-server/api/auth/route";
 import ConsentPage from "@/app/(auth)/consent/page";
-import { POST as mcpRoute } from "@/app/api/mcp/route";
+import * as mcpModule from "@/app/api/mcp/route";
+import * as resourceModule from "@/app/.well-known/oauth-protected-resource/[[...path]]/route";
+import * as serverModule from "@/app/.well-known/oauth-authorization-server/api/auth/route";
+
+const mcpRoute = mcpModule.POST;
 
 const WELL_KNOWN = "http://localhost:3000/.well-known/oauth-protected-resource";
 
@@ -61,6 +65,34 @@ describe("MCP with the flag off", () => {
       }),
     );
     expect(res.status).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+
+  it.each([
+    ["/api/mcp", () => mcpModule],
+    ["the protected resource metadata", () => resourceModule],
+    ["the authorization server metadata", () => serverModule],
+  ])("answers 404 to every method on %s, never 405", async (_n, mod) => {
+    vi.stubEnv("FEATURE_MCP", "");
+    const handlers = mod() as Record<string, (r: Request) => Promise<Response>>;
+    for (const method of METHODS) {
+      expect(handlers[method], method).toBeTypeOf("function");
+      const res = await handlers[method](
+        new Request("http://localhost:3000/x", { method }),
+      );
+      expect(res.status, method).toBe(404);
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("answers 405 to the methods that are not served when the flag is on", async () => {
+    vi.stubEnv("FEATURE_MCP", "on");
+    expect((await mcpModule.GET()).status).toBe(405);
+    expect((await mcpModule.DELETE()).status).toBe(405);
+    expect((await resourceModule.POST()).status).toBe(405);
+    expect((await serverModule.POST()).status).toBe(405);
     expect(handler).not.toHaveBeenCalled();
   });
 
