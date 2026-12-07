@@ -125,6 +125,32 @@ describe("ingest hooks used by the myDATA sync", () => {
     expect(build).toHaveBeenCalledTimes(1);
   });
 
+  it("an issued record in another currency is legitimately unmatched; one in euro is not", async () => {
+    const usd = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: "4000000099001",
+        currency: "USD",
+      }),
+    );
+    expect(usd.kind).toBe("unmatched");
+    expect(await isLegitimatelyUnmatched(orgId, usd.inboundDocumentId)).toBe(
+      true,
+    );
+    const eur = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: "4000000099002",
+        currency: "EUR",
+      }),
+    );
+    expect(await isLegitimatelyUnmatched(orgId, eur.inboundDocumentId)).toBe(
+      false,
+    );
+  });
+
   it("isLegitimatelyUnmatched: credit note, open flag and a currency without a rate; not an ordinary row", async () => {
     const credit = await ingestSourceRecord(
       orgId,
