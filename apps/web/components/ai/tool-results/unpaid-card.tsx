@@ -3,7 +3,7 @@
 import type { z } from "zod";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { ToolBarChart } from "./bar-chart";
 import { CardShell } from "./card-shell";
@@ -17,7 +17,7 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
   const format = useFormatter();
   const numberFormat = useNumberFormat();
   const { currency } = data.meta;
-  const money = (v: number) => formatMoney(v, currency, numberFormat);
+  const money = (v: number) => formatMoney(v, currency, { numberFormat });
   const rows = data.invoices.slice(0, SHOWN_ROWS);
   const hidden = data.page.total - rows.length;
   const buckets = data.ageing
