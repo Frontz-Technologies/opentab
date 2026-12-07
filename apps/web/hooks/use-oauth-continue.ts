@@ -25,11 +25,14 @@ export function useOAuthContinue() {
      */
     nextUrl(data: unknown): string | null {
       const d = data as { redirect?: boolean; url?: unknown } | null;
-      return d?.redirect === true &&
-        typeof d.url === "string" &&
-        isSafeRedirect(d.url)
-        ? d.url
-        : null;
+      if (d?.redirect !== true || typeof d.url !== "string") return null;
+      // The server may answer with a path such as /consent?...
+      try {
+        const next = new URL(d.url, window.location.origin).href;
+        return isSafeRedirect(next) ? next : null;
+      } catch {
+        return null;
+      }
     },
   };
 }
