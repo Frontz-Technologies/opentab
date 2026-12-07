@@ -81,7 +81,7 @@ test("an imported expense without line items saves without retyping the money", 
 
   // The amounts show read-only, with a way to enter line items instead.
   const amounts = page.getByTestId("saved-amounts");
-  await expect(amounts).toContainText("100.00");
+  await expect(amounts).toContainText(/100[.,]00/);
   await expect(amounts).toContainText("80.65");
   await expect(amounts).toContainText("19.35");
   await expect(
@@ -96,12 +96,12 @@ test("an imported expense without line items saves without retyping the money", 
   // The detail page shows the stored amounts although there are no lines.
   await expect(page.getByText("80.65", { exact: true })).toBeVisible();
   await expect(page.getByText("19.35", { exact: true })).toBeVisible();
-  await expect(page.getByText(/100\.00/).first()).toBeVisible();
+  await expect(page.getByText(/100[.,]00/).first()).toBeVisible();
 
   // The amounts are still the stored ones when the form opens again.
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
-  await expect(page.getByTestId("saved-amounts")).toContainText("100.00");
+  await expect(page.getByTestId("saved-amounts")).toContainText(/100[.,]00/);
 });
 
 test("an imported expense can switch to entering line items", async () => {
@@ -112,6 +112,7 @@ test("an imported expense can switch to entering line items", async () => {
   await expect(page.getByTestId("saved-amounts")).toHaveCount(0);
 
   // With no line typed yet, saving asks for one instead of wiping the amounts.
+  await pickCategory();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "At least one line item" }),

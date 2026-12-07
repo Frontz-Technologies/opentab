@@ -1,12 +1,7 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import {
-  expenses,
-  expenseItems,
-  expenseLineItemSchema,
-  updateExpenseSchema,
-} from "@/lib/entities";
+import { expenses, expenseItems, updateExpenseSchema } from "@/lib/entities";
 import {
   calculateLineTotal,
   calculateInvoiceTotals,
@@ -89,15 +84,10 @@ async function nextRate(
 }
 
 /**
- * The form without the "at least one line" rule: a save without lines is only
- * valid when the stored expense has none either. That is checked against the
- * stored row inside the transaction, never from anything the client sends.
+ * Reads and validates the form. Failures are ready to return. An empty line
+ * list passes here; the transaction accepts it only for an expense that has
+ * no lines stored.
  */
-const updateFormSchema = updateExpenseSchema.extend({
-  items: z.array(expenseLineItemSchema),
-});
-
-/** Reads and validates the form. Failures are ready to return. */
 function parseForm(formData: FormData) {
   let rawItems: unknown;
   try {
@@ -109,7 +99,7 @@ function parseForm(formData: FormData) {
     };
   }
 
-  const parsed = updateFormSchema.safeParse({
+  const parsed = updateExpenseSchema.safeParse({
     contactId: formData.get("contactId") ?? "",
     categoryId: formData.get("categoryId") ?? "",
     expenseDate: formData.get("expenseDate"),
@@ -144,9 +134,9 @@ function parseForm(formData: FormData) {
 type Parsed = Extract<ReturnType<typeof parseForm>, { ok: true }>["data"];
 
 /**
- * Writes the header and replaces all lines. Runs inside the locked
- * transaction. With `totals` null the saved amounts and tax mode stay as they
- * are, and no lines are written.
+ * Writes the header and, when `totals` is set, replaces all lines. Without
+ * `totals` the saved amounts, tax mode and lines stay as they are. Runs inside
+ * the locked transaction.
  */
 async function writeExpense(
   tx: ExpenseTx,

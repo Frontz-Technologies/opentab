@@ -911,8 +911,8 @@
     "lockedBannerLink": "Para corregir el importe, vaya a Pendientes en Documentos",
     "totalMustStay": "Total ahora {now}, debe seguir en {saved}.",
     "savedAmounts": "Importes guardados",
-    "savedAmountsHint": "Este gasto no tiene líneas, así que sus importes se quedan como están guardados. Para cambiarlos, introduce líneas.",
-    "enterLineItems": "Introducir líneas",
+    "savedAmountsHint": "Este gasto no tiene líneas, así que sus importes se quedan como están guardados. Para cambiarlos, introduzca líneas.",
+    "enterLineItems": "Introduzca líneas",
     "keepSavedAmounts": "Mantener los importes guardados",
     "saveError": {
       "notFound": "Este gasto ya no existe.",
@@ -922,7 +922,7 @@
       "rateUnavailable": "No se pudo obtener el tipo de cambio. Inténtelo de nuevo en breve o cambie la moneda o la fecha.",
       "changedElsewhere": "Este gasto se cambió en otro sitio. Sus datos se conservan. Guarde de nuevo para sobrescribirlo.",
       "invalidItems": "Las líneas no son válidas.",
-      "itemsRequired": "Este gasto necesita al menos una línea.",
+      "itemsRequired": "Este gasto ahora tiene líneas. Recargue la página para editarlas.",
       "saveFailed": "No se pudo guardar. Sus datos se conservan. Inténtelo de nuevo."
     }
   },
