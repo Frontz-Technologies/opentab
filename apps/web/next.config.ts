@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
     // default, so a 10 MiB file would reach the action truncated.
     middlewareClientMaxBodySize: "11mb",
   },
+  // The package build runs in the worker; keep archiver out of the bundle.
+  serverExternalPackages: ["archiver"],
   async redirects() {
     return [
       {

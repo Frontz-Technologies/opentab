@@ -17,6 +17,7 @@ import {
   Undo2,
   FileText,
   FileStack,
+  FolderArchive,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -85,7 +86,10 @@ const navGroups: NavGroup[] = [
   },
   {
     labelKey: "insights",
-    items: [{ icon: BarChart3, labelKey: "reports", href: "/reports" }],
+    items: [
+      { icon: BarChart3, labelKey: "reports", href: "/reports" },
+      { icon: FolderArchive, labelKey: "accountant", href: "/accountant" },
+    ],
   },
 ];
 

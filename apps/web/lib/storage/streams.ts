@@ -66,3 +66,16 @@ export async function putFileStream(
     throw err;
   }
 }
+
+/** Deletes a stored object. A key that is already gone is not an error. */
+export async function deleteStoredFile(key: string): Promise<void> {
+  if (isS3Enabled()) {
+    const { s3Client, BUCKET } = await import("./s3-client");
+    const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+    await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+    return;
+  }
+  await unlink(resolveLocalPath(key)).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== "ENOENT") throw err;
+  });
+}

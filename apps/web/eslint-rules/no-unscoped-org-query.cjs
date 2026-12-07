@@ -7,6 +7,7 @@
  * this list — they have no `orgId` of their own.
  */
 const ORG_OWNED_TABLES = new Set([
+  "accountantPackages",
   "activities",
   "aiChatThreads",
   "aiSettings",

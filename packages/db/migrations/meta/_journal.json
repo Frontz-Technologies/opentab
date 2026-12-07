@@ -71,6 +71,13 @@
       "when": 1796616541591,
       "tag": "0009_next_namora",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796627400550,
+      "tag": "0010_polite_tenebrous",
+      "breakpoints": true
     }
   ]
 }

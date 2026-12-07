@@ -24,6 +24,7 @@ import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
+import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { beforeSend } from "./lib/sentry/before-send";
 
@@ -182,6 +183,14 @@ async function main() {
           connection: getRedisConnection(),
           lockDuration: 60_000,
         }),
+        new Worker(
+          QUEUE.BUILD_ACCOUNTANT_PACKAGE,
+          async (job) =>
+            processBuildAccountantPackage(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
+          { connection: getRedisConnection(), concurrency: 1 },
+        ),
       ];
   if (!backupOnly) {
     // One sync at a time across all worker processes, then make the

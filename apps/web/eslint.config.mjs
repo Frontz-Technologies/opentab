@@ -25,6 +25,7 @@ const STRICT_LIB_MODULES = [
   "documents",
   "mailbox",
   "document-fetch",
+  "accountant-package",
 ];
 
 const eslintConfig = [

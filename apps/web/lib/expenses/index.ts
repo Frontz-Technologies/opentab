@@ -16,7 +16,7 @@ export type {
   PreparedDraftExpense,
 } from "./draft-expenses";
 export { matchSupplier } from "./supplier-matching";
-export { storeSourceFile, getFile } from "./file-storage";
+export { storeSourceFile, getFile, isMissingFileError } from "./file-storage";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
 export { addFileToExpense, removeFileFromExpense } from "./expense-files";

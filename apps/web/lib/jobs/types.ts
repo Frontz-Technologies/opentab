@@ -8,6 +8,7 @@ export const QUEUE = {
   FX_PRUNE_CACHE: "fx-prune-cache",
   MYDATA_SYNC: "mydata-sync",
   DOCUMENT_FETCH: "document-fetch",
+  BUILD_ACCOUNTANT_PACKAGE: "build-accountant-package",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -26,6 +27,7 @@ export interface JobPayloadMap {
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
   [QUEUE.DOCUMENT_FETCH]: Record<string, never>;
   [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: MydataSyncTrigger };
+  [QUEUE.BUILD_ACCOUNTANT_PACKAGE]: { orgId: string; packageId: string };
 }
 
 // "continue" is the follow-up of a run that stopped at its page cap.
