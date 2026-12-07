@@ -20,6 +20,7 @@ import { processMydataSync } from "./lib/country/providers/gr/integrations/mydat
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processBackup } from "./lib/jobs/processors/backup";
+import { processSourceRecord } from "./lib/jobs/processors/process-source-record";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { createLogger } from "./lib/logging/logger";
@@ -159,6 +160,21 @@ async function main() {
           QUEUE.MYDATA_SYNC,
           async (job) => processMydataSync(job.data),
           { connection: getRedisConnection(), lockDuration: 60_000 },
+        ),
+        // Reads mail files with AI: two at a time and ten a minute, so a mail
+        // flood cannot run up the provider bill.
+        new Worker(
+          QUEUE.PROCESS_SOURCE_RECORD,
+          async (job) =>
+            processSourceRecord(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
+          {
+            connection: getRedisConnection(),
+            concurrency: 2,
+            limiter: { max: 10, duration: 60_000 },
+            lockDuration: 120_000,
+          },
         ),
       ];
   if (!backupOnly) {

@@ -41,17 +41,31 @@ export async function getStagedSource(orgId: string, id: string) {
 
 /**
  * Records how far reading got. Changes only an unread open row, so a late or
- * repeated job cannot undo a finished one. False when it changed nothing.
+ * repeated job cannot undo a finished one. With `from`, it also changes only
+ * a row that is in one of those states: a late `failed` must not overwrite
+ * `incomplete`. A row with no state counts as `pending`. False when it
+ * changed nothing.
  */
 export async function setReadState(
   orgId: string,
   id: string,
   state: StoredReadState,
+  opts: { from?: readonly StoredReadState[] } = {},
 ): Promise<boolean> {
   const rows = await db
     .update(inboundDocuments)
     .set({ rawPayloadJson: setReadStateSql(state), updatedAt: new Date() })
-    .where(unread(orgId, id))
+    .where(
+      and(
+        unread(orgId, id),
+        opts.from
+          ? sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
+              opts.from.map((s) => sql`${s}`),
+              sql`, `,
+            )})`
+          : undefined,
+      ),
+    )
     .returning({ id: inboundDocuments.id });
   return rows.length === 1;
 }

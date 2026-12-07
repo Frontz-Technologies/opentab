@@ -1,0 +1,329 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import { UnrecoverableError } from "bullmq";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+  mailboxAccounts,
+} from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
+
+const { dbHolder, files, ai } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  files: new Map<string, Buffer>(),
+  ai: {
+    feature: true,
+    settings: null as null | {
+      enabled: boolean;
+      receiptExtractionEnabled: boolean;
+    },
+    secret: { apiKey: "k", model: "m" } as null | {
+      apiKey: string;
+      model: string;
+    },
+    extract: vi.fn(),
+  },
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(
+    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
+      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
+      files.set(key, buffer);
+      return key;
+    },
+  ),
+  getFile: vi.fn(async (key: string) => files.get(key)),
+}));
+vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/expenses/ai-extraction")>()),
+  extractReceiptData: (...args: unknown[]) => ai.extract(...args),
+}));
+vi.mock("@/lib/ai", () => ({
+  isFeatureEnabled: () => ai.feature,
+  getAiSettings: async () => ai.settings,
+  getAiSettingsSecret: async () => ai.secret,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+
+import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
+import {
+  getStagedSource,
+  stageSourceFile,
+  setReadState,
+} from "@/lib/documents";
+
+let n = 0;
+const reading = (over: Record<string, unknown> = {}) => ({
+  vendorName: "Supplier SA",
+  vendorVat: "EL123456789",
+  date: "2026-03-10",
+  totalAmount: "124.00",
+  currency: "EUR",
+  description: null,
+  categoryCode: null,
+  documentNumber: "TPY 0012",
+  documentType: "invoice",
+  lineItems: [],
+  ...over,
+});
+
+describe("process-source-record", () => {
+  let teardown: () => Promise<void>;
+  let orgA: string;
+  let orgB: string;
+  const db = () => dbHolder.current;
+  const last = { finalAttempt: false };
+  const final = { finalAttempt: true };
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgA = await seedOrg(ctx.db, "read-a");
+    orgB = await seedOrg(ctx.db, "read-b");
+    for (const org of [orgA, orgB]) {
+      await ctx.db.insert(mailboxAccounts).values({
+        orgId: org,
+        preset: "custom",
+        host: "mail.example.test",
+        port: 993,
+        username: "u",
+        passwordEncrypted: "x",
+      });
+    }
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+  beforeEach(async () => {
+    ai.feature = true;
+    ai.settings = null;
+    ai.secret = { apiKey: "k", model: "m" };
+    ai.extract.mockReset();
+    await db()
+      .update(mailboxAccounts)
+      .set({ enabled: true })
+      .where(eq(mailboxAccounts.orgId, orgA));
+  });
+
+  async function stage(org = orgA) {
+    n++;
+    const buffer = Buffer.from(`%PDF-1.7 file ${n}`);
+    const out = await stageSourceFile(org, {
+      buffer,
+      name: "bill.pdf",
+      mimeType: "application/pdf",
+      externalRef: `ref-${n}`,
+      mailDate: "2026-03-09",
+    });
+    if (out.kind !== "staged") throw new Error("expected staged");
+    return out.inboundDocumentId;
+  }
+  const run = (org: string, id: string, opts = last) =>
+    processSourceRecord({ orgId: org, inboundDocumentId: id }, opts);
+  const stateOf = async (id: string) =>
+    (await getStagedSource(orgA, id))?.rawPayloadJson as {
+      read: { state: string };
+    };
+
+  it("turns a good reading into one draft expense with the Email source", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading());
+    expect(await run(orgA, id)).toEqual({ status: "done" });
+    const row = await getStagedSource(orgA, id);
+    expect(row?.matchedExpenseId).toBeTruthy();
+    const [expense] = await db()
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, row!.matchedExpenseId!));
+    expect(expense).toMatchObject({ source: "mailbox", total: "124.00" });
+    // A second run changes nothing and makes no second call.
+    expect(await run(orgA, id)).toEqual({ status: "skipped" });
+    expect(ai.extract).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the file and nothing else to the model", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading({ documentNumber: "N-2" }));
+    await run(orgA, id);
+    const [buffer, mime, key, model, categories] = ai.extract.mock.calls[0];
+    expect(Buffer.isBuffer(buffer)).toBe(true);
+    expect([mime, key, model, categories]).toEqual([
+      "application/pdf",
+      "k",
+      "m",
+      [],
+    ]);
+    expect(ai.extract.mock.calls[0]).toHaveLength(6);
+  });
+
+  it("keeps a file the model calls not an invoice, ignored, with the file", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading({ documentType: "other" }));
+    expect(await run(orgA, id)).toEqual({ status: "not_invoice" });
+    expect(await getStagedSource(orgA, id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      ignoreReason: "not_invoice",
+      matchedExpenseId: null,
+    });
+    expect((await getStagedSource(orgA, id))?.filePath).toBeTruthy();
+  });
+
+  it("makes a partial or implausible reading a to-do, not an expense", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading({ totalAmount: "abc" }));
+    expect(await run(orgA, id)).toEqual({ status: "incomplete" });
+    expect((await stateOf(id)).read.state).toBe("incomplete");
+    expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeNull();
+    expect(await run(orgA, id)).toEqual({ status: "skipped" });
+  });
+
+  describe("when nothing may go to the model", () => {
+    it.each([
+      ["the extraction flag is off", () => (ai.feature = false)],
+      [
+        "the organisation switched AI off",
+        () =>
+          (ai.settings = { enabled: false, receiptExtractionEnabled: true }),
+      ],
+      [
+        "the organisation switched extraction off",
+        () =>
+          (ai.settings = { enabled: true, receiptExtractionEnabled: false }),
+      ],
+      ["there is no key or the endpoint is rejected", () => (ai.secret = null)],
+    ])("keeps the file and makes no call: %s", async (_name, setup) => {
+      setup();
+      const id = await stage();
+      expect(await run(orgA, id)).toEqual({ status: "no_ai" });
+      expect(ai.extract).not.toHaveBeenCalled();
+      expect((await stateOf(id)).read.state).toBe("no_ai");
+    });
+
+    it("reads a waiting file once AI is available again", async () => {
+      ai.secret = null;
+      const id = await stage();
+      await run(orgA, id);
+      ai.secret = { apiKey: "k", model: "m" };
+      ai.extract.mockResolvedValue(reading({ documentNumber: "N-3" }));
+      expect(await run(orgA, id)).toEqual({ status: "done" });
+    });
+
+    it("stops for a disabled or missing mailbox, and reads again when it is back", async () => {
+      const id = await stage();
+      await db()
+        .update(mailboxAccounts)
+        .set({ enabled: false })
+        .where(eq(mailboxAccounts.orgId, orgA));
+      expect(await run(orgA, id)).toEqual({ status: "stopped" });
+      expect(ai.extract).not.toHaveBeenCalled();
+      expect((await stateOf(id)).read.state).toBe("stopped");
+      await db()
+        .update(mailboxAccounts)
+        .set({ enabled: true })
+        .where(eq(mailboxAccounts.orgId, orgA));
+      ai.extract.mockResolvedValue(reading({ documentNumber: "N-4" }));
+      expect(await run(orgA, id)).toEqual({ status: "done" });
+    });
+  });
+
+  describe("failures", () => {
+    it("throws on a failed reading, and marks the row failed only on the last try", async () => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(null);
+      await expect(run(orgA, id, last)).rejects.toThrow("read_failed");
+      expect((await stateOf(id)).read.state).toBe("pending");
+      await expect(run(orgA, id, final)).rejects.toThrow("read_failed");
+      expect((await stateOf(id)).read.state).toBe("failed");
+      // No fourth call: a failed row is not read again.
+      expect(await run(orgA, id)).toEqual({ status: "skipped" });
+      expect(ai.extract).toHaveBeenCalledTimes(2);
+    });
+
+    it("never lets a late failure overwrite incomplete", async () => {
+      const id = await stage();
+      await setReadState(orgA, id, "incomplete");
+      expect(
+        await setReadState(orgA, id, "failed", { from: ["pending"] }),
+      ).toBe(false);
+      expect((await stateOf(id)).read.state).toBe("incomplete");
+    });
+
+    it("passes on a code only when settling fails", async () => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(reading({ documentNumber: "SECRET-INV-9" }));
+      // A broken storage layer: the reading contains text we must not log.
+      const spy = vi
+        .spyOn(await import("@/lib/documents/complete"), "completeSourceRecord")
+        .mockRejectedValue(new Error("boom SECRET-INV-9 Supplier SA"));
+      try {
+        await expect(run(orgA, id)).rejects.toThrow(/^settle_failed$/);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("finishes a row whose reading was saved before a crash", async () => {
+      const id = await stage();
+      await db()
+        .update(inboundDocuments)
+        .set({
+          amount: "50.00",
+          issueDate: "2026-03-11",
+          currency: "EUR",
+          counterpartyName: "Late Co",
+          rawPayloadJson: { read: { state: "done" } },
+        })
+        .where(eq(inboundDocuments.id, id));
+      expect(await run(orgA, id)).toEqual({ status: "skipped" });
+      expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeTruthy();
+      expect(ai.extract).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does nothing for another organisation's row or a bad payload", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(reading());
+    expect(await run(orgB, id)).toEqual({ status: "skipped" });
+    expect(ai.extract).not.toHaveBeenCalled();
+    await expect(
+      processSourceRecord({ orgId: "x", inboundDocumentId: id }, last),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+    await expect(
+      processSourceRecord(
+        { orgId: orgA, inboundDocumentId: "../etc/passwd" },
+        last,
+      ),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+    expect((await stateOf(id)).read.state).toBe("pending");
+  });
+});

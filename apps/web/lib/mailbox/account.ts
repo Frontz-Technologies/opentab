@@ -22,6 +22,11 @@ export async function getAccountRow(
   return row ?? null;
 }
 
+/** True when the organisation has a mailbox and it is switched on. */
+export async function isMailboxEnabled(orgId: string): Promise<boolean> {
+  return (await getAccountRow(orgId))?.enabled === true;
+}
+
 /**
  * True when the fields that decide where the stored password is sent are all
  * unchanged. Only then may a blank password mean "keep the stored one".

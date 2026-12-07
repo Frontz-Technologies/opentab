@@ -53,7 +53,7 @@ export { completeSourceRecord } from "./complete";
 export type { CompleteOutcome } from "./complete";
 export { classifyExtraction } from "./classify-extraction";
 export type { Classification, ReadRecord } from "./classify-extraction";
-export { readStateOf, READ_STATE } from "./read-state";
+export { readStateOf, storedReadState, READ_STATE } from "./read-state";
 export type { ReadState, StoredReadState } from "./read-state";
 export type {
   DocumentRow,

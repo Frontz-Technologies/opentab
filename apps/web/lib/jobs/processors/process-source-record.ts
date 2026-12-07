@@ -1,0 +1,161 @@
+import { UnrecoverableError } from "bullmq";
+import { z, ZodError } from "zod";
+import { INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import {
+  READ_STATE,
+  classifyExtraction,
+  completeSourceRecord,
+  getStagedSource,
+  ignoreStagedSource,
+  NOT_INVOICE_REASON,
+  resumeSourceRecord,
+  setReadState,
+  storedReadState,
+  type StoredReadState,
+} from "@/lib/documents";
+import {
+  getAiSettings,
+  getAiSettingsSecret,
+  isFeatureEnabled,
+  type AiSecret,
+} from "@/lib/ai";
+import { extractReceiptData, getFile } from "@/lib/expenses";
+import { createLogger } from "@/lib/logging";
+import { isMailboxEnabled } from "@/lib/mailbox";
+
+const log = createLogger("job:process-source-record");
+
+const payloadSchema = z.object({
+  orgId: z.string().uuid(),
+  inboundDocumentId: z.string().uuid(),
+});
+
+const READABLE_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
+/** States a row may be in while it is still waiting to be read. */
+const WAITING: readonly StoredReadState[] = [
+  READ_STATE.PENDING,
+  READ_STATE.NO_AI,
+  READ_STATE.STOPPED,
+];
+
+export type SourceReadStatus =
+  | "skipped"
+  | "stopped"
+  | "no_ai"
+  | "not_invoice"
+  | "incomplete"
+  | "done";
+
+/**
+ * Why a file may not be sent to the model now, or the key to use. The
+ * organisation's own "off" wins over a deployment key: mail comes from
+ * strangers, so nothing leaves without the organisation's consent.
+ */
+async function gate(
+  orgId: string,
+): Promise<{ state: "stopped" | "no_ai" } | { secret: AiSecret }> {
+  if (!(await isMailboxEnabled(orgId))) return { state: "stopped" };
+  if (!isFeatureEnabled("extraction")) return { state: "no_ai" };
+  const settings = await getAiSettings(orgId);
+  if (settings && (!settings.enabled || !settings.receiptExtractionEnabled)) {
+    return { state: "no_ai" };
+  }
+  const secret = await getAiSettingsSecret(orgId, "extraction");
+  return secret ? { secret } : { state: "no_ai" };
+}
+
+/**
+ * Reads one stored mail file with the model and settles the row: a draft
+ * expense, a link or a flag (through `completeSourceRecord`), or a to-do for
+ * the user. Safe to run again: it stops at any row that is no longer waiting.
+ * Nothing is sent to a model when the mailbox is off, AI is off, or no key is
+ * set; the file stays and a later run reads it. A failed reading throws so
+ * the queue retries; on the last attempt the row is marked `failed`, with no
+ * further model call. Only codes are logged: never file names or content.
+ */
+export async function processSourceRecord(
+  rawPayload: unknown,
+  opts: { finalAttempt: boolean },
+): Promise<{ status: SourceReadStatus }> {
+  const parsed = payloadSchema.safeParse(rawPayload);
+  if (!parsed.success) throw new UnrecoverableError("invalid_payload");
+  const { orgId, inboundDocumentId: id } = parsed.data;
+
+  const row = await getStagedSource(orgId, id);
+  if (!row || row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED)
+    return { status: "skipped" };
+  const state = storedReadState(row.rawPayloadJson) ?? READ_STATE.PENDING;
+  if (row.amount !== null) {
+    // A crash after the reading was saved: finish linking or drafting.
+    if (state === READ_STATE.DONE) await resumeSourceRecord(orgId, id);
+    return { status: "skipped" };
+  }
+  if (!WAITING.includes(state) || !row.filePath) return { status: "skipped" };
+
+  const allowed = await gate(orgId);
+  if ("state" in allowed) {
+    await setReadState(orgId, id, allowed.state, { from: WAITING });
+    return { status: allowed.state };
+  }
+
+  try {
+    return await readAndSettle(orgId, id, row, allowed.secret);
+  } catch (err) {
+    log.warn("reading a file failed", {
+      code: err instanceof Error ? err.message : "unknown",
+      finalAttempt: opts.finalAttempt,
+    });
+    if (opts.finalAttempt) {
+      await setReadState(orgId, id, READ_STATE.FAILED, { from: WAITING });
+    }
+    throw err;
+  }
+}
+
+async function readAndSettle(
+  orgId: string,
+  id: string,
+  row: NonNullable<Awaited<ReturnType<typeof getStagedSource>>>,
+  secret: AiSecret,
+): Promise<{ status: SourceReadStatus }> {
+  if (!row.mimeType || !READABLE_TYPES.has(row.mimeType)) {
+    await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
+    return { status: "incomplete" };
+  }
+  const buffer = await getFile(row.filePath!);
+  const data = await extractReceiptData(
+    buffer,
+    row.mimeType,
+    secret.apiKey,
+    secret.model,
+    [],
+    secret.baseUrl,
+  );
+  // `null` is a provider or parsing failure, not a verdict: retry.
+  if (!data) throw new Error("read_failed");
+
+  const verdict = classifyExtraction(data, new Date());
+  if (verdict.kind === "not_invoice") {
+    await ignoreStagedSource(orgId, id, NOT_INVOICE_REASON);
+    return { status: "not_invoice" };
+  }
+  if (verdict.kind === "incomplete") {
+    await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
+    return { status: "incomplete" };
+  }
+  try {
+    await completeSourceRecord(orgId, id, verdict.record);
+  } catch (err) {
+    // A reading the schema rejects never gets better: it becomes a to-do.
+    if (err instanceof ZodError) {
+      await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
+      return { status: "incomplete" };
+    }
+    // The error text may hold what the model read: pass on a code only.
+    log.warn("settling a read file failed", {
+      code: err instanceof Error ? err.name : "unknown",
+    });
+    throw new Error("settle_failed");
+  }
+  return { status: "done" };
+}

@@ -17,6 +17,7 @@ export type {
 } from "./draft-expenses";
 export { matchSupplier } from "./supplier-matching";
 export { storeSourceFile, getFile } from "./file-storage";
+export { extractReceiptData } from "./ai-extraction";
 export type {
   ExtractedExpenseData,
   ExtractedDocumentType,
