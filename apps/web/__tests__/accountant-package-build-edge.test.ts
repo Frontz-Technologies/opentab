@@ -27,6 +27,8 @@ const { dbHolder, storageHolder } = vi.hoisted(() => ({
   storageHolder: {
     brokenKeys: new Set<string>(),
     onRead: null as null | (() => Promise<void>),
+    // Object storage can keep a cut-off upload as a complete object.
+    keepCutOffUpload: false,
   },
 }));
 
@@ -45,6 +47,17 @@ vi.mock("@/lib/storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/storage")>();
   return {
     ...actual,
+    putFileStream: async (key: string, stream: Readable) => {
+      if (!storageHolder.keepCutOffUpload) {
+        return actual.putFileStream(key, stream);
+      }
+      await new Promise<void>((resolve) => {
+        stream.on("data", () => undefined);
+        stream.once("error", () => undefined);
+        stream.once("close", () => resolve());
+      });
+      await actual.putFileStream(key, Readable.from([Buffer.from("cut off")]));
+    },
     getFileStream: async (key: string) => {
       await storageHolder.onRead?.();
       if (storageHolder.brokenKeys.has(key)) {
@@ -329,4 +342,54 @@ describe("accountant package build, edge cases", () => {
       stat(join(uploads, `${org.orgId}/packages/${pkg.id}.zip`)),
     ).rejects.toThrow();
   }, 15_000);
+
+  describe("when the storage keeps the upload of a failed build", () => {
+    async function brokenMonth(slug: string) {
+      const org = await seedOrgWithUser(db, slug);
+      const exp = await seedReceived(db, org.orgId, {
+        contactName: "Broken",
+        supplierInvoiceNumber: "B-2",
+      });
+      const key = `${org.orgId}/expenses/${slug}.pdf`;
+      await writeUpload(uploads, key, "irrelevant");
+      await attachToExpense(db, exp.id, key);
+      storageHolder.brokenKeys.add(key);
+      return { org, pkg: await build(org) };
+    }
+
+    it("deletes the ZIP it just wrote", async () => {
+      const { org, pkg } = await brokenMonth("edge-keep-fail");
+      storageHolder.keepCutOffUpload = true;
+      try {
+        await expect(buildPackage(org.orgId, pkg.id)).rejects.toThrow();
+      } finally {
+        storageHolder.keepCutOffUpload = false;
+      }
+      // Give a late upload the time to land, so a missing cleanup shows.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await expect(
+        stat(join(uploads, `${org.orgId}/packages/${pkg.id}.zip`)),
+      ).rejects.toThrow();
+    }, 15_000);
+
+    it("keeps the ZIP of a row that became ready meanwhile", async () => {
+      const { org, pkg } = await brokenMonth("edge-keep-ready");
+      const zipKey = `${org.orgId}/packages/${pkg.id}.zip`;
+      storageHolder.keepCutOffUpload = true;
+      storageHolder.onRead = async () => {
+        storageHolder.onRead = null;
+        await db
+          .update(accountantPackages)
+          .set({ status: "ready", filePath: zipKey })
+          .where(eq(accountantPackages.id, pkg.id));
+      };
+      try {
+        await expect(buildPackage(org.orgId, pkg.id)).rejects.toThrow();
+      } finally {
+        storageHolder.keepCutOffUpload = false;
+        storageHolder.onRead = null;
+      }
+      expect((await stat(join(uploads, zipKey))).size).toBeGreaterThan(0);
+    }, 15_000);
+  });
 });
