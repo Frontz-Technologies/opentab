@@ -52,7 +52,9 @@ export function afterToolText(prompt: Prompt): string {
   const output = (result as { output?: { type: string; value?: unknown } })
     ?.output;
   if (!output || output.type !== "json") {
-    return result ? "The data could not be loaded." : "Done.";
+    return output?.type.startsWith("error")
+      ? "The data could not be loaded."
+      : "Done.";
   }
   const value = output.value as {
     total?: number;
