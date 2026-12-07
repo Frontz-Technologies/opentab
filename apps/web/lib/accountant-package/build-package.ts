@@ -216,20 +216,68 @@ export async function buildPackage(
     await Promise.race([finished, failure]);
   } catch (err) {
     archive.abort();
-    archive.destroy();
+    // Destroyed with the error, the upload fails too. A plain destroy can
+    // end the upload as a success and store a cut-off ZIP under the final key.
+    archive.destroy(err instanceof Error ? err : new Error(String(err)));
     // A stalled upload must not hold the worker: stop waiting after a while.
+    // `finished` already rejects when the feed fails, so wait for the upload
+    // itself: only once it has ended is there a final file to remove.
     await Promise.race([
-      finished.catch(() => undefined),
+      upload.catch(() => undefined),
       new Promise((resolve) => setTimeout(resolve, ABORT_WAIT_MS).unref()),
     ]);
+    // Object storage can keep a cut-off upload as a complete object.
+    await removeUnreferencedZip(orgId, packageId, key);
     throw err;
   }
 
-  return markReady(orgId, packageId, key, {
-    entryCount: added,
-    missingCount: missing.size,
-    fileSize: archive.pointer(),
-  });
+  try {
+    return await markReady(orgId, packageId, key, {
+      entryCount: added,
+      missingCount: missing.size,
+      fileSize: archive.pointer(),
+    });
+  } catch (err) {
+    await removeUnreferencedZip(orgId, packageId, key);
+    throw err;
+  }
+}
+
+/**
+ * Deletes the ZIP a run wrote, unless a `ready` row already points at that
+ * very key: two runs of one row share the key, and the other run's file is
+ * the one the row serves. When that check itself fails the file is kept,
+ * since it may be a ready row's. Never throws, so the build's own error
+ * stays the one that is reported.
+ */
+async function removeUnreferencedZip(
+  orgId: string,
+  packageId: string,
+  key: string,
+): Promise<void> {
+  try {
+    const [current] = await db
+      .select({
+        status: accountantPackages.status,
+        filePath: accountantPackages.filePath,
+      })
+      .from(accountantPackages)
+      .where(
+        and(
+          eq(accountantPackages.id, packageId),
+          eq(accountantPackages.orgId, orgId),
+        ),
+      );
+    const ownedByReadyRun =
+      current?.status === ACCOUNTANT_PACKAGE_STATUS.READY &&
+      current.filePath === key;
+    if (!ownedByReadyRun) await deleteStoredFile(key);
+  } catch (err) {
+    log.error("could not remove the ZIP of a failed build", {
+      packageId,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
@@ -263,24 +311,7 @@ async function markReady(
     )
     .returning({ id: accountantPackages.id });
   if (updated.length === 0) {
-    // Two runs of one row share the key. If another run already made the
-    // row ready with this very file, the file is that run's: keep it.
-    const [current] = await db
-      .select({
-        status: accountantPackages.status,
-        filePath: accountantPackages.filePath,
-      })
-      .from(accountantPackages)
-      .where(
-        and(
-          eq(accountantPackages.id, packageId),
-          eq(accountantPackages.orgId, orgId),
-        ),
-      );
-    const ownedByReadyRun =
-      current?.status === ACCOUNTANT_PACKAGE_STATUS.READY &&
-      current.filePath === key;
-    if (!ownedByReadyRun) await deleteStoredFile(key);
+    await removeUnreferencedZip(orgId, packageId, key);
     log.warn("package was given up during the build, ZIP removed", {
       packageId,
     });
