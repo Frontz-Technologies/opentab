@@ -54,8 +54,18 @@ test.describe("Accountant package", () => {
           .context()
           .addCookies([{ name: "locale", value: locale, url: origin }]);
         await page.goto(`/accountant?period=${period}`);
-        // The builds table from the test above is on the page.
-        await expect(page.getByTestId("accountant-builds")).toBeVisible();
+        // On a phone the builds show as cards; the ready one from the test
+        // above has its Download link inside the screen.
+        await expect(page.getByTestId("accountant-builds")).toBeHidden();
+        const download = page
+          .getByTestId("accountant-builds-cards")
+          .locator('li[data-status="ready"]')
+          .first()
+          .locator("a");
+        await expect(download).toBeVisible();
+        await expect(download, `locale ${locale}`).toBeInViewport({
+          ratio: 1,
+        });
         const overflow = await page.evaluate(
           () =>
             document.documentElement.scrollWidth -
