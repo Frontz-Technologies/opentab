@@ -18,6 +18,8 @@ export interface BulkBatch {
   cutoff: string;
   count: number;
   total: string;
+  /** Currency of `total` when the batch was made; null for a batch from before it was stored. */
+  currency: string | null;
 }
 
 export interface BatchInvoice {
@@ -54,6 +56,8 @@ export async function listBulkBatches(orgId: string): Promise<BulkBatch[]> {
     cutoff: String(r.payload?.cutoff ?? ""),
     count: Number(r.payload?.count ?? 0),
     total: String(r.payload?.total ?? "0.00"),
+    currency:
+      typeof r.payload?.currency === "string" ? r.payload.currency : null,
   }));
 }
 

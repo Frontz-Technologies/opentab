@@ -104,6 +104,7 @@ describe("bulk mark-as-paid history", () => {
       cutoff: CUTOFF,
       count: 2,
       total: "20.00",
+      currency: "EUR",
     });
     for (let i = 0; i < 11; i++) await seedBatch(orgId, 1);
     expect(await lib.listBulkBatches(orgId)).toHaveLength(10);

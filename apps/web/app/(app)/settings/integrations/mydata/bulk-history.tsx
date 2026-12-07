@@ -14,6 +14,7 @@ export interface BatchRow {
   cutoff: string;
   count: number;
   total: string;
+  currency: string | null;
 }
 
 interface Loaded {
@@ -120,7 +121,7 @@ export function BulkHistory({
                 who: b.by ?? t("unknownUser"),
                 count: b.count,
                 cutoff: day(b.cutoff),
-                total: money(b.total, currency),
+                total: money(b.total, b.currency ?? currency),
               })}
             </p>
             <Button
