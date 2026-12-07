@@ -35,7 +35,11 @@ export async function getMailboxAiState(
     isFeatureEnabled("extraction") &&
     (!settings || (settings.enabled && settings.receiptExtractionEnabled));
   if (!allowed) return { on: false, provider: null };
-  const secret = await getAiSettingsSecret(orgId, "extraction");
+  // A key that cannot be decrypted (the encryption key changed) reads as AI
+  // off, so the page still opens and the mailbox can be disconnected.
+  const secret = await getAiSettingsSecret(orgId, "extraction").catch(
+    () => null,
+  );
   if (!secret) return { on: false, provider: null };
   return {
     on: true,
