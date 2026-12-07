@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { registerTestUser } from "./helpers";
-import { SEEDED, seedDocuments } from "./seed";
+import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose
 // total comes from a received document. The seeded rows come from e2e/seed.ts:
@@ -142,4 +142,54 @@ test("an unknown or malformed id gives not found", async () => {
       expect(response?.status()).toBe(404);
     }
   }
+});
+
+test("a file of exactly 10 MiB is added, one byte more is refused", async () => {
+  const TEN_MIB = 10 * 1024 * 1024;
+  const pdf = (size: number) => {
+    const bytes = Buffer.alloc(size);
+    bytes.write(`%PDF-1.4 e2e ${Date.now()}-${size}`);
+    return bytes;
+  };
+  await openExpense(SEEDED.mismatch);
+
+  const choose = async (buffer: Buffer) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add file" }).click(),
+    ]);
+    await chooser.setFiles({
+      name: "receipt.pdf",
+      mimeType: "application/pdf",
+      buffer,
+    });
+  };
+
+  await choose(pdf(TEN_MIB + 1));
+  await expect(page.getByText("The file is larger than 10 MB.")).toBeVisible();
+
+  await choose(pdf(TEN_MIB));
+  await expect(page.getByText("File added.")).toBeVisible({ timeout: 30_000 });
+});
+
+test("adding a file on the To do row clears the missing receipt row", async () => {
+  await page.goto(
+    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
+  );
+  const addButtons = page
+    .locator("li")
+    .filter({ hasText: SEEDED.duplicate })
+    .getByRole("button", { name: "Add file" });
+  await expect(addButtons).toHaveCount(1);
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    addButtons.first().click(),
+  ]);
+  await chooser.setFiles({
+    name: "receipt.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(`%PDF-1.4 e2e ${Date.now()}`),
+  });
+  await expect(addButtons).toHaveCount(0);
 });

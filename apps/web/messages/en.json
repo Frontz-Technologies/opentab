@@ -938,6 +938,22 @@
       "changedElsewhere": "This expense was changed elsewhere. Your entries are kept. Save again to overwrite it.",
       "invalidItems": "The line items are not valid.",
       "saveFailed": "Could not save. Your entries are kept. Try again."
+    },
+    "addFile": "Add file",
+    "fileAdded": "File added.",
+    "removeFile": "Remove file",
+    "removeFileConfirm": "Remove this file from the expense? A file that also sits in Documents stays there.",
+    "removeLastFileConfirm": "Remove the last file? The file stays in Documents if it came from there. This expense will show in To do as missing a receipt.",
+    "fileError": {
+      "forbidden": "Your role cannot change expenses.",
+      "notFound": "This expense or file no longer exists.",
+      "empty": "The file is empty.",
+      "tooLarge": "The file is larger than 10 MB.",
+      "type": "Only PDF, JPEG, PNG and WebP files can be added.",
+      "tooMany": "An expense can hold up to 10 files.",
+      "alreadyAttached": "This file is already attached to this expense.",
+      "usedElsewhere": "This file is already attached to another expense or document.",
+      "failed": "Could not add the file. Try again."
     }
   },
   "recurringExpenses": {
