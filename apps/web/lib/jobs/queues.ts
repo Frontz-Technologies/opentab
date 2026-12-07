@@ -142,6 +142,11 @@ export async function limitMydataSyncConcurrency(): Promise<void> {
   await getQueue(QUEUE.MYDATA_SYNC).setGlobalConcurrency(1);
 }
 
+/** At most one PDF sweep runs at a time across all worker processes (host spacing relies on it). */
+export async function limitDocumentFetchConcurrency(): Promise<void> {
+  await getQueue(QUEUE.DOCUMENT_FETCH).setGlobalConcurrency(1);
+}
+
 export function getRegisteredQueues(): Queue[] {
   return Array.from(queueRegistry.values());
 }
