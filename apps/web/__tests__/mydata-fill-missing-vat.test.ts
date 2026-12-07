@@ -1,0 +1,243 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { createHash } from "crypto";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  documentFlags,
+  expenseAttachments,
+  expenseItems,
+  expenses,
+  inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+} from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { invoice } from "./helpers/mydata-sync-fixtures";
+
+const { dbHolder, files } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  files: new Map<string, Buffer>(),
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(
+    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
+      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
+      files.set(key, buffer);
+      return key;
+    },
+  ),
+  getFile: vi.fn(async (key: string) => files.get(key)),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+
+import {
+  completeSourceRecord,
+  resolveFlag,
+  stageSourceFile,
+  type ReadRecord,
+} from "@/lib/documents";
+import { getInputVat } from "@/lib/reports/queries";
+
+const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { emptyCounts } = await import(`${base}/counts`);
+const { fillMissingVat } = await import(`${base}/fill-vat`);
+
+// A bill reaches the books twice: by mail (one 0% line) and from the tax
+// office (the real VAT lines). Whichever comes first, the expense ends up with
+// the tax office lines and the VAT report counts its VAT.
+
+const buffer = Buffer.from("%PDF-1.7 the supplier bill");
+const sha = createHash("sha256").update(buffer).digest("hex");
+const read: ReadRecord = {
+  kind: "invoice",
+  amount: "124.00",
+  currency: "EUR",
+  issueDate: "2026-03-10",
+  documentNumber: "A 0001",
+  counterpartyName: "Supplier SA",
+  counterpartyTaxId: "123456789",
+};
+const taxOffice = () =>
+  invoice("400000000000001", {
+    series: "A",
+    aa: "0001",
+    date: "2026-03-10",
+    lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
+  });
+
+describe("filling in the VAT of an expense that a mail made", () => {
+  let teardown: () => Promise<void>;
+  const db = () => dbHolder.current;
+  let slug = 0;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+
+  const ctx = (orgId: string) => ({
+    orgId,
+    direction: "received" as const,
+    startDate: "2026-01-01",
+    dryRun: false,
+    counts: emptyCounts(),
+  });
+
+  async function mail(orgId: string, record: ReadRecord = read) {
+    const staged = await stageSourceFile(orgId, {
+      buffer,
+      name: "bill.pdf",
+      mimeType: "application/pdf",
+      externalRef: `mail-${orgId}#${sha}`,
+      mailDate: "2026-03-11",
+    });
+    if (staged.kind !== "staged") throw new Error("expected staged");
+    await completeSourceRecord(orgId, staged.inboundDocumentId, record);
+    return staged.inboundDocumentId;
+  }
+
+  async function expense(orgId: string) {
+    const rows = await db()
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, orgId));
+    expect(rows).toHaveLength(1);
+    const items = await db()
+      .select()
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, rows[0].id));
+    return { expense: rows[0], items };
+  }
+
+  const vatOf = async (orgId: string) =>
+    (
+      await getInputVat(
+        orgId,
+        new Date("2026-01-01T00:00:00Z"),
+        new Date("2026-12-31T00:00:00Z"),
+      )
+    )
+      .map((r) => [r.rate, r.taxableBase, r.vatAmount])
+      .sort();
+
+  it("mail first: the tax office record gives the expense its VAT, and the report equals tax office first", async () => {
+    const mailFirst = await seedOrg(db(), `fill-${++slug}`);
+    await mail(mailFirst);
+    await dispatchInvoice(ctx(mailFirst), taxOffice());
+    const taxFirst = await seedOrg(db(), `fill-${++slug}`);
+    await dispatchInvoice(ctx(taxFirst), taxOffice());
+    await mail(taxFirst);
+
+    const { expense: e, items } = await expense(mailFirst);
+    expect(e.total).toBe("124.00");
+    expect(e.subtotal).toBe("100.00");
+    expect(e.taxAmount).toBe("24.00");
+    expect(e.usesInclusiveTax).toBe(false);
+    expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
+      ["24.00", "24.00"],
+    ]);
+    const attachments = await db()
+      .select()
+      .from(expenseAttachments)
+      .where(eq(expenseAttachments.expenseId, e.id));
+    expect(attachments).toHaveLength(1);
+
+    const vat = await vatOf(mailFirst);
+    expect(vat).toEqual(await vatOf(taxFirst));
+    expect(vat.some(([rate, , amount]) => rate === 24 && amount === 24)).toBe(
+      true,
+    );
+  });
+
+  it("changes nothing for an expense that was edited, marked no VAT, or already has VAT", async () => {
+    for (const touch of ["edited", "no_vat", "has_vat"] as const) {
+      const orgId = await seedOrg(db(), `fill-${++slug}`);
+      await mail(orgId);
+      const { expense: before } = await expense(orgId);
+      if (touch === "edited") {
+        await db()
+          .update(expenses)
+          .set({ updatedAt: new Date(Date.now() + 5000) })
+          .where(eq(expenses.id, before.id));
+      } else if (touch === "no_vat") {
+        await db().insert(documentFlags).values({
+          orgId,
+          kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+          expenseId: before.id,
+          status: DOCUMENT_FLAG_STATUS.RESOLVED,
+        });
+      } else {
+        await db()
+          .update(expenseItems)
+          .set({ taxRate: "13.00", taxAmount: "14.27" })
+          .where(eq(expenseItems.expenseId, before.id));
+      }
+      await dispatchInvoice(ctx(orgId), taxOffice());
+      const { expense: after, items } = await expense(orgId);
+      expect(after.taxAmount).toBe(before.taxAmount);
+      expect(after.total).toBe("124.00");
+      expect(items).toHaveLength(1);
+      expect(items[0].taxRate).toBe(touch === "has_vat" ? "13.00" : "0.00");
+      const [row] = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.matchedExpenseId, before.id));
+      expect(row).toBeDefined();
+    }
+  });
+
+  it("a different total or currency is left alone", async () => {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    await mail(orgId, { ...read, amount: "130.00" });
+    await dispatchInvoice(ctx(orgId), taxOffice());
+    const { items } = await expense(orgId);
+    expect(items.map((i) => i.taxRate)).toEqual(["0.00"]);
+  });
+
+  it("a flag's keep on a tax office record fills the VAT in, once", async () => {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    // No supplier VAT number on the mail: the tax office record is flagged,
+    // not linked.
+    await mail(orgId, { ...read, counterpartyTaxId: null });
+    await dispatchInvoice(ctx(orgId), taxOffice());
+    const [flag] = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
+
+    const first = await resolveFlag(orgId, flag.id, "keep", fillMissingVat);
+    const second = await resolveFlag(orgId, flag.id, "keep", fillMissingVat);
+    expect(first).toEqual({ kind: "resolved" });
+    expect(second).toEqual({ kind: "not_found" });
+    const { expense: e, items } = await expense(orgId);
+    expect(e.total).toBe("124.00");
+    expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
+      ["24.00", "24.00"],
+    ]);
+  });
+});

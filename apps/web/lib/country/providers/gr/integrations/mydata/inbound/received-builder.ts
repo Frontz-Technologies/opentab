@@ -98,6 +98,52 @@ async function supplierContactId(
 }
 
 /**
+ * The expense lines of a received document, one per VAT group with the tax
+ * office's own VAT, and the extras of its summary. Throws
+ * `BuildError("totals_mismatch")` when the lines do not add up to the
+ * document's own totals.
+ */
+export function receivedExpenseLines(
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+) {
+  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
+    throw new BuildError("totals_mismatch");
+  }
+  const groups = groupDetailsByVat(invoice.invoiceDetails);
+  const extras = receivedExpenseExtras(invoice.invoiceSummary);
+  const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
+    0,
+    255,
+  );
+  const items = [
+    ...groups.map((g, i) => ({
+      sortOrder: i,
+      name: label,
+      description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
+      quantity: "1",
+      unitPrice: g.net,
+      taxRate: g.taxRate,
+      taxAmount: g.vat,
+    })),
+    ...(extras.itemAmount
+      ? [
+          {
+            sortOrder: groups.length,
+            name: label,
+            description: "Fees, stamp duty and other charges",
+            quantity: "1",
+            unitPrice: extras.itemAmount,
+            taxRate: "0.00",
+            taxAmount: "0.00",
+          },
+        ]
+      : []),
+  ];
+  return { items, extras };
+}
+
+/**
  * Creates the expense for a received document and links the source row to it.
  * The caller has already decided that this record may be drafted (a supported
  * currency with a rate, not a credit note, no open flag).
@@ -110,15 +156,7 @@ export async function buildReceivedExpense(
   row: InboundDocument,
   invoice: ParsedInvoice,
 ): Promise<{ expenseId: string }> {
-  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
-    throw new BuildError("totals_mismatch");
-  }
-  const groups = groupDetailsByVat(invoice.invoiceDetails);
-  const extras = receivedExpenseExtras(invoice.invoiceSummary);
-  const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
-    0,
-    255,
-  );
+  const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
     orgId,
@@ -136,30 +174,7 @@ export async function buildReceivedExpense(
     categoryId: "",
     description: "",
     notes: extras.note,
-    items: [
-      ...groups.map((g, i) => ({
-        sortOrder: i,
-        name: label,
-        description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
-        quantity: "1",
-        unitPrice: g.net,
-        taxRate: g.taxRate,
-        taxAmount: g.vat,
-      })),
-      ...(extras.itemAmount
-        ? [
-            {
-              sortOrder: groups.length,
-              name: label,
-              description: "Fees, stamp duty and other charges",
-              quantity: "1",
-              unitPrice: extras.itemAmount,
-              taxRate: "0.00",
-              taxAmount: "0.00",
-            },
-          ]
-        : []),
-    ],
+    items,
   });
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");

@@ -22,6 +22,7 @@ import {
   createsAction,
   failureCode,
 } from "./record-dispatch";
+import { fillMissingVat } from "./fill-vat";
 import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
 import { repairableRows } from "./repair-filter";
 
@@ -74,6 +75,7 @@ export async function completeUnfinished(
       if (await isLegitimatelyUnmatched(orgId, row.id)) continue;
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
+        afterLink: fillMissingVat,
         build: (r) => buildReceivedExpense(orgId, r, invoice),
         buildInvoice: (r) => buildExternalInvoice(orgId, r, invoice),
         // The payload may carry a cancellation that arrived after the row.

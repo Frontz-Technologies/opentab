@@ -22,6 +22,7 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
+import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -157,6 +158,7 @@ async function overwriteWithSourceTotal(
     inboundDocumentId: string | null;
   },
   status: string,
+  afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
@@ -195,6 +197,7 @@ async function overwriteWithSourceTotal(
           INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
         );
       }
+      await afterLink?.(tx, doc, expenseId);
       return "applied";
     })
     .catch((err: unknown) => {
@@ -204,6 +207,40 @@ async function overwriteWithSourceTotal(
   if (result === "stale") return { kind: "not_found" };
   if (result === "unsupported") return { kind: "unsupported" };
   return { kind: "resolved" };
+}
+
+/**
+ * Closes the flag and, for a tax office record, lets `afterLink` fill in what
+ * the expense lacks, in one transaction under the expense lock. False when the
+ * flag was settled elsewhere meanwhile.
+ */
+async function closeAndFill(
+  orgId: string,
+  flag: {
+    id: string;
+    expenseId: string | null;
+    inboundDocumentId: string | null;
+  },
+  status: string,
+  afterLink?: AfterLink,
+): Promise<boolean> {
+  const [doc] =
+    afterLink && flag.expenseId && flag.inboundDocumentId
+      ? await db
+          .select()
+          .from(inboundDocuments)
+          .where(
+            and(
+              eq(inboundDocuments.id, flag.inboundDocumentId),
+              eq(inboundDocuments.orgId, orgId),
+            ),
+          )
+      : [];
+  return db.transaction(async (tx) => {
+    if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
+    if (doc && flag.expenseId) await afterLink?.(tx, doc, flag.expenseId);
+    return true;
+  });
 }
 
 /**
@@ -225,6 +262,7 @@ export async function resolveFlag(
   orgId: string,
   flagId: string,
   action: FlagAction,
+  afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -245,7 +283,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceTotal(orgId, flag, status);
+    return overwriteWithSourceTotal(orgId, flag, status, afterLink);
   }
 
   if (
@@ -266,7 +304,7 @@ export async function resolveFlag(
     );
   }
 
-  if (!(await closeFlag(db, orgId, flagId, status))) {
+  if (!(await closeAndFill(orgId, flag, status, afterLink))) {
     return { kind: "not_found" };
   }
   if (flag.inboundDocumentId) {

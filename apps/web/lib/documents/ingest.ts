@@ -16,6 +16,7 @@ import {
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { claimAndLink, claimDraftAndLink, inOneTransaction } from "./claim";
+import type { AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
@@ -157,13 +158,18 @@ async function applyLink(
   orgId: string,
   row: StoredRow,
   match: Extract<CanonicalMatch, { kind: "linked" }>,
+  afterLink?: AfterLink,
 ): Promise<IngestOutcome | null> {
   const { target, method } = match;
   const linked =
     target.type === "expense"
-      ? await inOneTransaction(async (tx) =>
-          (await claimAndLink(tx, orgId, row, target.id, method)) ? true : null,
-        )
+      ? await inOneTransaction(async (tx) => {
+          if (!(await claimAndLink(tx, orgId, row, target.id, method))) {
+            return null;
+          }
+          await afterLink?.(tx, row, target.id);
+          return true;
+        })
       : await db.transaction((tx) =>
           linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
         );
@@ -218,6 +224,11 @@ export interface IngestOptions {
    * row, and it must never number, send or submit the invoice.
    */
   buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
+  /**
+   * Runs in the transaction of an automatic link to an expense, with the
+   * expense locked, so a source can fill in what the expense lacks.
+   */
+  afterLink?: AfterLink;
   /** Match and link as usual, but never draft: the row stays unmatched. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason; nothing else happens. */
@@ -397,7 +408,7 @@ export async function settleStoredRow(
   const match = await findCanonicalMatch(orgId, row.id);
 
   if (match.kind === "linked") {
-    const outcome = await applyLink(orgId, row, match);
+    const outcome = await applyLink(orgId, row, match, options.afterLink);
     if (outcome) return outcome;
     // The target vanished between match and link: treat the record as unmatched.
   }
