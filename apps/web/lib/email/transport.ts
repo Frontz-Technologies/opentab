@@ -47,6 +47,17 @@ function getFromHeader(): string {
   return `"${name}" <${addr}>`;
 }
 
+/** True when every setting `sendEmail` needs is present. */
+export function isEmailConfigured(): boolean {
+  return [
+    "EMAIL_SMTP_HOST",
+    "EMAIL_SMTP_PORT",
+    "EMAIL_SMTP_USER",
+    "EMAIL_SMTP_PASSWORD",
+    "EMAIL_FROM_ADDRESS",
+  ].every((key) => Boolean(process.env[key]));
+}
+
 export async function sendEmail(args: SendEmailArgs): Promise<void> {
   const transporter = getTransporter();
   const from = getFromHeader();

@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import type { AccountantPackage } from "@opentab/db/schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildButton } from "./build-button";
+import { ShareDialog } from "./share-dialog";
 
 const STATUS_STYLE: Record<string, string> = {
   building: "bg-secondary-container text-on-secondary-container",
@@ -38,15 +39,30 @@ function StatusBadge({ pkg, t }: { pkg: AccountantPackage; t: Translate }) {
   );
 }
 
-function RowActions({ pkg, t }: { pkg: AccountantPackage; t: Translate }) {
+function RowActions({
+  pkg,
+  t,
+  sharedUntil,
+  canShare,
+}: {
+  pkg: AccountantPackage;
+  t: Translate;
+  sharedUntil: string | null;
+  canShare: boolean;
+}) {
   if (pkg.status === "ready") {
     return (
-      <a
-        href={`/api/accountant/packages/${pkg.id}/download`}
-        className="text-primary hover:underline"
-      >
-        {t("download")}
-      </a>
+      <div className="flex flex-wrap items-center gap-3">
+        <a
+          href={`/api/accountant/packages/${pkg.id}/download`}
+          className="text-primary hover:underline"
+        >
+          {t("download")}
+        </a>
+        {canShare && (
+          <ShareDialog packageId={pkg.id} sharedUntil={sharedUntil} />
+        )}
+      </div>
     );
   }
   if (pkg.status === "failed") {
@@ -67,8 +83,13 @@ function RowActions({ pkg, t }: { pkg: AccountantPackage; t: Translate }) {
 
 export async function BuildsList({
   packages,
+  liveShares,
+  canShare,
 }: {
   packages: AccountantPackage[];
+  /** Package id to the end of its live share link (ISO). */
+  liveShares: Record<string, string>;
+  canShare: boolean;
 }) {
   const t = await getTranslations("accountant.builds");
 
@@ -111,7 +132,12 @@ export async function BuildsList({
                   </div>
                 </dl>
                 <div className="min-w-0 max-w-full md:ml-auto">
-                  <RowActions pkg={pkg} t={t} />
+                  <RowActions
+                    pkg={pkg}
+                    t={t}
+                    sharedUntil={liveShares[pkg.id] ?? null}
+                    canShare={canShare}
+                  />
                 </div>
               </li>
             ))}
