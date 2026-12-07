@@ -131,6 +131,20 @@ describe("ConsentCard", () => {
     ).toBeTruthy();
   });
 
+  // jsdom has no layout, so this pins the classes that stop a sideways scroll
+  // on a 320 px phone: labels may wrap, a name with no break may break.
+  it("lets button labels and an unbroken name wrap", () => {
+    renderCard();
+    for (const label of ["Deny", "Allow read-only access"]) {
+      const cls = screen.getByText(label).className;
+      expect(cls).toContain("whitespace-normal");
+      expect(cls).not.toContain("whitespace-nowrap");
+    }
+    expect(screen.getByTestId("consent-client-name").className).toContain(
+      "overflow-wrap:anywhere",
+    );
+  });
+
   it("renders a hostile name as text, not markup", () => {
     const { container } = render(
       <NextIntlClientProvider locale="en" messages={en}>

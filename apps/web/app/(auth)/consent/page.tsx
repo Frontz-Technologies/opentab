@@ -55,7 +55,7 @@ export default async function ConsentPage({
   if (view.kind !== "ok") {
     const key = view.kind === "forbidden" ? "forbidden" : "invalid";
     return (
-      <div className="bg-surface-container-low rounded-2xl p-8">
+      <div className="bg-surface-container-low rounded-2xl p-6 sm:p-8">
         <h1 className="font-headline text-2xl font-bold text-on-surface mb-2">
           {t(`${key}Title`)}
         </h1>
