@@ -16,6 +16,7 @@ import { createLogger } from "@/lib/logging";
 import {
   confirmMarkPaid,
   listBatchInvoices,
+  listBulkBatches,
   previewMarkPaid,
   rescanHistory,
   setStartDate,
@@ -208,4 +209,13 @@ export async function getBatchInvoices(
     ok: true,
     ...(await listBatchInvoices(session.org.id, batchId, page)),
   };
+}
+
+/** The latest bulk changes of the organisation. Owner and admin only. */
+export async function getRecentBulkBatches() {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  if (session.role !== "owner" && session.role !== "admin") return [];
+  const batches = await listBulkBatches(session.org.id);
+  return batches.map((b) => ({ ...b, createdAt: b.createdAt.toISOString() }));
 }

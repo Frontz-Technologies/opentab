@@ -7,7 +7,7 @@ import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
 import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
-import { listBulkBatches } from "@/lib/country/providers/gr/integrations/mydata";
+import { getRecentBulkBatches } from "./sync-actions";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 
 export default async function MyDataIntegrationPage() {
@@ -29,13 +29,7 @@ export default async function MyDataIntegrationPage() {
     ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
     : "";
 
-  const batches =
-    credentials && canManage
-      ? (await listBulkBatches(session.org.id)).map((b) => ({
-          ...b,
-          createdAt: b.createdAt.toISOString(),
-        }))
-      : [];
+  const batches = credentials && canManage ? await getRecentBulkBatches() : [];
 
   return (
     <>
