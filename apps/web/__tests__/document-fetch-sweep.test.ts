@@ -275,6 +275,22 @@ describe("runDocumentFetchSweep", () => {
     expect(rows.filter((r) => r.pdfState === null)).toHaveLength(20);
   });
 
+  it("a link made only of no-break space or byte order mark is blank and uses up no place", async () => {
+    await reset();
+    for (const value of [" ", "﻿", "  ﻿ "]) {
+      for (let i = 0; i < 5; i++) {
+        await doc(orgA, "x", {
+          rawPayloadJson: { downloadingInvoiceUrl: value },
+        });
+      }
+    }
+    for (let i = 0; i < 3; i++) await doc(orgA, `https://real.example/${i}`);
+    const f = server(() => ({ status: 200, body: PDF }));
+    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    expect(res.considered).toBe(3);
+    expect(res.states).toEqual({ fetched: 3 });
+  });
+
   it("an organisation with more than the scan size of old documents cannot hide another's", async () => {
     await reset();
     const expense = await seedExpense(db(), orgA);
