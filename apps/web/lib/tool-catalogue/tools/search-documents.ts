@@ -31,7 +31,7 @@ const outputSchema = z.object({
       number: untrustedText(100).nullable(),
       counterparty: untrustedText(80).nullable(),
       /** Decimal string in `currency`, as stored on the document. */
-      amount: z.string(),
+      amount: z.string().nullable(),
       currency: z.string().nullable(),
       foundIn: z.array(untrustedText(40)),
     }),
