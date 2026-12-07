@@ -1,6 +1,7 @@
-// Completes received documents that a crash left half-finished: the source row
-// was stored but the expense was not created. The builder is idempotent per
-// MARK, so running it again can never make a second expense.
+// Completes received and issued documents that a crash left half-finished: the
+// source row was stored but its expense or invoice was not created. The
+// builders are idempotent per MARK, so running it again can never make a second
+// one.
 
 import { asc } from "drizzle-orm";
 import { inboundDocuments } from "@opentab/db/schema";
@@ -38,11 +39,12 @@ function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
 }
 
 /**
- * Finds received rows that are still UNMATCHED with no target and builds the
- * expense for each one that should have one. Rows that stay unmatched on
- * purpose are left alone: credit notes, an open flag, a currency without a
- * rate, and the types the user records by hand. A row that fails five times is
- * left for the user. Returns the cursor with the updated attempt counters.
+ * Finds rows of one direction that are still UNMATCHED with no target and
+ * builds the expense (received) or invoice (issued) for each one that should
+ * have one. Rows that stay unmatched on purpose are left alone: credit notes,
+ * an open flag, a currency without a rate, and the types the user records by
+ * hand. A row that fails five times is left for the user. Returns the cursor
+ * with the updated attempt counters.
  */
 export async function completeUnfinished(
   orgId: string,
