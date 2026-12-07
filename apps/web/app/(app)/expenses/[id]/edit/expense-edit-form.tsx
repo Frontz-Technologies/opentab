@@ -110,7 +110,11 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   // amounts were set to a document's total), so the totals are compared only
   // once an amount changed. Lines are matched to the saved ones by id, the
   // same rule the server saves by.
-  const { totalCents, edited: amountsEdited } = savedLineTotal(
+  const {
+    totalCents,
+    taxCents,
+    edited: amountsEdited,
+  } = savedLineTotal(
     values.items,
     initial.items,
     values.usesInclusiveTax === initial.usesInclusiveTax,
@@ -242,6 +246,11 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
             currencyCode={values.currencyCode}
             showDescription={false}
             recalcOnMount={false}
+            footerTotals={{
+              subtotal: (totalCents - taxCents) / 100,
+              tax: taxCents / 100,
+              total: totalCents / 100,
+            }}
             rowErrors={shown?.lines.map((line) => ({
               name: line.name && t(line.name),
               quantity: line.quantity && t(line.quantity),

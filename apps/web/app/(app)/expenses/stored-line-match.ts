@@ -33,24 +33,25 @@ export function matchStoredLines<S extends { id: string }>(
  * stored amount, every other line with the amount the form computed.
  */
 export function savedLineTotal<
-  L extends Amounts & { id: string; lineTotal: string },
+  L extends Amounts & { id: string; lineTotal: string; taxAmount: string },
 >(
   items: L[],
   initial: L[],
   sameTaxMode: boolean,
-): { totalCents: number; edited: boolean } {
+): { totalCents: number; taxCents: number; edited: boolean } {
   const matched = matchStoredLines(items, initial);
   let totalCents = 0;
+  let taxCents = 0;
   let edited = !sameTaxMode || items.length !== initial.length;
   items.forEach((item, i) => {
     const was = matched[i];
     const kept = keepsStoredAmounts(item, was, sameTaxMode);
     if (!kept) edited = true;
-    totalCents += Math.round(
-      Number(kept && was ? was.lineTotal : item.lineTotal) * 100,
-    );
+    const line = kept && was ? was : item;
+    totalCents += Math.round(Number(line.lineTotal) * 100);
+    taxCents += Math.round(Number(line.taxAmount) * 100);
   });
-  return { totalCents, edited };
+  return { totalCents, taxCents, edited };
 }
 
 /**
