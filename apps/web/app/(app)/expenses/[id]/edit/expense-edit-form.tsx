@@ -17,6 +17,7 @@ import {
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { updateExpense } from "../../actions";
+import { savedLineTotal } from "../../stored-line-match";
 import { SavedAmounts } from "./saved-amounts";
 import { hasFieldErrors, validateExpenseEdit } from "./validate-expense-edit";
 import {
@@ -105,23 +106,14 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
 
   const isDirty = !saved && JSON.stringify(values) !== JSON.stringify(initial);
 
-  // The builder keeps every line's gross amount up to date. Saved lines may
-  // not add up to the saved total (for example after the amounts were set to a
-  // document's total), so the totals are compared only once an amount changed.
-  const amountsEdited =
-    values.usesInclusiveTax !== initial.usesInclusiveTax ||
-    values.items.length !== initial.items.length ||
-    values.items.some((item, i) => {
-      const was = initial.items[i];
-      return (
-        item.quantity !== was.quantity ||
-        item.unitPrice !== was.unitPrice ||
-        item.taxRate !== was.taxRate
-      );
-    });
-  const totalCents = values.items.reduce(
-    (sum, item) => sum + Math.round(Number(item.lineTotal) * 100),
-    0,
+  // Saved lines may not add up to the saved total (for example after the
+  // amounts were set to a document's total), so the totals are compared only
+  // once an amount changed. Lines are matched to the saved ones by id, the
+  // same rule the server saves by.
+  const { totalCents, edited: amountsEdited } = savedLineTotal(
+    values.items,
+    initial.items,
+    values.usesInclusiveTax === initial.usesInclusiveTax,
   );
   const totalNow = (totalCents / 100).toFixed(2);
   const totalMoved =
