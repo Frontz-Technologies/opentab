@@ -125,33 +125,17 @@ import {
 } from "@opentab/db/schema";
 import {
   expenses,
-  expenseItems,
   createExpenseSchema,
-  updateExpenseSchema,
   expenseAttachmentInputSchema,
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
-import {
-  calculateLineTotal,
-  calculateInvoiceTotals,
-} from "@/lib/invoicing/calculations";
 import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
-import {
-  assertContactInOrg,
-  assertExpenseCategoryInOrg,
-  CROSS_ORG_ACCESS_ERROR,
-} from "@/lib/security";
-import { getFxRateWithFallback } from "@/lib/fx";
-import {
-  isSupportedCurrency,
-  type SupportedCurrencyCode,
-} from "@/lib/currency";
 import {
   generateTempId,
   storeTempFile,
@@ -168,9 +152,20 @@ import {
 } from "@/lib/ai/settings";
 import { markSourceRecordsDeleted } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
+import { runUpdateExpense } from "./update-expense";
 import { isOrgTempKey } from "@/lib/storage";
 
 const log = createLogger("expenses");
+
+/**
+ * The session of a user who may change expenses, or null for an accountant
+ * (read only). Throws when nobody is signed in.
+ */
+async function getWriterSession() {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  return session.role === "accountant" ? null : session;
+}
 
 async function getOrCreateExpenseSequence(orgId: string) {
   const [existing] = await db
@@ -231,8 +226,8 @@ async function generateExpenseNumber(orgId: string): Promise<string> {
 }
 
 export async function createExpense(formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: { _: ["forbidden"] } };
 
   await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
 
@@ -354,8 +349,8 @@ export type UploadReceiptResult =
 export async function uploadAndExtractReceipt(
   formData: FormData,
 ): Promise<UploadReceiptResult> {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: "forbidden" };
 
   const file = formData.get("file") as File | null;
   if (!file) return { success: false, error: "No file provided" };
@@ -543,149 +538,23 @@ export async function cleanupTempAttachment(filePath: string) {
 }
 
 export async function updateExpense(id: string, formData: FormData) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: { _: ["forbidden"] } };
 
-  const [existing] = await db
-    .select()
-    .from(expenses)
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
-
-  if (!existing) return { success: false, error: { _: ["Expense not found"] } };
-
-  let rawItems: unknown;
-  try {
-    rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
-  } catch {
-    return { success: false, error: { items: ["Invalid line items data"] } };
+  const result = await runUpdateExpense(session.org, id, formData);
+  if (result.success) {
+    revalidatePath("/expenses");
+    revalidatePath(`/expenses/${id}`);
+    revalidatePath("/documents");
+    revalidatePath("/reports");
+    revalidatePath("/dashboard");
   }
-
-  const parsed = updateExpenseSchema.safeParse({
-    contactId: formData.get("contactId") ?? "",
-    categoryId: formData.get("categoryId") ?? "",
-    expenseDate: formData.get("expenseDate"),
-    paymentDate: formData.get("paymentDate") ?? "",
-    currencyCode: formData.get("currencyCode") ?? "EUR",
-    usesInclusiveTax: formData.get("usesInclusiveTax") === "true",
-    supplierInvoiceNumber: formData.get("supplierInvoiceNumber") ?? "",
-    contactName: formData.get("contactName") ?? "",
-    contactVatNumber: formData.get("contactVatNumber") ?? "",
-    description: formData.get("description") ?? "",
-    notes: formData.get("notes") ?? "",
-    items: rawItems,
-  });
-
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.flatten().fieldErrors };
-  }
-
-  const data = parsed.data;
-  const usesInclusiveTax = data.usesInclusiveTax;
-
-  // Validate contactId / categoryId belong to the session org BEFORE
-  // the UPDATE. The Zod schema accepts any UUID; without this guard
-  // a cross-org id would either crash on the FK constraint (opaque
-  // error) or, if both contacts.id and the wrong-org row exist,
-  // silently link the expense to another org's row. Mirror of the
-  // createDraftExpense check.
-  try {
-    if (data.contactId) {
-      await assertContactInOrg(db, data.contactId, session.org.id);
-    }
-    if (data.categoryId) {
-      await assertExpenseCategoryInOrg(db, data.categoryId, session.org.id);
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
-      return {
-        success: false,
-        error: { _: ["Referenced contact or category not found"] },
-      };
-    }
-    throw err;
-  }
-
-  const totals = calculateInvoiceTotals(
-    data.items.map((i) => ({
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-    })),
-    usesInclusiveTax,
-  );
-
-  // Refresh the FX snapshot only when currency or expense date changed
-  // since the previous version. Otherwise keep the original rate so
-  // historical reports stay deterministic for unrelated edits.
-  let nextExchangeRate = existing.exchangeRate;
-  const currencyChanged = data.currencyCode !== existing.currencyCode;
-  const dateChanged = data.expenseDate !== existing.expenseDate;
-  if (
-    (currencyChanged || dateChanged) &&
-    isSupportedCurrency(data.currencyCode) &&
-    isSupportedCurrency(session.org.defaultCurrency)
-  ) {
-    const fx = await getFxRateWithFallback(
-      new Date(`${data.expenseDate}T00:00:00Z`),
-      data.currencyCode as SupportedCurrencyCode,
-      session.org.defaultCurrency as SupportedCurrencyCode,
-    );
-    nextExchangeRate = fx.rate.toFixed(6);
-  }
-
-  await db
-    .update(expenses)
-    .set({
-      contactId: data.contactId || null,
-      categoryId: data.categoryId || null,
-      expenseDate: data.expenseDate,
-      paymentDate: data.paymentDate || null,
-      currencyCode: data.currencyCode,
-      exchangeRate: nextExchangeRate,
-      usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      supplierInvoiceNumber: data.supplierInvoiceNumber || null,
-      contactName: data.contactName || null,
-      contactVatNumber: data.contactVatNumber || null,
-      description: data.description || null,
-      notes: data.notes || null,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
-
-  await db.delete(expenseItems).where(eq(expenseItems.expenseId, id));
-
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax,
-    });
-
-    await db.insert(expenseItems).values({
-      expenseId: id,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
-
-  revalidatePath("/expenses");
-  revalidatePath(`/expenses/${id}`);
-  return { success: true };
+  return result;
 }
 
 export async function deleteExpense(id: string) {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: "forbidden" };
 
   const [expense] = await db
     .select()

@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import {
   expenseAttachments,
-  expenses,
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { lockExpense } from "@/lib/expenses";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -16,6 +16,10 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * and, when the row has a stored file the expense does not hold yet, adds it
  * as an `original` attachment. Returns false when the expense is not in the
  * org, and changes nothing then. Records are only linked, never submitted.
+ *
+ * Takes the expense lock, as does `applySourceTotal`. Every path that links a
+ * record (ingest matching, drafting from a record, the flag actions) calls this
+ * function inside its transaction, so none of them needs a lock of its own.
  */
 export async function linkDocumentToExpense(
   tx: Tx,
@@ -27,10 +31,9 @@ export async function linkDocumentToExpense(
   expenseId: string,
   method: string,
 ): Promise<boolean> {
-  const [expense] = await tx
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  // Locked, so an edit of the expense running at the same moment finishes
+  // first and a later edit sees the link.
+  const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense) return false;
 
   await tx

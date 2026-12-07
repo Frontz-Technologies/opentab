@@ -32,6 +32,7 @@
     "creditNotes": "Notas de crédito",
     "dashboard": "Panel",
     "expand": "Expandir",
+    "documents": "Documentos",
     "expenses": "Gastos",
     "insights": "Estadísticas",
     "integrations": "Integraciones",
@@ -754,6 +755,113 @@
     "taxes_contributions": "Impuestos y contribuciones",
     "other": "Otros"
   },
+  "documents": {
+    "title": "Documentos",
+    "tabs": {
+      "all": "Todos",
+      "todo": "Pendientes"
+    },
+    "filters": {
+      "all": "Todos",
+      "issued": "Emitidos",
+      "received": "Recibidos",
+      "from": "Desde",
+      "to": "Hasta",
+      "clear": "Limpiar"
+    },
+    "columns": {
+      "date": "Fecha",
+      "number": "Número",
+      "counterparty": "Contraparte",
+      "amount": "Importe",
+      "foundIn": "Encontrado en",
+      "type": "Tipo"
+    },
+    "type": {
+      "expense": "Gasto",
+      "invoice": "Factura",
+      "source": "Registro de origen"
+    },
+    "badge": {
+      "mydata": "myDATA",
+      "email": "Correo",
+      "upload": "Subida",
+      "opentab": "OpenTab"
+    },
+    "empty": {
+      "all": "Aún no hay documentos.",
+      "todo": "Nada pendiente. Todos los documentos están en orden.",
+      "filtered": "Nada coincide con estos filtros."
+    },
+    "todo": {
+      "kind": {
+        "expense_missing_receipt": "Falta el recibo",
+        "expense_missing_category": "Falta la categoría",
+        "expense_missing_vat": "Falta el IVA",
+        "issued_missing_pdf": "Documento emitido sin archivo",
+        "received_missing_pdf": "Documento recibido sin archivo",
+        "unprocessed_source_record": "Registro de origen sin procesar",
+        "amount_mismatch": "El importe difiere del origen",
+        "possible_duplicate": "Posible duplicado",
+        "other_flag": "Requiere revisión",
+        "number_conflict": "Número usado dos veces",
+        "cancelled_in_source": "Cancelado en el origen"
+      },
+      "hint": {
+        "expense_missing_receipt": "Adjunta el recibo a este gasto.",
+        "expense_missing_category": "Elige una categoría para este gasto.",
+        "expense_missing_vat": "El IVA es 0%. Corrige el tipo o confirma que no aplica IVA.",
+        "issued_missing_pdf": "No se ha guardado ningún archivo para este documento emitido.",
+        "received_missing_pdf": "No se ha guardado ningún archivo para este documento recibido.",
+        "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
+        "amount_mismatch": "El origen muestra un total diferente al de tu registro.",
+        "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
+        "other_flag": "Abre el documento para revisarlo.",
+        "number_conflict": "Dos documentos llevan el mismo número.",
+        "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí."
+      },
+      "sourceAmount": "Origen: {amount}",
+      "yourAmount": "El tuyo: {amount}",
+      "heading": "{kind} ({count})",
+      "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."
+    },
+    "action": {
+      "useSource": "Usar valores de myDATA",
+      "keepMine": "Mantener el mío",
+      "notDuplicate": "No es un duplicado",
+      "itIsDuplicate": "Es un duplicado",
+      "markNoVat": "Marcar como sin IVA",
+      "createExpense": "Crear gasto",
+      "ignore": "Ignorar",
+      "ignoreTitle": "¿Ignorar este registro?",
+      "ignoreBody": "Sale de la lista de pendientes y no se convierte en documento. Se mantiene guardado.",
+      "cancel": "Cancelar",
+      "markDone": "Marcar como hecho",
+      "doneTitle": "¿Marcar esto como hecho?",
+      "doneBody": "Sale de la lista de pendientes. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto.",
+      "editExpense": "Editar",
+      "category": "Categoría",
+      "chooseCategory": "Elija una categoría",
+      "saveCategory": "Guardar"
+    },
+    "notDraftable": {
+      "issued": "Los registros emitidos no se convierten en gastos.",
+      "credit_note": "Las notas de crédito no se convierten en gastos.",
+      "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
+      "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
+      "flagged": "Resuelve primero la alerta abierta de este registro."
+    },
+    "result": {
+      "done": "Hecho.",
+      "created": "Gasto creado.",
+      "ignored": "Registro ignorado.",
+      "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
+      "unsupported": "Esta acción no está disponible para este elemento.",
+      "forbidden": "Tu rol no puede modificar documentos.",
+      "error": "Algo salió mal. Inténtalo de nuevo.",
+      "categorySaved": "Categoría guardada."
+    }
+  },
   "expenses": {
     "title": "Gastos",
     "addExpense": "Nuevo gasto",
@@ -838,7 +946,37 @@
     "categoryGroup": "Grupo de categoría",
     "allGroups": "Todos los grupos",
     "seedingCategories": "Configurando categorías de gastos...",
-    "noCategories": "No se encontraron categorías"
+    "noCategories": "No se encontraron categorías",
+    "edit": "Editar",
+    "lockedBanner": "El total y la moneda vienen de un documento recibido y no se pueden cambiar aquí. Puede cambiar la categoría, el desglose del IVA, el proveedor y las fechas.",
+    "lockedBannerLink": "Para corregir el importe, vaya a Pendientes en Documentos",
+    "totalMustStay": "Total ahora {now}, debe seguir en {saved}.",
+    "saveError": {
+      "notFound": "Este gasto ya no existe.",
+      "forbidden": "Su rol no permite cambiar gastos.",
+      "referenceNotFound": "No se encontró el proveedor o la categoría. Elíjalo de nuevo.",
+      "amountLocked": "El total y la moneda vienen de un documento recibido y no se pueden cambiar.",
+      "rateUnavailable": "No se pudo obtener el tipo de cambio. Inténtelo de nuevo en breve o cambie la moneda o la fecha.",
+      "changedElsewhere": "Este gasto se cambió en otro sitio. Sus datos se conservan. Guarde de nuevo para sobrescribirlo.",
+      "invalidItems": "Las líneas no son válidas.",
+      "saveFailed": "No se pudo guardar. Sus datos se conservan. Inténtelo de nuevo."
+    },
+    "addFile": "Añadir archivo",
+    "fileAdded": "Archivo añadido.",
+    "removeFile": "Quitar archivo",
+    "removeFileConfirm": "¿Quitar este archivo del gasto? Si también está en Documentos, sigue allí.",
+    "removeLastFileConfirm": "¿Quitar el último archivo? Si viene de Documentos, sigue allí. Este gasto aparecerá en Pendientes como sin recibo.",
+    "fileError": {
+      "forbidden": "Su rol no permite cambiar gastos.",
+      "notFound": "Este gasto o archivo ya no existe.",
+      "empty": "El archivo está vacío.",
+      "tooLarge": "El archivo supera los 10 MB.",
+      "type": "Solo se pueden añadir archivos PDF, JPEG, PNG y WebP.",
+      "tooMany": "Un gasto puede tener hasta 10 archivos.",
+      "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
+      "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
+      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
+    }
   },
   "recurringExpenses": {
     "title": "Gastos recurrentes",

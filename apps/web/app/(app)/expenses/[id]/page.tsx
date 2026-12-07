@@ -1,7 +1,8 @@
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Download, Paperclip } from "lucide-react";
+import { z } from "zod";
+import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -13,7 +14,25 @@ import {
 import { eq, and, asc } from "drizzle-orm";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
+import { ExpenseAttachments } from "./expense-attachments";
 import { SaveSupplierBanner } from "./save-supplier-banner";
+
+async function loadCategoryName(
+  orgId: string,
+  categoryId: string | null,
+): Promise<string | null> {
+  if (!categoryId) return null;
+  const [cat] = await db
+    .select()
+    .from(expenseCategories)
+    .where(
+      and(
+        eq(expenseCategories.id, categoryId),
+        eq(expenseCategories.orgId, orgId),
+      ),
+    );
+  return cat?.name ?? null;
+}
 
 export default async function ExpenseDetailPage({
   params,
@@ -23,6 +42,7 @@ export default async function ExpenseDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  if (!z.string().uuid().safeParse(id).success) notFound();
 
   const t = await getTranslations("expenses");
 
@@ -44,25 +64,16 @@ export default async function ExpenseDetailPage({
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
 
-  let categoryName: string | null = null;
-  if (expense.categoryId) {
-    const [cat] = await db
-      .select()
-      .from(expenseCategories)
-      .where(
-        and(
-          eq(expenseCategories.id, expense.categoryId),
-          eq(expenseCategories.orgId, session.org.id),
-        ),
-      );
-    categoryName = cat?.name ?? null;
-  }
+  const categoryName = await loadCategoryName(
+    session.org.id,
+    expense.categoryId,
+  );
 
   const supplier = expense.contactName ?? "—";
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/expenses"
@@ -74,7 +85,10 @@ export default async function ExpenseDetailPage({
             {expense.expenseNumber}
           </h1>
         </div>
-        <ExpenseActions expense={expense} />
+        <ExpenseActions
+          expense={expense}
+          canEdit={session.role !== "accountant"}
+        />
       </div>
 
       {expense.source === "ai_extract" &&
@@ -229,42 +243,11 @@ export default async function ExpenseDetailPage({
         </div>
       )}
 
-      {attachments.length > 0 && (
-        <div className="bg-surface-container rounded-xl p-6">
-          <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
-            {t("attachments")}
-          </h3>
-          <div className="space-y-2">
-            {attachments.map((att) => (
-              <div
-                key={att.id}
-                className="flex items-center justify-between p-3 rounded-lg bg-surface-container-low"
-              >
-                <div className="flex items-center gap-3">
-                  <Paperclip className="h-6 w-6 text-on-surface/60" />
-                  <div>
-                    <p className="text-on-surface text-sm font-medium">
-                      {att.fileName}
-                    </p>
-                    <p className="text-on-surface/50 text-xs">
-                      {(att.fileSize / 1024).toFixed(1)} KB
-                    </p>
-                  </div>
-                </div>
-                <a
-                  href={`/api/files/${att.filePath}`}
-                  download={att.fileName}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-on-surface-variant hover:bg-surface-container-high"
-                  aria-label={t("attachmentDownload")}
-                  title={t("attachmentDownload")}
-                >
-                  <Download className="h-4 w-4" />
-                </a>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <ExpenseAttachments
+        expenseId={expense.id}
+        attachments={attachments}
+        canEdit={session.role !== "accountant"}
+      />
 
       {(expense.description || expense.notes) && (
         <div className="bg-surface-container rounded-xl p-6 space-y-4">
