@@ -103,6 +103,15 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 
 const cents = (value: string) => Number(value).toFixed(2);
 
+/** The total a record is compared by; null when it is unknown. */
+function totalToCompare(
+  amount: string | null,
+  options: { amount?: string | null; amountUnknown?: boolean },
+): string | null {
+  if (options.amountUnknown) return null;
+  return cents(options.amount ?? amount ?? "0");
+}
+
 /**
  * Rule 4: same total within a week, the number missing on either side. Without
  * a known total (`null`) there is nothing to compare.
@@ -226,10 +235,7 @@ export async function findCanonicalMatch(
     .orderBy(asc(expenses.createdAt));
 
   const number = record.documentNumberNormalized ?? "";
-  // Null: the total is unknown and not compared.
-  const total = options.amountUnknown
-    ? null
-    : cents(options.amount ?? record.amount ?? "0");
+  const total = totalToCompare(record.amount, options);
   const withNumbers = candidates.map((c) => ({
     ...c,
     number: normalizeDocumentNumber(c.supplierInvoiceNumber ?? ""),
