@@ -1,5 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { getMyDataSyncStatus } from "./actions";
+import { SyncControls } from "./sync-controls";
 
 type SyncStatus = Awaited<ReturnType<typeof getMyDataSyncStatus>>;
 type DirectionStatus = SyncStatus["directions"][number];
@@ -70,9 +71,11 @@ function DirectionBlock({ t, d }: { t: T; d: DirectionStatus }) {
 export async function SyncStatusCard({
   status,
   environment,
+  canManage,
 }: {
   status: SyncStatus;
   environment: string;
+  canManage: boolean;
 }) {
   const t = await getTranslations("integrations.mydata.sync");
   const format = await getFormatter();
@@ -179,6 +182,12 @@ export async function SyncStatusCard({
           </p>
           <p className="text-xs text-on-surface/50">{t("pdfHelp")}</p>
         </div>
+      )}
+      {canManage && (
+        <SyncControls
+          startDate={status.startDate}
+          today={new Date().toISOString().slice(0, 10)}
+        />
       )}
     </section>
   );

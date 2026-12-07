@@ -31,6 +31,9 @@ import {
 
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
+export { isValidStartDate } from "./inbound/cursor";
+export { encrypt } from "./encryption";
+export { rescanHistory } from "./inbound/start-date";
 export { getSyncStatus } from "./inbound/status";
 export type { DirectionStatus, SyncStatus } from "./inbound/status";
 

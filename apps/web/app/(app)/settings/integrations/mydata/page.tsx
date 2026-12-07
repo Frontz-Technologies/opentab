@@ -36,6 +36,7 @@ export default async function MyDataIntegrationPage() {
             <SyncStatusCard
               status={status}
               environment={credentials.environment}
+              canManage={session.role === "owner" || session.role === "admin"}
             />
           </div>
         )}
