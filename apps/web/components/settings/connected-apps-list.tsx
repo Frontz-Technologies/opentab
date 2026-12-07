@@ -5,10 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
 interface Props {
-  apps: { clientId: string; name: string; host: string; grantedAt: string }[];
+  apps: { clientId: string; name: string; detail: string }[];
   labels: {
     empty: string;
-    since: string;
     disconnect: string;
     disconnecting: string;
     error: string;
@@ -50,7 +49,7 @@ export function ConnectedAppsList({ apps, labels, onDisconnect }: Props) {
                 {app.name}
               </p>
               <p className="text-xs text-on-surface-variant truncate">
-                {app.host} - {labels.since} {app.grantedAt}
+                {app.detail}
               </p>
             </div>
             <Button

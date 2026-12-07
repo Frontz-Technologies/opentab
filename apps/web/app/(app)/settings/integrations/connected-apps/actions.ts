@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { canUseMcp, isMcpEnabled, revokeConnection } from "@/lib/mcp";
+import { isMcpEnabled, revokeConnection } from "@/lib/mcp";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("mcp");
@@ -21,9 +21,9 @@ export type DisconnectResult = { ok: true } | { ok: false; error: string };
 export async function disconnectApp(input: unknown): Promise<DisconnectResult> {
   if (!isMcpEnabled()) return { ok: false, error: "notAvailable" };
   const session = await getSession();
-  if (!session || !canUseMcp(session.role)) {
-    return { ok: false, error: "notAvailable" };
-  }
+  // No role check: it only removes the caller's own rows, and a user whose
+  // role changed since they connected must still be able to cut the app off.
+  if (!session) return { ok: false, error: "notAvailable" };
   const parsed = disconnectSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {

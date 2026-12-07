@@ -6,6 +6,7 @@ import {
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
+  orgMemberships,
 } from "@opentab/db/schema";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -121,15 +122,17 @@ describe("MCP connected apps", () => {
     expect(await listConnections(db, b.userId)).toHaveLength(1);
   });
 
-  it("refuses a member, a missing session, bad input and the flag off", async () => {
-    getSessionMock.mockResolvedValue({
-      user: { id: b.userId },
-      role: "member",
-    });
-    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({
-      ok: false,
-      error: "notAvailable",
-    });
+  it("lists an app once even when two consent rows exist", async () => {
+    const [row] = await db
+      .select()
+      .from(oauthConsent)
+      .where(eq(oauthConsent.userId, b.userId));
+    await db.insert(oauthConsent).values({ ...row, id: "dup-consent" });
+    expect(await listConnections(db, b.userId)).toHaveLength(1);
+    await db.delete(oauthConsent).where(eq(oauthConsent.id, "dup-consent"));
+  });
+
+  it("refuses a missing session, bad input and the flag off", async () => {
     getSessionMock.mockResolvedValue(null);
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(false);
     getSessionMock.mockResolvedValue({
@@ -144,6 +147,22 @@ describe("MCP connected apps", () => {
     expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(false);
     vi.stubEnv("FEATURE_MCP", "on");
     expect(await listConnections(db, b.userId)).toHaveLength(1);
+  });
+
+  it("lets a user whose role changed since connecting still disconnect", async () => {
+    const d = await signUp(h, "d@example.test", "admin");
+    await connect(h, d);
+    await db
+      .update(orgMemberships)
+      .set({ role: "member" })
+      .where(eq(orgMemberships.userId, d.userId));
+    getSessionMock.mockResolvedValue({
+      user: { id: d.userId },
+      role: "member",
+    });
+    expect(await listConnections(db, d.userId)).toHaveLength(1);
+    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+    expect(await listConnections(db, d.userId)).toEqual([]);
   });
 
   it("rolls everything back when a step in the middle fails", async () => {

@@ -378,7 +378,7 @@
     "title": "Connected apps",
     "description": "Apps you let read your organisation's books. Disconnecting ends their access at once.",
     "empty": "No app is connected.",
-    "since": "connected",
+    "since": "{host} - connected {date}",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting...",
     "error": "Could not disconnect. Try again."

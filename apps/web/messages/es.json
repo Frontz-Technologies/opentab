@@ -378,7 +378,7 @@
     "title": "Aplicaciones conectadas",
     "description": "Aplicaciones a las que permitiste leer los libros de tu organización. Al desconectarlas, su acceso termina de inmediato.",
     "empty": "No hay ninguna aplicación conectada.",
-    "since": "conectada",
+    "since": "{host} - conectada el {date}",
     "disconnect": "Desconectar",
     "disconnecting": "Desconectando...",
     "error": "No se pudo desconectar. Inténtalo de nuevo."
