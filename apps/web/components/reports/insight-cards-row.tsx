@@ -3,7 +3,7 @@
 import type { InsightCard } from "@/lib/reports/insights/types";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, formatPercent } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { IconByName } from "@/components/icons/icon-by-name";
 
@@ -32,6 +32,12 @@ export function InsightCardsRow({ insights }: { insights: InsightCard[] }) {
       {insights.map((card) => {
         const values = {
           ...card.values,
+          ...Object.fromEntries(
+            Object.entries(card.percent ?? {}).map(([name, p]) => [
+              name,
+              formatPercent(p, numberFormat),
+            ]),
+          ),
           ...Object.fromEntries(
             Object.entries(card.money ?? {}).map(([name, m]) => [
               name,

@@ -134,7 +134,8 @@ describe("topClientInsight", () => {
     );
     expect(card).not.toBeNull();
     expect(card!.type).toBe("info");
-    expect(card!.values).toEqual({ client: "Big Corp", percent: "60" });
+    expect(card!.values).toEqual({ client: "Big Corp" });
+    expect(card!.percent).toEqual({ percent: 60 });
   });
 
   it("returns null when max client is 40%", () => {

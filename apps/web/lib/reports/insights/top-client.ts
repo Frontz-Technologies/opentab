@@ -11,6 +11,7 @@ export function topClientInsight(ctx: InsightContext): InsightCard | null {
     icon: "User",
     titleKey: "topClientTitle",
     descriptionKey: "topClientDescription",
-    values: { client: top.displayName, percent: pct.toFixed(0) },
+    values: { client: top.displayName },
+    percent: { percent: pct },
   };
 }

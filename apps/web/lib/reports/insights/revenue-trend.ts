@@ -14,6 +14,6 @@ export function revenueTrendInsight(ctx: InsightContext): InsightCard | null {
     icon: up ? "TrendingUp" : "TrendingDown",
     titleKey: up ? "revenueUpTitle" : "revenueDownTitle",
     descriptionKey: "revenueChange",
-    values: { change: `${up ? "+" : ""}${change.toFixed(1)}` },
+    percent: { change },
   };
 }

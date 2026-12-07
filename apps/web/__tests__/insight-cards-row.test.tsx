@@ -42,6 +42,16 @@ describe("InsightCardsRow", () => {
     expect(screen.queryByText(/€/)).toBeNull();
   });
 
+  it.each([
+    ["us", "20.0%"],
+    ["eu", "20,0%"],
+  ])("writes the revenue change in the %s number format", (format, text) => {
+    show("en", en, format);
+    expect(
+      screen.getByText(new RegExp(`changed by ${text} compared`)),
+    ).toBeTruthy();
+  });
+
   it("formats the amount in the user's number format", () => {
     show("en", en, "eu");
     expect(screen.getByText("$1.234,50 is past due.")).toBeTruthy();

@@ -20,6 +20,8 @@ export interface InsightCard {
   values?: Record<string, string | number>;
   /** Amounts the card formats in the user's number format. */
   money?: Record<string, { amount: number; currency: string }>;
+  /** Percentages the card formats in the user's number format. */
+  percent?: Record<string, number>;
   action?: { labelKey: string; href: string };
 }
 

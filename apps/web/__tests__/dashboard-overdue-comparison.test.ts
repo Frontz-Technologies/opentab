@@ -295,6 +295,18 @@ describe("overdue and the earlier period are one rule", () => {
     }
   });
 
+  it("the insight numbers equal the cards beside them", async () => {
+    // The last 30 days end today, so the revenue insight is not held back.
+    const data = await getDashboardData("30days");
+    const revenue = data.insights.find((c) => c.id === "revenue-trend");
+    const overdue = data.insights.find((c) => c.id === "overdue-invoices");
+
+    expect(data.revenue.changePercent).toBe(52.5);
+    expect(revenue?.percent?.change).toBe(data.revenue.changePercent);
+    expect(overdue?.money?.amount?.amount).toBe(data.outstanding.overdueTotal);
+    expect(overdue?.values?.count).toBe(data.outstanding.overdueCount);
+  });
+
   it("has no earlier period for all time", async () => {
     const data = await getDashboardData("all");
     expect(data.revenue.previousValue).toBeNull();
