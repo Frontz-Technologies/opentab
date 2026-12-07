@@ -23,11 +23,15 @@ const DAY_MS = 86_400_000;
 // Control characters (NUL included) break the database and log lines.
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
-/** "1 234,5 €" style text to a plain decimal with at most 2 places, or "". */
+/**
+ * "1 234,5 €" style text to a plain decimal with at most 2 places, or "".
+ * More than 2 decimals ("1,234") could mean a thousands separator: it is
+ * not guessed, the file stays for the user.
+ */
 function toAmount(v: string | null): string {
   const plain = (v ?? "").replace(/[€$£¥\s]/g, "").replace(",", ".");
   // Digits only: Number() would also take "0x10" or "1e3".
-  if (!/^\d+(\.\d+)?$/.test(plain)) return "";
+  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return "";
   return Number(Number(plain).toFixed(2)).toString();
 }
 
@@ -64,6 +68,41 @@ function isEmptyReading(data: ExtractedExpenseData): boolean {
 function currencyOf(v: string | null): string | null {
   const code = v?.trim() ?? "";
   return /^[A-Za-z]{3}$/.test(code) ? code.toUpperCase() : null;
+}
+
+/** The parts of a half-read file that are safe to keep. */
+export interface UsableFields {
+  amount?: string;
+  issueDate?: string;
+  currency?: string;
+  documentNumber?: string;
+  counterpartyName?: string;
+  counterpartyTaxId?: string;
+}
+
+/**
+ * What can be kept from a reading that is `incomplete`: each part is checked
+ * on its own, so a good supplier survives a bad date. Parts that fail the
+ * same checks as a complete reading are left out.
+ */
+export function usableFields(
+  data: ExtractedExpenseData,
+  now: Date,
+): UsableFields {
+  const amount = toAmount(data.totalAmount);
+  const fields: UsableFields = {};
+  if (AMOUNT.test(amount) && Number(amount) > 0) fields.amount = amount;
+  const issueDate = plausibleDate(data.date, now);
+  if (issueDate) fields.issueDate = issueDate;
+  const currency = currencyOf(data.currency);
+  if (currency) fields.currency = currency;
+  const number = clean(data.documentNumber, 100);
+  if (number) fields.documentNumber = number;
+  const name = clean(data.vendorName, 255);
+  if (name) fields.counterpartyName = name;
+  const taxId = clean(data.vendorVat, 50);
+  if (taxId) fields.counterpartyTaxId = taxId;
+  return fields;
 }
 
 /**

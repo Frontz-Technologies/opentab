@@ -44,6 +44,8 @@ interface RunContext {
   onSkipped?: PollOptions["onSkipped"];
   /** Counts of this run's own doing (given-up messages). */
   counts: RunCounts;
+  /** The caller's tally: its saved skipped files are dropped on a reset. */
+  tally?: Partial<RunCounts>;
   guard: StreamGuard;
 }
 
@@ -359,6 +361,8 @@ async function runInFolder(
       : (ctx.stored ?? fresh);
     const messages = await fetchMessages(client, uids, ctx.guard);
     const reset = decision.mode === "first_run" && decision.reset;
+    // The files skipped before are read again: they are not listed twice.
+    if (reset && ctx.tally) ctx.tally.recentSkipped = [];
     try {
       const result = await handleMessages(ctx, messages, start);
       let cursor = result.cursor;
@@ -427,6 +431,7 @@ export async function pollMailbox(
     shouldStop: opts.shouldStop,
     onSkipped: opts.onSkipped,
     counts: emptyCounts(),
+    tally: opts.tally,
     guard: new StreamGuard(),
   };
   await writeSyncState(orgId, row.id, { lastStartedAt: new Date() });
@@ -498,11 +503,13 @@ export async function resetMailboxCursor(orgId: string): Promise<boolean> {
   const row = await getAccountRow(orgId);
   if (!row) return false;
   // The mails given up are read again, so they leave the list.
-  const { givenUp: gone, ...counts } = ((await readSyncState(orgId, row.id))
+  const { givenUp: gone, ...kept } = ((await readSyncState(orgId, row.id))
     ?.lastCountsJson ?? {}) as Partial<RunCounts>;
+  // Files skipped earlier come up again when the folder is read again.
+  const counts = { ...kept, recentSkipped: [] };
   await writeSyncState(orgId, row.id, {
     cursorJson: null,
-    ...(gone ? { lastCountsJson: counts } : {}),
+    ...(gone || kept.recentSkipped?.length ? { lastCountsJson: counts } : {}),
   });
   return true;
 }

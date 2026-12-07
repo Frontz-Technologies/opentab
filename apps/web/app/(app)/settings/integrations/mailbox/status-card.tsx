@@ -13,6 +13,8 @@ interface StatusCardProps {
   /** Mail files still being read, and mail files a person has to look at. */
   reads: { waiting: number; needsAttention: number };
   limits: { perRun: number; perDay: number };
+  /** The user's time zone, for the time of the last read. */
+  timeZone: string;
 }
 
 const REASONS = new Set([
@@ -27,7 +29,13 @@ const REASONS = new Set([
 ]);
 
 /** What the last runs did. File names are shown as plain text only. */
-export function StatusCard({ account, sync, reads, limits }: StatusCardProps) {
+export function StatusCard({
+  account,
+  sync,
+  reads,
+  limits,
+  timeZone,
+}: StatusCardProps) {
   const t = useTranslations("settings.mailbox.status");
   const format = useFormatter();
   const activity = readActivity(sync?.lastCounts);
@@ -82,6 +90,7 @@ export function StatusCard({ account, sync, reads, limits }: StatusCardProps) {
               when: format.dateTime(sync.lastSuccessAt, {
                 dateStyle: "medium",
                 timeStyle: "short",
+                timeZone,
               }),
             })}
           </p>
