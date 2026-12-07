@@ -61,3 +61,43 @@ test("setting a field back to not set clears it", async () => {
   await expect(trigger("efka-category")).toContainText("Not set");
   await expect(trigger("entity-type")).toContainText("Freelancer");
 });
+
+test("a save from an older tab does not undo what another tab saved", async () => {
+  const stale = await page.context().newPage();
+  await stale.goto("/settings/organisation");
+  await expect(
+    stale.locator('[data-testid="vat-period"]:visible'),
+  ).toBeVisible();
+
+  await page.goto("/settings/organisation");
+  await chooseSelectOption(page, trigger("efka-category"), /^Category 3:/);
+  await save();
+
+  // The older tab changes only the VAT period.
+  await chooseSelectOption(
+    stale,
+    stale.locator('[data-testid="vat-period"]:visible'),
+    "Quarterly",
+  );
+  await stale
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  await expect(stale.getByText("Changes saved successfully")).toBeVisible();
+  await stale.close();
+
+  await page.reload();
+  await expect(trigger("vat-period")).toContainText("Quarterly");
+  await expect(trigger("efka-category")).toContainText("Category 3");
+  await expect(trigger("entity-type")).toContainText("Freelancer");
+});
+
+test("emptying the tax ID keeps the country", async () => {
+  await page.goto("/settings/organisation");
+  const taxId = page.locator('input[name="taxId"]:visible');
+  await taxId.fill("");
+  await taxId.blur();
+  await save();
+  await page.reload();
+  // The tax profile only shows for a business with a country.
+  await expect(trigger("entity-type")).toBeVisible();
+});

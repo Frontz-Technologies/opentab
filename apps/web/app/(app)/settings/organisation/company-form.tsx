@@ -124,7 +124,8 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
   function handleTaxIdBlur(e: React.FocusEvent<HTMLInputElement>) {
     const value = e.target.value;
     const country = detectCountryFromTaxId(value);
-    setDetectedCountry(country);
+    // An empty or unrecognised tax ID keeps the country already chosen.
+    if (country) setDetectedCountry(country);
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -132,13 +133,14 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       try {
-        await updateCompanySettings(formData);
-        setToast({ type: "success", message: t("saved") });
+        const result = await updateCompanySettings(formData);
+        setToast(
+          result.success
+            ? { type: "success", message: t("saved") }
+            : { type: "error", message: t("saveFailed") },
+        );
       } catch {
-        setToast({
-          type: "error",
-          message: "Failed to save settings. Please try again.",
-        });
+        setToast({ type: "error", message: t("saveFailed") });
       }
       setTimeout(() => setToast(null), 4000);
     });
