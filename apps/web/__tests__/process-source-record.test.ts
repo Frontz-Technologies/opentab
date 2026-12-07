@@ -292,6 +292,20 @@ describe("process-source-record", () => {
       }
     });
 
+    it("logs a code only when the provider throws text from the file", async () => {
+      const id = await stage();
+      ai.extract.mockRejectedValue(new Error("echo SECRET-INV-9 Supplier SA"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await expect(run(orgA, id, last)).rejects.toThrow();
+        const logged = warn.mock.calls.flat().join(" ");
+        expect(logged).toContain("reading a file failed");
+        expect(logged).not.toContain("SECRET-INV-9");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it("finishes a row whose reading was saved before a crash", async () => {
       const id = await stage();
       await db()
