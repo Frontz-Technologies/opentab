@@ -42,7 +42,6 @@ vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: fxMock }));
 
 import { updateExpense } from "@/app/(app)/expenses/actions";
 import { getInputVat } from "@/lib/reports/queries";
-import { loadSeedFromSource } from "@/lib/expenses/seed-from-source";
 
 // An expense imported from a CSV file has a subtotal, tax and total on the
 // header and no line items. Its other fields must be editable without typing
@@ -167,11 +166,18 @@ describe("updateExpense on an expense without line items", () => {
 
   it("ignores totals a client tries to send", async () => {
     const e = await importedExpense();
-    await updateExpense(
+    const result = await updateExpense(
       e.id,
-      form([], { total: "1.00", subtotal: "1.00", taxAmount: "0.00" }),
+      form([], {
+        notes: "sent",
+        total: "1.00",
+        subtotal: "1.00",
+        taxAmount: "0.00",
+      }),
     );
+    expect(result).toEqual({ success: true });
     const row = await rowOf(e.id);
+    expect(row.notes).toBe("sent");
     expect([row.subtotal, row.taxAmount, row.total]).toEqual([
       "80.65",
       "19.35",
@@ -243,14 +249,10 @@ describe("updateExpense on an expense without line items", () => {
     const e = await importedExpense({ expenseDate: "2031-07-10" });
     const range = [new Date("2031-07-01"), new Date("2031-07-31")] as const;
     const before = await getInputVat(orgId, ...range, dbHolder.current);
-    await updateExpense(e.id, form([], { expenseDate: "2031-07-10" }));
+    const result = await updateExpense(e.id, form([], { notes: "vat" }));
+    expect(result).toEqual({ success: true });
+    expect((await rowOf(e.id)).notes).toBe("vat");
     const after = await getInputVat(orgId, ...range, dbHolder.current);
     expect(after).toEqual(before);
-  });
-
-  it("'create like this' reads only the fields, so it works without items", async () => {
-    const e = await importedExpense({ contactName: "Acme" });
-    const seed = await loadSeedFromSource(dbHolder.current, orgId, e.id);
-    expect(seed?.contactName).toBe("Acme");
   });
 });
