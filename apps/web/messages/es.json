@@ -191,7 +191,8 @@
       "card": {
         "reading": "Leyendo",
         "paused": "En pausa",
-        "notConnected": "No conectado"
+        "notConnected": "No conectado",
+        "needsAttention": "Requiere atención"
       },
       "presetLabel": "Proveedor de correo",
       "presetNames": {
@@ -226,6 +227,8 @@
       "save": "Guardar",
       "test": "Probar conexión",
       "testOk": "Conectado. Se {count, plural, one {encontró # carpeta} other {encontraron # carpetas}}.",
+      "testCut": "Conectado. Solo se muestran las primeras {count} carpetas.",
+      "folderListCut": "La lista se cortó: escribe el nombre de la carpeta tal como lo muestra tu proveedor de correo.",
       "saved": "Buzón guardado",
       "disconnect": "Desconectar",
       "disconnected": "Buzón desconectado",
@@ -317,6 +320,7 @@
           "not_configured": "Conecta primero un buzón y comprueba que esté activado.",
           "too_soon": "Espera un minuto antes de volver a leer.",
           "not_found": "Ese archivo ya no está en la lista.",
+          "unavailable": "No se pudo iniciar la lectura porque el servicio en segundo plano no responde. Inténtalo de nuevo en un minuto.",
           "unknown": "Algo salió mal. Inténtalo de nuevo en un minuto."
         }
       }

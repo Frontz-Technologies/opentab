@@ -71,7 +71,12 @@ describe("NotInvoiceList", () => {
     expect(importNotInvoiceFile).toHaveBeenCalledWith({
       inboundDocumentId: files[0].id,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import anyway" }));
+    // The remaining button is disabled until the first import settles.
+    const next = await screen.findByRole("button", { name: "Import anyway" });
+    await waitFor(() =>
+      expect((next as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(next);
     await waitFor(() => expect(screen.queryByText("Unnamed file")).toBeNull());
   });
 });

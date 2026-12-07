@@ -11,6 +11,7 @@ import { getCountryProvider } from "@/lib/country";
 import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
 import { getMailboxAccountView } from "@/lib/mailbox";
+import { mailboxCardState } from "./mailbox/card-state";
 
 export default async function IntegrationsPage() {
   const session = await getSession();
@@ -57,6 +58,8 @@ export default async function IntegrationsPage() {
   const mailbox = isOwnerOrAdmin
     ? await getMailboxAccountView(session.org.id)
     : null;
+
+  const mailboxState = mailboxCardState(mailbox);
 
   const statusLabels = {
     connected: t("connected"),
@@ -109,12 +112,19 @@ export default async function IntegrationsPage() {
               name={tMailbox("title")}
               description={tMailbox("cardDescription")}
               href="/settings/integrations/mailbox"
-              status={mailbox?.enabled ? "connected" : "not_configured"}
+              status={
+                mailboxState === "reading" ? "connected" : "not_configured"
+              }
               statusLabels={{
                 connected: tMailbox("card.reading"),
-                notConfigured: mailbox
-                  ? tMailbox("card.paused")
-                  : tMailbox("card.notConnected"),
+                notConfigured: tMailbox(
+                  {
+                    not_connected: "card.notConnected",
+                    paused: "card.paused",
+                    needs_attention: "card.needsAttention",
+                    reading: "card.reading",
+                  }[mailboxState],
+                ),
               }}
             />
           )}

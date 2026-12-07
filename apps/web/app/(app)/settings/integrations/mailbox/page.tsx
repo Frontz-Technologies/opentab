@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { countMailboxReads, listNotInvoiceSources } from "@/lib/documents";
+import { countOpenMailFiles, listNotInvoiceSources } from "@/lib/documents";
 import {
   getMailboxAccountView,
   MAILBOX_PRESETS,
@@ -34,7 +34,7 @@ export default async function MailboxSettingsPage() {
   const [ai, reads, notInvoice] = await Promise.all([
     getMailboxAiState(orgId),
     view
-      ? countMailboxReads(orgId)
+      ? countOpenMailFiles(orgId)
       : Promise.resolve({ waiting: 0, needsAttention: 0 }),
     view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
   ]);

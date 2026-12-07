@@ -32,6 +32,7 @@ export function MailboxForm({
   const t = useTranslations("settings.mailbox");
   const [v, setV] = useState<Values>(() => initialValues(account));
   const [folders, setFolders] = useState<FolderOption[] | null>(null);
+  const [listCut, setListCut] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -56,7 +57,12 @@ export function MailboxForm({
       const result = await testMailbox(connection());
       if (!result.ok) return setErrorCode(result.code);
       setFolders(result.folders);
-      setTestNote(t("testOk", { count: result.folders.length }));
+      setListCut(result.truncated);
+      setTestNote(
+        t(result.truncated ? "testCut" : "testOk", {
+          count: result.folders.length,
+        }),
+      );
     });
   }
 
@@ -69,8 +75,8 @@ export function MailboxForm({
         preset: v.preset,
         folder: v.folder,
         maxAgeDays: Number(v.maxAgeDays),
-        // Pause and Resume own the flag once the mailbox exists.
-        ...(account ? {} : { enabled: v.enabled }),
+        // Only a new mailbox takes this; Pause and Resume own it afterwards.
+        enabled: v.enabled,
       });
       if (!result.ok) return setErrorCode(result.code);
       set({ password: "" });
@@ -105,6 +111,7 @@ export function MailboxForm({
 
       <FolderField
         folders={folders}
+        listCut={listCut}
         value={v.folder}
         onChange={(folder) => set({ folder })}
       />

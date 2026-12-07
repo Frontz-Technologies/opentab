@@ -17,7 +17,7 @@ import type { MailboxActionCode } from "./error-message";
  */
 export type SaveResult = { ok: true } | { ok: false; code: MailboxActionCode };
 export type TestResult =
-  | { ok: true; folders: MailboxFolder[] }
+  | { ok: true; folders: MailboxFolder[]; truncated: boolean }
   | { ok: false; code: MailboxActionCode };
 
 const SETTINGS_PATH = "/settings/integrations/mailbox";
@@ -57,7 +57,7 @@ export async function testMailbox(input: unknown): Promise<TestResult> {
 
   const outcome = await testMailboxConnection(orgId, parsed.data);
   if (outcome.kind === "error") return { ok: false, code: outcome.code };
-  return { ok: true, folders: outcome.folders };
+  return { ok: true, folders: outcome.folders, truncated: outcome.truncated };
 }
 
 /**

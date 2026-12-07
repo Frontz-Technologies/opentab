@@ -18,9 +18,13 @@ export function MailboxControls({ enabled }: { enabled: boolean }) {
 
   function run(call: () => Promise<ControlResult>, done: string) {
     startTransition(async () => {
-      const result = await call();
-      if (result.ok) toast.success(done);
-      else toast.error(t(`errors.${result.code}`));
+      try {
+        const result = await call();
+        if (result.ok) toast.success(done);
+        else toast.error(t(`errors.${result.code}`));
+      } catch {
+        toast.error(t("errors.unavailable"));
+      }
     });
   }
 

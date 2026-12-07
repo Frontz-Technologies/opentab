@@ -23,6 +23,7 @@ export type ControlResult =
         | "not_configured"
         | "too_soon"
         | "not_found"
+        | "unavailable"
         | "unknown";
     };
 
@@ -50,11 +51,15 @@ export async function readMailboxNow(): Promise<ControlResult> {
     refresh();
     return outcome === "queued" ? { ok: true } : { ok: false, code: outcome };
   } catch {
-    return { ok: false, code: "unknown" };
+    // The queue did not take the job (for example, it is not reachable).
+    return { ok: false, code: "unavailable" };
   }
 }
 
-/** A re-read may start at most this often per organisation (one instance). */
+/**
+ * Least time between two re-reads of one organisation. Kept in memory, so
+ * each app instance counts on its own.
+ */
 const REREAD_GAP_MS = 60 * 1000;
 const lastReread = new Map<string, number>();
 
