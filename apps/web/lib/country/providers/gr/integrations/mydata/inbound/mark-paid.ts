@@ -8,6 +8,7 @@ import {
   activities,
   invoices,
 } from "@/lib/entities";
+import { organisations } from "@opentab/db/schema";
 
 // "Mark imported invoices before a date as paid". It changes local payment
 // state only: no code here submits, cancels or issues an invoice, or calls
@@ -129,6 +130,10 @@ export async function confirmMarkPaid(
     }
     if (written !== rows.length) tx.rollback();
 
+    const [org] = await tx
+      .select({ currency: organisations.defaultCurrency })
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
     const batchId = randomUUID();
     const entries: (typeof activities.$inferInsert)[] = rows.map((r) => ({
       orgId,
@@ -150,7 +155,13 @@ export async function confirmMarkPaid(
       entityId: batchId,
       userId,
       type: ACTIVITY_TYPE.MYDATA_BULK_PAID,
-      payload: { count: current.count, total: current.total, cutoff },
+      payload: {
+        count: current.count,
+        total: current.total,
+        // `total` is in the organisation currency of today; keep which.
+        currency: org?.currency ?? null,
+        cutoff,
+      },
     });
     for (let i = 0; i < entries.length; i += CHUNK) {
       await tx.insert(activities).values(entries.slice(i, i + CHUNK));

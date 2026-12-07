@@ -15,6 +15,7 @@ import {
   countryIntegrationCredentials,
   invoiceItems,
   invoices,
+  organisations,
   users,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -235,12 +236,29 @@ describe("mark imported invoices as paid", () => {
       expect(summary[0].payload).toMatchObject({
         count: 2,
         total: "180.00",
+        currency: "EUR",
         cutoff: CUTOFF,
       });
       expect(summary[0].entityId).toBe((result as { batchId: string }).batchId);
       expect(w.payload).toMatchObject({
         batchId: (result as { batchId: string }).batchId,
       });
+    });
+
+    it("stores the organisation's currency on the batch, so a later change of currency does not relabel it", async () => {
+      await db()
+        .update(organisations)
+        .set({ defaultCurrency: "GBP" })
+        .where(eq(organisations.id, orgId));
+      await seed();
+      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
+        count: 1,
+        total: "100.00",
+      });
+      const [summary] = (await activityRows()).filter(
+        (r) => r.type === "mydata.bulk_paid",
+      );
+      expect(summary.payload).toMatchObject({ currency: "GBP" });
     });
 
     it("writes the same payment state as the single-invoice action", async () => {
