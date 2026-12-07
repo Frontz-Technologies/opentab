@@ -12,10 +12,13 @@ export {
   getOutstanding,
   getOutstandingAgeing,
   listOutstandingInvoices,
+  getExpenseTotal,
+  getExpensesByCategory,
 } from "./queries";
 export {
   REVENUE_BASIS,
   OUTSTANDING_BASIS,
+  expenseBasis,
   describeBasis,
   REVENUE_INVOICE_STATUSES,
   REVENUE_CREDIT_NOTE_STATUSES,
@@ -27,6 +30,7 @@ export type {
   AgeingBucketName,
   AgeingBucketRow,
   OutstandingInvoiceRow,
+  ExpenseByCategoryRow,
   RevenueByCientRow,
   TimeBucketRow,
 } from "./types";
