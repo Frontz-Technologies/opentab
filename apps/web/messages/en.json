@@ -307,7 +307,7 @@
         "pausedDone": "Reading is paused. The saved password is kept.",
         "resumedDone": "Reading is on again.",
         "notInvoiceTitle": "Files judged not to be invoices",
-        "notInvoiceBody": "The AI did not take these files for invoices. Import anyway puts a file on the to-do list on Documents, where you can create an expense from it.",
+        "notInvoiceBody": "The AI did not take these files for invoices. Import anyway puts a file on the to-do list on Documents, where you can create an expense from it. Files left here are removed after 30 days.",
         "importAnyway": "Import anyway",
         "imported": "Added to the to-do list on Documents.",
         "unnamed": "Unnamed file",

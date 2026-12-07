@@ -206,6 +206,24 @@ describe("mailbox controls", () => {
     });
   });
 
+  it("starts the re-read minute only after a re-read worked", async () => {
+    n++;
+    const [org] = await dbHolder.current
+      .insert(organisations)
+      .values({ name: `Org ${n}`, slug: `mbx-ctl-${n}` })
+      .returning();
+    asRole("owner", org.id);
+    const none = { ok: false, code: "not_configured" };
+    expect(await rereadMailboxFolder()).toEqual(none);
+    expect(await rereadMailboxFolder()).toEqual(none);
+    await saveMailboxAccount(org.id, form);
+    expect(await rereadMailboxFolder()).toEqual({ ok: true });
+    expect(await rereadMailboxFolder()).toEqual({
+      ok: false,
+      code: "too_soon",
+    });
+  });
+
   it("re-reads: clears the cursor and the mails given up, of its own org only", async () => {
     const mine = await newOrgWithMailbox();
     const theirs = await newOrgWithMailbox();
