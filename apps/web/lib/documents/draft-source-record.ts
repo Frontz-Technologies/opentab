@@ -13,6 +13,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { closeFlag } from "./close-flag";
@@ -20,6 +21,8 @@ import { canDraftWithRealRate, createExpenseFromRecord } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
 import { isUuid } from "./ids";
 import { linkDocumentToExpense } from "./link";
+import { withOrgLock } from "./lock";
+import { findCanonicalMatch } from "./match";
 import { SOURCE_RECORD_KIND } from "./types";
 
 /** Why a stored source record cannot be turned into an expense. */
@@ -60,6 +63,13 @@ export const openFlagOn = (orgId: string) =>
  * A record with an open flag is refused too, unless `closeFlagId` names that
  * flag: it is then closed in the same transaction as the link.
  *
+ * Runs in the organisation's turn (`withOrgLock`), like ingest, and asks
+ * `findCanonicalMatch` first. When the same document already is an expense
+ * (it arrived another way), the record is linked to that expense and nothing
+ * new is drafted; `created` then carries the existing expense's id. When the
+ * turn does not come in time it throws `OrgLockTimeoutError`, and nothing
+ * has changed.
+ *
  * Safe against a double click and two tabs. The link step claims the row only
  * while it is still unmatched, so of two parallel calls one wins and the
  * other removes the expense it just drafted and reports `not_found`.
@@ -70,6 +80,67 @@ export async function createExpenseFromSourceRecord(
   options: { closeFlagId?: string } = {},
 ): Promise<CreateFromSourceResult> {
   if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
+  return withOrgLock(orgId, () =>
+    createLocked(orgId, inboundDocumentId, options),
+  );
+}
+
+/** Claims the row, closes the flag if asked, and links; false when it lost. */
+async function claimAndLink(
+  orgId: string,
+  row: InboundDocument,
+  expenseId: string,
+  method: string,
+  closeFlagId: string | undefined,
+): Promise<boolean> {
+  return db
+    .transaction(async (tx) => {
+      const claimed = await tx
+        .update(inboundDocuments)
+        .set({ updatedAt: new Date() })
+        .where(
+          and(
+            eq(inboundDocuments.id, row.id),
+            eq(inboundDocuments.orgId, orgId),
+            eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+            // A flag raised since the early check still blocks the claim.
+            closeFlagId ? undefined : notExists(openFlagOn(orgId)),
+          ),
+        )
+        .returning({ id: inboundDocuments.id });
+      if (claimed.length === 0) return tx.rollback();
+      if (
+        closeFlagId &&
+        !(await closeFlag(
+          tx,
+          orgId,
+          closeFlagId,
+          DOCUMENT_FLAG_STATUS.RESOLVED,
+        ))
+      ) {
+        return tx.rollback();
+      }
+      const linked = await linkDocumentToExpense(
+        tx,
+        orgId,
+        row,
+        expenseId,
+        method,
+      );
+      if (!linked) return tx.rollback();
+      return true;
+    })
+    .catch((err: unknown) => {
+      if (err instanceof TransactionRollbackError) return false;
+      throw err;
+    });
+}
+
+async function createLocked(
+  orgId: string,
+  inboundDocumentId: string,
+  options: { closeFlagId?: string },
+): Promise<CreateFromSourceResult> {
   const [row] = await db
     .select()
     .from(inboundDocuments)
@@ -104,6 +175,24 @@ export async function createExpenseFromSourceRecord(
       );
     if (flagged) return { kind: "unsupported", reason: "flagged" };
   }
+
+  // The same document may already be an expense, from another source.
+  const match = await findCanonicalMatch(orgId, row.id);
+  if (match.kind === "linked") {
+    if (match.target.type !== "expense") {
+      return { kind: "unsupported", reason: "issued" };
+    }
+    const expenseId = match.target.id;
+    const linked = await claimAndLink(
+      orgId,
+      row,
+      expenseId,
+      match.method,
+      options.closeFlagId,
+    );
+    return linked ? { kind: "created", expenseId } : { kind: "not_found" };
+  }
+
   const record = { ...row, amount: row.amount, issueDate: row.issueDate };
   if (!(await canDraftWithRealRate(orgId, record))) {
     return { kind: "unsupported", reason: "currency" };
@@ -114,50 +203,18 @@ export async function createExpenseFromSourceRecord(
     db
       .delete(expenses)
       .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-  const linked = await db
-    .transaction(async (tx) => {
-      const claimed = await tx
-        .update(inboundDocuments)
-        .set({ updatedAt: new Date() })
-        .where(
-          and(
-            eq(inboundDocuments.id, row.id),
-            eq(inboundDocuments.orgId, orgId),
-            eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-            // A flag raised since the early check still blocks the claim.
-            options.closeFlagId ? undefined : notExists(openFlagOn(orgId)),
-          ),
-        )
-        .returning({ id: inboundDocuments.id });
-      if (claimed.length === 0) return tx.rollback();
-      if (
-        options.closeFlagId &&
-        !(await closeFlag(
-          tx,
-          orgId,
-          options.closeFlagId,
-          DOCUMENT_FLAG_STATUS.RESOLVED,
-        ))
-      ) {
-        return tx.rollback();
-      }
-      return linkDocumentToExpense(
-        tx,
-        orgId,
-        row,
-        expenseId,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      );
-    })
-    .catch(async (err: unknown) => {
-      // Any failure leaves no unlinked draft behind.
-      await dropDraft();
-      if (err instanceof TransactionRollbackError) return false;
-      throw err;
-    });
-
+  // Any failure or lost race leaves no unlinked draft behind.
+  const linked = await claimAndLink(
+    orgId,
+    row,
+    expenseId,
+    INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    options.closeFlagId,
+  ).catch(async (err: unknown) => {
+    await dropDraft();
+    throw err;
+  });
   if (!linked) {
-    // Lost the race, or the flag was settled elsewhere: drop our own draft.
     await dropDraft();
     return { kind: "not_found" };
   }
