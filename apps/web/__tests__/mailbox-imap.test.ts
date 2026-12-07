@@ -161,6 +161,7 @@ describe("mailbox imap", () => {
       const result = await testMailboxConnection(orgId, base);
       expect(result).toEqual({
         kind: "ok",
+        truncated: false,
         folders: [
           { path: "INBOX", specialUse: "\\Inbox", messages: 12 },
           { path: "Invoices", messages: 3 },
@@ -170,6 +171,17 @@ describe("mailbox imap", () => {
       expect(server.constructed).toHaveLength(1);
       expect(server.constructed[0].logger).toBe(false);
       expect(server.loggedOut).toBe(1);
+    });
+
+    it("says so when the folder list was cut at 500", async () => {
+      server.folders = Array.from({ length: 501 }, (_, i) => ({
+        path: `F${i}`,
+        status: { messages: 1 },
+      }));
+      const result = await testMailboxConnection(orgId, base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      expect(result.folders).toHaveLength(500);
+      expect(result.truncated).toBe(true);
     });
 
     it("closes the client and reports auth_failed without server text", async () => {

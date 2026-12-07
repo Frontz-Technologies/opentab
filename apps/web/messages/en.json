@@ -191,7 +191,8 @@
       "card": {
         "reading": "Reading",
         "paused": "Paused",
-        "notConnected": "Not connected"
+        "notConnected": "Not connected",
+        "needsAttention": "Needs attention"
       },
       "presetLabel": "Mail provider",
       "presetNames": {
@@ -226,6 +227,8 @@
       "save": "Save",
       "test": "Test connection",
       "testOk": "Connected. {count, plural, one {# folder} other {# folders}} found.",
+      "testCut": "Connected. Only the first {count} folders are listed.",
+      "folderListCut": "The list was cut, so type the folder name exactly as your mail provider shows it.",
       "saved": "Mailbox saved",
       "disconnect": "Disconnect",
       "disconnected": "Mailbox disconnected",
@@ -273,7 +276,7 @@
         "waiting": "{count, plural, =0 {No files waiting to be read.} one {# file waiting to be read.} other {# files waiting to be read.}}",
         "attention": "{count, plural, =0 {No files need your attention.} one {# file needs your attention.} other {# files need your attention.}}",
         "todoLink": "Open the to-do list",
-        "paused": "Reading is paused. Nothing is read until you switch it on.",
+        "paused": "Reading is paused. Nothing is read until you press Resume.",
         "runLimit": "Reading stopped after {count} files in one run. It continues at the next run.",
         "dayLimit": "{count} files were read in the last 24 hours. Reading continues later.",
         "skippedTitle": "Recently skipped",
@@ -317,6 +320,7 @@
           "not_configured": "Connect a mailbox first, and make sure it is switched on.",
           "too_soon": "Please wait a minute before reading again.",
           "not_found": "That file is no longer in the list.",
+          "unavailable": "Reading could not be started because the background service is not answering. Try again in a minute.",
           "unknown": "Something went wrong. Try again in a minute."
         }
       }

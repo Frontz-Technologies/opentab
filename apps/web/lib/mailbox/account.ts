@@ -4,6 +4,7 @@ import { mailboxAccounts, type MailboxAccount } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { encryptField, decryptField } from "@/lib/country";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
+import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 import { buildEndpoint, isPrivateMailboxAllowed } from "./endpoint";
 import { deleteSyncState, readSyncState } from "./sync-state";
 import type {
@@ -131,6 +132,18 @@ export async function saveMailboxAccount(
     allowPrivate: isPrivateMailboxAllowed(),
   });
   if (!endpoint.ok) return { kind: "error", code: endpoint.code };
+
+  // The same refusal as Test: a loopback or private server cannot be saved.
+  // A name that does not resolve now is saved; the first read reports it.
+  try {
+    await assertPublicAddress(data.host, {
+      allowPrivate: isPrivateMailboxAllowed(),
+    });
+  } catch (err) {
+    if (err instanceof UnsafeAddressError) {
+      return { kind: "error", code: "unsafe_host" };
+    }
+  }
 
   const existing = await getAccountRow(orgId);
   const fields = {

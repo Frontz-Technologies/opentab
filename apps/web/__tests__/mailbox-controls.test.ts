@@ -20,7 +20,8 @@ import { seedOrg } from "./helpers/documents-fixtures";
 // Read now, Re-read, Pause and Resume, and Import anyway: owner or admin
 // only, always inside the session's organisation.
 
-const { dbHolder, getSessionMock, queued } = vi.hoisted(() => ({
+const { dbHolder, getSessionMock, queued, queueDown } = vi.hoisted(() => ({
+  queueDown: { on: false },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -44,6 +45,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/jobs")>()),
   enqueueMailboxPoll: vi.fn(async (orgId: string) => {
+    if (queueDown.on) throw new Error("queue not reachable");
     queued.push(orgId);
   }),
 }));
@@ -179,12 +181,32 @@ describe("mailbox controls", () => {
     expect(paused.passwordEncrypted).toBe(before.passwordEncrypted);
     expect(paused.host).toBe(before.host);
     expect(paused.folder).toBe("Invoices");
+    const pausedAt = paused.updatedAt.getTime();
+    await new Promise((r) => setTimeout(r, 5));
     expect(await setMailboxEnabled(true)).toEqual({ ok: true });
-    expect((await account(orgId)).enabled).toBe(true);
+    const resumed = await account(orgId);
+    expect(resumed.enabled).toBe(true);
+    // The stale-notice grace day counts from this time.
+    expect(resumed.updatedAt.getTime()).toBeGreaterThan(pausedAt);
     expect(await setMailboxEnabled("yes")).toEqual({
       ok: false,
       code: "invalid",
     });
+  });
+
+  it("answers with a translated code when the queue does not take the job", async () => {
+    const orgId = await newOrgWithMailbox();
+    asRole("owner", orgId);
+    queueDown.on = true;
+    try {
+      expect(await readMailboxNow()).toEqual({
+        ok: false,
+        code: "unavailable",
+      });
+    } finally {
+      queueDown.on = false;
+    }
+    expect(queued).toEqual([]);
   });
 
   it("reads now once a minute, and not for a paused mailbox", async () => {
@@ -206,7 +228,7 @@ describe("mailbox controls", () => {
     });
   });
 
-  it("starts the re-read minute only after a re-read worked", async () => {
+  it("a refused re-read does not start the one-minute wait", async () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)

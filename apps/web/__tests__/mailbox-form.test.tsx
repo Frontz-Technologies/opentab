@@ -169,6 +169,24 @@ describe("MailboxForm", () => {
     ).toBeTruthy();
   });
 
+  it("offers a text field for the folder when the list was cut", async () => {
+    testMailbox.mockResolvedValue({
+      ok: true,
+      truncated: true,
+      folders: [{ path: "INBOX", messages: 3 }],
+    });
+    show(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Only the first 1 folders/)).toBeTruthy(),
+    );
+    expect(screen.getByText(/The list was cut/)).toBeTruthy();
+    const input = field("Folder to read");
+    expect(input.value).toBe("Invoices");
+    fireEvent.change(input, { target: { value: "Archive/2031" } });
+    expect(field("Folder to read").value).toBe("Archive/2031");
+  });
+
   it("words an error code and never echoes the typed password", async () => {
     testMailbox.mockResolvedValue({ ok: false, code: "auth_failed" });
     const { container } = show(saved);
@@ -197,7 +215,7 @@ describe("MailboxForm", () => {
     });
   });
 
-  it("does not carry the enabled flag for a saved mailbox, so a paused one stays paused", async () => {
+  it("has no switch for a saved mailbox and sends the loaded value", async () => {
     saveMailbox.mockResolvedValue({ ok: true });
     show({ ...saved, enabled: false });
     expect(screen.queryByRole("switch")).toBeNull();
@@ -208,12 +226,18 @@ describe("MailboxForm", () => {
     await waitFor(() => expect(saveMailbox).toHaveBeenCalledTimes(1));
     const sent = saveMailbox.mock.calls[0][0];
     expect(sent).toMatchObject({ maxAgeDays: 10 });
-    expect(sent).not.toHaveProperty("enabled");
+    expect(sent.enabled).toBe(false);
   });
 
-  it("lets a new mailbox start paused or running", () => {
+  it("lets a new mailbox start paused", async () => {
+    saveMailbox.mockResolvedValue({ ok: true });
     show();
-    expect(screen.getByRole("switch")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.change(field("User name"), { target: { value: "a@b.test" } });
+    fireEvent.change(field("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveMailbox).toHaveBeenCalledTimes(1));
+    expect(saveMailbox.mock.calls[0][0].enabled).toBe(false);
   });
 
   it("states that the first-read window applies to the first read only", () => {

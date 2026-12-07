@@ -82,7 +82,7 @@ export { completeSourceRecord } from "./complete";
 export type { CompleteOutcome } from "./complete";
 export { classifyExtraction } from "./classify-extraction";
 export type { Classification, ReadRecord } from "./classify-extraction";
-export { countMailboxReads } from "./read-counts";
+export { countOpenMailFiles } from "./read-counts";
 export { readStateOf, storedReadState, READ_STATE } from "./read-state";
 export type { ReadState, StoredReadState } from "./read-state";
 export type {
