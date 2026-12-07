@@ -7,3 +7,4 @@ export * from "./invoice-sequence";
 export * from "./credit-note";
 export * from "./ai-settings";
 export * from "./document-flag";
+export * from "./user-preferences";
