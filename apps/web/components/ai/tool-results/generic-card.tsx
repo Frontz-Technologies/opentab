@@ -40,7 +40,7 @@ export function GenericToolCard({ data }: { data: GenericData }) {
     "t" in x
       ? t.has(x.t)
         ? t(x.t)
-        : ""
+        : t("unnamed")
       : labelOrFallback(x.text, t("unnamed"));
 
   const rows = data.rows.slice(0, SHOWN_ROWS);
@@ -104,7 +104,7 @@ export function GenericToolCard({ data }: { data: GenericData }) {
                   ) : (
                     <span className="break-words">{name}</span>
                   )}
-                  <span className="block truncate text-on-surface/60 [unicode-bidi:isolate]">
+                  <span className="block break-words text-on-surface/60 [unicode-bidi:isolate]">
                     {r.detail.map(text).filter(Boolean).join(" · ")}
                   </span>
                 </span>

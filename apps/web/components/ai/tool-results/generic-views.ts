@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { safeHref } from "./labels";
+import { labelOrFallback, safeHref } from "./labels";
 import { metaView, type CardMeta } from "./views";
 
 // One small view per tool for the generic card: it reads only the fields the
@@ -76,7 +76,7 @@ export const exceptionsView = z
         },
       ],
       rows: d.expenses.map((e) => ({
-        label: book(e.supplier || e.number, "unnamed"),
+        label: book(labelOrFallback(e.supplier, e.number), "unnamed"),
         detail: e.issues.map((i) => ({ t: `exceptions.kind.${i}` })),
         cell: money(e.total, d.meta.currency),
         href: safeHref({ type: "expense", id: e.id }),
@@ -142,7 +142,7 @@ export const syncView = z
   .object({
     connectors: z.array(
       z.object({
-        kind: z.string(),
+        kind: z.enum(["mydata_received", "mydata_transmitted", "mailbox"]),
         state: z.enum(["ok", "error", "never_synced"]),
         lastSuccessAt: z.iso.datetime().nullable(),
       }),
@@ -194,13 +194,15 @@ export const searchView = z
       title: "search.title",
       figures: [],
       rows: d.documents.map((x) => ({
-        label: book(x.counterparty || x.number, "unnamed"),
+        label: book(labelOrFallback(x.counterparty, x.number ?? ""), "unnamed"),
         detail: [
           { t: `search.type.${x.type}` },
           ...(x.date ? [{ text: x.date }] : []),
         ],
         cell:
-          x.currency && Number.isFinite(Number(x.amount))
+          x.currency &&
+          x.amount.trim() !== "" &&
+          Number.isFinite(Number(x.amount))
             ? money(Number(x.amount), x.currency)
             : { kind: "text", value: x.amount },
         href: safeHref(x),

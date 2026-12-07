@@ -90,7 +90,7 @@ const vat = {
 const sync = {
   connectors: [
     { kind: "mailbox", state: "ok", lastSuccessAt: "2026-07-14T08:30:00.000Z" },
-    { kind: "a_new_kind", state: "never_synced", lastSuccessAt: null },
+    { kind: "mailbox", state: "never_synced", lastSuccessAt: null },
   ],
   summary: { configured: 2, neverSynced: 1, withErrors: 0 },
   meta,
