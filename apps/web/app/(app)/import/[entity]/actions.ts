@@ -35,6 +35,7 @@ import { getAiSettingsSecret } from "@/lib/actions/ai-settings";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
+import { resolveExpenseRows } from "@/lib/import";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -140,6 +141,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         expenseDate: row.expenseDate,
         paymentDate: row.paymentDate ?? null,
         currencyCode: row.currencyCode ?? "EUR",
+        exchangeRate: row.__exchangeRate ?? "1.000000",
+        categoryId: row.__categoryId ?? null,
         subtotal: row.subtotal ?? row.total,
         taxAmount: row.taxAmount ?? "0.00",
         total: row.total,
@@ -275,6 +278,9 @@ export async function commitImport(args: CommitArgs) {
   }
   if (args.entityKey === "credit-notes") {
     resolved = await linkParentInvoiceIds(orgId, resolved);
+  }
+  if (args.entityKey === "expenses") {
+    resolved = await resolveExpenseRows(orgId, resolved, parsed.rows);
   }
 
   const result = await runImport({
@@ -518,6 +524,33 @@ function sumTaxByHeader(
   return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
 }
 
+async function invoiceIdsWithLines(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: invoiceItems.invoiceId })
+    .from(invoiceItems)
+    .where(inArray(invoiceItems.invoiceId, ids));
+  return new Set(rows.map((r) => r.id));
+}
+
+async function creditNoteIdsWithLines(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: creditNoteItems.creditNoteId })
+    .from(creditNoteItems)
+    .where(inArray(creditNoteItems.creditNoteId, ids));
+  return new Set(rows.map((r) => r.id));
+}
+
+// Keeps only the headers that have no lines yet, so a re-import adds none.
+async function headersWithoutLines(
+  idByKey: Map<string, string>,
+  idsWithLines: (ids: string[]) => Promise<Set<string>>,
+): Promise<Map<string, string>> {
+  const withLines = await idsWithLines([...idByKey.values()]);
+  return new Map([...idByKey].filter(([, id]) => !withLines.has(id)));
+}
+
 // Inserts the line-item rows for invoice + credit-note imports.
 // Called AFTER the header runImport step. Steps:
 //   1. Group source rows by their natural key (invoiceNumber or
@@ -527,9 +560,10 @@ function sumTaxByHeader(
 //      number → header id.
 //   3. Bulk-INSERT one items row per source row, with line totals
 //      computed via calculateLineTotal().
-// On a re-import where every header row is a duplicate, every group
-// finds no header id and the items insert is a no-op — same as the
-// runner's ON-CONFLICT-DO-NOTHING contract for header rows.
+// On a re-import the headers already exist and already have lines, so
+// lines are added only to headers that have none: the second run of the
+// same file changes nothing, and a run that stopped before its lines were
+// written gets them on the next run.
 async function insertLineItemsForHeaderImport(
   entityKey: "invoices" | "credit-notes",
   orgId: string,
@@ -585,19 +619,22 @@ async function insertLineItemsForHeaderImport(
           ),
         ),
       );
-    const keyToId = new Map(
-      headerRows
-        .filter((h): h is { id: string; importIdempotencyKey: string } =>
-          Boolean(h.importIdempotencyKey),
-        )
-        .map((h) => [h.importIdempotencyKey, h.id]),
+    const keyToId = await headersWithoutLines(
+      new Map(
+        headerRows
+          .filter((h): h is { id: string; importIdempotencyKey: string } =>
+            Boolean(h.importIdempotencyKey),
+          )
+          .map((h) => [h.importIdempotencyKey, h.id]),
+      ),
+      invoiceIdsWithLines,
     );
 
     const itemRows: (typeof invoiceItems.$inferInsert)[] = [];
     for (const g of grouped) {
       const idempotencyKey = keyForGroup(g);
       const invoiceId = keyToId.get(idempotencyKey);
-      if (!invoiceId) continue; // header was a duplicate / not landed
+      if (!invoiceId) continue; // header was a duplicate, or already has lines
       let sortOrder = 0;
       for (const line of g.lines) {
         const totals = calculateLineTotal({
@@ -663,12 +700,15 @@ async function insertLineItemsForHeaderImport(
         ),
       ),
     );
-  const keyToId = new Map(
-    headerRows
-      .filter((h): h is { id: string; importIdempotencyKey: string } =>
-        Boolean(h.importIdempotencyKey),
-      )
-      .map((h) => [h.importIdempotencyKey, h.id]),
+  const keyToId = await headersWithoutLines(
+    new Map(
+      headerRows
+        .filter((h): h is { id: string; importIdempotencyKey: string } =>
+          Boolean(h.importIdempotencyKey),
+        )
+        .map((h) => [h.importIdempotencyKey, h.id]),
+    ),
+    creditNoteIdsWithLines,
   );
 
   const itemRows: (typeof creditNoteItems.$inferInsert)[] = [];

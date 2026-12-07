@@ -190,6 +190,7 @@
     "vatPeriodMonthly": "Mensual",
     "vatPeriodQuarterly": "Trimestral",
     "vatPeriodHelp": "Con qué frecuencia presenta la declaración de IVA. El informe de IVA y el asistente la usan para elegir el periodo.",
+    "saveFailed": "No se guardaron los cambios. Revise los campos e inténtelo de nuevo.",
     "taxProfile": "Perfil para la estimación de impuestos",
     "taxProfileHelp": "Se usa para la estimación aproximada de impuestos del asistente. Cubre solo a autónomos y no es asesoramiento fiscal.",
     "notSet": "Sin definir",

@@ -55,9 +55,10 @@ export function foldSearchText(text: string): string {
 }
 
 /**
- * The same folding on a column. The two tables go in as bound parameters,
- * never as raw SQL.
+ * The same folding on a column, after the same NFC normalisation as the query
+ * text, so a name stored with separate accent marks matches too. The two
+ * tables go in as bound parameters, never as raw SQL.
  */
 export function foldSql(column: SQL | SQLWrapper): SQL {
-  return sql`translate(lower(${column}), ${FOLD_FROM}, ${FOLD_TO})`;
+  return sql`translate(lower(normalize(${column}, NFC)), ${FOLD_FROM}, ${FOLD_TO})`;
 }
