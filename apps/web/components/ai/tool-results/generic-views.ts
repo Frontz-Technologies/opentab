@@ -28,6 +28,8 @@ export type GenericCard = {
   /** All rows the tool found, when more than `rows` holds. */
   totalRows?: number;
   notes: { key: string; count?: number }[];
+  /** False when the tool output is not about amounts by a date basis. */
+  showBasis?: boolean;
   meta: CardMeta;
 };
 
@@ -157,6 +159,7 @@ export const syncView = z
   .transform(
     (d): GenericCard => ({
       title: "sync.title",
+      showBasis: false,
       figures: [
         { label: "sync.configured", cell: count(d.summary.configured) },
         { label: "sync.errors", cell: count(d.summary.withErrors) },
@@ -192,6 +195,7 @@ export const searchView = z
   .transform(
     (d): GenericCard => ({
       title: "search.title",
+      showBasis: false,
       figures: [],
       rows: d.documents.map((x) => ({
         label: book(labelOrFallback(x.counterparty, x.number ?? ""), "unnamed"),

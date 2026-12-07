@@ -173,6 +173,22 @@ describe("generic card", () => {
     },
   );
 
+  it("shows the amounts basis only on cards about amounts", () => {
+    const basis = /by (expense|issue) date/;
+    for (const [tool, out] of [
+      ["get_sync_status", sync],
+      ["search_documents", search],
+    ] as const) {
+      expect(show(tool, out).container.textContent).not.toMatch(basis);
+    }
+    for (const [tool, out] of [
+      ["list_expense_exceptions", exceptions],
+      ["get_vat_position", vat],
+    ] as const) {
+      expect(show(tool, out).container.textContent).toMatch(basis);
+    }
+  });
+
   it("shows book text as plain text and links only real record ids", () => {
     for (const [tool, out] of [
       ["list_expense_exceptions", exceptions],

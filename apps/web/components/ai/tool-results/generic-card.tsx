@@ -60,6 +60,7 @@ export function GenericToolCard({ data }: { data: GenericData }) {
       title={t(data.title)}
       period={data.period}
       meta={data.meta}
+      showBasis={data.showBasis}
       notes={
         notes.length > 0 ? (
           <ul className="space-y-1 text-xs text-on-surface/70">
