@@ -314,7 +314,8 @@ describe("list_expense_exceptions", () => {
     });
     const after = await codes();
     expect(after).toContain("sync_error");
-    expect(after).not.toContain("never_synced");
+    // The transmitted kind of the connected myDATA still has no row.
+    expect(after).toContain("never_synced");
     expect(after).not.toContain("no_connectors");
     // The error text itself is never sent on.
     expect(JSON.stringify(await run())).not.toContain('"failed"');
