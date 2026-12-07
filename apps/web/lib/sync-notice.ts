@@ -8,7 +8,7 @@ export interface SyncRow {
   lastError: string | null;
   /** `last_success_at` of the sync row, or null if it never succeeded. */
   lastSuccessAt: Date | null;
-  /** When the connector was created or last saved: a new one gets a day's grace. */
+  /** When the connector was created, saved or resumed: it then gets a day's grace. */
   since: Date;
 }
 
@@ -25,6 +25,9 @@ export function syncNoticeState(
 ): SyncNoticeState | null {
   if (!row.enabled) return null;
   if (row.lastError) return "error";
-  const last = row.lastSuccessAt ?? row.since;
+  // A save or resume restarts the day, even after an old success.
+  const last = row.lastSuccessAt
+    ? new Date(Math.max(row.lastSuccessAt.getTime(), row.since.getTime()))
+    : row.since;
   return now.getTime() - last.getTime() >= SYNC_STALE_MS ? "stale" : null;
 }

@@ -56,6 +56,14 @@ describe("syncNoticeState", () => {
     );
   });
 
+  it("gives a just-saved connector a day of grace even after an old success", () => {
+    const saved = row({ lastSuccessAt: hoursAgo(72), since: hoursAgo(0.08) });
+    expect(syncNoticeState(saved, NOW)).toBeNull();
+    expect(syncNoticeState({ ...saved, since: hoursAgo(25) }, NOW)).toBe(
+      "stale",
+    );
+  });
+
   it("never raises a notice for a paused connector", () => {
     expect(
       syncNoticeState(
