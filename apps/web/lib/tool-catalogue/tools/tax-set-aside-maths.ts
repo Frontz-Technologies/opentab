@@ -70,20 +70,22 @@ export function toScenario(
   revenue: number,
   expenses: number,
 ) {
+  const incomeTaxForYear = roundMoney(result.incomeTax);
+  const efkaForYear = roundMoney(result.efkaAnnual);
   return {
     revenue,
     expenses,
-    taxableIncome: result.taxableIncome,
-    incomeTaxForYear: result.incomeTax,
+    taxableIncome: roundMoney(result.taxableIncome),
+    incomeTaxForYear,
     brackets: result.bracketBreakdown.map((b) => ({
       from: b.from,
       to: b.to,
       rate: b.rate,
-      tax: b.taxAmount,
+      tax: roundMoney(b.taxAmount),
     })),
-    efkaForYear: result.efkaAnnual,
+    efkaForYear,
     efkaMonthly: roundMoney(result.efkaAnnual / 12),
-    advanceDueNextYear: result.taxPrepayment,
-    setAsideNow: roundMoney(result.incomeTax + result.efkaAnnual),
+    advanceDueNextYear: roundMoney(result.taxPrepayment),
+    setAsideNow: roundMoney(incomeTaxForYear + efkaForYear),
   };
 }
