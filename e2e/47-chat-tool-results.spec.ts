@@ -47,6 +47,10 @@ test.describe("AI chat tool results", () => {
     await expect(card).toContainText("Revenue");
     await expect(card).toContainText("Source:");
     await expect(card.getByTestId("tool-bar-chart")).toBeVisible();
+    // The axis is drawn, not only the wrapper.
+    await expect(
+      card.locator(".recharts-xAxis .recharts-cartesian-axis-tick").first(),
+    ).toBeVisible();
     await expect(bubble).not.toContainText("get_revenue_summary");
     await expect(bubble.locator("pre")).toHaveCount(0);
   });
@@ -61,6 +65,13 @@ test.describe("AI chat tool results", () => {
       .last()
       .getByTestId("tool-card");
     await expect(card).toContainText("Top clients");
+    // A client name is drawn as an axis label inside the chart.
+    await expect(
+      card
+        .getByTestId("tool-bar-chart")
+        .locator(".recharts-yAxis .recharts-cartesian-axis-tick")
+        .first(),
+    ).toBeVisible();
     const box = await card.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
