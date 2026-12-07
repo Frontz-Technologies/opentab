@@ -120,6 +120,7 @@ export async function fetchDocumentPdf(
     .returning({
       payload: inboundDocuments.rawPayloadJson,
       mark: inboundDocuments.externalRef,
+      number: inboundDocuments.documentNumberNormalized,
       attempts: inboundDocuments.pdfAttempts,
     });
   if (!claimed) return "not_claimed";
@@ -152,6 +153,7 @@ export async function fetchDocumentPdf(
 interface Claimed {
   payload: unknown;
   mark: string | null;
+  number: string | null;
   attempts: number;
 }
 
@@ -187,7 +189,10 @@ async function processClaimed(
       and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
     );
 
-  const out = await fetchPdf(link, fetchImpl);
+  const out = await fetchPdf(link, fetchImpl, {
+    mark: claimed.mark,
+    number: claimed.number,
+  });
   let decision = classifyOutcome(out, claimed.attempts);
   if (out.kind === "pdf") {
     const attached = await storeAndAttachFile(

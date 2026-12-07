@@ -25,3 +25,5 @@ export { fetchDocumentPdf } from "./fetch-document";
 export type { FetchDocumentResult } from "./fetch-document";
 export { classifyOutcome } from "./outcome";
 export type { PdfDecision } from "./outcome";
+export { findPdfLink } from "./html-links";
+export type { PageLink } from "./html-links";
