@@ -8,6 +8,7 @@ const DAY_MS = 86_400_000;
  * end. Says only how many days are left: no VAT amount.
  */
 export function vatFilingInsight(ctx: InsightContext): InsightCard | null {
+  if (!ctx.vatRegistered) return null;
   const provider = getCountryProvider(ctx.countryCode);
   if (!provider.capabilities.vatReport) return null;
   const [y, m, d] = ctx.today.split("-").map(Number);

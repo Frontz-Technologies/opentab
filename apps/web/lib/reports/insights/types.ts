@@ -39,6 +39,8 @@ export interface InsightContext {
   countryCode: string | null;
   /** The organisation's currency, for the amounts the insights name. */
   currency: string;
+  /** Not registered for VAT: no VAT reminders. */
+  vatRegistered: boolean;
   period: PeriodKey;
   /** The user's calendar date (YYYY-MM-DD). */
   today: string;

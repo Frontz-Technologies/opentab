@@ -18,6 +18,7 @@ const ctx: InsightContext = {
   revenueByClient: [],
   countryCode: null,
   currency: "USD",
+  vatRegistered: true,
   period: "month",
   today: "2026-12-10",
   periodUnfinished: false,

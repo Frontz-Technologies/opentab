@@ -19,6 +19,7 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     revenueByClient: [],
     countryCode: null,
     currency: "EUR",
+    vatRegistered: true,
     period: "month",
     today: "2026-12-10",
     periodUnfinished: false,
@@ -277,6 +278,7 @@ describe("InsightCard.icon shape", () => {
       ],
       countryCode: "GR",
       currency: "EUR",
+      vatRegistered: true,
       period: "month",
       today: "2026-12-10",
       periodUnfinished: false,
@@ -345,6 +347,12 @@ describe("vatFilingInsight", () => {
     const card = vatFilingInsight(gr("2026-12-15"))!;
     expect(card.money).toBeUndefined();
     expect(Object.keys(card.values ?? {})).toEqual(["days"]);
+  });
+
+  it("is absent when the organisation is not registered for VAT", () => {
+    expect(
+      vatFilingInsight({ ...gr("2026-12-15"), vatRegistered: false }),
+    ).toBeNull();
   });
 
   it("is absent without a VAT report", () => {
