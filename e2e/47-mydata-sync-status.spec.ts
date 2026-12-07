@@ -42,6 +42,22 @@ test("an organisation without credentials has no sync section", async () => {
   await expect(section()).toHaveCount(0);
 });
 
+test("a connected organisation that never synced says so, with the default start date", async () => {
+  await seedMydataStatus(USER.email, {
+    neverSynced: true,
+    environment: "production",
+    lastError: null,
+    received: null,
+    unmatchedDocuments: 0,
+  });
+  await page.goto("/settings/integrations/mydata");
+  await expect(page.getByTestId("sync-headline")).toHaveText(
+    "Never synced. The first run is queued.",
+  );
+  await expect(section()).toContainText("on or after Jan 1,");
+  await expect(section().getByRole("alert")).toHaveCount(0);
+});
+
 test("shows the last run in words and what is waiting", async () => {
   await seedMydataStatus(USER.email, {
     environment: "production",

@@ -35,25 +35,27 @@ const ago = (ms: number) => new Date(NOW.getTime() - ms);
 const MIN = 60 * 1000;
 
 describe("describeSyncError", () => {
-  const codes: MydataInboundErrorCode[] = [
-    "invalid_query",
-    "no_credentials",
-    "auth",
-    "bad_request",
-    "endpoint_not_found",
-    "rate_limited",
-    "server_error",
-    "timeout",
-    "network",
-    "redirect",
-    "too_large",
-    "unsupported_encoding",
-    "not_xml",
-    "unsafe_xml",
-    "invalid_document",
-    "aade_error",
-    "pagination_loop",
-  ];
+  // A Record, so a new error code fails the build until it is added here.
+  const all: Record<MydataInboundErrorCode, true> = {
+    invalid_query: true,
+    no_credentials: true,
+    auth: true,
+    bad_request: true,
+    endpoint_not_found: true,
+    rate_limited: true,
+    server_error: true,
+    timeout: true,
+    network: true,
+    redirect: true,
+    too_large: true,
+    unsupported_encoding: true,
+    not_xml: true,
+    unsafe_xml: true,
+    invalid_document: true,
+    aade_error: true,
+    pagination_loop: true,
+  };
+  const codes = Object.keys(all) as MydataInboundErrorCode[];
 
   it.each(codes)("%s gives a known group and no details line", (code) => {
     const view = describeSyncError(code);
@@ -184,7 +186,28 @@ describe("getSyncStatus", () => {
       { kind: "unprocessed_source_record", count: 1 },
     ]);
     expect(s.pdf.withLink).toBe(0);
-    expect((await getSyncStatus(orgB, NOW)).waiting).toEqual([]);
+    // Another organisation sees none of it, and its own rows stay out of A.
+    await state(orgB, "mydata:received", {
+      lastCountsJson: { created: 99 },
+    });
+    await db().insert(inboundDocuments).values({
+      orgId: orgB,
+      countryCode: "GR",
+      kind: "invoice",
+      externalRef: "9002",
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      rawPayloadJson: {},
+    });
+    const b = await getSyncStatus(orgB, NOW);
+    expect(b.phase).toBe("never");
+    expect(b.startDate).toBe("2026-01-01");
+    expect(b.directions).toEqual([
+      expect.objectContaining({ created: 99, linked: 0, total: 1 }),
+    ]);
+    expect(b.waiting).toEqual([
+      { kind: "unprocessed_source_record", count: 1 },
+    ]);
+    expect(s.directions[0]).toMatchObject({ created: 12, total: 1 });
   });
 
   it("shows the sent direction as soon as its counts exist", async () => {

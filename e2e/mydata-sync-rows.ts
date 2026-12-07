@@ -15,6 +15,11 @@ function loadPostgres() {
 function databaseUrl(): string {
   const url = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
   if (!url) throw new Error("[e2e] no database url for the myDATA sync rows");
+  // The seeder deletes rows: never point it at anything but a test database.
+  const name = new URL(url).pathname.replace(/^\//, "");
+  if (name !== "opentab_e2e" && name !== "opentab_dev") {
+    throw new Error(`[e2e] refusing to seed database "${name}"`);
+  }
   return url;
 }
 
@@ -57,6 +62,8 @@ export function countsRow(over: Record<string, unknown> = {}) {
 export interface MydataSeed {
   /** False: a Greek organisation that has not connected myDATA. */
   credential?: boolean;
+  /** True: a credential but no sync state row yet. */
+  neverSynced?: boolean;
   environment: "sandbox" | "production";
   /** Error code stored on the run, or null for a successful run. */
   lastError: string | null;
@@ -95,6 +102,7 @@ export async function seedMydataStatus(
         subscriptionKey: "not-a-valid-ciphertext",
         environment: seed.environment,
       })})`;
+    if (seed.neverSynced) return;
     const now = new Date();
     await sql`
       insert into connector_sync_state
