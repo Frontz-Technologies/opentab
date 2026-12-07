@@ -3,10 +3,12 @@ import { registerTestUser, loginTestUser, TEST_USER } from "./helpers";
 import {
   closeSeed,
   getTestOrg,
+  expirePackage,
+  movePackageToOrg,
   removeSeeded,
-  seedExpiredPackage,
   seedMydataExpenseWithoutPdf,
-  seedOtherOrgPackage,
+  seedOtherOrg,
+  seedPackage,
 } from "./seed";
 
 // Happy path: open the month checklist, build a package and download it.
@@ -261,18 +263,32 @@ test.describe("Accountant package", () => {
 
   test("answers 404 for another organisation's package", async () => {
     const owner = await getTestOrg(TEST_USER.email);
-    const other = await seedOtherOrgPackage(owner.userId);
-    seeded.orgs.push(other.orgId);
-    const response = await page.request.get(
-      `/api/accountant/packages/${other.packageId}/download`,
-    );
-    expect(response.status()).toBe(404);
+    const id = await seedPackage(owner.orgId, owner.userId);
+    seeded.packages.push(id);
+    const url = `/api/accountant/packages/${id}/download`;
+
+    // The owner downloads the real ZIP while it is active.
+    const ok = await page.request.get(url);
+    expect(ok.status()).toBe(200);
+    expect(ok.headers()["content-type"]).toBe("application/zip");
+    expect((await ok.body()).subarray(0, 2).toString()).toBe("PK");
+
+    // The same package, now in another organisation.
+    const otherOrg = await seedOtherOrg();
+    seeded.orgs.push(otherOrg);
+    await movePackageToOrg(id, otherOrg);
+    expect((await page.request.get(url)).status()).toBe(404);
   });
 
   test("shows a package past its end date as expired, with no download or share", async () => {
     const owner = await getTestOrg(TEST_USER.email);
-    const id = await seedExpiredPackage(owner.orgId, owner.userId);
+    const id = await seedPackage(owner.orgId, owner.userId);
     seeded.packages.push(id);
+    const url = `/api/accountant/packages/${id}/download`;
+
+    // Active: the owner gets the ZIP. Then its end date passes.
+    expect((await page.request.get(url)).status()).toBe(200);
+    await expirePackage(id);
 
     const period = new Date().toISOString().slice(0, 7);
     await page.goto(`/accountant?period=${period}`);
@@ -288,10 +304,7 @@ test.describe("Accountant package", () => {
     await expect(row.getByRole("link", { name: "Download" })).toHaveCount(0);
     await expect(row.getByTestId("share-open")).toHaveCount(0);
 
-    const response = await page.request.get(
-      `/api/accountant/packages/${id}/download`,
-    );
-    expect(response.status()).toBe(404);
+    expect((await page.request.get(url)).status()).toBe(404);
   });
 
   test("lists a myDATA expense without a PDF in the checklist", async () => {

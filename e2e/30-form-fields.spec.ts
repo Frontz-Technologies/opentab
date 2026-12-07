@@ -93,22 +93,18 @@ async function readStyles(page: Page, form: FormTarget, theme: string) {
         ),
       };
 
-      // Settings pages render twice (desktop and mobile copies); use the
-      // copy that is shown.
-      const shown = (selector: string) => {
+      const findElement = (selector: string) => {
         const m = selector.match(/^(.*):has-text\("(.*)"\)$/);
         const base = m ? m[1] : selector;
         const text = m ? m[2] : null;
         return Array.from(document.querySelectorAll<HTMLElement>(base)).find(
-          (el) =>
-            el.getClientRects().length > 0 &&
-            (!text || (el.textContent ?? "").includes(text)),
+          (el) => !text || (el.textContent ?? "").includes(text),
         ) as HTMLElement;
       };
-      const label = shown(form.label);
-      const input = shown(form.input);
-      const heading = form.heading ? shown(form.heading) : null;
-      const hint = form.hint ? shown(form.hint) : null;
+      const label = findElement(form.label);
+      const input = findElement(form.input);
+      const heading = form.heading ? findElement(form.heading) : null;
+      const hint = form.hint ? findElement(form.hint) : null;
       const ls = getComputedStyle(label);
       const is = getComputedStyle(input);
       const lr = label.getBoundingClientRect();
@@ -202,9 +198,7 @@ test.describe("Form fields", () => {
 
   test("company settings form has no asterisks and no required hint", async () => {
     await page.goto("/settings/organisation");
-    // The settings layout renders its children twice (desktop and mobile
-    // copies), so only look at the visible form.
-    const form = page.locator("form:visible").filter({
+    const form = page.locator("form").filter({
       has: page.locator('input[name="name"]'),
     });
     await expect(form.locator('input[name="name"]')).toBeVisible();
@@ -270,7 +264,7 @@ test.describe("Form fields", () => {
 
   test("account profile save shows the saved message", async () => {
     await page.goto("/settings/account");
-    await expect(page.locator('form:visible input[name="name"]')).toBeVisible();
+    await expect(page.locator('form input[name="name"]')).toBeVisible();
     // Save without changing the name so other specs keep the user they expect.
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Profile updated")).toBeVisible();
@@ -279,14 +273,10 @@ test.describe("Form fields", () => {
   test("account password change with a wrong password shows the error", async () => {
     await page.goto("/settings/account");
     await page
-      .locator('input[name="currentPassword"]:visible')
+      .locator('input[name="currentPassword"]')
       .fill("Definitely-Wrong-1!");
-    await page
-      .locator('input[name="newPassword"]:visible')
-      .fill("Another-Pass-2!");
-    await page
-      .locator('input[name="confirmPassword"]:visible')
-      .fill("Another-Pass-2!");
+    await page.locator('input[name="newPassword"]').fill("Another-Pass-2!");
+    await page.locator('input[name="confirmPassword"]').fill("Another-Pass-2!");
     await page.getByRole("button", { name: "Change password" }).click();
     await expect(page.getByText("Current password is incorrect")).toBeVisible();
   });
@@ -295,9 +285,7 @@ test.describe("Form fields", () => {
     for (const form of FORMS) {
       test(`${form.name} form styles in ${theme} theme`, async () => {
         await page.goto(form.path);
-        await expect(
-          page.locator(form.input + ":visible").first(),
-        ).toBeVisible();
+        await expect(page.locator(form.input)).toBeVisible();
         const s = await readStyles(page, form, theme);
 
         // Label: block, 14px medium, 20px line, text selectable, on-surface.
