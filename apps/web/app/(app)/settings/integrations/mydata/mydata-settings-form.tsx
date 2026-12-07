@@ -38,9 +38,14 @@ interface CredentialStatus {
 
 interface MyDataSettingsFormProps {
   credentials: CredentialStatus | null;
+  /** Start date already saved for the organisation, offered again when reconnecting. */
+  savedStartDate?: string;
 }
 
-export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
+export function MyDataSettingsForm({
+  credentials,
+  savedStartDate,
+}: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
   const tSync = useTranslations("integrations.mydata.sync");
@@ -218,7 +223,7 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
               className="w-48"
               min="2021-01-01"
               max={today}
-              defaultValue={`${today.slice(0, 4)}-01-01`}
+              defaultValue={savedStartDate ?? `${today.slice(0, 4)}-01-01`}
               required
               aria-invalid={fieldErrors.startDate ? true : undefined}
             />
