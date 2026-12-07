@@ -11,6 +11,7 @@ import {
   MAX_PARTS_PER_MESSAGE,
 } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
+import { getToolContext } from "@/lib/tool-catalogue";
 import { getMailboxAiState } from "./ai-state";
 import { MailboxForm, type PresetOption } from "./mailbox-form";
 import { PrivacyNotice } from "./privacy-notice";
@@ -29,11 +30,13 @@ export default async function MailboxSettingsPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const orgId = session.org.id;
   const view = await getMailboxAccountView(orgId);
-  const [ai, reads] = await Promise.all([
+  const [ai, reads, toolContext] = await Promise.all([
     getMailboxAiState(orgId),
     view
       ? countOpenMailFiles(orgId)
       : Promise.resolve({ waiting: 0, needsAttention: 0 }),
+    // The user's own time zone, like the dashboard and the reports use.
+    getToolContext(session),
   ]);
 
   // Only fields the form needs: no password, no counts.
@@ -82,6 +85,7 @@ export default async function MailboxSettingsPage() {
             sync={view.sync}
             reads={reads}
             limits={{ perRun: MAX_FILES_PER_RUN, perDay: MAX_FILES_PER_DAY }}
+            timeZone={toolContext.timeZone}
           />
         )}
       </main>

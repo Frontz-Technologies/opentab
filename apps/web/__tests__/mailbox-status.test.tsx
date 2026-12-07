@@ -60,6 +60,7 @@ describe("StatusCard", () => {
         sync={null}
         reads={{ waiting: 0, needsAttention: 0 }}
         limits={limits}
+        timeZone="UTC"
       />,
     );
     expect(screen.getByText(/Not read yet/)).toBeTruthy();
@@ -73,6 +74,7 @@ describe("StatusCard", () => {
         account={account}
         reads={{ waiting: 2, needsAttention: 3 }}
         limits={limits}
+        timeZone="UTC"
         sync={{
           lastSuccessAt: new Date("2031-06-12T10:30:00Z"),
           lastError: null,
@@ -118,12 +120,31 @@ describe("StatusCard", () => {
     ).toBe("/documents?tab=todo");
   });
 
+  it("shows the time of the last read in the user's time zone", () => {
+    wrap(
+      <StatusCard
+        account={account}
+        reads={{ waiting: 0, needsAttention: 0 }}
+        limits={limits}
+        timeZone="Pacific/Auckland"
+        sync={{
+          lastSuccessAt: new Date("2031-06-12T23:30:00Z"),
+          lastError: null,
+          lastCounts: {},
+        }}
+      />,
+    );
+    // 23:30 UTC is already the next day, 11:30, in Auckland.
+    expect(screen.getByText(/Last read: Jun 13, 2031/)).toBeTruthy();
+  });
+
   it("shows the paused state and a worded error", () => {
     wrap(
       <StatusCard
         account={{ ...account, enabled: false }}
         reads={{ waiting: 0, needsAttention: 0 }}
         limits={limits}
+        timeZone="UTC"
         sync={{
           lastSuccessAt: null,
           lastError: "tls_failed",
