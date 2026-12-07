@@ -23,6 +23,17 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+// Ingesting a record locks, converts currency and queues jobs; none of that
+// is under test, so the lock, rates and queue are stubbed.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+
 import {
   ingestSourceRecord,
   listDocuments,
