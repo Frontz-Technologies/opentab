@@ -1,3 +1,4 @@
+import { fromCents, toCents } from "./money-cents";
 import type { ParsedInvoice } from "./types";
 
 export type MydataDirection = "received" | "transmitted";
@@ -12,7 +13,11 @@ export interface MydataSourceRecord {
   kind: "invoice" | "receipt" | "credit_note";
   counterpartyTaxId: string | null;
   counterpartyName: string | null;
-  /** `totalGrossValue`: after withholding, never negative. */
+  /**
+   * What the document cost: `totalGrossValue` plus the withheld part, never
+   * negative. Withholding is paid to the tax office and does not lower the
+   * cost, so this equals the expense or invoice total.
+   */
   amount: string;
   currency: string;
   issueDate: string;
@@ -83,7 +88,10 @@ export function toSourceRecord(
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,
-    amount: invoice.invoiceSummary.totalGrossValue,
+    amount: fromCents(
+      toCents(invoice.invoiceSummary.totalGrossValue) +
+        toCents(invoice.invoiceSummary.totalWithheldAmount),
+    ),
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
     documentNumber: documentNumber === "" ? null : documentNumber,
