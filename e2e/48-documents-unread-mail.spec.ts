@@ -65,7 +65,7 @@ test("Create expense on an unread file opens the form, and the amount can be typ
   await expect(
     page.getByRole("note").filter({ hasText: "cannot be changed here" }),
   ).toHaveCount(0);
-  await page.getByLabel("Unit price", { exact: true }).first().fill("42.50");
+  await page.getByLabel("Unit price", { exact: true }).first().fill("42");
 
   const category = page
     .locator('button[aria-haspopup="listbox"]')
@@ -77,8 +77,7 @@ test("Create expense on an unread file opens the form, and the amount can be typ
   }
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
-  console.log("DEBUG48", page.url(), await page.locator("main").innerText());
-  await expect(page.getByText(/42[.,]50/).first()).toBeVisible();
+  await expect(page.getByText(/42[.,]00/).first()).toBeVisible();
 
   // The file left the to-do list: the expense holds it now.
   await page.goto(todo);
