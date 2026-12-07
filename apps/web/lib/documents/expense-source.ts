@@ -26,3 +26,7 @@ export function expenseSourceFor(recordSource: string): string {
 export const isSourceRecordExpense = (expenseSource: string | null) =>
   expenseSource !== null &&
   SOURCE_RECORD_EXPENSE_SOURCES.includes(expenseSource);
+
+/** Whether a record from this source is a received document that may become an expense. */
+export const canBecomeExpense = (recordSource: string) =>
+  recordSource in EXPENSE_SOURCE_BY_RECORD_SOURCE;

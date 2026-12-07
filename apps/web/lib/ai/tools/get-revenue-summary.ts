@@ -12,7 +12,8 @@ export function createGetRevenueSummaryTool(orgId: string) {
   });
 
   return defineTool({
-    description: "Get revenue totals and top clients for a time period.",
+    description:
+      "Get revenue totals and top clients for a time period. Amounts exclude VAT; published, sent, partly paid and paid invoices count, credit notes are subtracted.",
     parameters: parameters,
     execute: async (args) => {
       const { period, year, quarter, month } = parameters.parse(args);

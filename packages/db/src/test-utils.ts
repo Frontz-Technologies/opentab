@@ -56,6 +56,7 @@ async function pushSchema(pglite: PGlite) {
       "tax_settings" jsonb,
       "setup_completed_steps" jsonb NOT NULL DEFAULT '[]',
       "is_demo" boolean NOT NULL DEFAULT false,
+      "vat_registered" boolean,
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )`,
