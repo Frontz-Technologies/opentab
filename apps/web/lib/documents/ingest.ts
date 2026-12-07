@@ -19,6 +19,7 @@ import {
 import { getFxRateWithFallback } from "@/lib/fx";
 import { expenseSourceFor } from "./expense-source";
 import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
+import { withOrgLock } from "./lock";
 import { findCanonicalMatch, type CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import {
@@ -123,7 +124,7 @@ async function insertRow(orgId: string, record: SourceRecord) {
   return inserted;
 }
 
-type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
+export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
 async function applyLink(
   orgId: string,
@@ -239,13 +240,25 @@ async function draftFromRecord(
  * own connection for the FX lookup and number, so the steps are sequential
  * rather than one transaction. A crash between them leaves an UNMATCHED row,
  * which `listExceptions` reports.
+ *
+ * Ingests of one organisation take turns (`withOrgLock`), so two sources
+ * cannot both draft an expense for the same document. The record is checked
+ * before the wait, so a bad one stores nothing. When the turn does not come
+ * in time it throws `OrgLockTimeoutError` before anything is stored; the
+ * caller can run the whole record again.
  */
 export async function ingestSourceRecord(
   orgId: string,
   input: SourceRecordInput,
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
+  return withOrgLock(orgId, () => ingestLocked(orgId, record));
+}
 
+async function ingestLocked(
+  orgId: string,
+  record: SourceRecord,
+): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
     return {
@@ -265,6 +278,21 @@ export async function ingestSourceRecord(
     return { kind: "duplicate", inboundDocumentId: raced.id };
   }
 
+  return settleStoredRow(orgId, inserted, record);
+}
+
+/**
+ * Everything after the row is stored: credit notes wait for review, then the
+ * row is linked, flagged, or drafted as an expense. Shared by a record that
+ * arrives whole (`ingestSourceRecord`) and a stored file that is read later
+ * (`completeSourceRecord`). The caller holds the organisation's lock. The row
+ * must hold the amount and date of `record`.
+ */
+export async function settleStoredRow(
+  orgId: string,
+  inserted: StoredRow,
+  record: SourceRecord,
+): Promise<IngestOutcome> {
   // A credit note reverses an invoice: it is kept for review and never
   // compared with, linked to, or drafted as an expense.
   if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {

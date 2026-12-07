@@ -23,12 +23,28 @@ export const SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
 // Control characters (including NUL) break the database or log lines.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
-/** A string with a length cap and no control characters. */
+/**
+ * A string with a length cap, no control characters and no lone surrogate
+ * (half an emoji), which PostgreSQL refuses.
+ */
 const text = (max: number) =>
   z
     .string()
     .max(max)
-    .refine((v) => !CONTROL_CHARS.test(v), "Control characters not allowed");
+    .refine((v) => !CONTROL_CHARS.test(v), "Control characters not allowed")
+    .refine((v) => v.isWellFormed(), "Broken Unicode text not allowed");
+
+/** True when every key and string value in parsed JSON is well-formed Unicode. */
+function jsonIsWellFormed(value: unknown): boolean {
+  if (typeof value === "string") return value.isWellFormed();
+  if (Array.isArray(value)) return value.every(jsonIsWellFormed);
+  if (value !== null && typeof value === "object") {
+    return Object.entries(value).every(
+      ([k, v]) => k.isWellFormed() && jsonIsWellFormed(v),
+    );
+  }
+  return true;
+}
 
 /** `YYYY-MM-DD` that is a real calendar date. */
 const isoDate = z
@@ -43,8 +59,11 @@ const isoDate = z
 const rawPayload = z.unknown().refine((v) => {
   try {
     const json = JSON.stringify(v);
+    if (json === undefined) return true;
     // jsonb rejects a NUL escape inside strings.
-    return json === undefined || !json.includes("\\u0000");
+    if (json.includes("\\u0000")) return false;
+    // JSON writes a lone surrogate as an escape, so read it back to see it.
+    return jsonIsWellFormed(JSON.parse(json));
   } catch {
     return false;
   }

@@ -1,0 +1,127 @@
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import {
+  inboundDocuments,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { READ_STATE, type StoredReadState } from "./read-state";
+
+/** `ignore_reason` of a file the model judged not to be an invoice. */
+export const NOT_INVOICE_REASON = "not_invoice";
+
+/** A mailbox row that is still open and has no amount: nobody has read it. */
+const unread = (orgId: string, id: string) =>
+  and(
+    eq(inboundDocuments.id, id),
+    eq(inboundDocuments.orgId, orgId),
+    eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+    isNull(inboundDocuments.amount),
+  );
+
+/** Replaces `raw_payload_json.read`, keeping the rest of the payload. */
+export const setReadStateSql = (state: StoredReadState) =>
+  sql`jsonb_set(coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb), '{read}', jsonb_build_object('state', ${state}::text, 'at', ${new Date().toISOString()}::text))`;
+
+/** One mailbox row of the organisation, or null for any other id. */
+export async function getStagedSource(orgId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, id),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+      ),
+    );
+  return row ?? null;
+}
+
+/**
+ * Records how far reading got. Changes only an unread open row, so a late or
+ * repeated job cannot undo a finished one. False when it changed nothing.
+ */
+export async function setReadState(
+  orgId: string,
+  id: string,
+  state: StoredReadState,
+): Promise<boolean> {
+  const rows = await db
+    .update(inboundDocuments)
+    .set({ rawPayloadJson: setReadStateSql(state), updatedAt: new Date() })
+    .where(unread(orgId, id))
+    .returning({ id: inboundDocuments.id });
+  return rows.length === 1;
+}
+
+/** Closes an unread row without an expense. The file stays. */
+export async function ignoreStagedSource(
+  orgId: string,
+  id: string,
+  reason: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(inboundDocuments)
+    .set({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      ignoreReason: reason,
+      updatedAt: new Date(),
+    })
+    .where(unread(orgId, id))
+    .returning({ id: inboundDocuments.id });
+  return rows.length === 1;
+}
+
+/**
+ * "Import anyway": a file judged not an invoice goes back to the open rows as
+ * unreadable, with no second model call. The guard makes a double click do it
+ * once; it is false for any other row, and for another organisation's id.
+ */
+export async function importNotInvoice(
+  orgId: string,
+  id: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(inboundDocuments)
+    .set({
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      ignoreReason: null,
+      rawPayloadJson: setReadStateSql(READ_STATE.INCOMPLETE),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, id),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
+        isNull(inboundDocuments.amount),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  return rows.length === 1;
+}
+
+/** The newest files judged not to be invoices, for the "Import anyway" list. */
+export async function listNotInvoiceSources(orgId: string, limit = 20) {
+  return db
+    .select({
+      id: inboundDocuments.id,
+      fileName: inboundDocuments.fileName,
+      fetchedAt: inboundDocuments.fetchedAt,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
+      ),
+    )
+    .orderBy(desc(inboundDocuments.fetchedAt))
+    .limit(Math.min(Math.max(limit, 1), 100));
+}
