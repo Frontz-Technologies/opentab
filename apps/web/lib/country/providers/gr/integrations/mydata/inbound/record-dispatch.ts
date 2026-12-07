@@ -294,7 +294,9 @@ export async function dispatchInvoice(
     invoice.cancelledByMark &&
     (outcome.kind === "created" ||
       outcome.kind === "created_invoice" ||
-      outcome.kind === "linked")
+      outcome.kind === "linked" ||
+      outcome.kind === "unmatched" ||
+      outcome.kind === "flagged")
   ) {
     await applyCancelledTarget(orgId, outcome);
   }
