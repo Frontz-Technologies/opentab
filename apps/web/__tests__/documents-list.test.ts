@@ -117,7 +117,7 @@ describe("listDocuments paging", () => {
     expect(dates.slice(0, 160)).toEqual(
       [...dates.slice(0, 160)].sort().reverse(),
     );
-    expect(dates.slice(160)).toEqual(Array(10).fill(""));
+    expect(dates.slice(160)).toEqual(Array(10).fill(null));
   });
 
   it("never shows another organisation's rows", async () => {
