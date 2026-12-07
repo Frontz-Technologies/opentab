@@ -5,6 +5,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { MoneyInput } from "../components/ui/money-input";
+import { readMoneyText } from "../lib/validation/money";
 
 function Wrap(props: {
   format: "us" | "eu" | "fr";
@@ -383,6 +384,36 @@ describe("MoneyInput typed key by key gives what a paste gives", () => {
     await user.type(screen.getByLabelText("amount"), "-1.000");
     expect(onChange).toHaveBeenLastCalledWith("-1000");
   });
+});
+
+describe("MoneyInput: what is shown is what is saved, key by key", () => {
+  const cases: [Format, string, string, string][] = [
+    ["us", "1.234,56", "1.23", "1.23"],
+    ["eu", "1,234.56", "1,23", "1.23"],
+    ["fr", "1,234.56", "1,23", "1.23"],
+    ["us", "1,234.56", "1,234.56", "1234.56"],
+    ["eu", "1.234,56", "1.234,56", "1234.56"],
+  ];
+  it.each(cases)(
+    "%s: typing %j shows %j and saves %j, agreeing after every key",
+    async (format, text, shown, saved) => {
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      render(<Wrap format={format} onChange={onChange} />);
+      const input = screen.getByLabelText("amount") as HTMLInputElement;
+      await user.click(input);
+      const own = format === "us" ? "." : ",";
+      for (const ch of text) {
+        await user.keyboard(ch);
+        const read = readMoneyText(input.value, format, 2).replace(own, ".");
+        expect(read.replace(/^0+(?=\d)/, "")).toBe(
+          onChange.mock.calls.at(-1)?.[0],
+        );
+      }
+      expect(input.value).toBe(shown);
+      expect(onChange).toHaveBeenLastCalledWith(saved);
+    },
+  );
 });
 
 describe("MoneyInput shows no digit past the decimal limit", () => {

@@ -71,10 +71,11 @@ function cutDraft(
 ): string {
   const own = SEPARATORS[format].decimal;
   const fraction = readMoneyText(text, format, decimalScale).split(own)[1];
-  const extra = (fraction?.length ?? 0) - decimalScale;
-  if (extra <= 0) return text;
+  const length = fraction?.length ?? 0;
   const trimmed = text.replace(/[.,]+$/, "");
-  return trimmed.slice(0, trimmed.length - extra);
+  // With the decimals full, a further separator is dropped like a digit.
+  if (length < decimalScale) return text;
+  return trimmed.slice(0, trimmed.length - (length - decimalScale));
 }
 
 export function MoneyInput({
