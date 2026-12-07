@@ -102,6 +102,26 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 
 const cents = (value: string) => Number(value).toFixed(2);
 
+/** The record's amount minus its withheld part (as `cents` text), or null when nothing was withheld. */
+function amountAfterWithholding(record: {
+  amount: string | null;
+  rawPayloadJson: unknown;
+}): string | null {
+  const withheld = (
+    record.rawPayloadJson as {
+      invoiceSummary?: { totalWithheldAmount?: unknown };
+    } | null
+  )?.invoiceSummary?.totalWithheldAmount;
+  if (
+    typeof withheld !== "string" ||
+    !/^\d{1,13}(\.\d{1,2})?$/.test(withheld)
+  ) {
+    return null;
+  }
+  const rest = Number(record.amount ?? "0") - Number(withheld);
+  return Number(withheld) > 0 && rest >= 0 ? rest.toFixed(2) : null;
+}
+
 /**
  * Finds the existing expense or invoice a stored source row belongs to,
  * without changing anything. The number is read from the row's
@@ -200,10 +220,13 @@ export async function findCanonicalMatch(
   );
   if (byNumber) return byNumber;
 
+  // The record's amount is what the document cost; a typed-in expense may hold
+  // what was paid after withholding.
+  const afterWithholding = amountAfterWithholding(record);
   const nearDuplicate = withNumbers.find(
     (c) =>
       (number === "" || c.number === "") &&
-      cents(c.total) === total &&
+      (cents(c.total) === total || cents(c.total) === afterWithholding) &&
       (!record.currency || c.currencyCode === record.currency) &&
       record.issueDate !== null &&
       withinDays(c.expenseDate, record.issueDate, DUPLICATE_WINDOW_DAYS),
