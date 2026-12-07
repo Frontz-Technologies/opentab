@@ -1,0 +1,219 @@
+import { z } from "zod";
+import { and, eq, inArray } from "drizzle-orm";
+import { expenses } from "@opentab/db/schema";
+import { db as defaultDb } from "@/lib/db";
+import { listExceptions } from "@/lib/documents";
+import { expenseBasis } from "@/lib/reports";
+import { syncCaveats } from "../connector-status";
+import { metaSchema, buildMeta, type CaveatCode } from "../meta";
+import { PERIOD_PRESETS } from "../period";
+import { sanitizeUntrusted, untrustedText } from "../sanitize";
+import { defineCatalogueTool, type ToolContext } from "../types";
+import {
+  EXPENSE_ISSUE_KINDS,
+  groupByExpense,
+  type ExpenseIssueKind,
+} from "./exception-groups";
+import { periodFor, roundMoney } from "./shared";
+
+const MAX_LIMIT = 50;
+const MAX_OFFSET = 5000;
+/** Expense ids per query, so one statement never carries thousands of binds. */
+const ID_CHUNK = 1000;
+
+const kindSchema = z.enum(EXPENSE_ISSUE_KINDS);
+
+const inputSchema = z.object({
+  period: z.enum(PERIOD_PRESETS).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  kinds: z.array(kindSchema).max(EXPENSE_ISSUE_KINDS.length).optional(),
+  limit: z.number().int().min(1).max(MAX_LIMIT).default(25),
+  offset: z.number().int().min(0).max(MAX_OFFSET).default(0),
+});
+
+const outputSchema = z.object({
+  /** Null when the whole history was checked. */
+  period: z
+    .object({
+      preset: z.enum(PERIOD_PRESETS),
+      start: z.iso.date(),
+      end: z.iso.date(),
+    })
+    .nullable(),
+  currency: z.string().length(3),
+  counts: z.object({
+    byKind: z.object({
+      missing_receipt: z.number().int(),
+      missing_category: z.number().int(),
+      missing_vat: z.number().int(),
+      received_missing_pdf: z.number().int(),
+      open_flag: z.number().int(),
+    }),
+    distinctExpenses: z.number().int(),
+  }),
+  expenses: z.array(
+    z.object({
+      id: z.string(),
+      number: untrustedText(50),
+      supplier: untrustedText(80).nullable(),
+      date: z.iso.date(),
+      /** In the base currency. */
+      total: z.number(),
+      currency: z.string().length(3),
+      totalOriginal: z.number(),
+      issues: z.array(kindSchema),
+    }),
+  ),
+  page: z.object({
+    total: z.number().int(),
+    limit: z.number().int(),
+    offset: z.number().int(),
+    hasMore: z.boolean(),
+  }),
+  meta: metaSchema,
+});
+
+type ExpenseInfo = {
+  id: string;
+  number: string;
+  supplier: string | null;
+  date: string;
+  total: number;
+  currency: string;
+  totalOriginal: number;
+};
+
+async function readExpenses(
+  db: NonNullable<ToolContext["db"]>,
+  orgId: string,
+  ids: string[],
+): Promise<Map<string, ExpenseInfo>> {
+  const found = new Map<string, ExpenseInfo>();
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const rows = await db
+      .select({
+        id: expenses.id,
+        number: expenses.expenseNumber,
+        supplierNumber: expenses.supplierInvoiceNumber,
+        supplier: expenses.contactName,
+        date: expenses.expenseDate,
+        total: expenses.total,
+        rate: expenses.exchangeRate,
+        currency: expenses.currencyCode,
+      })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.orgId, orgId),
+          inArray(expenses.id, ids.slice(i, i + ID_CHUNK)),
+        ),
+      );
+    for (const r of rows) {
+      found.set(r.id, {
+        id: r.id,
+        number: sanitizeUntrusted(r.supplierNumber || r.number, 50),
+        supplier: r.supplier ? sanitizeUntrusted(r.supplier) : null,
+        date: r.date,
+        total: roundMoney(Number(r.total) * Number(r.rate)),
+        currency: r.currency,
+        totalOriginal: Number(r.total),
+      });
+    }
+  }
+  return found;
+}
+
+export const listExpenseExceptions = defineCatalogueTool({
+  name: "list_expense_exceptions",
+  title: "Expenses that need attention",
+  description:
+    "Expenses with a problem: missing_receipt (no file attached), missing_category, missing_vat, received_missing_pdf (received from a source without its PDF) and open_flag (an unresolved conflict). " +
+    `Optional period (preset or custom from/to); leave it out to check all dates. kinds filters (default or empty: all), limit 1 to ${MAX_LIMIT} (default 25), offset for the next page. ` +
+    "Each expense appears once with all its issues, newest first. counts are exact for the whole result, not only the page. " +
+    "missing_vat is a guess (a domestic or unknown supplier with every line at 0% VAT) and may be correct: say 'possibly missing VAT'. " +
+    "Documents that no connector has brought in yet cannot be listed: read meta.caveats.",
+  inputSchema,
+  outputSchema,
+  annotations: {
+    readOnlyHint: true,
+    openWorldHint: false,
+    idempotentHint: true,
+  },
+  handler: async (ctx, input) => {
+    const db = ctx.db ?? defaultDb;
+    // No kinds, or an empty list, means all kinds.
+    const kinds: ExpenseIssueKind[] = input.kinds?.length
+      ? input.kinds
+      : [...EXPENSE_ISSUE_KINDS];
+    const window =
+      input.period || input.from || input.to
+        ? periodFor(ctx, {
+            ...input,
+            period: input.period ?? "custom",
+          })
+        : null;
+
+    const rows = await listExceptions(ctx.orgId, {
+      period: window ? { from: window.start, to: window.end } : undefined,
+    });
+    const grouped = groupByExpense(rows, kinds);
+    const info = await readExpenses(db, ctx.orgId, [...grouped.keys()]);
+
+    // An expense that vanished between the two reads is dropped, and an open
+    // flag on an expense outside the period does not count in that period.
+    const all = [...grouped]
+      .map(([id, issues]) => ({ info: info.get(id), issues }))
+      .filter(
+        (e): e is { info: ExpenseInfo; issues: ExpenseIssueKind[] } =>
+          e.info !== undefined &&
+          (!window ||
+            (e.info.date >= window.start && e.info.date <= window.end)),
+      )
+      .sort(
+        (a, b) =>
+          b.info.date.localeCompare(a.info.date) ||
+          a.info.id.localeCompare(b.info.id),
+      );
+
+    const byKind = {
+      missing_receipt: 0,
+      missing_category: 0,
+      missing_vat: 0,
+      received_missing_pdf: 0,
+      open_flag: 0,
+    };
+    for (const e of all) for (const k of e.issues) byKind[k] += 1;
+
+    const page = all.slice(input.offset, input.offset + input.limit);
+    const caveats: CaveatCode[] = [...(await syncCaveats(ctx))];
+    if (byKind.missing_vat > 0) caveats.push("missing_vat_is_a_guess");
+
+    return {
+      period: window
+        ? { preset: window.preset, start: window.start, end: window.end }
+        : null,
+      currency: ctx.baseCurrency,
+      counts: { byKind, distinctExpenses: all.length },
+      expenses: page.map((e) => ({ ...e.info, issues: e.issues })),
+      page: {
+        total: all.length,
+        limit: input.limit,
+        offset: input.offset,
+        hasMore: input.offset + page.length < all.length,
+      },
+      meta: await buildMeta(
+        ctx,
+        // Each total is gross (total x exchange rate), whatever the VAT status.
+        expenseBasis(false),
+        page.map((e) => ({
+          type: "expense" as const,
+          id: e.info.id,
+          label: e.info.number,
+        })),
+        all.length,
+        caveats,
+      ),
+    };
+  },
+});
