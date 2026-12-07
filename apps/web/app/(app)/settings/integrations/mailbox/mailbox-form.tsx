@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { saveMailbox, testMailbox } from "./actions";
+import { disconnectMailbox, saveMailbox, testMailbox } from "./actions";
 import { ConnectionFields } from "./connection-fields";
+import { DisconnectDialog } from "./disconnect-dialog";
+import { FolderField, type FolderOption } from "./folder-field";
 import {
   destinationChanged,
   initialValues,
@@ -29,9 +31,11 @@ export function MailboxForm({
 }) {
   const t = useTranslations("settings.mailbox");
   const [v, setV] = useState<Values>(() => initialValues(account));
+  const [folders, setFolders] = useState<FolderOption[] | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const set = (patch: Partial<Values>) =>
     setV((prev) => ({ ...prev, ...patch }));
@@ -51,6 +55,7 @@ export function MailboxForm({
     startTransition(async () => {
       const result = await testMailbox(connection());
       if (!result.ok) return setErrorCode(result.code);
+      setFolders(result.folders);
       setTestNote(t("testOk", { count: result.folders.length }));
     });
   }
@@ -72,6 +77,15 @@ export function MailboxForm({
     });
   }
 
+  function disconnect() {
+    startTransition(async () => {
+      const result = await disconnectMailbox();
+      setConfirmOpen(false);
+      if (!result.ok) return setErrorCode(result.code);
+      toast.success(t("disconnected"));
+    });
+  }
+
   // The inputs carry no `name`, so even a submit before the page is ready
   // sends nothing: the password never goes into a URL or a form post.
   return (
@@ -88,17 +102,11 @@ export function MailboxForm({
         set={set}
       />
 
-      <div className="space-y-2">
-        <Label htmlFor="mailbox-folder">{t("folderLabel")}</Label>
-        <Input
-          id="mailbox-folder"
-          value={v.folder}
-          maxLength={255}
-          autoComplete="off"
-          onChange={(e) => set({ folder: e.target.value })}
-        />
-        <p className="text-xs text-on-surface-variant">{t("folderHint")}</p>
-      </div>
+      <FolderField
+        folders={folders}
+        value={v.folder}
+        onChange={(folder) => set({ folder })}
+      />
 
       <div className="space-y-2">
         <Label htmlFor="mailbox-max-age">{t("maxAgeLabel")}</Label>
@@ -144,7 +152,24 @@ export function MailboxForm({
         >
           {t("test")}
         </Button>
+        {account && (
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={pending}
+            onClick={() => setConfirmOpen(true)}
+          >
+            {t("disconnect")}
+          </Button>
+        )}
       </div>
+
+      <DisconnectDialog
+        open={confirmOpen}
+        pending={pending}
+        onOpenChange={setConfirmOpen}
+        onConfirm={disconnect}
+      />
     </form>
   );
 }
