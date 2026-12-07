@@ -22,6 +22,12 @@ const { dbHolder, m } = vi.hoisted(() => ({
   m: { requestPage: vi.fn(), loadMydataConfig: vi.fn(), fx: vi.fn() },
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
