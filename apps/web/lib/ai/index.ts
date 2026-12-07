@@ -42,5 +42,3 @@ export {
   isReceiptExtractionEnabled,
 } from "./settings";
 export type { AiSettingsPublic, ModelCapabilities } from "./settings";
-/** In-memory sliding-window limiter, per process. */
-export { createRateLimiter } from "./rate-limiter";

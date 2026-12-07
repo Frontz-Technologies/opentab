@@ -1,7 +1,7 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { Db } from "@opentab/db";
-import { createRateLimiter } from "@/lib/ai";
+import { createRateLimiter } from "@/lib/ai-shared";
 import { db as sharedDb } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import {
