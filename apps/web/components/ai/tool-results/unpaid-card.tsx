@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { ToolBarChart } from "./bar-chart";
+import { ToolBarRows } from "./bar-rows";
 import { CardShell } from "./card-shell";
 import { labelOrFallback, safeHref } from "./labels";
 import type { unpaidView } from "./views";
@@ -30,7 +30,7 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
   return (
     <CardShell title={t("unpaid.title")} meta={data.meta}>
       <div>
-        <p className="text-2xl font-semibold text-on-surface">
+        <p className="text-lg font-semibold tabular-nums text-on-surface sm:text-2xl">
           {money(data.totals.outstanding)}
         </p>
         <p className="text-xs text-on-surface/60">
@@ -41,12 +41,7 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
           })}
         </p>
       </div>
-      <ToolBarChart
-        horizontal
-        title={t("unpaid.title")}
-        currency={currency}
-        data={buckets}
-      />
+      <ToolBarRows currency={currency} data={buckets} />
       <ul className="space-y-2">
         {rows.map((r) => {
           const href = safeHref({ type: "invoice", id: r.id });

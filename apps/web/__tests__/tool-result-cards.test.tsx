@@ -170,7 +170,7 @@ describe("tool result cards", () => {
   it("unpaid card shows ageing bars, rows with fallbacks and a link by uuid", () => {
     const { container } = show("list_unpaid_invoices", unpaid);
     const text = container.textContent ?? "";
-    expect(has(container, "tool-bar-chart")).toBe(true);
+    expect(has(container, "tool-bar-rows")).toBe(true);
     expect(text).toContain("No number");
     expect(text).toContain("Unnamed client");
     expect(text).toContain("1 more invoice not shown");

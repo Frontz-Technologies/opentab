@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { ToolBarChart } from "../components/ai/tool-results/bar-chart";
 
 // jsdom has no ResizeObserver, which Recharts' ResponsiveContainer needs.
@@ -56,24 +55,6 @@ function svgText(c: HTMLElement) {
 }
 
 describe("ToolBarChart", () => {
-  it("horizontal: names are axis labels and each bar has its own row", () => {
-    const { container } = render(
-      <ToolBarChart
-        data={data}
-        currency="EUR"
-        title="Top clients"
-        horizontal
-      />,
-    );
-    expect(container.querySelector(".recharts-yAxis")).not.toBeNull();
-    const text = svgText(container);
-    for (const d of data) expect(text).toContain(d.label.replace(/\s/g, ""));
-
-    const rows = bars(container);
-    expect(rows).toHaveLength(3);
-    expect(new Set(rows.map((r) => r.y)).size).toBe(3);
-  });
-
   it("columns: names are axis labels and each bar has its own column", () => {
     const { container } = render(
       <ToolBarChart data={data} currency="EUR" title="By month" />,
@@ -85,24 +66,5 @@ describe("ToolBarChart", () => {
     const cols = bars(container);
     expect(cols).toHaveLength(3);
     expect(new Set(cols.map((r) => r.x)).size).toBe(3);
-  });
-
-  it("keeps a long value label on one line", () => {
-    const { container } = render(
-      <NumberFormatProvider value="fr">
-        <ToolBarChart
-          data={[{ label: "Big", value: 1234567890.5 }]}
-          currency="EUR"
-          title="Big"
-          horizontal
-        />
-      </NumberFormatProvider>,
-    );
-    const label = Array.from(container.querySelectorAll("svg text"))
-      .map((t) => t.textContent ?? "")
-      .find((t) => /\d/.test(t));
-    expect(label).toBeDefined();
-    expect(label).toContain("\u00a0");
-    expect(label).not.toMatch(/ /);
   });
 });

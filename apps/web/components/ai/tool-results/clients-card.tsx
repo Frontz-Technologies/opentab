@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { ToolBarChart } from "./bar-chart";
+import { ToolBarRows } from "./bar-rows";
 import { CardShell } from "./card-shell";
 import { labelOrFallback } from "./labels";
 import type { clientsView } from "./views";
@@ -23,7 +23,7 @@ export function ClientsCard({ data }: { data: z.output<typeof clientsView> }) {
 
   return (
     <CardShell title={t("clients.title")} period={data.period} meta={data.meta}>
-      <p className="text-2xl font-semibold text-on-surface">
+      <p className="text-lg font-semibold tabular-nums text-on-surface sm:text-2xl">
         {formatMoney(data.total, currency, { numberFormat })}
       </p>
       {data.top1Share !== null && data.top3Share !== null ? (
@@ -31,12 +31,7 @@ export function ClientsCard({ data }: { data: z.output<typeof clientsView> }) {
           {t("clients.shares", { top1: data.top1Share, top3: data.top3Share })}
         </p>
       ) : null}
-      <ToolBarChart
-        horizontal
-        title={t("clients.title")}
-        currency={currency}
-        data={rows}
-      />
+      <ToolBarRows currency={currency} data={rows} />
     </CardShell>
   );
 }
