@@ -103,6 +103,44 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 
 const cents = (value: string) => Number(value).toFixed(2);
 
+/** The total a record is compared by; null when it is unknown. */
+function totalToCompare(
+  amount: string | null,
+  options: { amount?: string | null; amountUnknown?: boolean },
+): string | null {
+  if (options.amountUnknown) return null;
+  return cents(options.amount ?? amount ?? "0");
+}
+
+/**
+ * Rule 4: same total within a week, the number missing on either side. Without
+ * a known total (`null`) there is nothing to compare.
+ */
+function findNearDuplicate<
+  T extends {
+    id: string;
+    expenseDate: string;
+    total: string;
+    currencyCode: string;
+    number: string;
+  },
+>(
+  candidates: T[],
+  number: string,
+  total: string | null,
+  record: { currency: string | null; issueDate: string | null },
+): T | undefined {
+  const { currency, issueDate } = record;
+  if (total === null || issueDate === null) return undefined;
+  return candidates.find(
+    (c) =>
+      (number === "" || c.number === "") &&
+      cents(c.total) === total &&
+      (!currency || c.currencyCode === currency) &&
+      withinDays(c.expenseDate, issueDate, DUPLICATE_WINDOW_DAYS),
+  );
+}
+
 /**
  * Finds the existing expense or invoice a stored source row belongs to,
  * without changing anything. The number is read from the row's
@@ -121,8 +159,16 @@ const cents = (value: string) => Number(value).toFixed(2);
 export async function findCanonicalMatch(
   orgId: string,
   inboundDocumentId: string,
-  /** A total to compare instead of the row's, for a row that is not read yet. */
-  amountOverride?: string | null,
+  options: {
+    /** A total to compare instead of the row's, for a row that is not read yet. */
+    amount?: string | null;
+    /**
+     * No total is known (a file nobody could read): the supplier's tax ID and
+     * the document number decide, and the total is not compared. Without a
+     * number nothing can match.
+     */
+    amountUnknown?: boolean;
+  } = {},
 ): Promise<CanonicalMatch> {
   if (!isUuid(inboundDocumentId)) return { kind: "none" };
   const [record] = await db
@@ -189,7 +235,7 @@ export async function findCanonicalMatch(
     .orderBy(asc(expenses.createdAt));
 
   const number = record.documentNumberNormalized ?? "";
-  const total = cents(amountOverride ?? record.amount ?? "0");
+  const total = totalToCompare(record.amount, options);
   const withNumbers = candidates.map((c) => ({
     ...c,
     number: normalizeDocumentNumber(c.supplierInvoiceNumber ?? ""),
@@ -201,20 +247,13 @@ export async function findCanonicalMatch(
   const byNumber = matchByNumber(
     sameNumber,
     (c) =>
-      cents(c.total) === total &&
+      (total === null || cents(c.total) === total) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );
   if (byNumber) return byNumber;
 
-  const nearDuplicate = withNumbers.find(
-    (c) =>
-      (number === "" || c.number === "") &&
-      cents(c.total) === total &&
-      (!record.currency || c.currencyCode === record.currency) &&
-      record.issueDate !== null &&
-      withinDays(c.expenseDate, record.issueDate, DUPLICATE_WINDOW_DAYS),
-  );
+  const nearDuplicate = findNearDuplicate(withNumbers, number, total, record);
   if (nearDuplicate) {
     return { kind: "possible_duplicate", target: target(nearDuplicate.id) };
   }
