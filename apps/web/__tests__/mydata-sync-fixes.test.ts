@@ -222,6 +222,27 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(row!.matchedExpenseId).toBe(existing.id);
   });
 
+  it("flags a typed-in expense of the amount paid (104.00) as a possible duplicate: no second expense", async () => {
+    await seedExpense(db(), orgId, {
+      total: "104.00",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "",
+      expenseDate: `${new Date().getUTCFullYear()}-03-10`,
+    });
+    m.requestPage.mockResolvedValueOnce(
+      page([
+        inv(1, {
+          summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+        }),
+      ]),
+    );
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+    expect((await flagRows()).map((f) => f.kind)).toEqual([
+      "possible_duplicate",
+    ]);
+  });
+
   it("fees and withholding together", async () => {
     const { exp } = await run({
       summary: {
