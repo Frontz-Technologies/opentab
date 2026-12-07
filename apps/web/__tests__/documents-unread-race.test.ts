@@ -1,17 +1,32 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  afterEach,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import {
+  expenseAttachments,
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
-const { dbHolder, hook } = vi.hoisted(() => ({
+const { dbHolder, hook, inject } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  /** Runs right after the draft expense is made, before the row is claimed. */
+  /** Runs once, after the draft is prepared and before anything is written. */
   hook: { after: null as null | (() => Promise<void>) },
+  /** Makes the link step die, as a crash between draft and link would. */
+  inject: { failLink: false },
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
@@ -37,25 +52,44 @@ vi.mock("@/lib/documents/draft-expense", async (importOriginal) => {
     await importOriginal<typeof import("@/lib/documents/draft-expense")>();
   return {
     ...real,
-    createExpenseFromRecord: async (
-      ...args: Parameters<typeof real.createExpenseFromRecord>
+    prepareExpenseFromRecord: async (
+      ...args: Parameters<typeof real.prepareExpenseFromRecord>
     ) => {
-      const id = await real.createExpenseFromRecord(...args);
-      await hook.after?.();
-      return id;
+      const prepared = await real.prepareExpenseFromRecord(...args);
+      const run = hook.after;
+      hook.after = null;
+      await run?.();
+      return prepared;
+    },
+  };
+});
+vi.mock("@/lib/documents/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+  return {
+    ...real,
+    linkDocumentToExpense: async (
+      ...args: Parameters<typeof real.linkDocumentToExpense>
+    ) => {
+      if (inject.failLink) throw new Error("process killed");
+      return real.linkDocumentToExpense(...args);
     },
   };
 });
 
 import {
+  completeSourceRecord,
   createExpenseFromSourceRecord,
   setReadState,
   stageSourceFile,
 } from "@/lib/documents";
 
-describe("Create expense on an unread file while a read is saved", () => {
+// "Create expense" on an unread file while the reader saves a reading, and
+// when the work dies half-way.
+
+describe("Create expense on an unread file", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
+  let n = 0;
 
   beforeAll(async () => {
     const ctx = await createTestDb();
@@ -66,19 +100,36 @@ describe("Create expense on an unread file while a read is saved", () => {
   afterAll(async () => {
     await teardown();
   });
+  afterEach(() => {
+    hook.after = null;
+    inject.failLink = false;
+  });
 
-  it("loses the claim when the reading was saved in between, and leaves no draft", async () => {
+  async function stageUnread() {
+    n += 1;
     const out = await stageSourceFile(orgId, {
-      buffer: Buffer.from("%PDF-1.7 race"),
+      buffer: Buffer.from(`%PDF-1.7 race ${n}`),
       name: "bill.pdf",
       mimeType: "application/pdf",
-      externalRef: "race-1",
+      externalRef: `race-${n}`,
       mailDate: "2026-03-09",
     });
     if (out.kind !== "staged") throw new Error("expected staged");
-    const id = out.inboundDocumentId;
-    await setReadState(orgId, id, "incomplete");
-    // The reader job saves its amount after the draft was made.
+    await setReadState(orgId, out.inboundDocumentId, "incomplete");
+    return out.inboundDocumentId;
+  }
+  const rowOf = async (id: string) =>
+    (
+      await dbHolder.current
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id))
+    )[0];
+  const expensesOf = () =>
+    dbHolder.current.select().from(expenses).where(eq(expenses.orgId, orgId));
+
+  it("loses the claim when an amount was saved in between, and leaves no draft", async () => {
+    const id = await stageUnread();
     hook.after = async () => {
       await dbHolder.current
         .update(inboundDocuments)
@@ -87,18 +138,96 @@ describe("Create expense on an unread file while a read is saved", () => {
     };
 
     const result = await createExpenseFromSourceRecord(orgId, id);
-    hook.after = null;
 
     expect(result.kind).toBe("not_found");
-    const [row] = await dbHolder.current
+    expect((await rowOf(id)).matchedExpenseId).toBeNull();
+    expect(await expensesOf()).toHaveLength(0);
+  });
+
+  it("leaves one expense of the read amount when the reader settles the file in between", async () => {
+    const id = await stageUnread();
+    hook.after = async () => {
+      const outcome = await completeSourceRecord(orgId, id, {
+        kind: "invoice",
+        amount: "123",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        documentNumber: "RACE 1",
+        counterpartyName: "Supplier SA",
+        counterpartyTaxId: "EL123456789",
+      });
+      expect(outcome.kind).toBe("created");
+    };
+
+    const result = await createExpenseFromSourceRecord(orgId, id);
+
+    // The reader got there first: Create finds the file settled.
+    expect(result.kind).toBe("not_found");
+    const [expense, ...others] = await expensesOf();
+    expect(others).toHaveLength(0);
+    expect(Number(expense.total)).toBe(123);
+    const row = await rowOf(id);
+    expect(row).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: expense.id,
+      linkMethod: "new",
+    });
+    const files = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
-    expect(row.matchedExpenseId).toBeNull();
-    const all = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
-    expect(all).toHaveLength(0);
+      .from(expenseAttachments)
+      .where(eq(expenseAttachments.inboundDocumentId, id));
+    expect(files).toHaveLength(1);
+  });
+
+  it("leaves nothing behind when the work dies between the draft and the link, and a second try works", async () => {
+    const id = await stageUnread();
+    const before = (await expensesOf()).length;
+    inject.failLink = true;
+
+    await expect(createExpenseFromSourceRecord(orgId, id)).rejects.toThrow(
+      "process killed",
+    );
+
+    expect(await expensesOf()).toHaveLength(before);
+    expect(await rowOf(id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      matchedExpenseId: null,
+      amount: null,
+    });
+
+    inject.failLink = false;
+    const again = await createExpenseFromSourceRecord(orgId, id);
+    expect(again.kind).toBe("created");
+    expect(await expensesOf()).toHaveLength(before + 1);
+  });
+
+  it("does not adopt a 0.00 draft an older try left under the file's key", async () => {
+    const id = await stageUnread();
+    const orphan = await seedExpense(dbHolder.current, orgId, {
+      total: "0.00",
+      subtotal: "0.00",
+      taxAmount: "0.00",
+      contactVatNumber: null,
+      supplierInvoiceNumber: null,
+      importIdempotencyKey: `doc:${id}`,
+    });
+
+    const outcome = await completeSourceRecord(orgId, id, {
+      kind: "invoice",
+      amount: "123",
+      currency: "EUR",
+      issueDate: "2026-03-10",
+      documentNumber: "RACE 2",
+      counterpartyName: "Supplier SA",
+      counterpartyTaxId: "EL123456789",
+    });
+
+    expect(outcome.kind).toBe("created");
+    const row = await rowOf(id);
+    expect(row.matchedExpenseId).not.toBe(orphan.id);
+    const made = (await expensesOf()).find(
+      (e) => e.id === row.matchedExpenseId,
+    );
+    expect(Number(made?.total)).toBe(123);
   });
 });

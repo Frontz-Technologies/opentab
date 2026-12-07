@@ -47,7 +47,8 @@ async function ensureRoom(
   tally: Partial<RunCounts>,
 ): Promise<void> {
   if (await mayStage(local.received ?? 0)) return;
-  Object.assign(tally, mergeCounts(tally, local));
+  // The mail is read again, and lists its skipped files then: not twice.
+  Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
   throw new StopRun();
 }
 

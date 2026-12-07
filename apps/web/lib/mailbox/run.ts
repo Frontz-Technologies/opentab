@@ -10,7 +10,7 @@ import {
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
-import { getAccountRow, isMailboxEnabled } from "./account";
+import { getAccountRow, isMailboxEnabled, sameMailbox } from "./account";
 import { createMessageHandler } from "./handle-message";
 import {
   MAX_FILES_PER_DAY,
@@ -175,16 +175,7 @@ export async function processMailboxPoll(
    */
   const mayBringIn = async (stored: number): Promise<boolean> => {
     const current = await getAccountRow(orgId);
-    if (
-      !current ||
-      !current.enabled ||
-      current.id !== row.id ||
-      current.folder !== row.folder ||
-      current.host !== row.host ||
-      current.port !== row.port ||
-      current.security !== row.security ||
-      current.username !== row.username
-    ) {
+    if (!current || !current.enabled || !sameMailbox(current, row)) {
       return false;
     }
     if ((tally.received ?? 0) + stored >= MAX_FILES_PER_RUN) {
