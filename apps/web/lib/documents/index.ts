@@ -33,7 +33,34 @@ export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
-export { listDocuments } from "./list";
+export { listDocuments, countDocuments } from "./list";
+export type { DocumentDirection, DocumentFilters } from "./list-filters";
+export { describeExceptions, describeGroups } from "./describe-exceptions";
+export type { ExceptionView } from "./describe-exceptions";
+export {
+  groupExceptions,
+  groupKey,
+  TODO_GROUP_LIMIT,
+} from "./group-exceptions";
+export type {
+  ExceptionGroup,
+  GroupKey,
+  KnownFlagKind,
+} from "./group-exceptions";
+export {
+  amountsChanged,
+  isAmountEditBlocked,
+  isAmountLocked,
+} from "./amount-lock";
+export {
+  createExpenseFromSourceRecord,
+  ignoreSourceRecord,
+} from "./draft-source-record";
+export type {
+  CreateFromSourceResult,
+  NotDraftableReason,
+} from "./draft-source-record";
+export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
@@ -59,6 +86,7 @@ export type {
   DocumentRow,
   ExceptionKind,
   ExceptionRow,
+  FlagDetail,
   IngestOutcome,
   SourceRecord,
   SourceRecordInput,
