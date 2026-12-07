@@ -58,19 +58,20 @@ describe("StatusCard", () => {
       <StatusCard
         account={account}
         sync={null}
-        todoCount={0}
+        reads={{ waiting: 0, needsAttention: 0 }}
         limits={limits}
       />,
     );
     expect(screen.getByText(/Not read yet/)).toBeTruthy();
-    expect(screen.getByText(/Nothing to check on Documents/)).toBeTruthy();
+    expect(screen.getByText(/No files waiting to be read/)).toBeTruthy();
+    expect(screen.getByText(/No files need your attention/)).toBeTruthy();
   });
 
-  it("shows the last run, skipped files as plain text, the to-do count and the limit", () => {
+  it("shows the last run, skipped files as plain text, the two file counts and the limit", () => {
     const { container } = wrap(
       <StatusCard
         account={account}
-        todoCount={3}
+        reads={{ waiting: 2, needsAttention: 3 }}
         limits={limits}
         sync={{
           lastSuccessAt: new Date("2031-06-12T10:30:00Z"),
@@ -98,7 +99,8 @@ describe("StatusCard", () => {
     expect(
       screen.getByText(/2 new files, 5 already known, 1 skipped/),
     ).toBeTruthy();
-    expect(screen.getByText(/3 documents to check/)).toBeTruthy();
+    expect(screen.getByText(/2 files waiting to be read/)).toBeTruthy();
+    expect(screen.getByText(/3 files need your attention/)).toBeTruthy();
     expect(
       screen.getByText(/100 files were read in the last 24 hours/),
     ).toBeTruthy();
@@ -120,7 +122,7 @@ describe("StatusCard", () => {
     wrap(
       <StatusCard
         account={{ ...account, enabled: false }}
-        todoCount={0}
+        reads={{ waiting: 0, needsAttention: 0 }}
         limits={limits}
         sync={{
           lastSuccessAt: null,
