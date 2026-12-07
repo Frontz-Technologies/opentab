@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
+import { toScenario } from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
 import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
 import {
   setupToolDb,
@@ -323,9 +324,40 @@ describe("get_tax_set_aside", () => {
         "tax_set_aside_not_tracked",
         "tax_minimum_income_not_modelled",
         "tax_contributions_double_counted",
+        "supplier_credit_notes_not_modelled",
         "no_connectors",
       ]),
     );
+  });
+
+  it("rounds every amount it returns to cents", () => {
+    const s = toScenario(
+      {
+        taxableIncome: 40000.130000000005,
+        incomeTax: 10850.004999999999,
+        efkaAnnual: 2640.9600000000005,
+        taxPrepayment: 5967.502,
+        bracketBreakdown: [
+          { from: 0, to: 10000, rate: 9, taxAmount: 900.0000000000001 },
+        ],
+      } as never,
+      50000.1,
+      9999.97,
+    );
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    for (const n of [
+      s.taxableIncome,
+      s.incomeTaxForYear,
+      s.efkaForYear,
+      s.efkaMonthly,
+      s.advanceDueNextYear,
+      s.setAsideNow,
+      s.brackets[0].tax,
+    ]) {
+      expect(n).toBe(cents(n));
+    }
+    expect(s.taxableIncome).toBe(40000.13);
+    expect(s.setAsideNow).toBe(cents(s.incomeTaxForYear + s.efkaForYear));
   });
 
   describe("statuses without a tax amount", () => {

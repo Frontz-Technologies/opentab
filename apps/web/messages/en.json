@@ -190,6 +190,7 @@
     "vatPeriodMonthly": "Monthly",
     "vatPeriodQuarterly": "Quarterly",
     "vatPeriodHelp": "How often you file your VAT return. The VAT report and the assistant use it to pick the period.",
+    "saveFailed": "The changes were not saved. Check the fields and try again.",
     "taxProfile": "Tax estimate profile",
     "taxProfileHelp": "Used for the rough tax estimate in the assistant. The estimate covers freelancers only and is not tax advice.",
     "notSet": "Not set",
