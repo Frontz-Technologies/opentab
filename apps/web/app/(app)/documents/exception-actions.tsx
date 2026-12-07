@@ -65,8 +65,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         return;
       }
       if (outcome.success) {
-        toast.success(done);
-        if (edit && outcome.expenseId) {
+        toast.success(outcome.existing ? t("result.alreadyExists") : done);
+        if (edit && !outcome.existing && outcome.expenseId) {
           router.push(`/expenses/${outcome.expenseId}/edit`);
         }
       } else if (outcome.error === "unsupported" && outcome.reason) {
@@ -102,7 +102,13 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       buttons.push(
         {
           label: t("action.notDuplicate"),
-          onClick: () => run(() => notDuplicate(flagId), t("result.created")),
+          onClick: () =>
+            run(
+              () => notDuplicate(flagId),
+              t("result.created"),
+              // An unread file is drafted with no amount: the user types it.
+              Boolean(props.readState),
+            ),
         },
         {
           label: t("action.itIsDuplicate"),

@@ -33,6 +33,8 @@ async function adminOrgId(): Promise<string | null> {
 function refresh() {
   revalidatePath(SETTINGS_PATH);
   revalidatePath("/settings/integrations");
+  // The notice on the documents page shows the saved error too.
+  revalidatePath("/documents");
 }
 
 /** Creates or updates the org's mailbox. A blank password keeps the saved one. */

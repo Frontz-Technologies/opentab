@@ -47,7 +47,9 @@ const TLS_CODES = new Set([
  * `responseText`, so server text cannot leak through it.
  */
 export function mapImapError(err: unknown): MailboxErrorCode {
-  if (err instanceof UnsafeAddressError) return "unsafe_host";
+  if (err instanceof UnsafeAddressError) {
+    return err.reason === "unresolved" ? "connect_failed" : "unsafe_host";
+  }
   if (typeof err !== "object" || err === null) return "unknown";
   const e = err as {
     code?: unknown;

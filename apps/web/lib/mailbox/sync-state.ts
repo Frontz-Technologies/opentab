@@ -63,6 +63,22 @@ export async function writeSyncState(
     });
 }
 
+/** Forgets the saved error: the login was fixed or a test went through. */
+export async function clearSyncError(
+  orgId: string,
+  accountId: string,
+): Promise<void> {
+  await db
+    .update(connectorSyncStates)
+    .set({ lastError: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        eq(connectorSyncStates.connector, mailboxConnector(accountId)),
+      ),
+    );
+}
+
 /**
  * Moves the cursor only if it still holds what this run last saw. A false
  * answer means another run moved it, a reset cleared it, or the account is

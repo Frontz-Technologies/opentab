@@ -1002,6 +1002,7 @@
     "result": {
       "done": "Done.",
       "created": "Expense created.",
+      "alreadyExists": "This invoice already has an expense. The file is now linked to it.",
       "ignored": "Record ignored.",
       "notFound": "Already handled or no longer available. The list was refreshed.",
       "unsupported": "This action is not available for this item.",
