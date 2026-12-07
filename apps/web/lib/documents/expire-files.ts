@@ -104,6 +104,7 @@ export async function claimExpiredNotInvoiceFile(
     .where(
       and(
         expired(orgId, verdictBefore),
+        eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.id, found.id),
         eq(inboundDocuments.filePath, found.filePath),
       ),
