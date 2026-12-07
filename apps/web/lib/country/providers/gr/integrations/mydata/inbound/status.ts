@@ -127,8 +127,9 @@ function directionStatus(
   rawCounts: unknown,
   total: number,
 ): DirectionStatus | null {
-  if (rawCounts === null || typeof rawCounts !== "object") return null;
-  const c = countsSchema.parse(rawCounts);
+  const parsed = countsSchema.safeParse(rawCounts);
+  if (!parsed.success) return null;
+  const c = parsed.data;
   return {
     direction,
     created: c.created,
