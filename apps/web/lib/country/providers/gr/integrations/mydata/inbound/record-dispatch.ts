@@ -244,7 +244,10 @@ export async function dispatchInvoice(
 
   if (
     invoice.cancelledByMark &&
-    (outcome.kind === "created" || outcome.kind === "linked")
+    (outcome.kind === "created" ||
+      outcome.kind === "linked" ||
+      outcome.kind === "unmatched" ||
+      outcome.kind === "flagged")
   ) {
     await flagCancelled(orgId, outcome);
   }
