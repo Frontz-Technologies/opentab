@@ -80,6 +80,7 @@ jobs:
       # Scripted chat model: the chat works with no real key. No deployment
       # key here, or the AI settings page hides the provider fields; the chat
       # spec saves a dummy key through that page.
+      FEATURE_MCP: "on"
       OPENTAB_E2E_MOCK_MODEL: "1"
       AI_MODEL_CHAT: e2e-mock
 

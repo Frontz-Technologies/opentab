@@ -25,6 +25,8 @@ export {
   monthsBetween,
   yearEarlier,
 } from "./period";
+export { getToolContextForUser } from "./context-user";
+export { registerCatalogueTools } from "./adapters/mcp";
 export type { PeriodPreset, ResolvedPeriod } from "./period";
 export { sanitizeUntrusted, untrustedText } from "./sanitize";
 export { metaSchema, buildMeta } from "./meta";

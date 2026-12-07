@@ -102,6 +102,7 @@ export default defineConfig({
           // is reachable only with OPENTAB_E2E_MOCK_MODEL=1. No deployment key
           // here: it would hide the provider fields on the AI settings page.
           // The chat spec saves a dummy key through that page instead.
+          FEATURE_MCP: "on",
           OPENTAB_E2E_MOCK_MODEL: "1",
           AI_MODEL_CHAT: "e2e-mock",
           AI_ENCRYPTION_KEY:

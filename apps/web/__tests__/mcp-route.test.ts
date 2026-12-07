@@ -1,0 +1,385 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  vi,
+  afterEach,
+} from "vitest";
+import { and, eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import {
+  INVOICE_STATUS,
+  oauthClient,
+  oauthConsent,
+  orgMemberships,
+} from "@opentab/db/schema";
+import { createMcpPost } from "@/lib/mcp";
+import { getToolContextForUser, runCatalogueTool } from "@/lib/tool-catalogue";
+import {
+  setupMcpAuth,
+  signUp,
+  decodeClaims,
+  CLIENT_ID,
+  type McpAuthHarness,
+} from "./helpers/mcp-auth";
+import {
+  connect,
+  refresh,
+  signAccessToken,
+  mcpRequest,
+  rpc,
+  type Connection,
+} from "./helpers/mcp-connect";
+import { addContact, addInvoice } from "./helpers/tool-catalogue-db";
+
+const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
+
+/** Result object of a JSON or event-stream answer. */
+async function readRpc(res: Response): Promise<Record<string, any>> {
+  const text = await res.text();
+  const data = text.startsWith("{")
+    ? text
+    : (text.split("\n").find((l) => l.startsWith("data:")) ?? "data: {}").slice(
+        5,
+      );
+  return JSON.parse(data);
+}
+
+describe("POST /api/mcp", () => {
+  let h: McpAuthHarness;
+  let post: (r: Request) => Promise<Response>;
+  let a: { cookie: string; userId: string };
+  let b: { cookie: string; userId: string };
+  let conn: { a: Connection; b: Connection };
+
+  beforeAll(async () => {
+    h = await setupMcpAuth();
+    post = createMcpPost({
+      auth: h.auth as never,
+      config: h.config,
+      db: h.db as unknown as Db,
+    });
+    a = await signUp(h, "a@example.test");
+    b = await signUp(h, "b@example.test", "accountant");
+    conn = { a: await connect(h, a), b: await connect(h, b) };
+    // Organisation of B has revenue, A has none.
+    const ctxB = (await getToolContextForUser(
+      b.userId,
+      h.db as unknown as Db,
+    ))!;
+    const contact = await addContact(h.db as never, ctxB.orgId, "Client B");
+    await addInvoice(h.db as never, {
+      orgId: ctxB.orgId,
+      contactId: contact,
+      issueDate: "2026-04-10",
+      status: INVOICE_STATUS.SENT,
+      total: "1000.00",
+    });
+  }, 60_000);
+  afterAll(() => h.teardown());
+  afterEach(() => vi.restoreAllMocks());
+
+  const callTool = (token: string, args: object = APRIL) =>
+    post(
+      mcpRequest(
+        h,
+        rpc("tools/call", { name: "get_revenue_summary", arguments: args }),
+        { token },
+      ),
+    );
+
+  describe("discovery and challenge", () => {
+    it("answers 401 with the resource challenge, not a redirect, without a token", async () => {
+      const res = await post(mcpRequest(h, rpc("tools/list")));
+      expect(res.status).toBe(401);
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.headers.get("www-authenticate")).toContain(
+        "resource_metadata",
+      );
+    });
+
+    it("serves POST only: the other methods answer 405 when the flag is on", async () => {
+      vi.stubEnv("FEATURE_MCP", "on");
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", h.config.origin);
+      const route = (await import("@/app/api/mcp/route")) as unknown as Record<
+        string,
+        () => Promise<Response>
+      >;
+      for (const method of ["GET", "HEAD", "PUT", "PATCH", "DELETE"]) {
+        const res = await route[method]();
+        expect(res.status, method).toBe(405);
+        expect(res.headers.get("allow")).toBe("POST");
+      }
+      vi.unstubAllEnvs();
+    });
+  });
+
+  describe("tools", () => {
+    it("lists a read-only tool", async () => {
+      const res = await post(
+        mcpRequest(h, rpc("tools/list"), { token: conn.a.accessToken }),
+      );
+      expect(res.status).toBe(200);
+      const { result } = await readRpc(res);
+      expect(result.tools.map((t: { name: string }) => t.name)).toEqual([
+        "get_revenue_summary",
+      ]);
+      expect(result.tools[0].annotations.readOnlyHint).toBe(true);
+    });
+
+    it("returns what the chat gets, for the user's own organisation", async () => {
+      const res = await callTool(conn.b.accessToken);
+      expect(res.status).toBe(200);
+      const { result } = await readRpc(res);
+      const ctx = (await getToolContextForUser(
+        b.userId,
+        h.db as unknown as Db,
+      ))!;
+      const direct = await runCatalogueTool("get_revenue_summary", ctx, APRIL);
+      // Only the clock differs between the two runs.
+      const strip = (v: any) => {
+        const copy = JSON.parse(JSON.stringify(v));
+        delete copy.meta.asOf;
+        return copy;
+      };
+      expect(strip(result.structuredContent)).toEqual(strip(direct));
+      expect(result.structuredContent.total).toBe(1000);
+    });
+
+    it("never shows another organisation's data", async () => {
+      const { result } = await readRpc(await callTool(conn.a.accessToken));
+      expect(result.structuredContent.total).toBe(0);
+    });
+
+    it("ignores an organisation id sent by the caller", async () => {
+      const ctxB = (await getToolContextForUser(
+        b.userId,
+        h.db as unknown as Db,
+      ))!;
+      const { result } = await readRpc(
+        await callTool(conn.a.accessToken, { ...APRIL, orgId: ctxB.orgId }),
+      );
+      expect(result.structuredContent.total).toBe(0);
+    });
+
+    it("sub of a real token is the user id", () => {
+      expect(decodeClaims(conn.a.accessToken).sub).toBe(a.userId);
+    });
+  });
+
+  describe("tokens that must be refused", () => {
+    it.each([
+      ["a wrong audience", { aud: "https://other.example.com/api/mcp" }],
+      ["a missing mcp:read scope", { scope: "offline_access" }],
+      ["an expired token", { exp: Math.floor(Date.now() / 1000) - 60 }],
+      ["a wrong issuer", { iss: "https://evil.example.com/api/auth" }],
+      ["a missing client (azp)", { azp: undefined }],
+    ])("%s", async (_n, claims) => {
+      const token = await signAccessToken(h, { sub: a.userId, ...claims });
+      const res = await callTool(token);
+      expect(res.status).toBe(_n === "a missing mcp:read scope" ? 403 : 401);
+      expect(await res.text()).not.toContain("structuredContent");
+    });
+
+    it("a token with a bad signature", async () => {
+      const t = conn.a.accessToken;
+      const bad = t.slice(0, -4) + (t.endsWith("AAAA") ? "BBBB" : "AAAA");
+      expect((await callTool(bad)).status).toBe(401);
+    });
+
+    it("a token for a user that does not exist", async () => {
+      const token = await signAccessToken(h, { sub: "nobody" });
+      expect((await callTool(token)).status).toBe(401);
+    });
+
+    it("a token for user A with the client of a consent that belongs to B", async () => {
+      const token = await signAccessToken(h, {
+        sub: a.userId,
+        azp: "https://other-client.example.com/c.json",
+      });
+      expect((await callTool(token)).status).toBe(401);
+    });
+  });
+
+  describe("access that ends before the token does", () => {
+    // Each case uses its own user, so the others keep working.
+    async function fresh(email: string, role: "owner" | "admin" = "owner") {
+      const u = await signUp(h, email, role);
+      return { ...u, ...(await connect(h, u)) };
+    }
+
+    it("a deleted consent", async () => {
+      const u = await fresh("consent-gone@example.test");
+      expect((await callTool(u.accessToken)).status).toBe(200);
+      await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, u.userId));
+      const res = await callTool(u.accessToken);
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toContain("invalid_token");
+    });
+
+    it("an old token after the user disconnected and connected again", async () => {
+      const u = await fresh("reconnect@example.test");
+      await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, u.userId));
+      await new Promise((r) => setTimeout(r, 1200));
+      const again = await connect(h, u);
+      expect((await callTool(again.accessToken)).status).toBe(200);
+      expect((await callTool(u.accessToken)).status).toBe(401);
+    });
+
+    it("a consent that no longer holds mcp:read", async () => {
+      const u = await fresh("scope-gone@example.test");
+      await h.db
+        .update(oauthConsent)
+        .set({ scopes: ["offline_access"] })
+        .where(eq(oauthConsent.userId, u.userId));
+      expect((await callTool(u.accessToken)).status).toBe(401);
+    });
+
+    it("a user removed from the organisation", async () => {
+      const u = await fresh("removed@example.test");
+      await h.db
+        .delete(orgMemberships)
+        .where(eq(orgMemberships.userId, u.userId));
+      expect((await callTool(u.accessToken)).status).toBe(401);
+    });
+
+    it("a role changed to member, also after a refresh", async () => {
+      const u = await fresh("demoted@example.test", "admin");
+      expect((await callTool(u.accessToken)).status).toBe(200);
+      await h.db
+        .update(orgMemberships)
+        .set({ role: "member" })
+        .where(eq(orgMemberships.userId, u.userId));
+      expect((await callTool(u.accessToken)).status).toBe(403);
+      // A new token from the refresh token does not help either.
+      const res = await refresh(h, u.refreshToken);
+      const body = (await res.json()) as { access_token?: string };
+      if (body.access_token) {
+        expect((await callTool(body.access_token)).status).toBe(403);
+      }
+    });
+
+    it("a role that is allowed keeps working (admin)", async () => {
+      const u = await fresh("admin@example.test", "admin");
+      expect((await callTool(u.accessToken)).status).toBe(200);
+    });
+
+    it("a disabled client", async () => {
+      const u = await fresh("disabled@example.test");
+      await h.db
+        .update(oauthClient)
+        .set({ disabled: true })
+        .where(eq(oauthClient.clientId, CLIENT_ID));
+      expect((await callTool(u.accessToken)).status).toBe(401);
+      await h.db
+        .update(oauthClient)
+        .set({ disabled: false })
+        .where(and(eq(oauthClient.clientId, CLIENT_ID)));
+    });
+  });
+
+  describe("request checks", () => {
+    it("refuses a wrong Host", async () => {
+      const res = await post(
+        mcpRequest(h, rpc("tools/list"), {
+          token: conn.a.accessToken,
+          headers: { host: "evil.example.com" },
+        }),
+      );
+      expect(res.status).toBe(403);
+    });
+
+    it("refuses the right host name on another port", async () => {
+      const res = await post(
+        mcpRequest(h, rpc("tools/list"), {
+          token: conn.a.accessToken,
+          headers: { host: "localhost:9999" },
+        }),
+      );
+      expect(res.status).toBe(403);
+    });
+
+    it("refuses a foreign Origin, also with a good token", async () => {
+      const res = await post(
+        mcpRequest(h, rpc("tools/list"), {
+          token: conn.a.accessToken,
+          headers: { origin: "https://evil.example.com" },
+        }),
+      );
+      expect(res.status).toBe(403);
+    });
+
+    it("accepts our own Origin and a call with no Origin", async () => {
+      const res = await post(
+        mcpRequest(h, rpc("tools/list"), {
+          token: conn.a.accessToken,
+          headers: { origin: h.config.origin },
+        }),
+      );
+      expect(res.status).toBe(200);
+    });
+
+    it("refuses a body announced as too large", async () => {
+      const res = await post(
+        mcpRequest(h, rpc("tools/list"), {
+          token: conn.a.accessToken,
+          headers: { "content-length": String(1024 * 1024) },
+        }),
+      );
+      expect(res.status).toBe(413);
+    });
+
+    it("refuses a body that is too large with no length announced", async () => {
+      const big = JSON.stringify({ pad: "x".repeat(200 * 1024) });
+      const req = mcpRequest(h, null, {
+        token: conn.a.accessToken,
+        rawBody: big,
+        headers: { "mcp-method": "tools/list" },
+      });
+      req.headers.delete("content-length");
+      const res = await post(req);
+      expect(res.status).toBe(413);
+    });
+
+    it("answers 429 with Retry-After past 30 calls a minute, per user and client", async () => {
+      const u = await signUp(h, "busy@example.test");
+      const c = await connect(h, u);
+      let last = 200;
+      let retry: string | null = null;
+      for (let i = 0; i < 31; i++) {
+        const res = await post(
+          mcpRequest(h, rpc("tools/list"), { token: c.accessToken }),
+        );
+        last = res.status;
+        retry = res.headers.get("retry-after");
+        await res.text();
+      }
+      expect(last).toBe(429);
+      expect(retry).toBe("60");
+      // Another user is not affected.
+      expect((await callTool(conn.a.accessToken)).status).toBe(200);
+    });
+  });
+
+  describe("logs", () => {
+    it("never contain the token or the Authorization header", async () => {
+      const spies = (["log", "info", "warn", "error", "debug"] as const).map(
+        (m) => vi.spyOn(console, m).mockImplementation(() => {}),
+      );
+      const u = await signUp(h, "logs@example.test");
+      const c = await connect(h, u);
+      await (await callTool(c.accessToken)).text();
+      await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, u.userId));
+      await (await callTool(c.accessToken)).text();
+      const out = spies
+        .flatMap((s) => s.mock.calls)
+        .map((args) => args.map(String).join(" "))
+        .join("\n");
+      expect(out).not.toContain(c.accessToken);
+      expect(out).not.toContain(c.accessToken.split(".")[1]);
+      expect(out.toLowerCase()).not.toContain("authorization");
+    });
+  });
+});
