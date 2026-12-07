@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "crypto";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import {
   expenseAttachments,
   expenses,
@@ -129,6 +129,11 @@ export async function addFileToExpense(
         .where(eq(expenseAttachments.expenseId, expenseId));
       if (held.length >= MAX_EXPENSE_FILES) return refused("tooMany");
       if (held.some((a) => a.hash === sha)) return refused("alreadyAttached");
+      // The same bytes added to two expenses at once: the expense lock above
+      // is per expense, so claim the org and hash until commit.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`expense-file:${orgId}:${sha}`}, 0))`,
+      );
       if (await usedElsewhere(tx, orgId, expenseId, sha)) {
         return refused("usedElsewhere");
       }
