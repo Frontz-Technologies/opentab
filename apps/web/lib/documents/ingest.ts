@@ -261,6 +261,7 @@ export async function isLegitimatelyUnmatched(
   const [row] = await db
     .select({
       kind: inboundDocuments.kind,
+      source: inboundDocuments.source,
       currency: inboundDocuments.currency,
       issueDate: inboundDocuments.issueDate,
     })
@@ -270,6 +271,9 @@ export async function isLegitimatelyUnmatched(
     );
   if (!row || row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return true;
   if (await hasOpenFlag(orgId, rowId)) return true;
+  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    return !isEuroOrUnstated(row.currency);
+  }
   return !(await canDraftWithRealRate(orgId, {
     currency: row.currency,
     issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
