@@ -28,6 +28,9 @@ const companySettingsSchema = z.object({
   email: z.string().email().max(255).optional().or(z.literal("")),
   vatStatus: z.enum(["auto", "yes", "no"]).optional(),
   vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
+  entityType: z.enum(["unset", "freelancer", "ike", "epe", "ae"]).optional(),
+  efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
+  firstYear: z.enum(["unset", "yes", "no"]).optional(),
 });
 
 const VAT_STATUS_TO_REGISTERED = {
@@ -60,6 +63,9 @@ export async function updateCompanySettings(formData: FormData) {
     email: formData.get("email"),
     vatStatus: formData.get("vatStatus") ?? undefined,
     vatPeriod: formData.get("vatPeriod") ?? undefined,
+    entityType: formData.get("entityType") ?? undefined,
+    efkaCategory: formData.get("efkaCategory") ?? undefined,
+    firstYear: formData.get("firstYear") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -82,7 +88,20 @@ export async function updateCompanySettings(formData: FormData) {
     email,
     vatStatus,
     vatPeriod,
+    entityType,
+    efkaCategory,
+    firstYear,
   } = parsed.data;
+
+  // Absent fields leave the stored key alone; "unset" removes it.
+  const taxPatch: Record<string, string | number | boolean | null> = {};
+  if (vatPeriod) taxPatch.vatPeriod = vatPeriod === "unset" ? null : vatPeriod;
+  if (entityType)
+    taxPatch.entityType = entityType === "unset" ? null : entityType;
+  if (efkaCategory)
+    taxPatch.efkaCategory = efkaCategory === "unset" ? null : +efkaCategory;
+  if (firstYear)
+    taxPatch.isFirstYear = firstYear === "unset" ? null : firstYear === "yes";
 
   const detectedCountry = taxId ? detectCountryFromTaxId(taxId) : null;
   const countryCode = detectedCountry || countryManual || null;
@@ -117,10 +136,8 @@ export async function updateCompanySettings(formData: FormData) {
       ...(vatStatus && { vatRegistered: VAT_STATUS_TO_REGISTERED[vatStatus] }),
       // Merged in SQL, so the other stored keys stay and two saves at once
       // cannot overwrite each other.
-      ...(vatPeriod && {
-        taxSettings: mergedTaxSettings({
-          vatPeriod: vatPeriod === "unset" ? null : vatPeriod,
-        }),
+      ...(Object.keys(taxPatch).length > 0 && {
+        taxSettings: mergedTaxSettings(taxPatch),
       }),
       setupCompletedSteps: completedSteps,
       updatedAt: new Date(),
