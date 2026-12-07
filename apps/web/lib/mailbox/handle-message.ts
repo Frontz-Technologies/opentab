@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { stageSourceFile } from "@/lib/documents";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
+import { ZodError } from "zod";
 import { pickAttachmentParts } from "./attachments";
-import { mapImapError, StopRun } from "./errors";
+import { mapImapError, OwnSideFault, StopRun } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -46,7 +47,11 @@ async function ensureRoom(
   local: Partial<RunCounts>,
   tally: Partial<RunCounts>,
 ): Promise<void> {
-  if (await mayStage(local.received ?? 0)) return;
+  // The check reads the database: a failure there is ours, not the mail's.
+  const room = await mayStage(local.received ?? 0).catch(() => {
+    throw new OwnSideFault();
+  });
+  if (room) return;
   // The mail is read again, and lists its skipped files then: not twice.
   Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
   throw new StopRun();
@@ -132,13 +137,23 @@ export function createMessageHandler(
           return;
         }
         await ensureRoom(mayStage, local, tally);
-        const outcome = await deps.stage(orgId, {
-          buffer: read.buffer,
-          name: safeFileName(part.name, type.ext),
-          mimeType: type.mime as "application/pdf" | "image/jpeg" | "image/png",
-          externalRef: `${mailKey}#${read.sha256}`,
-          mailDate: day,
-        });
+        const outcome = await deps
+          .stage(orgId, {
+            buffer: read.buffer,
+            name: safeFileName(part.name, type.ext),
+            mimeType: type.mime as
+              | "application/pdf"
+              | "image/jpeg"
+              | "image/png",
+            externalRef: `${mailKey}#${read.sha256}`,
+            mailDate: day,
+          })
+          .catch((err: unknown) => {
+            // Input the store refuses is the mail's fault and counts against
+            // it. Anything else (storage, database) is ours and counts for
+            // nothing.
+            throw err instanceof ZodError ? err : new OwnSideFault();
+          });
         if (outcome.kind === "duplicate") {
           local.known = (local.known ?? 0) + 1;
           return;

@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { UnrecoverableError } from "bullmq";
+import { ZodError } from "zod";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
@@ -56,9 +57,10 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/expenses/file-storage", () => ({
   storeSourceFile: vi.fn(
     async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      if (buffer.toString("latin1").includes("BROKEN")) {
-        throw new Error("storage down");
-      }
+      const text = buffer.toString("latin1");
+      // The store refuses this file: the mail is at fault.
+      if (text.includes("BROKEN")) throw new ZodError([]);
+      if (text.includes("STORAGE_DOWN")) throw new Error("storage down");
       const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
       files.set(key, buffer);
       return key;
@@ -450,6 +452,16 @@ describe("mailbox poll job", () => {
     expect(await counts()).toMatchObject({ pausedBy: "run_limit" });
     await processMailboxPoll({ orgId });
     expect(await names()).toEqual(["f0.pdf"]);
+  });
+
+  it("never gives up a good mail because storage is down", async () => {
+    setMessages([msg(1, "STORAGE_DOWN"), msg(2, "fine")]);
+    for (let i = 0; i < 5; i++) await processMailboxPoll({ orgId });
+    expect(await counts()).not.toHaveProperty("givenUp");
+    // Storage is back: the same mail is read and stored.
+    setMessages([msg(1, "fine again"), msg(2, "fine")]);
+    await processMailboxPoll({ orgId });
+    expect(await counts()).toMatchObject({ received: 2 });
   });
 
   it("keeps a given-up mail only in the given-up list, not in the skipped files", async () => {
