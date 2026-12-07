@@ -1,3 +1,5 @@
+"use client";
+
 import type { InsightCard } from "@/lib/reports/insights/types";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
