@@ -223,6 +223,22 @@ function dryRunRecord(
   else counts.skipped++;
 }
 
+/** An outcome that names a source row (and maybe a target) to cancel. */
+function hasCancellableTarget(
+  outcome: IngestOutcome,
+): outcome is Extract<
+  IngestOutcome,
+  { kind: "created" | "created_invoice" | "linked" | "unmatched" | "flagged" }
+> {
+  return (
+    outcome.kind === "created" ||
+    outcome.kind === "created_invoice" ||
+    outcome.kind === "linked" ||
+    outcome.kind === "unmatched" ||
+    outcome.kind === "flagged"
+  );
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -290,14 +306,7 @@ export async function dispatchInvoice(
     ignoreReason ?? (cancelledNew ? IGNORE_REASON.CANCELLED_IN_SOURCE : null),
   );
 
-  if (
-    invoice.cancelledByMark &&
-    (outcome.kind === "created" ||
-      outcome.kind === "created_invoice" ||
-      outcome.kind === "linked" ||
-      outcome.kind === "unmatched" ||
-      outcome.kind === "flagged")
-  ) {
+  if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
     await applyCancelledTarget(orgId, outcome);
   }
 }
