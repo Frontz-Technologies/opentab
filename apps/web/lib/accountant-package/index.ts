@@ -33,6 +33,7 @@ export {
   periodSchema,
 } from "./period";
 export { packageStorageKey } from "./storage-key";
+export { sweepStrayPackageTempFiles } from "./temp-files";
 export { listShareEvents } from "./share-audit";
 export type { ShareEventRow } from "./share-audit";
 export {
