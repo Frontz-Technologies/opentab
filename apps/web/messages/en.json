@@ -1448,5 +1448,22 @@
         "sendFailed": "The email could not be sent. The link still works."
       }
     }
+  },
+  "mcpConsent": {
+    "title": "Connect an app to OpenTab",
+    "intro": "This app asks to connect to your organisation.",
+    "appLabel": "App",
+    "hostLabel": "Fetched from",
+    "redirectLabel": "Sends you back to",
+    "permission": "Read-only access to your organisation's books: invoices, clients and revenue. The app cannot create, change or delete anything.",
+    "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
+    "allow": "Allow read-only access",
+    "deny": "Deny",
+    "working": "Working...",
+    "error": "Something went wrong. Try again.",
+    "invalidTitle": "This connection request is not valid",
+    "invalidBody": "Go back to the app and start the connection again.",
+    "forbiddenTitle": "Your role cannot connect apps",
+    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
   }
 }

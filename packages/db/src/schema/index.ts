@@ -12,6 +12,16 @@ export {
 } from "./org-memberships";
 export { session, account, verification } from "./auth";
 export {
+  jwks,
+  oauthClient,
+  oauthResource,
+  oauthClientResource,
+  oauthRefreshToken,
+  oauthAccessToken,
+  oauthConsent,
+  oauthClientAssertion,
+} from "./oauth";
+export {
   contacts,
   contactTypeEnum,
   contactClassificationEnum,

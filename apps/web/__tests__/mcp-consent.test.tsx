@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+import { ConsentCard } from "../app/(auth)/consent/consent-card";
+import { canUseMcp, describeConsent } from "@/lib/mcp";
+
+const CLIENT = {
+  name: "Example Assistant",
+  redirectUris: ["https://client.example.com/callback"],
+  disabled: false,
+};
+const PARAMS = {
+  clientId: "https://client.example.com/client.json",
+  redirectUri: "https://client.example.com/callback",
+  scope: "mcp:read offline_access",
+};
+
+describe("describeConsent", () => {
+  it("shows the name and the host, and no redirect host when they match", () => {
+    expect(describeConsent(PARAMS, CLIENT, "owner")).toEqual({
+      kind: "ok",
+      clientName: "Example Assistant",
+      clientHost: "client.example.com",
+      redirectHost: null,
+    });
+  });
+
+  it("shows the redirect host when it differs from the client host", () => {
+    const view = describeConsent(
+      { ...PARAMS, redirectUri: "https://other.example.org/cb" },
+      { ...CLIENT, redirectUris: ["https://other.example.org/cb"] },
+      "owner",
+    );
+    expect(view).toMatchObject({
+      kind: "ok",
+      redirectHost: "other.example.org",
+    });
+  });
+
+  it("strips links, markup and line breaks from a hostile client name", () => {
+    const view = describeConsent(
+      PARAMS,
+      {
+        ...CLIENT,
+        name:
+          "<img src=x onerror=alert(1)> [Your bank](https://evil.example)\nhttps://evil.example/login " +
+          "x".repeat(200),
+      },
+      "owner",
+    );
+    if (view.kind !== "ok") throw new Error("expected ok");
+    expect(view.clientName).not.toMatch(/[<>[\]()\n]|https?:/);
+    expect(view.clientName.length).toBeLessThanOrEqual(60);
+  });
+
+  it.each(["mailto:someone@example.com", "data:text/plain,hi"])(
+    "is invalid when the redirect address %s has no host",
+    (redirectUri) => {
+      const client = { ...CLIENT, redirectUris: [redirectUri] };
+      expect(
+        describeConsent({ ...PARAMS, redirectUri }, client, "owner"),
+      ).toEqual({ kind: "invalid" });
+    },
+  );
+
+  it("falls back to the host when the name is empty after cleaning", () => {
+    const view = describeConsent(PARAMS, { ...CLIENT, name: "<>" }, "owner");
+    expect(view).toMatchObject({ clientName: "client.example.com" });
+  });
+
+  it.each([
+    ["an unknown client", undefined, PARAMS],
+    ["a disabled client", { ...CLIENT, disabled: true }, PARAMS],
+    [
+      "a redirect it never registered",
+      CLIENT,
+      { ...PARAMS, redirectUri: "https://evil.example/cb" },
+    ],
+    ["a missing redirect", CLIENT, { ...PARAMS, redirectUri: undefined }],
+    ["another scope", CLIENT, { ...PARAMS, scope: "mcp:read mcp:write" }],
+    ["openid", CLIENT, { ...PARAMS, scope: "openid mcp:read" }],
+    ["no data scope", CLIENT, { ...PARAMS, scope: "offline_access" }],
+  ])("is invalid for %s", (_n, client, params) => {
+    expect(describeConsent(params, client, "owner")).toEqual({
+      kind: "invalid",
+    });
+  });
+
+  it.each([
+    ["owner", true],
+    ["admin", true],
+    ["accountant", true],
+    ["member", false],
+    ["", false],
+  ])("role %s allowed: %s", (role, allowed) => {
+    expect(canUseMcp(role)).toBe(allowed);
+    if (!allowed) {
+      expect(describeConsent(PARAMS, CLIENT, role)).toEqual({
+        kind: "forbidden",
+      });
+    }
+  });
+});
+
+type Answer = (accept: boolean) => Promise<string | null>;
+
+function renderCard(
+  onAnswer = vi.fn<Answer>(
+    async () => "https://client.example.com/callback?code=1",
+  ),
+) {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <ConsentCard
+        clientName="Example Assistant"
+        clientHost="client.example.com"
+        redirectHost="other.example.org"
+        onAnswer={onAnswer}
+      />
+    </NextIntlClientProvider>,
+  );
+  return onAnswer;
+}
+
+describe("ConsentCard", () => {
+  it("shows name, host, redirect host and the read-only wording", () => {
+    renderCard();
+    expect(screen.getByTestId("consent-client-name").textContent).toBe(
+      "Example Assistant",
+    );
+    expect(screen.getByTestId("consent-client-host").textContent).toBe(
+      "client.example.com",
+    );
+    expect(screen.getByTestId("consent-redirect-host").textContent).toBe(
+      "other.example.org",
+    );
+    expect(
+      screen.getByText(/Read-only access to your organisation's books/),
+    ).toBeTruthy();
+  });
+
+  // jsdom has no layout, so this pins the classes that stop a sideways scroll
+  // on a 320 px phone: labels may wrap, a name with no break may break.
+  it("lets button labels and an unbroken name wrap", () => {
+    renderCard();
+    for (const label of ["Deny", "Allow read-only access"]) {
+      const cls = screen.getByText(label).className;
+      expect(cls).toContain("whitespace-normal");
+      expect(cls).not.toContain("whitespace-nowrap");
+    }
+    expect(screen.getByTestId("consent-client-name").className).toContain(
+      "overflow-wrap:anywhere",
+    );
+  });
+
+  it("renders a hostile name as text, not markup", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConsentCard
+          clientName={'<img src=x onerror="alert(1)">'}
+          clientHost="client.example.com"
+          redirectHost={null}
+          onAnswer={vi.fn()}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByTestId("consent-client-name").textContent).toContain(
+      "<img",
+    );
+  });
+
+  it("sends deny and allow to the server, and shows a plain error on failure", async () => {
+    const onAnswer = renderCard(vi.fn<Answer>(async () => null));
+    fireEvent.click(screen.getByText("Deny"));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(false));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Something went wrong. Try again.",
+      ),
+    );
+    fireEvent.click(screen.getByText("Allow read-only access"));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(true));
+  });
+
+  it("ignores a second click while an answer is pending", async () => {
+    let release: (v: string | null) => void = () => {};
+    const onAnswer = vi.fn<Answer>(
+      () => new Promise<string | null>((r) => (release = r)),
+    );
+    renderCard(onAnswer);
+    fireEvent.click(screen.getByText("Allow read-only access"));
+    fireEvent.click(screen.getByText("Deny"));
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    release(null);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  });
+});
