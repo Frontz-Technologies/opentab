@@ -15,6 +15,9 @@
 export { buildPackage } from "./build-package";
 export type { BuildResult } from "./build-package";
 export { getMonthChecklist } from "./checklist";
+export { EXPIRY_GRACE_HOURS, expirePackages } from "./expire";
+export type { ExpireResult } from "./expire";
+export { isPackageExpired } from "./is-expired";
 export type { MissingFileRow, MonthChecklist } from "./checklist";
 export {
   createBuildingPackage,
@@ -30,6 +33,7 @@ export {
   periodSchema,
 } from "./period";
 export { packageStorageKey } from "./storage-key";
+export { sweepStrayPackageTempFiles } from "./temp-files";
 export { listShareEvents } from "./share-audit";
 export type { ShareEventRow } from "./share-audit";
 export {

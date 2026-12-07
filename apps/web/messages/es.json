@@ -1338,7 +1338,9 @@
       "statusBuilding": "En curso",
       "statusReady": "Listo",
       "statusFailed": "Fallido",
-      "failedHint": "La creación falló. Compruebe que el servicio PDF esté en funcionamiento y vuelva a crear el paquete."
+      "statusExpired": "Caducado",
+      "failedHint": "La creación falló. Compruebe que el servicio PDF esté en funcionamiento y vuelva a crear el paquete.",
+      "expiredHint": "Este paquete caducó el {date}. Cree de nuevo el mes para obtener uno nuevo."
     },
     "missingFile": {
       "title": "Documentos sin archivo",
