@@ -40,6 +40,7 @@ export async function saveIncompleteReading(
     const rows = await db
       .update(inboundDocuments)
       .set({
+        ...(fields.kind ? { kind: fields.kind } : {}),
         ...(fields.issueDate ? { issueDate: fields.issueDate } : {}),
         ...(fields.currency ? { currency: fields.currency } : {}),
         ...(fields.counterpartyName
