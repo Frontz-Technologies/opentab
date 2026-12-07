@@ -123,6 +123,25 @@ const msg = (uid: number, text: string, name = SECRET_NAME): FakeMessage => ({
   parts: { "1": pdf(text) },
 });
 
+/** One mail with three PDF parts. */
+function threeFiles(): FakeMessage {
+  return {
+    uid: 1,
+    messageId: "<three@mail.test>",
+    internalDate: new Date(Date.now() - 2 * 86_400_000),
+    bodyStructure: {
+      type: "multipart/mixed",
+      childNodes: ["1", "2", "3"].map((part) => ({
+        type: "application/pdf",
+        part,
+        size: 100,
+        dispositionParameters: { filename: `f${part}.pdf` },
+      })),
+    },
+    parts: { "1": pdf("a"), "2": pdf("b"), "3": pdf("c") },
+  };
+}
+
 describe("mailbox poll job", () => {
   let teardown: () => Promise<void>;
   let n = 0;
@@ -325,6 +344,58 @@ describe("mailbox poll job", () => {
     });
     await processMailboxPoll({ orgId });
     expect(await rows()).toHaveLength(1);
+  });
+
+  it("stops in the middle of one mail when the folder or the server login changed", async () => {
+    for (const change of [
+      { folder: "Other" },
+      { username: "other@acme.test" },
+    ]) {
+      await db()
+        .delete(mailboxAccounts)
+        .where(eq(mailboxAccounts.orgId, orgId));
+      await db()
+        .delete(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      await saveMailboxAccount(orgId, base);
+      setMessages([threeFiles()]);
+      const { enqueueSourceRead } = await import("@/lib/jobs");
+      vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
+        queued.push(id);
+        await db()
+          .update(mailboxAccounts)
+          .set(change)
+          .where(eq(mailboxAccounts.orgId, orgId));
+        return { id };
+      });
+      await processMailboxPoll({ orgId });
+      expect(await rows()).toHaveLength(1);
+    }
+  });
+
+  it("keeps the skipped files of earlier runs in the list, and drops them on reset", async () => {
+    const zip = (uid: number): FakeMessage => ({
+      ...msg(uid, "x", `skip-${uid}.pdf`),
+      parts: { "1": Buffer.from(`PK ${uid}`) },
+    });
+    setMessages([zip(1)]);
+    await processMailboxPoll({ orgId });
+    setMessages([zip(1), zip(2)]);
+    await processMailboxPoll({ orgId });
+    const recent = (await counts()).recentSkipped as { name: string }[];
+    expect(recent.map((i) => i.name)).toEqual(["skip-1.pdf", "skip-2.pdf"]);
+    await resetMailboxCursor(orgId);
+    expect((await counts()).recentSkipped).toEqual([]);
+  });
+
+  it("stores the other files of a mail while one file always fails", async () => {
+    const mixed = threeFiles();
+    mixed.parts = { "1": pdf("a"), "2": pdf("BROKEN"), "3": pdf("c") };
+    setMessages([mixed]);
+    expect(await processMailboxPoll({ orgId })).toEqual({
+      status: "handler_failed",
+    });
+    expect(await rows()).toHaveLength(2);
   });
 
   it("stops before the first mail when 100 files came in the last 24 hours", async () => {

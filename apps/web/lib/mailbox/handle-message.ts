@@ -4,7 +4,7 @@ import { stageSourceFile } from "@/lib/documents";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { pickAttachmentParts } from "./attachments";
-import { StopRun } from "./errors";
+import { mapImapError, StopRun } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -28,6 +28,12 @@ const defaultDeps: HandlerDeps = {
 /** imapflow raises this code when a download passes its own size bound. */
 function isOverflow(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === "DownloadOverflow";
+}
+
+/** The connection dropped: no other part of the mail can be read now. */
+function isConnectionLost(err: unknown): boolean {
+  const code = mapImapError(err);
+  return code === "connect_failed" || code === "timeout";
 }
 
 /**
@@ -92,13 +98,13 @@ export function createMessageHandler(
         .digest("hex")
         .slice(0, 32);
 
-      for (const part of picked.parts) {
+      const handlePart = async (part: (typeof picked.parts)[number]) => {
         const stream = await message.download(part.partId, {
           maxBytes: MAX_FILE_BYTES + 1,
         });
         if (!stream) {
           skip("bad_type", part.name);
-          continue;
+          return;
         }
         let read;
         try {
@@ -109,20 +115,20 @@ export function createMessageHandler(
         }
         if (read.kind === "too_large") {
           skip("too_large", part.name);
-          continue;
+          return;
         }
         // The declared type and name are never trusted: the bytes decide.
         const type = sniffFile(read.buffer.subarray(0, 16));
         if (!type) {
           skip("bad_type", part.name);
-          continue;
+          return;
         }
         if (
           type.mime !== "application/pdf" &&
           read.buffer.length < MIN_IMAGE_BYTES
         ) {
           skip("too_small", part.name);
-          continue;
+          return;
         }
         await ensureRoom(mayStage, local, tally);
         const outcome = await deps.stage(orgId, {
@@ -134,7 +140,7 @@ export function createMessageHandler(
         });
         if (outcome.kind === "duplicate") {
           local.known = (local.known ?? 0) + 1;
-          continue;
+          return;
         }
         local.received = (local.received ?? 0) + 1;
         try {
@@ -143,7 +149,19 @@ export function createMessageHandler(
           // The file is kept; the sweep of a later run queues it again.
           log.warn("could not queue a file for reading");
         }
+      };
+      // One part that fails (storing, say) must not hold back the other parts
+      // of its mail: they are stored first, then the mail is tried again.
+      let partError: unknown = null;
+      for (const part of picked.parts) {
+        try {
+          await handlePart(part);
+        } catch (err) {
+          if (err instanceof StopRun || isConnectionLost(err)) throw err;
+          partError ??= err;
+        }
       }
+      if (partError) throw partError;
       done = true;
     } finally {
       // A mail that throws is read again next run: count it once it is done.

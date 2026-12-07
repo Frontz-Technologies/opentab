@@ -10,7 +10,7 @@ import {
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
-import { getAccountRow, isMailboxEnabled } from "./account";
+import { getAccountRow, isMailboxEnabled, sameDestination } from "./account";
 import { createMessageHandler } from "./handle-message";
 import {
   MAX_FILES_PER_DAY,
@@ -46,6 +46,29 @@ function storedGivenUp(counts: unknown): SkippedItem[] {
               name: "",
               date: typeof i.date === "string" ? i.date.slice(0, 10) : null,
               uid: i.uid,
+            },
+          ]
+        : [],
+    )
+    .slice(-MAX_RECENT_SKIPPED);
+}
+
+/**
+ * The files skipped in earlier runs, read back from the saved counts, so the
+ * status card keeps listing them (newest last) until the folder is re-read.
+ */
+function storedRecentSkipped(counts: unknown): SkippedItem[] {
+  const list = (counts as { recentSkipped?: unknown } | null)?.recentSkipped;
+  if (!Array.isArray(list)) return [];
+  return list
+    .flatMap((i): SkippedItem[] =>
+      typeof i?.reason === "string" && typeof i?.name === "string"
+        ? [
+            {
+              reason: i.reason,
+              name: i.name,
+              date: typeof i.date === "string" ? i.date.slice(0, 10) : null,
+              ...(typeof i.uid === "number" ? { uid: i.uid } : {}),
             },
           ]
         : [],
@@ -142,15 +165,25 @@ export async function processMailboxPoll(
   const tally: Partial<RunCounts> = {
     ...emptyCounts(),
     givenUp: storedGivenUp(previous?.lastCountsJson),
+    recentSkipped: storedRecentSkipped(previous?.lastCountsJson),
   };
   /**
    * Whether the run may bring in one more file: this is still the same
-   * mailbox and it is on, and the run and day limits have room. `stored` is
+   * mailbox (same account, server, login and folder) and it is on, and the
+   * run and day limits have room. `stored` is
    * what the current mail has already stored, not yet in the tally.
    */
   const mayBringIn = async (stored: number): Promise<boolean> => {
     const current = await getAccountRow(orgId);
-    if (!current || !current.enabled || current.id !== row.id) return false;
+    if (
+      !current ||
+      !current.enabled ||
+      current.id !== row.id ||
+      current.folder !== row.folder ||
+      !sameDestination(current, row)
+    ) {
+      return false;
+    }
     if ((tally.received ?? 0) + stored >= MAX_FILES_PER_RUN) {
       tally.pausedBy = "run_limit";
       return false;
