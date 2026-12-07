@@ -6,6 +6,8 @@ import {
   registerTestUser,
 } from "./helpers";
 
+const CLIENT = "Overdue Fact Client";
+
 let page: Page;
 
 const MONTHS = [
@@ -50,7 +52,7 @@ async function pickDueDate(daysAgo: number) {
 
 async function publishInvoice(price: string, dueDaysAgo: number | null) {
   await page.goto("/invoices/new");
-  await pickClient(page, "Overdue Client");
+  await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price });
   if (dueDaysAgo !== null) await pickDueDate(dueDaysAgo);
@@ -58,8 +60,12 @@ async function publishInvoice(price: string, dueDaysAgo: number | null) {
   await page.waitForURL("**/invoices", { timeout: 15000 });
 }
 
+// One per invoice of this spec's client: a table row on desktop, a card on
+// mobile. Other specs share the organisation, so the list holds more.
 const rows = () =>
-  page.locator('a[href^="/invoices/"]:not([href="/invoices/new"]):visible');
+  page
+    .locator("tbody tr:visible, a[href^='/invoices/']:visible")
+    .filter({ hasText: CLIENT });
 
 test.beforeAll(async ({ browser, baseURL }, testInfo) => {
   page = await browser.newPage({
@@ -67,7 +73,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     viewport: testInfo.project.use.viewport,
   });
   await registerTestUser(page);
-  await createContact(page, { company: "Overdue Client" });
+  await createContact(page, { company: CLIENT });
   // Two invoices past their due date, one with no due date.
   await publishInvoice("100", 45);
   await publishInvoice("250", 20);
@@ -109,8 +115,6 @@ test("the overdue badge is on the same two invoices", async () => {
   await page.goto("/invoices");
   await expect(rows()).toHaveCount(3, { timeout: 15000 });
   // A table row on desktop, a card on mobile; the chip is neither.
-  const marked = page
-    .locator("tbody tr:visible, a[href^='/invoices/']:visible")
-    .filter({ hasText: "Overdue" });
+  const marked = rows().filter({ hasText: "Overdue" });
   await expect(marked).toHaveCount(2);
 });
