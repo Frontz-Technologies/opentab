@@ -7,6 +7,18 @@ import type { ToolContext } from "./types";
 import { todayInZone } from "./period";
 
 const MAX_SOURCES = 25;
+const MAX_CAVEATS = 16;
+
+/**
+ * Things the reader must not assume away: an estimate, a guess, a gap in the
+ * data. The text is fixed English per code; a UI translates by code.
+ */
+export const CAVEAT_TEXT = {
+  supplier_credit_notes_not_modelled:
+    "Credit notes received from suppliers are not recorded in OpenTab, so they are not subtracted.",
+} as const;
+
+export type CaveatCode = keyof typeof CAVEAT_TEXT;
 
 export const metaSchema = z.object({
   asOf: z.iso.datetime(),
@@ -14,7 +26,7 @@ export const metaSchema = z.object({
   timeZone: z.string(),
   currency: z.string().length(3),
   basis: z.object({
-    dateField: z.enum(["issue_date", "due_date"]),
+    dateField: z.enum(["issue_date", "due_date", "expense_date"]),
     amounts: z.enum(["gross_incl_vat", "net_excl_vat"]),
     statuses: z.array(z.string()),
     creditNotes: z.enum(["netted", "not_applied"]),
@@ -24,13 +36,22 @@ export const metaSchema = z.object({
   sources: z
     .array(
       z.object({
-        type: z.enum(["invoices", "invoice", "contact"]),
+        type: z.enum(["invoices", "invoice", "contact", "expenses", "expense"]),
         id: z.string(),
         label: z.string(),
       }),
     )
     .max(MAX_SOURCES),
   sourceCount: z.number().int(),
+  /** Known limits of these figures. Empty when there are none. */
+  caveats: z
+    .array(
+      z.object({
+        code: z.enum(Object.keys(CAVEAT_TEXT) as [CaveatCode, ...CaveatCode[]]),
+        text: z.string(),
+      }),
+    )
+    .max(MAX_CAVEATS),
   /** Oldest successful connector sync, or null when the org has none. */
   lastSynced: z.iso.datetime().nullable(),
 });
@@ -53,6 +74,7 @@ export async function buildMeta(
   basis: ReportBasis,
   sources: MetaSource[],
   sourceCount: number = sources.length,
+  caveats: CaveatCode[] = [],
 ): Promise<Meta> {
   const now = ctx.now();
   return {
@@ -63,6 +85,7 @@ export async function buildMeta(
     basis,
     sources: sources.slice(0, MAX_SOURCES),
     sourceCount,
+    caveats: caveats.map((code) => ({ code, text: CAVEAT_TEXT[code] })),
     lastSynced: await oldestSync(ctx),
   };
 }
