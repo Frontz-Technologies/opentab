@@ -9,6 +9,7 @@ import { z } from "zod";
 import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
 import {
   MydataIntegration,
+  getSyncStatus,
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
 } from "@/lib/country/providers/gr/integrations/mydata";
@@ -209,4 +210,11 @@ export async function getMyDataCredentialsStatus() {
     isActive: cred.isActive,
     lastValidatedAt: cred.lastValidatedAt,
   };
+}
+
+/** Everyone in the organisation may see the sync status; it is read only. */
+export async function getMyDataSyncStatus() {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  return getSyncStatus(session.org.id);
 }

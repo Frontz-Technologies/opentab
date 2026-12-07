@@ -31,6 +31,8 @@ import {
 
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
+export { getSyncStatus } from "./inbound/status";
+export type { DirectionStatus, SyncStatus } from "./inbound/status";
 
 const log = createLogger("mydata");
 
