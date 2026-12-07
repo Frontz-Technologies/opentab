@@ -30,6 +30,8 @@ interface InvoiceListProps {
   today: string;
   /** The server already limited the rows to overdue invoices (`?filter=overdue`). */
   overdueOnly?: boolean;
+  /** The chip to start on when the page opens without the overdue filter. */
+  initialFilter?: "draft" | "sent" | "paid";
   baseCurrency: string;
   showMyData?: boolean;
   mydataStatusByInvoice?: Record<string, number | null>;
@@ -126,6 +128,7 @@ export function InvoiceList({
   invoices,
   today,
   overdueOnly = false,
+  initialFilter,
   baseCurrency,
   showMyData,
   mydataStatusByInvoice,
@@ -134,7 +137,7 @@ export function InvoiceList({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
-    overdueOnly ? "overdue" : "all",
+    overdueOnly ? "overdue" : (initialFilter ?? "all"),
   );
 
   const filtered = invoices.filter((inv) => {
@@ -151,7 +154,8 @@ export function InvoiceList({
   const changeFilter = (key: StatusFilter) => {
     if (key === "overdue" && !overdueOnly)
       router.push("/invoices?filter=overdue");
-    else if (key !== "overdue" && overdueOnly) router.push("/invoices");
+    else if (key !== "overdue" && overdueOnly)
+      router.push(key === "all" ? "/invoices" : `/invoices?status=${key}`);
     else setStatusFilter(key);
   };
   const filters: { key: StatusFilter; label: string }[] = [

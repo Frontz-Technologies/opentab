@@ -111,6 +111,34 @@ test("the Overdue chip opens the same filtered list and All brings the rest back
   await expect(rows()).toHaveCount(3);
 });
 
+test("a chip clicked on the Overdue list is the one applied, also after reload and back", async () => {
+  const chip = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  for (const name of ["Paid", "Draft", "Sent"]) {
+    await page.goto("/invoices?filter=overdue");
+    await expect(rows()).toHaveCount(2, { timeout: 15000 });
+
+    await chip(name).click();
+    await page.waitForURL(`**/invoices?status=${name.toLowerCase()}`);
+    await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
+    await expect(chip("All")).toHaveAttribute("aria-pressed", "false");
+    // None of the three invoices is paid, draft or sent-and-not-overdue.
+    await expect(rows()).toHaveCount(0);
+
+    await page.reload();
+    await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
+
+    await page.goBack();
+    await page.waitForURL("**/invoices?filter=overdue");
+    await expect(chip("Overdue")).toHaveAttribute("aria-pressed", "true");
+    await expect(rows()).toHaveCount(2);
+
+    await page.goForward();
+    await page.waitForURL(`**/invoices?status=${name.toLowerCase()}`);
+    await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
 test("the overdue badge is on the same two invoices", async () => {
   await page.goto("/invoices");
   await expect(rows()).toHaveCount(3, { timeout: 15000 });
