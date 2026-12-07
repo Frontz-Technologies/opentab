@@ -1063,7 +1063,9 @@
       "missingTitle": "Documentos sin archivo",
       "exceptionsTitle": "Otros elementos por revisar",
       "empty": "No hay documentos en este mes.",
-      "view": "Ver"
+      "view": "Ver",
+      "leftOut": "Los documentos cancelados y los borradores se dejan fuera a propósito.",
+      "andMore": "y {count} más"
     },
     "section": {
       "issued": "Emitidos",
@@ -1104,6 +1106,7 @@
     "missingFile": {
       "title": "Documentos sin archivo",
       "intro": "Estos documentos no tienen archivo adjunto. Añada los archivos y cree el paquete de nuevo.",
+      "leftOut": "Los documentos cancelados y los borradores se dejan fuera a propósito.",
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Emitidos",
       "received": "Recibidos",

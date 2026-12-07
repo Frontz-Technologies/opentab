@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import type { MonthChecklist } from "@/lib/accountant-package";
+import { monthRange, type MonthChecklist } from "@/lib/accountant-package";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const DOCUMENT_HREF = {
@@ -21,6 +21,9 @@ const SHOWN_EXCEPTION_KINDS = [
   "unprocessed_source_record",
   "open_flag",
 ] as const;
+
+/** A month can have hundreds of open items; the rest is on the documents page. */
+const MAX_REVIEW_ROWS = 20;
 
 function exceptionHref(row: MonthChecklist["exceptions"][number]) {
   if (row.expenseId) return `/expenses/${row.expenseId}`;
@@ -50,9 +53,12 @@ export async function ChecklistSection({
   const reviewRows = exceptions.filter((e) =>
     (SHOWN_EXCEPTION_KINDS as readonly string[]).includes(e.kind),
   );
+  const shownRows = reviewRows.slice(0, MAX_REVIEW_ROWS);
+  const hiddenCount = reviewRows.length - shownRows.length;
+  const { from, to } = monthRange(checklist.period);
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{t("checklist.title")}</CardTitle>
       </CardHeader>
@@ -62,6 +68,10 @@ export async function ChecklistSection({
           <Count label={t("checklist.received")} value={counts.received} />
           <Count label={t("checklist.missing")} value={counts.missing} />
         </div>
+
+        <p className="text-sm text-on-surface-variant">
+          {t("checklist.leftOut")}
+        </p>
 
         {total === 0 && (
           <p className="text-sm text-on-surface-variant">
@@ -106,13 +116,13 @@ export async function ChecklistSection({
           </section>
         )}
 
-        {reviewRows.length > 0 && (
+        {shownRows.length > 0 && (
           <section data-testid="accountant-exceptions">
             <h2 className="mb-2 font-headline text-sm font-semibold text-on-surface">
               {t("checklist.exceptionsTitle")}
             </h2>
             <ul className="flex flex-col gap-1">
-              {reviewRows.map((row, i) => {
+              {shownRows.map((row, i) => {
                 const href = exceptionHref(row);
                 return (
                   <li
@@ -137,6 +147,15 @@ export async function ChecklistSection({
                 );
               })}
             </ul>
+            {hiddenCount > 0 && (
+              <Link
+                href={`/documents?tab=todo&from=${from}&to=${to}`}
+                className="mt-2 inline-block text-sm text-primary hover:underline"
+                data-testid="accountant-exceptions-more"
+              >
+                {t("checklist.andMore", { count: hiddenCount })}
+              </Link>
+            )}
           </section>
         )}
       </CardContent>

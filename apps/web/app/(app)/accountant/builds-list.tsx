@@ -34,7 +34,9 @@ export async function BuildsList({
   const t = await getTranslations("accountant.builds");
 
   return (
-    <Card>
+    // min-w-0: as a flex item the card would grow to the table's width and
+    // push the page sideways; with it the table scrolls inside the card.
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{t("title")}</CardTitle>
       </CardHeader>

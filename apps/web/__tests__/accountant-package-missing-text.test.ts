@@ -41,6 +41,7 @@ describe("renderMissingText", () => {
         "Documents without a file",
         "",
         "These documents have no file attached. Add the files and build the package again.",
+        "Cancelled and draft documents are left out on purpose.",
         "",
         "Received | 2026-03-15 | Supplier | S-4",
         "Issued | 2026-03-20 | - | -",
@@ -51,13 +52,13 @@ describe("renderMissingText", () => {
 
   it("writes Greek and Spanish text", async () => {
     const el = await loadMissingTranslator("el");
-    expect(renderMissingText(el.t, lines)).toContain(
-      "Ληφθέντα | 2026-03-15 | Supplier | S-4",
-    );
+    const elText = renderMissingText(el.t, lines);
+    expect(elText).toContain("Ληφθέντα | 2026-03-15 | Supplier | S-4");
+    expect(elText).toContain("πρόχειρα");
     const es = await loadMissingTranslator("es");
-    expect(renderMissingText(es.t, lines)).toContain(
-      "Recibidos | 2026-03-15 | Supplier | S-4",
-    );
+    const esText = renderMissingText(es.t, lines);
+    expect(esText).toContain("Recibidos | 2026-03-15 | Supplier | S-4");
+    expect(esText).toContain("borradores");
   });
 
   it("uses English for an unknown locale", async () => {
