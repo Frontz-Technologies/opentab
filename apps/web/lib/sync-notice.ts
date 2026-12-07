@@ -16,8 +16,8 @@ export type SyncNoticeState = "error" | "stale";
 
 /**
  * What a sync row needs the user to know. `error` when the last run failed;
- * `stale` when nothing has succeeded for a day (this also catches a stopped
- * worker). Null for a paused connector and for a healthy one.
+ * `stale` a day after the last success, save or resume (this also catches a
+ * stopped worker). Null for a paused connector and for a healthy one.
  */
 export function syncNoticeState(
   row: SyncRow,
@@ -26,8 +26,6 @@ export function syncNoticeState(
   if (!row.enabled) return null;
   if (row.lastError) return "error";
   // A save or resume restarts the day, even after an old success.
-  const last = row.lastSuccessAt
-    ? new Date(Math.max(row.lastSuccessAt.getTime(), row.since.getTime()))
-    : row.since;
-  return now.getTime() - last.getTime() >= SYNC_STALE_MS ? "stale" : null;
+  const last = Math.max(row.lastSuccessAt?.getTime() ?? 0, row.since.getTime());
+  return now.getTime() - last >= SYNC_STALE_MS ? "stale" : null;
 }
