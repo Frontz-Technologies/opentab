@@ -26,6 +26,7 @@ export const CAVEAT_TEXT = {
     "At least one connector failed its last sync, so documents from the source may be missing.",
   period_open:
     "The VAT period has not ended yet, so these figures can still change.",
+  month_open: "The month has not ended yet, so the checklist can still change.",
   vat_period_assumed:
     "No VAT filing period is set for this business, so quarterly (calendar quarters) is assumed.",
   carry_forward_not_modelled:
