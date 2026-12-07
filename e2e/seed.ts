@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // Direct database rows for e2e checks the UI cannot set up (a package whose
@@ -54,39 +55,72 @@ export async function getTestOrg(
   return { userId: rows[0].user_id, orgId: rows[0].org_id };
 }
 
-/** A `ready` package of this month whose end date passed two days ago. It has no file. */
-export async function seedExpiredPackage(
+/**
+ * Where the app under test reads stored files: UPLOADS_DIR, else `uploads`
+ * in the web app's working directory (CI and the local Playwright server both
+ * start it from `apps/web`).
+ */
+function uploadsDir(): string {
+  return path.resolve(
+    process.env.UPLOADS_DIR || path.join(__dirname, "../apps/web/uploads"),
+  );
+}
+
+// An empty ZIP: the 22-byte end-of-central-directory record.
+const EMPTY_ZIP = Buffer.concat([
+  Buffer.from([0x50, 0x4b, 0x05, 0x06]),
+  Buffer.alloc(18),
+]);
+
+/**
+ * A `ready` package of this month with a real ZIP on disk, so the download
+ * route answers 200 until a guard (org, end date) refuses it.
+ */
+export async function seedPackage(
   orgId: string,
   userId: string,
 ): Promise<string> {
   const sql = getSql();
-  const [row] = await sql`
+  const id = randomUUID();
+  const key = `${orgId}/packages/${id}.zip`;
+  const file = path.join(uploadsDir(), key);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, EMPTY_ZIP);
+  await sql`
     INSERT INTO accountant_package
-      (org_id, period, status, file_size, entry_count, missing_count, created_by, expires_at)
+      (id, org_id, period, status, file_path, file_size, entry_count, missing_count, created_by, expires_at)
     VALUES
-      (${orgId}, ${currentPeriod()}, 'ready', 1234, 3, 0, ${userId},
-       (now() AT TIME ZONE 'UTC') - interval '2 days')
-    RETURNING id`;
-  return row.id;
+      (${id}, ${orgId}, ${currentPeriod()}, 'ready', ${key}, ${EMPTY_ZIP.length}, 3, 0, ${userId},
+       (now() AT TIME ZONE 'UTC') + interval '10 days')`;
+  return id;
 }
 
-/** A new organisation with one `ready` package, created by the given user. */
-export async function seedOtherOrgPackage(
-  userId: string,
-): Promise<{ orgId: string; packageId: string }> {
+/** Moves a package to another organisation. Its file stays where it is. */
+export async function movePackageToOrg(
+  packageId: string,
+  orgId: string,
+): Promise<void> {
+  const sql = getSql();
+  await sql`UPDATE accountant_package SET org_id = ${orgId} WHERE id = ${packageId}`;
+}
+
+/** Sets a package's end date to two days ago. */
+export async function expirePackage(packageId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    UPDATE accountant_package
+    SET expires_at = (now() AT TIME ZONE 'UTC') - interval '2 days'
+    WHERE id = ${packageId}`;
+}
+
+/** A new, empty organisation. */
+export async function seedOtherOrg(): Promise<string> {
   const sql = getSql();
   const slug = `e2e-other-${randomUUID().slice(0, 8)}`;
   const [org] = await sql`
     INSERT INTO organisation (name, slug, country_code)
     VALUES (${slug}, ${slug}, 'GR') RETURNING id`;
-  const [pkg] = await sql`
-    INSERT INTO accountant_package
-      (org_id, period, status, file_size, entry_count, missing_count, created_by, expires_at)
-    VALUES
-      (${org.id}, ${currentPeriod()}, 'ready', 1234, 3, 0, ${userId},
-       (now() AT TIME ZONE 'UTC') + interval '10 days')
-    RETURNING id`;
-  return { orgId: org.id, packageId: pkg.id };
+  return org.id;
 }
 
 /** A myDATA expense of this month with no attachment. Returns its id and supplier name. */
@@ -113,7 +147,11 @@ export async function removeSeeded(ids: {
 }): Promise<void> {
   const sql = getSql();
   for (const id of ids.packages ?? []) {
-    await sql`DELETE FROM accountant_package WHERE id = ${id}`;
+    const rows = await sql`
+      DELETE FROM accountant_package WHERE id = ${id} RETURNING file_path`;
+    if (rows[0]?.file_path) {
+      await rm(path.join(uploadsDir(), rows[0].file_path), { force: true });
+    }
   }
   for (const id of ids.expenses ?? []) {
     await sql`DELETE FROM expense WHERE id = ${id}`;
