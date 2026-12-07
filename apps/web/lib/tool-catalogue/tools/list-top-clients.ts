@@ -51,7 +51,7 @@ export const listTopClients = defineCatalogueTool({
   title: "Top clients by revenue",
   description:
     `Clients ranked by revenue for a period, with each client's share of total revenue, plus top-1 and top-3 share (limit 1 to ${MAX_LIMIT}, default 10). ` +
-    "Shares are percentages of the revenue total and are null when that total is not positive. otherTotal is revenue not listed (smaller clients, credit-note-only clients). " +
+    "Shares are percentages of the revenue total and are null when that total is not positive. otherTotal is the revenue of clients cut off by the limit (it can be negative). " +
     describeBasis(REVENUE_BASIS),
   inputSchema,
   outputSchema,

@@ -21,6 +21,7 @@ export {
   REVENUE_CREDIT_NOTE_STATUSES,
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
+export { resolveReclaimsVat } from "./vat-status";
 export type { ReportBasis } from "./basis";
 export type {
   AgeingBucketName,

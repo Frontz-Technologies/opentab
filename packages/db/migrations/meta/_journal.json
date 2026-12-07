@@ -40,15 +40,22 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1796572247113,
-      "tag": "0005_demonic_mauler",
+      "when": 1796591294163,
+      "tag": "0005_loud_cable",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1796577033882,
-      "tag": "0006_dry_adam_destine",
+      "when": 1796630023101,
+      "tag": "0006_colossal_hawkeye",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796630200633,
+      "tag": "0007_confused_legion",
       "breakpoints": true
     }
   ]
