@@ -88,6 +88,15 @@ function matchesStatus(
   return true;
 }
 
+function matchesSearch(inv: Invoice, search: string): boolean {
+  const needle = search.toLowerCase();
+  return (
+    !search ||
+    (inv.invoiceNumber?.toLowerCase().includes(needle) ?? false) ||
+    inv.contactName.toLowerCase().includes(needle)
+  );
+}
+
 /** The page a chip opens when the overdue filter (a server filter) changes. */
 function filterHref(key: StatusFilter, search: string): string {
   let href = "/invoices";
@@ -152,14 +161,10 @@ export function InvoiceList({
     overdueOnly ? "overdue" : (initialFilter ?? "all"),
   );
 
-  const filtered = invoices.filter((inv) => {
-    const matchesSearch =
-      !search ||
-      (inv.invoiceNumber?.toLowerCase().includes(search.toLowerCase()) ??
-        false) ||
-      inv.contactName.toLowerCase().includes(search.toLowerCase());
-    return matchesSearch && matchesStatus(inv, statusFilter, today);
-  });
+  const filtered = invoices.filter(
+    (inv) =>
+      matchesSearch(inv, search) && matchesStatus(inv, statusFilter, today),
+  );
 
   // "Overdue" is a server filter, so its count and pages cover every invoice,
   // not only the page on screen; the other chips filter the loaded page.
