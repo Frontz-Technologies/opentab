@@ -22,3 +22,5 @@ export type {
   ExtractedExpenseData,
   ExtractedDocumentType,
 } from "./ai-extraction";
+export { lockExpense } from "./lock-expense";
+export type { ExpenseTx } from "./lock-expense";
