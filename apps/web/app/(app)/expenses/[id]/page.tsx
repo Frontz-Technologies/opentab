@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { z } from "zod";
 import { ArrowLeft, Download, Paperclip } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -15,6 +16,23 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
 import { SaveSupplierBanner } from "./save-supplier-banner";
 
+async function loadCategoryName(
+  orgId: string,
+  categoryId: string | null,
+): Promise<string | null> {
+  if (!categoryId) return null;
+  const [cat] = await db
+    .select()
+    .from(expenseCategories)
+    .where(
+      and(
+        eq(expenseCategories.id, categoryId),
+        eq(expenseCategories.orgId, orgId),
+      ),
+    );
+  return cat?.name ?? null;
+}
+
 export default async function ExpenseDetailPage({
   params,
 }: {
@@ -23,6 +41,7 @@ export default async function ExpenseDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  if (!z.string().uuid().safeParse(id).success) notFound();
 
   const t = await getTranslations("expenses");
 
@@ -44,25 +63,16 @@ export default async function ExpenseDetailPage({
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
 
-  let categoryName: string | null = null;
-  if (expense.categoryId) {
-    const [cat] = await db
-      .select()
-      .from(expenseCategories)
-      .where(
-        and(
-          eq(expenseCategories.id, expense.categoryId),
-          eq(expenseCategories.orgId, session.org.id),
-        ),
-      );
-    categoryName = cat?.name ?? null;
-  }
+  const categoryName = await loadCategoryName(
+    session.org.id,
+    expense.categoryId,
+  );
 
   const supplier = expense.contactName ?? "—";
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/expenses"
@@ -74,7 +84,10 @@ export default async function ExpenseDetailPage({
             {expense.expenseNumber}
           </h1>
         </div>
-        <ExpenseActions expense={expense} />
+        <ExpenseActions
+          expense={expense}
+          canEdit={session.role !== "accountant"}
+        />
       </div>
 
       {expense.source === "ai_extract" &&
@@ -149,85 +162,87 @@ export default async function ExpenseDetailPage({
         </div>
       </div>
 
-      {items.length > 0 && (
-        <div className="bg-surface-container rounded-xl p-6">
-          <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
-            {t("lineItems")}
-          </h3>
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-on-surface/10">
-                <th className="text-left px-2 py-2 font-label text-sm text-on-surface/60">
-                  {t("itemName")}
-                </th>
-                <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
-                  {t("quantity")}
-                </th>
-                <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
-                  {t("unitPrice")}
-                </th>
-                <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
-                  {t("taxRate")}
-                </th>
-                <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
-                  {t("lineTotal")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} className="border-b border-on-surface/5">
-                  <td className="px-2 py-3">
-                    <p className="text-on-surface text-sm font-medium">
-                      {item.name}
-                    </p>
-                    {item.description && (
-                      <p className="text-on-surface/50 text-xs">
-                        {item.description}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                    {item.quantity}
-                  </td>
-                  <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                    {item.unitPrice}
-                  </td>
-                  <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                    {item.taxRate}%
-                  </td>
-                  <td className="px-2 py-3 text-right text-sm font-mono text-on-surface font-medium">
-                    {item.lineTotal}
-                  </td>
+      <div className="bg-surface-container rounded-xl p-6">
+        {items.length > 0 && (
+          <>
+            <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
+              {t("lineItems")}
+            </h3>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-on-surface/10">
+                  <th className="text-left px-2 py-2 font-label text-sm text-on-surface/60">
+                    {t("itemName")}
+                  </th>
+                  <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
+                    {t("quantity")}
+                  </th>
+                  <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
+                    {t("unitPrice")}
+                  </th>
+                  <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
+                    {t("taxRate")}
+                  </th>
+                  <th className="text-right px-2 py-2 font-label text-sm text-on-surface/60">
+                    {t("lineTotal")}
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.id} className="border-b border-on-surface/5">
+                    <td className="px-2 py-3">
+                      <p className="text-on-surface text-sm font-medium">
+                        {item.name}
+                      </p>
+                      {item.description && (
+                        <p className="text-on-surface/50 text-xs">
+                          {item.description}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
+                      {item.quantity}
+                    </td>
+                    <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
+                      {item.unitPrice}
+                    </td>
+                    <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
+                      {item.taxRate}%
+                    </td>
+                    <td className="px-2 py-3 text-right text-sm font-mono text-on-surface font-medium">
+                      {item.lineTotal}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
 
-          <div className="flex justify-end mt-4">
-            <div className="w-64 space-y-1 text-sm">
-              <div className="flex justify-between text-on-surface/60">
-                <span>{t("subtotal")}</span>
-                <span className="font-mono">{expense.subtotal}</span>
-              </div>
-              <div className="flex justify-between text-on-surface/60">
-                <span>{t("taxAmount")}</span>
-                <span className="font-mono">{expense.taxAmount}</span>
-              </div>
-              <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
-                <span>{t("total")}</span>
-                <MoneyWithBase
-                  amount={expense.total}
-                  currencyCode={expense.currencyCode}
-                  exchangeRate={expense.exchangeRate}
-                  baseCurrency={session.org.defaultCurrency}
-                  className="font-mono"
-                />
-              </div>
+        <div className="flex justify-end mt-4">
+          <div className="w-64 space-y-1 text-sm">
+            <div className="flex justify-between text-on-surface/60">
+              <span>{t("subtotal")}</span>
+              <span className="font-mono">{expense.subtotal}</span>
+            </div>
+            <div className="flex justify-between text-on-surface/60">
+              <span>{t("taxAmount")}</span>
+              <span className="font-mono">{expense.taxAmount}</span>
+            </div>
+            <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
+              <span>{t("total")}</span>
+              <MoneyWithBase
+                amount={expense.total}
+                currencyCode={expense.currencyCode}
+                exchangeRate={expense.exchangeRate}
+                baseCurrency={session.org.defaultCurrency}
+                className="font-mono"
+              />
             </div>
           </div>
         </div>
-      )}
+      </div>
 
       {attachments.length > 0 && (
         <div className="bg-surface-container rounded-xl p-6">
