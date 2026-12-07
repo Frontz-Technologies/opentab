@@ -35,7 +35,7 @@ interface Decimal {
 
 const DECIMAL_PREFIX = /^\s*([+-]?)(\d*)(?:\.(\d*))?/;
 
-/** Reads a leading decimal such as "-42.50" (like parseFloat), or null. */
+/** Reads a leading plain decimal such as "-42.50" (no exponent), or null. */
 function parseDecimal(input: string): Decimal | null {
   const match = DECIMAL_PREFIX.exec(input);
   if (!match) return null;
