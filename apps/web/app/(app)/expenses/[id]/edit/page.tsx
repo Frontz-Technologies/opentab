@@ -94,6 +94,9 @@ export default async function EditExpensePage({
         expenseId={id}
         version={expenseVersion(expense)}
         savedTotal={expense.total}
+        savedSubtotal={expense.subtotal}
+        savedTax={expense.taxAmount}
+        hasItems={items.length > 0}
         locked={locked}
         contacts={supplierContacts}
         groups={groups}
