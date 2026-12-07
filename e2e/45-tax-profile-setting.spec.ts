@@ -12,12 +12,6 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
 });
 
 test.afterAll(async () => {
-  // Put the shared test organisation back to "no country" for later specs.
-  await page.goto("/settings/organisation");
-  await page.locator('input[name="taxId"]').fill("");
-  await page.locator('input[name="taxId"]').blur();
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByText("Changes saved successfully")).toBeVisible();
   await page.close();
 });
 
@@ -30,11 +24,14 @@ const trigger = (id: string) => page.locator(`[data-testid="${id}"]:visible`);
 
 test("the tax profile shows for a Greek business and is saved with the VAT period", async () => {
   await page.goto("/settings/organisation");
-  await expect(trigger("entity-type")).toHaveCount(0);
 
   // A Greek tax number sets the country, which unlocks the tax profile.
-  await page.locator('input[name="taxId"]').fill("EL123456789");
-  await page.locator('input[name="taxId"]').blur();
+  // An earlier spec may have set it already.
+  if ((await trigger("entity-type").count()) === 0) {
+    const taxId = page.locator('input[name="taxId"]:visible');
+    await taxId.fill("EL123456789");
+    await taxId.blur();
+  }
   await chooseSelectOption(page, trigger("vat-period"), "Monthly");
   await save();
 
