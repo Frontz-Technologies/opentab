@@ -25,10 +25,7 @@ import {
 } from "@/lib/invoicing/calculations";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
-import {
-  EXTERNAL_INVOICE_CODE,
-  isExternalInvoice,
-} from "@/lib/invoicing/assert-not-external";
+import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,

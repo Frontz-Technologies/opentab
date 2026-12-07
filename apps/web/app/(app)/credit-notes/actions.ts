@@ -15,10 +15,7 @@ import {
   activities,
 } from "@/lib/entities";
 import { contacts, invoices } from "@opentab/db/schema";
-import {
-  EXTERNAL_INVOICE_CODE,
-  isExternalInvoice,
-} from "@/lib/invoicing/assert-not-external";
+import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,

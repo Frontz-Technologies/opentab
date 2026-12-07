@@ -5,3 +5,9 @@
 export { renderInvoicePdf } from "./render-invoice-pdf";
 export type { RenderedPdf } from "./render-invoice-pdf";
 export { renderCreditNotePdf } from "./render-credit-note-pdf";
+export {
+  assertNotExternal,
+  EXTERNAL_INVOICE_CODE,
+  ExternalInvoiceError,
+  isExternalInvoice,
+} from "./assert-not-external";

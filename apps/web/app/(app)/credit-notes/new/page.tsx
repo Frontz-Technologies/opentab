@@ -6,7 +6,7 @@ import { Plus, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { contacts, invoices } from "@opentab/db/schema";
-import { isExternalInvoice } from "@/lib/invoicing/assert-not-external";
+import { isExternalInvoice } from "@/lib/invoicing";
 import { CreditNoteForm } from "./credit-note-form";
 
 export default async function NewCreditNotePage({
