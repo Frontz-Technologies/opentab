@@ -215,6 +215,8 @@ describe("overdue and the earlier period are one rule", () => {
     expect(data.revenue.previousValue).toBe(tool.comparison.total);
     expect(data.revenue.changePercent).toBe(52.5);
     expect(data.comparisonLabel).toBe("comparedWithSoFar");
+    // Up 52.5% so far, but the month is not over: no "Revenue is up".
+    expect(data.insights.map((i) => i.id)).not.toContain("revenue-trend");
   });
 
   it("has no earlier period for all time", async () => {

@@ -317,7 +317,7 @@ describe("vatFilingInsight", () => {
   it.each([
     ["2026-12-15", "VAT period ends in 16 days"],
     ["2026-12-30", "VAT period ends in 1 day"],
-    ["2026-12-31", "VAT period ends in 0 days"],
+    ["2026-12-31", "VAT period ends today"],
     ["2026-03-20", "VAT period ends in 11 days"],
   ])("on %s says %s", (today, title) => {
     expect(vatFilingInsight(gr(today))?.title).toBe(title);

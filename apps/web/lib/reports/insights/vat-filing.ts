@@ -19,7 +19,10 @@ export function vatFilingInsight(ctx: InsightContext): InsightCard | null {
     id: "vat-filing",
     type: "info",
     icon: "Calendar",
-    title: `VAT period ends in ${daysUntil} day${daysUntil !== 1 ? "s" : ""}`,
+    title:
+      daysUntil === 0
+        ? "VAT period ends today"
+        : `VAT period ends in ${daysUntil} day${daysUntil !== 1 ? "s" : ""}`,
     description: "Prepare your VAT report.",
     action: { label: "View VAT report", href: "/reports/vat" },
   };
