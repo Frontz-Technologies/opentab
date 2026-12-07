@@ -9,6 +9,15 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     viewport: testInfo.project.use.viewport,
   });
   await registerTestUser(page);
+  // The VAT report and its period setting exist for Greece only.
+  await page.goto("/settings/organisation");
+  await chooseSelectOption(
+    page,
+    page.getByRole("button", { name: "Country", exact: true }),
+    "Greece",
+  );
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Changes saved successfully")).toBeVisible();
 });
 
 test.afterAll(async () => {
@@ -50,6 +59,7 @@ test("the VAT report opens on the period the business files for", async () => {
 
   const month = currentPeriod(1);
   await page.goto("/reports/vat");
+  await expect(page).toHaveURL(/\/reports\/vat$/);
   const range = page.getByRole("button", { name: "Date range" });
   await expect(range).toContainText(month.start, { timeout: 15000 });
   await expect(range).toContainText(month.end);
@@ -69,6 +79,7 @@ test("setting it back to not set keeps the page on the assumed quarter", async (
   ).toContainText("Not set");
   const quarter = currentPeriod(3);
   await page.goto("/reports/vat");
+  await expect(page).toHaveURL(/\/reports\/vat$/);
   await expect(page.getByRole("button", { name: "Date range" })).toContainText(
     quarter.start,
     { timeout: 15000 },

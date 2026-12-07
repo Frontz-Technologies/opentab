@@ -46,6 +46,8 @@ export const outputSchema = z.object({
     .object({
       expensesMissingVat: z.number().int(),
       unprocessedSourceRecords: z.number().int(),
+      /** Unresolved conflicts on documents dated in the period. */
+      openFlags: z.number().int(),
     })
     .nullable(),
   /** No filing deadline is defined for any country yet. */
