@@ -1,8 +1,14 @@
 import { headers } from "next/headers";
 import { auth } from "./auth-server";
-import { orgMemberships, organisations } from "@opentab/db/schema";
+import {
+  orgMemberships,
+  organisations,
+  userPreferences,
+} from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
+
+const LOCALES = ["en", "el", "es"];
 
 export type SessionContext = {
   user: { id: string; name: string; email: string; locale: string };
@@ -37,13 +43,19 @@ export async function getSession(): Promise<SessionContext | null> {
 
   if (!session?.user) return null;
 
-  const [membership] = await db
-    .select()
+  // The language is a stored preference, not a Better Auth user field.
+  const [row] = await db
+    .select({ membership: orgMemberships, locale: userPreferences.locale })
     .from(orgMemberships)
+    .leftJoin(
+      userPreferences,
+      eq(userPreferences.userId, orgMemberships.userId),
+    )
     .where(eq(orgMemberships.userId, session.user.id))
     .limit(1);
 
-  if (!membership) return null;
+  if (!row) return null;
+  const { membership } = row;
 
   const [org] = await db
     .select()
@@ -58,7 +70,7 @@ export async function getSession(): Promise<SessionContext | null> {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
-      locale: (session.user as any).locale || "en",
+      locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
     },
     org: {
       id: org.id,
