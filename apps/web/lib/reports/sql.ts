@@ -46,8 +46,13 @@ const COUNTED_CREDIT_NOTES = REVENUE_CREDIT_NOTE_STATUSES.map((s) =>
  * organisation, in the invoice's own currency) add up to its total, to the
  * cent. A note in another currency does not count towards it. `ref` is the invoice's table name or alias.
  */
+// Credit counts as full up to this much short of the invoice total. The credit
+// note form takes net prices, so a VAT-inclusive total re-entered as net can
+// land a few cents under it after rounding (1,250.00 gives 1,249.99).
+export const FULL_CREDIT_TOLERANCE = "0.05";
+
 function fullyCredited(ref: string): string {
-  return `(${ref}.total::numeric > 0 AND (SELECT COALESCE(SUM(cn.total::numeric), 0) FROM credit_note cn WHERE cn.invoice_id = ${ref}.id AND cn.org_id = ${ref}.org_id AND cn.currency_code = ${ref}.currency_code AND cn.status IN (${COUNTED_CREDIT_NOTES})) >= ${ref}.total::numeric)`;
+  return `(${ref}.total::numeric > 0 AND (SELECT COALESCE(SUM(cn.total::numeric), 0) FROM credit_note cn WHERE cn.invoice_id = ${ref}.id AND cn.org_id = ${ref}.org_id AND cn.currency_code = ${ref}.currency_code AND cn.status IN (${COUNTED_CREDIT_NOTES})) >= ${ref}.total::numeric - ${FULL_CREDIT_TOLERANCE})`;
 }
 
 /**

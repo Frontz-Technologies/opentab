@@ -202,6 +202,21 @@ describe("cancelled invoices and their credit notes in the reports", () => {
     expect(await figures(o, Q2)).toEqual({ revenue: 0, vat: 0 });
   });
 
+  it("a credit 1 cent short of the total is full; 10 cents short is not", async () => {
+    // Invoice net 100 at 24%: total 124.00. Notes of net 99.99 (total
+    // 123.9876, stored 123.99) are 1 cent short; net 99.92 (123.90) is 10 short.
+    const short = async (net: number) => {
+      const o = await org();
+      const inv = await invoice(o, S.CANCELLED, 100, "2026-03-31");
+      await creditNote(o, inv, net, "2026-04-10");
+      return figures(o, Q1);
+    };
+    const full = await short(99.99);
+    expect(full.revenue).toBeCloseTo(100, 2);
+    expect(full.vat).toBeCloseTo(24, 2);
+    expect(await short(99.92)).toEqual({ revenue: 0, vat: 0 });
+  });
+
   it("a note in another currency with the same number does not make the credit full", async () => {
     const o = await org();
     const inv = await invoice(o, S.CANCELLED, 100, "2026-03-31");
