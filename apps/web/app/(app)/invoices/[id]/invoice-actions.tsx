@@ -20,7 +20,10 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
-import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
+import {
+  DIRECT_SUBMISSION_DISABLED_CODE,
+  EXTERNAL_INVOICE_CODE,
+} from "@/lib/config";
 import {
   publishInvoice,
   sendInvoice,
@@ -40,6 +43,7 @@ interface InvoiceActionsProps {
 
 export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
   const t = useTranslations("invoices");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -53,6 +57,9 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
       const result = await action(invoice.id);
       if (result.success && redirectTo) {
         router.push(redirectTo);
+      }
+      if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
+        toast.error(tCommon("externalInvoiceRefused"));
       }
     });
   }
