@@ -24,7 +24,7 @@ import { SOURCE_RECORD_KIND } from "./types";
 export const NOT_INVOICE_REASON = "not_invoice";
 
 /** A mailbox row that is still open and has no amount: nobody has read it. */
-const unread = (orgId: string, id: string) =>
+export const unread = (orgId: string, id: string) =>
   and(
     eq(inboundDocuments.id, id),
     eq(inboundDocuments.orgId, orgId),
