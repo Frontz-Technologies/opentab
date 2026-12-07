@@ -1,0 +1,178 @@
+import "server-only";
+import { and, eq } from "drizzle-orm";
+import { mailboxAccounts, type MailboxAccount } from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { encryptField, decryptField } from "@/lib/country";
+import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
+import { buildEndpoint, isPrivateMailboxAllowed } from "./endpoint";
+import { deleteSyncState, readSyncState } from "./sync-state";
+import type {
+  MailboxAccountView,
+  MailboxConnection,
+  SaveMailboxOutcome,
+} from "./types";
+
+export async function getAccountRow(
+  orgId: string,
+): Promise<MailboxAccount | null> {
+  const [row] = await db
+    .select()
+    .from(mailboxAccounts)
+    .where(eq(mailboxAccounts.orgId, orgId));
+  return row ?? null;
+}
+
+/**
+ * True when the fields that decide where the stored password is sent are all
+ * unchanged. Only then may a blank password mean "keep the stored one".
+ */
+export function sameDestination(
+  row: Pick<MailboxAccount, "host" | "port" | "security" | "username">,
+  input: Pick<MailboxConnection, "host" | "port" | "security" | "username">,
+): boolean {
+  return (
+    row.host === input.host &&
+    row.port === input.port &&
+    row.security === input.security &&
+    row.username === input.username
+  );
+}
+
+/** Decrypts the stored password. Call only to open a connection. */
+export function connectionFromRow(row: MailboxAccount): MailboxConnection {
+  return {
+    host: row.host,
+    port: row.port,
+    security: row.security === "starttls" ? "starttls" : "tls",
+    username: row.username,
+    password: decryptField(row.passwordEncrypted),
+  };
+}
+
+function toView(
+  row: MailboxAccount,
+  sync: MailboxAccountView["sync"],
+): MailboxAccountView {
+  return {
+    id: row.id,
+    preset: row.preset,
+    host: row.host,
+    port: row.port,
+    security: row.security === "starttls" ? "starttls" : "tls",
+    username: row.username,
+    hasPassword: true,
+    folder: row.folder,
+    enabled: row.enabled,
+    maxAgeDays: row.maxAgeDays,
+    lastTestedAt: row.lastTestedAt,
+    sync,
+  };
+}
+
+/** The settings view of the org's mailbox. Never holds the password. */
+export async function getMailboxAccountView(
+  orgId: string,
+): Promise<MailboxAccountView | null> {
+  const row = await getAccountRow(orgId);
+  if (!row) return null;
+  const state = await readSyncState(orgId, row.id);
+  return toView(
+    row,
+    state
+      ? {
+          lastSuccessAt: state.lastSuccessAt,
+          lastError: state.lastError,
+          lastCounts: state.lastCountsJson,
+        }
+      : null,
+  );
+}
+
+/**
+ * Creates or updates the org's one mailbox. A blank password keeps the stored
+ * one only when host, port, security and user name are all unchanged;
+ * otherwise the password is required again, so a stored password can never be
+ * sent to a different server.
+ */
+export async function saveMailboxAccount(
+  orgId: string,
+  input: SaveMailboxInput,
+): Promise<SaveMailboxOutcome> {
+  const parsed = saveMailboxSchema.safeParse(input);
+  if (!parsed.success) return { kind: "error", code: "invalid_input" };
+  const data = parsed.data;
+
+  const endpoint = buildEndpoint(data, {
+    allowPrivate: isPrivateMailboxAllowed(),
+  });
+  if (!endpoint.ok) return { kind: "error", code: endpoint.code };
+
+  const existing = await getAccountRow(orgId);
+  const fields = {
+    preset: data.preset,
+    host: data.host,
+    port: data.port,
+    security: data.security,
+    username: data.username,
+    folder: data.folder,
+    enabled: data.enabled,
+    maxAgeDays: data.maxAgeDays,
+    updatedAt: new Date(),
+  };
+
+  let saved: MailboxAccount | undefined;
+  if (data.password === "") {
+    if (!existing || !sameDestination(existing, data)) {
+      return { kind: "error", code: "password_required" };
+    }
+    // The WHERE repeats the destination check, so a concurrent change of the
+    // host cannot slip the old password through.
+    [saved] = await db
+      .update(mailboxAccounts)
+      .set(fields)
+      .where(
+        and(
+          eq(mailboxAccounts.orgId, orgId),
+          eq(mailboxAccounts.host, existing.host),
+          eq(mailboxAccounts.port, existing.port),
+          eq(mailboxAccounts.security, existing.security),
+          eq(mailboxAccounts.username, existing.username),
+        ),
+      )
+      .returning();
+    if (!saved) return { kind: "error", code: "password_required" };
+  } else {
+    const passwordEncrypted = encryptField(data.password);
+    [saved] = await db
+      .insert(mailboxAccounts)
+      .values({ orgId, ...fields, passwordEncrypted })
+      .onConflictDoUpdate({
+        target: mailboxAccounts.orgId,
+        set: { ...fields, passwordEncrypted },
+      })
+      .returning();
+  }
+
+  // A different server or user has its own folder numbering: start clean.
+  if (existing && !sameDestination(existing, data)) {
+    await deleteSyncState(orgId, existing.id);
+  }
+
+  const view = await getMailboxAccountView(orgId);
+  if (!view || view.id !== saved.id) return { kind: "error", code: "unknown" };
+  return { kind: "ok", account: view };
+}
+
+/** Removes the mailbox and its sync row (they share no foreign key). */
+export async function deleteMailboxAccount(orgId: string): Promise<boolean> {
+  const row = await getAccountRow(orgId);
+  if (!row) return false;
+  await deleteSyncState(orgId, row.id);
+  const deleted = await db
+    .delete(mailboxAccounts)
+    .where(
+      and(eq(mailboxAccounts.id, row.id), eq(mailboxAccounts.orgId, orgId)),
+    )
+    .returning({ id: mailboxAccounts.id });
+  return deleted.length > 0;
+}

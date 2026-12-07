@@ -176,6 +176,19 @@
     "complete": "completado"
   },
   "settings": {
+    "mailbox": {
+      "presets": {
+        "gmail": "Use una contraseña de aplicación, no su contraseña de Google. Google ofrece contraseñas de aplicación solo con la verificación en 2 pasos activada, y un administrador de Workspace puede desactivar IMAP o las contraseñas de aplicación. Si su cuenta no tiene contraseña de aplicación, reenvíe las facturas a un buzón de otro proveedor.",
+        "fastmail": "Cree una contraseña de aplicación para esta conexión en la configuración de Fastmail. Algunos planes no incluyen acceso IMAP.",
+        "icloud": "Use una contraseña específica de aplicación de su cuenta de Apple. El nombre de usuario suele ser su dirección sin el dominio; si eso no funciona, use la dirección completa.",
+        "yahoo": "Use una contraseña de aplicación de la página de seguridad de su cuenta de Yahoo. El nombre de usuario es su dirección completa.",
+        "proton-bridge": "Se conecta a Proton Mail Bridge, que se ejecuta en el mismo equipo que este servidor. Use la contraseña que genera Bridge, no su contraseña de Proton. El propietario del servidor debe permitir hosts de correo privados y confiar en el certificado de Bridge.",
+        "self-hosted": "Su propio servidor de correo. El propietario del servidor debe permitir hosts de correo privados si el servidor está en una red privada.",
+        "custom": "Cualquier servidor de correo que admita IMAP sobre TLS. Introduzca el host, el puerto y el modo de seguridad que le indique su proveedor.",
+        "passwordNotAccepted": "Las cuentas de Microsoft (Microsoft 365 y la mayoría de Outlook.com) ya no aceptan una contraseña a través de IMAP, por lo que no se pueden conectar aquí.",
+        "useForwardingOrUpload": "Reenvíe las facturas a un buzón de otro proveedor, o súbalas."
+      }
+    },
     "company": "Empresa",
     "companyInfo": "Información de la empresa",
     "organisationHeading": "Configuración de la organización",

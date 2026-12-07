@@ -137,6 +137,12 @@ Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Sou
 
 Fetch URLs that come from outside the app (mailbox links, provider-supplied URLs) only through `safeFetch` in `lib/net-safety/`. It allows https only, rejects URL credentials, checks every DNS answer and every redirect hop against public unicast ranges (`assertPublicAddress`), connects to the validated address, and caps redirects (5), response size and total time.
 
+### Mailbox module
+
+`lib/mailbox/` reads one IMAP account per organisation (`mailbox_account`, unique per org) for invoices and receipts sent by mail. The password is encrypted with `encryptField` and read back only inside `connect.ts` and `account.ts`; settings views carry `hasPassword` instead. A blank password on save or test keeps the stored one only when host, port, security and user name are all unchanged. Access is read-only (`getMailboxLock(..., { readOnly: true })`, no flag, move or delete calls) and nothing outside the module sees server error text, only a `MailboxErrorCode`. The cursor (`folder`, `uidValidity`, `lastUid`, and a failure counter for one stuck message) lives in `connector_sync_state` under `mailbox:<id>`.
+
+The mail host is user input. It is resolved once with `assertPublicAddress` and the connection goes to that address, with `servername` set to the original name so certificate checks still apply. TLS is always on (`tls` is implicit TLS, `starttls` must upgrade) and certificate checks cannot be turned off from the app. By default only ports 993 (tls) and 143 (starttls) are allowed. `ALLOW_PRIVATE_MAILBOX_HOSTS=true` is a deployment opt-in for private hosts and any port (a bridge on a local port, a mail server on your network); org admins can then probe private hosts through test results. A server with a private certificate authority is trusted by the operator through `NODE_EXTRA_CA_CERTS`; there is no per-user CA. The Docker Compose file does not forward `NODE_EXTRA_CA_CERTS`; add it (and a mount for the CA file) to the `app` and `worker` services when you need it.
+
 ### One-Org-Per-User Model
 
 ```

@@ -9,7 +9,7 @@
     "lint": "eslint . --max-warnings 154 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:quality": "eslint -c eslint.quality.config.mjs .",
     "test": "vitest run",
-    "worker": "tsx ./worker.ts",
+    "worker": "tsx --conditions=react-server ./worker.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
@@ -41,6 +41,7 @@
     "drizzle-orm": "^0.45.4",
     "fast-xml-parser": "^5.5.12",
     "framer-motion": "^12.0.0",
+    "imapflow": "^2.12.2",
     "ioredis": "^5.10.1",
     "ipaddr.js": "^2.5.0",
     "lucide-react": "^0.500.0",

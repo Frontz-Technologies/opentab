@@ -20,6 +20,7 @@ const ORG_OWNED_TABLES = new Set([
   "inboundDocuments",
   "invoiceSequences",
   "invoices",
+  "mailboxAccounts",
   "products",
   "quotes",
   "recurringExpenses",
