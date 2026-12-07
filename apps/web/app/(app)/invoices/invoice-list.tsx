@@ -16,6 +16,7 @@ import {
 import type { Invoice } from "@opentab/db/schema";
 import {
   INVOICE_STATUS,
+  UNPAID_INVOICE_STATUSES,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
@@ -41,8 +42,11 @@ const statusColors: Record<number, string> = {
   [INVOICE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
 
-function isOverdue(invoice: Invoice): boolean {
-  if (invoice.status !== INVOICE_STATUS.SENT) return false;
+export function isOverdue(
+  invoice: Pick<Invoice, "status" | "dueDate">,
+): boolean {
+  if (!(UNPAID_INVOICE_STATUSES as readonly number[]).includes(invoice.status))
+    return false;
   if (!invoice.dueDate) return false;
   return new Date(invoice.dueDate) < new Date();
 }

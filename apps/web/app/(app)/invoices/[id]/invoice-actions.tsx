@@ -115,18 +115,11 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
             <Send className="h-4 w-4 mr-1" />
             {t("send")}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleAction(cancelInvoice, t("cancelConfirm"))}
-            disabled={isPending}
-          >
-            {t("cancel")}
-          </Button>
         </>
       )}
       {(invoice.status === INVOICE_STATUS.SENT ||
-        invoice.status === INVOICE_STATUS.PARTIAL) && (
+        invoice.status === INVOICE_STATUS.PARTIAL ||
+        invoice.status === INVOICE_STATUS.PUBLISHED) && (
         <>
           <Button
             size="sm"
