@@ -78,9 +78,7 @@ test("saved paused: the password never comes back", async () => {
   await field("User name").fill(USER);
   await field("Password").fill(PASSWORD);
   await expect(
-    page
-      .locator("main:visible")
-      .getByText(/may hold mail that is not about invoices/),
+    page.getByText(/may hold mail that is not about invoices/).first(),
   ).toBeVisible();
   const reading = page.getByRole("switch", { name: "Read this mailbox" });
   await reading.click();
