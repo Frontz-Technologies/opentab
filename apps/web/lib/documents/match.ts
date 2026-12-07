@@ -121,6 +121,8 @@ const cents = (value: string) => Number(value).toFixed(2);
 export async function findCanonicalMatch(
   orgId: string,
   inboundDocumentId: string,
+  /** A total to compare instead of the row's, for a row that is not read yet. */
+  amountOverride?: string | null,
 ): Promise<CanonicalMatch> {
   if (!isUuid(inboundDocumentId)) return { kind: "none" };
   const [record] = await db
@@ -187,7 +189,7 @@ export async function findCanonicalMatch(
     .orderBy(asc(expenses.createdAt));
 
   const number = record.documentNumberNormalized ?? "";
-  const total = cents(record.amount ?? "0");
+  const total = cents(amountOverride ?? record.amount ?? "0");
   const withNumbers = candidates.map((c) => ({
     ...c,
     number: normalizeDocumentNumber(c.supplierInvoiceNumber ?? ""),
