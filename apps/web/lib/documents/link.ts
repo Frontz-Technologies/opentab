@@ -1,21 +1,50 @@
 import { and, eq } from "drizzle-orm";
 import {
   expenseAttachments,
-  expenses,
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { lockExpense } from "@/lib/expenses";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** True when the row already is linked to this very target: a repeat is not a failure. */
+async function linkedTo(
+  tx: Tx,
+  orgId: string,
+  docId: string,
+  target: { expenseId: string } | { invoiceId: string },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({
+      expenseId: inboundDocuments.matchedExpenseId,
+      invoiceId: inboundDocuments.matchedInvoiceId,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
+    );
+  if (!row) return false;
+  return "expenseId" in target
+    ? row.expenseId === target.expenseId
+    : row.invoiceId === target.invoiceId;
+}
 
 /**
  * Links a source row to an expense of the same org: sets the match columns
  * and, when the row has a stored file the expense does not hold yet, adds it
- * as an `original` attachment. Returns false when the expense is not in the
- * org, and changes nothing then. Records are only linked, never submitted.
+ * as an `original` attachment. Only a row that is still UNMATCHED is claimed:
+ * returns false, and changes nothing, when the expense is not in the org or
+ * the row was ignored or linked elsewhere meanwhile. A row that already is
+ * linked to this expense counts as linked (a repeat). Records are only linked,
+ * never submitted.
+ *
+ * Takes the expense lock, as does `applySourceTotal`. Every path that links a
+ * record (ingest matching, drafting from a record, the flag actions) calls this
+ * function inside its transaction, so none of them needs a lock of its own.
  */
 export async function linkDocumentToExpense(
   tx: Tx,
@@ -27,13 +56,12 @@ export async function linkDocumentToExpense(
   expenseId: string,
   method: string,
 ): Promise<boolean> {
-  const [expense] = await tx
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  // Locked, so an edit of the expense running at the same moment finishes
+  // first and a later edit sees the link.
+  const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense) return false;
 
-  await tx
+  const claimed = await tx
     .update(inboundDocuments)
     .set({
       matchedExpenseId: expenseId,
@@ -42,8 +70,19 @@ export async function linkDocumentToExpense(
       updatedAt: new Date(),
     })
     .where(
-      and(eq(inboundDocuments.id, doc.id), eq(inboundDocuments.orgId, orgId)),
-    );
+      and(
+        eq(inboundDocuments.id, doc.id),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  if (
+    claimed.length === 0 &&
+    !(await linkedTo(tx, orgId, doc.id, { expenseId }))
+  ) {
+    return false;
+  }
 
   if (doc.filePath && doc.contentSha256 && doc.fileName && doc.mimeType) {
     const existing = await tx
@@ -72,7 +111,10 @@ export async function linkDocumentToExpense(
   return true;
 }
 
-/** Links a source row to an invoice of the same org. No file is attached. */
+/**
+ * Links a source row to an invoice of the same org. No file is attached. Like
+ * the expense link it claims the row only while it is UNMATCHED.
+ */
 export async function linkDocumentToInvoice(
   tx: Tx,
   orgId: string,
@@ -86,7 +128,7 @@ export async function linkDocumentToInvoice(
     .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
   if (!invoice) return false;
 
-  await tx
+  const claimed = await tx
     .update(inboundDocuments)
     .set({
       matchedInvoiceId: invoiceId,
@@ -95,7 +137,14 @@ export async function linkDocumentToInvoice(
       updatedAt: new Date(),
     })
     .where(
-      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
-    );
-  return true;
+      and(
+        eq(inboundDocuments.id, docId),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  return (
+    claimed.length > 0 || (await linkedTo(tx, orgId, docId, { invoiceId }))
+  );
 }
