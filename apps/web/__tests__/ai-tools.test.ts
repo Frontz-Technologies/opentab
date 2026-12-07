@@ -124,6 +124,24 @@ describe("AI tools", () => {
     });
   });
 
+  it("counts overdue invoices on the user's date, as the dashboard does", async () => {
+    getOutstandingMock.mockResolvedValue({
+      total: 0,
+      overdueTotal: 0,
+      count: 0,
+      overdueCount: 0,
+    });
+    const { createTools } = await import("@/lib/ai/tools");
+    const tools = createTools("org-1", { role: "owner", today: "2026-12-10" });
+    await tools.getOutstandingInvoices.execute(
+      {},
+      { toolCallId: "tool-5", messages: [] },
+    );
+    expect(getOutstandingMock).toHaveBeenLastCalledWith("org-1", undefined, {
+      today: "2026-12-10",
+    });
+  });
+
   it("exposes write tools only for non-accountant roles", async () => {
     const { createTools } = await import("@/lib/ai/tools");
 

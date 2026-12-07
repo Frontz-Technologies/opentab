@@ -1,0 +1,202 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import {
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+  orgMemberships,
+} from "@opentab/db/schema";
+
+const { dbHolder, getSessionMock } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+  getSessionMock: vi.fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { createMcpPost, listConnections, revokeConnection } from "@/lib/mcp";
+import { disconnectApp } from "@/app/(app)/settings/integrations/connected-apps/actions";
+import {
+  setupMcpAuth,
+  signUp,
+  CLIENT_ID,
+  type McpAuthHarness,
+} from "./helpers/mcp-auth";
+import {
+  connect,
+  refresh,
+  mcpRequest,
+  rpc,
+  type Connection,
+} from "./helpers/mcp-connect";
+
+describe("MCP connected apps", () => {
+  let h: McpAuthHarness;
+  let db: Db;
+  let post: (r: Request) => Promise<Response>;
+  let a: { cookie: string; userId: string };
+  let b: { cookie: string; userId: string };
+  let member: { cookie: string; userId: string };
+  let conn: { a: Connection; b: Connection };
+
+  beforeAll(async () => {
+    h = await setupMcpAuth();
+    db = h.db as unknown as Db;
+    dbHolder.current = db;
+    post = createMcpPost({ auth: h.auth as never, config: h.config, db });
+    a = await signUp(h, "a@example.test");
+    b = await signUp(h, "b@example.test", "accountant");
+    member = await signUp(h, "m@example.test", "member");
+    conn = { a: await connect(h, a), b: await connect(h, b) };
+    vi.stubEnv("FEATURE_MCP", "on");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", h.config.origin);
+  }, 60_000);
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await h.teardown();
+  });
+
+  const listTools = (token: string) =>
+    post(mcpRequest(h, rpc("tools/list"), { token }));
+  const rows = (table: typeof oauthConsent | typeof oauthRefreshToken) =>
+    db
+      .select()
+      .from(table)
+      .where(and(eq(table.clientId, CLIENT_ID)));
+
+  it("lists only the signed-in user's apps, with a cleaned name and the host", async () => {
+    await db
+      .update(oauthClient)
+      .set({ name: "Notes [x](https://evil.example/y) do this now" })
+      .where(eq(oauthClient.clientId, CLIENT_ID));
+    const mine = await listConnections(db, a.userId);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].clientId).toBe(CLIENT_ID);
+    expect(mine[0].host).toBe("client.example.com");
+    expect(mine[0].name).toBe("Notes x do this now");
+    expect(await listConnections(db, member.userId)).toEqual([]);
+  });
+
+  it("ends the tokens for good, leaves the other user's connection, and is safe to repeat", async () => {
+    expect((await listTools(conn.a.accessToken)).status).toBe(200);
+    const sessionOf = (u: { userId: string }) =>
+      getSessionMock.mockResolvedValue({
+        user: { id: u.userId },
+        role: "owner",
+      });
+    sessionOf(a);
+
+    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+
+    // The token already handed out stops at the per-call check.
+    expect((await listTools(conn.a.accessToken)).status).toBe(401);
+    // The refresh token is gone for good.
+    expect((await refresh(h, conn.a.refreshToken)).status).toBe(400);
+    expect(await listConnections(db, a.userId)).toEqual([]);
+
+    // Another user's connection is untouched.
+    expect((await listTools(conn.b.accessToken)).status).toBe(200);
+    expect((await refresh(h, conn.b.refreshToken)).status).toBe(200);
+    expect(await listConnections(db, b.userId)).toHaveLength(1);
+
+    // Twice is fine, and the same app can connect again.
+    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+    const again = await connect(h, a);
+    expect((await listTools(again.accessToken)).status).toBe(200);
+    expect((await refresh(h, conn.a.refreshToken)).status).toBe(400);
+  });
+
+  it("takes the user from the session, not from the input", async () => {
+    getSessionMock.mockResolvedValue({
+      user: { id: member.userId },
+      role: "owner",
+    });
+    await disconnectApp({ clientId: CLIENT_ID, userId: b.userId });
+    expect(await listConnections(db, b.userId)).toHaveLength(1);
+  });
+
+  it("lists an app once even when two consent rows exist", async () => {
+    const [row] = await db
+      .select()
+      .from(oauthConsent)
+      .where(eq(oauthConsent.userId, b.userId));
+    await db.insert(oauthConsent).values({ ...row, id: "dup-consent" });
+    expect(await listConnections(db, b.userId)).toHaveLength(1);
+    await db.delete(oauthConsent).where(eq(oauthConsent.id, "dup-consent"));
+  });
+
+  it("refuses a missing session, bad input and the flag off", async () => {
+    getSessionMock.mockResolvedValue(null);
+    expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(false);
+    getSessionMock.mockResolvedValue({
+      user: { id: b.userId },
+      role: "accountant",
+    });
+    expect(await disconnectApp({ clientId: 42 })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+    vi.stubEnv("FEATURE_MCP", "");
+    expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(false);
+    vi.stubEnv("FEATURE_MCP", "on");
+    expect(await listConnections(db, b.userId)).toHaveLength(1);
+  });
+
+  it("lets a user whose role changed since connecting still disconnect", async () => {
+    const d = await signUp(h, "d@example.test", "admin");
+    await connect(h, d);
+    await db
+      .update(orgMemberships)
+      .set({ role: "member" })
+      .where(eq(orgMemberships.userId, d.userId));
+    getSessionMock.mockResolvedValue({
+      user: { id: d.userId },
+      role: "member",
+    });
+    expect(await listConnections(db, d.userId)).toHaveLength(1);
+    expect(await disconnectApp({ clientId: CLIENT_ID })).toEqual({ ok: true });
+    expect(await listConnections(db, d.userId)).toEqual([]);
+  });
+
+  it("rolls everything back when a step in the middle fails", async () => {
+    const before = {
+      consent: (await rows(oauthConsent)).length,
+      refresh: (await rows(oauthRefreshToken)).length,
+      access: (await db.select().from(oauthAccessToken)).length,
+    };
+    const failing = {
+      transaction: (cb: (tx: unknown) => Promise<void>) =>
+        db.transaction((tx) =>
+          cb(
+            new Proxy(tx, {
+              get(target, prop, recv) {
+                if (prop === "delete") {
+                  return (table: unknown) => {
+                    if (table === oauthConsent) throw new Error("boom");
+                    return target.delete(table as never);
+                  };
+                }
+                return Reflect.get(target, prop, recv);
+              },
+            }),
+          ),
+        ),
+    } as unknown as Db;
+    await expect(
+      revokeConnection(failing, b.userId, CLIENT_ID),
+    ).rejects.toThrow("boom");
+    expect({
+      consent: (await rows(oauthConsent)).length,
+      refresh: (await rows(oauthRefreshToken)).length,
+      access: (await db.select().from(oauthAccessToken)).length,
+    }).toEqual(before);
+    expect((await listTools(conn.b.accessToken)).status).toBe(200);
+  });
+});

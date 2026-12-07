@@ -23,6 +23,7 @@ import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
+import { getUserNumberFormat } from "./user-number-format";
 import { DocumentList } from "./document-list";
 import { DocumentsFilters } from "./documents-filters";
 import { DocumentsTabs } from "./documents-tabs";
@@ -71,6 +72,7 @@ export default async function DocumentsPage({
     session.role === "owner" || session.role === "admin"
       ? await getMailboxAccountView(orgId)
       : null;
+  const numberFormat = await getUserNumberFormat(session.user.id);
   const period = { from: filters.from, to: filters.to };
 
   const exceptions = await listExceptions(orgId, { period });
@@ -85,6 +87,7 @@ export default async function DocumentsPage({
       <TodoList
         groups={await describeGroups(orgId, groupExceptions(exceptions))}
         canEdit={canEdit}
+        numberFormat={numberFormat}
         categories={await activeCategories(orgId)}
       />
     );
@@ -101,7 +104,11 @@ export default async function DocumentsPage({
     const filtered = Boolean(filters.direction || filters.from || filters.to);
     body = (
       <>
-        <DocumentList rows={rows} filtered={filtered} />
+        <DocumentList
+          rows={rows}
+          filtered={filtered}
+          numberFormat={numberFormat}
+        />
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}
