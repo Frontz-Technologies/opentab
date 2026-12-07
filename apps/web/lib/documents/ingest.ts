@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { canDraftWithRealRate, createExpenseFromRecord } from "./draft-expense";
 import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
+import { withOrgLock } from "./lock";
 import { findCanonicalMatch, type CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import {
@@ -169,13 +170,25 @@ async function draftFromRecord(
  * own connection for the FX lookup and number, so the steps are sequential
  * rather than one transaction. A crash between them leaves an UNMATCHED row,
  * which `listExceptions` reports.
+ *
+ * Ingests of one organisation take turns (`withOrgLock`), so two sources
+ * cannot both draft an expense for the same document. The record is checked
+ * before the wait, so a bad one stores nothing. When the turn does not come
+ * in time it throws `OrgLockTimeoutError` before anything is stored; the
+ * caller can run the whole record again.
  */
 export async function ingestSourceRecord(
   orgId: string,
   input: SourceRecordInput,
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
+  return withOrgLock(orgId, () => ingestLocked(orgId, record));
+}
 
+async function ingestLocked(
+  orgId: string,
+  record: SourceRecord,
+): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
     return {
