@@ -57,6 +57,19 @@ export function pushRecentSkipped(
   return [...ring, clean].slice(-max);
 }
 
+/** One entry per mail: a mail given up again after a reset replaces its old one. */
+function mergeGivenUp(
+  a: readonly SkippedItem[] = [],
+  b: readonly SkippedItem[] = [],
+): SkippedItem[] {
+  const given = new Map<number, SkippedItem>();
+  for (const item of [...a, ...b]) {
+    given.delete(item.uid ?? -1);
+    given.set(item.uid ?? -1, item);
+  }
+  return [...given.values()].slice(-MAX_RECENT_SKIPPED);
+}
+
 /** Sums two tallies of the same run. Counts only add up; nothing is replaced. */
 export function mergeCounts(
   a: Partial<RunCounts>,
@@ -70,23 +83,20 @@ export function mergeCounts(
   for (const item of [...(a.recentSkipped ?? []), ...(b.recentSkipped ?? [])]) {
     recent = pushRecentSkipped(recent, item);
   }
-  // One entry per mail: a mail given up again after a reset replaces its old one.
-  const given = new Map<number, SkippedItem>();
-  for (const item of [...(a.givenUp ?? []), ...(b.givenUp ?? [])]) {
-    given.delete(item.uid ?? -1);
-    given.set(item.uid ?? -1, item);
-  }
-  const givenUp = [...given.values()].slice(-MAX_RECENT_SKIPPED);
+  const givenUp = mergeGivenUp(a.givenUp, b.givenUp);
   const pausedBy = b.pausedBy ?? a.pausedBy;
+  const sum = (
+    key: "processed" | "skipped" | "messages" | "received" | "known",
+  ) => (a[key] ?? 0) + (b[key] ?? 0);
   return {
     ...(givenUp.length > 0 ? { givenUp } : {}),
     ...(pausedBy ? { pausedBy } : {}),
-    processed: (a.processed ?? 0) + (b.processed ?? 0),
-    skipped: (a.skipped ?? 0) + (b.skipped ?? 0),
+    processed: sum("processed"),
+    skipped: sum("skipped"),
     reset: a.reset === true || b.reset === true,
-    messages: (a.messages ?? 0) + (b.messages ?? 0),
-    received: (a.received ?? 0) + (b.received ?? 0),
-    known: (a.known ?? 0) + (b.known ?? 0),
+    messages: sum("messages"),
+    received: sum("received"),
+    known: sum("known"),
     skippedByReason: reasons,
     recentSkipped: recent,
   };
