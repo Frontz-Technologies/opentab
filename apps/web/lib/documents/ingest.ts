@@ -430,11 +430,25 @@ async function matchAndBuild(
  * Finishes a stored row that is still UNMATCHED with no target, for example
  * after a crash between the insert and the link. Returns null when the row is
  * not in that state. A flag that already exists is not raised twice.
+ *
+ * Runs in the organisation's turn (`withOrgLock`), like ingest, and reads the
+ * row again inside it: of two parallel resumes the second finds the row
+ * linked and returns null. The link step claims the row only while it is
+ * still UNMATCHED, so a row the user ignored meanwhile stays ignored. Throws
+ * `OrgLockTimeoutError` before anything changes when the turn does not come.
  */
 export async function resumeSourceRecord(
   orgId: string,
   rowId: string,
   options: IngestOptions = {},
+): Promise<IngestOutcome | null> {
+  return withOrgLock(orgId, () => resumeLocked(orgId, rowId, options));
+}
+
+async function resumeLocked(
+  orgId: string,
+  rowId: string,
+  options: IngestOptions,
 ): Promise<IngestOutcome | null> {
   const [row] = await db
     .select()

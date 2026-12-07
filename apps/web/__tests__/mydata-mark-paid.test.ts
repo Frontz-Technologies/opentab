@@ -15,6 +15,7 @@ import {
   countryIntegrationCredentials,
   invoiceItems,
   invoices,
+  organisations,
   users,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -135,7 +136,7 @@ describe("mark imported invoices as paid", () => {
   });
 
   describe("scope", () => {
-    it("counts only unpaid imported sales invoices of this org before the date", async () => {
+    it("counts only unpaid (sent or partly paid) imported sales invoices of this org before the date", async () => {
       await seed({ balance: "100.00" });
       await seed({
         total: "50.00",
@@ -152,8 +153,8 @@ describe("mark imported invoices as paid", () => {
       await seed({ issueDate: "2026-04-01" });
       await seed({}, otherOrgId);
       expect(await lib.previewMarkPaid(orgId, CUTOFF)).toEqual({
-        count: 2,
-        total: "130.00",
+        count: 3,
+        total: "220.00",
         oldest: "2026-01-05",
         newest: "2026-02-10",
       });
@@ -170,6 +171,25 @@ describe("mark imported invoices as paid", () => {
   });
 
   describe("confirm", () => {
+    it("also pays a partly paid imported invoice, to the full total", async () => {
+      // total 100.00, 40.00 paid, 60.00 still owed
+      const partial = await seed({
+        status: 3,
+        amountPaid: "40.00",
+        balance: "60.00",
+      });
+      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
+        count: 1,
+        total: "60.00",
+      });
+      expect(result).toMatchObject({ status: "done", count: 1 });
+      expect(await row(partial.id)).toMatchObject({
+        status: 4,
+        amountPaid: "100.00",
+        balance: "0.00",
+      });
+    });
+
     it("pays the previewed invoices, keeps withheld amounts right and logs each one", async () => {
       const plain = await seed();
       const withheld = await seed({
@@ -216,12 +236,29 @@ describe("mark imported invoices as paid", () => {
       expect(summary[0].payload).toMatchObject({
         count: 2,
         total: "180.00",
+        currency: "EUR",
         cutoff: CUTOFF,
       });
       expect(summary[0].entityId).toBe((result as { batchId: string }).batchId);
       expect(w.payload).toMatchObject({
         batchId: (result as { batchId: string }).batchId,
       });
+    });
+
+    it("stores the organisation's currency on the batch, so a later change of currency does not relabel it", async () => {
+      await db()
+        .update(organisations)
+        .set({ defaultCurrency: "GBP" })
+        .where(eq(organisations.id, orgId));
+      await seed();
+      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
+        count: 1,
+        total: "100.00",
+      });
+      const [summary] = (await activityRows()).filter(
+        (r) => r.type === "mydata.bulk_paid",
+      );
+      expect(summary.payload).toMatchObject({ currency: "GBP" });
     });
 
     it("writes the same payment state as the single-invoice action", async () => {

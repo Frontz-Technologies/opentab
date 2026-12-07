@@ -201,6 +201,7 @@ async function processClaimed(
       out.bytes,
       storedName(claimed.mark),
       "application/pdf",
+      true,
     );
     if (attached === "gone") return "gone";
     if (attached !== "attached") {
@@ -215,7 +216,10 @@ async function processClaimed(
     decision.state === "pending"
       ? new Date(Date.now() + decision.delayMs)
       : null;
-  await writeState(orgId, docId, decision.state, reason, nextAt);
+  // A fetched file wrote its state together with the attachment.
+  if (out.kind !== "pdf") {
+    await writeState(orgId, docId, decision.state, reason, nextAt);
+  }
   log.info("document pdf", {
     orgId,
     documentId: docId,
