@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Package, Plus, X } from "lucide-react";
 import type { Product } from "@opentab/db/schema";
@@ -45,7 +45,36 @@ interface LineItemsBuilderProps {
   /** When false, the per-row Description <Input> is hidden. The
    *  description column itself stays in the DB; this only affects render. */
   showDescription?: boolean;
+  /** Text shown under a row's name or price input, by row index. */
+  rowErrors?: Array<
+    | {
+        name?: string;
+        quantity?: string;
+        unitPrice?: string;
+        taxRate?: string;
+      }
+    | undefined
+  >;
+  /** When false, rows keep their saved amounts until the toggle flips or a
+   *  row is edited. Saved amounts may not recompute exactly. */
+  recalcOnMount?: boolean;
+  /** Footer amounts to show instead of the ones computed from the rows, for a
+   *  caller whose saved total follows another rule (kept saved lines). */
+  footerTotals?: { subtotal: number; tax: number; total: number };
 }
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-1 text-xs text-error">
+      {message}
+    </p>
+  );
+}
+
+/** The column header row is hidden on a phone, so each cell names itself. */
+const mobileLabel =
+  "md:hidden block text-xs font-label text-on-surface/60 mb-1";
 
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
@@ -84,6 +113,9 @@ export function LineItemsBuilder({
   previewIds,
   onItemEdit,
   showDescription = true,
+  rowErrors,
+  recalcOnMount = true,
+  footerTotals,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
 
@@ -154,7 +186,11 @@ export function LineItemsBuilder({
   // When the inclusive-tax toggle flips, recompute taxAmount/lineTotal for
   // every existing row. Without this, rows added before the flip keep stale
   // values until the user manually edits them.
+  const lastToggle = useRef(usesInclusiveTax);
   useEffect(() => {
+    const flipped = lastToggle.current !== usesInclusiveTax;
+    lastToggle.current = usesInclusiveTax;
+    if (!flipped && !recalcOnMount) return;
     let dirty = false;
     const updated = items.map((item) => {
       const recalced = recalcItem(item, usesInclusiveTax);
@@ -175,7 +211,8 @@ export function LineItemsBuilder({
   }, [usesInclusiveTax]);
 
   // Calculate totals
-  // The same function the server uses, so the footer equals what is saved.
+  // The same function the server uses, so the footer equals what is saved,
+  // unless the caller passes its own footer totals.
   const totals = calculateInvoiceTotals(
     items.map((item) => ({
       quantity: item.quantity || "0",
@@ -184,9 +221,9 @@ export function LineItemsBuilder({
     })),
     usesInclusiveTax,
   );
-  const subtotal = Number(totals.subtotal);
-  const totalTax = Number(totals.taxAmount);
-  const total = Number(totals.total);
+  const subtotal = footerTotals?.subtotal ?? Number(totals.subtotal);
+  const totalTax = footerTotals?.tax ?? Number(totals.taxAmount);
+  const total = footerTotals?.total ?? Number(totals.total);
 
   return (
     <div className="space-y-4">
@@ -239,7 +276,7 @@ export function LineItemsBuilder({
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 px-2 text-xs font-label text-on-surface/60">
+          <div className="hidden md:grid grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 px-2 text-xs font-label text-on-surface/60">
             <span>{t("itemName")}</span>
             <span>{t("quantity")}</span>
             <span>{t("unitPrice")}</span>
@@ -253,18 +290,20 @@ export function LineItemsBuilder({
             <div
               key={item.id}
               className={cn(
-                "grid grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 items-center bg-surface-container rounded-lg p-2",
+                "grid grid-cols-2 md:grid-cols-[1fr_80px_100px_80px_100px_100px_40px] gap-2 items-center bg-surface-container rounded-lg p-2",
                 previewIds?.has(item.id) &&
                   "bg-primary/10 outline outline-1 outline-primary/15 outline-offset-0 transition-colors duration-200",
               )}
             >
-              <div className="space-y-1">
+              <div className="col-span-2 md:col-span-1 min-w-0 space-y-1">
                 <Input
                   value={item.name}
                   onChange={(e) => updateItem(index, "name", e.target.value)}
                   placeholder={t("itemName")}
                   className="h-8 text-sm"
+                  aria-invalid={rowErrors?.[index]?.name ? true : undefined}
                 />
+                <FieldError message={rowErrors?.[index]?.name} />
                 {showDescription && (
                   <Input
                     value={item.description}
@@ -276,41 +315,59 @@ export function LineItemsBuilder({
                   />
                 )}
               </div>
-              <MoneyInput
-                value={item.quantity}
-                onChange={(v) => updateItem(index, "quantity", v)}
-                decimalScale={4}
-                aria-label={t("quantity")}
-              />
-              <MoneyInput
-                value={item.unitPrice}
-                onChange={(v) => updateItem(index, "unitPrice", v)}
-                decimalScale={2}
-                aria-label={t("unitPrice")}
-              />
-              <MoneyInput
-                value={item.taxRate}
-                onChange={(v) => updateItem(index, "taxRate", v)}
-                decimalScale={2}
-                aria-label={t("taxRate")}
-              />
-              <MoneyDisplay
-                amount={item.taxAmount}
-                currencyCode={currencyCode}
-                align="right"
-                className="text-sm text-on-surface/60 font-mono px-2"
-              />
-              <MoneyDisplay
-                amount={item.lineTotal}
-                currencyCode={currencyCode}
-                align="right"
-                className="text-sm text-on-surface font-mono font-medium px-2"
-              />
-              <div className="flex flex-col gap-0.5">
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("quantity")}</span>
+                <MoneyInput
+                  value={item.quantity}
+                  onChange={(v) => updateItem(index, "quantity", v)}
+                  decimalScale={4}
+                  aria-label={t("quantity")}
+                />
+                <FieldError message={rowErrors?.[index]?.quantity} />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("unitPrice")}</span>
+                <MoneyInput
+                  value={item.unitPrice}
+                  onChange={(v) => updateItem(index, "unitPrice", v)}
+                  decimalScale={2}
+                  aria-label={t("unitPrice")}
+                />
+                <FieldError message={rowErrors?.[index]?.unitPrice} />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("taxRate")}</span>
+                <MoneyInput
+                  value={item.taxRate}
+                  onChange={(v) => updateItem(index, "taxRate", v)}
+                  decimalScale={2}
+                  aria-label={t("taxRate")}
+                />
+                <FieldError message={rowErrors?.[index]?.taxRate} />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("taxAmount")}</span>
+                <MoneyDisplay
+                  amount={item.taxAmount}
+                  currencyCode={currencyCode}
+                  align="right"
+                  className="text-sm text-on-surface/60 font-mono px-2"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className={mobileLabel}>{t("lineTotal")}</span>
+                <MoneyDisplay
+                  amount={item.lineTotal}
+                  currencyCode={currencyCode}
+                  align="right"
+                  className="text-sm text-on-surface font-mono font-medium px-2"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-4 md:flex-col md:items-stretch md:justify-start md:gap-0.5">
                 <button
                   type="button"
                   onClick={() => moveItem(index, index - 1)}
-                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none"
+                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
                   disabled={index === 0}
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
@@ -318,14 +375,14 @@ export function LineItemsBuilder({
                 <button
                   type="button"
                   onClick={() => removeItem(index)}
-                  className="text-tertiary/60 hover:text-tertiary text-xs leading-none"
+                  className="text-tertiary/60 hover:text-tertiary text-xs leading-none p-1.5 md:p-0"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => moveItem(index, index + 1)}
-                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none"
+                  className="text-on-surface/40 hover:text-on-surface text-xs leading-none p-1.5 md:p-0"
                   disabled={index === items.length - 1}
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
@@ -338,7 +395,7 @@ export function LineItemsBuilder({
 
       {items.length > 0 && (
         <div className="flex justify-end">
-          <div className="w-64 space-y-1 text-sm">
+          <div className="w-full sm:w-64 space-y-1 text-sm">
             <div className="flex justify-between text-on-surface/60">
               <span>{t("subtotal")}</span>
               <MoneyDisplay
