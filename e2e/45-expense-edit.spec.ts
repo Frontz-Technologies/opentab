@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { registerTestUser } from "./helpers";
-import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
+import { SEED_PERIOD, SEEDED, seedDocuments, setTestUserRole } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose
 // total comes from a received document. The seeded rows come from e2e/seed.ts:
@@ -74,6 +74,70 @@ test("an expense linked to a received document keeps its total", async () => {
   ).toBeDisabled();
 });
 
+test("a note on a linked expense saves although its lines do not recompute", async () => {
+  await openExpense(SEEDED.linked);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  // The seeded line is tax-inclusive with 24 % and no tax amount stored.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "must stay" }),
+  ).toHaveCount(0);
+  await pickCategory();
+  await page.locator("textarea").last().fill("Note on a linked expense");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Note on a linked expense")).toBeVisible();
+});
+
+test("an imported expense without line items saves without retyping the money", async () => {
+  await openExpense(SEEDED.imported);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+
+  // The amounts show read-only, with a way to enter line items instead.
+  const amounts = page.getByTestId("saved-amounts");
+  await expect(amounts).toContainText(/100[.,]00/);
+  await expect(amounts).toContainText(/80[.,]65/);
+  await expect(amounts).toContainText(/19[.,]35/);
+  await expect(
+    page.getByRole("button", { name: "Enter line items" }),
+  ).toBeVisible();
+
+  await pickCategory();
+  await page.locator("textarea").last().fill("Imported, checked");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Imported, checked")).toBeVisible();
+  // The detail page shows the stored amounts although there are no lines.
+  await expect(page.getByText("80.65", { exact: true })).toBeVisible();
+  await expect(page.getByText("19.35", { exact: true })).toBeVisible();
+  await expect(page.getByText(/100[.,]00/).first()).toBeVisible();
+
+  // The amounts are still the stored ones when the form opens again.
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  await expect(page.getByTestId("saved-amounts")).toContainText(/100[.,]00/);
+});
+
+test("an imported expense can switch to entering line items", async () => {
+  await openExpense(SEEDED.imported);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  await page.getByRole("button", { name: "Enter line items" }).click();
+  await expect(page.getByTestId("saved-amounts")).toHaveCount(0);
+
+  // With no line typed yet, saving asks for one instead of wiping the amounts.
+  await pickCategory();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "At least one line item" }),
+  ).toBeVisible();
+
+  // Back to the saved amounts.
+  await page.getByRole("button", { name: "Keep the saved amounts" }).click();
+  await expect(page.getByTestId("saved-amounts")).toBeVisible();
+});
+
 /** True when the page is wider than the window, so it scrolls sideways. */
 const scrollsSideways = () =>
   page.evaluate(
@@ -133,6 +197,35 @@ test("edits and saves an expense on a phone", async () => {
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Edited at 375")).toBeVisible();
   if (original) await page.setViewportSize(original);
+});
+
+test("an accountant sees no Edit button and cannot open the form", async () => {
+  await openExpense(SEEDED.mismatch);
+  const detailUrl = page.url();
+  await setTestUserRole("accountant");
+  try {
+    await page.goto(detailUrl);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Edit", exact: true }),
+    ).toHaveCount(0);
+    await page.goto(`${detailUrl}/edit`);
+    await expect(page).toHaveURL(detailUrl);
+  } finally {
+    await setTestUserRole("owner");
+  }
+});
+
+test("a blank line name and price are named next to the field", async () => {
+  await openExpense(SEEDED.mismatch);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  await pickCategory();
+  await page.getByPlaceholder("Item", { exact: true }).first().fill("");
+  await page.getByLabel("Unit price", { exact: true }).first().fill("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Enter a name for this line.")).toBeVisible();
+  await expect(page.getByText("Enter a price for this line.")).toBeVisible();
 });
 
 test("an unknown or malformed id gives not found", async () => {
@@ -219,4 +312,30 @@ test("the missing VAT row has an Edit button that opens the form", async () => {
     .first()
     .click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}\/edit$/);
+});
+
+test("the new expense form refuses a wrong type and a large file with translated text", async () => {
+  await page.goto("/expenses/new");
+  const input = page.locator('input[type="file"]');
+
+  // An executable behind a .pdf name.
+  await input.setInputFiles({
+    name: "receipt.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("MZ\x90\x00 not a receipt"),
+  });
+  await expect(
+    page.getByText("Only PDF, JPEG, PNG and WebP files can be added."),
+  ).toBeVisible();
+
+  // Over 10 MB: refused in the browser, before it is sent.
+  await input.setInputFiles({
+    name: "big.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.concat([
+      Buffer.from("%PDF-1.4 "),
+      Buffer.alloc(11 * 1024 * 1024),
+    ]),
+  });
+  await expect(page.getByText("The file is larger than 10 MB.")).toBeVisible();
 });

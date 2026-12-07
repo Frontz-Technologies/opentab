@@ -121,7 +121,18 @@ export function AiSettingsForm({
 }: AiSettingsFormProps) {
   const t = useTranslations("settingsAi");
   const [isPending, startTransition] = useTransition();
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  // Controlled, because React resets uncontrolled fields after a form action:
+  // a refused save would otherwise empty them and the next save would store
+  // nothing.
+  const [chatModel, setChatModel] = useState(initialData.chatModel ?? "");
+  const [extractionModel, setExtractionModel] = useState(
+    initialData.extractionModel ?? "",
+  );
+  const [apiKey, setApiKey] = useState("");
   const [capabilities, setCapabilities] = useState<ModelCapabilities | null>(
     initialCapabilities ?? null,
   );
@@ -164,13 +175,13 @@ export function AiSettingsForm({
   }
 
   function handleSubmit(formData: FormData) {
+    const submittedKey = apiKey;
     startTransition(async () => {
       const result = await updateAiSettings({
         enabled: formData.get("enabled") === "on",
-        chatModel: (formData.get("chatModel") as string | null) || null,
-        extractionModel:
-          (formData.get("extractionModel") as string | null) || null,
-        apiKey: formData.get("apiKey") ?? "",
+        chatModel: chatModel || null,
+        extractionModel: extractionModel || null,
+        apiKey: submittedKey,
         receiptExtractionEnabled:
           formData.get("receiptExtractionEnabled") === "on",
         // Left out when the deployment fixes the endpoint.
@@ -182,12 +193,16 @@ export function AiSettingsForm({
       setBaseUrlError(null);
       if (result.success) {
         setShowRejectedNotice(false);
-        setStatus(result.keyCleared ? t("keyClearedNotice") : t("saved"));
+        setApiKey("");
+        setStatus({
+          text: result.keyCleared ? t("keyClearedNotice") : t("saved"),
+          isError: false,
+        });
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
         setBaseUrlError(baseUrlErrorKey(errObj?.baseUrl?.[0]));
         const msg = errObj?._ ? errObj._[0] : t("saveFailed");
-        setStatus(msg);
+        setStatus({ text: msg, isError: true });
       }
     });
   }
@@ -195,14 +210,14 @@ export function AiSettingsForm({
   function handleTest() {
     startTransition(async () => {
       const result = await testAiConnection(orgId);
-      setStatus(t(testMessageKey(result)));
+      setStatus({ text: t(testMessageKey(result)), isError: !result.success });
     });
   }
 
   function handleDelete() {
     startTransition(async () => {
       await deleteApiKey(orgId);
-      setStatus(t("deleted"));
+      setStatus({ text: t("deleted"), isError: false });
     });
   }
 
@@ -271,7 +286,8 @@ export function AiSettingsForm({
             <Input
               id="chatModel"
               name="chatModel"
-              defaultValue={initialData.chatModel ?? ""}
+              value={chatModel}
+              onChange={(e) => setChatModel(e.target.value)}
               placeholder="openai/gpt-4o-mini"
             />
             <p className="text-xs text-on-surface/50">
@@ -301,7 +317,8 @@ export function AiSettingsForm({
             <Input
               id="extractionModel"
               name="extractionModel"
-              defaultValue={initialData.extractionModel ?? ""}
+              value={extractionModel}
+              onChange={(e) => setExtractionModel(e.target.value)}
               placeholder="openai/gpt-4o"
               onBlur={(e) => fetchCapabilities(e.target.value)}
             />
@@ -345,6 +362,8 @@ export function AiSettingsForm({
             id="apiKey"
             name="apiKey"
             type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
             placeholder={
               initialData.hasApiKey
                 ? t("apiKeyStored", {
@@ -378,8 +397,15 @@ export function AiSettingsForm({
       </div>
 
       {status && (
-        <div className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">
-          {status}
+        <div
+          role={status.isError ? "alert" : "status"}
+          className={`rounded-xl px-4 py-3 text-sm ${
+            status.isError
+              ? "bg-error/10 text-error"
+              : "bg-primary/10 text-primary"
+          }`}
+        >
+          {status.text}
         </div>
       )}
 

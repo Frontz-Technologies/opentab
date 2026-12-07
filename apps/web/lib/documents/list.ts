@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
   expenseAttachments,
@@ -69,13 +69,26 @@ const wholeNumber = (value: number | undefined, fallback: number) =>
     ? value
     : fallback;
 
-type DocumentKey = { type: DocumentRow["type"]; id: string };
+export type DocumentKey = { type: DocumentRow["type"]; id: string };
+
+/** Extra conditions for one branch of the UNION, ANDed with its org scope. */
+export type BranchFilters = Partial<Record<DocumentKey["type"], SQL>>;
+
+/** The list filters as extra conditions for each branch of the UNION. */
+function branchFilters(orgId: string, filters: DocumentFilters): BranchFilters {
+  return {
+    expense: expenseConditions(orgId, filters),
+    invoice: invoiceConditions(orgId, filters),
+    source: sourceConditions(orgId, filters),
+  };
+}
 
 /**
  * The keys of every document that passes the filters: one UNION of the three
- * tables, so a page and the total count read the same rows.
+ * tables, so a page and the total count read the same rows. `filters` adds
+ * conditions to a branch, and every branch keeps its own organisation check.
  */
-function documentKeys(orgId: string, filters: DocumentFilters) {
+function documentKeys(orgId: string, filters: BranchFilters) {
   return unionAll(
     db
       .select({
@@ -84,7 +97,7 @@ function documentKeys(orgId: string, filters: DocumentFilters) {
         sort_date: sql<string | null>`${expenses.expenseDate}`.as("sort_date"),
       })
       .from(expenses)
-      .where(expenseConditions(orgId, filters)),
+      .where(and(eq(expenses.orgId, orgId), filters.expense)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'invoice'::text`.as("type"),
@@ -92,7 +105,7 @@ function documentKeys(orgId: string, filters: DocumentFilters) {
         sort_date: sql<string | null>`${invoices.issueDate}`.as("sort_date"),
       })
       .from(invoices)
-      .where(invoiceConditions(orgId, filters)),
+      .where(and(eq(invoices.orgId, orgId), filters.invoice)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
@@ -100,7 +113,13 @@ function documentKeys(orgId: string, filters: DocumentFilters) {
         sort_date: sql<string | null>`${sourceDateSql}`.as("sort_date"),
       })
       .from(inboundDocuments)
-      .where(sourceConditions(orgId, filters)),
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+          filters.source,
+        ),
+      ),
   );
 }
 
@@ -109,11 +128,11 @@ function documentKeys(orgId: string, filters: DocumentFilters) {
  * (rows with no date last), then type, then id. The database sorts and cuts
  * the UNION, so paging gives each row exactly once.
  */
-async function pageKeys(
+export async function pageKeys(
   orgId: string,
-  filters: DocumentFilters,
   limit: number,
   offset: number,
+  filters: BranchFilters = {},
 ): Promise<DocumentKey[]> {
   const rows = await documentKeys(orgId, filters)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
@@ -129,7 +148,9 @@ export async function countDocuments(
 ): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`count(*)::int` })
-    .from(documentKeys(orgId, filters).as("document_keys"));
+    .from(
+      documentKeys(orgId, branchFilters(orgId, filters)).as("document_keys"),
+    );
   return row?.total ?? 0;
 }
 
@@ -186,10 +207,21 @@ export async function listDocuments(
       ? []
       : await pageKeys(
           orgId,
-          { direction: options.direction, period: options.period },
           limit,
           offset,
+          branchFilters(orgId, {
+            direction: options.direction,
+            period: options.period,
+          }),
         );
+  return documentsForKeys(orgId, keys);
+}
+
+/** Loads the rows of one page of keys, in the order of the keys. */
+export async function documentsForKeys(
+  orgId: string,
+  keys: DocumentKey[],
+): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
   const expenseIds = idsOf("expense");

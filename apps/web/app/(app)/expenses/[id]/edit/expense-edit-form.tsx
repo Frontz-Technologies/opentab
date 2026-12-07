@@ -1,10 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Lock } from "lucide-react";
 import type {
   Contact,
   ExpenseCategory,
@@ -19,7 +17,11 @@ import {
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { updateExpense } from "../../actions";
+import { savedLineTotal } from "../../stored-line-match";
+import { SavedAmounts } from "./saved-amounts";
+import { hasFieldErrors, validateExpenseEdit } from "./validate-expense-edit";
 import {
+  LockedBanner,
   DetailsSection,
   NotesSection,
   SupplierSection,
@@ -30,6 +32,7 @@ const SAVE_ERROR_CODES = [
   "forbidden",
   "referenceNotFound",
   "amountLocked",
+  "itemsRequired",
   "rateUnavailable",
   "changedElsewhere",
   "invalidItems",
@@ -58,7 +61,13 @@ interface ExpenseEditFormProps {
   version: string;
   /** Gross total as saved. A locked expense must keep it. */
   savedTotal: string;
+  savedSubtotal: string;
+  savedTax: string;
+  /** False for an imported expense: it has amounts but no line items. */
+  hasItems: boolean;
   locked: boolean;
+  /** The locked amount has an open "amount differs" item in To do. */
+  hasAmountMismatchFlag: boolean;
   initial: ExpenseEditValues;
   contacts: Contact[];
   groups: ExpenseGroup[];
@@ -86,23 +95,41 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const [version, setVersion] = useState(props.version);
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(false);
+  // Without lines the saved amounts stay, until the user chooses to enter lines.
+  const [enteringItems, setEnteringItems] = useState(false);
+  const keepAmounts = !props.hasItems && !enteringItems;
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof ExpenseEditValues>(
     key: K,
     value: ExpenseEditValues[K],
   ) => setValues((v) => ({ ...v, [key]: value }));
 
-  const selectedContact = props.contacts.find((c) => c.id === values.contactId);
   const isDirty = !saved && JSON.stringify(values) !== JSON.stringify(initial);
 
-  // The builder keeps every line's gross amount up to date.
-  const totalCents = values.items.reduce(
-    (sum, item) => sum + Math.round(Number(item.lineTotal) * 100),
-    0,
+  // Saved lines may not add up to the saved total (for example after the
+  // amounts were set to a document's total), so the totals are compared only
+  // once an amount changed. Lines are matched to the saved ones by id, the
+  // same rule the server saves by.
+  const {
+    totalCents,
+    taxCents,
+    edited: amountsEdited,
+  } = savedLineTotal(
+    values.items,
+    initial.items,
+    values.usesInclusiveTax === initial.usesInclusiveTax,
   );
   const totalNow = (totalCents / 100).toFixed(2);
   const totalMoved =
-    locked && totalCents !== Math.round(Number(savedTotal) * 100);
+    locked &&
+    !keepAmounts &&
+    amountsEdited &&
+    totalCents !== Math.round(Number(savedTotal) * 100);
+
+  // Blank fields are named once the user has tried to save.
+  const [attempted, setAttempted] = useState(false);
+  const fieldErrors = validateExpenseEdit(values, !keepAmounts);
+  const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
     if (code === "categoryRequired") return t("categoryRequired");
@@ -114,7 +141,11 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
 
   function handleSubmit() {
     if (!values.categoryId) return setError(t("categoryRequired"));
-    if (values.items.length === 0) return setError(t("itemRequired"));
+    if (!keepAmounts && values.items.length === 0) {
+      return setError(t("itemRequired"));
+    }
+    setAttempted(true);
+    if (hasFieldErrors(fieldErrors)) return setError(t("fixHighlighted"));
 
     const formData = new FormData();
     formData.set("version", version);
@@ -125,17 +156,14 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     formData.set("currencyCode", values.currencyCode);
     formData.set("usesInclusiveTax", String(values.usesInclusiveTax));
     formData.set("supplierInvoiceNumber", values.supplierInvoiceNumber);
-    formData.set(
-      "contactName",
-      selectedContact?.displayName ?? values.contactName,
-    );
-    formData.set(
-      "contactVatNumber",
-      selectedContact?.vatNumber ?? values.contactVatNumber,
-    );
+    // The supplier combobox copies the contact's name and VAT number into
+    // `values` when it is picked. A contact renamed since is not re-read here.
+    formData.set("contactName", values.contactName);
+    formData.set("contactVatNumber", values.contactVatNumber);
     formData.set("description", values.description);
     formData.set("notes", values.notes);
-    formData.set("items", JSON.stringify(values.items));
+    // No lines: the server keeps the saved amounts only if it has none either.
+    formData.set("items", JSON.stringify(keepAmounts ? [] : values.items));
 
     startTransition(async () => {
       try {
@@ -160,23 +188,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     <div className="space-y-6 max-w-4xl">
       <UnsavedChangesGuard isDirty={isDirty} />
 
-      {locked && (
-        <div
-          role="note"
-          className="flex gap-3 rounded-lg border border-outline/20 bg-surface-container-low p-4 text-sm text-on-surface"
-        >
-          <Lock className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
-          <div className="space-y-1">
-            <p>{t("lockedBanner")}</p>
-            <Link
-              href="/documents?tab=todo"
-              className="text-primary underline underline-offset-2"
-            >
-              {t("lockedBannerLink")}
-            </Link>
-          </div>
-        </div>
-      )}
+      {locked && <LockedBanner hasFlag={props.hasAmountMismatchFlag} />}
 
       {error && (
         <div
@@ -196,44 +208,86 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
         groups={props.groups}
         defaultCurrency={props.defaultCurrency}
         locked={locked}
+        dateError={shown?.expenseDate ? t("dateRequired") : undefined}
       />
 
-      <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
-          <h2 className="font-headline text-lg font-semibold text-on-surface">
-            {t("lineItems")} <span className="text-tertiary">*</span>
-          </h2>
-          <label
-            htmlFor="usesInclusiveTax"
-            className="flex items-center gap-2 text-sm text-on-surface-variant"
-          >
-            <Checkbox
-              id="usesInclusiveTax"
-              checked={values.usesInclusiveTax}
-              onCheckedChange={(v) => set("usesInclusiveTax", v === true)}
-            />
-            {t("inclusiveTax")}
-          </label>
-        </div>
-        <LineItemsBuilder
-          items={values.items}
-          onChange={(items) => set("items", items)}
-          products={[]}
-          defaultTaxRate={props.defaultTaxRate}
-          usesInclusiveTax={values.usesInclusiveTax}
+      {keepAmounts ? (
+        <SavedAmounts
+          subtotal={props.savedSubtotal}
+          tax={props.savedTax}
+          total={savedTotal}
           currencyCode={values.currencyCode}
-          showDescription={false}
+          onEnterItems={() => setEnteringItems(true)}
         />
-        {totalMoved && (
-          <p role="alert" className="mt-3 text-sm text-error">
-            {t("totalMustStay", { now: totalNow, saved: savedTotal })}
-          </p>
-        )}
-      </div>
+      ) : (
+        <div className="bg-surface-container rounded-xl p-6">
+          <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+            <h2 className="font-headline text-lg font-semibold text-on-surface">
+              {t("lineItems")} <span className="text-tertiary">*</span>
+            </h2>
+            <label
+              htmlFor="usesInclusiveTax"
+              className="flex items-center gap-2 text-sm text-on-surface-variant"
+            >
+              <Checkbox
+                id="usesInclusiveTax"
+                checked={values.usesInclusiveTax}
+                onCheckedChange={(v) => set("usesInclusiveTax", v === true)}
+              />
+              {t("inclusiveTax")}
+            </label>
+          </div>
+          <LineItemsBuilder
+            items={values.items}
+            onChange={(items) => set("items", items)}
+            products={[]}
+            defaultTaxRate={props.defaultTaxRate}
+            usesInclusiveTax={values.usesInclusiveTax}
+            currencyCode={values.currencyCode}
+            showDescription={false}
+            recalcOnMount={false}
+            footerTotals={{
+              subtotal: (totalCents - taxCents) / 100,
+              tax: taxCents / 100,
+              total: totalCents / 100,
+            }}
+            rowErrors={shown?.lines.map((line) => ({
+              name: line.name && t(line.name),
+              quantity: line.quantity && t(line.quantity),
+              unitPrice: line.unitPrice && t(line.unitPrice),
+              taxRate: line.taxRate && t(line.taxRate),
+            }))}
+          />
+          {totalMoved && (
+            <p role="alert" className="mt-3 text-sm text-error">
+              {t("totalMustStay", { now: totalNow, saved: savedTotal })}
+            </p>
+          )}
+          {!props.hasItems && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="mt-3"
+              onClick={() => {
+                set("items", []);
+                setEnteringItems(false);
+              }}
+            >
+              {t("keepSavedAmounts")}
+            </Button>
+          )}
+        </div>
+      )}
 
       <NotesSection values={values} set={set} />
 
       <RequiredFieldsHint />
+      {/* The alert at the top is out of view on a long form: say it here too. */}
+      {error && (
+        <p className="text-sm text-error text-right" data-testid="save-error">
+          {error}
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2">
         <Button
           variant="outline"
