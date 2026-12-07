@@ -3,7 +3,10 @@
 import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { updateUserPreferencesSchema } from "@/lib/entities";
+import {
+  updateUserPreferencesSchema,
+  type UpdateUserPreferencesInput,
+} from "@/lib/entities";
 import { getSession } from "@/lib/session";
 
 export async function getUserPreferences() {
@@ -18,7 +21,7 @@ export async function getUserPreferences() {
   return prefs ?? null;
 }
 
-export async function upsertUserPreferences(input: unknown) {
+export async function upsertUserPreferences(input: UpdateUserPreferencesInput) {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
 
