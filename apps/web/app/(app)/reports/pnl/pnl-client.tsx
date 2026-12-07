@@ -157,6 +157,14 @@ export function PnlClient({
         </div>
       </div>
 
+      {data && !isEmpty && (
+        <p className="-mt-4 mb-6 text-xs text-on-surface-variant">
+          {data.expensesExcludeVat
+            ? t("basisNote")
+            : t("basisNoteVatNotReclaimed")}
+        </p>
+      )}
+
       {data === null && isPending && <SkeletonGrid />}
 
       {isEmpty && (
