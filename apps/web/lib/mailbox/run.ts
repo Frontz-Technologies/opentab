@@ -10,7 +10,7 @@ import {
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
-import { getAccountRow, isMailboxEnabled, sameDestination } from "./account";
+import { getAccountRow, isMailboxEnabled } from "./account";
 import { createMessageHandler } from "./handle-message";
 import {
   MAX_FILES_PER_DAY,
@@ -180,7 +180,10 @@ export async function processMailboxPoll(
       !current.enabled ||
       current.id !== row.id ||
       current.folder !== row.folder ||
-      !sameDestination(current, row)
+      current.host !== row.host ||
+      current.port !== row.port ||
+      current.security !== row.security ||
+      current.username !== row.username
     ) {
       return false;
     }
