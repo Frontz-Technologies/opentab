@@ -22,6 +22,7 @@ export {
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
 export { resolveReclaimsVat } from "./vat-status";
+export { percentChange } from "./percent-change";
 export type { ReportBasis } from "./basis";
 export type {
   AgeingBucketName,
