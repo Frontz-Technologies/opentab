@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import type { DocumentBadge } from "./badges";
 
 const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
 
@@ -23,12 +24,28 @@ export const SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
 // Control characters (including NUL) break the database or log lines.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
-/** A string with a length cap and no control characters. */
+/**
+ * A string with a length cap, no control characters and no lone surrogate
+ * (half an emoji), which PostgreSQL refuses.
+ */
 const text = (max: number) =>
   z
     .string()
     .max(max)
-    .refine((v) => !CONTROL_CHARS.test(v), "Control characters not allowed");
+    .refine((v) => !CONTROL_CHARS.test(v), "Control characters not allowed")
+    .refine((v) => v.isWellFormed(), "Broken Unicode text not allowed");
+
+/** True when every key and string value in parsed JSON is well-formed Unicode. */
+function jsonIsWellFormed(value: unknown): boolean {
+  if (typeof value === "string") return value.isWellFormed();
+  if (Array.isArray(value)) return value.every(jsonIsWellFormed);
+  if (value !== null && typeof value === "object") {
+    return Object.entries(value).every(
+      ([k, v]) => k.isWellFormed() && jsonIsWellFormed(v),
+    );
+  }
+  return true;
+}
 
 /** `YYYY-MM-DD` that is a real calendar date. */
 const isoDate = z
@@ -43,8 +60,11 @@ const isoDate = z
 const rawPayload = z.unknown().refine((v) => {
   try {
     const json = JSON.stringify(v);
+    if (json === undefined) return true;
     // jsonb rejects a NUL escape inside strings.
-    return json === undefined || !json.includes("\\u0000");
+    if (json.includes("\\u0000")) return false;
+    // JSON writes a lone surrogate as an escape, so read it back to see it.
+    return jsonIsWellFormed(JSON.parse(json));
   } catch {
     return false;
   }
@@ -107,12 +127,21 @@ export type ExceptionKind =
   | "unprocessed_source_record"
   | "open_flag";
 
+/** The amounts stored on a flag when it was raised. */
+export type FlagDetail = {
+  documentAmount: string | null;
+  canonicalAmount: string | null;
+};
+
 export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
   invoiceId: string | null;
   inboundDocumentId: string | null;
   flagId: string | null;
+  /** The flag's kind for an `open_flag` row. */
+  flagKind: string | null;
+  flagDetail: FlagDetail | null;
   /** ISO date used for the period filter, when the row has one. */
   date: string | null;
 };
@@ -120,11 +149,17 @@ export type ExceptionRow = {
 export type DocumentRow = {
   type: "expense" | "invoice" | "source";
   id: string;
-  date: string;
+  /** Null for a source row that has no issue date yet. */
+  date: string | null;
   number: string | null;
   counterparty: string | null;
-  amount: string;
+  /** Null for a source row that has no amount yet. */
+  amount: string | null;
   currency: string | null;
+  /** Stored file name of a source row, shown when nothing else identifies it. */
+  fileName: string | null;
   /** Distinct origins: "opentab" for in-app records plus linked source names. */
   foundIn: string[];
+  /** Where the document is found, for display: myDATA, Email, Upload, OpenTab. */
+  badges: DocumentBadge[];
 };
