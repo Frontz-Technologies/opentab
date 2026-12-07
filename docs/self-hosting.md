@@ -35,7 +35,9 @@ In `.env`:
   already exist and the credentials must allow reading, writing, listing and
   deleting the app's objects. Choose `S3_FORCE_PATH_STYLE` for your provider.
 - Fill in `EMAIL_SMTP_*` and `EMAIL_FROM_ADDRESS` with the relay credentials and
-  an authorised sender. Port 587 is typical for STARTTLS, and port 465 uses
+  an authorised sender. `EMAIL_SMTP_USER` and `EMAIL_SMTP_PASSWORD` are required
+  whenever `EMAIL_SMTP_HOST` is set: without them no email is sent, and the
+  command that creates the first owner stops with an error. Port 587 is typical for STARTTLS, and port 465 uses
   implicit TLS. Leave `PUBLIC_REGISTRATION=off` unless anyone with access
   to the site should be able to create a new workspace.
 
@@ -79,7 +81,8 @@ docker compose exec web pnpm exec tsx scripts/create-beta-user.ts owner@example.
 
 Use an inbox you control. The command creates a workspace with that user as
 owner and requests a password-reset email. Check that the link starts with
-`APP_URL`, follow it to set a password, and sign in. To verify future delivery,
+`APP_URL`, follow it to set a password, and sign in. The command reports that
+the reset was requested, not that the email arrived. To verify future delivery,
 request another link from **Forgot password** and check the same inbox. If the
 owner already exists, retry from **Forgot password** rather than creating a
 second user. Check the web logs if the SMTP relay does not deliver the message.
@@ -133,6 +136,31 @@ to set up its account and project. Put the resulting DSN in `.env` and rerun
 the same command. Include `--profile monitoring` whenever managing this full
 stack. The OpenTab database restore below does not include GlitchTip's database.
 
+## If you run the previous Compose file
+
+Check these before pulling this release over a stack started from the earlier
+root `docker-compose.yml`:
+
+- The web port now binds to `127.0.0.1` only. `OPENTAB_PORT` (default `3000`)
+  is new. Reach the app through an HTTPS proxy on the host, see
+  [HTTPS access](#https-access).
+- The stack refuses to start unless these are set: `APP_URL`,
+  `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `AI_ENCRYPTION_KEY`,
+  `POSTGRES_PASSWORD`, and the five `S3_*` values (`S3_REGION`, `S3_BUCKET`,
+  `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
+- The file no longer sets `NEXT_PUBLIC_APP_URL`, `BETTER_AUTH_URL` or
+  `EMAIL_DRIVER`. The app reads `APP_URL` at run time; email uses SMTP.
+- GlitchTip runs only with `--profile monitoring`, and its port is published on
+  `127.0.0.1:8000`. After the upgrade, remove the old container, which the new
+  file no longer manages: `docker compose rm -sf glitchtip`.
+- Schema sync has no force path. A change that would lose data stops
+  `db-sync` with an error and the stack does not start. See
+  [Upgrade and rollback](#upgrade-and-rollback).
+- `OPENTAB_PULL_POLICY` is new (default `always`).
+- The old production files in `docker/` are gone (`Dockerfile`,
+  `docker-compose.yml`, `entrypoint.sh`, `Caddyfile`). Use the root
+  `docker-compose.yml` and `docker/.env.sample`.
+
 ## Upgrade and rollback
 
 1. Read the release notes and keep the current Compose files, image digest and
@@ -159,8 +187,9 @@ stack. The OpenTab database restore below does not include GlitchTip's database.
    Check sign-in, a known invoice and its PDF, and an existing receipt.
 3. If the database is still compatible with the previous release, restore the
    previous Compose files and image digest, then run `docker compose up -d --wait`.
-   If `db-sync` refuses a schema change, inspect its logs before retrying. Do
-   not force a destructive schema change to roll back. Restore the pre-upgrade
+   If `db-sync` refuses a schema change, inspect its logs before retrying: it
+   stops within seconds at a prompt it cannot answer, prints what would be lost,
+   and exits with an error. Do not force a destructive schema change to roll back. Restore the pre-upgrade
    backup into a **fresh** instance using the earlier image and original keys,
    verify it, and switch the proxy when ready. Changes after the backup will
    be absent from that instance. Keep the upgraded volumes for diagnosis.
@@ -175,7 +204,9 @@ in place. Do not use `down -v` to upgrade or roll back.
    `BACKUP_AGE_PUBLIC_KEY`. Fill in the `BACKUP_S3_*` group for a private,
    separate S3 bucket that accepts path-style requests.
 2. Apply the configuration and confirm the worker logs register the nightly
-   job at `00:00 UTC`. After its first run, verify the `backup uploaded` log
+   job at `00:00 UTC`. To take the first backup by hand instead of waiting, run
+   `docker compose exec worker pnpm exec tsx scripts/backup-now.ts`. After a run,
+   verify the `backup uploaded` log
    and download the corresponding `db/<UTC timestamp>.dump.age` object. Keep
    the original image digest, `ENCRYPTION_KEY`, and `AI_ENCRYPTION_KEY`
    available separately from the archive and age identity.

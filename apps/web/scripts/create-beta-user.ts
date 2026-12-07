@@ -28,6 +28,18 @@ async function main() {
     process.exit(1);
   }
 
+  // The mail transport throws without a user and password, and better-auth
+  // swallows that error, so fail here before a user is created.
+  if (
+    process.env.EMAIL_SMTP_HOST &&
+    (!process.env.EMAIL_SMTP_USER || !process.env.EMAIL_SMTP_PASSWORD)
+  ) {
+    console.error(
+      "EMAIL_SMTP_HOST is set but EMAIL_SMTP_USER or EMAIL_SMTP_PASSWORD is missing. Set both, or unset EMAIL_SMTP_HOST to print the reset URL instead.",
+    );
+    process.exit(1);
+  }
+
   const tempPassword = randomBytes(32).toString("base64url");
 
   console.log(`→ Creating user: ${email}`);
@@ -57,7 +69,7 @@ async function main() {
   });
 
   console.log(
-    `✅ Password-reset email sent to ${email} (assuming SMTP is configured).`,
+    `✅ Password-reset requested for ${email}. This does not confirm delivery.`,
   );
   console.log(`   If SMTP is not configured, look above for the reset URL.`);
 

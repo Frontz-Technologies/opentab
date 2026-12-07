@@ -17,6 +17,10 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS backup-runner
 RUN apk add --no-cache restic rclone
 COPY apps/web/lib apps/web/lib
+# The worker renders invoice PDFs (accountant packages) from these templates.
+COPY apps/web/components/invoicing apps/web/components/invoicing
+# ...and the translated texts for the MISSING.txt file in the ZIP.
+COPY apps/web/messages apps/web/messages
 COPY apps/web/scripts apps/web/scripts
 COPY apps/web/worker.ts apps/web/tsconfig.json apps/web/
 WORKDIR /app/apps/web
@@ -47,6 +51,8 @@ COPY --from=builder /app/packages ./packages
 COPY --from=builder /app/apps/web/scripts ./apps/web/scripts
 COPY --from=builder /app/apps/web/worker.ts ./apps/web/worker.ts
 COPY --from=builder /app/apps/web/lib ./apps/web/lib
+COPY --from=builder /app/apps/web/components/invoicing ./apps/web/components/invoicing
+COPY --from=builder /app/apps/web/messages ./apps/web/messages
 COPY --from=builder /app/apps/web/instrumentation.ts ./apps/web/instrumentation.ts
 # tsx resolves the `@/*` path alias via tsconfig.json at runtime — the
 # worker (run via `tsx ./worker.ts`) imports `@/lib/...` and breaks
