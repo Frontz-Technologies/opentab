@@ -23,6 +23,7 @@ import {
 
 const ORG = "33333333-3333-4333-8333-333333333333";
 const OTHER = "44444444-4444-4444-8444-444444444444";
+const GR_ORG = "55555555-5555-4555-8555-555555555555";
 const START = new Date("2026-04-01T00:00:00Z");
 const END = new Date("2026-04-30T00:00:00Z");
 
@@ -179,6 +180,13 @@ describe("input VAT from expenses without lines", () => {
     await db.insert(organisations).values([
       { id: ORG, name: "A", slug: "a4", vatRegistered: true },
       { id: OTHER, name: "B", slug: "b4", vatRegistered: true },
+      {
+        id: GR_ORG,
+        name: "G",
+        slug: "g4",
+        vatRegistered: true,
+        countryCode: "GR",
+      },
     ]);
   }, 60_000);
   afterAll(async () => {
@@ -216,5 +224,16 @@ describe("input VAT from expenses without lines", () => {
     // Sum of the VAT report = the headers' tax in the base currency:
     // 24 + 13 + 0 + 12 * 0.5 + 1.94 = 44.94.
     expect(rows.reduce((s, r) => s + r.vatAmount, 0)).toBeCloseTo(44.94, 2);
+  });
+
+  it("takes the country's rate when the org has no lines at all", async () => {
+    // Greek org, only a header: 10.00 with VAT 1.94 is 24% (8.06 x 24% =
+    // 1.9344), not 24.1%.
+    await expense({ orgId: GR_ORG, total: "10.00", tax: "1.94" });
+    const rows = await getInputVat(GR_ORG, START, END, db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].rate).toBe(24);
+    expect(rows[0].taxableBase).toBeCloseTo(8.06, 2);
+    expect(rows[0].vatAmount).toBeCloseTo(1.94, 2);
   });
 });
