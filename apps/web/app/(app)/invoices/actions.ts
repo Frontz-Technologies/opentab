@@ -24,6 +24,7 @@ import {
   calculateInvoiceTotals,
 } from "@/lib/invoicing/calculations";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
+import { paidActivityPayload, paidColumns } from "@/lib/invoicing/mark-paid";
 import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
 import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
 import { getFxRateWithFallback } from "@/lib/fx";
@@ -509,13 +510,7 @@ export async function markAsPaid(id: string) {
 
   await db
     .update(invoices)
-    .set({
-      status: INVOICE_STATUS.PAID,
-      amountPaid: invoice.total,
-      balance: "0.00",
-      paidAt: new Date(),
-      updatedAt: new Date(),
-    })
+    .set(paidColumns(new Date()))
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
   log.info("invoice marked as paid", { orgId, invoiceId: id });
@@ -526,12 +521,7 @@ export async function markAsPaid(id: string) {
     entityId: id,
     userId: session.user.id,
     type: ACTIVITY_TYPE.INVOICE_PAID,
-    payload: {
-      from: invoice.status,
-      to: INVOICE_STATUS.PAID,
-      amount: invoice.total,
-      currency: invoice.currencyCode,
-    },
+    payload: paidActivityPayload(invoice),
   });
 
   revalidatePath("/invoices");

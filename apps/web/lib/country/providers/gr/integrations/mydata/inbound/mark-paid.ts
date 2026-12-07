@@ -1,0 +1,131 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import {
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  INVOICE_STATUS,
+  activities,
+  invoices,
+} from "@/lib/entities";
+import { paidActivityPayload, paidColumns } from "@/lib/invoicing/mark-paid";
+
+// "Mark imported invoices before a date as paid". It changes local payment
+// state only: no code here submits, cancels or issues an invoice, or calls
+// the tax authority. The same paid columns and activity payload as the
+// single-invoice "Mark as paid" are used.
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const CHUNK = 1000;
+
+export interface MarkPaidPreview {
+  count: number;
+  /** Sum of the balances in the organisation currency, 2 decimals. */
+  total: string;
+}
+
+export type MarkPaidResult =
+  | { status: "done"; batchId: string; count: number; total: string }
+  /** Nothing matched any more (second click, other tab, already done). */
+  | { status: "nothing" }
+  /** The set differs from the one the user previewed: nothing was written. */
+  | { status: "changed"; preview: MarkPaidPreview };
+
+/** The one rule for preview and change: the org's unpaid imported sales invoices. */
+function scope(orgId: string, cutoff: string) {
+  return and(
+    eq(invoices.orgId, orgId),
+    eq(invoices.origin, "external"),
+    eq(invoices.status, INVOICE_STATUS.SENT),
+    gt(invoices.balance, "0"),
+    lt(invoices.issueDate, cutoff),
+  );
+}
+
+async function summarise(
+  executor: Pick<Tx, "select">,
+  orgId: string,
+  cutoff: string,
+): Promise<MarkPaidPreview> {
+  const [row] = await executor
+    .select({
+      count: sql<number>`count(*)::int`,
+      total: sql<string>`coalesce(sum(${invoices.balance} * ${invoices.exchangeRate}), 0)::numeric(14,2)::text`,
+    })
+    .from(invoices)
+    .where(scope(orgId, cutoff));
+  return { count: row.count, total: row.total };
+}
+
+/** Count and balance of what a confirm with the same date would change. */
+export function previewMarkPaid(
+  orgId: string,
+  cutoff: string,
+): Promise<MarkPaidPreview> {
+  return summarise(db, orgId, cutoff);
+}
+
+/**
+ * Marks the previewed invoices as paid in one transaction. The rows are locked
+ * first, so a second run waits and then finds nothing. If the set no longer
+ * matches what the user saw, nothing is written.
+ */
+export function confirmMarkPaid(
+  orgId: string,
+  userId: string,
+  cutoff: string,
+  expected: MarkPaidPreview,
+): Promise<MarkPaidResult> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: invoices.id,
+        status: invoices.status,
+        total: invoices.total,
+        amountPaid: invoices.amountPaid,
+        currencyCode: invoices.currencyCode,
+      })
+      .from(invoices)
+      .where(scope(orgId, cutoff))
+      .orderBy(asc(invoices.id))
+      .for("update");
+    const current = await summarise(tx, orgId, cutoff);
+    if (current.count === 0) return { status: "nothing" };
+    if (current.count !== expected.count || current.total !== expected.total) {
+      return { status: "changed", preview: current };
+    }
+
+    await tx
+      .update(invoices)
+      .set(paidColumns(new Date()))
+      .where(scope(orgId, cutoff));
+
+    const batchId = randomUUID();
+    const entries: (typeof activities.$inferInsert)[] = rows.map((r) => ({
+      orgId,
+      entityType: ENTITY_TYPE.INVOICE,
+      entityId: r.id,
+      userId,
+      type: ACTIVITY_TYPE.INVOICE_PAID,
+      payload: {
+        ...paidActivityPayload(r),
+        batchId,
+        cutoff,
+        previousAmountPaid: r.amountPaid,
+        bulk: true,
+      },
+    }));
+    entries.push({
+      orgId,
+      entityType: ENTITY_TYPE.IMPORT,
+      entityId: batchId,
+      userId,
+      type: ACTIVITY_TYPE.MYDATA_BULK_PAID,
+      payload: { count: current.count, total: current.total, cutoff },
+    });
+    for (let i = 0; i < entries.length; i += CHUNK) {
+      await tx.insert(activities).values(entries.slice(i, i + CHUNK));
+    }
+    return { status: "done", batchId, ...current };
+  });
+}
