@@ -10,8 +10,8 @@ interface StatusCardProps {
     lastError: string | null;
     lastCounts: unknown;
   } | null;
-  /** Rows on the documents to-do list. */
-  todoCount: number;
+  /** Mail files still being read, and mail files a person has to look at. */
+  reads: { waiting: number; needsAttention: number };
   limits: { perRun: number; perDay: number };
 }
 
@@ -27,12 +27,7 @@ const REASONS = new Set([
 ]);
 
 /** What the last runs did. File names are shown as plain text only. */
-export function StatusCard({
-  account,
-  sync,
-  todoCount,
-  limits,
-}: StatusCardProps) {
+export function StatusCard({ account, sync, reads, limits }: StatusCardProps) {
   const t = useTranslations("settings.mailbox.status");
   const format = useFormatter();
   const activity = readActivity(sync?.lastCounts);
@@ -102,15 +97,18 @@ export function StatusCard({
         <p className="text-sm text-on-surface-variant">{t("never")}</p>
       )}
 
-      <p className="text-sm text-on-surface-variant">
-        {t("todo", { count: todoCount })}{" "}
-        <Link
-          href="/documents?tab=todo"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          {t("todoLink")}
-        </Link>
-      </p>
+      <div className="space-y-1 text-sm text-on-surface-variant">
+        <p>{t("waiting", { count: reads.waiting })}</p>
+        <p>
+          {t("attention", { count: reads.needsAttention })}{" "}
+          <Link
+            href="/documents?tab=todo"
+            className="text-primary underline-offset-4 hover:underline"
+          >
+            {t("todoLink")}
+          </Link>
+        </p>
+      </div>
 
       {activity.recentSkipped.length > 0 && (
         <div className="space-y-1">
