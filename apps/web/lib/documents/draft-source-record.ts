@@ -43,6 +43,8 @@ export type NotDraftableReason =
 
 export type CreateFromSourceResult =
   | { kind: "created"; expenseId: string }
+  // The same document already was an expense: the record is linked to it.
+  | { kind: "exists"; expenseId: string }
   | { kind: "not_found" }
   | { kind: "unsupported"; reason: NotDraftableReason };
 
@@ -69,7 +71,7 @@ export const USER_IGNORED_REASON = "user_ignored";
  * Runs in the organisation's turn (`withOrgLock`), like ingest, and asks
  * `findCanonicalMatch` first. When the same document already is an expense
  * (it arrived another way), the record is linked to that expense and nothing
- * new is drafted; `created` then carries the existing expense's id. For an
+ * new is drafted; `exists` then carries the existing expense's id. For an
  * unread file the saved total is compared, or, with none, only the supplier
  * and the number. When the match is not sure (a missing date, another
  * total), a `possible_duplicate` flag is raised and the call says `flagged`:
@@ -216,7 +218,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
         : null,
     );
     return linked
-      ? { kind: "created", expenseId: linked }
+      ? { kind: "exists", expenseId: linked }
       : { kind: "not_found" };
   }
   if (d.unread && match.kind !== "none") {

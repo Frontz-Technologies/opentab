@@ -114,7 +114,8 @@ async function sweep(orgId: string): Promise<number> {
   const aiReady =
     isFeatureEnabled("extraction") &&
     !(settings && (!settings.enabled || !settings.receiptExtractionEnabled)) &&
-    (await getAiSettingsSecret(orgId, "extraction")) !== null;
+    // A key that cannot be decrypted counts as AI off.
+    (await getAiSettingsSecret(orgId, "extraction").catch(() => null)) !== null;
   const before = new Date(Date.now() - SWEEP_AFTER_MS);
   const waiting = await listWaitingSources(orgId, before, 50, {
     includeNoAi: aiReady,
