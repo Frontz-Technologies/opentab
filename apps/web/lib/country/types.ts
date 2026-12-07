@@ -307,6 +307,8 @@ export interface Integration {
 export interface CountryProvider {
   code: string;
   name: string;
+  /** IANA zone used for "today" when a user has not saved a time zone. */
+  defaultTimeZone?: string;
 
   capabilities: {
     taxOfficeList: boolean;
@@ -339,6 +341,9 @@ export interface CountryProvider {
   incomeTaxBrackets?: TaxBracket[];
   corporateTax?: CorporateTaxRates;
   socialSecurity?: SocialSecurityConfig;
+
+  /** The one tax year the rates above are for, and when an accountant last checked them. */
+  taxRules?: { year: number; reviewedOn: string | null };
 
   // Country plugin surface (Phase 1 foundation — populated per-provider in Phase 2+)
   integrations: Integration[];

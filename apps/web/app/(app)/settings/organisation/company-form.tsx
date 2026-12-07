@@ -83,13 +83,20 @@ export interface CompanyFormData {
   region: string;
   phone: string;
   email: string;
+  vatStatus: "auto" | "yes" | "no";
+  vatPeriod: "unset" | "monthly" | "quarterly";
+  entityType: "unset" | "freelancer" | "ike" | "epe" | "ae";
+  efkaCategory: string;
+  firstYear: "unset" | "yes" | "no";
 }
 
 interface CompanyFormProps {
   initialData: CompanyFormData;
+  /** Set only for countries that have a tax estimate; hides the section if null. */
+  efkaOptions: { value: string; label: string }[] | null;
 }
 
-export function CompanyForm({ initialData }: CompanyFormProps) {
+export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
   const t = useTranslations("settings");
   const tCommon = useTranslations("common");
   const [isPending, startTransition] = useTransition();
@@ -102,6 +109,13 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
   const [fiscalYearStart, setFiscalYearStart] = useState<string>(
     String(initialData.fiscalYearStart),
   );
+  const [vatStatus, setVatStatus] = useState<string>(initialData.vatStatus);
+  const [vatPeriod, setVatPeriod] = useState<string>(initialData.vatPeriod);
+  const [entityType, setEntityType] = useState<string>(initialData.entityType);
+  const [efkaCategory, setEfkaCategory] = useState<string>(
+    initialData.efkaCategory,
+  );
+  const [firstYear, setFirstYear] = useState<string>(initialData.firstYear);
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
@@ -222,8 +236,104 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
                 defaultValue={initialData.taxAuthority}
               />
             </Field>
+            <Field label={t("vatStatus")} hint={t("vatStatusHelp")}>
+              <Select value={vatStatus} onValueChange={(v) => setVatStatus(v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">{t("vatStatusAuto")}</SelectItem>
+                  <SelectItem value="yes">{t("vatStatusYes")}</SelectItem>
+                  <SelectItem value="no">{t("vatStatusNo")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <input type="hidden" name="vatStatus" value={vatStatus} />
+            </Field>
+            <Field label={t("vatPeriod")} hint={t("vatPeriodHelp")}>
+              <Select value={vatPeriod} onValueChange={(v) => setVatPeriod(v)}>
+                <SelectTrigger className="w-full" data-testid="vat-period">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unset">{t("vatPeriodUnset")}</SelectItem>
+                  <SelectItem value="monthly">
+                    {t("vatPeriodMonthly")}
+                  </SelectItem>
+                  <SelectItem value="quarterly">
+                    {t("vatPeriodQuarterly")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <input type="hidden" name="vatPeriod" value={vatPeriod} />
+            </Field>
           </div>
         </section>
+
+        {efkaOptions && (
+          <section className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 space-y-5">
+            <SectionHeading>{t("taxProfile")}</SectionHeading>
+            <p className="text-sm text-on-surface-variant">
+              {t("taxProfileHelp")}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <Field label={t("entityType")}>
+                <Select
+                  value={entityType}
+                  onValueChange={(v) => setEntityType(v)}
+                >
+                  <SelectTrigger className="w-full" data-testid="entity-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unset">{t("notSet")}</SelectItem>
+                    <SelectItem value="freelancer">
+                      {t("entityFreelancer")}
+                    </SelectItem>
+                    <SelectItem value="ike">{t("entityIke")}</SelectItem>
+                    <SelectItem value="epe">{t("entityEpe")}</SelectItem>
+                    <SelectItem value="ae">{t("entityAe")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <input type="hidden" name="entityType" value={entityType} />
+              </Field>
+              <Field label={t("efkaCategory")} hint={t("efkaCategoryHelp")}>
+                <Select
+                  value={efkaCategory}
+                  onValueChange={(v) => setEfkaCategory(v)}
+                >
+                  <SelectTrigger className="w-full" data-testid="efka-category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unset">{t("notSet")}</SelectItem>
+                    {efkaOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <input type="hidden" name="efkaCategory" value={efkaCategory} />
+              </Field>
+              <Field label={t("firstYear")}>
+                <Select
+                  value={firstYear}
+                  onValueChange={(v) => setFirstYear(v)}
+                >
+                  <SelectTrigger className="w-full" data-testid="first-year">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unset">{t("notSet")}</SelectItem>
+                    <SelectItem value="yes">{t("yes")}</SelectItem>
+                    <SelectItem value="no">{t("no")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <input type="hidden" name="firstYear" value={firstYear} />
+              </Field>
+            </div>
+          </section>
+        )}
 
         {/* Address */}
         <section className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 space-y-5">

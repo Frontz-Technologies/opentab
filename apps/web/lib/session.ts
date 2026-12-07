@@ -3,6 +3,8 @@ import { auth } from "./auth-server";
 import { orgMemberships, organisations } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
+import { parseTaxSettings } from "./reports/tax/settings";
+import type { OrgTaxSettings } from "./reports/tax/types";
 
 export type SessionContext = {
   user: { id: string; name: string; email: string; locale: string };
@@ -24,6 +26,15 @@ export type SessionContext = {
     email: string | null;
     setupCompletedSteps: string[];
     isDemo: boolean;
+    /** null = not set; reports detect it. */
+    vatRegistered: boolean | null;
+    /** How often the business files VAT; null = not set. */
+    vatPeriod: "monthly" | "quarterly" | null;
+    /** Stored tax profile keys; each is undefined when not set. */
+    taxProfile: Pick<
+      OrgTaxSettings,
+      "entityType" | "efkaCategory" | "isFirstYear"
+    >;
   };
   role: "owner" | "admin" | "member" | "accountant";
 };
@@ -51,6 +62,8 @@ export async function getSession(): Promise<SessionContext | null> {
 
   if (!org) return null;
 
+  const taxSettings = parseTaxSettings(org.taxSettings);
+
   return {
     user: {
       id: session.user.id,
@@ -76,6 +89,13 @@ export async function getSession(): Promise<SessionContext | null> {
       email: org.email ?? null,
       setupCompletedSteps: (org.setupCompletedSteps as string[]) || [],
       isDemo: org.isDemo,
+      vatRegistered: org.vatRegistered ?? null,
+      vatPeriod: taxSettings.vatPeriod ?? null,
+      taxProfile: {
+        entityType: taxSettings.entityType,
+        efkaCategory: taxSettings.efkaCategory,
+        isFirstYear: taxSettings.isFirstYear,
+      },
     },
     role: membership.role as SessionContext["role"],
   };

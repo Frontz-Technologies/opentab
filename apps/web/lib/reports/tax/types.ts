@@ -32,4 +32,6 @@ export interface OrgTaxSettings {
   efkaCategory?: number;
   ownerBirthDate?: string;
   isFirstYear?: boolean;
+  /** How often the business files its VAT return. */
+  vatPeriod?: "monthly" | "quarterly";
 }
