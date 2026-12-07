@@ -21,7 +21,7 @@ export default async function MyDataIntegrationPage() {
   const t = await getTranslations("integrations.mydata");
   const tInt = await getTranslations("settingsIntegrations");
   const credentials = await getMyDataCredentialsStatus();
-  const status = credentials ? await getMyDataSyncStatus() : null;
+  const status = await getMyDataSyncStatus();
   const canManage = session.role === "owner" || session.role === "admin";
   const today = canManage
     ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
@@ -37,7 +37,7 @@ export default async function MyDataIntegrationPage() {
       />
       <main className="px-6 py-6">
         <p className="text-on-surface/60 text-sm mb-8">{t("description")}</p>
-        {credentials && status && (
+        {credentials && (
           <div className="mb-6">
             <SyncStatusCard
               status={status}
@@ -54,7 +54,10 @@ export default async function MyDataIntegrationPage() {
             />
           </div>
         )}
-        <MyDataSettingsForm credentials={credentials} />
+        <MyDataSettingsForm
+          credentials={credentials}
+          savedStartDate={status.startDate}
+        />
       </main>
     </>
   );

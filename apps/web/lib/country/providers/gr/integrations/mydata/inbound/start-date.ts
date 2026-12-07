@@ -4,11 +4,13 @@ import {
   type MydataCursor,
   cursorForIdentity,
   isValidStartDate,
+  parseCursor,
   withStartDate,
 } from "./cursor";
 import {
   ALL_MYDATA_CONNECTORS,
   ensureSyncState,
+  MYDATA_CONNECTOR,
   readSyncState,
   saveCursor,
 } from "./sync-state";
@@ -71,7 +73,13 @@ export async function setStartDate(
 export async function rescanHistory(
   orgId: string,
 ): Promise<SetStartDateResult> {
-  return updateCursors(orgId, `${new Date().getUTCFullYear()}-01-01`, (c) => ({
+  // Keep the saved start date, also when the credentials moved to another
+  // environment and the cursor starts afresh.
+  const saved = parseCursor(
+    (await readSyncState(orgId, MYDATA_CONNECTOR.received))?.rawCursor,
+  )?.startDate;
+  const startDate = saved ?? `${new Date().getUTCFullYear()}-01-01`;
+  return updateCursors(orgId, startDate, (c) => ({
     ...c,
     baselineMark: "0",
     maxMarkSeen: "0",
