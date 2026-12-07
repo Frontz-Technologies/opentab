@@ -8,7 +8,8 @@ import {
  * What the report queries count, in one place. The SQL in `queries.ts` reads
  * the status lists below, and the tool catalogue reads the same constants for
  * its `meta.basis` and descriptions, so a change to what "revenue" or "unpaid"
- * means is made here and nowhere else.
+ * means is made here. One more rule lives in `creditNoteOfLiveInvoice`
+ * (`sql.ts`): a credit note of a cancelled invoice is skipped.
  */
 
 /** Invoice statuses counted as revenue (database values). */
@@ -124,7 +125,7 @@ export function describeBasis(basis: ReportBasis): string {
     basis.amounts === "gross_incl_vat" ? "including VAT" : "excluding VAT";
   const credits =
     basis.creditNotes === "netted"
-      ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted`
+      ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted, except those of cancelled invoices`
       : "credit notes are not applied";
   return `Amounts are ${amounts}; ${basis.statuses.length > 0 ? `counted invoice statuses: ${basis.statuses.join(", ")}; ` : ""}dated by ${basis.dateField}; ${credits}.`;
 }

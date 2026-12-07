@@ -13,6 +13,7 @@ import {
   creditNoteOfLiveInvoice,
 } from "./sql";
 import type { DbInstance } from "./sql";
+import { getCountryProvider } from "@/lib/country";
 import { resolveReclaimsVat } from "./vat-status";
 import type {
   RevenueByCientRow,
@@ -427,8 +428,28 @@ export async function getInputVat(
 ): Promise<VatLineRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
+  // Known rates: the country's own, and any rate on this org's documents.
+  const countryResult = await dbInstance.execute(
+    sql`SELECT country_code FROM organisation WHERE id = ${orgId}`,
+  );
+  const country = rowsOf(countryResult)[0]?.country_code;
+  const countryRates = getCountryProvider(
+    typeof country === "string" ? country : null,
+  ).vatRates.map((v) => Number(v.rate));
+  const countryRatesSql = sql.raw(
+    `ARRAY[${countryRates.filter(Number.isFinite).join(", ")}]::numeric[]`,
+  );
   const result = await dbInstance.execute(sql`
-    WITH lines AS (
+    WITH known AS (
+      SELECT unnest(${countryRatesSql}) AS rate
+      UNION
+      SELECT ei.tax_rate::numeric FROM expense_item ei
+        JOIN expense e ON e.id = ei.expense_id WHERE e.org_id = ${orgId}
+      UNION
+      SELECT ii.tax_rate::numeric FROM invoice_item ii
+        JOIN invoice i ON i.id = ii.invoice_id WHERE i.org_id = ${orgId}
+    ),
+    lines AS (
       SELECT ei.tax_rate,
         (ei.line_total::numeric - ei.tax_amount::numeric) * e.exchange_rate::numeric AS base,
         ei.tax_amount::numeric * e.exchange_rate::numeric AS vat
@@ -438,10 +459,19 @@ export async function getInputVat(
         AND e.expense_date BETWEEN ${startDate} AND ${endDate}
       UNION ALL
       -- An expense without lines (for example imported) counts from its
-      -- header. The header has no rate: it is tax / (total - tax), to 0.1.
-      SELECT CASE WHEN e.total::numeric - e.tax_amount::numeric > 0
-          THEN ROUND(e.tax_amount::numeric / (e.total::numeric - e.tax_amount::numeric) * 100, 1)
-          ELSE 0 END,
+      -- header. The header has no rate, so it takes the nearest known rate
+      -- whose VAT on the base is within one cent of the header's tax (a small
+      -- receipt rounds to 24.1% otherwise). No such rate: tax / base, to 0.1.
+      SELECT CASE
+          WHEN e.tax_amount::numeric = 0 OR e.total::numeric - e.tax_amount::numeric <= 0 THEN 0
+          ELSE COALESCE(
+            (SELECT k.rate FROM known k
+              WHERE k.rate > 0
+                AND ABS(e.tax_amount::numeric - (e.total::numeric - e.tax_amount::numeric) * k.rate / 100) <= 0.01
+              ORDER BY ABS(e.tax_amount::numeric - (e.total::numeric - e.tax_amount::numeric) * k.rate / 100), k.rate
+              LIMIT 1),
+            ROUND(e.tax_amount::numeric / (e.total::numeric - e.tax_amount::numeric) * 100, 1))
+          END,
         (e.total::numeric - e.tax_amount::numeric) * e.exchange_rate::numeric,
         e.tax_amount::numeric * e.exchange_rate::numeric
       FROM expense e

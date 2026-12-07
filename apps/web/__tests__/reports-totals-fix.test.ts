@@ -198,6 +198,9 @@ describe("input VAT from expenses without lines", () => {
     await expense({ total: "50.00", tax: "0.00" });
     // No lines, rate 0.5: base 50 * 0.5 = 25, VAT 12 * 0.5 = 6, at 24%.
     await expense({ total: "62.00", tax: "12.00", rate: "0.500000" });
+    // No lines, small receipt: 10.00 with VAT 1.94 is 24% (8.06 x 24% =
+    // 1.9344), not 24.1%. Base 8.06.
+    await expense({ total: "10.00", tax: "1.94" });
     // Outside the period and another organisation: not counted.
     await expense({ total: "999.00", tax: "99.00", date: "2026-05-02" });
     await expense({ orgId: OTHER, total: "999.00", tax: "99.00" });
@@ -205,12 +208,13 @@ describe("input VAT from expenses without lines", () => {
     const rows = await getInputVat(ORG, START, END, db);
     const at = (rate: number) => rows.find((r) => r.rate === rate);
     expect(rows).toHaveLength(3);
-    expect(at(24)).toMatchObject({ taxableBase: 125, vatAmount: 30 });
+    expect(at(24)!.taxableBase).toBeCloseTo(133.06, 2);
+    expect(at(24)!.vatAmount).toBeCloseTo(31.94, 2);
     expect(at(13)).toMatchObject({ taxableBase: 100, vatAmount: 13 });
     expect(at(0)).toMatchObject({ taxableBase: 50, vatAmount: 0 });
 
     // Sum of the VAT report = the headers' tax in the base currency:
-    // 24 + 13 + 0 + 12 * 0.5 = 43.
-    expect(rows.reduce((s, r) => s + r.vatAmount, 0)).toBe(43);
+    // 24 + 13 + 0 + 12 * 0.5 + 1.94 = 44.94.
+    expect(rows.reduce((s, r) => s + r.vatAmount, 0)).toBeCloseTo(44.94, 2);
   });
 });
