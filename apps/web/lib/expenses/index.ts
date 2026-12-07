@@ -13,3 +13,4 @@ export type { CreateDraftExpenseInput } from "./draft-expenses";
 export { storeSourceFile, getFile } from "./file-storage";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
+export { ensureCategoriesSeeded } from "./category-seed";
