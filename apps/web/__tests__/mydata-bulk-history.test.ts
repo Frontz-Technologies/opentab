@@ -129,6 +129,15 @@ describe("bulk mark-as-paid history", () => {
     expect(
       await actions.getBatchInvoices({ batchId: foreign, page: 1 }),
     ).toEqual({ ok: true, invoices: [], total: 0 });
+    // Control: the owner of that organisation does see the same batch.
+    m.getSession.mockResolvedValue({
+      role: "owner",
+      org: { id: otherOrgId },
+      user: { id: "u1" },
+    });
+    expect(
+      await actions.getBatchInvoices({ batchId: foreign, page: 1 }),
+    ).toMatchObject({ ok: true, total: 2 });
   });
 
   it("the action is for owner and admin and parses its input", async () => {

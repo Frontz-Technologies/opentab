@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getBatchInvoices } from "./sync-actions";
@@ -17,6 +17,7 @@ export interface BatchRow {
 }
 
 interface Loaded {
+  batchId: string;
   rows: {
     id: string;
     number: string | null;
@@ -40,28 +41,39 @@ export function BulkHistory({
   const format = useFormatter();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState<string | null>(null);
+  // The batch that is open now: a late answer for another one is dropped.
+  const openRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
 
   const money = (value: string, code: string) =>
     format.number(Number(value), { style: "currency", currency: code });
+  // A 10-character value is a date without a time zone; longer is a timestamp.
   const day = (value: string) =>
-    format.dateTime(
-      new Date(value.length === 10 ? `${value}T00:00:00Z` : value),
-      {
-        dateStyle: "medium",
-        timeZone: value.length === 10 ? "UTC" : undefined,
-      },
-    );
+    Number.isNaN(new Date(value).getTime())
+      ? "-"
+      : format.dateTime(
+          new Date(value.length === 10 ? `${value}T00:00:00Z` : value),
+          {
+            dateStyle: "medium",
+            timeZone: value.length === 10 ? "UTC" : undefined,
+          },
+        );
 
   function load(batchId: string, page: number) {
     startTransition(async () => {
       const result = await getBatchInvoices({ batchId, page }).catch(
         () => null,
       );
+      if (openRef.current !== batchId) return;
       if (result?.ok) {
         setFailed(false);
-        setLoaded({ rows: result.invoices, total: result.total, page });
+        setLoaded({
+          batchId,
+          rows: result.invoices,
+          total: result.total,
+          page,
+        });
       } else {
         setFailed(true);
       }
@@ -70,15 +82,19 @@ export function BulkHistory({
 
   function toggle(batchId: string) {
     if (open === batchId) {
+      openRef.current = null;
       setOpen(null);
       return;
     }
+    openRef.current = batchId;
     setOpen(batchId);
     setLoaded(null);
+    setFailed(false);
     load(batchId, 1);
   }
 
-  const pages = loaded ? Math.max(1, Math.ceil(loaded.total / PAGE_SIZE)) : 1;
+  const current = loaded?.batchId === open ? loaded : null;
+  const pages = current ? Math.max(1, Math.ceil(current.total / PAGE_SIZE)) : 1;
 
   return (
     <section
@@ -123,13 +139,13 @@ export function BulkHistory({
                     {t("failed")}
                   </p>
                 )}
-                {!loaded && !failed && (
+                {!current && !failed && (
                   <p className="text-sm text-on-surface/60">{t("loading")}</p>
                 )}
-                {loaded && (
+                {current && (
                   <>
                     <ul className="divide-y divide-outline-variant text-sm">
-                      {loaded.rows.map((r) => (
+                      {current.rows.map((r) => (
                         <li
                           key={r.id}
                           className="flex justify-between gap-4 py-1"
@@ -149,20 +165,20 @@ export function BulkHistory({
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={pending || loaded.page <= 1}
-                          onClick={() => load(b.batchId, loaded.page - 1)}
+                          disabled={pending || current.page <= 1}
+                          onClick={() => load(b.batchId, current.page - 1)}
                         >
                           {t("previous")}
                         </Button>
                         <span className="text-xs text-on-surface/60">
-                          {t("page", { page: loaded.page, pages })}
+                          {t("page", { page: current.page, pages })}
                         </span>
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={pending || loaded.page >= pages}
-                          onClick={() => load(b.batchId, loaded.page + 1)}
+                          disabled={pending || current.page >= pages}
+                          onClick={() => load(b.batchId, current.page + 1)}
                         >
                           {t("next")}
                         </Button>
