@@ -133,6 +133,8 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
 
     await page.reload();
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
+    // Back pressed before the page has hydrated is lost.
+    await page.waitForLoadState("networkidle");
 
     await page.goBack();
     await page.waitForURL("**/invoices?filter=overdue");
