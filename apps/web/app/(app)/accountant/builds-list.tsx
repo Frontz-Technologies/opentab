@@ -102,89 +102,46 @@ export async function BuildsList({
         {packages.length === 0 ? (
           <p className="text-sm text-on-surface-variant">{t("empty")}</p>
         ) : (
-          <>
-            {/* Phone: one card per build, so the buttons never leave the screen. */}
-            <ul
-              className="block space-y-3 md:hidden"
-              data-testid="accountant-builds-cards"
-            >
-              {packages.map((pkg) => (
-                <li
-                  key={pkg.id}
-                  data-status={pkg.status}
-                  className="space-y-2 rounded-xl bg-surface-container p-4 text-sm"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 text-on-surface">
-                      {formatCreated(pkg.createdAt)}
-                    </span>
-                    <StatusBadge pkg={pkg} t={t} />
-                  </div>
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-on-surface-variant">
+          <ul className="space-y-3" data-testid="accountant-builds">
+            {packages.map((pkg) => (
+              <li
+                key={pkg.id}
+                data-status={pkg.status}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-container px-4 py-3 text-sm"
+              >
+                <span className="whitespace-nowrap text-on-surface">
+                  {formatCreated(pkg.createdAt)}
+                </span>
+                <StatusBadge pkg={pkg} t={t} />
+                <dl className="flex flex-wrap gap-x-4 gap-y-1 text-on-surface-variant">
+                  <div className="flex gap-1">
                     <dt>{t("documents")}</dt>
                     <dd className="text-on-surface">{pkg.entryCount ?? ""}</dd>
+                  </div>
+                  <div className="flex gap-1">
                     <dt>{t("missing")}</dt>
                     <dd className="text-on-surface">
                       {pkg.missingCount ?? ""}
                     </dd>
+                  </div>
+                  <div className="flex gap-1">
                     <dt>{t("size")}</dt>
                     <dd className="text-on-surface">
                       {formatSize(pkg.fileSize)}
                     </dd>
-                  </dl>
+                  </div>
+                </dl>
+                <div className="min-w-0 max-w-full md:ml-auto">
                   <RowActions
                     pkg={pkg}
                     t={t}
                     sharedUntil={liveShares[pkg.id] ?? null}
                     canShare={canShare}
                   />
-                </li>
-              ))}
-            </ul>
-            {/* w-0 min-w-full: a scroll box still counts its content's width
-                when the layout above sizes itself, which pushed the whole page
-                sideways. Width 0 hides that, min-width gives the real width. */}
-            <div className="hidden w-0 min-w-full overflow-x-auto md:block">
-              <table
-                className="w-full text-left text-sm"
-                data-testid="accountant-builds"
-              >
-                <thead className="text-on-surface-variant">
-                  <tr>
-                    <th className="py-2 pr-4 font-medium">{t("created")}</th>
-                    <th className="py-2 pr-4 font-medium">{t("status")}</th>
-                    <th className="py-2 pr-4 font-medium">{t("documents")}</th>
-                    <th className="py-2 pr-4 font-medium">{t("missing")}</th>
-                    <th className="py-2 pr-4 font-medium">{t("size")}</th>
-                    <th className="py-2 font-medium" />
-                  </tr>
-                </thead>
-                <tbody className="text-on-surface">
-                  {packages.map((pkg) => (
-                    <tr key={pkg.id} data-status={pkg.status}>
-                      <td className="py-2 pr-4">
-                        {formatCreated(pkg.createdAt)}
-                      </td>
-                      <td className="py-2 pr-4">
-                        <StatusBadge pkg={pkg} t={t} />
-                      </td>
-                      <td className="py-2 pr-4">{pkg.entryCount ?? ""}</td>
-                      <td className="py-2 pr-4">{pkg.missingCount ?? ""}</td>
-                      <td className="py-2 pr-4">{formatSize(pkg.fileSize)}</td>
-                      <td className="py-2">
-                        <RowActions
-                          pkg={pkg}
-                          t={t}
-                          sharedUntil={liveShares[pkg.id] ?? null}
-                          canShare={canShare}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </CardContent>
     </Card>

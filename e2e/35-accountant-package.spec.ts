@@ -30,7 +30,7 @@ test.describe("Accountant package", () => {
 
     const ready = page
       .getByTestId("accountant-builds")
-      .locator('tr[data-status="ready"]')
+      .locator('li[data-status="ready"]')
       .first();
     await expect(ready).toBeVisible({ timeout: 30_000 });
 
@@ -51,7 +51,7 @@ test.describe("Accountant package", () => {
     await page.goto(`/accountant?period=${period}`);
     const ready = page
       .getByTestId("accountant-builds")
-      .locator('tr[data-status="ready"]')
+      .locator('li[data-status="ready"]')
       .first();
     await expect(ready).toBeVisible();
 
@@ -200,11 +200,10 @@ test.describe("Accountant package", () => {
           .context()
           .addCookies([{ name: "locale", value: locale, url: origin }]);
         await page.goto(`/accountant?period=${period}`);
-        // On a phone the builds show as cards; the ready one from the test
-        // above has its Download link inside the screen.
-        await expect(page.getByTestId("accountant-builds")).toBeHidden();
+        // The ready build from the test above has its Download link inside
+        // the screen.
         const download = page
-          .getByTestId("accountant-builds-cards")
+          .getByTestId("accountant-builds")
           .locator('li[data-status="ready"]')
           .first()
           .locator("a");
@@ -212,7 +211,7 @@ test.describe("Accountant package", () => {
         // Sideways only: the card may sit below the fold, but never off the
         // right edge. Scrolling into view would hide that, so measure first.
         const card = page
-          .getByTestId("accountant-builds-cards")
+          .getByTestId("accountant-builds")
           .locator('li[data-status="ready"]')
           .first();
         for (const button of [download, card.getByTestId("share-open")]) {
@@ -229,6 +228,46 @@ test.describe("Accountant package", () => {
             document.documentElement.clientWidth,
         );
         expect(overflow, `locale ${locale}`).toBeLessThanOrEqual(0);
+      }
+    } finally {
+      await page.context().clearCookies({ name: "locale" });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+  });
+
+  test("the builds list does not scroll sideways at 768 and 1280 in Greek", async () => {
+    const origin = new URL(page.url()).origin;
+    const period = new Date().toISOString().slice(0, 7);
+    await page
+      .context()
+      .addCookies([{ name: "locale", value: "el", url: origin }]);
+    try {
+      for (const width of [768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`/accountant?period=${period}`);
+        const list = page.getByTestId("accountant-builds");
+        await expect(list.locator("li").first()).toBeVisible();
+        // The list and every row fit their own box, so nothing is cut off.
+        const overflow = await list.evaluate((ul) =>
+          [ul, ...Array.from(ul.querySelectorAll("li"))].map(
+            (el) => el.scrollWidth - el.clientWidth,
+          ),
+        );
+        expect(Math.max(...overflow), `width ${width}`).toBeLessThanOrEqual(0);
+        const pageOverflow = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        );
+        expect(pageOverflow, `width ${width}`).toBeLessThanOrEqual(0);
+        // The Share button sits inside its row.
+        const ready = list.locator('li[data-status="ready"]').first();
+        const row = await ready.boundingBox();
+        const share = await ready.getByTestId("share-open").boundingBox();
+        expect(row && share, `width ${width}`).toBeTruthy();
+        expect(share!.x + share!.width, `width ${width}`).toBeLessThanOrEqual(
+          row!.x + row!.width,
+        );
       }
     } finally {
       await page.context().clearCookies({ name: "locale" });
