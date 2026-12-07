@@ -8,6 +8,7 @@ import {
   lt,
   ne,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import {
@@ -159,7 +160,8 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
 /**
  * Ids of stored, unread mailbox files that have waited since before `before`
  * with no reading under way: still `pending` (the job was lost), or waiting
- * for AI or a resumed mailbox. The caller queues them again. Oldest first,
+ * for AI. A `stopped` file (mailbox was off) is listed at once: the caller asks
+ * only while the mailbox is on. The caller queues them again. Oldest first,
  * at most `limit`.
  */
 export async function listWaitingSources(
@@ -180,7 +182,10 @@ export async function listWaitingSources(
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
         isNull(inboundDocuments.amount),
         isNotNull(inboundDocuments.filePath),
-        lt(inboundDocuments.updatedAt, before),
+        or(
+          lt(inboundDocuments.updatedAt, before),
+          sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.STOPPED}`,
+        ),
         sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
           states.map((s) => sql`${s}`),
           sql`, `,
