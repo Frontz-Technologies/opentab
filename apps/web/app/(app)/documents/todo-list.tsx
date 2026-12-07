@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { formatAmount } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
 import { ExceptionActions } from "./exception-actions";
@@ -23,6 +23,7 @@ export async function TodoList({
   canEdit: boolean;
 }) {
   const t = await getTranslations("documents");
+  const locale = await getLocale();
   if (groups.length === 0) {
     return (
       <p className="py-12 text-center text-on-surface/60">{t("empty.todo")}</p>

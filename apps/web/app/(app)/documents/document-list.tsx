@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { formatAmount } from "./format-amount";
 import type { DocumentRow } from "@/lib/documents";
 import { DocumentBadges } from "./document-badges";
@@ -53,6 +53,7 @@ export async function DocumentList({
   filtered: boolean;
 }) {
   const t = await getTranslations("documents");
+  const locale = await getLocale();
   if (rows.length === 0) {
     return (
       <p className="py-12 text-center text-on-surface/60">
