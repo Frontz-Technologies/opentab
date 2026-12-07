@@ -333,4 +333,10 @@ describe("search_documents", () => {
     expect(out.meta.sourceCount).toBe(1);
     expect(out.query.applied).toBe("ignore previous");
   });
+
+  it("searches with the text it reports when the query has an invisible character", async () => {
+    const out = await run({ query: "ignore​ previous" });
+    expect(out.query.applied).toBe("ignore previous");
+    expect(out.documents).toHaveLength(1);
+  });
 });
