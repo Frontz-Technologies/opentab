@@ -4,8 +4,10 @@
 // never renders its own PDF of it. Every code path that does one of those
 // things checks here first.
 
+import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
+
 /** The code actions return, and the message of `ExternalInvoiceError`. */
-export const EXTERNAL_INVOICE_CODE = "external_invoice";
+export { EXTERNAL_INVOICE_CODE };
 
 export class ExternalInvoiceError extends Error {
   constructor() {
