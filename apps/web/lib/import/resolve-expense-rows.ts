@@ -10,15 +10,6 @@ type Row = RowResult<Record<string, unknown>>;
 
 const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : "");
 
-/** Every field of the row as text, so the error file keeps the whole row. */
-function rawOf(data: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(data)
-      .filter(([k, v]) => !k.startsWith("__") && v != null)
-      .map(([k, v]) => [k, String(v)]),
-  );
-}
-
 /**
  * Adds `__categoryId` and `__exchangeRate` to the rows of an expense import,
  * and fills in the organisation's currency when the file has none.
@@ -33,6 +24,8 @@ function rawOf(data: Record<string, unknown>): Record<string, string> {
 export async function resolveExpenseRows(
   orgId: string,
   rows: Row[],
+  // The file's own rows, so a refused row goes to the error file as uploaded.
+  fileRows: Record<string, string>[],
 ): Promise<Row[]> {
   const [org] = await db
     .select({
@@ -88,16 +81,16 @@ export async function resolveExpenseRows(
       return {
         kind: "blocked",
         rowNumber: r.rowNumber,
-        raw: rawOf(data),
+        raw: fileRows[r.rowNumber - 2] ?? {},
         messages: [
           `currencyCode: no exchange rate from ${currency} to ${base} for ${String(data.expenseDate)}.`,
         ],
       };
     }
+    // Either column may hold the code or the name.
+    const wanted = [data.categoryCode, data.categoryName].map(lower);
     const categoryId =
-      byCode.get(lower(data.categoryCode)) ??
-      byName.get(lower(data.categoryName)) ??
-      null;
+      wanted.map((w) => byCode.get(w) ?? byName.get(w)).find(Boolean) ?? null;
     return {
       ...r,
       data: {

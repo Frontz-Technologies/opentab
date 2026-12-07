@@ -15,7 +15,10 @@ function toDotDecimal(s: string): string {
   }
   const sep = lastDot >= 0 ? "." : ",";
   const parts = s.split(sep);
-  if (parts.length > 2) return parts.join("");
+  if (parts.length > 2) {
+    // Thousands marks sit between groups of three digits: "1.234.567".
+    return /^\d{1,3}(\D\d{3})+$/.test(s) ? parts.join("") : "";
+  }
   return s.replace(",", ".");
 }
 

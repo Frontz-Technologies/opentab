@@ -280,7 +280,7 @@ export async function commitImport(args: CommitArgs) {
     resolved = await linkParentInvoiceIds(orgId, resolved);
   }
   if (args.entityKey === "expenses") {
-    resolved = await resolveExpenseRows(orgId, resolved);
+    resolved = await resolveExpenseRows(orgId, resolved, parsed.rows);
   }
 
   const result = await runImport({

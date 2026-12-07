@@ -60,6 +60,9 @@ describe("normalizeMoneyString: thousands and decimal separators", () => {
     ["3,99", "3.99"],
     ["0,5", "0.5"],
     ["1.234,56,7", "0"],
+    ["1.234.56", "0"],
+    ["1,234,56", "0"],
+    ["12.05.2024", "0"],
     ["-1.234,56", "0"],
   ])("reads %s as %s", (input, expected) => {
     expect(normalizeMoneyString(input, "0", 2)).toBe(expected);
