@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { INVOICE_STATUS } from "@opentab/db/schema";
+import { REVENUE_CREDIT_NOTE_STATUSES } from "./basis";
 
 export type DbInstance = Pick<Db, "execute">;
 
@@ -35,14 +36,39 @@ export function netBaseAmount(alias: "" | "e" = ""): SQL {
   );
 }
 
+const CANCELLED = INVOICE_STATUS.CANCELLED;
+const COUNTED_CREDIT_NOTES = REVENUE_CREDIT_NOTE_STATUSES.map((s) =>
+  Math.trunc(s),
+).join(", ");
+
 /**
- * Condition for a credit note that still counts: it is skipped when the
- * invoice it credits is cancelled, because that invoice is no longer counted
- * either. `ref` is the credit note's table name or alias in the query.
+ * The invoice is credited in full: its counted credit notes (same
+ * organisation) add up to its total, in the invoice's own currency, to the
+ * cent. `ref` is the invoice's table name or alias.
  */
-export function creditNoteOfLiveInvoice(ref: "credit_note" | "c"): SQL {
+function fullyCredited(ref: string): string {
+  return `(${ref}.total::numeric > 0 AND (SELECT COALESCE(SUM(cn.total::numeric), 0) FROM credit_note cn WHERE cn.invoice_id = ${ref}.id AND cn.org_id = ${ref}.org_id AND cn.status IN (${COUNTED_CREDIT_NOTES})) >= ${ref}.total::numeric)`;
+}
+
+/**
+ * Condition for an invoice that counts in the revenue and VAT queries: one in
+ * the counted statuses, or a cancelled one that is credited in full. That
+ * one keeps counting in its own period, and its credit notes count in
+ * theirs. Any other cancelled invoice counts as nothing.
+ */
+export function invoiceCounts(ref: "invoice" | "i", statuses: SQL): SQL {
+  return sql`(${sql.raw(`${ref}.status`)} IN (${statuses}) OR (${sql.raw(`${ref}.status = ${CANCELLED} AND ${fullyCredited(ref)}`)}))`;
+}
+
+/**
+ * Condition for a credit note that counts: it has no invoice, or its invoice
+ * is not cancelled, or its invoice is cancelled but credited in full (then
+ * the invoice counts too). A note of any other cancelled invoice counts as
+ * nothing. `ref` is the credit note's table name or alias in the query.
+ */
+export function creditNoteCounts(ref: "credit_note" | "c"): SQL {
   return sql.raw(
-    `NOT EXISTS (SELECT 1 FROM invoice linked WHERE linked.id = ${ref}.invoice_id AND linked.status = ${INVOICE_STATUS.CANCELLED})`,
+    `(${ref}.invoice_id IS NULL OR NOT EXISTS (SELECT 1 FROM invoice linked WHERE linked.id = ${ref}.invoice_id AND linked.status = ${CANCELLED} AND NOT ${fullyCredited("linked")}))`,
   );
 }
 

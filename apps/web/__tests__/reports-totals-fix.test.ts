@@ -115,7 +115,8 @@ describe("credit notes of cancelled invoices (report totals)", () => {
     const cancelled = await invoice(S.CANCELLED, 200); // not counted
     await creditNote(50, live); // subtracted: base 50, VAT 12
     await creditNote(25, null); // standalone, subtracted: base 25, VAT 6
-    await creditNote(200, cancelled); // invoice not counted, so skipped
+    // Cancelled invoice credited in part (net 100 of 200): both count as nothing.
+    await creditNote(100, cancelled);
 
     // Revenue: 100 - 50 - 25 = 25.
     expect((await getRevenue(ORG, START, END, db)).total).toBe(25);
@@ -226,14 +227,24 @@ describe("input VAT from expenses without lines", () => {
     expect(rows.reduce((s, r) => s + r.vatAmount, 0)).toBeCloseTo(44.94, 2);
   });
 
-  it("takes the country's rate when the org has no lines at all", async () => {
-    // Greek org, only a header: 10.00 with VAT 1.94 is 24% (8.06 x 24% =
-    // 1.9344), not 24.1%.
+  it("takes the country's rate before the org's own odd one; tax not below total gives no row", async () => {
+    // Greek org. One old line at an odd rate (24.07%) sits in its documents.
+    await expense({
+      orgId: GR_ORG,
+      total: "124.07",
+      tax: "24.07",
+      withLine: { taxRate: "24.07" },
+    });
+    // Header only: 10.00 with VAT 1.94 is 24% (8.06 x 24% = 1.9344), not
+    // 24.07% and not 24.1%.
     await expense({ orgId: GR_ORG, total: "10.00", tax: "1.94" });
+    // Header only, tax 24.00 on a total of 10.00: no row from it.
+    await expense({ orgId: GR_ORG, total: "10.00", tax: "24.00" });
     const rows = await getInputVat(GR_ORG, START, END, db);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].rate).toBe(24);
-    expect(rows[0].taxableBase).toBeCloseTo(8.06, 2);
-    expect(rows[0].vatAmount).toBeCloseTo(1.94, 2);
+    expect(rows.map((r) => r.rate)).toEqual([24.07, 24]);
+    const at24 = rows.find((r) => r.rate === 24)!;
+    expect(at24.taxableBase).toBeCloseTo(8.06, 2);
+    expect(at24.vatAmount).toBeCloseTo(1.94, 2);
+    expect(rows.reduce((s, r) => s + r.vatAmount, 0)).toBeCloseTo(26.01, 2);
   });
 });
