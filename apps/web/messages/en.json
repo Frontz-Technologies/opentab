@@ -165,7 +165,25 @@
     "basisNote": "Revenue, expenses and profit exclude VAT. Outstanding includes VAT.",
     "basisNoteVatNotReclaimed": "Revenue excludes VAT. Expenses include VAT, which your business cannot reclaim. Outstanding includes VAT.",
     "outstandingVatHint": "incl. VAT",
-    "marginLabel": "{value}% margin"
+    "marginLabel": "{value}% margin",
+    "comparedWith": "vs same dates last year",
+    "comparedWithSoFar": "vs same dates last year, period not over yet",
+    "insights": {
+      "overdueTitle": "{count, plural, one {# overdue invoice} other {# overdue invoices}}",
+      "overdueDescription": "{amount} is past due.",
+      "overdueAction": "View overdue",
+      "revenueUpTitle": "Revenue is up",
+      "revenueDownTitle": "Revenue is down",
+      "revenueChange": "Revenue changed by {change}% compared with the same dates last year.",
+      "vatEndsTodayTitle": "VAT period ends today",
+      "vatEndsInTitle": "{days, plural, one {VAT period ends in # day} other {VAT period ends in # days}}",
+      "vatDescription": "Prepare your VAT report.",
+      "vatAction": "View VAT report",
+      "expenseSpikeTitle": "Expense spike: {category}",
+      "expenseSpikeDescription": "{category} is {multiple}x the average category spend.",
+      "topClientTitle": "High client concentration",
+      "topClientDescription": "{client} accounts for {percent}% of your revenue."
+    }
   },
   "quickSetup": {
     "title": "Get Started",
@@ -1085,6 +1103,8 @@
     "dateTo": "to",
     "dateRange": "Date range",
     "pnlEmptyTitle": "Nothing to report yet",
+    "pnlComparedWith": "Changes compare with the same dates last year.",
+    "pnlComparedWithSoFar": "Changes compare with the same dates last year, and this period is not over yet.",
     "basisNote": "Amounts exclude VAT.",
     "basisNoteVatNotReclaimed": "Revenue excludes VAT. Expenses include VAT, which your business cannot reclaim.",
     "pnlEmptySubtext": "Your P&L report will take shape as soon as you add an invoice or an expense for the selected period.",
