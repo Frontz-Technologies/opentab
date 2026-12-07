@@ -19,9 +19,9 @@ const cents = (value: string | null | undefined) =>
 
 /**
  * The totals an existing invoice may carry for this record. The record's
- * amount is after withholding; an invoice typed in here or imported by CSV
- * holds the amount before it, so both count. Read defensively: the payload is
- * data from outside.
+ * amount is what the document cost (net plus VAT, before withholding); an
+ * invoice typed in here or imported by CSV may hold the amount after it, so
+ * both count. Read defensively: the payload is data from outside.
  */
 function acceptedTotals(row: InboundDocument): number[] {
   const own = cents(row.amount);
@@ -31,8 +31,9 @@ function acceptedTotals(row: InboundDocument): number[] {
   const withheld = summary?.totalWithheldAmount;
   return typeof withheld === "string" &&
     AMOUNT.test(withheld) &&
-    cents(withheld)
-    ? [own, own + cents(withheld)]
+    cents(withheld) > 0 &&
+    cents(withheld) <= own
+    ? [own, own - cents(withheld)]
     : [own];
 }
 
