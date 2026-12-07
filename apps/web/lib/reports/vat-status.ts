@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { REVENUE_INVOICE_STATUSES } from "./basis";
-import { inList, rowsOf, type DbInstance } from "./sql";
+import { inList, invoiceCounts, rowsOf, type DbInstance } from "./sql";
 
 /**
  * Does this business reclaim VAT on its purchases? If yes, expenses in the
@@ -22,7 +22,7 @@ export async function resolveReclaimsVat(
       ELSE EXISTS (
         SELECT 1 FROM invoice i
         WHERE i.org_id = o.id
-          AND i.status IN (${inList(REVENUE_INVOICE_STATUSES)})
+          AND ${invoiceCounts("i", inList(REVENUE_INVOICE_STATUSES))}
           AND i.tax_amount::numeric > 0
       )
     END AS reclaims_vat
