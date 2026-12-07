@@ -182,6 +182,50 @@ describe("runDocumentFetchSweep", () => {
     expect(again.requests).toBe(0);
   });
 
+  it("pausing a document of a failing host never overwrites one that just moved on", async () => {
+    for (const settled of [
+      { pdfState: "fetched", filePath: "x/sources/a.pdf" },
+      { pdfState: "failed", pdfAttempts: 5 },
+      { pdfState: "skipped", pdfReason: "user_file" },
+    ]) {
+      await reset();
+      const d = await doc(orgA, "https://down.example/1");
+      // The state changes between the scan and the pause, as a second run would.
+      class RacePacer extends HostPacer {
+        override tripped(): boolean {
+          void db()
+            .update(inboundDocuments)
+            .set(settled)
+            .where(eq(inboundDocuments.id, d.id))
+            .then(() => undefined);
+          return true;
+        }
+      }
+      await runDocumentFetchSweep({
+        fetchImpl: server(() => ({ status: 200, body: PDF })),
+        pacer: new RacePacer(0, async () => undefined),
+      });
+      const after = await state(d.id);
+      expect(after.pdfState).toBe(settled.pdfState);
+      expect(after.pdfNextAttemptAt).toBeNull();
+    }
+  });
+
+  it("pausing a document of a failing host still delays one that is waiting", async () => {
+    await reset();
+    const d = await doc(orgA, "https://down.example/1");
+    const pacer = instant();
+    for (let i = 0; i < 3; i++) pacer.record("down.example", true);
+    await runDocumentFetchSweep({
+      fetchImpl: server(() => ({ status: 200, body: PDF })),
+      pacer,
+    });
+    const after = await state(d.id);
+    expect(after.pdfState).toBe("pending");
+    expect(after.pdfAttempts).toBe(0);
+    expect(after.pdfNextAttemptAt!.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it("one document that always fails does not block the others", async () => {
     await reset();
     const broken = await doc(orgA, "https://broken.example/1");
