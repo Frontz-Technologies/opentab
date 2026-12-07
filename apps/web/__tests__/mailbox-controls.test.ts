@@ -298,7 +298,11 @@ describe("mailbox controls", () => {
           .where(eq(connectorSyncStates.connector, `mailbox:${id}`))
       ).find((r) => r.orgId === orgId)!;
     expect((await state(mine, myAcc)).cursorJson).toBeNull();
-    expect((await state(mine, myAcc)).lastCountsJson).toEqual({ received: 1 });
+    // The given-up mails go; the skipped-files list restarts empty.
+    expect((await state(mine, myAcc)).lastCountsJson).toEqual({
+      received: 1,
+      recentSkipped: [],
+    });
     expect((await state(theirs, theirAcc)).cursorJson).toEqual({ uid: 9 });
   });
 
