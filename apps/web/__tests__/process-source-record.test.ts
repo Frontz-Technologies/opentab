@@ -408,7 +408,12 @@ describe("process-source-record", () => {
         })
         .where(eq(inboundDocuments.id, id));
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
-      expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeTruthy();
+      const row = await getStagedSource(orgA, id);
+      expect(row?.matchedExpenseId).toBeTruthy();
+      // Settling ran to an end, so the sweep must never settle it again.
+      expect(
+        (row?.rawPayloadJson as { read: { settled?: boolean } }).read.settled,
+      ).toBe(true);
       expect(ai.extract).not.toHaveBeenCalled();
     });
   });

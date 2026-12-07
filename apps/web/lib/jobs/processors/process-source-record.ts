@@ -7,6 +7,7 @@ import {
   completeSourceRecord,
   getStagedSource,
   ignoreStagedSource,
+  markSourceSettled,
   NOT_INVOICE_REASON,
   resumeSourceRecord,
   setReadState,
@@ -94,7 +95,12 @@ export async function processSourceRecord(
   const state = storedReadState(row.rawPayloadJson) ?? READ_STATE.PENDING;
   if (row.amount !== null) {
     // A crash after the reading was saved: finish linking or drafting.
-    if (state === READ_STATE.DONE) await resumeSourceRecord(orgId, id);
+    if (state === READ_STATE.DONE) {
+      const outcome = await resumeSourceRecord(orgId, id);
+      if (outcome && outcome.kind !== "unmatched") {
+        await markSourceSettled(orgId, id);
+      }
+    }
     return { status: "skipped" };
   }
   if (!WAITING.includes(state) || !row.filePath) return { status: "skipped" };
