@@ -140,8 +140,10 @@ import {
   generateTempId,
   storeTempFile,
   deleteTempFile,
+  getFile,
   moveTempToExpense,
 } from "@/lib/expenses/file-storage";
+import { checkReceiptFile, MAX_RECEIPT_BYTES } from "@/lib/expenses";
 import {
   extractReceiptData,
   type ExtractedExpenseData,
@@ -276,7 +278,25 @@ export async function createExpense(formData: FormData) {
     ) {
       return { success: false, error: { attachment: ["attachmentInvalid"] } };
     }
-    attachment = parsedAttachment.data;
+    // The upload checked the file, but this request is client input: read the
+    // stored bytes again. Type, size and hash come from them, not the client.
+    const stored = await getFile(parsedAttachment.data.filePath).catch(
+      () => null,
+    );
+    const check = stored && checkReceiptFile(stored);
+    if (!stored || !check) {
+      return { success: false, error: { attachment: ["attachmentInvalid"] } };
+    }
+    if (!check.ok) {
+      await deleteTempFile(parsedAttachment.data.filePath).catch(() => {});
+      return { success: false, error: { attachment: [check.code] } };
+    }
+    attachment = {
+      ...parsedAttachment.data,
+      mimeType: check.mime,
+      fileSize: stored.length,
+      fileHash: computeFileHash(stored),
+    };
   }
 
   const { expense } = await createDraftExpense(session.org.id, parsed.data);
@@ -365,7 +385,14 @@ export async function uploadAndExtractReceipt(
     fileSize: file.size,
   });
 
+  // Refuse before the bytes are read into memory.
+  if (file.size > MAX_RECEIPT_BYTES) {
+    return { success: false, error: "tooLarge" };
+  }
   const buffer = Buffer.from(await file.arrayBuffer());
+  // The same checks as for a file added to a saved expense.
+  const check = checkReceiptFile(buffer);
+  if (!check.ok) return { success: false, error: check.code };
   const hash = computeFileHash(buffer);
 
   // Check for duplicates — scope by orgId so a hash collision in

@@ -66,14 +66,23 @@ type FieldErrors = Record<string, string[] | undefined>;
 const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
 
+/** Codes of a refused receipt file: the same texts as on a saved expense. */
+const FILE_ERROR_CODES = ["empty", "tooLarge", "type"] as const;
+type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
+const isFileError = (code: unknown): code is FileErrorCode =>
+  (FILE_ERROR_CODES as readonly unknown[]).includes(code);
+
 function formatExpenseError(
   error: FieldErrors | string | undefined,
-  t: (key: KnownErrorKey) => string,
+  t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
 ): string {
-  if (typeof error === "string") return error;
+  if (typeof error === "string") {
+    return isFileError(error) ? t(`fileError.${error}`) : error;
+  }
   if (error) {
     for (const messages of Object.values(error)) {
       const first = messages?.[0];
+      if (isFileError(first)) return t(`fileError.${first}`);
       if (first && (KNOWN_ERROR_KEYS as readonly string[]).includes(first)) {
         return t(first as KnownErrorKey);
       }
@@ -357,7 +366,7 @@ export function ExpenseForm({
           setIsUploading(false);
           return;
         }
-        setError(result.error ?? "Upload failed");
+        setError(formatExpenseError(result.error ?? "Upload failed", t));
         setIsUploading(false);
         return;
       }
