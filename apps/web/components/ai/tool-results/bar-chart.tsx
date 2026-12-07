@@ -68,8 +68,8 @@ export function ToolBarChart({
               <YAxis
                 type="category"
                 dataKey="label"
-                width={96}
-                tickFormatter={(v: string) => truncate(v, 14)}
+                width={104}
+                tickFormatter={(v: string) => truncate(v, 12)}
                 tick={tick}
                 axisLine={false}
                 tickLine={false}

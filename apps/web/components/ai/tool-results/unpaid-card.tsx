@@ -55,13 +55,16 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
             <li key={r.id} className="flex justify-between gap-3 text-xs">
               <span className="min-w-0">
                 {href ? (
-                  <Link href={href} className="text-primary hover:underline">
+                  <Link
+                    href={href}
+                    className="break-all text-primary hover:underline"
+                  >
                     {name}
                   </Link>
                 ) : (
                   name
                 )}
-                <span className="block truncate text-on-surface/60">
+                <span className="block truncate text-on-surface/60 [unicode-bidi:isolate]">
                   {labelOrFallback(r.client, t("unnamedClient"))} ·{" "}
                   {r.dueDate
                     ? t("unpaid.due", {

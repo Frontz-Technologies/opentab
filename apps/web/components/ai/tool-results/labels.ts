@@ -3,7 +3,7 @@
 // cleaned down to nothing gets a fallback label.
 
 /** Invisible characters a name can hold on its own (zero width, bidi marks). */
-const BLANK = /^[\s​-‏‪-‮⁠-⁤﻿]*$/;
+const BLANK = /^[\p{Z}\p{C}\s­͏᠎ㅤ]*$/u;
 
 export function labelOrFallback(
   name: string | null | undefined,
