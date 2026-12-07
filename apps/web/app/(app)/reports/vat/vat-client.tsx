@@ -3,6 +3,8 @@
 import { useState, useTransition, useEffect } from "react";
 import { format, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { type DateRange } from "react-day-picker";
 import type { VatReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
@@ -10,18 +12,18 @@ import { getVatReport, resolveReportPeriod } from "../actions";
 
 type Preset = "month" | "lastMonth" | "quarter" | "year" | "lastYear";
 
-function formatEur(n: number): string {
-  return `€${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 export function VatClient({
   defaultStart,
   defaultEnd,
+  currency,
 }: {
   defaultStart: string;
   defaultEnd: string;
+  currency: string;
 }) {
   const t = useTranslations("reports");
+  const numberFormat = useNumberFormat();
+  const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<VatReportData | null>(null);
@@ -119,10 +121,10 @@ export function VatClient({
                   >
                     <td className="py-2 text-on-surface">{row.label}</td>
                     <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.taxableBase)}
+                      {formatTotal(row.taxableBase)}
                     </td>
                     <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.vatAmount)}
+                      {formatTotal(row.vatAmount)}
                     </td>
                   </tr>
                 ))}
@@ -130,7 +132,7 @@ export function VatClient({
                   <td className="py-2 text-on-surface">{t("total")}</td>
                   <td />
                   <td className="py-2 text-right font-mono text-on-surface">
-                    {formatEur(data.totalOutput)}
+                    {formatTotal(data.totalOutput)}
                   </td>
                 </tr>
               </tbody>
@@ -158,10 +160,10 @@ export function VatClient({
                   >
                     <td className="py-2 text-on-surface">{row.label}</td>
                     <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.taxableBase)}
+                      {formatTotal(row.taxableBase)}
                     </td>
                     <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.vatAmount)}
+                      {formatTotal(row.vatAmount)}
                     </td>
                   </tr>
                 ))}
@@ -169,7 +171,7 @@ export function VatClient({
                   <td className="py-2 text-on-surface">{t("total")}</td>
                   <td />
                   <td className="py-2 text-right font-mono text-on-surface">
-                    {formatEur(data.totalInput)}
+                    {formatTotal(data.totalInput)}
                   </td>
                 </tr>
               </tbody>
@@ -188,7 +190,7 @@ export function VatClient({
               {data.netPayable > 0 ? t("netPayable") : t("vatRefund")}
             </p>
             <p className="text-3xl font-bold text-on-surface">
-              {formatEur(Math.abs(data.netPayable))}
+              {formatTotal(Math.abs(data.netPayable))}
             </p>
           </div>
         </div>

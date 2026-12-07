@@ -4,6 +4,8 @@ import { useState, useTransition, useEffect } from "react";
 import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { LineChart, Plus } from "lucide-react";
 import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports/types";
@@ -12,10 +14,6 @@ import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
 
 type Preset = "month" | "quarter" | "year" | "lastYear";
-
-function formatEur(n: number): string {
-  return `\u20AC${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function ChangeIndicator({ value }: { value: number | null }) {
   if (value === null) return null;
@@ -46,11 +44,15 @@ function SkeletonGrid() {
 export function PnlClient({
   defaultStart,
   defaultEnd,
+  currency,
 }: {
   defaultStart: string;
   defaultEnd: string;
+  currency: string;
 }) {
   const t = useTranslations("reports");
+  const numberFormat = useNumberFormat();
+  const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<PnlReportData | null>(null);
@@ -182,7 +184,7 @@ export function PnlClient({
                 {t("revenue")}
               </p>
               <p className="text-xl font-bold text-on-surface">
-                {formatEur(data.revenue.total)}
+                {formatTotal(data.revenue.total)}
               </p>
               <ChangeIndicator value={data.comparison.revenueChange} />
             </div>
@@ -191,7 +193,7 @@ export function PnlClient({
                 {t("expenses")}
               </p>
               <p className="text-xl font-bold text-on-surface">
-                {formatEur(data.expenses.total)}
+                {formatTotal(data.expenses.total)}
               </p>
               <ChangeIndicator value={data.comparison.expenseChange} />
             </div>
@@ -200,7 +202,7 @@ export function PnlClient({
                 {t("netProfit")}
               </p>
               <p className="text-xl font-bold text-on-surface">
-                {formatEur(data.netProfit)}
+                {formatTotal(data.netProfit)}
               </p>
               <ChangeIndicator value={data.comparison.profitChange} />
             </div>
@@ -238,7 +240,7 @@ export function PnlClient({
                       {c.invoiceCount}
                     </td>
                     <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(c.total)}
+                      {formatTotal(c.total)}
                     </td>
                   </tr>
                 ))}
@@ -256,6 +258,7 @@ export function PnlClient({
                 <ExpenseCategoryDonut
                   data={data.expenses.byCategory}
                   totalExpenses={data.expenses.total}
+                  currency={currency}
                 />
               ) : (
                 <p className="text-on-surface-variant text-sm">{t("noData")}</p>
@@ -281,7 +284,7 @@ export function PnlClient({
                     >
                       <td className="py-2 text-on-surface">{c.category}</td>
                       <td className="py-2 text-right font-mono text-on-surface">
-                        {formatEur(c.total)}
+                        {formatTotal(c.total)}
                       </td>
                       <td className="py-2 text-right font-mono text-on-surface-variant">
                         {c.percentage.toFixed(1)}%

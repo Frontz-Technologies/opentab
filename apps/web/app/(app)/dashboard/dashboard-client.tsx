@@ -166,7 +166,7 @@ export function DashboardClient({
           {t("revenue")} vs {t("expenses")}
         </h3>
         {chartData.length > 0 ? (
-          <RevenueExpensesChart data={chartData} />
+          <RevenueExpensesChart data={chartData} currency={currency} />
         ) : (
           <div className="flex items-center justify-center h-[300px]">
             <p className="text-on-surface-variant text-sm">{t("noData")}</p>
@@ -183,6 +183,7 @@ export function DashboardClient({
             <ExpenseCategoryDonut
               data={data.expensesByCategory}
               totalExpenses={data.expenses.value}
+              currency={currency}
             />
           ) : (
             <div className="flex items-center justify-center h-[200px]">
@@ -195,7 +196,10 @@ export function DashboardClient({
             {t("revenue")}
           </h3>
           {data.revenueByClient.length > 0 ? (
-            <RevenueByClientBar data={data.revenueByClient} />
+            <RevenueByClientBar
+              data={data.revenueByClient}
+              currency={currency}
+            />
           ) : (
             <div className="flex items-center justify-center h-[200px]">
               <p className="text-on-surface-variant text-sm">{t("noData")}</p>

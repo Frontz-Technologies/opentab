@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
 import { ExceptionActions } from "./exception-actions";
@@ -18,9 +19,11 @@ function hrefFor(row: ExceptionView): string | null {
 export async function TodoList({
   groups,
   canEdit,
+  numberFormat,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
+  numberFormat: FormatMoneyOptions["numberFormat"];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -88,7 +91,7 @@ export async function TodoList({
                         row.date,
                         row.counterparty,
                         row.amount
-                          ? formatAmount(row.amount, row.currency)
+                          ? formatAmount(row.amount, row.currency, numberFormat)
                           : null,
                       ]
                         .filter(Boolean)
@@ -101,6 +104,7 @@ export async function TodoList({
                               amount: formatAmount(
                                 flag.canonicalAmount,
                                 row.currency,
+                                numberFormat,
                               ),
                             })
                           : null}
@@ -110,6 +114,7 @@ export async function TodoList({
                               amount: formatAmount(
                                 flag.documentAmount,
                                 row.currency,
+                                numberFormat,
                               ),
                             })
                           : null}
