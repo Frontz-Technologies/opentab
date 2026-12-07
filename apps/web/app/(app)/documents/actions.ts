@@ -17,7 +17,7 @@ import {
 import { getSession } from "@/lib/session";
 
 type ActionResult =
-  | { success: true; expenseId?: string }
+  | { success: true; expenseId?: string; existing?: true }
   | {
       success: false;
       error: "invalid" | "forbidden" | "not_found" | "unsupported";
@@ -134,6 +134,9 @@ export async function createExpenseFromRecord(
   refresh();
   if (result.kind === "created") {
     return { success: true, expenseId: result.expenseId };
+  }
+  if (result.kind === "exists") {
+    return { success: true, expenseId: result.expenseId, existing: true };
   }
   return result.kind === "unsupported"
     ? { success: false, error: "unsupported", reason: result.reason }

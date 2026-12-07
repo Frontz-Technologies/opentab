@@ -33,10 +33,13 @@ const { dbHolder, files, storage, ai } = vi.hoisted(() => ({
       enabled: boolean;
       receiptExtractionEnabled: boolean;
     },
-    secret: { apiKey: "k", model: "m" } as null | {
-      apiKey: string;
-      model: string;
-    },
+    secret: { apiKey: "k", model: "m" } as
+      | null
+      | "undecryptable"
+      | {
+          apiKey: string;
+          model: string;
+        },
     extract: vi.fn(),
   },
 }));
@@ -71,7 +74,10 @@ vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
 vi.mock("@/lib/ai", () => ({
   isFeatureEnabled: () => ai.feature,
   getAiSettings: async () => ai.settings,
-  getAiSettingsSecret: async () => ai.secret,
+  getAiSettingsSecret: async () => {
+    if (ai.secret === "undecryptable") throw new Error("bad decrypt");
+    return ai.secret;
+  },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
@@ -310,6 +316,10 @@ describe("process-source-record", () => {
           (ai.settings = { enabled: true, receiptExtractionEnabled: false }),
       ],
       ["there is no key or the endpoint is rejected", () => (ai.secret = null)],
+      [
+        "the stored key cannot be decrypted",
+        () => (ai.secret = "undecryptable"),
+      ],
     ])("keeps the file and makes no call: %s", async (_name, setup) => {
       setup();
       const id = await stage();

@@ -144,7 +144,7 @@ export async function saveMailboxAccount(
       allowPrivate: isPrivateMailboxAllowed(),
     });
   } catch (err) {
-    if (err instanceof UnsafeAddressError) {
+    if (err instanceof UnsafeAddressError && err.reason !== "unresolved") {
       return { kind: "error", code: "unsafe_host" };
     }
   }
