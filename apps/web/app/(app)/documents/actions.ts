@@ -14,7 +14,7 @@ import {
   markNoVatSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
-import { fillMissingVat } from "@/lib/country/providers/gr/integrations/mydata";
+import { fillMissingVat } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
 type ActionResult =
