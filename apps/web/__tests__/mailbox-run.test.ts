@@ -12,6 +12,8 @@ import { UnrecoverableError } from "bullmq";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
   inboundDocuments,
   mailboxAccounts,
   organisations,
@@ -91,7 +93,7 @@ import {
   resetMailboxCursor,
   saveMailboxAccount,
 } from "@/lib/mailbox";
-import { stageSourceFile } from "@/lib/documents";
+import { listExceptions, stageSourceFile } from "@/lib/documents";
 
 const HOST = "imap.acme-books.test";
 const base = {
@@ -295,6 +297,61 @@ describe("mailbox poll job", () => {
       status: "not_configured",
     });
     expect(queued).toEqual([]);
+  });
+
+  it("queues a file that was read but never settled, with a pause and a limit, and keeps it listed", async () => {
+    setMessages([]);
+    const stuck = async (text: string) => {
+      const out = await stageSourceFile(orgId, {
+        buffer: pdf(text),
+        name: "s.pdf",
+        mimeType: "application/pdf",
+        externalRef: `s-${text}`,
+        mailDate: "2026-03-09",
+      });
+      if (out.kind !== "staged") throw new Error("expected staged");
+      await db()
+        .update(inboundDocuments)
+        .set({
+          amount: "50.00",
+          issueDate: "2026-03-10",
+          currency: "EUR",
+          counterpartyName: "Late Co",
+          rawPayloadJson: { read: { state: "done" } },
+          updatedAt: new Date(Date.now() - 20 * 60_000),
+        })
+        .where(eq(inboundDocuments.id, out.inboundDocumentId));
+      return out.inboundDocumentId;
+    };
+    const age = (id: string) =>
+      db()
+        .update(inboundDocuments)
+        .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
+        .where(eq(inboundDocuments.id, id));
+    const id = await stuck("stuck");
+    const flagged = await stuck("flagged");
+    await db().insert(documentFlags).values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      inboundDocumentId: flagged,
+    });
+
+    await processMailboxPoll({ orgId });
+    expect(queued).toEqual([id]);
+    // A pause between tries: the next run, a minute later, leaves it alone.
+    await processMailboxPoll({ orgId });
+    expect(queued).toEqual([id]);
+    // A limit: after five tries in all, the sweep stops.
+    for (let i = 0; i < 6; i++) {
+      await age(id);
+      await processMailboxPoll({ orgId });
+    }
+    expect(queued).toEqual([id, id, id, id, id]);
+    // Still a to-do the user sees.
+    const listed = await listExceptions(orgId);
+    expect(
+      listed.filter((r) => r.inboundDocumentId === id).map((r) => r.kind),
+    ).toEqual(["unprocessed_source_record"]);
   });
 
   it("ends quietly with a code on a refused login, and rejects a bad payload", async () => {

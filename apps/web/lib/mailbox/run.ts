@@ -1,7 +1,11 @@
 import "server-only";
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
-import { countSourceFilesSince, listWaitingSources } from "@/lib/documents";
+import {
+  claimUnsettledSources,
+  countSourceFilesSince,
+  listWaitingSources,
+} from "@/lib/documents";
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
@@ -87,12 +91,12 @@ async function sweep(orgId: string): Promise<number> {
     isFeatureEnabled("extraction") &&
     !(settings && (!settings.enabled || !settings.receiptExtractionEnabled)) &&
     (await getAiSettingsSecret(orgId, "extraction")) !== null;
-  const ids = await listWaitingSources(
-    orgId,
-    new Date(Date.now() - SWEEP_AFTER_MS),
-    50,
-    { includeNoAi: aiReady },
-  );
+  const before = new Date(Date.now() - SWEEP_AFTER_MS);
+  const ids = [
+    ...(await listWaitingSources(orgId, before, 50, { includeNoAi: aiReady })),
+    // Read and saved, but settling failed: a few more tries, spaced out.
+    ...(await claimUnsettledSources(orgId, before)),
+  ];
   let queued = 0;
   for (const id of ids) {
     try {

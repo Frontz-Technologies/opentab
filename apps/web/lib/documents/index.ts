@@ -48,6 +48,7 @@ export {
   importNotInvoice,
   listNotInvoiceSources,
   listWaitingSources,
+  claimUnsettledSources,
   NOT_INVOICE_REASON,
 } from "./staged";
 export { completeSourceRecord } from "./complete";

@@ -1,5 +1,16 @@
-import { and, desc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notExists,
+  sql,
+} from "drizzle-orm";
+import {
+  documentFlags,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
@@ -173,5 +184,66 @@ export async function listWaitingSources(
     )
     .orderBy(inboundDocuments.updatedAt)
     .limit(Math.min(Math.max(limit, 1), 200));
+  return rows.map((r) => r.id);
+}
+
+/** How many times the sweep re-queues a read file that never settled. */
+export const MAX_SETTLE_TRIES = 5;
+
+const unsettled = (orgId: string, before: Date) =>
+  and(
+    eq(inboundDocuments.orgId, orgId),
+    eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+    isNotNull(inboundDocuments.amount),
+    isNull(inboundDocuments.matchedExpenseId),
+    isNull(inboundDocuments.matchedInvoiceId),
+    lt(inboundDocuments.updatedAt, before),
+    sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
+    sql`coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
+    // A flag of any status means a person has been or is being asked.
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(documentFlags)
+        .where(eq(documentFlags.inboundDocumentId, inboundDocuments.id)),
+    ),
+  );
+
+/**
+ * Takes the files that were read, saved with an amount, but never linked or
+ * drafted (settling failed): marks one more try and the time, and returns the
+ * ids for the caller to queue. Rows tried within `before`, or already tried
+ * `MAX_SETTLE_TRIES` times, are left alone; they stay open rows the user sees.
+ * The update repeats the guards, so two sweeps cannot take the same row.
+ */
+export async function claimUnsettledSources(
+  orgId: string,
+  before: Date,
+  limit = 50,
+): Promise<string[]> {
+  const found = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(unsettled(orgId, before))
+    .orderBy(inboundDocuments.updatedAt)
+    .limit(Math.min(Math.max(limit, 1), 200));
+  if (found.length === 0) return [];
+  const rows = await db
+    .update(inboundDocuments)
+    .set({
+      rawPayloadJson: sql`jsonb_set(${inboundDocuments.rawPayloadJson}, '{read,tries}', to_jsonb(coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) + 1))`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        unsettled(orgId, before),
+        inArray(
+          inboundDocuments.id,
+          found.map((r) => r.id),
+        ),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
   return rows.map((r) => r.id);
 }
