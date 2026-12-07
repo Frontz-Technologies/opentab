@@ -176,7 +176,7 @@ export function PnlClient({
       {data && !isEmpty && (
         <div className={isPending ? "opacity-60 transition-opacity" : ""}>
           {/* Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-2">
             <div className="bg-surface-container-low rounded-2xl p-4">
               <p className="text-xs text-on-surface-variant uppercase tracking-widest mb-1">
                 {t("revenue")}
@@ -213,6 +213,9 @@ export function PnlClient({
               </p>
             </div>
           </div>
+          <p className="mb-8 text-xs text-on-surface-variant">
+            {t("pnlComparedWith")}
+          </p>
 
           {/* Revenue by Client */}
           <div className="bg-surface-container-low rounded-2xl p-6 mb-8">

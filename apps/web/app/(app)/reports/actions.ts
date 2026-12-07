@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { getSession } from "@/lib/session";
 import type { PnlReportData, VatReportData } from "@/lib/reports/types";
-import { timeBucket } from "@/lib/reports/periods";
+import { comparisonRange, timeBucket } from "@/lib/reports/periods";
 import {
   getRevenue,
   getRevenueByClient,
@@ -72,9 +72,7 @@ export async function getPnlReport(
 
   const start = new Date(startDate);
   const end = new Date(endDate);
-  const durationMs = end.getTime() - start.getTime();
-  const prevEnd = new Date(start.getTime() - 1);
-  const prevStart = new Date(prevEnd.getTime() - durationMs);
+  const { start: prevStart, end: prevEnd } = comparisonRange({ start, end });
 
   const bucket = timeBucket("month");
 

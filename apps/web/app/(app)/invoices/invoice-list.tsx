@@ -16,7 +16,7 @@ import {
 import type { Invoice } from "@opentab/db/schema";
 import {
   INVOICE_STATUS,
-  UNPAID_INVOICE_STATUSES,
+  isInvoiceOverdue,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,10 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 
 interface InvoiceListProps {
   invoices: Invoice[];
+  /** The user's calendar date (YYYY-MM-DD): the day "overdue" is measured on. */
+  today: string;
+  /** The server already limited the rows to overdue invoices (`?filter=overdue`). */
+  overdueOnly?: boolean;
   baseCurrency: string;
   showMyData?: boolean;
   mydataStatusByInvoice?: Record<string, number | null>;
@@ -42,20 +46,12 @@ const statusColors: Record<number, string> = {
   [INVOICE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
 
-export function isOverdue(
-  invoice: Pick<Invoice, "status" | "dueDate">,
-): boolean {
-  if (!(UNPAID_INVOICE_STATUSES as readonly number[]).includes(invoice.status))
-    return false;
-  if (!invoice.dueDate) return false;
-  return new Date(invoice.dueDate) < new Date();
-}
-
 function getStatusLabel(
   invoice: Invoice,
+  today: string,
   t: ReturnType<typeof useTranslations>,
 ): string {
-  if (isOverdue(invoice)) return t("statusOverdue");
+  if (isInvoiceOverdue(invoice, today)) return t("statusOverdue");
   const labels: Record<number, string> = {
     [INVOICE_STATUS.DRAFT]: t("statusDraft"),
     [INVOICE_STATUS.PUBLISHED]: t("statusPublished"),
@@ -67,8 +63,8 @@ function getStatusLabel(
   return labels[invoice.status] ?? "";
 }
 
-function getStatusColor(invoice: Invoice): string {
-  if (isOverdue(invoice))
+function getStatusColor(invoice: Invoice, today: string): string {
+  if (isInvoiceOverdue(invoice, today))
     return "bg-tertiary-container/20 text-tertiary-container";
   return statusColors[invoice.status] ?? "";
 }
@@ -115,6 +111,8 @@ function MyDataStatusIcon({ status }: { status: number | null }) {
 
 export function InvoiceList({
   invoices,
+  today,
+  overdueOnly = false,
   baseCurrency,
   showMyData,
   mydataStatusByInvoice,
@@ -122,7 +120,9 @@ export function InvoiceList({
   const t = useTranslations("invoices");
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(
+    overdueOnly ? "overdue" : "all",
+  );
 
   const filtered = invoices.filter((inv) => {
     const matchesSearch =
@@ -135,14 +135,24 @@ export function InvoiceList({
     if (statusFilter === "draft")
       matchesStatus = inv.status === INVOICE_STATUS.DRAFT;
     else if (statusFilter === "sent")
-      matchesStatus = inv.status === INVOICE_STATUS.SENT && !isOverdue(inv);
+      matchesStatus =
+        inv.status === INVOICE_STATUS.SENT && !isInvoiceOverdue(inv, today);
     else if (statusFilter === "paid")
       matchesStatus = inv.status === INVOICE_STATUS.PAID;
-    else if (statusFilter === "overdue") matchesStatus = isOverdue(inv);
+    else if (statusFilter === "overdue")
+      matchesStatus = isInvoiceOverdue(inv, today);
 
     return matchesSearch && matchesStatus;
   });
 
+  // "Overdue" is a server filter, so its count and pages cover every invoice,
+  // not only the page on screen; the other chips filter the loaded page.
+  const changeFilter = (key: StatusFilter) => {
+    if (key === "overdue" && !overdueOnly)
+      router.push("/invoices?filter=overdue");
+    else if (key !== "overdue" && overdueOnly) router.push("/invoices");
+    else setStatusFilter(key);
+  };
   const filters: { key: StatusFilter; label: string }[] = [
     { key: "all", label: t("filterAll") },
     { key: "draft", label: t("filterDraft") },
@@ -163,7 +173,7 @@ export function InvoiceList({
         <AnimatedFilterBar
           items={filters.map((f) => ({ value: f.key, label: f.label }))}
           value={statusFilter}
-          onValueChange={setStatusFilter}
+          onValueChange={changeFilter}
         />
       </div>
 
@@ -257,10 +267,10 @@ export function InvoiceList({
                       </td>
                       <td className="px-4 py-3">
                         <Badge
-                          className={getStatusColor(invoice)}
+                          className={getStatusColor(invoice, today)}
                           variant="outline"
                         >
-                          {getStatusLabel(invoice, t)}
+                          {getStatusLabel(invoice, today, t)}
                         </Badge>
                       </td>
                       {showMyData && (
@@ -303,8 +313,11 @@ export function InvoiceList({
                   <span className="text-xs text-on-surface-variant">
                     {invoice.issueDate}
                   </span>
-                  <Badge className={getStatusColor(invoice)} variant="outline">
-                    {getStatusLabel(invoice, t)}
+                  <Badge
+                    className={getStatusColor(invoice, today)}
+                    variant="outline"
+                  >
+                    {getStatusLabel(invoice, today, t)}
                   </Badge>
                 </div>
               </Link>
