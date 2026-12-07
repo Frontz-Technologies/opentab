@@ -82,4 +82,28 @@ describe("sourceRecordSchema", () => {
     expect(accepts({ rawPayload: cyclic })).toBe(false);
     expect(accepts({ rawPayload: { ok: ["a", 1, null] } })).toBe(true);
   });
+
+  it("rejects a lone surrogate in text fields and the file name", () => {
+    const lone = "ab\ud83d";
+    expect(accepts({ counterpartyName: lone })).toBe(false);
+    expect(accepts({ documentNumber: lone })).toBe(false);
+    expect(accepts({ externalRef: "\ude00x" })).toBe(false);
+    expect(
+      accepts({
+        file: {
+          buffer: Buffer.from("x"),
+          name: `${lone}.pdf`,
+          mimeType: "application/pdf",
+        },
+      }),
+    ).toBe(false);
+    expect(accepts({ counterpartyName: "Café 😀" })).toBe(true);
+  });
+
+  it("rejects a lone surrogate in a payload value or key, at any depth", () => {
+    expect(accepts({ rawPayload: { note: "x\ud83d" } })).toBe(false);
+    expect(accepts({ rawPayload: { ["k\ude00"]: "x" } })).toBe(false);
+    expect(accepts({ rawPayload: { a: [{ b: ["\ud83d"] }] } })).toBe(false);
+    expect(accepts({ rawPayload: { note: "ok 😀" } })).toBe(true);
+  });
 });
