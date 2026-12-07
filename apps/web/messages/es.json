@@ -405,7 +405,18 @@
     "aiDescription": "Información financiera e historial de chat con IA",
     "connected": "Conectado",
     "notConfigured": "No configurado",
-    "noCredentialsDescription": "Esta integración funciona automáticamente. No se requieren credenciales."
+    "noCredentialsDescription": "Esta integración funciona automáticamente. No se requieren credenciales.",
+    "connectedAppsName": "Aplicaciones conectadas",
+    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros"
+  },
+  "settingsConnectedApps": {
+    "title": "Aplicaciones conectadas",
+    "description": "Aplicaciones a las que permitiste leer los libros de tu organización. Al desconectarlas, su acceso termina de inmediato.",
+    "empty": "No hay ninguna aplicación conectada.",
+    "since": "{host} - conectada el {date}",
+    "disconnect": "Desconectar",
+    "disconnecting": "Desconectando...",
+    "error": "No se pudo desconectar. Inténtalo de nuevo."
   },
   "notFound": {
     "title": "Parece que te has perdido…",
@@ -946,6 +957,12 @@
     "lineTotal": "Total",
     "attachments": "Adjuntos",
     "attachmentDownload": "Descargar",
+    "pdfFetchPending": "Obteniendo el PDF del proveedor.",
+    "pdfFetchUnavailable": "El proveedor no tiene un PDF disponible.",
+    "pdfFetchBlocked": "No se abrió el enlace del proveedor.",
+    "pdfFetchFailed": "No se pudo conectar con el proveedor tras varios intentos.",
+    "pdfFetchRetry": "Reintentar",
+    "pdfFetchRetryError": "No se pudo reintentar.",
     "save": "Guardar",
     "saving": "Guardando...",
     "delete": "Eliminar",
@@ -1260,5 +1277,23 @@
   "insecureConnection": {
     "bannerText": "Esta conexión no está cifrada. Las contraseñas y las claves de la autoridad tributaria pueden ser interceptadas. Usa HTTPS.",
     "dismiss": "Descartar aviso"
+  },
+  "mcpConsent": {
+    "title": "Conectar una aplicación a OpenTab",
+    "intro": "Esta aplicación pide conectarse a tu organización.",
+    "appLabel": "Aplicación",
+    "hostLabel": "Obtenida de",
+    "redirectLabel": "Te devuelve a",
+    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, clientes, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
+    "disconnectHint": "Puedes desconectarla en cualquier momento en Ajustes > Integraciones > Aplicaciones conectadas.",
+    "caution": "Cualquiera puede publicar una aplicación con cualquier nombre. Continúa solo si iniciaste esta conexión y reconoces la dirección de arriba.",
+    "allow": "Permitir acceso de solo lectura",
+    "deny": "Denegar",
+    "working": "Procesando...",
+    "error": "Algo salió mal. Inténtalo de nuevo.",
+    "invalidTitle": "Esta solicitud de conexión no es válida",
+    "invalidBody": "Vuelve a la aplicación e inicia la conexión de nuevo.",
+    "forbiddenTitle": "Tu rol no permite conectar aplicaciones",
+    "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización."
   }
 }
