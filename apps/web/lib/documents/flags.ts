@@ -147,6 +147,65 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
   return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
 }
 
+/** "Use myDATA values": scales the expense to the tax office total. */
+async function useSourceTotal(
+  orgId: string,
+  flag: {
+    id: string;
+    kind: string;
+    expenseId: string | null;
+    inboundDocumentId: string | null;
+  },
+  status: string,
+): Promise<ResolveFlagResult> {
+  if (
+    flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
+    !flag.expenseId ||
+    !flag.inboundDocumentId
+  ) {
+    return { kind: "unsupported" };
+  }
+  const expenseId = flag.expenseId;
+  const [doc] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, flag.inboundDocumentId),
+        eq(inboundDocuments.orgId, orgId),
+      ),
+    );
+  // Only a document from the tax office may overwrite the amounts.
+  if (doc?.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED || !doc.amount) {
+    return { kind: "unsupported" };
+  }
+
+  const result = await db
+    .transaction(async (tx) => {
+      if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
+      if (!(await applySourceTotal(tx, orgId, expenseId, doc))) {
+        tx.rollback();
+      }
+      if (!doc.matchedExpenseId) {
+        await linkDocumentToExpense(
+          tx,
+          orgId,
+          doc,
+          expenseId,
+          INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
+        );
+      }
+      return "applied";
+    })
+    .catch((err: unknown) => {
+      if (err instanceof TransactionRollbackError) return "unsupported";
+      throw err;
+    });
+  if (result === "stale") return { kind: "not_found" };
+  if (result === "unsupported") return { kind: "unsupported" };
+  return { kind: "resolved" };
+}
+
 /**
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
  * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
@@ -186,55 +245,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    if (
-      flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
-      !flag.expenseId ||
-      !flag.inboundDocumentId
-    ) {
-      return { kind: "unsupported" };
-    }
-    const expenseId = flag.expenseId;
-    const [doc] = await db
-      .select()
-      .from(inboundDocuments)
-      .where(
-        and(
-          eq(inboundDocuments.id, flag.inboundDocumentId),
-          eq(inboundDocuments.orgId, orgId),
-        ),
-      );
-    // Only a document from the tax office may overwrite the amounts.
-    if (
-      doc?.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-      !doc.amount
-    ) {
-      return { kind: "unsupported" };
-    }
-
-    const result = await db
-      .transaction(async (tx) => {
-        if (!(await closeFlag(tx, orgId, flagId, status))) return "stale";
-        if (!(await applySourceTotal(tx, orgId, expenseId, doc))) {
-          tx.rollback();
-        }
-        if (!doc.matchedExpenseId) {
-          await linkDocumentToExpense(
-            tx,
-            orgId,
-            doc,
-            expenseId,
-            INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
-          );
-        }
-        return "applied";
-      })
-      .catch((err: unknown) => {
-        if (err instanceof TransactionRollbackError) return "unsupported";
-        throw err;
-      });
-    if (result === "stale") return { kind: "not_found" };
-    if (result === "unsupported") return { kind: "unsupported" };
-    return { kind: "resolved" };
+    return useSourceTotal(orgId, flag, status);
   }
 
   if (
