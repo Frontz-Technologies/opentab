@@ -29,10 +29,15 @@ export function ConnectedAppsList({ apps, labels, onDisconnect }: Props) {
   function disconnect(clientId: string) {
     setBusy(clientId);
     startTransition(async () => {
-      const result = await onDisconnect({ clientId });
-      setError(result.ok ? null : labels.error);
+      let ok = false;
+      try {
+        ok = (await onDisconnect({ clientId })).ok;
+      } catch {
+        ok = false;
+      }
+      setError(ok ? null : labels.error);
       setBusy(null);
-      if (result.ok) router.refresh();
+      if (ok) router.refresh();
     });
   }
 
@@ -48,7 +53,7 @@ export function ConnectedAppsList({ apps, labels, onDisconnect }: Props) {
               <p className="font-label text-sm font-semibold text-on-surface truncate">
                 {app.name}
               </p>
-              <p className="text-xs text-on-surface-variant truncate">
+              <p className="text-xs text-on-surface-variant break-all">
                 {app.detail}
               </p>
             </div>

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Bot, Coins, Plug, RefreshCw, Search } from "lucide-react";
-import { isMcpEnabled } from "@/lib/mcp";
+import { isMcpEnabled, listConnections } from "@/lib/mcp";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
@@ -52,6 +52,10 @@ export default async function IntegrationsPage() {
   // (any feature gets a usable secret) or the per-org row is enabled.
   const aiKeyFromEnv =
     isOwnerOrAdmin && Boolean(process.env.OPENROUTER_API_KEY);
+
+  const connectedApps = isMcpEnabled()
+    ? await listConnections(db, session.user.id)
+    : [];
 
   const statusLabels = {
     connected: t("connected"),
@@ -104,7 +108,7 @@ export default async function IntegrationsPage() {
               name={t("connectedAppsName")}
               description={t("connectedAppsDescription")}
               href="/settings/integrations/connected-apps"
-              status="connected"
+              status={connectedApps.length > 0 ? "connected" : "not_configured"}
               statusLabels={statusLabels}
             />
           )}

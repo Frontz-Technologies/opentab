@@ -18,6 +18,7 @@ import { buildMcpAuthOptions, mcpAuthOptions } from "@/lib/mcp";
 import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { GET as serverMetadata } from "@/app/.well-known/oauth-authorization-server/api/auth/route";
 import ConsentPage from "@/app/(auth)/consent/page";
+import ConnectedAppsPage from "@/app/(app)/settings/integrations/connected-apps/page";
 import * as mcpModule from "@/app/api/mcp/route";
 import * as resourceModule from "@/app/.well-known/oauth-protected-resource/[[...path]]/route";
 import * as serverModule from "@/app/.well-known/oauth-authorization-server/api/auth/route";
@@ -52,6 +53,13 @@ describe("MCP with the flag off", () => {
     await expect(
       ConsentPage({ searchParams: Promise.resolve({}) }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(notFound).toHaveBeenCalled();
+  });
+
+  it("answers 404 on the connected apps page", async () => {
+    vi.stubEnv("FEATURE_MCP", "");
+    notFound.mockClear();
+    await expect(ConnectedAppsPage()).rejects.toThrow("NEXT_NOT_FOUND");
     expect(notFound).toHaveBeenCalled();
   });
 
