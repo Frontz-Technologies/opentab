@@ -403,6 +403,28 @@ describe("mailbox poll job", () => {
     expect(sync).toHaveLength(0);
   });
 
+  it("writes no error about the old login when a run fails after the login was changed", async () => {
+    setMessages([msg(1, "a")]);
+    lookupMock.mockImplementationOnce(async () => {
+      await saveMailboxAccount(orgId, {
+        ...base,
+        username: "other@acme-books.test",
+        password: "other-test-password",
+      });
+      throw new Error("dns down");
+    });
+    expect((await processMailboxPoll({ orgId })).status).not.toBe("ok");
+    const [acct] = await db()
+      .select()
+      .from(mailboxAccounts)
+      .where(eq(mailboxAccounts.orgId, orgId));
+    const sync = await db()
+      .select()
+      .from(connectorSyncStates)
+      .where(eq(connectorSyncStates.connector, `mailbox:${acct.id}`));
+    expect(sync).toHaveLength(0);
+  });
+
   it("lists the skipped files of a mail cut by the run limit once, when the mail is read again", async () => {
     const withZip = multi(20, 3, "cut");
     withZip.parts = { ...withZip.parts, "1": Buffer.from("PK zip") };
