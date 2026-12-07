@@ -65,12 +65,9 @@ test.describe("AI chat tool results", () => {
       .last()
       .getByTestId("tool-card");
     await expect(card).toContainText("Top clients");
-    // A client name is drawn as an axis label inside the chart.
+    // Client rows are a plain list: name and value as text.
     await expect(
-      card
-        .getByTestId("tool-bar-chart")
-        .locator(".recharts-yAxis .recharts-cartesian-axis-tick")
-        .first(),
+      card.getByTestId("tool-bar-rows").locator("li").first(),
     ).toBeVisible();
     const box = await card.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
