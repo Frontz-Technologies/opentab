@@ -1,6 +1,7 @@
 import { and, asc, eq, or, sql, type SQL } from "drizzle-orm";
 import {
   invoices,
+  INVOICE_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -83,6 +84,7 @@ export async function matchIssuedInvoice(
       contactVatNumber: invoices.contactVatNumber,
       total: invoices.total,
       issueDate: invoices.issueDate,
+      status: invoices.status,
     })
     .from(invoices)
     .where(and(eq(invoices.orgId, orgId), or(...filters)))
@@ -96,6 +98,7 @@ export async function matchIssuedInvoice(
     taxId: normalizeTaxId(c.contactVatNumber ?? "", orgCountryCode),
     totalMatches: totals.includes(cents(c.total)),
     issueDate: c.issueDate,
+    cancelled: c.status === INVOICE_STATUS.CANCELLED,
   }));
   const sameNumber = (c: (typeof candidates)[number]) =>
     c.number !== "" && numbers.includes(c.number);
@@ -104,7 +107,9 @@ export async function matchIssuedInvoice(
   const exact = candidates.find(
     (c) => sameNumber(c) && c.taxId === taxId && c.totalMatches,
   );
-  if (exact) {
+  // A cancelled invoice is not the document sent again under the same number:
+  // linking would hide the valid one, so a person decides.
+  if (exact && !exact.cancelled) {
     return {
       kind: "linked",
       target: target(exact.id),
