@@ -84,6 +84,9 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { ingestSourceRecord } = await import("../lib/documents");
 const { toSourceRecord } = await import(`${base}/mapper`);
+const { applyCancellation } = await import(`${base}/record-dispatch`);
+const { emptyCounts } = await import(`${base}/counts`);
+const { emptyCursor } = await import(`${base}/cursor`);
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { getOutputVat, getOutstanding, getRevenue } =
   await import("../lib/reports/queries");
@@ -427,6 +430,30 @@ describe("cancelled at the tax authority", () => {
     nextIssued(issued(32, { cancelledByMark: mark(532) }));
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
+    expect((await rows())[0]).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      ignoreReason: "cancelled_in_source",
+    });
+  });
+
+  it("a cancellation that reaches a stored issued row before its invoice exists is applied by the repair step, with no flag", async () => {
+    await ingestSourceRecord(orgId, toSourceRecord(issued(34), "transmitted"));
+    await applyCancellation(
+      {
+        orgId,
+        direction: "transmitted",
+        startDate: "2000-01-01",
+        dryRun: false,
+        counts: emptyCounts(),
+      },
+      cancelEvent(34),
+      emptyCursor("2000-01-01", "production", "acct"),
+    );
+    expect(await flagRows()).toHaveLength(0);
+
+    await sync();
+    expect(await invoiceRows()).toHaveLength(0);
+    expect(await flagRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
