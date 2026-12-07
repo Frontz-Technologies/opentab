@@ -19,6 +19,8 @@ import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { db } from "@/lib/db";
 import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
+import type { MydataCursor } from "./cursor";
+import { isExhausted } from "./cursor-advance";
 import {
   documentPolicy,
   expenseInvoiceTypes,
@@ -343,6 +345,7 @@ async function willBeRepaired(
 export async function applyCancellation(
   ctx: RecordContext,
   event: { invoiceMark: string; cancellationMark: string },
+  cursor: MydataCursor,
 ): Promise<void> {
   const { orgId, counts } = ctx;
   const source = sourceForDirection(ctx.direction);
@@ -389,11 +392,13 @@ export async function applyCancellation(
         );
     }
     // The repair step flags it once it builds the expense. A row it will
-    // never pick up (not drafted by type, or a person already has a flag for
-    // it) is flagged now, on the source row alone.
+    // never pick up (not drafted by type, a person already has a flag for
+    // it, or it gave up after five tries) is flagged now, on the source row
+    // alone.
     if (
       current &&
-      !(await willBeRepaired(orgId, ctx.direction, row.id, current))
+      (isExhausted(cursor, event.invoiceMark) ||
+        !(await willBeRepaired(orgId, ctx.direction, row.id, current)))
     ) {
       await flagCancelled(orgId, { inboundDocumentId: row.id });
     }
