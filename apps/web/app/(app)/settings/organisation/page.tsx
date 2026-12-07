@@ -1,13 +1,14 @@
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
+import { getCountryProvider } from "@/lib/country";
 import { CompanyForm } from "./company-form";
+import { efkaOptions, taxProfileFormData } from "./tax-profile";
 
 export default async function OrganisationSettingsPage() {
   const session = (await getSession())!;
   const t = await getTranslations("settings");
   const tNav = await getTranslations("nav");
-
   return (
     <>
       <PageHeader
@@ -18,6 +19,10 @@ export default async function OrganisationSettingsPage() {
       />
       <main>
         <CompanyForm
+          efkaOptions={efkaOptions(
+            getCountryProvider(session.org.countryCode),
+            (level, amount) => t("efkaCategoryOption", { level, amount }),
+          )}
           initialData={{
             name: session.org.name,
             defaultCurrency: session.org.defaultCurrency,
@@ -33,6 +38,7 @@ export default async function OrganisationSettingsPage() {
             phone: session.org.phone ?? "",
             email: session.org.email ?? "",
             vatPeriod: session.org.vatPeriod ?? "unset",
+            ...taxProfileFormData(session.org.taxProfile),
             vatStatus:
               session.org.vatRegistered === null
                 ? "auto"

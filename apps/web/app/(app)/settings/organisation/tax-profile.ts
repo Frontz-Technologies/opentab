@@ -1,0 +1,31 @@
+import type { CountryProvider } from "@/lib/country";
+import { formatCurrencyCompact } from "@/lib/utils";
+import type { SessionContext } from "@/lib/session";
+import type { CompanyFormData } from "./company-form";
+
+/** EFKA choices for the form, or null when the country has no tax estimate. */
+export function efkaOptions(
+  provider: CountryProvider,
+  label: (level: number, amount: string) => string,
+): { value: string; label: string }[] | null {
+  if (!provider.capabilities.taxProjection) return null;
+  const categories = provider.socialSecurity?.selfEmployed.categories;
+  return (
+    categories?.map((c) => ({
+      value: String(c.level),
+      label: label(c.level, formatCurrencyCompact(c.monthly)),
+    })) ?? null
+  );
+}
+
+/** Stored tax profile as the form's initial values; missing keys read "unset". */
+export function taxProfileFormData(
+  profile: SessionContext["org"]["taxProfile"],
+): Pick<CompanyFormData, "entityType" | "efkaCategory" | "firstYear"> {
+  const { isFirstYear } = profile;
+  return {
+    entityType: profile.entityType ?? "unset",
+    efkaCategory: String(profile.efkaCategory ?? "unset"),
+    firstYear: isFirstYear === undefined ? "unset" : isFirstYear ? "yes" : "no",
+  };
+}
