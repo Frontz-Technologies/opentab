@@ -1,0 +1,279 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+
+const { dbHolder, getSessionMock } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  getSessionMock: vi.fn(),
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+
+import {
+  applySourceValues,
+  confirmDuplicate,
+  createExpenseFromRecord,
+  ignoreRecord,
+  keepMine,
+  markFlagDone,
+  markNoVat,
+  notDuplicate,
+} from "@/app/(app)/documents/actions";
+
+const NIL_UUID = "00000000-0000-4000-8000-000000000000";
+
+describe("documents page actions", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let otherOrgId: string;
+
+  const asRole = (role: string, org = orgId) =>
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1", name: "U", email: "u@example.test" },
+      org: { id: org },
+      role,
+    });
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgId = await seedOrg(ctx.db, "pg-act-a");
+    otherOrgId = await seedOrg(ctx.db, "pg-act-b");
+  });
+  afterAll(async () => teardown());
+  beforeEach(() => asRole("owner"));
+
+  async function seedMismatch(forOrg = orgId) {
+    const expense = await seedExpense(dbHolder.current, forOrg);
+    const [doc] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        orgId: forOrg,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: `PG-${Math.random()}`,
+        amount: "130.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+      })
+      .returning();
+    const [flag] = await dbHolder.current
+      .insert(documentFlags)
+      .values({
+        orgId: forOrg,
+        kind: "amount_mismatch",
+        expenseId: expense.id,
+        inboundDocumentId: doc.id,
+      })
+      .returning();
+    return { expense, doc, flag };
+  }
+
+  it("throws without a session", async () => {
+    getSessionMock.mockResolvedValue(null);
+    await expect(keepMine(NIL_UUID)).rejects.toThrow("Unauthorized");
+    await expect(ignoreRecord(NIL_UUID)).rejects.toThrow("Unauthorized");
+  });
+
+  it("rejects the accountant role without changing anything", async () => {
+    const { flag, doc, expense } = await seedMismatch();
+    asRole("accountant");
+    expect(await keepMine(flag.id)).toEqual({
+      success: false,
+      error: "forbidden",
+    });
+    expect(await applySourceValues(flag.id)).toMatchObject({
+      error: "forbidden",
+    });
+    expect(await markNoVat(expense.id)).toMatchObject({ error: "forbidden" });
+    expect(await createExpenseFromRecord(doc.id)).toMatchObject({
+      error: "forbidden",
+    });
+    expect(await ignoreRecord(doc.id)).toMatchObject({ error: "forbidden" });
+    const [still] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  it("rejects ids that are not UUIDs", async () => {
+    for (const call of [
+      () => keepMine("nope"),
+      () => applySourceValues("nope"),
+      () => confirmDuplicate("nope"),
+      () => notDuplicate("nope"),
+      () => markNoVat("nope"),
+      () => createExpenseFromRecord("nope"),
+      () => ignoreRecord("nope"),
+    ]) {
+      expect(await call()).toEqual({ success: false, error: "invalid" });
+    }
+  });
+
+  it("settles a flag once; the second click is not_found", async () => {
+    const { flag } = await seedMismatch();
+    expect(await applySourceValues(flag.id)).toEqual({ success: true });
+    expect(await applySourceValues(flag.id)).toEqual({
+      success: false,
+      error: "not_found",
+    });
+  });
+
+  it("cannot touch another org's flag, expense or record", async () => {
+    const theirs = await seedMismatch(otherOrgId);
+    expect(await keepMine(theirs.flag.id)).toMatchObject({
+      error: "not_found",
+    });
+    expect(await markNoVat(theirs.expense.id)).toMatchObject({
+      error: "not_found",
+    });
+    expect(await ignoreRecord(theirs.doc.id)).toMatchObject({
+      error: "not_found",
+    });
+    expect(await createExpenseFromRecord(theirs.doc.id)).toMatchObject({
+      error: "not_found",
+    });
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, theirs.flag.id));
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  describe("mark as done", () => {
+    async function seedFlag(kind: string, forOrg = orgId) {
+      const seeded = await seedMismatch(forOrg);
+      await dbHolder.current
+        .update(documentFlags)
+        .set({ kind })
+        .where(eq(documentFlags.id, seeded.flag.id));
+      return seeded;
+    }
+
+    it("dismisses any open flag and ignores its unlinked record", async () => {
+      for (const kind of ["number_conflict", "cancelled_in_source", "x_new"]) {
+        const { flag, doc } = await seedFlag(kind);
+        expect(await markFlagDone(flag.id)).toEqual({ success: true });
+        const [closed] = await dbHolder.current
+          .select()
+          .from(documentFlags)
+          .where(eq(documentFlags.id, flag.id));
+        expect(closed.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
+        const [row] = await dbHolder.current
+          .select()
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.id, doc.id));
+        expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+        expect(await markFlagDone(flag.id)).toMatchObject({
+          error: "not_found",
+        });
+      }
+    });
+
+    it("is refused for an accountant, a bad id and another org", async () => {
+      const { flag } = await seedFlag("number_conflict");
+      const theirs = await seedFlag("number_conflict", otherOrgId);
+      expect(await markFlagDone("nope")).toEqual({
+        success: false,
+        error: "invalid",
+      });
+      expect(await markFlagDone(theirs.flag.id)).toMatchObject({
+        error: "not_found",
+      });
+      asRole("accountant");
+      expect(await markFlagDone(flag.id)).toMatchObject({
+        error: "forbidden",
+      });
+      const [still] = await dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.id, flag.id));
+      expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    });
+  });
+
+  it("uses the org of the session, not one from the client", async () => {
+    const mine = await seedMismatch(orgId);
+    asRole("owner", otherOrgId);
+    expect(await keepMine(mine.flag.id)).toMatchObject({ error: "not_found" });
+  });
+
+  it("creates an expense from a record and ignores another", async () => {
+    const a = await seedMismatch();
+    await dbHolder.current
+      .delete(documentFlags)
+      .where(eq(documentFlags.id, a.flag.id));
+    const result = await createExpenseFromRecord(a.doc.id);
+    expect(result.success).toBe(true);
+    const [created] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.source, "mydata"));
+    expect(created).toBeDefined();
+
+    const b = await seedMismatch();
+    await dbHolder.current
+      .delete(documentFlags)
+      .where(eq(documentFlags.id, b.flag.id));
+    expect(await ignoreRecord(b.doc.id)).toEqual({ success: true });
+    const [row] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, b.doc.id));
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+  });
+
+  it("reports why a record cannot become an expense", async () => {
+    const { doc, flag } = await seedMismatch();
+    await dbHolder.current
+      .delete(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ kind: "credit_note" })
+      .where(eq(inboundDocuments.id, doc.id));
+    expect(await createExpenseFromRecord(doc.id)).toEqual({
+      success: false,
+      error: "unsupported",
+      reason: "credit_note",
+    });
+  });
+});

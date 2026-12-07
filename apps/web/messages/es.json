@@ -32,6 +32,7 @@
     "creditNotes": "Notas de crédito",
     "dashboard": "Panel",
     "expand": "Expandir",
+    "documents": "Documentos",
     "expenses": "Gastos",
     "insights": "Estadísticas",
     "integrations": "Integraciones",
@@ -160,6 +161,9 @@
     "expensesCount": "{count, plural, =0 {sin gastos} one {# gasto} other {# gastos}}",
     "pendingCount": "{count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
     "overdueCount": "{count, plural, one {# vencida} other {# vencidas}} ({total})",
+    "basisNote": "Los ingresos, gastos y ganancias no incluyen IVA. Los importes pendientes incluyen IVA.",
+    "basisNoteVatNotReclaimed": "Los ingresos no incluyen IVA. Los gastos incluyen IVA, que su negocio no puede recuperar. Los importes pendientes incluyen IVA.",
+    "outstandingVatHint": "con IVA",
     "marginLabel": "{value}% margen"
   },
   "quickSetup": {
@@ -176,6 +180,16 @@
     "companyInfo": "Información de la empresa",
     "organisationHeading": "Configuración de la organización",
     "taxInfo": "Información fiscal",
+    "vatStatus": "Estado del IVA",
+    "vatStatusAuto": "Detectar automáticamente",
+    "vatStatusYes": "Sujeto a IVA, recupero el IVA de las compras",
+    "vatStatusNo": "No sujeto a IVA",
+    "vatStatusHelp": "Decide si los gastos se muestran sin IVA.",
+    "vatPeriod": "Periodo de presentación del IVA",
+    "vatPeriodUnset": "Sin definir (se asume trimestral)",
+    "vatPeriodMonthly": "Mensual",
+    "vatPeriodQuarterly": "Trimestral",
+    "vatPeriodHelp": "Con qué frecuencia presenta la declaración de IVA. El informe de IVA y el asistente la usan para elegir el periodo.",
     "address": "Dirección",
     "contact": "Contacto",
     "branding": "Marca",
@@ -203,12 +217,12 @@
   "settingsAi": {
     "settings": "Ajustes",
     "title": "Ajustes de IA",
-    "description": "Configure el modelo y las credenciales de OpenRouter utilizados por el asistente de IA.",
+    "description": "Configure el proveedor de IA, los modelos y las credenciales utilizados por el asistente de IA.",
     "enabled": "Habilitar asistente de IA",
     "enabledHelp": "Permitir que esta organización use el asistente de IA",
-    "model": "Modelo de OpenRouter",
-    "apiKey": "Clave API de OpenRouter",
-    "apiKeyPlaceholder": "sk-or-...",
+    "model": "Modelo de IA",
+    "apiKey": "Clave API",
+    "apiKeyPlaceholder": "sk-...",
     "apiKeyStored": "Clave almacenada terminada en {last4}",
     "save": "Guardar ajustes de IA",
     "saved": "Ajustes guardados.",
@@ -227,7 +241,38 @@
     "extractionModelLabel": "Modelo de extracción",
     "setByDeployment": "Definido por el despliegue",
     "setByDeploymentHelp": "Configurado mediante variable de entorno. Edita la configuración del despliegue para cambiar.",
-    "apiKeySetByDeployment": "Clave API definida por el despliegue"
+    "apiKeySetByDeployment": "Clave API definida por el despliegue",
+    "providerSection": "Proveedor",
+    "presetLabel": "Proveedor",
+    "presetOpenrouter": "OpenRouter (predeterminado)",
+    "presetMistral": "Mistral",
+    "presetRequestyEu": "Requesty EU",
+    "presetCustom": "Personalizado (compatible con OpenAI)",
+    "baseUrlLabel": "URL base",
+    "baseUrlHelp": "El punto de acceso de la API compatible con OpenAI. Si lo cambia sin introducir una nueva clave API, se elimina la clave almacenada.",
+    "baseUrlPlaceholder": "https://api.example.com/v1",
+    "baseUrlSetByDeployment": "Punto de acceso definido por el despliegue",
+    "baseUrlErrorInvalid": "Introduzca una URL válida sin cadena de consulta ni fragmento.",
+    "baseUrlErrorScheme": "La URL debe usar https.",
+    "baseUrlErrorCredentials": "La URL no debe contener nombre de usuario ni contraseña.",
+    "baseUrlErrorPrivate": "La URL apunta a una dirección privada o interna, lo cual no está permitido.",
+    "baseUrlRejectedNotice": "La dirección guardada del endpoint ya no está permitida en este servidor. Introduce una nueva dirección y guarda.",
+    "keyClearedNotice": "Ajustes guardados. El punto de acceso cambió, por lo que se eliminó la clave API almacenada. Introduzca una clave para el nuevo punto de acceso.",
+    "modelHintOpenrouter": "Use identificadores de modelo de OpenRouter, por ejemplo openai/gpt-4o-mini.",
+    "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
+    "modelHintRequestyEu": "Use identificadores de modelo que terminen en @eu para mantener el procesamiento en la UE.",
+    "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso.",
+    "testError": {
+      "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
+      "auth_failed": "El punto de acceso rechazó la clave API.",
+      "bad_response": "El punto de acceso respondió, pero no con una respuesta válida. Compruebe el identificador del modelo y que sea compatible con OpenAI.",
+      "blocked_address": "La dirección del punto de acceso no está permitida (privada o interna).",
+      "redirect": "El punto de acceso redirigió la solicitud, y las redirecciones no se siguen. Usa su URL final como URL base.",
+      "timeout": "El punto de acceso no respondió a tiempo.",
+      "failed": "La conexión ha fallado.",
+      "no_api_key": "No hay ninguna clave API configurada.",
+      "base_url_rejected": "La dirección guardada del endpoint ya no está permitida en este servidor."
+    }
   },
   "settingsNav": {
     "organisation": "Organización",
@@ -301,6 +346,8 @@
     "passwordChanged": "Contraseña cambiada exitosamente",
     "passwordMismatch": "Las contraseñas no coinciden",
     "wrongPassword": "La contraseña actual es incorrecta",
+    "passwordTooShort": "La nueva contraseña debe tener al menos 8 caracteres",
+    "passwordChangeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo.",
     "profileSaved": "Perfil actualizado"
   },
   "settingsAppearance": {
@@ -710,6 +757,108 @@
     "taxes_contributions": "Impuestos y contribuciones",
     "other": "Otros"
   },
+  "documents": {
+    "title": "Documentos",
+    "tabs": {
+      "all": "Todos",
+      "todo": "Pendientes"
+    },
+    "filters": {
+      "all": "Todos",
+      "issued": "Emitidos",
+      "received": "Recibidos",
+      "from": "Desde",
+      "to": "Hasta",
+      "clear": "Limpiar"
+    },
+    "columns": {
+      "date": "Fecha",
+      "number": "Número",
+      "counterparty": "Contraparte",
+      "amount": "Importe",
+      "foundIn": "Encontrado en",
+      "type": "Tipo"
+    },
+    "type": {
+      "expense": "Gasto",
+      "invoice": "Factura",
+      "source": "Registro de origen"
+    },
+    "badge": {
+      "mydata": "myDATA",
+      "email": "Correo",
+      "upload": "Subida",
+      "opentab": "OpenTab"
+    },
+    "empty": {
+      "all": "Aún no hay documentos.",
+      "todo": "Nada pendiente. Todos los documentos están en orden.",
+      "filtered": "Nada coincide con estos filtros."
+    },
+    "todo": {
+      "kind": {
+        "expense_missing_receipt": "Falta el recibo",
+        "expense_missing_category": "Falta la categoría",
+        "expense_missing_vat": "Falta el IVA",
+        "issued_missing_pdf": "Documento emitido sin archivo",
+        "received_missing_pdf": "Documento recibido sin archivo",
+        "unprocessed_source_record": "Registro de origen sin procesar",
+        "amount_mismatch": "El importe difiere del origen",
+        "possible_duplicate": "Posible duplicado",
+        "other_flag": "Requiere revisión",
+        "number_conflict": "Número usado dos veces",
+        "cancelled_in_source": "Cancelado en el origen"
+      },
+      "hint": {
+        "expense_missing_receipt": "Adjunta el recibo a este gasto.",
+        "expense_missing_category": "Elige una categoría para este gasto.",
+        "expense_missing_vat": "El IVA es 0%. Corrige el tipo o confirma que no aplica IVA.",
+        "issued_missing_pdf": "No se ha guardado ningún archivo para este documento emitido.",
+        "received_missing_pdf": "No se ha guardado ningún archivo para este documento recibido.",
+        "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
+        "amount_mismatch": "El origen muestra un total diferente al de tu registro.",
+        "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
+        "other_flag": "Abre el documento para revisarlo.",
+        "number_conflict": "Dos documentos llevan el mismo número.",
+        "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí."
+      },
+      "sourceAmount": "Origen: {amount}",
+      "yourAmount": "El tuyo: {amount}",
+      "heading": "{kind} ({count})",
+      "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."
+    },
+    "action": {
+      "useSource": "Usar valores de myDATA",
+      "keepMine": "Mantener el mío",
+      "notDuplicate": "No es un duplicado",
+      "itIsDuplicate": "Es un duplicado",
+      "markNoVat": "Marcar como sin IVA",
+      "createExpense": "Crear gasto",
+      "ignore": "Ignorar",
+      "ignoreTitle": "¿Ignorar este registro?",
+      "ignoreBody": "Sale de la lista de pendientes y no se convierte en documento. Se mantiene guardado.",
+      "cancel": "Cancelar",
+      "markDone": "Marcar como hecho",
+      "doneTitle": "¿Marcar esto como hecho?",
+      "doneBody": "Sale de la lista de pendientes. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto."
+    },
+    "notDraftable": {
+      "issued": "Los registros emitidos no se convierten en gastos.",
+      "credit_note": "Las notas de crédito no se convierten en gastos.",
+      "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
+      "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
+      "flagged": "Resuelve primero la alerta abierta de este registro."
+    },
+    "result": {
+      "done": "Hecho.",
+      "created": "Gasto creado.",
+      "ignored": "Registro ignorado.",
+      "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
+      "unsupported": "Esta acción no está disponible para este elemento.",
+      "forbidden": "Tu rol no puede modificar documentos.",
+      "error": "Algo salió mal. Inténtalo de nuevo."
+    }
+  },
   "expenses": {
     "title": "Gastos",
     "addExpense": "Nuevo gasto",
@@ -854,6 +1003,8 @@
     "dateTo": "hasta",
     "dateRange": "Rango de fechas",
     "pnlEmptyTitle": "Aún nada que reportar",
+    "basisNote": "Los importes no incluyen IVA.",
+    "basisNoteVatNotReclaimed": "Los ingresos no incluyen IVA. Los gastos incluyen IVA, que su negocio no puede recuperar.",
     "pnlEmptySubtext": "Tu informe de Pérdidas y Ganancias tomará forma en cuanto añadas una factura o un gasto para el período seleccionado.",
     "createInvoiceCta": "Crear factura",
     "recordExpenseCta": "Registrar gasto",

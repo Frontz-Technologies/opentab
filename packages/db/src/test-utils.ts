@@ -56,6 +56,7 @@ async function pushSchema(pglite: PGlite) {
       "tax_settings" jsonb,
       "setup_completed_steps" jsonb NOT NULL DEFAULT '[]',
       "is_demo" boolean NOT NULL DEFAULT false,
+      "vat_registered" boolean,
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )`,
@@ -629,6 +630,7 @@ async function pushSchema(pglite: PGlite) {
       "api_key_encrypted" text,
       "api_key_iv" varchar(32),
       "api_key_last4" varchar(4),
+      "base_url" text,
       "chat_model" text,
       "extraction_model" text,
       "receipt_extraction_enabled" boolean NOT NULL DEFAULT true,

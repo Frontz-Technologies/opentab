@@ -3,6 +3,7 @@ import { auth } from "./auth-server";
 import { orgMemberships, organisations } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
+import { parseTaxSettings } from "./reports/tax/settings";
 
 export type SessionContext = {
   user: { id: string; name: string; email: string; locale: string };
@@ -24,6 +25,10 @@ export type SessionContext = {
     email: string | null;
     setupCompletedSteps: string[];
     isDemo: boolean;
+    /** null = not set; reports detect it. */
+    vatRegistered: boolean | null;
+    /** How often the business files VAT; null = not set. */
+    vatPeriod: "monthly" | "quarterly" | null;
   };
   role: "owner" | "admin" | "member" | "accountant";
 };
@@ -76,6 +81,8 @@ export async function getSession(): Promise<SessionContext | null> {
       email: org.email ?? null,
       setupCompletedSteps: (org.setupCompletedSteps as string[]) || [],
       isDemo: org.isDemo,
+      vatRegistered: org.vatRegistered ?? null,
+      vatPeriod: parseTaxSettings(org.taxSettings).vatPeriod ?? null,
     },
     role: membership.role as SessionContext["role"],
   };

@@ -79,10 +79,12 @@ const WARMUP_ROUTES: Array<{
   // on first visit otherwise lands inside a spec's test body and blows
   // the test timeout. Unauthenticated GETs get redirected to /login,
   // which is fine — middleware + the page component still compile.
+  { method: "GET", path: "/documents" },
   { method: "GET", path: "/products" },
   { method: "GET", path: "/contacts" },
   { method: "GET", path: "/invoices" },
   { method: "GET", path: "/expenses" },
+  { method: "GET", path: "/settings/integrations/ai" },
   {
     method: "POST",
     path: "/api/auth/sign-up/email",

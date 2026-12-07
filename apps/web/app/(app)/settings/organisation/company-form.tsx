@@ -83,6 +83,8 @@ export interface CompanyFormData {
   region: string;
   phone: string;
   email: string;
+  vatStatus: "auto" | "yes" | "no";
+  vatPeriod: "unset" | "monthly" | "quarterly";
 }
 
 interface CompanyFormProps {
@@ -102,6 +104,8 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
   const [fiscalYearStart, setFiscalYearStart] = useState<string>(
     String(initialData.fiscalYearStart),
   );
+  const [vatStatus, setVatStatus] = useState<string>(initialData.vatStatus);
+  const [vatPeriod, setVatPeriod] = useState<string>(initialData.vatPeriod);
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
@@ -221,6 +225,36 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
                 placeholder="e.g. AADE"
                 defaultValue={initialData.taxAuthority}
               />
+            </Field>
+            <Field label={t("vatStatus")} hint={t("vatStatusHelp")}>
+              <Select value={vatStatus} onValueChange={(v) => setVatStatus(v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">{t("vatStatusAuto")}</SelectItem>
+                  <SelectItem value="yes">{t("vatStatusYes")}</SelectItem>
+                  <SelectItem value="no">{t("vatStatusNo")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <input type="hidden" name="vatStatus" value={vatStatus} />
+            </Field>
+            <Field label={t("vatPeriod")} hint={t("vatPeriodHelp")}>
+              <Select value={vatPeriod} onValueChange={(v) => setVatPeriod(v)}>
+                <SelectTrigger className="w-full" data-testid="vat-period">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unset">{t("vatPeriodUnset")}</SelectItem>
+                  <SelectItem value="monthly">
+                    {t("vatPeriodMonthly")}
+                  </SelectItem>
+                  <SelectItem value="quarterly">
+                    {t("vatPeriodQuarterly")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <input type="hidden" name="vatPeriod" value={vatPeriod} />
             </Field>
           </div>
         </section>
