@@ -37,6 +37,9 @@ export default async function InvoicesPage({
   const ctx = await getToolContext(session);
   const today = todayInZone(ctx.now(), ctx.timeZone);
   const overdueOnly = params.filter === "overdue";
+  const initialFilter = (["draft", "sent", "paid"] as const).find(
+    (f) => f === params.status,
+  );
   const where = overdueOnly
     ? overdueWhere(session.org.id, today)
     : eq(invoices.orgId, session.org.id);
@@ -135,10 +138,11 @@ export default async function InvoicesPage({
       />
       <div className="px-6 py-6">
         <InvoiceList
-          key={overdueOnly ? "overdue" : "all"}
+          key={overdueOnly ? "overdue" : (initialFilter ?? "all")}
           invoices={allInvoices}
           today={today}
           overdueOnly={overdueOnly}
+          initialFilter={initialFilter}
           baseCurrency={session.org.defaultCurrency}
           showMyData={mydataConnected}
           mydataStatusByInvoice={mydataStatusByInvoice}
