@@ -841,6 +841,7 @@
     "receiptNoDataTitle": "No se pudo leer este recibo",
     "receiptNoDataBody": "El archivo se guardó, pero la IA no pudo extraer ningún campo. Rellene el formulario manualmente.",
     "duplicateReceiptTitle": "Este recibo ya fue subido.",
+    "fileNotAttached": "El gasto se guardó, pero no se pudo adjuntar el archivo. Abra el gasto para añadirlo de nuevo.",
     "duplicateReceiptOpen": "Abrir gasto existente",
     "dismiss": "Cerrar",
     "removeAttachment": "Eliminar",

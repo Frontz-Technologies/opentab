@@ -841,6 +841,7 @@
     "receiptNoDataTitle": "Couldn't read this receipt",
     "receiptNoDataBody": "The file was saved but the AI couldn't extract any fields. Fill the form manually.",
     "duplicateReceiptTitle": "This receipt was already uploaded.",
+    "fileNotAttached": "The expense was saved, but the file could not be attached. Open the expense to add it again.",
     "duplicateReceiptOpen": "Open existing expense",
     "dismiss": "Dismiss",
     "removeAttachment": "Remove",

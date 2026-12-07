@@ -320,24 +320,14 @@ export async function createExpense(formData: FormData) {
 
   const { expense } = await createDraftExpense(session.org.id, parsed.data);
 
+  let fileNotAttached = false;
   if (attachment) {
-    const finalPath = await moveTempToExpense(
-      attachment.filePath,
+    const attached = await attachNewFile(
       session.org.id,
       expense.id,
+      attachment,
     );
-
-    // The same org-wide claim as adding a file to a saved expense. A file
-    // that is used elsewhere now undoes this save: nothing is kept half-done.
-    const attached = await attachStoredFile(session.org.id, expense.id, {
-      filePath: finalPath,
-      fileName: attachment.fileName,
-      mimeType: attachment.mimeType,
-      fileSize: attachment.fileSize,
-      fileHash: attachment.fileHash,
-    });
     if (attached.kind === "refused") {
-      await deleteStoredFile(finalPath).catch(() => {});
       await db
         .delete(expenses)
         .where(
@@ -349,10 +339,55 @@ export async function createExpense(formData: FormData) {
         ...(attached.expenseId && { expenseId: attached.expenseId }),
       };
     }
+    fileNotAttached = attached.kind === "failed";
   }
 
   revalidatePath("/expenses");
+  // On a storage error the expense stays and is returned, so a retry cannot
+  // make a second one. The form tells the user the file is not attached.
+  if (fileNotAttached) return { success: true, expense, fileNotAttached: true };
   return { success: true, expense };
+}
+
+/**
+ * Moves the uploaded file to the new expense and claims it, the same way as
+ * adding a file to a saved expense. A file used elsewhere is "refused" and the
+ * stored copy is removed. A storage error is "failed": the caller keeps the
+ * expense.
+ */
+async function attachNewFile(
+  orgId: string,
+  expenseId: string,
+  attachment: ExpenseAttachmentInput,
+): Promise<
+  | { kind: "attached" }
+  | { kind: "failed" }
+  | { kind: "refused"; expenseId?: string }
+> {
+  try {
+    const finalPath = await moveTempToExpense(
+      attachment.filePath,
+      orgId,
+      expenseId,
+    );
+    const attached = await attachStoredFile(orgId, expenseId, {
+      filePath: finalPath,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+      fileSize: attachment.fileSize,
+      fileHash: attachment.fileHash,
+    });
+    if (attached.kind !== "refused") return { kind: "attached" };
+    await deleteStoredFile(finalPath).catch(() => {});
+    return { kind: "refused", expenseId: attached.expenseId };
+  } catch (err) {
+    log.error("could not attach the file to a new expense", {
+      orgId,
+      expenseId,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    return { kind: "failed" };
+  }
 }
 
 export interface UploadedFileInfo {
