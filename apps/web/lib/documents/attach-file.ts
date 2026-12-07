@@ -43,7 +43,8 @@ async function attachToTarget(
     const [target] = await tx
       .select({ id: expenses.id })
       .from(expenses)
-      .where(and(eq(expenses.id, doc.expenseId), eq(expenses.orgId, orgId)));
+      .where(and(eq(expenses.id, doc.expenseId), eq(expenses.orgId, orgId)))
+      .for("update");
     if (!target) return "gone";
     const [any] = await tx
       .select({ id: expenseAttachments.id })
@@ -64,7 +65,8 @@ async function attachToTarget(
     const [target] = await tx
       .select({ id: invoices.id })
       .from(invoices)
-      .where(and(eq(invoices.id, doc.invoiceId), eq(invoices.orgId, orgId)));
+      .where(and(eq(invoices.id, doc.invoiceId), eq(invoices.orgId, orgId)))
+      .for("update");
     if (!target) return "gone";
     const [any] = await tx
       .select({ id: invoiceAttachments.id })
