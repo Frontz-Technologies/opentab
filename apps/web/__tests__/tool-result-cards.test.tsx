@@ -62,48 +62,6 @@ const revenue = {
   }),
 };
 
-const clients = (names: string[]) => ({
-  period: revenue.period,
-  total: 1000,
-  clients: names.map((name, i) => ({
-    contactId: i === 0 ? ID : `not-a-uuid-${i}`,
-    name,
-    total: 100,
-    share: 10,
-  })),
-  otherTotal: 0,
-  top1Share: 10,
-  top3Share: 30,
-  meta: meta({
-    sources: names.map((label, i) => ({
-      type: "contact",
-      id: i === 0 ? ID : `not-a-uuid-${i}`,
-      label,
-    })),
-  }),
-});
-
-const unpaid = {
-  totals: { outstanding: 500, overdue: 200, count: 2, overdueCount: 1 },
-  ageing: [
-    { bucket: "not_due", total: 300, count: 1 },
-    { bucket: "overdue_1_30", total: 200, count: 1 },
-    { bucket: "overdue_over_90", total: 0, count: 0 },
-  ],
-  invoices: [
-    {
-      id: ID,
-      number: null,
-      client: "",
-      dueDate: "2026-07-10",
-      daysOverdue: 5,
-      balance: 200,
-    },
-  ],
-  page: { total: 2 },
-  meta: meta({ sources: [{ type: "invoice", id: ID, label: "" }] }),
-};
-
 function show(
   toolName: string,
   output: unknown,
@@ -149,37 +107,6 @@ describe("tool result cards", () => {
     expect(container.textContent).toContain("No connected source has synced");
   });
 
-  it("gives a client name that cleaned to nothing a fallback label", () => {
-    const { container } = show("list_top_clients", clients(["", "​  "]));
-    expect(container.textContent).toContain("Unnamed client");
-    expect(container.querySelector("a")?.textContent).toBe("Unnamed client");
-  });
-
-  it("shows hostile names as plain text and links only a real contact id", () => {
-    const hostile = '<img src=x onerror="alert(1)"> javascript:alert(2)';
-    const { container } = show("list_top_clients", clients([hostile, "B"]));
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector("script")).toBeNull();
-    const hrefs = [...container.querySelectorAll("a")].map((a) =>
-      a.getAttribute("href"),
-    );
-    expect(hrefs).toEqual([`/contacts/${ID}`]);
-    expect(container.textContent).toContain(hostile.slice(0, 20));
-  });
-
-  it("unpaid card shows ageing bars, rows with fallbacks and a link by uuid", () => {
-    const { container } = show("list_unpaid_invoices", unpaid);
-    const text = container.textContent ?? "";
-    expect(has(container, "tool-bar-chart")).toBe(true);
-    expect(text).toContain("No number");
-    expect(text).toContain("Unnamed client");
-    expect(text).toContain("1 more invoice not shown");
-    expect(text).not.toContain("Over 90 days");
-    expect(
-      [...container.querySelectorAll("a")].map((a) => a.getAttribute("href")),
-    ).toEqual([`/invoices/${ID}`, `/invoices/${ID}`]);
-  });
-
   it.each([
     ["Greek", el, "el", "Έσοδα"],
     ["Spanish", es, "es", "Ingresos"],
@@ -206,8 +133,8 @@ describe("tool result cards", () => {
         "get_revenue_summary",
         { ...revenue, series: "x" },
       ],
-      ["no output", "list_top_clients", null],
-      ["a string output", "list_unpaid_invoices", "boom"],
+      ["no output", "get_revenue_summary", null],
+      ["a string output", "get_revenue_summary", "boom"],
     ];
     it.each(cases)("for %s", (_n, tool, output) => {
       const { container } = show(tool, output);

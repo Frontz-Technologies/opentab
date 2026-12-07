@@ -120,26 +120,6 @@
           "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
           "delta": "{percent, number}% change.",
           "noComparison": "Nothing to compare with."
-        },
-        "clients": {
-          "title": "Top clients",
-          "other": "Other clients",
-          "shares": "Largest client: {top1, number}% of revenue. Top 3: {top3, number}%."
-        },
-        "unpaid": {
-          "title": "Unpaid invoices",
-          "summary": "{count, plural, one {# invoice} other {# invoices}}, {overdueCount} overdue ({overdue})",
-          "due": "due {date}",
-          "noDue": "no due date",
-          "more": "{count, plural, one {# more invoice} other {# more invoices}} not shown",
-          "bucket": {
-            "not_due": "Not due",
-            "overdue_1_30": "1-30 days late",
-            "overdue_31_60": "31-60 days late",
-            "overdue_61_90": "61-90 days late",
-            "overdue_over_90": "Over 90 days late",
-            "no_due_date": "No due date"
-          }
         }
       },
       "state": {

@@ -35,45 +35,4 @@ export const revenueView = z.object({
   meta,
 });
 
-export const clientsView = z.object({
-  period,
-  total: z.number(),
-  clients: z.array(
-    z.object({
-      contactId: z.string(),
-      name: z.string(),
-      total: z.number(),
-      share: z.number().nullable(),
-    }),
-  ),
-  otherTotal: z.number(),
-  top1Share: z.number().nullable(),
-  top3Share: z.number().nullable(),
-  meta,
-});
-
-export const unpaidView = z.object({
-  totals: z.object({
-    outstanding: z.number(),
-    overdue: z.number(),
-    count: z.number().int(),
-    overdueCount: z.number().int(),
-  }),
-  ageing: z.array(
-    z.object({ bucket: z.string(), total: z.number(), count: z.number() }),
-  ),
-  invoices: z.array(
-    z.object({
-      id: z.string(),
-      number: z.string().nullable(),
-      client: z.string(),
-      dueDate: z.iso.date().nullable(),
-      daysOverdue: z.number().int(),
-      balance: z.number(),
-    }),
-  ),
-  page: z.object({ total: z.number().int() }),
-  meta,
-});
-
 export type CardMeta = z.output<typeof meta>;

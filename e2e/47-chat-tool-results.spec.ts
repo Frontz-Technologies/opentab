@@ -54,27 +54,16 @@ test.describe("AI chat tool results", () => {
   test("the card fits a phone screen", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 700 });
     await openChat(page);
-    await send(page, "[e2e:tool:list_top_clients] who pays me?");
+    await send(page, "[e2e:tool:get_revenue_summary] how much?");
 
     const card = page
       .getByTestId("ai-assistant-message")
       .last()
       .getByTestId("tool-card");
-    await expect(card).toContainText("Top clients");
+    await expect(card).toContainText("Revenue");
     const box = await card.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-  });
-
-  test("an unpaid-invoices card shows", async ({ page }) => {
-    await openChat(page);
-    await send(page, "[e2e:tool:list_unpaid_invoices] who owes me?");
-
-    const card = page
-      .getByTestId("ai-assistant-message")
-      .last()
-      .getByTestId("tool-card");
-    await expect(card).toContainText("Unpaid invoices");
   });
 
   test("a failing tool shows one neutral line and no error text", async ({
