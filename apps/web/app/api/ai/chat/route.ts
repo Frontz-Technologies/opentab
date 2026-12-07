@@ -1,10 +1,10 @@
 import { createHmac } from "node:crypto";
 import {
   convertToModelMessages,
+  createIdGenerator,
+  createUIMessageStreamResponse,
   isStepCount,
   streamText,
-  validateUIMessages,
-  type UIMessage,
 } from "ai";
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { isFeatureEnabled } from "@/lib/ai";
@@ -13,10 +13,13 @@ import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
+import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("ai-chat");
+
+const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
  * Chat history comes from the browser, so a client could forge an approved
@@ -33,14 +36,10 @@ function getToolApprovalSecret(): string {
     .digest("hex");
 }
 
-async function readMessages(req: Request): Promise<UIMessage[] | null> {
+async function readBody(req: Request): Promise<unknown> {
   try {
-    const body = (await req.json()) as { messages?: unknown };
-    return await validateUIMessages<UIMessage>({ messages: body.messages });
-  } catch (error) {
-    log.warn("AI chat request with invalid messages", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    return await req.json();
+  } catch {
     return null;
   }
 }
@@ -89,22 +88,29 @@ export async function POST(req: Request): Promise<Response> {
 
   const done = log.time("ai-chat-stream");
 
-  const uiMessages = await readMessages(req);
-  if (!uiMessages) {
-    return new Response("Invalid messages", { status: 400 });
-  }
-
-  const tools = createTools(orgId, {
-    role: session.role,
-    countryCode: session.org.countryCode,
-  });
-  const messages = await convertToModelMessages(uiMessages, { tools });
+  // Set up before the turn is saved: a failure here must leave the thread
+  // as it was, so the user's retry (or approval) still works.
   const model = await createChatModel(
     settings.apiKey,
     settings.model,
     settings.baseUrl,
   );
   const system = await getSystemPrompt(session);
+
+  const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
+  if (!turn.ok) {
+    log.warn("AI chat request refused", { orgId, status: turn.status });
+    return new Response(turn.message, { status: turn.status });
+  }
+
+  const tools = createTools(orgId, {
+    role: session.role,
+    countryCode: session.org.countryCode,
+  });
+  const messages = await convertToModelMessages(turn.messages, {
+    tools,
+    ignoreIncompleteToolCalls: true,
+  });
 
   const result = streamText({
     model,
@@ -126,8 +132,15 @@ export async function POST(req: Request): Promise<Response> {
     messageCount: messages.length,
   });
 
-  return result.toUIMessageStreamResponse({
-    originalMessages: uiMessages,
+  const uiStream = result.toUIMessageStream({
+    originalMessages: turn.messages,
+    generateMessageId,
+    onEnd: saveOnEnd(
+      orgId,
+      session.user.id,
+      turn.threadId,
+      turn.messages.at(-1)!.id,
+    ),
     onError: (error) => {
       log.error("AI chat stream error", {
         orgId,
@@ -136,4 +149,10 @@ export async function POST(req: Request): Promise<Response> {
       return AI_STREAM_FAILURE_TEXT;
     },
   });
+  // The server reads its own copy to the end, so the reply is saved even
+  // when the browser goes away half-way.
+  const [toBrowser, toServer] = uiStream.tee();
+  void toServer.pipeTo(new WritableStream()).catch(() => undefined);
+
+  return createUIMessageStreamResponse({ stream: toBrowser });
 }

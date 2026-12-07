@@ -1,0 +1,240 @@
+// AI chat threads: a reload restores the conversation (including a pending
+// approval card), the browser sends only the newest message, and threads can
+// be started, switched and deleted. The server answers from the scripted mock
+// model (OPENTAB_E2E_MOCK_MODEL=1); the marker in the prompt picks the script.
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
+
+type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
+
+const DEFAULT_TEXT = "Hello from the mock model.";
+const EXPENSE_DESCRIPTION = "E2E mock expense";
+
+async function openChat(page: Page) {
+  await page.getByRole("button", { name: "Open AI assistant" }).click();
+  await expect(page.getByPlaceholder(/Ask about revenue/)).toBeVisible();
+}
+
+async function send(page: Page, text: string) {
+  const input = page.getByPlaceholder(/Ask about revenue/);
+  await expect(input).toBeEnabled();
+  await input.fill(text);
+  await page.getByRole("button", { name: "Send message" }).click();
+}
+
+const assistantBubbles = (page: Page) =>
+  page.getByTestId("ai-assistant-message");
+
+// Draft expenses the mock tool created, as listed on /expenses.
+async function countMockExpenses(page: Page): Promise<number> {
+  await page.goto("/expenses");
+  await page.getByPlaceholder(/Search/i).fill(EXPENSE_DESCRIPTION);
+  return page
+    .locator(":is(tbody tr, .md\\:hidden a[href^='/expenses/']):visible")
+    .count();
+}
+
+test.describe("AI chat threads", () => {
+  let session: Cookies = [];
+  // Keeps titles unique, since the test user is shared with other specs.
+  const tag = Date.now().toString(36);
+
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    try {
+      await registerTestUser(page);
+    } catch {
+      await loginTestUser(page);
+    }
+    session = await page.context().cookies();
+    await page.close();
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.context().addCookies(session);
+    await ensureLoggedIn(page);
+  });
+
+  test("a reload restores the conversation", async ({ page }) => {
+    await openChat(page);
+    await send(page, `restore me ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+
+    await page.reload();
+    await openChat(page);
+
+    await expect(page.getByText(`restore me ${tag}`)).toBeVisible();
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await expect(assistantBubbles(page).first()).toHaveText(DEFAULT_TEXT);
+  });
+
+  test("the browser sends the thread id and only the newest message", async ({
+    page,
+  }) => {
+    const bodies: Record<string, unknown>[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/ai/chat") && request.method() === "POST")
+        bodies.push(request.postDataJSON());
+    });
+
+    await openChat(page);
+    await send(page, `first ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await send(page, `second ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(2);
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(Object.keys(body).sort()).toEqual(["id", "message"]);
+    }
+    expect(bodies[1].id).toBe(bodies[0].id);
+    expect(JSON.stringify(bodies[1].message)).toContain(`second ${tag}`);
+    expect(JSON.stringify(bodies[1])).not.toContain(`first ${tag}`);
+  });
+
+  test("a pending approval survives a reload and runs exactly once", async ({
+    page,
+  }) => {
+    const listPage = await page.context().newPage();
+    const before = await countMockExpenses(listPage);
+
+    await openChat(page);
+    await send(page, `[e2e:expense] add an expense ${tag}`);
+    await expect(page.getByText("Confirmation required")).toBeVisible();
+
+    await page.reload();
+    await openChat(page);
+    await expect(page.getByText("Confirmation required")).toBeVisible();
+    expect(await countMockExpenses(listPage)).toBe(before);
+
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("Draft created.")).toBeVisible();
+    expect(await countMockExpenses(listPage)).toBe(before + 1);
+
+    // After another reload the finished result is shown and nothing re-runs.
+    await page.reload();
+    await openChat(page);
+    await expect(page.getByText("Draft created.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    expect(await countMockExpenses(listPage)).toBe(before + 1);
+    await listPage.close();
+  });
+
+  test("start, switch and delete threads", async ({ page }) => {
+    await openChat(page);
+    await send(page, `thread one ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+
+    await page.getByRole("button", { name: "New chat" }).click();
+    await expect(page.getByText("Ask a financial question")).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
+    await send(page, `thread two ${tag}`);
+    await expect(assistantBubbles(page)).toHaveCount(1);
+    await expect(page.getByText(`thread one ${tag}`)).toHaveCount(0);
+
+    // Picked with the keyboard: typing then continues in the message input.
+    await page.getByRole("button", { name: "Chat history" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: `thread one ${tag}` }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(`thread one ${tag}`)).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
+    await expect(page.getByText(`thread two ${tag}`)).toHaveCount(0);
+
+    // Deleting the open thread starts a fresh one and drops it from the list.
+    // Done with the keyboard: focus then lands in the message input.
+    await page.getByRole("button", { name: "Delete chat" }).focus();
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete chat" })
+      .focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Ask a financial question")).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
+
+    await page.getByRole("button", { name: "Chat history" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: `thread two ${tag}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: `thread one ${tag}` }),
+    ).toHaveCount(0);
+  });
+  test("on a phone a long thread keeps the header and input on screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await openChat(page);
+    const longWord = `w${"x".repeat(120)}${tag}`;
+    await send(page, `${longWord} ${tag}`);
+    for (let i = 0; i < 1; i++) {
+      await send(page, `${"phone message ".repeat(80)}${i} ${tag}`);
+      await expect(assistantBubbles(page)).toHaveCount(i + 2);
+    }
+
+    const dialog = page.getByRole("dialog");
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(700);
+    await expect(
+      page.getByRole("button", { name: "Chat history" }),
+    ).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "New chat" }),
+    ).toBeInViewport();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeInViewport();
+
+    // A wide code block scrolls on its own and does not widen the messages.
+    await send(page, `[e2e:code] show code ${tag}`);
+    await expect(page.getByText("wide-code-").first()).toBeVisible();
+    const area = page.getByTestId("ai-assistant-message").last().locator("..");
+    const widened = await area.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(widened).toBeLessThanOrEqual(0);
+
+    // A table scrolls inside its own box, keeps words whole, and no cell
+    // grows past its maximum width.
+    await send(page, `[e2e:tables] show tables ${tag}`);
+    for (const [index, columns] of [5, 9].entries()) {
+      const table = page.getByRole("table").nth(index);
+      await expect(table).toBeVisible();
+      await expect(table.getByRole("cell", { name: "Overdue" })).toBeVisible();
+      const metrics = await table.evaluate((el) => {
+        const box = el.parentElement!;
+        const cells = Array.from(el.querySelectorAll("td, th"));
+        const word = el.querySelector("td")!;
+        return {
+          boxOverflow: box.scrollWidth - box.clientWidth,
+          pageOverflow:
+            document.documentElement.scrollWidth - window.innerWidth,
+          widest: Math.max(
+            ...cells.map((c) => c.getBoundingClientRect().width),
+          ),
+          wordHeight: word.getBoundingClientRect().height,
+        };
+      });
+      expect(metrics.pageOverflow).toBeLessThanOrEqual(0);
+      expect(metrics.widest).toBeLessThanOrEqual(260);
+      // "Overdue" stays on one line, so its cell is one line tall.
+      expect(metrics.wordHeight).toBeLessThan(40);
+      if (columns === 9) expect(metrics.boxOverflow).toBeGreaterThan(0);
+      const area = page
+        .getByTestId("ai-assistant-message")
+        .last()
+        .locator("..");
+      expect(
+        await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(0);
+    }
+
+    // A long word wraps inside its bubble.
+    const bubble = page.getByText(longWord).first();
+    const overflow = await bubble.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});

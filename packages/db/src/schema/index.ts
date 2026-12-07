@@ -135,6 +135,11 @@ export {
   type NewMailboxAccount,
 } from "./mailbox-account";
 export {
+  aiChatThreads,
+  type AiChatThread,
+  type NewAiChatThread,
+} from "./ai-chat-threads";
+export {
   userPreferences,
   type UserPreferences,
   type NewUserPreferences,

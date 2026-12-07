@@ -1,15 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { isToolUIPart } from "ai";
 import { Send, Square } from "lucide-react";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
+import { hasVisibleText } from "@/lib/visible-text";
+
+/** Lets the thread picker give the input focus back when its dialog closes. */
+export const AI_CHAT_INPUT_ID = "ai-chat-input";
 
 export function AiChatInput() {
   const t = useTranslations("ai");
   const [value, setValue] = useState("");
-  const { sendMessage, status, stop, clearError, messages } = useAiChat();
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const {
+    sendMessage,
+    status,
+    stop,
+    clearError,
+    messages,
+    ready,
+    restoredText,
+    focusRequest,
+  } = useAiChat();
   const isStreaming = status === "submitted" || status === "streaming";
   // A new message while an approval card is open would leave that tool call
   // unanswered in the history the server receives.
@@ -18,12 +32,26 @@ export function AiChatInput() {
     ?.parts.some(
       (part) => isToolUIPart(part) && part.state === "approval-requested",
     );
-  const isBusy = isStreaming || Boolean(awaitsApproval);
+  // Until the saved thread is looked up, a message would go to the wrong one.
+  const isBusy = isStreaming || Boolean(awaitsApproval) || !ready;
+
+  // A message the server did not take comes back, unless the user already
+  // typed something new.
+  const [restoredSeen, setRestoredSeen] = useState(0);
+  if (restoredText && restoredText.n !== restoredSeen) {
+    setRestoredSeen(restoredText.n);
+    setValue((current) => current || restoredText.text);
+  }
+
+  // After picking a thread from the history menu, typing continues here.
+  useEffect(() => {
+    if (focusRequest > 0) textarea.current?.focus();
+  }, [focusRequest]);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed || isBusy) return;
+    if (!hasVisibleText(trimmed) || isBusy) return;
 
     void sendMessage({ text: trimmed });
     setValue("");
@@ -33,6 +61,8 @@ export function AiChatInput() {
     <form onSubmit={handleSubmit} className="border-t border-on-surface/10 p-4">
       <div className="flex items-end gap-3 rounded-2xl bg-surface-container-high p-3">
         <textarea
+          id={AI_CHAT_INPUT_ID}
+          ref={textarea}
           value={value}
           onChange={(e) => {
             if (status === "error") clearError();
