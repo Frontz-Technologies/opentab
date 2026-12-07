@@ -233,6 +233,52 @@ async function generateExpenseNumber(orgId: string): Promise<string> {
   });
 }
 
+/**
+ * Checks the attachment of a new expense before anything is saved. It is
+ * client input and must name a temp file of the caller's org. The upload
+ * checked the file, but this request is client input too: the stored bytes are
+ * read again, and type, size and hash come from them, not the client.
+ */
+async function readAttachmentInput(
+  orgId: string,
+  attachmentJson: string | null,
+): Promise<
+  | { ok: true; attachment: ExpenseAttachmentInput | null }
+  | { ok: false; error: { attachment: string[] } }
+> {
+  if (!attachmentJson) return { ok: true, attachment: null };
+  const invalid = {
+    ok: false as const,
+    error: { attachment: ["attachmentInvalid"] },
+  };
+  let rawAttachment: unknown;
+  try {
+    rawAttachment = JSON.parse(attachmentJson);
+  } catch {
+    rawAttachment = null;
+  }
+  const parsed = expenseAttachmentInputSchema.safeParse(rawAttachment);
+  if (!parsed.success || !isOrgTempKey(orgId, parsed.data.filePath)) {
+    return invalid;
+  }
+  const stored = await getFile(parsed.data.filePath).catch(() => null);
+  const check = stored && checkReceiptFile(stored);
+  if (!stored || !check) return invalid;
+  if (!check.ok) {
+    await deleteTempFile(parsed.data.filePath).catch(() => {});
+    return { ok: false, error: { attachment: [check.code] } };
+  }
+  return {
+    ok: true,
+    attachment: {
+      ...parsed.data,
+      mimeType: check.mime,
+      fileSize: stored.length,
+      fileHash: computeFileHash(stored),
+    },
+  };
+}
+
 export async function createExpense(formData: FormData) {
   const session = await getWriterSession();
   if (!session) return { success: false, error: { _: ["forbidden"] } };
@@ -265,45 +311,12 @@ export async function createExpense(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  // Check the attachment before anything is saved. It is client input and
-  // must name a temp file of the caller's org.
-  const attachmentJson = formData.get("attachment") as string | null;
-  let attachment: ExpenseAttachmentInput | null = null;
-  if (attachmentJson) {
-    let rawAttachment: unknown;
-    try {
-      rawAttachment = JSON.parse(attachmentJson);
-    } catch {
-      rawAttachment = null;
-    }
-    const parsedAttachment =
-      expenseAttachmentInputSchema.safeParse(rawAttachment);
-    if (
-      !parsedAttachment.success ||
-      !isOrgTempKey(session.org.id, parsedAttachment.data.filePath)
-    ) {
-      return { success: false, error: { attachment: ["attachmentInvalid"] } };
-    }
-    // The upload checked the file, but this request is client input: read the
-    // stored bytes again. Type, size and hash come from them, not the client.
-    const stored = await getFile(parsedAttachment.data.filePath).catch(
-      () => null,
-    );
-    const check = stored && checkReceiptFile(stored);
-    if (!stored || !check) {
-      return { success: false, error: { attachment: ["attachmentInvalid"] } };
-    }
-    if (!check.ok) {
-      await deleteTempFile(parsedAttachment.data.filePath).catch(() => {});
-      return { success: false, error: { attachment: [check.code] } };
-    }
-    attachment = {
-      ...parsedAttachment.data,
-      mimeType: check.mime,
-      fileSize: stored.length,
-      fileHash: computeFileHash(stored),
-    };
-  }
+  const checked = await readAttachmentInput(
+    session.org.id,
+    formData.get("attachment") as string | null,
+  );
+  if (!checked.ok) return { success: false, error: checked.error };
+  const attachment = checked.attachment;
 
   const { expense } = await createDraftExpense(session.org.id, parsed.data);
 
@@ -385,6 +398,25 @@ export type UploadReceiptResult =
     }
   | { success: false; error: string };
 
+/**
+ * Reads an uploaded receipt and runs the same checks as for a file added to a
+ * saved expense. Too large a file is refused before its bytes are read.
+ */
+async function readReceiptUpload(file: File): Promise<
+  | {
+      ok: true;
+      buffer: Buffer;
+      check: Extract<ReturnType<typeof checkReceiptFile>, { ok: true }>;
+    }
+  | { ok: false; error: string }
+> {
+  if (file.size > MAX_RECEIPT_BYTES) return { ok: false, error: "tooLarge" };
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const check = checkReceiptFile(buffer);
+  if (!check.ok) return { ok: false, error: check.code };
+  return { ok: true, buffer, check };
+}
+
 export async function uploadAndExtractReceipt(
   formData: FormData,
 ): Promise<UploadReceiptResult> {
@@ -402,14 +434,9 @@ export async function uploadAndExtractReceipt(
     fileSize: file.size,
   });
 
-  // Refuse before the bytes are read into memory.
-  if (file.size > MAX_RECEIPT_BYTES) {
-    return { success: false, error: "tooLarge" };
-  }
-  const buffer = Buffer.from(await file.arrayBuffer());
-  // The same checks as for a file added to a saved expense.
-  const check = checkReceiptFile(buffer);
-  if (!check.ok) return { success: false, error: check.code };
+  const read = await readReceiptUpload(file);
+  if (!read.ok) return { success: false, error: read.error };
+  const { buffer, check } = read;
   // The type comes from the bytes, never from the browser or the file name.
   const mimeType = check.mime;
   const hash = computeFileHash(buffer);
