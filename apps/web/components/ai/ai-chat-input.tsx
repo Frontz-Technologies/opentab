@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { isToolUIPart } from "ai";
 import { Send, Square } from "lucide-react";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
+import { hasVisibleText } from "@/lib/visible-text";
 
 /** Lets the thread picker give the input focus back when its dialog closes. */
 export const AI_CHAT_INPUT_ID = "ai-chat-input";
@@ -50,7 +51,7 @@ export function AiChatInput() {
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed || isBusy) return;
+    if (!hasVisibleText(trimmed) || isBusy) return;
 
     void sendMessage({ text: trimmed });
     setValue("");
