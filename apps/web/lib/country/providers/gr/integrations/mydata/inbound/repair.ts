@@ -93,14 +93,15 @@ export async function completeUnfinished(
           expenseInvoiceTypes(),
         ),
         // Same for a currency that can never be drafted (an issued document
-        // is always euro) and a row a person already has a flag for (of any
-        // status).
-        received
-          ? or(
-              isNull(inboundDocuments.currency),
-              inArray(inboundDocuments.currency, [...SUPPORTED_CURRENCY_CODES]),
-            )
-          : undefined,
+        // only becomes an invoice in euro) and a row a person already has a
+        // flag for (of any status).
+        or(
+          isNull(inboundDocuments.currency),
+          inArray(
+            inboundDocuments.currency,
+            received ? [...SUPPORTED_CURRENCY_CODES] : ["EUR"],
+          ),
+        ),
         notExists(
           db
             .select({ one: sql`1` })
