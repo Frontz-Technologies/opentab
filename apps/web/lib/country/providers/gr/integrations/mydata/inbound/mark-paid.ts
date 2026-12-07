@@ -29,9 +29,9 @@ export interface MarkPaidPreview {
 
 export type MarkPaidResult =
   | { status: "done"; batchId: string; count: number; total: string }
-  /** Nothing matched any more (second click, other tab, already done). */
+  // Nothing matched any more (second click, other tab, already done).
   | { status: "nothing" }
-  /** The set differs from the one the user previewed: nothing was written. */
+  // The set differs from the one the user previewed: nothing was written.
   | { status: "changed"; preview: MarkPaidPreview };
 
 /** The one rule for preview and change: the org's unpaid imported sales invoices. */
@@ -106,20 +106,26 @@ export function confirmMarkPaid(
     }
 
     // Only the locked rows are written, so each one gets its activity row.
-    const written = await tx
-      .update(invoices)
-      .set(paidColumns(new Date()))
-      .where(
-        and(
-          scope(orgId, cutoff),
-          inArray(
-            invoices.id,
-            rows.map((r) => r.id),
+    // Chunked to stay under the bind-parameter limit of one statement.
+    const now = new Date();
+    let written = 0;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const done = await tx
+        .update(invoices)
+        .set(paidColumns(now))
+        .where(
+          and(
+            scope(orgId, cutoff),
+            inArray(
+              invoices.id,
+              rows.slice(i, i + CHUNK).map((r) => r.id),
+            ),
           ),
-        ),
-      )
-      .returning({ id: invoices.id });
-    if (written.length !== rows.length) tx.rollback();
+        )
+        .returning({ id: invoices.id });
+      written += done.length;
+    }
+    if (written !== rows.length) tx.rollback();
 
     const batchId = randomUUID();
     const entries: (typeof activities.$inferInsert)[] = rows.map((r) => ({
