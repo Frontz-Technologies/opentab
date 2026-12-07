@@ -6,7 +6,7 @@ import { encryptField, decryptField } from "@/lib/country";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 import { buildEndpoint, isPrivateMailboxAllowed } from "./endpoint";
-import { deleteSyncState, readSyncState } from "./sync-state";
+import { clearSyncError, deleteSyncState, readSyncState } from "./sync-state";
 import type {
   MailboxAccountView,
   MailboxConnection,
@@ -198,6 +198,10 @@ export async function saveMailboxAccount(
   // A different server or user has its own folder numbering: start clean.
   if (existing && !sameDestination(existing, data)) {
     await deleteSyncState(orgId, existing.id);
+  } else {
+    // A save is the answer to an error: the next run shows a new one if the
+    // login is still wrong.
+    await clearSyncError(orgId, saved.id);
   }
 
   const view = await getMailboxAccountView(orgId);
