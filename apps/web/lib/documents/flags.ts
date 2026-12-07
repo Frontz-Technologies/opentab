@@ -148,7 +148,7 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
 }
 
 /** "Use myDATA values": scales the expense to the tax office total. */
-async function useSourceTotal(
+async function overwriteWithSourceTotal(
   orgId: string,
   flag: {
     id: string;
@@ -245,7 +245,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return useSourceTotal(orgId, flag, status);
+    return overwriteWithSourceTotal(orgId, flag, status);
   }
 
   if (
