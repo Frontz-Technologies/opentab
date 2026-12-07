@@ -8,15 +8,15 @@ export default function SettingsLayout({
 }) {
   return (
     <div className="px-6 py-6">
-      {/* Desktop: side-by-side layout */}
-      <div className="hidden md:flex gap-6 max-w-6xl">
-        <SettingsNav />
-        <div className="flex-1 min-w-0">{children}</div>
-      </div>
-
-      {/* Mobile: either nav or content, handled by client component */}
-      <div className="md:hidden">
-        <SettingsMobileLayout>{children}</SettingsMobileLayout>
+      <div className="md:flex md:gap-6 md:max-w-6xl">
+        {/* Keep the desktop sidebar itself as the flex item. */}
+        <div className="hidden md:contents">
+          <SettingsNav />
+        </div>
+        <SettingsMobileLayout />
+        <div className="min-w-0 flex-1 max-md:[&>header]:hidden">
+          {children}
+        </div>
       </div>
     </div>
   );
