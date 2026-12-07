@@ -9,7 +9,7 @@
     "lint": "eslint . --max-warnings 156 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:quality": "eslint -c eslint.quality.config.mjs .",
     "test": "vitest run",
-    "worker": "tsx ./worker.ts",
+    "worker": "tsx --conditions=react-server ./worker.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
