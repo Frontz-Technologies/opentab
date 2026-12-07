@@ -40,8 +40,6 @@ export async function BuildsList({
   const t = await getTranslations("accountant.builds");
 
   return (
-    // min-w-0: as a flex item the card would grow to the table's width and
-    // push the page sideways; with it the table scrolls inside the card.
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{t("title")}</CardTitle>
@@ -50,7 +48,10 @@ export async function BuildsList({
         {packages.length === 0 ? (
           <p className="text-sm text-on-surface-variant">{t("empty")}</p>
         ) : (
-          <div className="overflow-x-auto">
+          // w-0 min-w-full: a scroll box still counts its content's width
+          // when the layout above sizes itself, which pushed the whole page
+          // sideways. Width 0 hides that, min-width gives the real width.
+          <div className="w-0 min-w-full overflow-x-auto">
             <table
               className="w-full text-left text-sm"
               data-testid="accountant-builds"
