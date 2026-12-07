@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { TEST_USER } from "./helpers";
+import { TEST_USER, postAuth } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -153,5 +153,49 @@ test.describe("Authentication", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
     // Should stay on login page
     await expect(page).toHaveURL(/.*login/);
+  });
+});
+
+test.describe("Changing the password", () => {
+  test("keeps this browser signed in and signs the other one out", async ({
+    browser,
+  }) => {
+    const user = {
+      name: "Password Change User",
+      email: `pw-change-${Date.now()}@opentab.dev`,
+      password: "OldPassword123!",
+    };
+    const newPassword = "NewPassword456!";
+    const a = await browser.newContext();
+    const b = await browser.newContext();
+    try {
+      const pageA = await a.newPage();
+      const pageB = await b.newPage();
+      await postAuth(pageA, "/api/auth/sign-up/email", user);
+      await postAuth(pageB, "/api/auth/sign-in/email", {
+        email: user.email,
+        password: user.password,
+      });
+      await pageB.goto("/settings/account");
+      await expect(pageB).toHaveURL(/\/settings\/account/);
+
+      await pageA.goto("/settings/account");
+      await pageA.locator('input[name="currentPassword"]').fill(user.password);
+      await pageA.locator('input[name="newPassword"]').fill(newPassword);
+      await pageA.locator('input[name="confirmPassword"]').fill(newPassword);
+      await pageA.getByRole("button", { name: "Change password" }).click();
+      await expect(
+        pageA.getByText("Password changed successfully"),
+      ).toBeVisible();
+      await expect(pageA).toHaveURL(/\/settings\/account/);
+
+      await pageA.reload();
+      await expect(pageA).toHaveURL(/\/settings\/account/);
+      await pageB.reload();
+      await expect(pageB).toHaveURL(/\/login/);
+    } finally {
+      await a.close();
+      await b.close();
+    }
   });
 });

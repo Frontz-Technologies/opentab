@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import {
   expenseAttachments,
-  expenses,
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { lockExpense } from "@/lib/expenses";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -39,8 +39,12 @@ async function linkedTo(
  * as an `original` attachment. Only a row that is still UNMATCHED is claimed:
  * returns false, and changes nothing, when the expense is not in the org or
  * the row was ignored or linked elsewhere meanwhile. A row that already is
- * linked to this expense counts as linked (a repeat). Records are only linked, never
- * submitted.
+ * linked to this expense counts as linked (a repeat). Records are only linked,
+ * never submitted.
+ *
+ * Takes the expense lock, as does `applySourceTotal`. Every path that links a
+ * record (ingest matching, drafting from a record, the flag actions) calls this
+ * function inside its transaction, so none of them needs a lock of its own.
  */
 export async function linkDocumentToExpense(
   tx: Tx,
@@ -52,10 +56,9 @@ export async function linkDocumentToExpense(
   expenseId: string,
   method: string,
 ): Promise<boolean> {
-  const [expense] = await tx
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  // Locked, so an edit of the expense running at the same moment finishes
+  // first and a later edit sees the link.
+  const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense) return false;
 
   const claimed = await tx
