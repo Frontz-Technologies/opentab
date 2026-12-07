@@ -20,6 +20,7 @@
     "rateHint": "1 {from} ≈ {rate} {to} (tasa de {date}, BCE)",
     "rateHintStale": "Usando la tasa de {date} (fuente en vivo no disponible)",
     "rateUnavailable": "No se pudo obtener la tasa para {currency}. Vuelve a intentarlo en breve o cambia la moneda.",
+    "externalInvoiceRefused": "Esta factura se emitió en otro sistema, así que no se puede cambiar aquí.",
     "requiredFieldHint": "Campo obligatorio",
     "showPassword": "Mostrar contraseña",
     "hidePassword": "Ocultar contraseña"
@@ -1140,7 +1141,8 @@
         "deleteAction": "Eliminar credenciales",
         "actionForbidden": "Solo el propietario o un administrador puede hacerlo.",
         "actionNoCredentials": "Conecta myDATA primero.",
-        "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo."
+        "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
+        "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine."
       },
       "markPaid": {
         "title": "Marcar facturas importadas como pagadas",

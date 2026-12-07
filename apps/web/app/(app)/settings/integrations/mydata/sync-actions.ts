@@ -18,6 +18,7 @@ import {
   listBatchInvoices,
   listBulkBatches,
   previewMarkPaid,
+  isSyncRunning,
   rescanHistory,
   setStartDate,
   type BatchInvoice,
@@ -30,7 +31,7 @@ export type SyncActionResult =
   | { ok: true }
   | {
       ok: false;
-      error: "forbidden" | "noCredentials" | "invalidDate" | "busy";
+      error: "forbidden" | "noCredentials" | "invalidDate" | "busy" | "running";
     };
 
 const startDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -71,10 +72,15 @@ export async function syncNow(): Promise<SyncActionResult> {
   return { ok: true };
 }
 
-/** Reads the history again from the start date, then queues a run. */
+/**
+ * Reads the history again from the start date, then queues a run. While a run
+ * is going the request is refused: the queue would drop the new run, and the
+ * reset would stop the one in progress.
+ */
 export async function rescan(): Promise<SyncActionResult> {
   const who = await managerOrg();
   if ("error" in who) return { ok: false, error: who.error };
+  if (await isSyncRunning(who.orgId)) return { ok: false, error: "running" };
   const reset = await rescanHistory(who.orgId).catch(() => null);
   if (!reset) return { ok: false, error: "noCredentials" };
   if (!reset.ok) return { ok: false, error: "busy" };

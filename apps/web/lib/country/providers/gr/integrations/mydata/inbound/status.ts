@@ -122,13 +122,34 @@ export function deriveSyncPhase(
   return rows.some((r) => r.lastSuccessAt) ? "ok" : "never";
 }
 
+/** True while a run of this organisation started and has not finished (see `deriveSyncPhase`). */
+export async function isSyncRunning(
+  orgId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const rows = await db
+    .select()
+    .from(connectorSyncStates)
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        inArray(
+          connectorSyncStates.connector,
+          DIRECTIONS.map((d) => d.connector),
+        ),
+      ),
+    );
+  return deriveSyncPhase(rows, now) === "running";
+}
+
 function directionStatus(
   direction: SyncDirection,
   rawCounts: unknown,
   total: number,
 ): DirectionStatus | null {
-  if (rawCounts === null || typeof rawCounts !== "object") return null;
-  const c = countsSchema.parse(rawCounts);
+  const parsed = countsSchema.safeParse(rawCounts);
+  if (!parsed.success) return null;
+  const c = parsed.data;
   return {
     direction,
     created: c.created,
