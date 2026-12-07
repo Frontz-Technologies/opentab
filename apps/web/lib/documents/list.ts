@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
   expenses,
@@ -58,18 +58,23 @@ const wholeNumber = (value: number | undefined, fallback: number) =>
     ? value
     : fallback;
 
-type DocumentKey = { type: DocumentRow["type"]; id: string };
+export type DocumentKey = { type: DocumentRow["type"]; id: string };
+
+/** Extra conditions for one branch of the UNION, ANDed with its org scope. */
+export type BranchFilters = Partial<Record<DocumentKey["type"], SQL>>;
 
 /**
  * The ids of one page, in the list's single stable order: date descending
  * (rows with no date last), then type, then id. The database sorts and cuts
  * one UNION of the three tables, so paging gives each row exactly once. A
- * filter or a count can be added to the same UNION.
+ * filter or a count can be added to the same UNION: `filters` adds
+ * conditions to a branch, and every branch keeps its own organisation check.
  */
-async function pageKeys(
+export async function pageKeys(
   orgId: string,
   limit: number,
   offset: number,
+  filters: BranchFilters = {},
 ): Promise<DocumentKey[]> {
   const rows = await unionAll(
     db
@@ -79,7 +84,7 @@ async function pageKeys(
         sort_date: sql<string | null>`${expenses.expenseDate}`.as("sort_date"),
       })
       .from(expenses)
-      .where(eq(expenses.orgId, orgId)),
+      .where(and(eq(expenses.orgId, orgId), filters.expense)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'invoice'::text`.as("type"),
@@ -87,7 +92,7 @@ async function pageKeys(
         sort_date: sql<string | null>`${invoices.issueDate}`.as("sort_date"),
       })
       .from(invoices)
-      .where(eq(invoices.orgId, orgId)),
+      .where(and(eq(invoices.orgId, orgId), filters.invoice)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
@@ -101,6 +106,7 @@ async function pageKeys(
         and(
           eq(inboundDocuments.orgId, orgId),
           eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+          filters.source,
         ),
       ),
   )
@@ -127,6 +133,14 @@ export async function listDocuments(
   );
   const offset = wholeNumber(options.offset, 0);
   const keys = limit === 0 ? [] : await pageKeys(orgId, limit, offset);
+  return documentsForKeys(orgId, keys);
+}
+
+/** Loads the rows of one page of keys, in the order of the keys. */
+export async function documentsForKeys(
+  orgId: string,
+  keys: DocumentKey[],
+): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
   const expenseIds = idsOf("expense");

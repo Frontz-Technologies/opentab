@@ -6,6 +6,7 @@ import { getRevenueSummary } from "./tools/get-revenue-summary";
 import { listTopClients } from "./tools/list-top-clients";
 import { listUnpaidInvoices } from "./tools/list-unpaid-invoices";
 import { getSyncStatus } from "./tools/get-sync-status";
+import { searchDocumentsTool } from "./tools/search-documents";
 
 /** Every tool, read-only. Add new tools here and nowhere else. */
 export const catalogueTools: readonly CatalogueTool[] = [
@@ -16,6 +17,7 @@ export const catalogueTools: readonly CatalogueTool[] = [
   listExpenseExceptions,
   getVatPositionTool,
   getSyncStatus,
+  searchDocumentsTool,
 ];
 
 const byName = new Map(catalogueTools.map((t) => [t.name, t]));
