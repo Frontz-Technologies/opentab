@@ -6,4 +6,5 @@ export {
   SUPPORTED_CURRENCY_CODES,
   isSupportedCurrency,
 } from "./supported";
+export { formatMoney } from "./format";
 export type { SupportedCurrency, SupportedCurrencyCode } from "./supported";

@@ -99,6 +99,49 @@
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
+      "card": {
+        "unnamedClient": "Cliente sin nombre",
+        "noNumber": "Sin número",
+        "basis": "{amounts}, por {field}",
+        "amounts": {
+          "gross_incl_vat": "importes con IVA",
+          "net_excl_vat": "importes sin IVA"
+        },
+        "dateField": {
+          "issue_date": "fecha de emisión",
+          "due_date": "fecha de vencimiento"
+        },
+        "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
+        "lastSynced": "Última sincronización {time}",
+        "noSync": "Ninguna fuente conectada se ha sincronizado todavía",
+        "revenue": {
+          "title": "Ingresos",
+          "invoices": "{count, plural, one {# factura} other {# facturas}}",
+          "comparison": "Mismas fechas un año antes ({start} a {end}): {total}.",
+          "delta": "Variación del {percent, number}%.",
+          "noComparison": "No hay con qué comparar."
+        },
+        "clients": {
+          "title": "Principales clientes",
+          "other": "Otros clientes",
+          "shares": "Mayor cliente: {top1, number}% de los ingresos. Los 3 primeros: {top3, number}%."
+        },
+        "unpaid": {
+          "title": "Facturas impagadas",
+          "summary": "{count, plural, one {# factura} other {# facturas}}, {overdueCount} vencidas ({overdue})",
+          "due": "vence {date}",
+          "noDue": "sin fecha de vencimiento",
+          "more": "{count, plural, one {# factura más no se muestra} other {# facturas más no se muestran}}",
+          "bucket": {
+            "not_due": "No vencidas",
+            "overdue_1_30": "1-30 días de retraso",
+            "overdue_31_60": "31-60 días de retraso",
+            "overdue_61_90": "61-90 días de retraso",
+            "overdue_over_90": "Más de 90 días de retraso",
+            "no_due_date": "Sin fecha de vencimiento"
+          }
+        }
+      },
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",
