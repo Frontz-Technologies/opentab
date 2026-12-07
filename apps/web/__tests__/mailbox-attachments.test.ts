@@ -141,6 +141,28 @@ describe("pickAttachmentParts", () => {
     expect(skipped.map((s) => s.reason)).toEqual(["bad_type", "bad_type"]);
   });
 
+  it("keeps files sent as image/jpg, application/x-pdf or octet-stream with an image name", () => {
+    const { parts, skipped } = pickAttachmentParts(
+      mixed(
+        leaf("1", "image/jpg", 20000, "photo.jpg"),
+        leaf("2", "application/x-pdf", 20000, "bill.pdf"),
+        leaf("3", "application/octet-stream", 20000, "scan.JPEG"),
+        leaf("4", "application/octet-stream", 20000, "scan.png"),
+        leaf("5", "application/octet-stream", 20000, "scan.jpg.exe"),
+      ),
+    );
+    expect(parts.map((p) => p.partId)).toEqual(["1", "2", "3", "4"]);
+    expect(skipped.map((s) => s.reason)).toEqual(["bad_type"]);
+  });
+
+  it("holds an octet-stream picture to the picture rules", () => {
+    const { parts, skipped } = pickAttachmentParts(
+      mixed(leaf("1", "application/octet-stream", 100, "logo.png")),
+    );
+    expect(parts).toEqual([]);
+    expect(skipped.map((s) => s.reason)).toEqual(["too_small"]);
+  });
+
   it("does not choose a part over the encoded size limit", () => {
     const { parts, skipped } = pickAttachmentParts(
       mixed(leaf("1", "application/pdf", MAX_ENCODED_BYTES + 1, "huge.pdf")),

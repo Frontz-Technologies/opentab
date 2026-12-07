@@ -9,6 +9,8 @@ import {
   createMessageHandler,
   type HandlerDeps,
 } from "@/lib/mailbox/handle-message";
+import { ZodError } from "zod";
+import { OwnSideFault } from "@/lib/mailbox/errors";
 import { MAX_FILE_BYTES } from "@/lib/mailbox/limits";
 import { emptyCounts, type RunCounts } from "@/lib/mailbox/tally";
 import type { MailboxMessage } from "@/lib/mailbox/types";
@@ -196,14 +198,50 @@ describe("createMessageHandler", () => {
     expect(tally.received).toBe(1);
   });
 
-  it("fails the mail when storing fails, and does not count it (it is read again)", async () => {
+  it("fails the mail when storing fails as a fault of our own side, and does not count it (it is read again)", async () => {
     const { handler, deps, tally } = setup();
     vi.mocked(deps.stage).mockRejectedValueOnce(new Error("db"));
     const { message } = mail([node("2", "application/pdf", "a.pdf")], {
       "2": PDF,
     });
-    await expect(handler(message)).rejects.toThrow("db");
+    await expect(handler(message)).rejects.toBeInstanceOf(OwnSideFault);
     expect(tally.messages).toBe(0);
+  });
+
+  it("counts a file the store refuses as invalid against the mail", async () => {
+    const { handler, deps } = setup();
+    vi.mocked(deps.stage).mockImplementationOnce(async () => {
+      throw new ZodError([]);
+    });
+    const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+      "2": PDF,
+    });
+    const err = await handler(message).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ZodError);
+  });
+
+  it("repairs a lone surrogate in a name before it is stored or tallied", async () => {
+    const { handler, deps, staged, tally } = setup();
+    // The store refuses a name that is not well formed, like the real one.
+    vi.mocked(deps.stage).mockImplementation(async (_org, input) => {
+      if (!input.name.isWellFormed()) throw new ZodError([]);
+      staged.push(input as never);
+      return { kind: "staged" as const, inboundDocumentId: "row-1" };
+    });
+    const { message } = mail(
+      [
+        node("2", "application/pdf", "A\uDC42.pdf"),
+        node("3", "application/pdf", "B\uD800.pdf"),
+      ],
+      { "2": PDF, "3": ZIP },
+    );
+    await handler(message);
+    expect(staged).toHaveLength(1);
+    expect(staged[0].name.isWellFormed()).toBe(true);
+    const skipped = tally.recentSkipped ?? [];
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0].name.isWellFormed()).toBe(true);
+    expect(JSON.stringify(tally)).not.toMatch(/\\ud[89a-f]/i);
   });
 
   it("builds a key from the uid when the mail has no Message-ID", async () => {
