@@ -1,0 +1,257 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  afterEach,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import {
+  expenseItems,
+  expenses,
+  invoiceItems,
+  invoices,
+  organisations,
+  users,
+} from "@opentab/db/schema";
+import {
+  setupToolDb,
+  addContact,
+  INVOICE_STATUS as S,
+  ORG_A,
+  type TestDb,
+} from "./helpers/tool-catalogue-db";
+
+const { dbHolder, sessionOrg } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+  sessionOrg: {
+    countryCode: "GR" as string | null,
+    vatRegistered: true as boolean | null,
+  },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({
+  getSession: async () => ({
+    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    org: {
+      id: "11111111-1111-4111-8111-111111111111",
+      defaultCurrency: "EUR",
+      ...sessionOrg,
+    },
+    role: "owner",
+  }),
+}));
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+vi.mock("@/lib/reports/cache", () => ({
+  getCachedOrCompute: (_key: string, compute: () => unknown) => compute(),
+}));
+vi.mock("@/lib/tool-catalogue", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/tool-catalogue")>();
+  return { ...real, executeTool: vi.fn(real.executeTool) };
+});
+
+import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { getVatReport } from "@/app/(app)/reports/actions";
+import { executeTool } from "@/lib/tool-catalogue";
+
+// VAT by month (net = output minus input):
+//   December 2026: sales 12            -> 12
+//   June 2026:     sales 240, buy 24   -> 216
+//   July 2026:     sales 50            -> 50
+describe("the dashboard's VAT card", () => {
+  let db: TestDb;
+  let teardown: () => Promise<void>;
+  const toolCalls = () =>
+    vi
+      .mocked(executeTool)
+      .mock.calls.filter(([tool]) => tool.name === "get_vat_position");
+  const setOrg = (v: Partial<typeof organisations.$inferInsert>) =>
+    db.update(organisations).set(v).where(eq(organisations.id, ORG_A));
+  const at = (iso: string) =>
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${iso}T12:00:00Z`) });
+  const card = async () =>
+    (await getDashboardData("month")).insights.find(
+      (i) => i.id === "vat-filing",
+    );
+  const vatNet = async (from: string, to: string) =>
+    (await getVatReport(from, to)).netPayable;
+
+  async function sale(date: string, tax: string, contactId: string) {
+    const [inv] = await db
+      .insert(invoices)
+      .values({
+        orgId: ORG_A,
+        contactId,
+        contactName: "C",
+        invoiceNumber: `D-${date}`,
+        issueDate: date,
+        status: S.SENT,
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: "100.00",
+        taxAmount: tax,
+        total: (100 + Number(tax)).toFixed(2),
+        balance: "0.00",
+      })
+      .returning();
+    await db.insert(invoiceItems).values({
+      invoiceId: inv.id,
+      sortOrder: 0,
+      name: "Line",
+      quantity: "1",
+      unitPrice: "100.00",
+      taxRate: "24.00",
+      taxAmount: tax,
+      lineTotal: (100 + Number(tax)).toFixed(2),
+    });
+  }
+  async function purchase(date: string, tax: string) {
+    const [e] = await db
+      .insert(expenses)
+      .values({
+        orgId: ORG_A,
+        expenseNumber: `E-${date}`,
+        expenseDate: date,
+        subtotal: "100.00",
+        taxAmount: tax,
+        total: (100 + Number(tax)).toFixed(2),
+      })
+      .returning();
+    await db.insert(expenseItems).values({
+      expenseId: e.id,
+      name: "Item",
+      unitPrice: "100.00",
+      taxRate: "24.00",
+      taxAmount: tax,
+      lineTotal: (100 + Number(tax)).toFixed(2),
+    });
+  }
+
+  beforeAll(async () => {
+    ({ db, teardown } = await setupToolDb());
+    dbHolder.current = db;
+    await setOrg({ countryCode: "GR", vatRegistered: true });
+    await db
+      .insert(users)
+      .values({ id: "u1", email: "u@example.test", name: "U" });
+    const contactId = await addContact(db, ORG_A, "C");
+    await sale("2026-12-10", "12.00", contactId);
+    await sale("2026-06-10", "240.00", contactId);
+    await purchase("2026-06-12", "24.00");
+    await sale("2026-07-03", "50.00", contactId);
+  }, 60_000);
+  afterAll(async () => {
+    vi.useRealTimers();
+    await teardown();
+  });
+  afterEach(async () => {
+    vi.mocked(executeTool).mockClear();
+    await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+    sessionOrg.countryCode = "GR";
+    sessionOrg.vatRegistered = true;
+    await setOrg({ countryCode: "GR", vatRegistered: true, taxSettings: null });
+  });
+
+  it("is monthly when the period is not set, and equals the VAT report", async () => {
+    at("2026-07-15");
+    const c = await card();
+    expect(c?.titleKey).toBe("vatPayableTitle");
+    expect(c?.values).toEqual({ period: "July", previous: "June", days: 16 });
+    expect(c?.money?.amount.amount).toBe(
+      await vatNet("2026-07-01", "2026-07-31"),
+    );
+    expect(c?.money?.previousAmount.amount).toBe(
+      await vatNet("2026-06-01", "2026-06-30"),
+    );
+    expect(c?.money?.amount.amount).toBe(50);
+    expect(c?.money?.previousAmount.amount).toBe(216);
+  });
+
+  it("names the quarter for a quarterly organisation", async () => {
+    await setOrg({ taxSettings: { vatPeriod: "quarterly" } });
+    at("2026-07-15");
+    const c = await card();
+    expect(c?.values).toMatchObject({ period: "Q3 2026", previous: "Q2 2026" });
+    expect(c?.money?.amount.amount).toBe(
+      await vatNet("2026-07-01", "2026-09-30"),
+    );
+    expect(c?.money?.previousAmount.amount).toBe(
+      await vatNet("2026-04-01", "2026-06-30"),
+    );
+  });
+
+  it("says the period ends today on its last day", async () => {
+    at("2026-07-31");
+    expect((await card())?.values).toMatchObject({ days: 0 });
+    at("2026-07-30");
+    expect((await card())?.values).toMatchObject({ days: 1 });
+  });
+
+  it("shows December in January, across the year boundary", async () => {
+    at("2027-01-05");
+    const c = await card();
+    expect(c?.values).toMatchObject({
+      period: "January",
+      previous: "December",
+    });
+    expect(c?.money?.amount.amount).toBe(0);
+    expect(c?.money?.previousAmount.amount).toBe(12);
+  });
+
+  it("is absent when both periods are zero", async () => {
+    at("2027-03-15");
+    expect(await card()).toBeUndefined();
+  });
+
+  it("reads the user's date: 23:30 UTC on 31 July is August in Athens, still July in Los Angeles", async () => {
+    await db
+      .update(users)
+      .set({ timezone: "Europe/Athens" })
+      .where(eq(users.id, "u1"));
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-07-31T23:30:00Z"),
+    });
+    expect((await card())?.values).toMatchObject({
+      period: "August",
+      previous: "July",
+    });
+    vi.setSystemTime(new Date("2026-07-31T23:30:00Z"));
+    await db
+      .update(users)
+      .set({ timezone: "America/Los_Angeles" })
+      .where(eq(users.id, "u1"));
+    expect((await card())?.values).toMatchObject({ period: "July", days: 0 });
+  });
+
+  it("runs nothing for an organisation that is not registered", async () => {
+    await setOrg({ vatRegistered: false });
+    sessionOrg.vatRegistered = false;
+    at("2026-07-15");
+    expect(await card()).toBeUndefined();
+    expect(toolCalls()).toHaveLength(0);
+  });
+
+  it("runs nothing for a country without a VAT report", async () => {
+    sessionOrg.countryCode = "DE";
+    at("2026-07-15");
+    expect(await card()).toBeUndefined();
+    expect(toolCalls()).toHaveLength(0);
+  });
+
+  it("leaves the card out, and the dashboard working, when the tool fails", async () => {
+    vi.mocked(executeTool).mockRejectedValueOnce(new Error("boom"));
+    at("2026-07-15");
+    const data = await getDashboardData("month");
+    expect(data.insights.find((i) => i.id === "vat-filing")).toBeUndefined();
+    expect(data.revenue).toBeDefined();
+  });
+});

@@ -25,6 +25,20 @@ export interface InsightCard {
   action?: { labelKey: string; href: string };
 }
 
+/**
+ * The VAT position of the current and the previous VAT period, as the
+ * `get_vat_position` tool reports it. `net` is output minus input VAT:
+ * negative is a credit.
+ */
+export interface VatCardData {
+  currency: string;
+  /** `name` is the month in the user's language, or the quarter ("Q4 2026"). */
+  current: { name: string; net: number };
+  previous: { name: string; net: number };
+  /** Days left in the current period; 0 on its last day. */
+  daysLeft: number;
+}
+
 export interface InsightContext {
   revenue: { total: number; previousTotal: number | null };
   expenses: {
@@ -43,6 +57,8 @@ export interface InsightContext {
   currency: string;
   /** Not registered for VAT: no VAT reminders. */
   vatRegistered: boolean;
+  /** Null when there is nothing to show or the VAT position could not be read. */
+  vat: VatCardData | null;
   period: PeriodKey;
   /** The user's calendar date (YYYY-MM-DD). */
   today: string;

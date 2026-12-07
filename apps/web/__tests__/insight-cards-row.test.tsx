@@ -22,13 +22,21 @@ const ctx: InsightContext = {
   period: "month",
   today: "2026-12-10",
   periodUnfinished: false,
+  vat: null,
 };
 
-function show(locale: string, messages: object, numberFormat = "us") {
+function show(
+  locale: string,
+  messages: object,
+  numberFormat = "us",
+  vat: InsightContext["vat"] = null,
+) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
       <NumberFormatProvider value={numberFormat}>
-        <InsightCardsRow insights={generateInsights(ctx)} />
+        <InsightCardsRow
+          insights={generateInsights({ ...ctx, countryCode: "GR", vat })}
+        />
       </NumberFormatProvider>
     </NextIntlClientProvider>,
   );
@@ -66,5 +74,57 @@ describe("InsightCardsRow", () => {
     expect(screen.getByText(action)).toBeTruthy();
     expect(screen.queryByText(/overdue/i)).toBeNull();
     expect(screen.queryByText(/Revenue/)).toBeNull();
+  });
+  it.each([
+    [
+      "en",
+      en,
+      "us",
+      "VAT to pay for December so far: €310.00",
+      "November: €1,240.00 to pay. This period ends in 10 days.",
+    ],
+    [
+      "el",
+      el,
+      "eu",
+      "ΦΠΑ προς πληρωμή (Δεκέμβριος) μέχρι τώρα: €310,00",
+      "Νοέμβριος: €1.240,00 προς πληρωμή. Η περίοδος λήγει σε 10 ημέρες.",
+    ],
+    [
+      "es",
+      es,
+      "eu",
+      "IVA a pagar de Diciembre hasta ahora: €310,00",
+      "Noviembre: €1.240,00 a pagar. Este periodo termina en 10 días.",
+    ],
+  ])("writes the VAT card in %s", (locale, messages, format, title, text) => {
+    const name = {
+      en: ["December", "November"],
+      el: ["Δεκέμβριος", "Νοέμβριος"],
+      es: ["Diciembre", "Noviembre"],
+    }[locale as "en" | "el" | "es"];
+    show(locale, messages, format, {
+      currency: "EUR",
+      current: { name: name[0], net: 310 },
+      previous: { name: name[1], net: 1240 },
+      daysLeft: 10,
+    });
+    expect(screen.getByText(title.replace(/\u00a0/g, " "))).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it("says the last day and a credit", () => {
+    show("en", en, "us", {
+      currency: "EUR",
+      current: { name: "Q4 2026", net: -50 },
+      previous: { name: "Q3 2026", net: -20 },
+      daysLeft: 0,
+    });
+    expect(
+      screen.getByText("VAT credit for Q4 2026 so far: €50.00"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Q3 2026: €20.00 credit. This period ends today."),
+    ).toBeTruthy();
   });
 });

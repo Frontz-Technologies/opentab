@@ -23,6 +23,7 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     period: "month",
     today: "2026-12-10",
     periodUnfinished: false,
+    vat: null,
     ...overrides,
   };
 }
@@ -302,6 +303,7 @@ describe("InsightCard.icon shape", () => {
       period: "month",
       today: "2026-12-10",
       periodUnfinished: false,
+      vat: null,
     };
     const cards = generateInsights(trippyCtx);
     expect(cards.length).toBeGreaterThan(0);
@@ -346,37 +348,94 @@ describe("generateInsights", () => {
 });
 
 describe("vatFilingInsight", () => {
-  const gr = (today: string) => makeCtx({ countryCode: "GR", today });
+  const vat = (
+    current: number,
+    previous: number,
+    extra: Partial<NonNullable<InsightContext["vat"]>> = {},
+  ): NonNullable<InsightContext["vat"]> => ({
+    currency: "EUR",
+    current: { name: "December", net: current },
+    previous: { name: "November", net: previous },
+    daysLeft: 10,
+    ...extra,
+  });
+  const gr = (v: InsightContext["vat"]) =>
+    makeCtx({ countryCode: "GR", vat: v });
 
-  it.each([
-    ["2026-12-15", "vatEndsInTitle", 16],
-    ["2026-12-30", "vatEndsInTitle", 1],
-    ["2026-12-31", "vatEndsTodayTitle", 0],
-    ["2026-03-20", "vatEndsInTitle", 11],
-  ])("on %s says %s with %i days", (today, titleKey, days) => {
-    const card = vatFilingInsight(gr(today));
-    expect(card?.titleKey).toBe(titleKey);
-    expect(card?.values).toEqual({ days });
+  it("shows the amount so far for the current period and the previous one", () => {
+    const card = vatFilingInsight(gr(vat(310, 1240)))!;
+    expect(card.titleKey).toBe("vatPayableTitle");
+    expect(card.descriptionKey).toBe("vatPreviousPayable");
+    expect(card.values).toEqual({
+      period: "December",
+      previous: "November",
+      days: 10,
+    });
+    expect(card.money).toEqual({
+      amount: { amount: 310, currency: "EUR" },
+      previousAmount: { amount: 1240, currency: "EUR" },
+    });
+    expect(card.action?.href).toBe("/reports/vat");
   });
 
-  it("stays quiet more than 20 days before the quarter ends", () => {
-    expect(vatFilingInsight(gr("2026-12-10"))).toBeNull();
+  it("says credit when more VAT was paid than collected", () => {
+    const card = vatFilingInsight(gr(vat(-50, -20)))!;
+    expect(card.titleKey).toBe("vatCreditTitle");
+    expect(card.descriptionKey).toBe("vatPreviousCredit");
+    expect(card.money?.amount.amount).toBe(50);
+    expect(card.money?.previousAmount.amount).toBe(20);
   });
 
-  it("names no amount", () => {
-    const card = vatFilingInsight(gr("2026-12-15"))!;
-    expect(card.money).toBeUndefined();
-    expect(Object.keys(card.values ?? {})).toEqual(["days"]);
+  it("mixes a payable period with a credit period", () => {
+    const card = vatFilingInsight(gr(vat(80, -20)))!;
+    expect(card.titleKey).toBe("vatPayableTitle");
+    expect(card.descriptionKey).toBe("vatPreviousCredit");
+  });
+
+  it("still shows when only one of the two periods has an amount", () => {
+    expect(vatFilingInsight(gr(vat(0, 1240)))?.titleKey).toBe(
+      "vatPayableTitle",
+    );
+    expect(
+      vatFilingInsight(gr(vat(310, 0)))?.money?.previousAmount.amount,
+    ).toBe(0);
+  });
+
+  it("is absent when both periods are zero", () => {
+    expect(vatFilingInsight(gr(vat(0, 0)))).toBeNull();
+  });
+
+  it("names the quarter for a quarterly organisation and counts the days", () => {
+    const card = vatFilingInsight(
+      gr(
+        vat(100, 200, {
+          current: { name: "Q4 2026", net: 100 },
+          previous: { name: "Q3 2026", net: 200 },
+          daysLeft: 0,
+        }),
+      ),
+    )!;
+    expect(card.values).toEqual({
+      period: "Q4 2026",
+      previous: "Q3 2026",
+      days: 0,
+    });
+  });
+
+  it("is absent without data (unset tool answer, a failing tool)", () => {
+    expect(vatFilingInsight(gr(null))).toBeNull();
   });
 
   it("is absent when the organisation is not registered for VAT", () => {
     expect(
-      vatFilingInsight({ ...gr("2026-12-15"), vatRegistered: false }),
+      vatFilingInsight({ ...gr(vat(310, 1240)), vatRegistered: false }),
     ).toBeNull();
   });
 
   it("is absent without a VAT report", () => {
-    expect(vatFilingInsight(makeCtx({ today: "2026-12-15" }))).toBeNull();
+    expect(
+      vatFilingInsight(makeCtx({ countryCode: null, vat: vat(310, 1240) })),
+    ).toBeNull();
   });
 });
 
@@ -386,6 +445,12 @@ describe("the insights that stay", () => {
       makeCtx({
         countryCode: "GR",
         today: "2026-12-30",
+        vat: {
+          currency: "EUR",
+          current: { name: "December", net: 10 },
+          previous: { name: "November", net: 5 },
+          daysLeft: 1,
+        },
         revenue: { total: 50000, previousTotal: 10000 },
         outstanding: { total: 9000, overdueTotal: 4000, overdueCount: 2 },
       }),
