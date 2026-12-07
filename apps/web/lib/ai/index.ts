@@ -10,4 +10,3 @@ export type { AiFeature } from "./features";
 export { AI_STREAM_FAILURE_TEXT } from "./types";
 
 /** In-memory sliding-window limiter, per process. */
-export { createRateLimiter } from "./rate-limiter";

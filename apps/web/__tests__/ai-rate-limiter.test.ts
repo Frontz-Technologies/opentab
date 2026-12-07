@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRateLimiter } from "@/lib/ai/rate-limiter";
+import { createRateLimiter } from "@/lib/ai-shared";
 
 describe("AI rate limiter", () => {
   it("blocks after the configured limit", () => {
