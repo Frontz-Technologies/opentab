@@ -252,7 +252,9 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
             recalcOnMount={false}
             rowErrors={shown?.lines.map((line) => ({
               name: line.name && t(line.name),
+              quantity: line.quantity && t(line.quantity),
               unitPrice: line.unitPrice && t(line.unitPrice),
+              taxRate: line.taxRate && t(line.taxRate),
             }))}
           />
           {totalMoved && (

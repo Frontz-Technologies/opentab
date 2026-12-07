@@ -402,6 +402,87 @@ describe("updateExpense", () => {
       expect((await itemsOf(e.id))[0].lineTotal).toBe("248.00");
     });
 
+    // Two lines whose stored amounts do not recompute: A is 10.00 at 24 %
+    // (recomputes to 12.40, stored 12.50) and B is 20.00 at 24 % (recomputes
+    // to 24.80, stored 25.00). The header is 37.50, the sum of the stored lines.
+    const seedTwoScaled = async () => {
+      const e = await seedExpense(dbHolder.current, orgId, {
+        total: "37.50",
+        subtotal: "30.00",
+        taxAmount: "7.50",
+      });
+      await dbHolder.current
+        .delete(expenseItems)
+        .where(eq(expenseItems.expenseId, e.id));
+      await dbHolder.current.insert(expenseItems).values([
+        {
+          expenseId: e.id,
+          sortOrder: 0,
+          name: "A",
+          unitPrice: "10.00",
+          taxRate: "24.00",
+          taxAmount: "2.50",
+          lineTotal: "12.50",
+        },
+        {
+          expenseId: e.id,
+          sortOrder: 1,
+          name: "B",
+          unitPrice: "20.00",
+          taxRate: "24.00",
+          taxAmount: "5.00",
+          lineTotal: "25.00",
+        },
+      ]);
+      return e;
+    };
+    const twoLines = (aPrice: string) => [
+      line({ name: "A", unitPrice: aPrice }),
+      line({ name: "B", unitPrice: "20.00" }),
+    ];
+
+    it("recomputes only the line that changed", async () => {
+      const e = await seedTwoScaled();
+      expect(await updateExpense(e.id, form(twoLines("10.50")))).toEqual({
+        success: true,
+      });
+      const [a, b] = await itemsOf(e.id);
+      // A: 10.50 + 2.52 = 13.02. B keeps its stored 5.00 / 25.00.
+      expect([a.taxAmount, a.lineTotal]).toEqual(["2.52", "13.02"]);
+      expect([b.taxAmount, b.lineTotal]).toEqual(["5.00", "25.00"]);
+      const row = await rowOf(e.id);
+      expect([row.subtotal, row.taxAmount, row.total]).toEqual([
+        "30.50",
+        "7.52",
+        "38.02",
+      ]);
+    });
+
+    it("lets a locked expense change a line when the total stays", async () => {
+      const e = await seedTwoScaled();
+      await link(e.id);
+      // A at 10.08 gives 10.08 + 2.42 = 12.50, so with B kept the total is 37.50.
+      expect(await updateExpense(e.id, form(twoLines("10.08")))).toEqual({
+        success: true,
+      });
+      const row = await rowOf(e.id);
+      expect([row.subtotal, row.taxAmount, row.total]).toEqual([
+        "30.08",
+        "7.42",
+        "37.50",
+      ]);
+      expect((await itemsOf(e.id))[1].lineTotal).toBe("25.00");
+    });
+
+    it("refuses a locked change that moves the total", async () => {
+      const e = await seedTwoScaled();
+      await link(e.id);
+      expect(await updateExpense(e.id, form(twoLines("10.50")))).toEqual({
+        success: false,
+        error: { _: ["amountLocked"] },
+      });
+    });
+
     it("recomputes when the tax mode changes", async () => {
       const e = await seedScaled();
       await updateExpense(

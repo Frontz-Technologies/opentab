@@ -186,6 +186,16 @@ describe("the same file checks on the new expense form", () => {
     const countExpenses = async () =>
       (await dbHolder.current.select().from(expenses)).length;
 
+    it("keeps the expense and says the file is not attached when storage fails", async () => {
+      storage.getFile.mockResolvedValue(pdf);
+      storage.moveTempToExpense.mockRejectedValue(new Error("storage down"));
+      const before = await countExpenses();
+      const result = await createExpense(form(claim()));
+      expect(result).toMatchObject({ success: true, fileNotAttached: true });
+      // One expense, so a retry by the user cannot make a second one.
+      expect(await countExpenses()).toBe(before + 1);
+    });
+
     it("refuses a stored file that is not a receipt, before anything is saved", async () => {
       storage.getFile.mockResolvedValue(exe);
       const before = await countExpenses();

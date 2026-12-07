@@ -536,6 +536,9 @@ export function ExpenseForm({
         const result = await createExpense(formData);
         if (result.success) {
           submittedRef.current = true;
+          if ("fileNotAttached" in result) {
+            toast.warning(t("fileNotAttached"));
+          }
           router.push("/expenses");
         } else {
           setError(formatExpenseError(result.error, t));
