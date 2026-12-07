@@ -207,6 +207,23 @@ describe("mailbox poll: files groundwork", () => {
     expect(seen).toEqual([1, 2]);
   });
 
+  it("keeps a given-up mail in the saved counts until the cursor is reset", async () => {
+    setMessages([msg(1), msg(2)]);
+    const fail = async (m: MailboxMessage) => {
+      if (m.uid === 1) throw new Error("temporary");
+    };
+    for (let i = 0; i < 3; i++) await pollMailbox(orgId, fail);
+    const counts = (await syncRow()).lastCountsJson as {
+      givenUp?: { uid: number; date: string | null; name: string }[];
+    };
+    expect(counts.givenUp).toHaveLength(1);
+    expect(counts.givenUp![0]).toMatchObject({ uid: 1, name: "" });
+    await resetMailboxCursor(orgId);
+    const after = (await syncRow()).lastCountsJson as Record<string, unknown>;
+    expect(after).not.toHaveProperty("givenUp");
+    expect(after).toMatchObject({ skipped: 1 });
+  });
+
   it("resetMailboxCursor answers false for an org with no mailbox", async () => {
     const [other] = await dbHolder.current
       .insert(organisations)
