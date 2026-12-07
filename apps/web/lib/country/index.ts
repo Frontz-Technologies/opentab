@@ -12,6 +12,7 @@ export type {
 
 export { encryptField, decryptField } from "./crypto";
 export { throttleTestConnection } from "./test-connection-throttle";
+export { fillMissingVat } from "./providers/gr/integrations/mydata";
 
 const providers = new Map<string, CountryProvider>();
 providers.set("GR", greeceProvider);
