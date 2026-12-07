@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { updateUserPreferencesSchema } from "@/lib/entities/user-preferences";
+import { updateUserPreferencesSchema } from "@/lib/entities";
 import { getSession } from "@/lib/session";
 
 export async function getUserPreferences() {

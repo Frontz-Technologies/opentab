@@ -6,3 +6,4 @@ export * from "./activity";
 export * from "./invoice-sequence";
 export * from "./credit-note";
 export * from "./document-flag";
+export * from "./user-preferences";
