@@ -36,7 +36,7 @@ Every read-only tool in the tool catalogue: revenue, top clients, unpaid invoice
 
 ## How long it stays connected
 
-An app stays connected until you disconnect it, or until it has gone 14 days without being used. Its access token lasts 10 minutes and is renewed in the background while the app is in use.
+An app stays connected until you disconnect it, or until it has gone 14 days without being used (14 days since its last renewal). Its access token lasts 10 minutes and is renewed in the background while the app is in use.
 
 ## Disconnect
 
