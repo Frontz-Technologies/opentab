@@ -279,6 +279,12 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
       <NotesSection values={values} set={set} />
 
       <RequiredFieldsHint />
+      {/* The alert at the top is out of view on a long form: say it here too. */}
+      {error && (
+        <p className="text-sm text-error text-right" data-testid="save-error">
+          {error}
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2">
         <Button
           variant="outline"
