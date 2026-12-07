@@ -93,6 +93,9 @@ test("an imported expense without line items saves without retyping the money", 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Imported, checked")).toBeVisible();
+  // The detail page shows the stored amounts although there are no lines.
+  await expect(page.getByText("80.65", { exact: true })).toBeVisible();
+  await expect(page.getByText("19.35", { exact: true })).toBeVisible();
   await expect(page.getByText(/100\.00/).first()).toBeVisible();
 
   // The amounts are still the stored ones when the form opens again.
