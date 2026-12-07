@@ -58,6 +58,7 @@ describe("computeExternalTotals", () => {
       stampDuty: "0.50",
       deductions: "2.00",
     });
+    expect(t.subtotal).toBe("100.00");
     expect(t.total).toBe("124.00");
     expect(t.grossMatchesFormula).toBe(true);
   });
@@ -75,8 +76,8 @@ describe("computeExternalTotals", () => {
     expect(t.grossMatchesFormula).toBe(false);
   });
 
-  it("adds fees and stamp duty to the total when the formula reproduces the gross", () => {
-    // 1000 + 240 + 5 + 1.50 - 200 = 1046.50
+  it("never adds fees to the subtotal or total, whatever the gross", () => {
+    // 1000 + 240 + 5 + 1.50 - 200 = 1046.50: the full formula holds.
     const t = computeExternalTotals({
       totalNetValue: "1000.00",
       totalVatAmount: "240.00",
@@ -88,24 +89,12 @@ describe("computeExternalTotals", () => {
       totalGrossValue: "1046.50",
     });
     expect(t).toMatchObject({
-      extraItem: "6.50",
-      subtotal: "1006.50",
+      subtotal: "1000.00",
       taxAmount: "240.00",
-      total: "1246.50",
+      total: "1240.00",
       amountPaid: "200.00",
-      balance: "1046.50",
+      balance: "1040.00",
       grossMatchesFormula: true,
     });
-  });
-
-  it("adds nothing when the gross does not follow the formula", () => {
-    const t = computeExternalTotals({
-      ...zero,
-      totalFeesAmount: "1.00",
-      totalNetValue: "100.00",
-      totalVatAmount: "24.00",
-      totalGrossValue: "130.00",
-    });
-    expect(t).toMatchObject({ extraItem: null, total: "124.00" });
   });
 });
