@@ -11,12 +11,35 @@ import { db } from "@/lib/db";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** True when the row already is linked to this very target: a repeat is not a failure. */
+async function linkedTo(
+  tx: Tx,
+  orgId: string,
+  docId: string,
+  target: { expenseId: string } | { invoiceId: string },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({
+      expenseId: inboundDocuments.matchedExpenseId,
+      invoiceId: inboundDocuments.matchedInvoiceId,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
+    );
+  if (!row) return false;
+  return "expenseId" in target
+    ? row.expenseId === target.expenseId
+    : row.invoiceId === target.invoiceId;
+}
+
 /**
  * Links a source row to an expense of the same org: sets the match columns
  * and, when the row has a stored file the expense does not hold yet, adds it
  * as an `original` attachment. Only a row that is still UNMATCHED is claimed:
  * returns false, and changes nothing, when the expense is not in the org or
- * the row was ignored or linked meanwhile. Records are only linked, never
+ * the row was ignored or linked elsewhere meanwhile. A row that already is
+ * linked to this expense counts as linked (a repeat). Records are only linked, never
  * submitted.
  */
 export async function linkDocumentToExpense(
@@ -51,7 +74,12 @@ export async function linkDocumentToExpense(
       ),
     )
     .returning({ id: inboundDocuments.id });
-  if (claimed.length === 0) return false;
+  if (
+    claimed.length === 0 &&
+    !(await linkedTo(tx, orgId, doc.id, { expenseId }))
+  ) {
+    return false;
+  }
 
   if (doc.filePath && doc.contentSha256 && doc.fileName && doc.mimeType) {
     const existing = await tx
@@ -113,5 +141,7 @@ export async function linkDocumentToInvoice(
       ),
     )
     .returning({ id: inboundDocuments.id });
-  return claimed.length > 0;
+  return (
+    claimed.length > 0 || (await linkedTo(tx, orgId, docId, { invoiceId }))
+  );
 }
