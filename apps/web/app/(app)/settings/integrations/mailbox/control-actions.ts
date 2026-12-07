@@ -5,6 +5,7 @@ import { z } from "zod";
 import { importNotInvoice } from "@/lib/documents";
 import { sourceRecordIdSchema } from "@/lib/entities";
 import {
+  isMailboxEnabled,
   requestMailboxPoll,
   resetMailboxCursor,
   setMailboxAccountEnabled,
@@ -68,7 +69,9 @@ export async function rereadMailboxFolder(): Promise<ControlResult> {
   if (last !== undefined && Date.now() - last < REREAD_GAP_MS) {
     return { ok: false, code: "too_soon" };
   }
-  const done = await resetMailboxCursor(orgId);
+  // A paused mailbox never runs, so there is nothing to start again.
+  const done =
+    (await isMailboxEnabled(orgId)) && (await resetMailboxCursor(orgId));
   if (done) lastReread.set(orgId, Date.now());
   refresh();
   return done ? { ok: true } : { ok: false, code: "not_configured" };

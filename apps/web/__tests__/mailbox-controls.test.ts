@@ -224,6 +224,29 @@ describe("mailbox controls", () => {
     });
   });
 
+  it("does not re-read a paused mailbox, and keeps its cursor", async () => {
+    const orgId = await newOrgWithMailbox();
+    const acc = await account(orgId);
+    await dbHolder.current.insert(connectorSyncStates).values({
+      orgId,
+      connector: `mailbox:${acc.id}`,
+      cursorJson: { uid: 9 },
+    });
+    asRole("owner", orgId);
+    await setMailboxEnabled(false);
+    expect(await rereadMailboxFolder()).toEqual({
+      ok: false,
+      code: "not_configured",
+    });
+    const [state] = await dbHolder.current
+      .select()
+      .from(connectorSyncStates)
+      .where(eq(connectorSyncStates.orgId, orgId));
+    expect(state.cursorJson).toEqual({ uid: 9 });
+    await setMailboxEnabled(true);
+    expect(await rereadMailboxFolder()).toEqual({ ok: true });
+  });
+
   it("re-reads: clears the cursor and the mails given up, of its own org only", async () => {
     const mine = await newOrgWithMailbox();
     const theirs = await newOrgWithMailbox();
