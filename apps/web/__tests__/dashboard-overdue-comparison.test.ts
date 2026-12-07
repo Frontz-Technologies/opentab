@@ -229,4 +229,42 @@ describe("overdue and the earlier period are one rule", () => {
     const data = await getDashboardData("30days");
     expect(data.comparisonLabel).toBe("comparedWith");
   });
+
+  it("the last 30 days start 29 days back, in the period and its comparison", async () => {
+    const [c] = await db.select().from(contacts);
+    const add = (issueDate: string, total: string, n: string) =>
+      db.insert(invoices).values({
+        orgId: ORG,
+        contactId: c.id,
+        contactName: "Client",
+        invoiceNumber: `INV-edge-${n}`,
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: total,
+        taxAmount: "0.00",
+        total,
+        balance: "0.00",
+        status: S.PAID,
+        issueDate,
+        dueDate: null,
+      });
+    const base = await getDashboardData("30days");
+
+    // 10 November is the 31st day back from 10 December: out, and so is the
+    // same date a year earlier.
+    await add("2026-11-10", "999.00", "a");
+    await add("2025-11-10", "888.00", "b");
+    const outside = await getDashboardData("30days");
+    expect(outside.revenue.value).toBe(base.revenue.value);
+    expect(outside.revenue.previousValue).toBe(base.revenue.previousValue);
+
+    // 11 November is the 30th day: in.
+    await add("2026-11-11", "7.00", "c");
+    await add("2025-11-11", "6.00", "d");
+    const inside = await getDashboardData("30days");
+    expect(inside.revenue.value).toBe((base.revenue.value ?? 0) + 7);
+    expect(inside.revenue.previousValue).toBe(
+      (base.revenue.previousValue ?? 0) + 6,
+    );
+  });
 });
