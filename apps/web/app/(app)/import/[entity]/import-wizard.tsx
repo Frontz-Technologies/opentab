@@ -11,7 +11,7 @@ import {
   getAiSuggestions,
   uploadImportCsv,
 } from "./actions";
-import { buildSamplesByHeader } from "@/lib/import/core/ai-match";
+import { buildSamplesByHeader } from "@/lib/import/core/samples";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
 import {

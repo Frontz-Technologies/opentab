@@ -36,7 +36,7 @@ export const expenseRowSchema = z.object({
     .optional()
     .or(z.literal(""))
     .transform((v) => v || undefined),
-  currencyCode: z.string().length(3).default("EUR"),
+  currencyCode: z.string().length(3).optional(),
   paymentDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
