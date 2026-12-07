@@ -145,4 +145,22 @@ test.describe("Settings", () => {
       timeout: 3000,
     });
   });
+
+  test("settings forms are rendered once at desktop and mobile widths", async () => {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto("/settings/organisation");
+      await expect(page.locator("main form")).toHaveCount(1);
+      await expect(page.locator('form input[name="taxId"]')).toHaveCount(1);
+      await expect(page.locator('form input[name="email"]')).toHaveCount(1);
+
+      await page.goto("/settings/account");
+      await expect(page.locator("main form")).toHaveCount(2);
+      await expect(page.locator('form input[name="name"]')).toHaveCount(1);
+      await expect(
+        page.locator('form input[name="currentPassword"]'),
+      ).toHaveCount(1);
+    }
+  });
 });
