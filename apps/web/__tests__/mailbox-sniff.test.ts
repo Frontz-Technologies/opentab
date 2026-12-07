@@ -53,6 +53,19 @@ describe("cleanName", () => {
   });
 });
 
+describe("cleanName and broken Unicode", () => {
+  it("never keeps a lone surrogate, which the store and jsonb refuse", () => {
+    const name = cleanName("A\uDC42.pdf", 100);
+    expect(name.isWellFormed()).toBe(true);
+    expect(name).toBe("A�.pdf");
+    expect(safeFileName("A\uDC42\uD800", "pdf").isWellFormed()).toBe(true);
+  });
+
+  it("drops U+0000", () => {
+    expect(cleanName("a\u0000b.pdf", 100)).toBe("ab.pdf");
+  });
+});
+
 describe("safeFileName", () => {
   it("takes the extension from the bytes, not the name", () => {
     expect(safeFileName("invoice.pdf", "png")).toBe("invoice.png");

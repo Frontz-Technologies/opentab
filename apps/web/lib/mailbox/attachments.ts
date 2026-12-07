@@ -29,7 +29,9 @@ export interface PickResult {
   skipped: { reason: SkipReason; name: string }[];
 }
 
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
+// Some mailers send other names for the same types. Only the bytes decide.
+const IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png"]);
+const PDF_TYPES = new Set(["application/pdf", "application/x-pdf"]);
 
 function nameOf(node: MessageStructureObject): string {
   const raw = node.dispositionParameters?.filename ?? node.parameters?.name;
@@ -40,8 +42,8 @@ function sizeOf(node: MessageStructureObject): number {
   return Number.isFinite(node.size) ? Number(node.size) : 0;
 }
 
-function isPdfByName(node: MessageStructureObject, name: string): boolean {
-  return node.type === "application/octet-stream" && /\.pdf$/i.test(name);
+function isNamed(type: string, name: string, ext: RegExp): boolean {
+  return type === "application/octet-stream" && ext.test(name);
 }
 
 /** Decides what to do with one non-multipart node. Pure. */
@@ -53,8 +55,9 @@ function judgeLeaf(
 ): "keep" | "ignore" | SkipReason {
   const name = nameOf(node);
   if (type === "message/rfc822") return "nested_mail";
-  const isImage = IMAGE_TYPES.has(type);
-  if (!(type === "application/pdf" || isImage || isPdfByName(node, name))) {
+  const isImage =
+    IMAGE_TYPES.has(type) || isNamed(type, name, /\.(jpe?g|png)$/i);
+  if (!(PDF_TYPES.has(type) || isImage || isNamed(type, name, /\.pdf$/i))) {
     // Bodies and signatures are not attachments; a named file is.
     return name && !type.startsWith("text/") ? "bad_type" : "ignore";
   }
