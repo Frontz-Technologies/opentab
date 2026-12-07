@@ -63,3 +63,15 @@ export function mapImapError(err: unknown): MailboxErrorCode {
   if (CONNECT_CODES.has(code)) return "connect_failed";
   return "unknown";
 }
+
+/**
+ * Thrown by a message handler when our own side failed (storage or the
+ * database is down), not the mail. The run ends with an error, and nothing is
+ * counted against the mail, so an outage never gives up a good one.
+ */
+export class OwnSideFault extends Error {
+  constructor() {
+    super("own_side_fault");
+    this.name = "OwnSideFault";
+  }
+}

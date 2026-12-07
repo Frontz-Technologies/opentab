@@ -31,6 +31,7 @@ export {
 } from "./account";
 export { testMailboxConnection } from "./test-connection";
 export { pollMailbox } from "./poll";
+export { OwnSideFault } from "./errors";
 export { isPrivateMailboxAllowed } from "./endpoint";
 export type {
   MailboxAccountView,

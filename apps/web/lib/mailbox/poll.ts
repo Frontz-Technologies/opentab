@@ -9,7 +9,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError } from "./errors";
+import { mapImapError, OwnSideFault } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, writeSyncState } from "./sync-state";
 import type { MailboxMessage, PollOptions, PollOutcome } from "./types";
@@ -164,7 +164,11 @@ async function handleMessages(
       cursor = advance(cursor, message.uid);
       processed++;
       await save();
-    } catch {
+    } catch (err) {
+      // Our own side is down: the mail is not at fault, so no try is counted.
+      if (err instanceof OwnSideFault) {
+        return { cursor, processed, skipped, failed: true };
+      }
       const runs =
         cursor.failedUid === message.uid ? (cursor.failCount ?? 0) + 1 : 1;
       if (runs >= MAX_FAILED_RUNS) {
