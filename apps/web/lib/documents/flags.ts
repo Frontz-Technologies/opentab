@@ -82,7 +82,7 @@ async function resolveNotDuplicate(
     flag.inboundDocumentId,
     { closeFlagId: flag.id },
   );
-  if (drafted.kind === "created") {
+  if (drafted.kind === "created" || drafted.kind === "exists") {
     return { kind: "created", expenseId: drafted.expenseId };
   }
   return drafted.kind === "unsupported"

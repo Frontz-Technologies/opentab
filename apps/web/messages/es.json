@@ -863,6 +863,7 @@
     "result": {
       "done": "Hecho.",
       "created": "Gasto creado.",
+      "alreadyExists": "Esta factura ya tiene un gasto. El archivo quedó vinculado a él.",
       "ignored": "Registro ignorado.",
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "unsupported": "Esta acción no está disponible para este elemento.",

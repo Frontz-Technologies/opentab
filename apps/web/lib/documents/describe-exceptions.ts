@@ -136,6 +136,10 @@ export async function describeExceptions(
   );
 
   return rows.map((row) => {
+    // A flag on an unread file needs the file's read state too.
+    const docReadState =
+      (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)?.readState) ||
+      null;
     const own =
       (row.expenseId && byExpense.get(row.expenseId)) ||
       (row.invoiceId && byInvoice.get(row.invoiceId)) ||
@@ -150,7 +154,7 @@ export async function describeExceptions(
       fileName: null,
       recordKind: null,
       draftBlockedBy: null,
-      readState: null,
+      readState: docReadState,
       ...own,
     };
   });
