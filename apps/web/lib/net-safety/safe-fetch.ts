@@ -238,7 +238,7 @@ export async function safeFetch(
         return { status, headers: res.headers, body: data, url: current };
       }
 
-      res.resume();
+      res.destroy();
       if (hop === maxRedirects) {
         throw new SafeFetchError("Too many redirects");
       }
