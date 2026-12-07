@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { listExceptions } from "@/lib/documents";
+import { listExceptions, listNotInvoiceSources } from "@/lib/documents";
 import {
   getMailboxAccountView,
   MAILBOX_PRESETS,
@@ -12,7 +12,9 @@ import {
 } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
 import { getMailboxAiState } from "./ai-state";
+import { MailboxControls } from "./mailbox-controls";
 import { MailboxForm, type PresetOption } from "./mailbox-form";
+import { NotInvoiceList } from "./not-invoice-list";
 import { PrivacyNotice } from "./privacy-notice";
 import { StatusCard } from "./status-card";
 
@@ -29,9 +31,10 @@ export default async function MailboxSettingsPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const orgId = session.org.id;
   const view = await getMailboxAccountView(orgId);
-  const [ai, todo] = await Promise.all([
+  const [ai, todo, notInvoice] = await Promise.all([
     getMailboxAiState(orgId),
     view ? listExceptions(orgId) : Promise.resolve([]),
+    view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
   ]);
 
   // Only fields the form needs: no password, no counts.
@@ -82,6 +85,8 @@ export default async function MailboxSettingsPage() {
             limits={{ perRun: MAX_FILES_PER_RUN, perDay: MAX_FILES_PER_DAY }}
           />
         )}
+        {view && <MailboxControls enabled={view.enabled} />}
+        {view && <NotInvoiceList files={notInvoice} />}
       </main>
     </>
   );
