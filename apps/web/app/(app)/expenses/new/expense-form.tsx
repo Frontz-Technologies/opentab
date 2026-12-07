@@ -57,6 +57,7 @@ import {
 import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
+import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-create-dialog";
 
 type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
@@ -66,14 +67,29 @@ type FieldErrors = Record<string, string[] | undefined>;
 const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
 
+/** Codes of a refused receipt file: the same texts as on a saved expense. */
+const FILE_ERROR_CODES = [
+  "empty",
+  "tooLarge",
+  "type",
+  "usedElsewhere",
+  "forbidden",
+] as const;
+type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
+const isFileError = (code: unknown): code is FileErrorCode =>
+  (FILE_ERROR_CODES as readonly unknown[]).includes(code);
+
 function formatExpenseError(
   error: FieldErrors | string | undefined,
-  t: (key: KnownErrorKey) => string,
+  t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
 ): string {
-  if (typeof error === "string") return error;
+  if (typeof error === "string") {
+    return isFileError(error) ? t(`fileError.${error}`) : error;
+  }
   if (error) {
     for (const messages of Object.values(error)) {
       const first = messages?.[0];
+      if (isFileError(first)) return t(`fileError.${first}`);
       if (first && (KNOWN_ERROR_KEYS as readonly string[]).includes(first)) {
         return t(first as KnownErrorKey);
       }
@@ -339,8 +355,13 @@ export function ExpenseForm({
   }
 
   async function handleReceiptUpload(file: File) {
-    setIsUploading(true);
     setError(null);
+    // Refuse here too: a file the server will not take is not worth sending.
+    if (file.size > MAX_RECEIPT_BYTES) {
+      setError(t("fileError.tooLarge"));
+      return;
+    }
+    setIsUploading(true);
     const formData = new FormData();
     formData.set("file", file);
     try {
@@ -357,7 +378,7 @@ export function ExpenseForm({
           setIsUploading(false);
           return;
         }
-        setError(result.error ?? "Upload failed");
+        setError(formatExpenseError(result.error ?? "Upload failed", t));
         setIsUploading(false);
         return;
       }
@@ -386,7 +407,7 @@ export function ExpenseForm({
         setShowNoDataNotice(true);
       }
     } catch {
-      setError("Failed to upload receipt");
+      setError(t("fileError.failed"));
     }
     setIsUploading(false);
   }
@@ -478,6 +499,7 @@ export function ExpenseForm({
   }
 
   function handleSubmit() {
+    if (isUploading) return;
     if (!categoryId) {
       setError(t("categoryRequired"));
       return;
@@ -515,6 +537,9 @@ export function ExpenseForm({
         const result = await createExpense(formData);
         if (result.success) {
           submittedRef.current = true;
+          if ("fileNotAttached" in result) {
+            toast.warning(t("fileNotAttached"));
+          }
           router.push("/expenses");
         } else {
           setError(formatExpenseError(result.error, t));
@@ -538,7 +563,7 @@ export function ExpenseForm({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -549,7 +574,7 @@ export function ExpenseForm({
               variant="outline"
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              disabled={isUploading || isPending}
             >
               {isUploading ? (
                 <Hourglass className="h-[18px] w-[18px] mr-1" />
@@ -975,8 +1000,13 @@ export function ExpenseForm({
         >
           {t("clearAll")}
         </Button>
-        <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? t("saving") : t("save")}
+        {/* Saving now would leave the file out and in the temp folder. */}
+        <Button
+          onClick={handleSubmit}
+          disabled={isPending || isUploading}
+          data-testid="expense-save"
+        >
+          {isPending ? t("saving") : isUploading ? t("uploading") : t("save")}
         </Button>
       </div>
 
