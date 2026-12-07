@@ -207,8 +207,11 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       return { kind: "unsupported", reason: "issued" };
     }
     const target = match.target.id;
+    // No amount was read, so the link must not lock the expense's amount.
+    const method =
+      row.amount === null ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED : match.method;
     const linked = await inOneTransaction(async (tx) =>
-      (await claimAndLink(tx, orgId, row, target, match.method, d.claim))
+      (await claimAndLink(tx, orgId, row, target, method, d.claim))
         ? target
         : null,
     );
