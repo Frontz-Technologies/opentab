@@ -524,6 +524,24 @@ function sumTaxByHeader(
   return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
 }
 
+async function invoiceIdsWithLines(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: invoiceItems.invoiceId })
+    .from(invoiceItems)
+    .where(inArray(invoiceItems.invoiceId, ids));
+  return new Set(rows.map((r) => r.id));
+}
+
+async function creditNoteIdsWithLines(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: creditNoteItems.creditNoteId })
+    .from(creditNoteItems)
+    .where(inArray(creditNoteItems.creditNoteId, ids));
+  return new Set(rows.map((r) => r.id));
+}
+
 // Inserts the line-item rows for invoice + credit-note imports.
 // Called AFTER the header runImport step. Steps:
 //   1. Group source rows by their natural key (invoiceNumber or
@@ -600,16 +618,7 @@ async function insertLineItemsForHeaderImport(
         .map((h) => [h.importIdempotencyKey, h.id]),
     );
 
-    const withLines = new Set(
-      keyToId.size === 0
-        ? []
-        : (
-            await db
-              .select({ id: invoiceItems.invoiceId })
-              .from(invoiceItems)
-              .where(inArray(invoiceItems.invoiceId, [...keyToId.values()]))
-          ).map((r) => r.id),
-    );
+    const withLines = await invoiceIdsWithLines([...keyToId.values()]);
 
     const itemRows: (typeof invoiceItems.$inferInsert)[] = [];
     for (const g of grouped) {
@@ -689,16 +698,7 @@ async function insertLineItemsForHeaderImport(
       .map((h) => [h.importIdempotencyKey, h.id]),
   );
 
-  const withLines = new Set(
-    keyToId.size === 0
-      ? []
-      : (
-          await db
-            .select({ id: creditNoteItems.creditNoteId })
-            .from(creditNoteItems)
-            .where(inArray(creditNoteItems.creditNoteId, [...keyToId.values()]))
-        ).map((r) => r.id),
-  );
+  const withLines = await creditNoteIdsWithLines([...keyToId.values()]);
 
   const itemRows: (typeof creditNoteItems.$inferInsert)[] = [];
   for (const g of grouped) {
