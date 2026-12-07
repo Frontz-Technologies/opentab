@@ -61,7 +61,12 @@ export const searchDocumentsTool = defineCatalogueTool({
     idempotentHint: true,
   },
   handler: async (ctx, input) => {
-    if (input.query !== undefined && cleanSearchQuery(input.query).length < 2) {
+    // The text shown as `query.applied` is the text searched.
+    const query =
+      input.query === undefined
+        ? undefined
+        : cleanSearchQuery(sanitizeUntrusted(input.query, 64));
+    if (query !== undefined && query.length < 2) {
       throw new ToolError(
         "invalid_input",
         "query must have at least 2 printable characters",
@@ -71,7 +76,7 @@ export const searchDocumentsTool = defineCatalogueTool({
       throw new ToolError("invalid_input", "from must not be after to");
     }
     const found = await searchDocuments(ctx.orgId, {
-      query: input.query,
+      query,
       types: input.types,
       from: input.from,
       to: input.to,
