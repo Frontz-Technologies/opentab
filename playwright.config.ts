@@ -99,11 +99,14 @@ export default defineConfig({
           NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
           NEXT_PUBLIC_FEATURE_AI_CHAT: "on",
           FEATURE_MCP: "on",
-          // Scripted chat model and dummy settings, so the chat works with no
-          // real key. The mock is reachable only with OPENTAB_E2E_MOCK_MODEL=1.
+          // Scripted chat model, so the chat works with no real key. The mock
+          // is reachable only with OPENTAB_E2E_MOCK_MODEL=1. No deployment key
+          // here: it would hide the provider fields on the AI settings page.
+          // The chat spec saves a dummy key through that page instead.
           OPENTAB_E2E_MOCK_MODEL: "1",
-          OPENROUTER_API_KEY: "e2e-mock-key",
           AI_MODEL_CHAT: "e2e-mock",
+          AI_ENCRYPTION_KEY:
+            "1111111111111111111111111111111111111111111111111111111111111111",
         },
         url: LOCAL_E2E_BASE_URL,
         // An existing server may be connected to a different database.

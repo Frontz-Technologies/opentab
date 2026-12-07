@@ -301,6 +301,13 @@ export interface Integration {
   settingsPage?: IntegrationSettingsPage;
   syncInbound?: IntegrationInboundSync;
 
+  /**
+   * Called after credentials were saved or removed, from the generic
+   * settings actions. Must not throw: a failure here never fails a save.
+   */
+  onCredentialsSaved?: (orgId: string) => Promise<void>;
+  onCredentialsRemoved?: (orgId: string) => Promise<void>;
+
   aiTools?: AiTool[];
 }
 
