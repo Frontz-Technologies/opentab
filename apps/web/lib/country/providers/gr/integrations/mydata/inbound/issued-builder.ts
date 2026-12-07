@@ -19,11 +19,7 @@ import { db } from "@/lib/db";
 import { linkDocumentToInvoice } from "@/lib/documents";
 import { clientContactFor } from "./contacts";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
-import {
-  computeExternalTotals,
-  receivedExpenseExtras,
-  type ExternalTotals,
-} from "./external-totals";
+import { computeExternalTotals, externalExtrasNote } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "./types";
@@ -69,24 +65,22 @@ async function assertEuroOrganisation(orgId: string): Promise<void> {
   }
 }
 
-function notesOf(invoice: ParsedInvoice): string {
-  const h = invoice.invoiceHeader;
+function notesOf(
+  invoice: ParsedInvoice,
+  totals: ReturnType<typeof computeExternalTotals>,
+): string {
   const parts = [`myDATA MARK ${invoice.mark}`];
-  if (h.currency && h.currency !== "EUR") {
-    parts.push(`myDATA currency ${h.currency}, rate ${h.exchangeRate ?? "?"}`);
-  }
-  const { note } = receivedExpenseExtras(invoice.invoiceSummary);
+  const note = externalExtrasNote(
+    totals.extras,
+    invoice.invoiceSummary.totalWithheldAmount,
+  );
   if (note) parts.push(note);
   return parts.join("\n");
 }
 
-/** One item per VAT rate, then the extra 0% item when the totals have one. */
-function itemsOf(
-  invoice: ParsedInvoice,
-  totals: ExternalTotals,
-  label: string,
-) {
-  const items = groupDetailsByVat(invoice.invoiceDetails).map((g) => ({
+/** One item per VAT rate. */
+function itemsOf(invoice: ParsedInvoice, label: string) {
+  return groupDetailsByVat(invoice.invoiceDetails).map((g) => ({
     name: label,
     description: g.rateKnown ? null : `VAT category ${g.categoryCode}`,
     unitPrice: g.net,
@@ -94,17 +88,6 @@ function itemsOf(
     taxAmount: g.vat,
     lineTotal: fromCents(toCents(g.net) + toCents(g.vat)),
   }));
-  if (totals.extraItem) {
-    items.push({
-      name: label,
-      description: "Fees, stamp duty and other charges",
-      unitPrice: totals.extraItem,
-      taxRate: "0.00",
-      taxAmount: "0.00",
-      lineTotal: totals.extraItem,
-    });
-  }
-  return items;
 }
 
 /** Retail receipts and cash or card sales are paid on the spot. */
@@ -120,12 +103,15 @@ function isPaidOnSpot(invoice: ParsedInvoice): boolean {
  * row to it. The caller has already decided that this record may become an
  * invoice (an income type, no match, not cancelled).
  *
- * Money, all from the document and all in cents: `subtotal` is the net (plus
- * fees and similar charges when the formula reproduces the gross), `taxAmount`
- * the AADE VAT, `total` their sum. The withheld part is `amountPaid`, because
+ * Money, all from the document and all in cents: `subtotal` is the net,
+ * `taxAmount` the AADE VAT, `total` their sum. Fees, stamp duty and other
+ * charges are not modelled; they go to the internal notes. The withheld part is `amountPaid`, because
  * the client pays it to the tax office, so `balance` is what the client still
  * owes. Paid on the spot means `PAID`; every other invoice is `SENT` and
  * counts as unpaid.
+ *
+ * A document in a currency other than euro never gets here: the ingest keeps
+ * it unmatched (see `isEuroOrUnstated` in `lib/documents/ingest.ts`).
  *
  * Throws `BuildError("totals_mismatch")` when the line sums differ from the
  * document's own net and VAT by more than a cent,
@@ -147,7 +133,6 @@ export async function buildExternalInvoice(
   const totals = computeExternalTotals(invoice.invoiceSummary);
   const items = itemsOf(
     invoice,
-    totals,
     (row.documentNumber || "myDATA").slice(0, 255),
   );
   const contact = await clientContactFor(
@@ -187,7 +172,7 @@ export async function buildExternalInvoice(
         contactVatNumber:
           invoice.counterpart?.vatNumber.slice(0, 50) ?? contact.vatNumber,
         contactAddress: addressOf(invoice.counterpart),
-        internalNotes: notesOf(invoice),
+        internalNotes: notesOf(invoice, totals),
         sentAt: issued,
         paidAt: paid ? issued : null,
         importIdempotencyKey: key,
