@@ -14,7 +14,12 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import { canDraftWithRealRate, createExpenseFromRecord } from "./draft-expense";
+import {
+  canDraftWithRealRate,
+  createExpenseFromRecord,
+  draftKeyFor,
+  findDraftForRow,
+} from "./draft-expense";
 import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch, type CanonicalMatch } from "./match";
@@ -174,7 +179,7 @@ async function draftFromRecord(
       counterpartyName: row.counterpartyName,
       counterpartyTaxId: row.counterpartyTaxId,
     },
-    `doc:${row.id}`,
+    draftKeyFor(row.id),
   );
   await db.transaction((tx) =>
     linkDocumentToExpense(
@@ -327,6 +332,24 @@ export async function settleStoredRow(
   // compared with, linked to, or drafted as an expense.
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return { kind: "unmatched", inboundDocumentId: row.id };
+  }
+
+  // A draft made for this row by an earlier try whose link failed: link it,
+  // so the row is not matched against (and flagged as a copy of) its own draft.
+  const earlier = await findDraftForRow(orgId, row.id);
+  if (earlier) {
+    const linked = await db.transaction((tx) =>
+      linkDocumentToExpense(
+        tx,
+        orgId,
+        row,
+        earlier,
+        INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      ),
+    );
+    if (linked) {
+      return { kind: "created", inboundDocumentId: row.id, expenseId: earlier };
+    }
   }
 
   const match = await findCanonicalMatch(orgId, row.id);
