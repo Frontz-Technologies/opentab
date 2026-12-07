@@ -33,12 +33,12 @@ export type MarkPaidResult =
   // The set differs from the one the user previewed: nothing was written.
   | { status: "changed"; preview: MarkPaidPreview };
 
-/** The one rule for preview and change: the org's unpaid imported sales invoices. */
+/** The one rule for preview and change: the org's unpaid (sent or partly paid) imported sales invoices. */
 function scope(orgId: string, cutoff: string) {
   return and(
     eq(invoices.orgId, orgId),
     eq(invoices.origin, "external"),
-    eq(invoices.status, INVOICE_STATUS.SENT),
+    inArray(invoices.status, [INVOICE_STATUS.SENT, INVOICE_STATUS.PARTIAL]),
     gt(invoices.balance, "0"),
     lt(invoices.issueDate, cutoff),
   );
