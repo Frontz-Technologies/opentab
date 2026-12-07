@@ -6,6 +6,8 @@ import { MyDataSettingsForm } from "./mydata-settings-form";
 import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
 import { SyncStatusCard } from "./sync-status-card";
 import { MarkPaidPanel } from "./mark-paid-panel";
+import { BulkHistory } from "./bulk-history";
+import { listBulkBatches } from "@/lib/country/providers/gr/integrations/mydata";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 
 export default async function MyDataIntegrationPage() {
@@ -26,6 +28,14 @@ export default async function MyDataIntegrationPage() {
   const today = canManage
     ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
     : "";
+
+  const batches =
+    credentials && canManage
+      ? (await listBulkBatches(session.org.id)).map((b) => ({
+          ...b,
+          createdAt: b.createdAt.toISOString(),
+        }))
+      : [];
 
   return (
     <>
@@ -50,6 +60,14 @@ export default async function MyDataIntegrationPage() {
           <div className="mb-6">
             <MarkPaidPanel
               today={today}
+              currency={session.org.defaultCurrency}
+            />
+          </div>
+        )}
+        {credentials && canManage && (
+          <div className="mb-6">
+            <BulkHistory
+              batches={batches}
               currency={session.org.defaultCurrency}
             />
           </div>
