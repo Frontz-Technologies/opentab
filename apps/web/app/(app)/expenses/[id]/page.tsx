@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { z } from "zod";
 import { ArrowLeft, Download, Paperclip } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -15,6 +16,23 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { ExpenseActions } from "./expense-actions";
 import { SaveSupplierBanner } from "./save-supplier-banner";
 
+async function loadCategoryName(
+  orgId: string,
+  categoryId: string | null,
+): Promise<string | null> {
+  if (!categoryId) return null;
+  const [cat] = await db
+    .select()
+    .from(expenseCategories)
+    .where(
+      and(
+        eq(expenseCategories.id, categoryId),
+        eq(expenseCategories.orgId, orgId),
+      ),
+    );
+  return cat?.name ?? null;
+}
+
 export default async function ExpenseDetailPage({
   params,
 }: {
@@ -23,6 +41,7 @@ export default async function ExpenseDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  if (!z.string().uuid().safeParse(id).success) notFound();
 
   const t = await getTranslations("expenses");
 
@@ -44,25 +63,16 @@ export default async function ExpenseDetailPage({
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
 
-  let categoryName: string | null = null;
-  if (expense.categoryId) {
-    const [cat] = await db
-      .select()
-      .from(expenseCategories)
-      .where(
-        and(
-          eq(expenseCategories.id, expense.categoryId),
-          eq(expenseCategories.orgId, session.org.id),
-        ),
-      );
-    categoryName = cat?.name ?? null;
-  }
+  const categoryName = await loadCategoryName(
+    session.org.id,
+    expense.categoryId,
+  );
 
   const supplier = expense.contactName ?? "—";
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/expenses"
@@ -74,7 +84,10 @@ export default async function ExpenseDetailPage({
             {expense.expenseNumber}
           </h1>
         </div>
-        <ExpenseActions expense={expense} />
+        <ExpenseActions
+          expense={expense}
+          canEdit={session.role !== "accountant"}
+        />
       </div>
 
       {expense.source === "ai_extract" &&
