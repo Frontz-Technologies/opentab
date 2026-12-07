@@ -27,6 +27,11 @@ type ToolBarChartProps = {
 const ROW_HEIGHT = 32;
 const COLUMN_HEIGHT = 180;
 
+/** Non-breaking spaces keep a value label (the "fr" format) on one line. */
+function noWrap(s: string): string {
+  return s.replace(/\s/g, "\u00a0");
+}
+
 function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
@@ -62,31 +67,27 @@ export function ToolBarChart({
           layout={horizontal ? "vertical" : "horizontal"}
           margin={{ top: 4, right: horizontal ? 88 : 4, bottom: 0, left: 0 }}
         >
-          {horizontal ? (
-            <>
-              <XAxis type="number" hide />
-              <YAxis
-                type="category"
-                dataKey="label"
-                width={96}
-                tickFormatter={(v: string) => truncate(v, 14)}
-                tick={tick}
-                axisLine={false}
-                tickLine={false}
-              />
-            </>
-          ) : (
-            <>
-              <XAxis
-                dataKey="label"
-                tick={tick}
-                axisLine={false}
-                tickLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis hide />
-            </>
-          )}
+          <XAxis
+            type={horizontal ? "number" : "category"}
+            dataKey={horizontal ? undefined : "label"}
+            hide={horizontal}
+            tick={tick}
+            axisLine={false}
+            tickLine={false}
+            interval={horizontal ? undefined : "preserveStartEnd"}
+          />
+          <YAxis
+            type={horizontal ? "category" : "number"}
+            dataKey={horizontal ? "label" : undefined}
+            hide={!horizontal}
+            width={horizontal ? 96 : undefined}
+            tickFormatter={
+              horizontal ? (v: string) => truncate(v, 14) : undefined
+            }
+            tick={tick}
+            axisLine={false}
+            tickLine={false}
+          />
           <Tooltip
             cursor={false}
             formatter={(v) => money(Number(v))}
@@ -108,7 +109,7 @@ export function ToolBarChart({
               <LabelList
                 dataKey="value"
                 position="right"
-                formatter={(v: unknown) => money(Number(v))}
+                formatter={(v: unknown) => noWrap(money(Number(v)))}
                 fill={theme.tickText}
                 fontSize={11}
               />
