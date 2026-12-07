@@ -86,6 +86,12 @@ function matchesStatus(
   return true;
 }
 
+/** The page a chip opens when the overdue filter (a server filter) changes. */
+function filterHref(key: StatusFilter): string {
+  if (key === "overdue") return "/invoices?filter=overdue";
+  return key === "all" ? "/invoices" : `/invoices?status=${key}`;
+}
+
 function MyDataStatusIcon({ status }: { status: number | null }) {
   if (status === null) return null;
   if (status === COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED) {
@@ -152,10 +158,7 @@ export function InvoiceList({
   // "Overdue" is a server filter, so its count and pages cover every invoice,
   // not only the page on screen; the other chips filter the loaded page.
   const changeFilter = (key: StatusFilter) => {
-    if (key === "overdue" && !overdueOnly)
-      router.push("/invoices?filter=overdue");
-    else if (key !== "overdue" && overdueOnly)
-      router.push(key === "all" ? "/invoices" : `/invoices?status=${key}`);
+    if ((key === "overdue") !== overdueOnly) router.push(filterHref(key));
     else setStatusFilter(key);
   };
   const filters: { key: StatusFilter; label: string }[] = [
