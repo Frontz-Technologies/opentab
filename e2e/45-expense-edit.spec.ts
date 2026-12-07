@@ -242,3 +242,29 @@ test("adding a file on the To do row clears the missing receipt row", async () =
   });
   await expect(addButtons).toHaveCount(0);
 });
+
+test("the new expense form refuses a wrong type and a large file with translated text", async () => {
+  await page.goto("/expenses/new");
+  const input = page.locator('input[type="file"]');
+
+  // An executable behind a .pdf name.
+  await input.setInputFiles({
+    name: "receipt.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("MZ\x90\x00 not a receipt"),
+  });
+  await expect(
+    page.getByText("Only PDF, JPEG, PNG and WebP files can be added."),
+  ).toBeVisible();
+
+  // Over 10 MB: refused in the browser, before it is sent.
+  await input.setInputFiles({
+    name: "big.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.concat([
+      Buffer.from("%PDF-1.4 "),
+      Buffer.alloc(11 * 1024 * 1024),
+    ]),
+  });
+  await expect(page.getByText("The file is larger than 10 MB.")).toBeVisible();
+});
