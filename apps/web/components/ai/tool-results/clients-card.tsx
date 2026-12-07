@@ -2,7 +2,7 @@
 
 import type { z } from "zod";
 import { useTranslations } from "next-intl";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney } from "@/lib/validation/money";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { ToolBarChart } from "./bar-chart";
 import { CardShell } from "./card-shell";

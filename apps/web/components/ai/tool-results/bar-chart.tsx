@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { useChartTheme } from "@/hooks/use-chart-theme";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney } from "@/lib/validation/money";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 export type BarDatum = { label: string; value: number };
