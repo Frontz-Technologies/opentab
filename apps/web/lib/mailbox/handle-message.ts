@@ -5,7 +5,12 @@ import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";
 import { pickAttachmentParts } from "./attachments";
-import { isDatabaseDataFault, OwnSideFault } from "./errors";
+import {
+  isDatabaseDataFault,
+  mapImapError,
+  OwnSideFault,
+  StopRun,
+} from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -31,6 +36,32 @@ function isOverflow(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === "DownloadOverflow";
 }
 
+/** The connection dropped: no other part of the mail can be read now. */
+function isConnectionLost(err: unknown): boolean {
+  const code = mapImapError(err);
+  return code === "connect_failed" || code === "timeout";
+}
+
+/**
+ * Ends the run in the middle of a mail when no more files may be stored. The
+ * files this mail already stored count first, so the run's limit holds; they
+ * come back as known when the mail is read again.
+ */
+async function ensureRoom(
+  mayStage: (storedFromThisMail: number) => Promise<boolean>,
+  local: Partial<RunCounts>,
+  tally: Partial<RunCounts>,
+): Promise<void> {
+  // The check reads the database: a failure there is ours, not the mail's.
+  const room = await mayStage(local.received ?? 0).catch(() => {
+    throw new OwnSideFault();
+  });
+  if (room) return;
+  // The mail is read again, and lists its skipped files then: not twice.
+  Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
+  throw new StopRun();
+}
+
 /**
  * Takes one mail through the checks and into storage. Each attachment goes
  * through size, real file type and duplicate checks, is kept as an unread
@@ -47,6 +78,11 @@ export function createMessageHandler(
   orgId: string,
   tally: Partial<RunCounts>,
   deps: HandlerDeps = defaultDeps,
+  /**
+   * Asked before each file is stored, with the number stored from this mail so
+   * far. False ends the run in the middle of the mail with `StopRun`.
+   */
+  mayStage: (storedFromThisMail: number) => Promise<boolean> = async () => true,
 ): (message: MailboxMessage) => Promise<void> {
   return async (message) => {
     const day = (message.date ?? deps.now()).toISOString().slice(0, 10);
@@ -73,13 +109,13 @@ export function createMessageHandler(
         .digest("hex")
         .slice(0, 32);
 
-      for (const part of picked.parts) {
+      const handlePart = async (part: (typeof picked.parts)[number]) => {
         const stream = await message.download(part.partId, {
           maxBytes: MAX_FILE_BYTES + 1,
         });
         if (!stream) {
           skip("bad_type", part.name);
-          continue;
+          return;
         }
         let read;
         try {
@@ -90,21 +126,22 @@ export function createMessageHandler(
         }
         if (read.kind === "too_large") {
           skip("too_large", part.name);
-          continue;
+          return;
         }
         // The declared type and name are never trusted: the bytes decide.
         const type = sniffFile(read.buffer.subarray(0, 16));
         if (!type) {
           skip("bad_type", part.name);
-          continue;
+          return;
         }
         if (
           type.mime !== "application/pdf" &&
           read.buffer.length < MIN_IMAGE_BYTES
         ) {
           skip("too_small", part.name);
-          continue;
+          return;
         }
+        await ensureRoom(mayStage, local, tally);
         const outcome = await deps
           .stage(orgId, {
             buffer: read.buffer,
@@ -126,7 +163,7 @@ export function createMessageHandler(
           });
         if (outcome.kind === "duplicate") {
           local.known = (local.known ?? 0) + 1;
-          continue;
+          return;
         }
         local.received = (local.received ?? 0) + 1;
         try {
@@ -135,7 +172,19 @@ export function createMessageHandler(
           // The file is kept; the sweep of a later run queues it again.
           log.warn("could not queue a file for reading");
         }
+      };
+      // One part that fails (storing, say) must not hold back the other parts
+      // of its mail: they are stored first, then the mail is tried again.
+      let partError: unknown = null;
+      for (const part of picked.parts) {
+        try {
+          await handlePart(part);
+        } catch (err) {
+          if (err instanceof StopRun || isConnectionLost(err)) throw err;
+          partError ??= err;
+        }
       }
+      if (partError) throw partError;
       done = true;
     } finally {
       // A mail that throws is read again next run: count it once it is done.

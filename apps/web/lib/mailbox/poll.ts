@@ -2,7 +2,8 @@ import "server-only";
 import type { Readable } from "node:stream";
 import type { ImapFlow } from "imapflow";
 import { createLogger } from "@/lib/logging";
-import { connectionFromRow, getAccountRow } from "./account";
+import type { MailboxAccount } from "@opentab/db/schema";
+import { connectionFromRow, getAccountRow, sameMailbox } from "./account";
 import { withMailboxClient } from "./connect";
 import {
   decideCursor,
@@ -10,7 +11,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError, OwnSideFault } from "./errors";
+import { mapImapError, OwnSideFault, StopRun } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
 import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
@@ -32,6 +33,8 @@ type OnMessage = (message: MailboxMessage) => Promise<void>;
 
 interface RunContext {
   orgId: string;
+  /** The account as the run found it, to tell whether a save changed it. */
+  account: MailboxAccount;
   accountId: string;
   folder: string;
   maxAgeDays: number;
@@ -44,6 +47,8 @@ interface RunContext {
   onSkipped?: PollOptions["onSkipped"];
   /** Counts of this run's own doing (given-up messages). */
   counts: RunCounts;
+  /** The caller's tally: its saved skipped files are dropped on a reset. */
+  tally?: Partial<RunCounts>;
   guard: StreamGuard;
 }
 
@@ -169,7 +174,17 @@ async function fetchMessages(
           uid: true,
           maxBytes,
         });
-        if (!res.content) return null;
+        if (!res.content) {
+          // imapflow answers `{}` both for a part the server does not have
+          // and for a connection that has dropped (no mailbox any more). The
+          // second is not a bad file: the mail must be tried again.
+          if (client.usable === false || !client.mailbox) {
+            throw Object.assign(new Error("connection lost"), {
+              code: "NoConnection",
+            });
+          }
+          return null;
+        }
         // A stream that errors with no listener would crash the process. The
         // caller still sees the error through its own pipeline.
         res.content.on("error", () => {});
@@ -185,6 +200,8 @@ interface HandleResult {
   processed: number;
   skipped: number;
   failed: boolean;
+  /** The failure was a dropped connection. */
+  lost?: boolean;
   stopped: boolean;
 }
 
@@ -200,7 +217,7 @@ async function giveUp(ctx: RunContext, message: MailboxMessage): Promise<void> {
   ctx.counts = mergeCounts(ctx.counts, {
     skipped: 1,
     skippedByReason: { handler_failed: 1 },
-    recentSkipped: [item],
+    // Listed as given up only, not also among the skipped files.
     givenUp: [item],
   });
 }
@@ -225,14 +242,27 @@ async function handleMessages(
       return { cursor, processed, skipped, failed: false, stopped: true };
     }
     let failure = false;
+    let stopRun = false;
+    let lost = false;
     let ownSide = false;
     try {
       await ctx.onMessage(message);
     } catch (err) {
-      failure = true;
-      ownSide = err instanceof OwnSideFault;
+      if (err instanceof StopRun) stopRun = true;
+      else {
+        failure = true;
+        ownSide = err instanceof OwnSideFault;
+        // A dropped connection is counted against the mail like any failure
+        // (a mail that always kills the connection is still given up), but
+        // the run reports it as a connection error.
+        lost = mapImapError(err) === "connect_failed";
+      }
     } finally {
       ctx.guard.release();
+    }
+    // Not a failure: the mail keeps its place and no try is counted against it.
+    if (stopRun) {
+      return { cursor, processed, skipped, failed: false, stopped: true };
     }
     if (!failure) {
       cursor = advance(cursor, message.uid);
@@ -261,7 +291,7 @@ async function handleMessages(
     }
     cursor = { ...cursor, failedUid: message.uid, failCount: runs };
     await saveCursor(ctx, cursor);
-    return { cursor, processed, skipped, failed: true, stopped: false };
+    return { cursor, processed, skipped, failed: true, lost, stopped: false };
   }
   return { cursor, processed, skipped, failed: false, stopped: false };
 }
@@ -340,6 +370,8 @@ async function runInFolder(
       : (ctx.stored ?? fresh);
     const messages = await fetchMessages(client, uids, ctx.guard);
     const reset = decision.mode === "first_run" && decision.reset;
+    // The files skipped before are read again: they are not listed twice.
+    if (reset && ctx.tally) ctx.tally.recentSkipped = [];
     try {
       const result = await handleMessages(ctx, messages, start);
       let cursor = result.cursor;
@@ -349,7 +381,11 @@ async function runInFolder(
         await saveCursor(ctx, cursor);
       }
       if (result.failed) {
-        return { kind: "error", code: "handler_failed", reset };
+        return {
+          kind: "error",
+          code: result.lost ? "connect_failed" : "handler_failed",
+          reset,
+        };
       }
       return {
         kind: "ok",
@@ -394,6 +430,7 @@ export async function pollMailbox(
   const state = await readSyncState(orgId, row.id);
   const ctx: RunContext = {
     orgId,
+    account: row,
     accountId: row.id,
     folder: row.folder,
     maxAgeDays: row.maxAgeDays,
@@ -404,6 +441,7 @@ export async function pollMailbox(
     shouldStop: opts.shouldStop,
     onSkipped: opts.onSkipped,
     counts: emptyCounts(),
+    tally: opts.tally,
     guard: new StreamGuard(),
   };
   await writeSyncState(orgId, row.id, { lastStartedAt: new Date() });
@@ -433,11 +471,25 @@ export async function pollMailbox(
     : { kind: "error", code: outcome.code };
 }
 
+async function accountChanged(ctx: RunContext): Promise<boolean> {
+  const current = await getAccountRow(ctx.orgId);
+  return !current || !sameMailbox(current, ctx.account);
+}
+
 async function recordOutcome(
   ctx: RunContext,
   outcome: PollOutcome & { reset?: boolean },
   tally: Partial<RunCounts> = {},
 ): Promise<void> {
+  // A save that changed the login or folder while this run went: the saved
+  // state, if any, belongs to the new settings. The run writes nothing about
+  // the old ones, whether it stopped or failed.
+  if (
+    (outcome.kind === "error" || outcome.stopped) &&
+    (await accountChanged(ctx))
+  ) {
+    return;
+  }
   if (outcome.kind === "error") {
     log.warn("mailbox poll failed", { code: outcome.code });
     // A run that lost the cursor leaves the status to the run that won it.
@@ -457,10 +509,11 @@ async function recordOutcome(
   await writeSyncState(ctx.orgId, ctx.accountId, {
     lastSuccessAt: new Date(),
     lastError: null,
-    lastCountsJson: mergeCounts(tally, {
-      ...ctx.counts,
-      reset: outcome.reset === true,
-    }),
+    // After a renumbering the old UIDs mean other mails: drop them.
+    lastCountsJson: mergeCounts(
+      outcome.reset ? { ...tally, givenUp: undefined } : tally,
+      { ...ctx.counts, reset: outcome.reset === true },
+    ),
   });
 }
 
@@ -474,11 +527,13 @@ export async function resetMailboxCursor(orgId: string): Promise<boolean> {
   const row = await getAccountRow(orgId);
   if (!row) return false;
   // The mails given up are read again, so they leave the list.
-  const { givenUp: gone, ...counts } = ((await readSyncState(orgId, row.id))
+  const { givenUp: gone, ...kept } = ((await readSyncState(orgId, row.id))
     ?.lastCountsJson ?? {}) as Partial<RunCounts>;
+  // Files skipped earlier come up again when the folder is read again.
+  const counts = { ...kept, recentSkipped: [] };
   await writeSyncState(orgId, row.id, {
     cursorJson: null,
-    ...(gone ? { lastCountsJson: counts } : {}),
+    ...(gone || kept.recentSkipped?.length ? { lastCountsJson: counts } : {}),
   });
   return true;
 }

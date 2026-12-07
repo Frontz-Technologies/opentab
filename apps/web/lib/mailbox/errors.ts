@@ -65,6 +65,19 @@ export function mapImapError(err: unknown): MailboxErrorCode {
 }
 
 /**
+ * Thrown by the message handler to end the run in the middle of a mail (a
+ * limit was reached, or the mailbox was paused). Not a failure: the mail keeps
+ * its place and is read again next run, files already stored come back as
+ * known.
+ */
+export class StopRun extends Error {
+  constructor() {
+    super("stop_run");
+    this.name = "StopRun";
+  }
+}
+
+/**
  * Thrown by a message handler when our own side failed (storage or the
  * database is down), not the mail. The run ends with an error, and nothing is
  * counted against the mail, so an outage never gives up a good one.

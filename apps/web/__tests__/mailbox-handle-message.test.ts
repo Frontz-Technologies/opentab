@@ -208,6 +208,38 @@ describe("createMessageHandler", () => {
     expect(tally.messages).toBe(0);
   });
 
+  it("stores the other parts of a mail when one part always fails, then fails the mail", async () => {
+    const { handler, deps, staged, tally } = setup();
+    vi.mocked(deps.stage).mockRejectedValueOnce(new Error("db"));
+    const { message } = mail(
+      [
+        node("2", "application/pdf", "a.pdf"),
+        node("3", "application/pdf", "b.pdf"),
+      ],
+      { "2": PDF, "3": Buffer.concat([PDF, Buffer.from("b")]) },
+    );
+    await expect(handler(message)).rejects.toBeInstanceOf(OwnSideFault);
+    expect(staged).toHaveLength(1);
+    expect(staged[0].name).toBe("b.pdf");
+    expect(tally.messages).toBe(0);
+  });
+
+  it("does not try the other parts when the connection dropped", async () => {
+    const { handler, staged } = setup();
+    const lost = Object.assign(new Error("connection lost"), {
+      code: "NoConnection",
+    });
+    const { message } = mail(
+      [
+        node("2", "application/pdf", "a.pdf"),
+        node("3", "application/pdf", "b.pdf"),
+      ],
+      { "2": lost, "3": PDF },
+    );
+    await expect(handler(message)).rejects.toThrow("connection lost");
+    expect(staged).toHaveLength(0);
+  });
+
   it("counts a file the store refuses as invalid against the mail", async () => {
     const { handler, deps } = setup();
     vi.mocked(deps.stage).mockImplementationOnce(async () => {
