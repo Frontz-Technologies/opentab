@@ -12,6 +12,6 @@ export function useChartMoney(currency: string) {
   return {
     full: (n: number) => formatMoney(n, currency, { numberFormat }),
     axis: (n: number) =>
-      formatMoney(n, currency, { compact: "auto", numberFormat }),
+      formatMoney(n, currency, { compact: true, numberFormat }),
   };
 }
