@@ -5,8 +5,16 @@ import {
   REVENUE_CREDIT_NOTE_STATUSES,
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
-import { inList, rowsOf, netBaseAmount, grossBaseAmount } from "./sql";
+import {
+  inList,
+  rowsOf,
+  netBaseAmount,
+  grossBaseAmount,
+  invoiceCounts,
+  creditNoteCounts,
+} from "./sql";
 import type { DbInstance } from "./sql";
+import { getCountryProvider } from "@/lib/country";
 import { resolveReclaimsVat } from "./vat-status";
 import type {
   RevenueByCientRow,
@@ -31,7 +39,9 @@ const outstandingFilter = (orgId: string) => sql`
 // Revenue is SUM(invoice.total - tax_amount) minus SUM(credit_note.total -
 // tax_amount) for the same period, so it never includes VAT. Which statuses
 // count is set in ./basis (REVENUE_INVOICE_STATUSES,
-// REVENUE_CREDIT_NOTE_STATUSES); cancelled documents are excluded on both sides.
+// REVENUE_CREDIT_NOTE_STATUSES); cancelled documents are excluded on both
+// sides, except a cancelled invoice credited in full: it counts in its own
+// period and its credit notes in theirs (invoiceCounts, creditNoteCounts).
 //
 // Multi-currency: every monetary column is multiplied by the row's
 // snapshotted exchange_rate so foreign-currency entries land in the
@@ -50,7 +60,7 @@ export async function getRevenue(
       SELECT COALESCE(SUM(${netBaseAmount()}), 0) AS total, COUNT(*)::int AS count
       FROM invoice
       WHERE org_id = ${orgId}
-        AND status IN (${REVENUE_INVOICE_IN})
+        AND ${invoiceCounts("invoice", REVENUE_INVOICE_IN)}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
     dbInstance.execute(sql`
@@ -58,6 +68,7 @@ export async function getRevenue(
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
+        AND ${creditNoteCounts("credit_note")}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
   ]);
@@ -85,7 +96,7 @@ export async function getRevenueByClient(
         SUM(${netBaseAmount()}) AS total, COUNT(*)::int AS invoice_count
       FROM invoice
       WHERE org_id = ${orgId}
-        AND status IN (${REVENUE_INVOICE_IN})
+        AND ${invoiceCounts("invoice", REVENUE_INVOICE_IN)}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY contact_id
     ),
@@ -96,6 +107,7 @@ export async function getRevenueByClient(
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
+        AND ${creditNoteCounts("credit_note")}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY contact_id
     )
@@ -139,7 +151,7 @@ export async function getRevenueByPeriod(
         SUM(${netBaseAmount()}) AS total
       FROM invoice
       WHERE org_id = ${orgId}
-        AND status IN (${REVENUE_INVOICE_IN})
+        AND ${invoiceCounts("invoice", REVENUE_INVOICE_IN)}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY bucket
     ),
@@ -149,6 +161,7 @@ export async function getRevenueByPeriod(
       FROM credit_note
       WHERE org_id = ${orgId}
         AND status IN (${REVENUE_CREDIT_NOTE_IN})
+        AND ${creditNoteCounts("credit_note")}
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY bucket
     )
@@ -202,9 +215,10 @@ export async function getExpensesByCategory(
   );
   const result = await dbInstance.execute(sql`
     SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
-      COALESCE(SUM(${amount}), 0) AS total
+      COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
     FROM expense e
-    LEFT JOIN expense_category ec ON ec.id = e.category_id
+    LEFT JOIN expense_category ec
+      ON ec.id = e.category_id AND ec.org_id = e.org_id
     WHERE e.org_id = ${orgId}
       AND e.expense_date BETWEEN ${startDate} AND ${endDate}
     GROUP BY e.category_id, ec.name
@@ -218,6 +232,7 @@ export async function getExpensesByCategory(
         categoryId: (r.category_id as string) ?? "",
         category: r.category as string,
         total: Number(r.total),
+        count: Number(r.count),
         percentage:
           totalExpenses > 0
             ? Math.round((Number(r.total) / totalExpenses) * 1000) / 10
@@ -379,7 +394,7 @@ export async function getOutputVat(
       FROM invoice_item ii
       JOIN invoice i ON i.id = ii.invoice_id
       WHERE i.org_id = ${orgId}
-        AND i.status IN (${REVENUE_INVOICE_IN})
+        AND ${invoiceCounts("i", REVENUE_INVOICE_IN)}
         AND i.issue_date BETWEEN ${startDate} AND ${endDate}
       UNION ALL
       SELECT ci.tax_rate,
@@ -389,6 +404,7 @@ export async function getOutputVat(
       JOIN credit_note c ON c.id = ci.credit_note_id
       WHERE c.org_id = ${orgId}
         AND c.status IN (${REVENUE_CREDIT_NOTE_IN})
+        AND ${creditNoteCounts("c")}
         AND c.issue_date BETWEEN ${startDate} AND ${endDate}
     )
     SELECT tax_rate, COALESCE(SUM(base), 0) AS taxable_base,
@@ -412,16 +428,67 @@ export async function getInputVat(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
+  const startDate = start.toISOString().slice(0, 10);
+  const endDate = end.toISOString().slice(0, 10);
+  // Known rates: the country's own, and any rate on this org's documents.
+  const countryResult = await dbInstance.execute(
+    sql`SELECT country_code FROM organisation WHERE id = ${orgId}`,
+  );
+  const country = rowsOf(countryResult)[0]?.country_code;
+  const countryRates = getCountryProvider(
+    typeof country === "string" ? country : null,
+  ).vatRates.map((v) => Number(v.rate));
+  const countryRatesSql = sql.raw(
+    `ARRAY[${countryRates.filter(Number.isFinite).join(", ")}]::numeric[]`,
+  );
   const result = await dbInstance.execute(sql`
-    SELECT ei.tax_rate,
-      COALESCE(SUM((ei.line_total::numeric - ei.tax_amount::numeric) * e.exchange_rate::numeric), 0) AS taxable_base,
-      COALESCE(SUM(ei.tax_amount::numeric * e.exchange_rate::numeric), 0) AS vat_amount
-    FROM expense_item ei
-    JOIN expense e ON e.id = ei.expense_id
-    WHERE e.org_id = ${orgId}
-      AND e.expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
-    GROUP BY ei.tax_rate
-    ORDER BY ei.tax_rate DESC
+    WITH known AS (
+      SELECT unnest(${countryRatesSql}) AS rate, 0 AS src
+      UNION
+      SELECT ei.tax_rate::numeric, 1 FROM expense_item ei
+        JOIN expense e ON e.id = ei.expense_id WHERE e.org_id = ${orgId}
+      UNION
+      SELECT ii.tax_rate::numeric, 1 FROM invoice_item ii
+        JOIN invoice i ON i.id = ii.invoice_id WHERE i.org_id = ${orgId}
+    ),
+    lines AS (
+      SELECT ei.tax_rate,
+        (ei.line_total::numeric - ei.tax_amount::numeric) * e.exchange_rate::numeric AS base,
+        ei.tax_amount::numeric * e.exchange_rate::numeric AS vat
+      FROM expense_item ei
+      JOIN expense e ON e.id = ei.expense_id
+      WHERE e.org_id = ${orgId}
+        AND e.expense_date BETWEEN ${startDate} AND ${endDate}
+      UNION ALL
+      -- An expense without lines (for example imported) counts from its
+      -- header. The header has no rate, so it takes a known rate whose VAT on
+      -- the base is within one cent of the header's tax (a small receipt
+      -- rounds to 24.1% otherwise): the country's rates first, then the
+      -- org's own, the nearest first. No such rate: tax / base, to 0.1. A
+      -- header whose tax is not smaller than its total gives no row.
+      SELECT CASE
+          WHEN e.tax_amount::numeric = 0 THEN 0
+          ELSE COALESCE(
+            (SELECT k.rate FROM known k
+              WHERE k.rate > 0
+                AND ABS(e.tax_amount::numeric - (e.total::numeric - e.tax_amount::numeric) * k.rate / 100) <= 0.01
+              ORDER BY k.src, ABS(e.tax_amount::numeric - (e.total::numeric - e.tax_amount::numeric) * k.rate / 100), k.rate
+              LIMIT 1),
+            ROUND(e.tax_amount::numeric / (e.total::numeric - e.tax_amount::numeric) * 100, 1))
+          END,
+        (e.total::numeric - e.tax_amount::numeric) * e.exchange_rate::numeric,
+        e.tax_amount::numeric * e.exchange_rate::numeric
+      FROM expense e
+      WHERE e.org_id = ${orgId}
+        AND e.expense_date BETWEEN ${startDate} AND ${endDate}
+        AND e.tax_amount::numeric < e.total::numeric
+        AND NOT EXISTS (SELECT 1 FROM expense_item x WHERE x.expense_id = e.id)
+    )
+    SELECT tax_rate, COALESCE(SUM(base), 0) AS taxable_base,
+      COALESCE(SUM(vat), 0) AS vat_amount
+    FROM lines
+    GROUP BY tax_rate
+    ORDER BY tax_rate DESC
   `);
   const rows = rowsOf(result);
   return rows.map((r) => ({

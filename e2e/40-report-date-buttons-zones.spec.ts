@@ -4,7 +4,9 @@ import { registerTestUser } from "./helpers";
 // The date buttons ask the server for the period, so the browser's own time
 // zone must not change which days they pick.
 const ZONES = ["Europe/Athens", "Pacific/Auckland", "America/Los_Angeles"];
-const BUTTONS = ["This Month", "This Quarter", "This Year", "Last year"];
+// Every button gives a different range than the one before it, and than both
+// default ranges, so the test can wait for the text to change each time.
+const BUTTONS = ["This Year", "This Month", "This Quarter", "Last year"];
 const PAGES = ["/reports/pnl", "/reports/vat"];
 
 for (const path of PAGES) {
@@ -25,10 +27,7 @@ for (const path of PAGES) {
         for (const name of BUTTONS) {
           const before = await picker.innerText();
           await page.getByRole("button", { name, exact: true }).click();
-          // Last year differs from the default month, so the text changes.
-          if (name !== "This Month") {
-            await expect(picker).not.toHaveText(before);
-          }
+          await expect(picker).not.toHaveText(before);
           ranges.push(await picker.innerText());
         }
         seen[timezoneId] = ranges;

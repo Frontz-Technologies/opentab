@@ -12,15 +12,19 @@ import { getVatReport, resolveReportPeriod } from "../actions";
 
 type Preset = "month" | "lastMonth" | "quarter" | "year" | "lastYear";
 
+interface VatClientProps {
+  defaultStart: string;
+  defaultEnd: string;
+  defaultPreset: Preset;
+  currency: string;
+}
+
 export function VatClient({
   defaultStart,
   defaultEnd,
+  defaultPreset,
   currency,
-}: {
-  defaultStart: string;
-  defaultEnd: string;
-  currency: string;
-}) {
+}: VatClientProps) {
   const t = useTranslations("reports");
   const numberFormat = useNumberFormat();
   const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
@@ -28,7 +32,9 @@ export function VatClient({
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<VatReportData | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [activePreset, setActivePreset] = useState<Preset | null>("month");
+  const [activePreset, setActivePreset] = useState<Preset | null>(
+    defaultPreset,
+  );
 
   useEffect(() => {
     startTransition(async () => {

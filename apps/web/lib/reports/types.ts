@@ -54,6 +54,8 @@ export interface ExpenseByCategoryRow {
   categoryId: string;
   category: string;
   total: number;
+  /** Number of expenses in the category. */
+  count: number;
   percentage: number;
 }
 
