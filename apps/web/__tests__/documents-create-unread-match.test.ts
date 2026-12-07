@@ -34,7 +34,11 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
-import { createExpenseFromSourceRecord, resolveFlag } from "@/lib/documents";
+import {
+  createExpenseFromSourceRecord,
+  isAmountLocked,
+  resolveFlag,
+} from "@/lib/documents";
 
 // "Create expense" on a mailbox file nobody could read, when the supplier
 // already has an expense with the same number.
@@ -163,6 +167,9 @@ describe("create expense from an unread file that may already be an expense", ()
       .from(expenseAttachments)
       .where(eq(expenseAttachments.expenseId, existing.id));
     expect(files).toHaveLength(1);
+    // No total was read: the link must not lock the expense's amount.
+    expect(linked.linkMethod).toBe("entered");
+    expect(await isAmountLocked(orgId, { expenseId: existing.id })).toBe(false);
   });
 
   it("makes a new expense when no expense has that supplier and number", async () => {
