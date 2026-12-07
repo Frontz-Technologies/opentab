@@ -122,7 +122,9 @@ export function readMoneyText(
     !s.includes(other)
   ) {
     const after = s.length - last - 1;
-    if (after === 3 && last >= 1 && last <= 3) isDecimal = false;
+    // A group of thousands never starts with a zero: "0.500" is a half.
+    if (after === 3 && last >= 1 && last <= 3 && s[0] !== "0")
+      isDecimal = false;
   }
 
   if (!isDecimal) return sign + s.replace(/[.,]/g, "");
