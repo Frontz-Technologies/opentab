@@ -244,6 +244,56 @@ describe("safeFetch", () => {
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
+  describe("allowedPorts", () => {
+    it("refuses a redirect to a listed-out port before connecting to it", async () => {
+      dnsAnswers("93.184.216.34");
+      replyWith(
+        {
+          status: 302,
+          headers: { location: "https://cdn.example.com:8443/b" },
+        },
+        { status: 200, body: "never" },
+      );
+
+      await expect(
+        safeFetch("https://files.example.com/a", { allowedPorts: [443] }),
+      ).rejects.toThrow("port");
+      expect(requestMock).toHaveBeenCalledTimes(1);
+      expect(lookupMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a first URL on a port that is not listed", async () => {
+      await expect(
+        safeFetch("https://files.example.com:8443/a", { allowedPorts: [443] }),
+      ).rejects.toThrow("port");
+      expect(lookupMock).not.toHaveBeenCalled();
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    it("treats a URL with no port as 443 and follows a redirect to 443", async () => {
+      dnsAnswers("93.184.216.34");
+      replyWith(
+        {
+          status: 302,
+          headers: { location: "https://cdn.example.com:443/b" },
+        },
+        { status: 200, body: "final" },
+      );
+
+      const res = await safeFetch("https://files.example.com/a", {
+        allowedPorts: [443],
+      });
+      expect(res.body.toString()).toBe("final");
+    });
+
+    it("keeps any port allowed when the option is not given", async () => {
+      dnsAnswers("93.184.216.34");
+      replyWith({ status: 200, body: "ok" });
+      const res = await safeFetch("https://files.example.com:8443/a");
+      expect(res.status).toBe(200);
+    });
+  });
+
   it("allows 5 redirects and refuses a sixth", async () => {
     dnsAnswers("93.184.216.34");
     const hop = (n: number): FakeReply => ({

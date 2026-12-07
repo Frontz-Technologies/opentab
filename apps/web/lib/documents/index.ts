@@ -30,7 +30,7 @@ export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments } from "./list";
-export { resolveFlag, confirmNoVat } from "./flags";
+export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { sourceRecordSchema } from "./types";
