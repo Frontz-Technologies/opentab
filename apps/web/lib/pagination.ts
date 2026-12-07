@@ -14,3 +14,13 @@ export function paginationOffset(
 ): number {
   return (page - 1) * pageSize;
 }
+
+/** The page to show: `page`, or the last page when it is past the end. */
+export function clampPage(
+  page: number,
+  totalItems: number,
+  pageSize = DEFAULT_PAGE_SIZE,
+): number {
+  const lastPage = Math.max(1, Math.ceil(totalItems / pageSize));
+  return Math.min(page, lastPage);
+}
