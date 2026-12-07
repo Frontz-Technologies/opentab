@@ -42,6 +42,7 @@ export type {
 } from "./group-exceptions";
 export {
   amountsChanged,
+  hasOpenAmountMismatch,
   isAmountEditBlocked,
   isAmountLocked,
 } from "./amount-lock";

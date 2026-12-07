@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { expenses, expenseItems, updateExpenseSchema } from "@/lib/entities";
 import {
@@ -145,11 +145,13 @@ async function writeExpense(
   input: {
     data: Parsed;
     totals: ReturnType<typeof calculateInvoiceTotals> | null;
+    /** Stored amounts per line, kept when no quantity, price or rate changed. */
+    keptLines: Array<{ taxAmount: string; lineTotal: string }> | null;
     exchangeRate: string;
     previousUpdatedAt: Date;
   },
 ) {
-  const { data, totals, exchangeRate, previousUpdatedAt } = input;
+  const { data, totals, keptLines, exchangeRate, previousUpdatedAt } = input;
   await tx
     .update(expenses)
     .set({
@@ -182,12 +184,14 @@ async function writeExpense(
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, id));
   await tx.insert(expenseItems).values(
     data.items.map((item, index) => {
-      const line = calculateLineTotal({
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        taxRate: item.taxRate,
-        usesInclusiveTax: data.usesInclusiveTax,
-      });
+      const line =
+        keptLines?.[index] ??
+        calculateLineTotal({
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          taxRate: item.taxRate,
+          usesInclusiveTax: data.usesInclusiveTax,
+        });
       return {
         expenseId: id,
         sortOrder: index,
@@ -203,13 +207,37 @@ async function writeExpense(
   );
 }
 
-async function hasItems(tx: ExpenseTx, id: string): Promise<boolean> {
-  const [item] = await tx
-    .select({ id: expenseItems.id })
+type StoredLine = typeof expenseItems.$inferSelect;
+
+async function storedLines(tx: ExpenseTx, id: string): Promise<StoredLine[]> {
+  return tx
+    .select()
     .from(expenseItems)
     .where(eq(expenseItems.expenseId, id))
-    .limit(1);
-  return Boolean(item);
+    .orderBy(asc(expenseItems.sortOrder));
+}
+
+/**
+ * True when the sent lines have the same quantity, price and rate as the
+ * stored ones, in the same order, under the same tax mode. The stored amounts
+ * of such lines stay: they may not recompute exactly (for example after they
+ * were set to a received document's total).
+ */
+function sameAmounts(
+  sent: Parsed["items"],
+  stored: StoredLine[],
+  inclusive: { sent: boolean; stored: boolean },
+): boolean {
+  return (
+    inclusive.sent === inclusive.stored &&
+    sent.length === stored.length &&
+    sent.every(
+      (item, i) =>
+        Number(item.quantity) === Number(stored[i].quantity) &&
+        Number(item.unitPrice) === Number(stored[i].unitPrice) &&
+        Number(item.taxRate) === Number(stored[i].taxRate),
+    )
+  );
 }
 
 /**
@@ -282,10 +310,26 @@ export async function runUpdateExpense(
         locked.expenseDate !== existing.expenseDate;
       if (stale) return fail("changedElsewhere", expenseVersion(locked));
 
-      if (!totals && (await hasItems(tx, id))) return fail("itemsRequired");
+      const stored = await storedLines(tx, id);
+      if (!totals && stored.length > 0) return fail("itemsRequired");
+
+      // Nothing that feeds the amounts changed: keep what is stored.
+      const keep =
+        totals !== null &&
+        sameAmounts(data.items, stored, {
+          sent: data.usesInclusiveTax,
+          stored: locked.usesInclusiveTax,
+        });
+      const finalTotals = keep
+        ? {
+            subtotal: locked.subtotal,
+            taxAmount: locked.taxAmount,
+            total: locked.total,
+          }
+        : totals;
 
       const next = {
-        total: totals?.total ?? locked.total,
+        total: finalTotals?.total ?? locked.total,
         currencyCode: data.currencyCode,
       };
       if (await isAmountEditBlocked(org.id, id, locked, next, tx)) {
@@ -294,7 +338,8 @@ export async function runUpdateExpense(
 
       await writeExpense(tx, org.id, id, {
         data,
-        totals,
+        totals: finalTotals,
+        keptLines: keep ? stored : null,
         exchangeRate,
         previousUpdatedAt: locked.updatedAt,
       });

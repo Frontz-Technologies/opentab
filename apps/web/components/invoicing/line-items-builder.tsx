@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Package, Plus, X } from "lucide-react";
 import type { Product } from "@opentab/db/schema";
@@ -42,6 +42,20 @@ interface LineItemsBuilderProps {
   /** When false, the per-row Description <Input> is hidden. The
    *  description column itself stays in the DB; this only affects render. */
   showDescription?: boolean;
+  /** Text shown under a row's name or price input, by row index. */
+  rowErrors?: Array<{ name?: string; unitPrice?: string } | undefined>;
+  /** When false, rows keep their saved amounts until the toggle flips or a
+   *  row is edited. Saved amounts may not recompute exactly. */
+  recalcOnMount?: boolean;
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-1 text-xs text-error">
+      {message}
+    </p>
+  );
 }
 
 /** The column header row is hidden on a phone, so each cell names itself. */
@@ -85,6 +99,8 @@ export function LineItemsBuilder({
   previewIds,
   onItemEdit,
   showDescription = true,
+  rowErrors,
+  recalcOnMount = true,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
 
@@ -155,7 +171,11 @@ export function LineItemsBuilder({
   // When the inclusive-tax toggle flips, recompute taxAmount/lineTotal for
   // every existing row. Without this, rows added before the flip keep stale
   // values until the user manually edits them.
+  const lastToggle = useRef(usesInclusiveTax);
   useEffect(() => {
+    const flipped = lastToggle.current !== usesInclusiveTax;
+    lastToggle.current = usesInclusiveTax;
+    if (!flipped && !recalcOnMount) return;
     let dirty = false;
     const updated = items.map((item) => {
       const recalced = recalcItem(item, usesInclusiveTax);
@@ -264,7 +284,9 @@ export function LineItemsBuilder({
                   onChange={(e) => updateItem(index, "name", e.target.value)}
                   placeholder={t("itemName")}
                   className="h-8 text-sm"
+                  aria-invalid={rowErrors?.[index]?.name ? true : undefined}
                 />
+                <FieldError message={rowErrors?.[index]?.name} />
                 {showDescription && (
                   <Input
                     value={item.description}
@@ -293,6 +315,7 @@ export function LineItemsBuilder({
                   decimalScale={2}
                   aria-label={t("unitPrice")}
                 />
+                <FieldError message={rowErrors?.[index]?.unitPrice} />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("taxRate")}</span>
