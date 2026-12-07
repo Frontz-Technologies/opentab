@@ -81,7 +81,8 @@ export {
   NOT_INVOICE_REASON,
 } from "./staged";
 export {
-  claimExpiredNotInvoiceFiles,
+  claimExpiredNotInvoiceFile,
+  listOrgsWithExpiredFiles,
   restoreExpiredFile,
 } from "./expire-files";
 export { completeSourceRecord } from "./complete";

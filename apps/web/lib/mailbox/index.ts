@@ -41,6 +41,7 @@ export { mergeCounts, emptyCounts, pushRecentSkipped } from "./tally";
 export type { RunCounts, SkippedItem } from "./tally";
 export { createMessageHandler } from "./handle-message";
 export { processMailboxPoll } from "./run";
+export { removeExpiredNotInvoiceFiles } from "./expire";
 export { processMailboxTick, isMailboxDue } from "./tick";
 export { requestMailboxPoll } from "./request";
 export type { RequestPollOutcome } from "./request";

@@ -79,6 +79,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
+import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import {
   getStagedSource,
@@ -189,7 +190,9 @@ describe("process-source-record", () => {
       "m",
       [],
     ]);
-    expect(ai.extract.mock.calls[0]).toHaveLength(6);
+    // The 7th argument is the last check before the file leaves.
+    expect(ai.extract.mock.calls[0]).toHaveLength(7);
+    expect(typeof ai.extract.mock.calls[0][6]).toBe("function");
   });
 
   it("keeps a file the model calls not an invoice, ignored, with the file", async () => {
@@ -303,6 +306,25 @@ describe("process-source-record", () => {
       }
     });
 
+    it("sends nothing when the mailbox is paused after the key was read, before the call goes out", async () => {
+      const id = await stage();
+      let sent = false;
+      ai.extract.mockImplementation(async (...args: unknown[]) => {
+        // The capability lookup inside the real function takes time.
+        await db()
+          .update(mailboxAccounts)
+          .set({ enabled: false })
+          .where(eq(mailboxAccounts.orgId, orgA));
+        const beforeSend = args[6] as () => Promise<boolean>;
+        if (!(await beforeSend())) throw new ExtractionDeclined();
+        sent = true;
+        return reading();
+      });
+      expect(await run(orgA, id)).toEqual({ status: "stopped" });
+      expect(sent).toBe(false);
+      expect((await stateOf(id)).read.state).toBe("stopped");
+    });
+
     it("makes no call when AI is switched off during the read", async () => {
       const id = await stage();
       storage.during = async () => {
@@ -376,7 +398,12 @@ describe("process-source-record", () => {
         })
         .where(eq(inboundDocuments.id, id));
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
-      expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeTruthy();
+      const row = await getStagedSource(orgA, id);
+      expect(row?.matchedExpenseId).toBeTruthy();
+      // Settling ran to an end, so the sweep must never settle it again.
+      expect(
+        (row?.rawPayloadJson as { read: { settled?: boolean } }).read.settled,
+      ).toBe(true);
       expect(ai.extract).not.toHaveBeenCalled();
     });
   });
