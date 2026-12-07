@@ -135,6 +135,24 @@ describe("MCP OAuth server: removing a consent ends its tokens", () => {
     expect(await refreshRows()).toHaveLength(0);
   });
 
+  it("checks the consent even when the request names no client (client assertion)", async () => {
+    const old = await connect();
+    await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
+    const res = await call(h, `${h.config.origin}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: old.refresh,
+      }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "invalid_grant",
+    );
+    expect(await refreshRows()).toHaveLength(0);
+  });
+
   it("a token from before a silent consent removal stays dead after a reconnect", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const old = await connect();

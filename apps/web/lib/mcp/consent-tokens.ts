@@ -53,9 +53,11 @@ export async function refuseRefreshWithoutConsent(
 ): Promise<void> {
   const body = ctx.body as Record<string, unknown> | undefined;
   if (body?.grant_type !== "refresh_token") return;
-  const { client_id: clientId, refresh_token: refreshToken } = body;
-  // Missing or odd input: the library's own checks answer it.
-  if (typeof clientId !== "string" || typeof refreshToken !== "string") return;
+  const { client_id: bodyClientId, refresh_token: refreshToken } = body;
+  // Missing or odd input: the library's own checks answer it. The client id
+  // is not required in the body (a client may authenticate with an assertion),
+  // so the row's own client is used below.
+  if (typeof refreshToken !== "string") return;
 
   const adapter = ctx.context.adapter;
   const row = await adapter.findOne<{
@@ -67,7 +69,10 @@ export async function refuseRefreshWithoutConsent(
     model: "oauthRefreshToken",
     where: [{ field: "token", value: hashToken(refreshToken) }],
   });
-  if (!row || row.clientId !== clientId) return;
+  if (!row) return;
+  // A different client sent it: the library refuses that itself.
+  if (typeof bodyClientId === "string" && bodyClientId !== row.clientId) return;
+  const clientId = row.clientId;
 
   const consent = await adapter.findOne<{ createdAt: Date }>({
     model: "oauthConsent",
@@ -81,6 +86,8 @@ export async function refuseRefreshWithoutConsent(
     throw invalidGrant();
   }
   // Issued before the consent that stands now: a leftover of an earlier one.
+  // Both times are whole seconds, so a token from the same second as a new
+  // consent passes; that is also the normal order of a fresh connect.
   if (new Date(row.createdAt) < new Date(consent.createdAt)) {
     await adapter.deleteMany({
       model: "oauthAccessToken",

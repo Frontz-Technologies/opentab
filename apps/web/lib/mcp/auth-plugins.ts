@@ -113,7 +113,7 @@ export function buildMcpAuthOptions(
 /**
  * What `auth-server.ts` spreads into its options: nothing while the flag is
  * off (no plugin is registered), the full set when on. A bad public URL
- * throws here, so the app refuses to start.
+ * switches the feature off with a log line, so sign-in keeps working.
  */
 export function mcpAuthOptions(
   env: Record<string, string | undefined> = process.env,
