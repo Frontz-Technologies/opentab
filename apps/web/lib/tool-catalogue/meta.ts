@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { eq, min } from "drizzle-orm";
+import { and, eq, min } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
+import { connectedStates } from "./connector-status";
 import type { ToolContext } from "./types";
 import { todayInZone } from "./period";
 
@@ -78,7 +79,9 @@ async function oldestSync(ctx: ToolContext): Promise<string | null> {
   const [row] = await (ctx.db ?? defaultDb)
     .select({ oldest: min(connectorSyncStates.lastSuccessAt) })
     .from(connectorSyncStates)
-    .where(eq(connectorSyncStates.orgId, ctx.orgId));
+    .where(
+      and(eq(connectorSyncStates.orgId, ctx.orgId), connectedStates(ctx.orgId)),
+    );
   return row?.oldest ? new Date(row.oldest).toISOString() : null;
 }
 
