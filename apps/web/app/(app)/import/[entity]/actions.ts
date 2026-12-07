@@ -542,6 +542,15 @@ async function creditNoteIdsWithLines(ids: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id));
 }
 
+// Keeps only the headers that have no lines yet, so a re-import adds none.
+async function headersWithoutLines(
+  idByKey: Map<string, string>,
+  idsWithLines: (ids: string[]) => Promise<Set<string>>,
+): Promise<Map<string, string>> {
+  const withLines = await idsWithLines([...idByKey.values()]);
+  return new Map([...idByKey].filter(([, id]) => !withLines.has(id)));
+}
+
 // Inserts the line-item rows for invoice + credit-note imports.
 // Called AFTER the header runImport step. Steps:
 //   1. Group source rows by their natural key (invoiceNumber or
@@ -610,21 +619,22 @@ async function insertLineItemsForHeaderImport(
           ),
         ),
       );
-    const keyToId = new Map(
-      headerRows
-        .filter((h): h is { id: string; importIdempotencyKey: string } =>
-          Boolean(h.importIdempotencyKey),
-        )
-        .map((h) => [h.importIdempotencyKey, h.id]),
+    const keyToId = await headersWithoutLines(
+      new Map(
+        headerRows
+          .filter((h): h is { id: string; importIdempotencyKey: string } =>
+            Boolean(h.importIdempotencyKey),
+          )
+          .map((h) => [h.importIdempotencyKey, h.id]),
+      ),
+      invoiceIdsWithLines,
     );
-
-    const withLines = await invoiceIdsWithLines([...keyToId.values()]);
 
     const itemRows: (typeof invoiceItems.$inferInsert)[] = [];
     for (const g of grouped) {
       const idempotencyKey = keyForGroup(g);
       const invoiceId = keyToId.get(idempotencyKey);
-      if (!invoiceId || withLines.has(invoiceId)) continue;
+      if (!invoiceId) continue; // header was a duplicate, or already has lines
       let sortOrder = 0;
       for (const line of g.lines) {
         const totals = calculateLineTotal({
@@ -690,21 +700,22 @@ async function insertLineItemsForHeaderImport(
         ),
       ),
     );
-  const keyToId = new Map(
-    headerRows
-      .filter((h): h is { id: string; importIdempotencyKey: string } =>
-        Boolean(h.importIdempotencyKey),
-      )
-      .map((h) => [h.importIdempotencyKey, h.id]),
+  const keyToId = await headersWithoutLines(
+    new Map(
+      headerRows
+        .filter((h): h is { id: string; importIdempotencyKey: string } =>
+          Boolean(h.importIdempotencyKey),
+        )
+        .map((h) => [h.importIdempotencyKey, h.id]),
+    ),
+    creditNoteIdsWithLines,
   );
-
-  const withLines = await creditNoteIdsWithLines([...keyToId.values()]);
 
   const itemRows: (typeof creditNoteItems.$inferInsert)[] = [];
   for (const g of grouped) {
     const idempotencyKey = keyForGroup(g);
     const creditNoteId = keyToId.get(idempotencyKey);
-    if (!creditNoteId || withLines.has(creditNoteId)) continue;
+    if (!creditNoteId) continue;
     let sortOrder = 0;
     for (const line of g.lines) {
       const totals = calculateLineTotal({
