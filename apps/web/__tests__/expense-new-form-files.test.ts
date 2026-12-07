@@ -178,9 +178,22 @@ describe("the same file checks on the new expense form", () => {
       expect(storage.deleteTempFile).toHaveBeenCalledTimes(1);
     });
 
+    it("refuses a stored file that cannot be read", async () => {
+      storage.getFile.mockRejectedValue(new Error("gone"));
+      const before = await countExpenses();
+      expect(await createExpense(form(claim()))).toEqual({
+        success: false,
+        error: { attachment: ["attachmentInvalid"] },
+      });
+      expect(await countExpenses()).toBe(before);
+    });
+
     it("attaches a real file, with type, size and hash read from its bytes", async () => {
       storage.getFile.mockResolvedValue(pdf);
-      const result = await createExpense(form(claim()));
+      // The client claims another type and size: the stored bytes decide.
+      const result = await createExpense(
+        form(claim({ mimeType: "image/png", fileSize: 5 })),
+      );
       expect(result.success).toBe(true);
       const [row] = await dbHolder.current
         .select()
