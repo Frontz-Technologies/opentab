@@ -50,5 +50,7 @@ describe("chart money", () => {
     });
     expect(result.current.full(1234.5)).toBe("$1,234.50");
     expect(result.current.axis(12500)).toBe("$12.5K");
+    // Short enough for a narrow axis, whatever the currency symbol.
+    expect(result.current.axis(8000)).toBe("$8K");
   });
 });
