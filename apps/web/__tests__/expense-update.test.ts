@@ -135,6 +135,12 @@ describe("updateExpense", () => {
       .where(eq(expenseItems.expenseId, id))
       .orderBy(expenseItems.sortOrder);
 
+  /** Sends each line with the id of the stored line at the same position. */
+  const withStoredIds = async (id: string, items: unknown[]) => {
+    const stored = await itemsOf(id);
+    return items.map((it, i) => ({ id: stored[i]?.id, ...(it as object) }));
+  };
+
   it("changes fields and lines, and the header equals the line sums", async () => {
     const e = await seedExpense(dbHolder.current, orgId);
     const result = await updateExpense(
@@ -373,7 +379,9 @@ describe("updateExpense", () => {
       await link(e.id);
       const result = await updateExpense(
         e.id,
-        form([line({ name: "Renamed" })], { notes: "only a note" }),
+        form(await withStoredIds(e.id, [line({ name: "Renamed" })]), {
+          notes: "only a note",
+        }),
       );
       expect(result).toEqual({ success: true });
       const row = await rowOf(e.id);
@@ -390,7 +398,10 @@ describe("updateExpense", () => {
 
     it("keeps the stored amounts of an unlocked expense too", async () => {
       const e = await seedScaled();
-      await updateExpense(e.id, form([line()], { notes: "n" }));
+      await updateExpense(
+        e.id,
+        form(await withStoredIds(e.id, [line()]), { notes: "n" }),
+      );
       expect((await rowOf(e.id)).total).toBe("130.00");
     });
 
@@ -436,14 +447,112 @@ describe("updateExpense", () => {
       ]);
       return e;
     };
-    const twoLines = (aPrice: string) => [
-      line({ name: "A", unitPrice: aPrice }),
-      line({ name: "B", unitPrice: "20.00" }),
-    ];
+    const lineA = (aPrice = "10.00") => line({ name: "A", unitPrice: aPrice });
+    const lineB = () => line({ name: "B", unitPrice: "20.00" });
+    const twoLines = async (id: string, aPrice: string) =>
+      form(await withStoredIds(id, [lineA(aPrice), lineB()]));
+    const totalsOf = async (id: string) => {
+      const row = await rowOf(id);
+      return [row.subtotal, row.taxAmount, row.total];
+    };
+
+    it("keeps the other line's stored amounts when the first line is deleted", async () => {
+      const e = await seedTwoScaled();
+      const [, b] = await itemsOf(e.id);
+      expect(
+        await updateExpense(e.id, form([{ id: b.id, ...lineB() }])),
+      ).toEqual({ success: true });
+      const [only] = await itemsOf(e.id);
+      expect([only.taxAmount, only.lineTotal]).toEqual(["5.00", "25.00"]);
+      expect(await totalsOf(e.id)).toEqual(["20.00", "5.00", "25.00"]);
+    });
+
+    it("keeps the header and the amounts when two lines swap places", async () => {
+      const e = await seedTwoScaled();
+      const [a, b] = await itemsOf(e.id);
+      const swapped = form([
+        { id: b.id, ...lineB() },
+        { id: a.id, ...lineA() },
+      ]);
+      expect(await updateExpense(e.id, swapped)).toEqual({ success: true });
+      const [first, second] = await itemsOf(e.id);
+      expect([first.name, first.lineTotal]).toEqual(["B", "25.00"]);
+      expect([second.name, second.lineTotal]).toEqual(["A", "12.50"]);
+      expect(await totalsOf(e.id)).toEqual(["30.00", "7.50", "37.50"]);
+    });
+
+    it("saves a swap on an expense linked to a received document", async () => {
+      const e = await seedTwoScaled();
+      await link(e.id);
+      const [a, b] = await itemsOf(e.id);
+      const swapped = form([
+        { id: b.id, ...lineB() },
+        { id: a.id, ...lineA() },
+      ]);
+      expect(await updateExpense(e.id, swapped)).toEqual({ success: true });
+      expect((await rowOf(e.id)).total).toBe("37.50");
+    });
+
+    it("treats a made-up id and another expense's line id as new lines", async () => {
+      const e = await seedTwoScaled();
+      const other = await seedTwoScaled();
+      const [otherA] = await itemsOf(other.id);
+      const result = await updateExpense(
+        e.id,
+        form([
+          { id: "00000000-0000-4000-8000-000000000001", ...lineA() },
+          { id: otherA.id, ...lineB() },
+        ]),
+      );
+      expect(result).toEqual({ success: true });
+      const [a, b] = await itemsOf(e.id);
+      expect([a.lineTotal, b.lineTotal]).toEqual(["12.40", "24.80"]);
+      // The other expense's line is untouched.
+      expect((await itemsOf(other.id))[0].id).toBe(otherA.id);
+    });
+
+    it("tells two identical lines apart by id, and a repeated id counts once", async () => {
+      const e = await seedExpense(dbHolder.current, orgId, {
+        total: "25.10",
+        subtotal: "20.00",
+        taxAmount: "5.10",
+      });
+      await dbHolder.current
+        .delete(expenseItems)
+        .where(eq(expenseItems.expenseId, e.id));
+      const stored = (lineTotal: string, sortOrder: number) => ({
+        expenseId: e.id,
+        sortOrder,
+        name: "Same",
+        unitPrice: "10.00",
+        taxRate: "24.00",
+        taxAmount: "2.50",
+        lineTotal,
+      });
+      await dbHolder.current
+        .insert(expenseItems)
+        .values([stored("12.50", 0), stored("12.60", 1)]);
+      const [, second] = await itemsOf(e.id);
+      const sent = () => line({ name: "Same", unitPrice: "10.00" });
+      // Delete the first: the second keeps its own 12.60, not the first's 12.50.
+      await updateExpense(e.id, form([{ id: second.id, ...sent() }]));
+      const [kept] = await itemsOf(e.id);
+      expect(kept.lineTotal).toBe("12.60");
+      // The same id twice: the first copy keeps it, the second is recomputed.
+      await updateExpense(
+        e.id,
+        form([
+          { id: kept.id, ...sent() },
+          { id: kept.id, ...sent() },
+        ]),
+      );
+      const rows = await itemsOf(e.id);
+      expect(rows.map((r) => r.lineTotal)).toEqual(["12.60", "12.40"]);
+    });
 
     it("recomputes only the line that changed", async () => {
       const e = await seedTwoScaled();
-      expect(await updateExpense(e.id, form(twoLines("10.50")))).toEqual({
+      expect(await updateExpense(e.id, await twoLines(e.id, "10.50"))).toEqual({
         success: true,
       });
       const [a, b] = await itemsOf(e.id);
@@ -462,7 +571,7 @@ describe("updateExpense", () => {
       const e = await seedTwoScaled();
       await link(e.id);
       // A at 10.08 gives 10.08 + 2.42 = 12.50, so with B kept the total is 37.50.
-      expect(await updateExpense(e.id, form(twoLines("10.08")))).toEqual({
+      expect(await updateExpense(e.id, await twoLines(e.id, "10.08"))).toEqual({
         success: true,
       });
       const row = await rowOf(e.id);
@@ -477,7 +586,7 @@ describe("updateExpense", () => {
     it("refuses a locked change that moves the total", async () => {
       const e = await seedTwoScaled();
       await link(e.id);
-      expect(await updateExpense(e.id, form(twoLines("10.50")))).toEqual({
+      expect(await updateExpense(e.id, await twoLines(e.id, "10.50"))).toEqual({
         success: false,
         error: { _: ["amountLocked"] },
       });

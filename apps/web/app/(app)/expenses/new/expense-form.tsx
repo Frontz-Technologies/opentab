@@ -499,6 +499,7 @@ export function ExpenseForm({
   }
 
   function handleSubmit() {
+    if (isUploading) return;
     if (!categoryId) {
       setError(t("categoryRequired"));
       return;
@@ -999,8 +1000,13 @@ export function ExpenseForm({
         >
           {t("clearAll")}
         </Button>
-        <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? t("saving") : t("save")}
+        {/* Saving now would leave the file out and in the temp folder. */}
+        <Button
+          onClick={handleSubmit}
+          disabled={isPending || isUploading}
+          data-testid="expense-save"
+        >
+          {isPending ? t("saving") : isUploading ? t("uploading") : t("save")}
         </Button>
       </div>
 

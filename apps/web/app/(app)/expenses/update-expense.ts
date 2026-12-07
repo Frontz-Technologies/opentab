@@ -13,6 +13,7 @@ import {
   CROSS_ORG_ACCESS_ERROR,
 } from "@/lib/security";
 import { createLogger } from "@/lib/logging";
+import { keepsStoredAmounts, matchStoredLines } from "./stored-line-match";
 
 const log = createLogger("expenses");
 
@@ -182,6 +183,9 @@ async function writeExpense(
     data.items.map((item, index) => {
       const line = amounts.lines[index];
       return {
+        // A line keeps its id across saves, so a form that was loaded before
+        // another save can still name it.
+        ...(line.storedId && { id: line.storedId }),
         expenseId: id,
         sortOrder: index,
         name: item.name,
@@ -206,17 +210,23 @@ async function storedLines(tx: ExpenseTx, id: string): Promise<StoredLine[]> {
     .orderBy(asc(expenseItems.sortOrder));
 }
 
-type LineAmounts = { taxAmount: string; lineTotal: string };
+/** `storedId` is the stored line a sent line stands for, if it has one. */
+type LineAmounts = {
+  storedId?: string;
+  taxAmount: string;
+  lineTotal: string;
+};
 
 const toCents = (amount: string) => Math.round(Number(amount) * 100);
 const fromCents = (cents: number) => (cents / 100).toFixed(2);
 
 /**
  * Amounts of every sent line, and the header totals. A line with the same
- * quantity, price and rate as the stored line at its position (under the same
+ * quantity, price and rate as the stored line it names by id (under the same
  * tax mode) keeps its stored amounts: they may not recompute exactly (for
  * example after they were set to a received document's total). Only the other
- * lines are recomputed. When no line changed, the stored header stays too.
+ * lines are recomputed. When the same stored lines are all sent unchanged
+ * (in any order), the stored header stays too.
  */
 function resolveAmounts(
   sent: Parsed["items"],
@@ -227,26 +237,27 @@ function resolveAmounts(
   let net = 0;
   let tax = 0;
   let unchanged = sent.length === stored.length;
+  const matched = matchStoredLines(sent, stored);
   const lines = sent.map((item, i): LineAmounts => {
-    const was = stored[i];
-    const same =
-      mode.sent === mode.stored &&
-      was !== undefined &&
-      Number(item.quantity) === Number(was.quantity) &&
-      Number(item.unitPrice) === Number(was.unitPrice) &&
-      Number(item.taxRate) === Number(was.taxRate);
+    const was = matched[i];
+    const same = keepsStoredAmounts(item, was, mode.sent === mode.stored);
     if (!same) unchanged = false;
-    const line = same
-      ? was
-      : calculateLineTotal({
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          taxRate: item.taxRate,
-          usesInclusiveTax: mode.sent,
-        });
+    const line =
+      same && was
+        ? was
+        : calculateLineTotal({
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            taxRate: item.taxRate,
+            usesInclusiveTax: mode.sent,
+          });
     tax += toCents(line.taxAmount);
     net += toCents(line.lineTotal) - toCents(line.taxAmount);
-    return { taxAmount: line.taxAmount, lineTotal: line.lineTotal };
+    return {
+      storedId: was?.id,
+      taxAmount: line.taxAmount,
+      lineTotal: line.lineTotal,
+    };
   });
   return {
     lines,
