@@ -2,6 +2,7 @@ import {
   and,
   eq,
   exists,
+  isNull,
   notExists,
   sql,
   TransactionRollbackError,
@@ -188,6 +189,8 @@ async function draftAndLink(
             eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
             // A flag raised since the early check still blocks the claim.
             closeFlagId ? undefined : notExists(openFlagOn(orgId)),
+            // An unread file: the reader job may have saved its amount since.
+            row.amount === null ? isNull(inboundDocuments.amount) : undefined,
           ),
         )
         .returning({ id: inboundDocuments.id });
