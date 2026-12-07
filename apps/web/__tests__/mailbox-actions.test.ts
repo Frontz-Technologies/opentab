@@ -9,11 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  mailboxAccounts,
-  connectorSyncStates,
-} from "@opentab/db/schema";
+import { organisations, mailboxAccounts } from "@opentab/db/schema";
 import { resetServer, server } from "./helpers/fake-imap";
 
 // The settings page actions: owner or admin only, the org from the session,
@@ -43,7 +39,6 @@ vi.mock("imapflow", async () => {
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import {
-  disconnectMailbox,
   saveMailbox,
   testMailbox,
 } from "@/app/(app)/settings/integrations/mailbox/actions";
@@ -111,10 +106,6 @@ describe("mailbox settings actions", () => {
       asRole(role, orgId);
       expect(await saveMailbox(form)).toEqual({ ok: false, code: "forbidden" });
       expect(await testMailbox(form)).toEqual({ ok: false, code: "forbidden" });
-      expect(await disconnectMailbox()).toEqual({
-        ok: false,
-        code: "forbidden",
-      });
     }
     getSessionMock.mockResolvedValue(null);
     expect(await saveMailbox(form)).toEqual({ ok: false, code: "forbidden" });
@@ -208,28 +199,5 @@ describe("mailbox settings actions", () => {
     const bad = await testMailbox(form);
     expect(bad).toEqual({ ok: false, code: "auth_failed" });
     expect(JSON.stringify(bad)).not.toContain(PASSWORD);
-  });
-
-  it("disconnects only the caller's own mailbox and its sync row", async () => {
-    const mine = await newOrg();
-    const theirs = await newOrg();
-    asRole("owner", theirs);
-    await saveMailbox(form);
-    asRole("owner", mine);
-    await saveMailbox(form);
-    const [account] = await rows(mine);
-    await dbHolder.current
-      .insert(connectorSyncStates)
-      .values({ orgId: mine, connector: `mailbox:${account.id}` });
-
-    expect(await disconnectMailbox()).toEqual({ ok: true });
-    expect(await rows(mine)).toHaveLength(0);
-    expect(
-      await dbHolder.current
-        .select()
-        .from(connectorSyncStates)
-        .where(eq(connectorSyncStates.orgId, mine)),
-    ).toHaveLength(0);
-    expect(await rows(theirs)).toHaveLength(1);
   });
 });

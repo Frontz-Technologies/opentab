@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  deleteMailboxAccount,
   saveMailboxAccount,
   testMailboxConnection,
   type MailboxFolder,
@@ -58,17 +57,4 @@ export async function testMailbox(input: unknown): Promise<TestResult> {
   const outcome = await testMailboxConnection(orgId, parsed.data);
   if (outcome.kind === "error") return { ok: false, code: outcome.code };
   return { ok: true, folders: outcome.folders };
-}
-
-/**
- * Deletes the saved password and stops reading. Documents already created and
- * files already received stay.
- */
-export async function disconnectMailbox(): Promise<SaveResult> {
-  const orgId = await adminOrgId();
-  if (!orgId) return { ok: false, code: "forbidden" };
-
-  await deleteMailboxAccount(orgId);
-  refresh();
-  return { ok: true };
 }

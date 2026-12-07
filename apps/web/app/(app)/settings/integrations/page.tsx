@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Bot, Coins, Mail, RefreshCw, Search } from "lucide-react";
+import { Bot, Coins, RefreshCw, Search } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
@@ -10,7 +10,6 @@ import { and, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
-import { getMailboxAccountView } from "@/lib/mailbox";
 
 export default async function IntegrationsPage() {
   const session = await getSession();
@@ -19,7 +18,6 @@ export default async function IntegrationsPage() {
   const t = await getTranslations("settingsIntegrations");
   const tFx = await getTranslations("settingsFx");
   const tBusinessLookup = await getTranslations("settingsBusinessLookup");
-  const tMailbox = await getTranslations("settings.mailbox");
   const tNav = await getTranslations("nav");
   const isOwnerOrAdmin = session.role === "owner" || session.role === "admin";
 
@@ -53,10 +51,6 @@ export default async function IntegrationsPage() {
   // The card shows "connected" when the deployment env supplies a key
   // (any feature gets a usable secret) or the per-org row is enabled.
   const aiKeyFromEnv = isOwnerOrAdmin && Boolean(getEnvAiApiKey());
-
-  const mailbox = isOwnerOrAdmin
-    ? await getMailboxAccountView(session.org.id)
-    : null;
 
   const statusLabels = {
     connected: t("connected"),
@@ -101,21 +95,6 @@ export default async function IntegrationsPage() {
                   : "not_configured"
               }
               statusLabels={statusLabels}
-            />
-          )}
-          {isOwnerOrAdmin && (
-            <IntegrationCard
-              icon={Mail}
-              name={tMailbox("title")}
-              description={tMailbox("cardDescription")}
-              href="/settings/integrations/mailbox"
-              status={mailbox?.enabled ? "connected" : "not_configured"}
-              statusLabels={{
-                connected: tMailbox("card.reading"),
-                notConfigured: mailbox
-                  ? tMailbox("card.paused")
-                  : tMailbox("card.notConnected"),
-              }}
             />
           )}
           <IntegrationCard
