@@ -24,6 +24,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
