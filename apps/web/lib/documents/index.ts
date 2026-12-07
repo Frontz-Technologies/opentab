@@ -19,11 +19,12 @@ export {
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
-export { linkDocumentToExpense } from "./link";
+export { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
 export type { Tx } from "./link";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+export { taxIdSql } from "./tax-id-sql";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments } from "./list";

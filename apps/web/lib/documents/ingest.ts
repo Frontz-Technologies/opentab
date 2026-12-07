@@ -264,6 +264,12 @@ export interface IngestOptions {
    * default one-item draft. It must be safe to run twice for one row.
    */
   build?: (row: InboundDocument) => Promise<{ expenseId: string }>;
+  /**
+   * Creates the external invoice for an unmatched issued record. Without it
+   * an issued record stays unmatched. It must be safe to run twice for one
+   * row, and it must never number, send or submit the invoice.
+   */
+  buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
   /** Match and link as usual, but never draft: the row stays unmatched. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason; nothing else happens. */
@@ -431,8 +437,15 @@ async function matchAndBuild(
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 
+  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    if (options.manualOnly || !options.buildInvoice) {
+      return { kind: "unmatched", inboundDocumentId: row.id };
+    }
+    const { invoiceId } = await options.buildInvoice(row);
+    return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+  }
+
   if (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED ||
     options.manualOnly ||
     !(await canDraftWithRealRate(orgId, {
       currency: row.currency,
