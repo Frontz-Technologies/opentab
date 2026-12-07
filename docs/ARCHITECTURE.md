@@ -129,6 +129,16 @@ Better Auth manages its own session/account/verification tables alongside these.
 
 **Amount lock.** `isAmountLocked` is true for an expense with a live source link and for an external invoice. `updateExpense` then refuses a changed gross total or currency (category, VAT split and notes stay editable so a drafted expense can get its VAT rate), and `updateInvoice` refuses any edit of an external invoice.
 
+### myDATA inbound sync (`lib/country/providers/gr/integrations/mydata/inbound/`)
+
+The `mydata-sync` queue pulls received documents (`RequestDocs`, GET only) for every organisation with an active myDATA credential. Nothing here submits, cancels or issues anything. One BullMQ job scheduler per organisation fires every 4 hours; "Sync now" and the follow-up run after a page cap are plain jobs. Adds for one organisation are deduplicated while one is waiting or running, and `setGlobalConcurrency(1)` keeps one sync active across all worker processes. The worker reconciles the schedulers with the credentials at boot; saving or deleting credentials (both settings paths) schedules or unschedules, and a Redis failure never fails the save.
+
+Per page: fetch (no database), process every record, then save the cursor in one write that checks a revision (`cursor_json.rev`), so a stalled worker waking up late cannot overwrite a newer run. Every step of a record is idempotent: the `inbound_document` insert is unique per `(org, source, MARK)`, and the expense carries `import_idempotency_key = sha256(org, source, MARK)`, inserted with its items and the link to the source row in one transaction. A crash before the cursor save refetches the page and finds every record stored; a crash between the source row and the expense leaves an UNMATCHED row that the repair step (`completeUnfinished`) completes at the start of the next run. A record that fails is counted with a short code, counts against five attempts per MARK (kept in the cursor, cleared by "Sync now"), and never blocks the others. A record that failed before any row was stored holds the baseline back (`partial`) until it gives up, so it is not lost.
+
+The cursor is one row per direction in `connector_sync_state` (`mydata:received`). MARKs are strings. The `mark` sent to AADE is the baseline of the whole chain; it moves to the largest MARK seen only when a chain ends with no gap. A continuation token is saved with each page, dropped when older than 24 hours, and dropped once per run when AADE refuses it. A cursor saved for another environment or user id is reset, so sandbox data never reaches a production cursor. Sandbox runs are dry runs (counts only) unless the operator sets `MYDATA_SANDBOX_WRITE`; never set it on a database with real books. The first sync starts on 1 January of the current year; `setStartDate` moves it (earlier rescans).
+
+`documentPolicy` maps each AADE invoice type to what happens to it. Received money documents become expenses (one item per VAT group, with AADE's own VAT amount). Credit types (5.1, 5.2, 8.5, 11.4, 13.31, 14.31) are stored UNMATCHED and never become an expense. Types the user records by hand (13.x, 14.x, 15.1, 16.1, rents and contracts) are stored UNMATCHED and never drafted. The POS payment record 8.4, 17.x, delivery documents and unknown types are stored IGNORED with a reason; classification and payment events are only counted. After an `auth` error scheduled runs retry once every 24 hours, "Sync now" always tries, and saving credentials or one success clears it.
+
 ### File storage keys
 
 Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Invoice attachment files are not in the manifest yet.
@@ -426,10 +436,10 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 
 `lib/reports/basis.ts` states what the queries count; the SQL reads the same constants.
 
-- **Revenue is net of VAT**: `SUM((total - tax_amount) * exchange_rate)` over invoices in status sent, partly paid, paid or published, minus published or sent credit notes, by issue date. A credit note reduces revenue once.
+- **Revenue is net of VAT**: `SUM((total - tax_amount) * exchange_rate)` over invoices in status sent, partly paid, paid or published, minus published or sent credit notes, by issue date. A credit note reduces revenue once. A cancelled invoice counts only when published or sent credit notes (same currency) credit it in full: it then counts in its own period and the notes in theirs. Any other cancelled invoice, and credit notes linked to it, count as nothing.
 - **Expenses** are net of VAT only when the business reclaims VAT. `organisation.vat_registered` decides (true, false, or null = detect: the business has issued an invoice that charged VAT). A business that does not reclaim VAT keeps expenses at the full amount, because VAT paid is a cost for it. `resolveReclaimsVat()` in `vat-status.ts` is the one place that answers this.
 - **Outstanding and overdue stay gross** (`balance`, what the client still owes) and count published, sent and partly paid invoices.
-- **VAT report**: output VAT counts the same invoices as revenue and subtracts credit notes; the taxable base is `line_total - tax_amount`, so base plus VAT equals the line totals also for tax-inclusive prices.
+- **VAT report**: output VAT counts the same invoices as revenue and subtracts credit notes; the taxable base is `line_total - tax_amount`, so base plus VAT equals the line totals also for tax-inclusive prices. Input VAT comes from expense lines; an expense without lines (for example imported) counts from its header, at the nearest known rate within one cent, and is left out when its tax is not below its total.
 - Read `total - tax_amount`, not `subtotal`: imported rows may leave `subtotal` unreliable.
 
 ### Cache Strategy
@@ -485,14 +495,17 @@ Tools are role-scoped: accountants see different capabilities than owners. Tool 
 
 ### Tool Catalogue
 
+The same tools are served to outside AI apps over MCP, read-only; see [mcp.md](mcp.md).
+
 `lib/tool-catalogue/` holds read-only tools that answer business questions with the same queries as the report pages (`lib/reports`). The chat route does not use it yet; it is the shared base for chat, MCP and dashboard widgets.
 
-- **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, MCP later) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.
+- **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, `adapters/mcp.ts`) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.
 - **Context is never model input.** `ToolContext` (org, user, role, locale, base currency, time zone, clock) is built on the server and closed over by the adapter. The schema the model sees has no org, user or role field.
 - **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
 - **Caveats.** `meta.caveats` lists known limits of a figure (an estimate, an assumption, data that is not modelled) as a fixed `code` plus English text. Add a code to `CAVEAT_TEXT` in `meta.ts` instead of writing the limit into prose.
 - **Periods** go through `resolvePeriod` (calendar months, quarters and years, comparison window one year earlier). Do not write another period parser.
 - **Untrusted strings.** Names and numbers from third-party documents pass through `sanitizeUntrusted` and are declared with `untrustedText(max)` in the output schema, so a tool that forgets to sanitize fails its own tests.
+- **Tax set-aside.** `get_tax_set_aside` is a rough estimate, labelled as one in every field (`isEstimate`, a fixed `statement`, `rules.reviewStatus`, one caveat per assumption). It takes the brackets and EFKA table from the country provider (`taxRules` names the one year they are for) and runs `calculateTax`; the tool only adds the year to date, the straight-line full year and the status checks. Each status other than `ok` returns no tax amount. To change a rate, change the provider table, not the tool.
 
 Adding a tool: write the definition with `defineCatalogueTool` in `tools/` (snake_case `verb_noun` name, read-only annotations, every input optional or defaulted, object output with `meta`); take numbers from `@/lib/reports` and the basis from `basis.ts`; use `untrustedText` for third-party strings; add it to `registry.ts`; test it with two organisations and a hostile name; compare it with the matching report.
 

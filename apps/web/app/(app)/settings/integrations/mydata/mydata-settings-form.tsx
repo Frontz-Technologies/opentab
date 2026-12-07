@@ -15,6 +15,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   saveMyDataCredentials,
   testMyDataConnection,
   deleteMyDataCredentials,
@@ -30,11 +38,17 @@ interface CredentialStatus {
 
 interface MyDataSettingsFormProps {
   credentials: CredentialStatus | null;
+  /** Start date already saved for the organisation, offered again when reconnecting. */
+  savedStartDate?: string;
 }
 
-export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
+export function MyDataSettingsForm({
+  credentials,
+  savedStartDate,
+}: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
+  const tSync = useTranslations("integrations.mydata.sync");
   const [isPending, startTransition] = useTransition();
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -44,6 +58,14 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
   const [environment, setEnvironment] = useState<string>(
     credentials?.environment ?? "sandbox",
   );
+  const [aadeUserId, setAadeUserId] = useState(credentials?.aadeUserId ?? "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  // A new environment or user id starts a fresh sync: say so before saving.
+  const startsFresh =
+    !!credentials &&
+    (environment !== credentials.environment ||
+      aadeUserId.trim() !== credentials.aadeUserId);
 
   function handleSubmit(formData: FormData) {
     startTransition(async () => {
@@ -78,7 +100,7 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
   }
 
   function handleDelete() {
-    if (!confirm(t("deleteConfirm"))) return;
+    setConfirmDelete(false);
     startTransition(async () => {
       await deleteMyDataCredentials();
       toast.success(t("deleteSuccess"));
@@ -142,7 +164,8 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
           <Input
             id="aadeUserId"
             name="aadeUserId"
-            defaultValue={credentials?.aadeUserId ?? ""}
+            value={aadeUserId}
+            onChange={(e) => setAadeUserId(e.target.value)}
             placeholder={t("aadeUserIdPlaceholder")}
             required
             aria-invalid={fieldErrors.aadeUserId ? true : undefined}
@@ -190,6 +213,37 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
           <p className="text-on-surface/50 text-xs">{t("environmentHelp")}</p>
         </div>
 
+        {!credentials && (
+          <div className="space-y-2">
+            <Label htmlFor="startDate">{tSync("startDateLabel")}</Label>
+            <Input
+              id="startDate"
+              name="startDate"
+              type="date"
+              className="w-48"
+              min="2021-01-01"
+              max={today}
+              defaultValue={savedStartDate ?? `${today.slice(0, 4)}-01-01`}
+              required
+              aria-invalid={fieldErrors.startDate ? true : undefined}
+            />
+            {fieldErrors.startDate && (
+              <p className="text-xs text-error">
+                {fieldErrors.startDate.join(". ")}
+              </p>
+            )}
+            <p className="text-on-surface/50 text-xs">
+              {tSync("startDateFirst")}
+            </p>
+          </div>
+        )}
+
+        {startsFresh && (
+          <p className="text-sm text-warning" role="status">
+            {tSync("switchWarning")}
+          </p>
+        )}
+
         {testResult && (
           <div
             className={`rounded-lg p-3 text-sm ${
@@ -208,7 +262,7 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
           {tCommon("decryptNotice")}
         </p>
 
-        <div className="flex gap-2 pt-2">
+        <div className="flex flex-wrap gap-2 pt-2">
           <Button type="submit" disabled={isPending}>
             {t("save")}
           </Button>
@@ -225,7 +279,7 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleDelete}
+                onClick={() => setConfirmDelete(true)}
                 disabled={isPending}
                 className="text-tertiary hover:text-tertiary/80"
               >
@@ -251,6 +305,23 @@ export function MyDataSettingsForm({ credentials }: MyDataSettingsFormProps) {
           {t("aadePortalLink")} &rarr;
         </a>
       </div>
+
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tSync("deleteTitle")}</DialogTitle>
+            <DialogDescription>{tSync("deleteBody")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+              {tSync("cancel")}
+            </Button>
+            <Button onClick={handleDelete} disabled={isPending}>
+              {tSync("deleteAction")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

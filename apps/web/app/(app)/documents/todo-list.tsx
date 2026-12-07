@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { formatMoney } from "@/lib/currency";
+import type { FormatMoneyOptions } from "@/lib/currency";
+import { formatAmount } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
 function hrefFor(row: ExceptionView): string | null {
@@ -18,9 +20,13 @@ function hrefFor(row: ExceptionView): string | null {
 export async function TodoList({
   groups,
   canEdit,
+  numberFormat,
+  categories,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
+  numberFormat: FormatMoneyOptions["numberFormat"];
+  categories: CategoryOption[];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -88,7 +94,7 @@ export async function TodoList({
                         row.date,
                         row.counterparty,
                         row.amount
-                          ? formatMoney(row.amount, row.currency, locale)
+                          ? formatAmount(row.amount, row.currency, numberFormat)
                           : null,
                       ]
                         .filter(Boolean)
@@ -98,20 +104,20 @@ export async function TodoList({
                       <p className="text-sm">
                         {flag.canonicalAmount
                           ? t("todo.yourAmount", {
-                              amount: formatMoney(
+                              amount: formatAmount(
                                 flag.canonicalAmount,
                                 row.currency,
-                                locale,
+                                numberFormat,
                               ),
                             })
                           : null}
                         {" · "}
                         {flag.documentAmount
                           ? t("todo.sourceAmount", {
-                              amount: formatMoney(
+                              amount: formatAmount(
                                 flag.documentAmount,
                                 row.currency,
-                                locale,
+                                numberFormat,
                               ),
                             })
                           : null}
@@ -126,6 +132,7 @@ export async function TodoList({
                       expenseId={row.expenseId}
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
+                      categories={categories}
                     />
                   ) : null}
                 </li>
