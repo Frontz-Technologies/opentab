@@ -1,8 +1,9 @@
+import { request as httpRequest } from "node:http";
 import { request } from "node:https";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { isIP } from "node:net";
 import {
-  assertPublicAddress,
+  assertPublicAddresses,
   type PublicAddress,
 } from "./assert-public-address";
 
@@ -20,6 +21,14 @@ export interface SafeFetchOptions {
   maxBytes?: number;
   /** Total time for the whole call, redirects included. */
   timeoutMs?: number;
+  /** Caller abort signal. Aborting rejects with the signal's own error. */
+  signal?: AbortSignal;
+  /**
+   * Opt-in for self-hosted deployments: allows `http:` and private,
+   * loopback and link-local addresses. The caller must take this from
+   * deployment config, never from user input.
+   */
+  allowPrivate?: boolean;
   /**
    * Ports a URL may use (a URL with no port counts as 443). Checked on the
    * first URL and on every redirect hop, before any DNS lookup or connection.
@@ -33,6 +42,14 @@ export interface SafeFetchResponse {
   headers: IncomingHttpHeaders;
   body: Buffer;
   /** Final URL after redirects. */
+  url: string;
+}
+
+export interface SafeFetchStreamResponse {
+  status: number;
+  headers: IncomingHttpHeaders;
+  /** Unread response stream. The caller must consume or destroy it. */
+  body: IncomingMessage;
   url: string;
 }
 
@@ -90,11 +107,13 @@ function requestOnce(
   body: string | Buffer | undefined,
   signal: AbortSignal,
 ): Promise<IncomingMessage> {
+  const secure = url.protocol === "https:";
+  const send = secure ? request : httpRequest;
   return new Promise((resolve, reject) => {
-    const req = request(
+    const req = send(
       {
         hostname,
-        port: url.port || 443,
+        port: url.port || (secure ? 443 : 80),
         path: `${url.pathname}${url.search}`,
         method,
         headers,
@@ -122,6 +141,55 @@ function requestOnce(
     req.on("error", reject);
     req.end(body);
   });
+}
+
+// Errors that mean no connection was made, so the next address may be tried.
+// Timeouts after connecting and aborts are not in this list. An address that
+// never answers uses the whole deadline on purpose; no later one is tried.
+const CONNECT_FAILURE_CODES = new Set([
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EADDRNOTAVAIL",
+  "EAFNOSUPPORT",
+]);
+
+function isConnectFailure(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && CONNECT_FAILURE_CODES.has(code);
+}
+
+/**
+ * Tries the validated addresses in resolver order. Only a failed connection
+ * moves on to the next one; once any address connected, its outcome is final.
+ */
+async function requestFirstReachable(
+  url: URL,
+  hostname: string,
+  targets: PublicAddress[],
+  method: string,
+  headers: Record<string, string>,
+  body: string | Buffer | undefined,
+  signal: AbortSignal,
+): Promise<IncomingMessage> {
+  let lastError: unknown;
+  for (const target of targets) {
+    try {
+      return await requestOnce(
+        url,
+        hostname,
+        target,
+        method,
+        headers,
+        body,
+        signal,
+      );
+    } catch (err) {
+      if (signal.aborted || !isConnectFailure(err)) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 async function readBody(
@@ -156,8 +224,9 @@ interface RequestState {
 /** Parses a URL and enforces the https-only, no-credentials rules. */
 function parseSafeUrl(
   raw: string,
-  allowedPorts: readonly number[] | undefined,
   base?: URL,
+  allowPrivate = false,
+  allowedPorts?: readonly number[],
 ): URL {
   let parsed: URL;
   try {
@@ -165,7 +234,8 @@ function parseSafeUrl(
   } catch {
     throw new SafeFetchError("Invalid URL");
   }
-  if (parsed.protocol !== "https:") {
+  const httpAllowed = allowPrivate && parsed.protocol === "http:";
+  if (parsed.protocol !== "https:" && !httpAllowed) {
     throw new SafeFetchError("Only https URLs are allowed");
   }
   if (parsed.username || parsed.password) {
@@ -199,26 +269,22 @@ function stateAfterRedirect(
   return { method, body, headers };
 }
 
+interface HopResult {
+  res: IncomingMessage;
+  url: string;
+}
+
 /**
- * HTTPS-only fetch for URLs that come from outside the app. Every hop
- * (the first request and each redirect) is checked: https scheme, no URL
- * credentials, and every DNS answer must be a public address. The socket
- * connects to the validated address, so a later DNS change cannot swap it.
+ * Sends the request and follows redirects up to `maxRedirects`, validating
+ * every hop. Returns the first non-redirect response head, body unread.
  */
-export async function safeFetch(
+async function openResponse(
   url: string,
-  opts: SafeFetchOptions = {},
-): Promise<SafeFetchResponse> {
-  const maxRedirects = Math.min(
-    opts.maxRedirects ?? SAFE_FETCH_DEFAULTS.maxRedirects,
-    SAFE_FETCH_DEFAULTS.maxRedirects,
-  );
-  const maxBytes = opts.maxBytes ?? SAFE_FETCH_DEFAULTS.maxBytes;
-  const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
+  opts: SafeFetchOptions,
+  maxRedirects: number,
+  signal: AbortSignal,
+): Promise<HopResult> {
+  const allowPrivate = opts.allowPrivate === true;
   let state: RequestState = {
     method: opts.method ?? "GET",
     body: opts.body,
@@ -226,46 +292,144 @@ export async function safeFetch(
   };
   let current = url;
 
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const parsed = parseSafeUrl(
+      current,
+      undefined,
+      allowPrivate,
+      opts.allowedPorts,
+    );
+    const hostname = stripBrackets(parsed.hostname);
+    const targets = await untilAborted(
+      assertPublicAddresses(hostname, { allowPrivate }),
+      signal,
+    );
+    const res = await requestFirstReachable(
+      parsed,
+      hostname,
+      targets,
+      state.method,
+      state.headers,
+      state.body,
+      signal,
+    );
+
+    const location = res.headers.location;
+    const status = res.statusCode ?? 0;
+    if (!REDIRECT_STATUSES.has(status) || !location) {
+      return { res, url: current };
+    }
+
+    res.resume();
+    if (hop === maxRedirects) {
+      throw new SafeFetchError(
+        maxRedirects === 0 ? "Redirects are not allowed" : "Too many redirects",
+      );
+    }
+    const next = parseSafeUrl(
+      location,
+      parsed,
+      allowPrivate,
+      opts.allowedPorts,
+    );
+    state = stateAfterRedirect(state, parsed, next, status);
+    current = next.toString();
+  }
+  throw new SafeFetchError("Too many redirects");
+}
+
+/** Timer plus optional caller signal, merged into one signal for the request. */
+function startDeadline(timeoutMs: number, caller?: AbortSignal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = caller
+    ? AbortSignal.any([controller.signal, caller])
+    : controller.signal;
+  return {
+    signal,
+    timedOut: () => controller.signal.aborted,
+    clear: () => clearTimeout(timer),
+  };
+}
+
+function clampRedirects(requested: number | undefined): number {
+  return Math.min(
+    requested ?? SAFE_FETCH_DEFAULTS.maxRedirects,
+    SAFE_FETCH_DEFAULTS.maxRedirects,
+  );
+}
+
+/**
+ * HTTPS-only fetch for URLs that come from outside the app. Every hop
+ * (the first request and each redirect) is checked: https scheme, no URL
+ * credentials, and every DNS answer must be a public address. The socket
+ * connects to the validated address, so a later DNS change cannot swap it.
+ * `maxRedirects: 0` refuses redirects.
+ */
+export async function safeFetch(
+  url: string,
+  opts: SafeFetchOptions = {},
+): Promise<SafeFetchResponse> {
+  const maxBytes = opts.maxBytes ?? SAFE_FETCH_DEFAULTS.maxBytes;
+  const deadline = startDeadline(
+    opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs,
+    opts.signal,
+  );
+
   try {
-    for (let hop = 0; hop <= maxRedirects; hop++) {
-      const parsed = parseSafeUrl(current, opts.allowedPorts);
-      const hostname = stripBrackets(parsed.hostname);
-      const target = await untilAborted(
-        assertPublicAddress(hostname),
-        controller.signal,
-      );
-      const res = await requestOnce(
-        parsed,
-        hostname,
-        target,
-        state.method,
-        state.headers,
-        state.body,
-        controller.signal,
-      );
-
-      const location = res.headers.location;
-      const status = res.statusCode ?? 0;
-      if (!REDIRECT_STATUSES.has(status) || !location) {
-        const data = await readBody(res, maxBytes);
-        return { status, headers: res.headers, body: data, url: current };
-      }
-
-      res.resume();
-      if (hop === maxRedirects) {
-        throw new SafeFetchError("Too many redirects");
-      }
-      const next = parseSafeUrl(location, opts.allowedPorts, parsed);
-      state = stateAfterRedirect(state, parsed, next, status);
-      current = next.toString();
-    }
-    throw new SafeFetchError("Too many redirects");
+    const { res, url: finalUrl } = await openResponse(
+      url,
+      opts,
+      clampRedirects(opts.maxRedirects),
+      deadline.signal,
+    );
+    const data = await readBody(res, maxBytes);
+    return {
+      status: res.statusCode ?? 0,
+      headers: res.headers,
+      body: data,
+      url: finalUrl,
+    };
   } catch (err) {
-    if (controller.signal.aborted) {
-      throw new SafeFetchError("Request timed out");
-    }
+    if (deadline.timedOut()) throw new SafeFetchError("Request timed out");
     throw err;
   } finally {
-    clearTimeout(timer);
+    deadline.clear();
+  }
+}
+
+/**
+ * Same checks as `safeFetch`, but returns the response as an unread stream
+ * with no size cap and no total-time cap, for long or streamed responses
+ * such as model output. `timeoutMs` only bounds the wait for the response
+ * head; after that the caller's `signal` is the way to cancel.
+ */
+export async function safeFetchStream(
+  url: string,
+  opts: SafeFetchOptions = {},
+): Promise<SafeFetchStreamResponse> {
+  const deadline = startDeadline(
+    opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs,
+    opts.signal,
+  );
+
+  try {
+    const { res, url: finalUrl } = await openResponse(
+      url,
+      opts,
+      clampRedirects(opts.maxRedirects),
+      deadline.signal,
+    );
+    return {
+      status: res.statusCode ?? 0,
+      headers: res.headers,
+      body: res,
+      url: finalUrl,
+    };
+  } catch (err) {
+    if (deadline.timedOut()) throw new SafeFetchError("Request timed out");
+    throw err;
+  } finally {
+    deadline.clear();
   }
 }
