@@ -2,10 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { expenses } from "@opentab/db/schema";
+import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { assertExpenseCategoryInOrg } from "@/lib/security";
 import {
   addFileToExpense,
   removeFileFromExpense,
+  lockExpense,
   MAX_RECEIPT_BYTES,
 } from "@/lib/expenses";
 
@@ -63,6 +68,44 @@ export async function addExpenseFile(
   });
   if (result.kind === "refused") return { success: false, error: result.code };
   refresh(expenseId);
+  return { success: true };
+}
+
+/**
+ * Sets the category of an expense of the caller's org, for the To do row
+ * "missing category". Changes nothing else.
+ */
+export async function setExpenseCategory(
+  expenseId: string,
+  categoryId: string,
+): Promise<
+  { success: true } | { success: false; error: "forbidden" | "notFound" }
+> {
+  const orgId = await writerOrgId();
+  if (!orgId) return { success: false, error: "forbidden" };
+  if (
+    !uuid.safeParse(expenseId).success ||
+    !uuid.safeParse(categoryId).success
+  ) {
+    return { success: false, error: "notFound" };
+  }
+  try {
+    await assertExpenseCategoryInOrg(db, categoryId, orgId);
+  } catch {
+    return { success: false, error: "notFound" };
+  }
+  const saved = await db.transaction(async (tx) => {
+    if (!(await lockExpense(tx, orgId, expenseId))) return false;
+    await tx
+      .update(expenses)
+      .set({ categoryId, updatedAt: new Date() })
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+    return true;
+  });
+  if (!saved) return { success: false, error: "notFound" };
+  refresh(expenseId);
+  revalidatePath("/reports");
+  revalidatePath("/dashboard");
   return { success: true };
 }
 

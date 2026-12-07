@@ -821,7 +821,11 @@
       "cancel": "Cancelar",
       "markDone": "Marcar como hecho",
       "doneTitle": "¿Marcar esto como hecho?",
-      "doneBody": "Sale de la lista de pendientes. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto."
+      "doneBody": "Sale de la lista de pendientes. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto.",
+      "editExpense": "Editar",
+      "category": "Categoría",
+      "chooseCategory": "Elija una categoría",
+      "saveCategory": "Guardar"
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",
@@ -837,7 +841,8 @@
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "unsupported": "Esta acción no está disponible para este elemento.",
       "forbidden": "Tu rol no puede modificar documentos.",
-      "error": "Algo salió mal. Inténtalo de nuevo."
+      "error": "Algo salió mal. Inténtalo de nuevo.",
+      "categorySaved": "Categoría guardada."
     }
   },
   "expenses": {
@@ -953,7 +958,7 @@
       "tooMany": "Un gasto puede tener hasta 10 archivos.",
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
-      "failed": "No se pudo añadir el archivo. Inténtelo de nuevo."
+      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
     }
   },
   "recurringExpenses": {

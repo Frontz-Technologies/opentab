@@ -48,7 +48,7 @@ export async function ExpenseAttachments({
               <a
                 href={`/api/files/${att.filePath}`}
                 download={att.fileName}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-on-surface-variant hover:bg-surface-container-high"
+                className="inline-flex items-center gap-1 p-2.5 rounded-md text-on-surface-variant hover:bg-surface-container-high"
                 aria-label={t("attachmentDownload")}
                 title={t("attachmentDownload")}
               >

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { formatAmount } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
 function hrefFor(row: ExceptionView): string | null {
@@ -18,9 +19,11 @@ function hrefFor(row: ExceptionView): string | null {
 export async function TodoList({
   groups,
   canEdit,
+  categories,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
+  categories: CategoryOption[];
 }) {
   const t = await getTranslations("documents");
   if (groups.length === 0) {
@@ -123,6 +126,7 @@ export async function TodoList({
                       expenseId={row.expenseId}
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
+                      categories={categories}
                     />
                   ) : null}
                 </li>
