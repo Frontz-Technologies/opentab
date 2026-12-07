@@ -224,6 +224,23 @@ describe("createMessageHandler", () => {
     expect(tally.messages).toBe(0);
   });
 
+  it("counts nothing against the mail when a bad part comes before a part that hit our own fault", async () => {
+    const { handler, deps } = setup();
+    vi.mocked(deps.stage)
+      .mockRejectedValueOnce(
+        Object.assign(new Error("db refused"), { code: "23505" }),
+      )
+      .mockRejectedValueOnce(new Error("storage down"));
+    const { message } = mail(
+      [
+        node("2", "application/pdf", "a.pdf"),
+        node("3", "application/pdf", "b.pdf"),
+      ],
+      { "2": PDF, "3": Buffer.concat([PDF, Buffer.from("b")]) },
+    );
+    await expect(handler(message)).rejects.toBeInstanceOf(OwnSideFault);
+  });
+
   it("does not try the other parts when the connection dropped", async () => {
     const { handler, staged } = setup();
     const lost = Object.assign(new Error("connection lost"), {

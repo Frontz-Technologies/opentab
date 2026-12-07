@@ -181,7 +181,10 @@ export function createMessageHandler(
           await handlePart(part);
         } catch (err) {
           if (err instanceof StopRun || isConnectionLost(err)) throw err;
-          partError ??= err;
+          // A fault of our own side wins: the mail is read again, uncounted.
+          if (partError === null || err instanceof OwnSideFault) {
+            partError = err;
+          }
         }
       }
       if (partError) throw partError;
