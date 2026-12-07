@@ -1063,7 +1063,9 @@
       "missingTitle": "Documents without a file",
       "exceptionsTitle": "Other items to review",
       "empty": "No documents in this month.",
-      "view": "View"
+      "view": "View",
+      "leftOut": "Cancelled and draft documents are left out on purpose.",
+      "andMore": "and {count} more"
     },
     "section": {
       "issued": "Issued",
@@ -1106,6 +1108,7 @@
     "missingFile": {
       "title": "Documents without a file",
       "intro": "These documents have no file attached. Add the files and build the package again.",
+      "leftOut": "Cancelled and draft documents are left out on purpose.",
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Issued",
       "received": "Received",

@@ -43,7 +43,10 @@ export async function loadMissingTranslator(
   return { t, locale };
 }
 
-/** The text of `MISSING.txt`: a title, an intro and one line per document. */
+/**
+ * The text of `MISSING.txt`: a title, an intro, a note on what is left out on
+ * purpose and one line per document.
+ */
 export function renderMissingText(t: Translate, lines: MissingLine[]): string {
   const dash = t("none");
   const body = lines.map((line) =>
@@ -54,5 +57,5 @@ export function renderMissingText(t: Translate, lines: MissingLine[]): string {
       number: line.number?.trim() || dash,
     }),
   );
-  return [t("title"), "", t("intro"), "", ...body, ""].join("\n");
+  return [t("title"), "", t("intro"), t("leftOut"), "", ...body, ""].join("\n");
 }
