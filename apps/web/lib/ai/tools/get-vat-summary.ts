@@ -13,7 +13,7 @@ export function createGetVatSummaryTool(orgId: string) {
 
   return defineTool({
     description:
-      "Get output VAT, input VAT, and net VAT payable for a time period.",
+      "Get output VAT, input VAT, and net VAT payable for a time period. Taxable bases exclude VAT; output VAT counts the same invoices as revenue and subtracts credit notes.",
     parameters: parameters,
     execute: async (args) => {
       const { period, year, quarter, month } = parameters.parse(args);

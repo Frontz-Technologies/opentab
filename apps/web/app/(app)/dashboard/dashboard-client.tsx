@@ -97,6 +97,11 @@ export function DashboardClient({
     <div className={isPending ? "opacity-60 transition-opacity" : ""}>
       <div className="mb-6">
         <PeriodSelector selected={period} onChange={handlePeriodChange} />
+        <p className="mt-3 text-xs text-on-surface-variant">
+          {data.expensesExcludeVat
+            ? t("basisNote")
+            : t("basisNoteVatNotReclaimed")}
+        </p>
       </div>
 
       {/* Insights go above the KPIs — actionable call-outs (overdue,

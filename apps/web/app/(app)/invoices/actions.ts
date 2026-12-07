@@ -163,6 +163,13 @@ export async function updateInvoice(id: string, formData: FormData) {
     };
   }
 
+  // An invoice that came from outside is a record of someone else's
+  // document: its values are not edited here.
+  if (existing.origin === "external") {
+    log.warn("attempted update on external invoice", { orgId, invoiceId: id });
+    return { success: false, error: { _: ["externalInvoiceLocked"] } };
+  }
+
   let rawItems: unknown;
   try {
     rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
@@ -484,7 +491,8 @@ export async function markAsPaid(id: string) {
   }
   if (
     invoice.status !== INVOICE_STATUS.SENT &&
-    invoice.status !== INVOICE_STATUS.PARTIAL
+    invoice.status !== INVOICE_STATUS.PARTIAL &&
+    invoice.status !== INVOICE_STATUS.PUBLISHED
   ) {
     log.warn("attempted mark-as-paid on invalid status", {
       orgId,
@@ -493,7 +501,7 @@ export async function markAsPaid(id: string) {
     });
     return {
       success: false,
-      error: "Only sent or partial invoices can be marked as paid",
+      error: "Only published, sent or partial invoices can be marked as paid",
     };
   }
 
