@@ -169,6 +169,24 @@ describe("MailboxForm", () => {
     ).toBeTruthy();
   });
 
+  it("offers a text field for the folder when the list was cut", async () => {
+    testMailbox.mockResolvedValue({
+      ok: true,
+      truncated: true,
+      folders: [{ path: "INBOX", messages: 3 }],
+    });
+    show(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Only the first 1 folders/)).toBeTruthy(),
+    );
+    expect(screen.getByText(/The list was cut/)).toBeTruthy();
+    const input = field("Folder to read");
+    expect(input.value).toBe("Invoices");
+    fireEvent.change(input, { target: { value: "Archive/2031" } });
+    expect(field("Folder to read").value).toBe("Archive/2031");
+  });
+
   it("words an error code and never echoes the typed password", async () => {
     testMailbox.mockResolvedValue({ ok: false, code: "auth_failed" });
     const { container } = show(saved);

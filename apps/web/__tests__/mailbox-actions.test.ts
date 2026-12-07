@@ -213,6 +213,7 @@ describe("mailbox settings actions", () => {
     const ok = await testMailbox(form);
     expect(ok).toEqual({
       ok: true,
+      truncated: false,
       folders: [
         { path: "INBOX", messages: 3 },
         { path: "Invoices", messages: 12 },

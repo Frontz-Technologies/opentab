@@ -40,7 +40,7 @@ export interface MailboxFolder {
 }
 
 export type TestMailboxOutcome =
-  | { kind: "ok"; folders: MailboxFolder[] }
+  | { kind: "ok"; folders: MailboxFolder[]; truncated: boolean }
   | { kind: "error"; code: MailboxErrorCode };
 
 /** What `pollMailbox` hands over per message. No subject, sender or body. */

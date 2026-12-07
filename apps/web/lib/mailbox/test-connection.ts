@@ -90,7 +90,7 @@ export async function testMailboxConnection(
       // A folder name longer than the settings accept could not be chosen anyway.
       return list
         .filter((f) => f.path.length <= MAX_FOLDER_PATH)
-        .slice(0, MAX_FOLDERS)
+        .slice(0, MAX_FOLDERS + 1)
         .map((f) => ({
           path: f.path,
           ...(f.specialUse ? { specialUse: f.specialUse } : {}),
@@ -105,7 +105,11 @@ export async function testMailboxConnection(
     return outcome;
   }
   log.info("mailbox test ok", { folders: outcome.value.length });
-  return { kind: "ok", folders: outcome.value };
+  return {
+    kind: "ok",
+    folders: outcome.value.slice(0, MAX_FOLDERS),
+    truncated: outcome.value.length > MAX_FOLDERS,
+  };
 }
 
 async function markTested(

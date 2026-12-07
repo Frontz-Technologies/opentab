@@ -32,6 +32,7 @@ export function MailboxForm({
   const t = useTranslations("settings.mailbox");
   const [v, setV] = useState<Values>(() => initialValues(account));
   const [folders, setFolders] = useState<FolderOption[] | null>(null);
+  const [listCut, setListCut] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [testNote, setTestNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -56,7 +57,12 @@ export function MailboxForm({
       const result = await testMailbox(connection());
       if (!result.ok) return setErrorCode(result.code);
       setFolders(result.folders);
-      setTestNote(t("testOk", { count: result.folders.length }));
+      setListCut(result.truncated);
+      setTestNote(
+        t(result.truncated ? "testCut" : "testOk", {
+          count: result.folders.length,
+        }),
+      );
     });
   }
 
@@ -104,6 +110,7 @@ export function MailboxForm({
 
       <FolderField
         folders={folders}
+        listCut={listCut}
         value={v.folder}
         onChange={(folder) => set({ folder })}
       />
