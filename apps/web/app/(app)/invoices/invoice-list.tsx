@@ -71,6 +71,19 @@ function getStatusColor(invoice: Invoice, today: string): string {
 
 type StatusFilter = "all" | "draft" | "sent" | "paid" | "overdue";
 
+function matchesStatus(
+  inv: Invoice,
+  filter: StatusFilter,
+  today: string,
+): boolean {
+  if (filter === "draft") return inv.status === INVOICE_STATUS.DRAFT;
+  if (filter === "sent")
+    return inv.status === INVOICE_STATUS.SENT && !isInvoiceOverdue(inv, today);
+  if (filter === "paid") return inv.status === INVOICE_STATUS.PAID;
+  if (filter === "overdue") return isInvoiceOverdue(inv, today);
+  return true;
+}
+
 function MyDataStatusIcon({ status }: { status: number | null }) {
   if (status === null) return null;
   if (status === COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED) {
@@ -130,19 +143,7 @@ export function InvoiceList({
       (inv.invoiceNumber?.toLowerCase().includes(search.toLowerCase()) ??
         false) ||
       inv.contactName.toLowerCase().includes(search.toLowerCase());
-
-    let matchesStatus = true;
-    if (statusFilter === "draft")
-      matchesStatus = inv.status === INVOICE_STATUS.DRAFT;
-    else if (statusFilter === "sent")
-      matchesStatus =
-        inv.status === INVOICE_STATUS.SENT && !isInvoiceOverdue(inv, today);
-    else if (statusFilter === "paid")
-      matchesStatus = inv.status === INVOICE_STATUS.PAID;
-    else if (statusFilter === "overdue")
-      matchesStatus = isInvoiceOverdue(inv, today);
-
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus(inv, statusFilter, today);
   });
 
   // "Overdue" is a server filter, so its count and pages cover every invoice,

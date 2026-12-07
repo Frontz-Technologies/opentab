@@ -44,14 +44,17 @@ export async function getDashboardData(
   const startKey = start.toISOString().slice(0, 10);
   const endKey = end.toISOString().slice(0, 10);
 
+  const prevRange = period === "all" ? null : comparisonRange({ start, end });
+  // A month, quarter or year still running is compared whole with the same
+  // dates last year, so the figure so far is the smaller one.
+  const unfinished = endKey > today;
+  const comparisonLabel = prevRange
+    ? t(unfinished ? "comparedWithSoFar" : "comparedWith")
+    : null;
+
   return getCachedOrCompute(
     `reports:${orgId}:dashboard:${period}:${startKey}:${endKey}:${today}`,
     async () => {
-      const prevRange =
-        period === "all" ? null : comparisonRange({ start, end });
-      // A month, quarter or year still running is compared whole with the
-      // same dates last year, so the figure so far is the smaller one.
-      const unfinished = endKey > today;
       const bucket = timeBucket(period);
 
       // Use Promise.allSettled to prevent one failed query from crashing the dashboard
@@ -125,9 +128,7 @@ export async function getDashboardData(
         expensesByCategory,
         period,
         expensesExcludeVat,
-        comparisonLabel: prevRange
-          ? t(unfinished ? "comparedWithSoFar" : "comparedWith")
-          : null,
+        comparisonLabel,
       };
 
       const insights = generateInsights({
