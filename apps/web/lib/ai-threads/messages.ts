@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { hasVisibleText } from "@/lib/visible-text";
 import { AI_THREAD_LIMITS } from "./limits";
 import type { MergeResult } from "./types";
 
@@ -85,9 +86,8 @@ function userTextOf(incoming: Record<string, unknown>): string | null {
       text += part.text;
   }
   text = stripNul(text);
-  // Spaces and zero-width marks alone are an empty message. The stored text
-  // is not changed: a joiner inside real text stays, emoji need it.
-  return text.replace(INVISIBLE, "").trim() === "" ? null : text;
+  // Spaces and invisible marks alone are an empty message; the text is kept as is.
+  return hasVisibleText(text) ? text : null;
 }
 
 /** Any approved call still waiting to run becomes a refusal, never a late run. */

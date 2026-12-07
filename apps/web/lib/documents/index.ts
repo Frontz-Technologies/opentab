@@ -7,6 +7,13 @@
  * Records are only read and linked. Nothing here issues an invoice or
  * submits anything to a tax system, and there is no network access.
  *
+ * Ingests of one organisation take turns. A connector must catch the error
+ * of each record on its own, so one failing record does not stop a batch:
+ * a record the schema rejects (a ZodError) is permanent, so skip it; an
+ * `OrgLockTimeoutError` stored nothing, so run the record again later.
+ * Any other error may come after the record was stored: run it again and
+ * expect `duplicate`.
+ *
  * @example
  *   import { ingestSourceRecord, listExceptions } from "@/lib/documents";
  *
@@ -19,17 +26,46 @@ export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
-export { listDocuments } from "./list";
+export { listDocuments, countDocuments } from "./list";
+export type { DocumentDirection, DocumentFilters } from "./list-filters";
+export { describeExceptions, describeGroups } from "./describe-exceptions";
+export type { ExceptionView } from "./describe-exceptions";
+export {
+  groupExceptions,
+  groupKey,
+  TODO_GROUP_LIMIT,
+} from "./group-exceptions";
+export type {
+  ExceptionGroup,
+  GroupKey,
+  KnownFlagKind,
+} from "./group-exceptions";
+export {
+  amountsChanged,
+  isAmountEditBlocked,
+  isAmountLocked,
+} from "./amount-lock";
+export {
+  createExpenseFromSourceRecord,
+  ignoreSourceRecord,
+} from "./draft-source-record";
+export type {
+  CreateFromSourceResult,
+  NotDraftableReason,
+} from "./draft-source-record";
+export type { DocumentBadge } from "./badges";
 export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
 export type { SearchOptions, SearchResult } from "./search";
 export { resolveFlag, confirmNoVat } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { sourceRecordSchema } from "./types";
+export { OrgLockTimeoutError } from "./lock";
 export type {
   DocumentRow,
   ExceptionKind,
   ExceptionRow,
+  FlagDetail,
   IngestOutcome,
   SourceRecord,
   SourceRecordInput,

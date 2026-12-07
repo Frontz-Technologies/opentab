@@ -151,7 +151,7 @@ export async function searchDocuments(
     source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
   };
 
-  const keys = await pageKeys(orgId, limit + 1, 0, filters);
+  const keys = await pageKeys(orgId, {}, limit + 1, 0, filters);
   const pageOfKeys = keys.slice(0, limit);
   const documents = await documentsForKeys(orgId, pageOfKeys);
   const last = documents[documents.length - 1];

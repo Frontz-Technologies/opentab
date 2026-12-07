@@ -27,6 +27,25 @@ export function AiMarkdown({ content }: AiMarkdownProps) {
               {children}
             </pre>
           ),
+          // Words keep whole inside a cell: the table scrolls in its box, and a
+          // very long word is cut at a maximum cell width.
+          table: ({ children }) => (
+            <div className="my-3 max-w-full overflow-x-auto">
+              <table className="w-max border-collapse text-xs">
+                {children}
+              </table>
+            </div>
+          ),
+          th: ({ children }) => (
+            <th className="max-w-64 min-w-20 border border-on-surface/10 px-2 py-1 text-left align-top font-semibold [overflow-wrap:break-word]">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="max-w-64 min-w-20 border border-on-surface/10 px-2 py-1 align-top [overflow-wrap:break-word]">
+              {children}
+            </td>
+          ),
           a: ({ href, children }) => {
             const label = String(children);
             return (
