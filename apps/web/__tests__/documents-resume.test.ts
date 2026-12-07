@@ -13,6 +13,7 @@ import {
   seedOrg,
   sourceRecord,
 } from "./helpers/documents-fixtures";
+import { db as appDb } from "@/lib/db";
 
 const { dbHolder, lock } = vi.hoisted(() => ({
   dbHolder: {
@@ -112,7 +113,7 @@ describe("resumeSourceRecord", () => {
       build: async (row) => {
         held = lock.held;
         const expense = await seedExpense(db(), orgId);
-        await db().transaction((tx) =>
+        await appDb.transaction((tx) =>
           linkDocumentToExpense(
             tx,
             orgId,
@@ -139,7 +140,7 @@ describe("resumeSourceRecord", () => {
       .where(eq(inboundDocuments.id, id));
     const expense = await seedExpense(db(), orgId);
 
-    const linked = await db().transaction((tx) =>
+    const linked = await appDb.transaction((tx) =>
       linkDocumentToExpense(
         tx,
         orgId,
