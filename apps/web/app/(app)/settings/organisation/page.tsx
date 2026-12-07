@@ -22,6 +22,7 @@ export default async function OrganisationSettingsPage() {
           efkaOptions={efkaOptions(
             getCountryProvider(session.org.countryCode),
             (level, amount) => t("efkaCategoryOption", { level, amount }),
+            session.user.locale,
           )}
           initialData={{
             name: session.org.name,

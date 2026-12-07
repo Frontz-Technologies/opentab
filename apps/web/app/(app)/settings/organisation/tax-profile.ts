@@ -1,5 +1,5 @@
 import type { CountryProvider } from "@/lib/country";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 import type { SessionContext } from "@/lib/session";
 import type { CompanyFormData } from "./company-form";
 
@@ -7,13 +7,14 @@ import type { CompanyFormData } from "./company-form";
 export function efkaOptions(
   provider: CountryProvider,
   label: (level: number, amount: string) => string,
+  locale: string,
 ): { value: string; label: string }[] | null {
   if (!provider.capabilities.taxProjection) return null;
   const categories = provider.socialSecurity?.selfEmployed.categories;
   return (
     categories?.map((c) => ({
       value: String(c.level),
-      label: label(c.level, formatCurrencyCompact(c.monthly)),
+      label: label(c.level, formatMoney(String(c.monthly), "EUR", locale)),
     })) ?? null
   );
 }

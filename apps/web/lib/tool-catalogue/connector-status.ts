@@ -27,8 +27,8 @@ export function connectedStates(orgId: string): SQL {
  */
 export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
   const db = ctx.db ?? defaultDb;
-  const [credentials] = await db
-    .select({ n: sql<number>`count(*)::int` })
+  const credentials = await db
+    .select({ kind: countryIntegrationCredentials.kind })
     .from(countryIntegrationCredentials)
     .where(
       and(
@@ -38,6 +38,7 @@ export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
     );
   const states = await db
     .select({
+      connector: connectorSyncStates.connector,
       lastSuccessAt: connectorSyncStates.lastSuccessAt,
       lastError: connectorSyncStates.lastError,
     })
@@ -46,11 +47,21 @@ export async function syncCaveats(ctx: ToolContext): Promise<CaveatCode[]> {
       and(eq(connectorSyncStates.orgId, ctx.orgId), connectedStates(ctx.orgId)),
     );
 
-  if ((credentials?.n ?? 0) === 0 && states.length === 0) {
+  if (credentials.length === 0 && states.length === 0) {
     return ["no_connectors"];
   }
+  // A connected myDATA that has no row for one of its two kinds never ran it.
+  const mydataMissing =
+    credentials.some((c) => c.kind === "mydata") &&
+    ["mydata:received", "mydata:transmitted"].some(
+      (name) => !states.some((s) => s.connector === name),
+    );
   const caveats: CaveatCode[] = [];
-  if (states.length === 0 || states.some((s) => s.lastSuccessAt === null)) {
+  if (
+    states.length === 0 ||
+    mydataMissing ||
+    states.some((s) => s.lastSuccessAt === null)
+  ) {
     caveats.push("never_synced");
   }
   if (states.some((s) => s.lastError)) caveats.push("sync_error");
