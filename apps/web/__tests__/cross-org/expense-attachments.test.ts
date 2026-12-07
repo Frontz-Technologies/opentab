@@ -8,10 +8,15 @@ import {
   afterEach,
   vi,
 } from "vitest";
+import { createHash } from "crypto";
 import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { eq } from "drizzle-orm";
+
+// A real PDF header: the upload reads the type from the bytes.
+const RECEIPT_TEXT = "%PDF-1.4 hello";
+const RECEIPT_HASH = createHash("sha256").update(RECEIPT_TEXT).digest("hex");
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
@@ -51,7 +56,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 // Disable AI extraction so the action returns immediately after the
 // duplicate check + file store — the test only cares about the dup gate.
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   isReceiptExtractionEnabled: vi.fn().mockResolvedValue(false),
   getAiSettingsSecret: vi.fn().mockResolvedValue(null),
 }));
@@ -104,10 +109,9 @@ describe("uploadAndExtractReceipt duplicate guard — cross-org isolation", () =
       fileName: "receipt.pdf",
       mimeType: "application/pdf",
       fileSize: 5,
-      // sha256("hello") — also what computeFileHash will return for the
+      // sha256 of the receipt text, which computeFileHash returns for the
       // "hello" buffer the action receives below.
-      fileHash:
-        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+      fileHash: RECEIPT_HASH,
     });
   });
 
@@ -161,7 +165,7 @@ describe("uploadAndExtractReceipt duplicate guard — cross-org isolation", () =
     const fd = new FormData();
     fd.set(
       "file",
-      new File(["hello"], "receipt.pdf", { type: "application/pdf" }),
+      new File([RECEIPT_TEXT], "receipt.pdf", { type: "application/pdf" }),
     );
     return fd;
   }
@@ -173,9 +177,7 @@ describe("uploadAndExtractReceipt duplicate guard — cross-org isolation", () =
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.fileInfo.fileHash).toBe(
-        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-      );
+      expect(result.fileInfo.fileHash).toBe(RECEIPT_HASH);
     }
   });
 
@@ -227,8 +229,7 @@ describe("uploadAndExtractReceipt duplicate guard — cross-org isolation", () =
       fileName: "receipt.pdf",
       mimeType: "application/pdf",
       fileSize: 5,
-      fileHash:
-        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+      fileHash: RECEIPT_HASH,
     });
 
     getSessionMock.mockResolvedValue(ownerSession(orgAId));
