@@ -8,6 +8,8 @@ export type MockScriptKind =
   | "error"
   | "expense"
   | "code"
+  | "table5"
+  | "table9"
   | "after-tool";
 export type MockChunk = Record<string, unknown> & { type: string };
 
@@ -32,6 +34,8 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:error]")) return "error";
   if (text.includes("[e2e:expense]")) return "expense";
   if (text.includes("[e2e:code]")) return "code";
+  if (text.includes("[e2e:table5]")) return "table5";
+  if (text.includes("[e2e:table9]")) return "table9";
   return "default";
 }
 
@@ -70,6 +74,19 @@ function textBlock(id: string, deltas: string[]): MockChunk[] {
   return chunks;
 }
 
+/** A markdown table with the given number of columns and two rows. */
+function mockTable(columns: number): string {
+  const row = (cell: (i: number) => string) =>
+    `| ${Array.from({ length: columns }, (_, i) => cell(i)).join(" | ")} |`;
+  return [
+    "Table:\n",
+    row((i) => (i === 0 ? "Status" : `Column ${i}`)),
+    row(() => "---"),
+    row((i) => (i === 0 ? "Overdue" : `value${i}`)),
+    row((i) => (i === 0 ? "Paid" : "long-word-".repeat(i === 1 ? 40 : 1))),
+  ].join("\n");
+}
+
 export function buildMockScript(kind: MockScriptKind): MockChunk[] {
   switch (kind) {
     case "default":
@@ -86,6 +103,10 @@ export function buildMockScript(kind: MockScriptKind): MockChunk[] {
         ]),
         finish("stop"),
       ];
+    case "table5":
+      return [...textBlock("t1", [mockTable(5)]), finish("stop")];
+    case "table9":
+      return [...textBlock("t1", [mockTable(9)]), finish("stop")];
     case "slow":
       return [...textBlock("t1", MOCK_SLOW_DELTAS), finish("stop")];
     case "error":

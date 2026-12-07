@@ -421,7 +421,7 @@ describe("POST /api/ai/chat", () => {
     });
 
     it("refuses a first message of only zero-width characters", async () => {
-      const response = await send(userMessage("\u200B\u200D \uFEFF"));
+      const response = await send(userMessage("\u200B\u00AD\u200D \uFEFF"));
       expect(response.status).toBe(400);
       expect(await storedMessages()).toHaveLength(0);
       expectModelNotRun();

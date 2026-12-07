@@ -195,6 +195,41 @@ test.describe("AI chat threads", () => {
     );
     expect(widened).toBeLessThanOrEqual(0);
 
+    // A table scrolls inside its own box, keeps words whole, and no cell
+    // grows past its maximum width.
+    for (const kind of ["table5", "table9"]) {
+      await send(page, `[e2e:${kind}] show table ${kind} ${tag}`);
+      const table = page.getByRole("table").last();
+      await expect(table).toBeVisible();
+      await expect(table.getByRole("cell", { name: "Overdue" })).toBeVisible();
+      const metrics = await table.evaluate((el) => {
+        const box = el.parentElement!;
+        const cells = [...el.querySelectorAll("td, th")];
+        const word = el.querySelector("td")!;
+        return {
+          boxOverflow: box.scrollWidth - box.clientWidth,
+          pageOverflow:
+            document.documentElement.scrollWidth - window.innerWidth,
+          widest: Math.max(
+            ...cells.map((c) => c.getBoundingClientRect().width),
+          ),
+          wordHeight: word.getBoundingClientRect().height,
+        };
+      });
+      expect(metrics.pageOverflow).toBeLessThanOrEqual(0);
+      expect(metrics.widest).toBeLessThanOrEqual(260);
+      // "Overdue" stays on one line, so its cell is one line tall.
+      expect(metrics.wordHeight).toBeLessThan(40);
+      if (kind === "table9") expect(metrics.boxOverflow).toBeGreaterThan(0);
+      const area = page
+        .getByTestId("ai-assistant-message")
+        .last()
+        .locator("..");
+      expect(
+        await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(0);
+    }
+
     // A long word wraps inside its bubble.
     const bubble = page.getByText(longWord).first();
     const overflow = await bubble.evaluate(
