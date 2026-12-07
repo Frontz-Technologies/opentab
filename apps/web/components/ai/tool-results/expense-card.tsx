@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { ToolBarChart } from "./bar-chart";
+import { ToolBarRows } from "./bar-rows";
 import { CardShell } from "./card-shell";
 import { labelOrFallback } from "./labels";
 import type { expenseView } from "./views";
@@ -35,19 +35,14 @@ export function ExpenseCard({ data }: { data: z.output<typeof expenseView> }) {
       meta={data.meta}
     >
       <div>
-        <p className="text-2xl font-semibold text-on-surface">
+        <p className="text-lg font-semibold tabular-nums text-on-surface sm:text-2xl">
           {money(data.total)}
         </p>
         <p className="text-xs text-on-surface/60">
           {t("expenses.count", { count: data.expenseCount })}
         </p>
       </div>
-      <ToolBarChart
-        horizontal
-        title={t("expenses.title")}
-        currency={currency}
-        data={rows}
-      />
+      <ToolBarRows currency={currency} data={rows} />
     </CardShell>
   );
 }

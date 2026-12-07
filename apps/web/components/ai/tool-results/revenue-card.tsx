@@ -22,7 +22,7 @@ export function RevenueCard({ data }: { data: z.output<typeof revenueView> }) {
   return (
     <CardShell title={t("revenue.title")} period={data.period} meta={data.meta}>
       <div>
-        <p className="text-2xl font-semibold text-on-surface">
+        <p className="text-lg font-semibold tabular-nums text-on-surface sm:text-2xl">
           {money(data.total)}
         </p>
         <p className="text-xs text-on-surface/60">

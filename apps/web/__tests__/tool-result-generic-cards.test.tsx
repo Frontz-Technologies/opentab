@@ -142,7 +142,7 @@ describe("expense breakdown card", () => {
     expect(text).not.toMatch(/\dK\b|\dM\b/);
     expect(text).toContain("expense date");
     expect(
-      container.querySelector('[data-testid="tool-bar-chart"]'),
+      container.querySelector('[data-testid="tool-bar-rows"]'),
     ).not.toBeNull();
     expect(container.querySelector("img")).toBeNull();
     expect(text).toContain("Unnamed category");
