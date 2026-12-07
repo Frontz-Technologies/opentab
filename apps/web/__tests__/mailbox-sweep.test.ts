@@ -9,7 +9,12 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments, organisations } from "@opentab/db/schema";
+import {
+  expenses,
+  inboundDocuments,
+  mailboxAccounts,
+  organisations,
+} from "@opentab/db/schema";
 import { resetServer, setMessages } from "./helpers/fake-imap";
 
 // The sweep must bring back files whose settling failed, never an expense the
@@ -291,6 +296,18 @@ describe("mailbox sweep", () => {
       });
       // 29 days: stays
       expect((await rowOf(young)).filePath).not.toBeNull();
+    });
+
+    it("removes old files even when the mailbox is paused", async () => {
+      const id = await notInvoice("paused", 40);
+      await db()
+        .update(mailboxAccounts)
+        .set({ enabled: false })
+        .where(eq(mailboxAccounts.orgId, orgId));
+      expect(await processMailboxPoll({ orgId })).toEqual({
+        status: "not_configured",
+      });
+      expect((await rowOf(id)).filePath).toBeNull();
     });
 
     it("tries again when the delete fails", async () => {

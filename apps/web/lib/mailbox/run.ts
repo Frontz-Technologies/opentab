@@ -157,7 +157,13 @@ export async function processMailboxPoll(
   const { orgId } = parsed.data;
 
   const row = await getAccountRow(orgId);
-  if (!row || !row.enabled) return { status: "not_configured" };
+  if (!row || !row.enabled) {
+    // The retention of old files does not depend on the mailbox being on.
+    await removeOldNonInvoices(orgId).catch(() =>
+      log.warn("removing old files failed"),
+    );
+    return { status: "not_configured" };
+  }
 
   const previous = await readSyncState(orgId, row.id);
   const tally: Partial<RunCounts> = {
