@@ -20,6 +20,8 @@ export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments } from "./list";
+export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export type { SearchOptions, SearchResult } from "./search";
 export { resolveFlag, confirmNoVat } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";

@@ -12,21 +12,33 @@ export {
   getOutstanding,
   getOutstandingAgeing,
   listOutstandingInvoices,
+  getExpenseTotal,
+  getExpensesByCategory,
 } from "./queries";
 export {
   REVENUE_BASIS,
   OUTSTANDING_BASIS,
+  expenseBasis,
   describeBasis,
   REVENUE_INVOICE_STATUSES,
   REVENUE_CREDIT_NOTE_STATUSES,
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
 export { resolveReclaimsVat } from "./vat-status";
+export { getVatPosition } from "./vat";
+export { vatPeriodRange } from "./vat-period";
+export type { VatPeriod, VatPeriodRange } from "./vat-period";
+export {
+  parseTaxSettings,
+  mergedTaxSettings,
+  taxSettingsSchema,
+} from "./tax/settings";
 export type { ReportBasis } from "./basis";
 export type {
   AgeingBucketName,
   AgeingBucketRow,
   OutstandingInvoiceRow,
+  ExpenseByCategoryRow,
   RevenueByCientRow,
   TimeBucketRow,
 } from "./types";
