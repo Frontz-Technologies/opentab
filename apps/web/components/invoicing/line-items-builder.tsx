@@ -43,7 +43,15 @@ interface LineItemsBuilderProps {
    *  description column itself stays in the DB; this only affects render. */
   showDescription?: boolean;
   /** Text shown under a row's name or price input, by row index. */
-  rowErrors?: Array<{ name?: string; unitPrice?: string } | undefined>;
+  rowErrors?: Array<
+    | {
+        name?: string;
+        quantity?: string;
+        unitPrice?: string;
+        taxRate?: string;
+      }
+    | undefined
+  >;
   /** When false, rows keep their saved amounts until the toggle flips or a
    *  row is edited. Saved amounts may not recompute exactly. */
   recalcOnMount?: boolean;
@@ -306,6 +314,7 @@ export function LineItemsBuilder({
                   decimalScale={4}
                   aria-label={t("quantity")}
                 />
+                <FieldError message={rowErrors?.[index]?.quantity} />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("unitPrice")}</span>
@@ -325,6 +334,7 @@ export function LineItemsBuilder({
                   decimalScale={2}
                   aria-label={t("taxRate")}
                 />
+                <FieldError message={rowErrors?.[index]?.taxRate} />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("taxAmount")}</span>

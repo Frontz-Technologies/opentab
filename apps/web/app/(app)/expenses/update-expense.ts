@@ -2,10 +2,7 @@ import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { expenses, expenseItems, updateExpenseSchema } from "@/lib/entities";
-import {
-  calculateLineTotal,
-  calculateInvoiceTotals,
-} from "@/lib/invoicing/calculations";
+import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { isSupportedCurrency } from "@/lib/currency";
 import { lockExpense, type ExpenseTx } from "@/lib/expenses";
@@ -134,8 +131,8 @@ function parseForm(formData: FormData) {
 type Parsed = Extract<ReturnType<typeof parseForm>, { ok: true }>["data"];
 
 /**
- * Writes the header and, when `totals` is set, replaces all lines. Without
- * `totals` the saved amounts, tax mode and lines stay as they are. Runs inside
+ * Writes the header and, when `amounts` is set, replaces all lines. Without
+ * `amounts` the saved amounts, tax mode and lines stay as they are. Runs inside
  * the locked transaction.
  */
 async function writeExpense(
@@ -144,14 +141,13 @@ async function writeExpense(
   id: string,
   input: {
     data: Parsed;
-    totals: ReturnType<typeof calculateInvoiceTotals> | null;
-    /** Stored amounts per line, kept when no quantity, price or rate changed. */
-    keptLines: Array<{ taxAmount: string; lineTotal: string }> | null;
+    amounts: ReturnType<typeof resolveAmounts> | null;
     exchangeRate: string;
     previousUpdatedAt: Date;
   },
 ) {
-  const { data, totals, keptLines, exchangeRate, previousUpdatedAt } = input;
+  const { data, amounts, exchangeRate, previousUpdatedAt } = input;
+  const totals = amounts?.totals;
   await tx
     .update(expenses)
     .set({
@@ -179,19 +175,12 @@ async function writeExpense(
     })
     .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
 
-  if (!totals) return;
+  if (!amounts) return;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, id));
   await tx.insert(expenseItems).values(
     data.items.map((item, index) => {
-      const line =
-        keptLines?.[index] ??
-        calculateLineTotal({
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          taxRate: item.taxRate,
-          usesInclusiveTax: data.usesInclusiveTax,
-        });
+      const line = amounts.lines[index];
       return {
         expenseId: id,
         sortOrder: index,
@@ -217,27 +206,58 @@ async function storedLines(tx: ExpenseTx, id: string): Promise<StoredLine[]> {
     .orderBy(asc(expenseItems.sortOrder));
 }
 
+type LineAmounts = { taxAmount: string; lineTotal: string };
+
+const toCents = (amount: string) => Math.round(Number(amount) * 100);
+const fromCents = (cents: number) => (cents / 100).toFixed(2);
+
 /**
- * True when the sent lines have the same quantity, price and rate as the
- * stored ones, in the same order, under the same tax mode. The stored amounts
- * of such lines stay: they may not recompute exactly (for example after they
- * were set to a received document's total).
+ * Amounts of every sent line, and the header totals. A line with the same
+ * quantity, price and rate as the stored line at its position (under the same
+ * tax mode) keeps its stored amounts: they may not recompute exactly (for
+ * example after they were set to a received document's total). Only the other
+ * lines are recomputed. When no line changed, the stored header stays too.
  */
-function sameAmounts(
+function resolveAmounts(
   sent: Parsed["items"],
   stored: StoredLine[],
-  inclusive: { sent: boolean; stored: boolean },
-): boolean {
-  return (
-    inclusive.sent === inclusive.stored &&
-    sent.length === stored.length &&
-    sent.every(
-      (item, i) =>
-        Number(item.quantity) === Number(stored[i].quantity) &&
-        Number(item.unitPrice) === Number(stored[i].unitPrice) &&
-        Number(item.taxRate) === Number(stored[i].taxRate),
-    )
-  );
+  mode: { sent: boolean; stored: boolean },
+  header: { subtotal: string; taxAmount: string; total: string },
+): { lines: LineAmounts[]; totals: typeof header } {
+  let net = 0;
+  let tax = 0;
+  let unchanged = sent.length === stored.length;
+  const lines = sent.map((item, i): LineAmounts => {
+    const was = stored[i];
+    const same =
+      mode.sent === mode.stored &&
+      was !== undefined &&
+      Number(item.quantity) === Number(was.quantity) &&
+      Number(item.unitPrice) === Number(was.unitPrice) &&
+      Number(item.taxRate) === Number(was.taxRate);
+    if (!same) unchanged = false;
+    const line = same
+      ? was
+      : calculateLineTotal({
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          taxRate: item.taxRate,
+          usesInclusiveTax: mode.sent,
+        });
+    tax += toCents(line.taxAmount);
+    net += toCents(line.lineTotal) - toCents(line.taxAmount);
+    return { taxAmount: line.taxAmount, lineTotal: line.lineTotal };
+  });
+  return {
+    lines,
+    totals: unchanged
+      ? header
+      : {
+          subtotal: fromCents(net),
+          taxAmount: fromCents(tax),
+          total: fromCents(net + tax),
+        },
+  };
 }
 
 /**
@@ -284,17 +304,7 @@ export async function runUpdateExpense(
 
   // No lines sent: valid only when the stored expense has none (checked in the
   // transaction). The stored amounts then stay.
-  const totals =
-    data.items.length === 0
-      ? null
-      : calculateInvoiceTotals(
-          data.items.map((i) => ({
-            quantity: i.quantity,
-            unitPrice: i.unitPrice,
-            taxRate: i.taxRate,
-          })),
-          data.usesInclusiveTax,
-        );
+  const hasLines = data.items.length > 0;
 
   try {
     return await db.transaction(async (tx): Promise<UpdateExpenseResult> => {
@@ -311,25 +321,24 @@ export async function runUpdateExpense(
       if (stale) return fail("changedElsewhere", expenseVersion(locked));
 
       const stored = await storedLines(tx, id);
-      if (!totals && stored.length > 0) return fail("itemsRequired");
+      if (!hasLines && stored.length > 0) return fail("itemsRequired");
 
-      // Nothing that feeds the amounts changed: keep what is stored.
-      const keep =
-        totals !== null &&
-        sameAmounts(data.items, stored, {
-          sent: data.usesInclusiveTax,
-          stored: locked.usesInclusiveTax,
-        });
-      const finalTotals = keep
-        ? {
-            subtotal: locked.subtotal,
-            taxAmount: locked.taxAmount,
-            total: locked.total,
-          }
-        : totals;
+      // Lines that did not change keep their stored amounts.
+      const amounts = hasLines
+        ? resolveAmounts(
+            data.items,
+            stored,
+            { sent: data.usesInclusiveTax, stored: locked.usesInclusiveTax },
+            {
+              subtotal: locked.subtotal,
+              taxAmount: locked.taxAmount,
+              total: locked.total,
+            },
+          )
+        : null;
 
       const next = {
-        total: finalTotals?.total ?? locked.total,
+        total: amounts?.totals.total ?? locked.total,
         currencyCode: data.currencyCode,
       };
       if (await isAmountEditBlocked(org.id, id, locked, next, tx)) {
@@ -338,8 +347,7 @@ export async function runUpdateExpense(
 
       await writeExpense(tx, org.id, id, {
         data,
-        totals: finalTotals,
-        keptLines: keep ? stored : null,
+        amounts,
         exchangeRate,
         previousUpdatedAt: locked.updatedAt,
       });
