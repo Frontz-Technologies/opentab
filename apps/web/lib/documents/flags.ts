@@ -20,7 +20,7 @@ import {
   openFlagOn,
   type NotDraftableReason,
 } from "./draft-source-record";
-import { linkDocumentToExpense } from "./link";
+import { linkDocumentToExpense, type Tx } from "./link";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -187,6 +187,46 @@ export type ConfirmNoVatResult =
   | { kind: "confirmed" }
   | { kind: "not_found" }
   | { kind: "unsupported" };
+
+/**
+ * Opens an `amount_mismatch` flag for a drafted expense whose total cannot
+ * follow the source document, so the user checks it on the to-do list. A flag
+ * of this kind for the same source row, open or already handled, is never
+ * raised twice. Meant to run in the same transaction as the draft.
+ */
+export async function raiseAmountMismatch(
+  tx: Tx,
+  orgId: string,
+  target: {
+    expenseId: string;
+    inboundDocumentId: string;
+    documentAmount: string;
+    canonicalAmount: string;
+  },
+): Promise<void> {
+  const [existing] = await tx
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, target.inboundDocumentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
+      ),
+    )
+    .limit(1);
+  if (existing) return;
+  await tx.insert(documentFlags).values({
+    orgId,
+    kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+    expenseId: target.expenseId,
+    inboundDocumentId: target.inboundDocumentId,
+    detailJson: {
+      documentAmount: target.documentAmount,
+      canonicalAmount: target.canonicalAmount,
+    },
+  });
+}
 
 /**
  * Records that a zero-VAT expense is correct, so it never shows up as

@@ -37,6 +37,14 @@ vi.mock("@/lib/ai/rate-limiter", () => ({
 
 vi.mock("@/lib/reports/queries", () => ({}));
 
+vi.mock("@/lib/tool-catalogue", () => ({
+  getToolContext: async () => ({
+    now: () => new Date("2026-12-10T12:00:00Z"),
+    timeZone: "UTC",
+  }),
+  todayInZone: () => "2026-12-10",
+}));
+
 vi.mock("@/lib/expenses/draft-expenses", () => ({
   createDraftExpense: createDraftExpenseMock,
 }));

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Bot, Coins, Mail, RefreshCw, Search } from "lucide-react";
+import { Bot, Coins, Mail, Plug, RefreshCw, Search } from "lucide-react";
+import { isMcpEnabled, listConnections } from "@/lib/mcp";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
@@ -60,6 +61,10 @@ export default async function IntegrationsPage() {
     : null;
 
   const mailboxState = mailboxCardState(mailbox);
+
+  const connectedApps = isMcpEnabled()
+    ? await listConnections(db, session.user.id)
+    : [];
 
   const statusLabels = {
     connected: t("connected"),
@@ -126,6 +131,16 @@ export default async function IntegrationsPage() {
                   }[mailboxState],
                 ),
               }}
+            />
+          )}
+          {isMcpEnabled() && (
+            <IntegrationCard
+              icon={Plug}
+              name={t("connectedAppsName")}
+              description={t("connectedAppsDescription")}
+              href="/settings/integrations/connected-apps"
+              status={connectedApps.length > 0 ? "connected" : "not_configured"}
+              statusLabels={statusLabels}
             />
           )}
           <IntegrationCard

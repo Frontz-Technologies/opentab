@@ -22,6 +22,13 @@ export interface InvoiceSpec {
   issuerName?: string;
   cancelledByMark?: string;
   aa?: string;
+  series?: string;
+  /** The client of an issued document; `null` for a retail receipt. */
+  counterpartVat?: string | null;
+  counterpartName?: string;
+  counterpartCountry?: string;
+  /** AADE payment method codes, one detail each. */
+  paymentTypes?: string[];
   /** Extra summary fields, for example fees or withholding. */
   summary?: Partial<ParsedInvoice["invoiceSummary"]>;
 }
@@ -48,8 +55,26 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
             name: spec.issuerName ?? "Supplier SA",
           },
         }),
+    ...(spec.counterpartVat === null
+      ? {}
+      : {
+          counterpart: {
+            vatNumber: spec.counterpartVat ?? "987654321",
+            country: spec.counterpartCountry ?? "GR",
+            branch: "0",
+            name: spec.counterpartName ?? "Client SA",
+          },
+        }),
+    ...(spec.paymentTypes
+      ? {
+          paymentMethods: spec.paymentTypes.map((type) => ({
+            type,
+            amount: gross,
+          })),
+        }
+      : {}),
     invoiceHeader: {
-      series: "A",
+      series: spec.series ?? "A",
       aa: spec.aa ?? mark.slice(-4),
       issueDate: spec.date ?? `${new Date().getUTCFullYear()}-03-10`,
       invoiceType: spec.type ?? "1.1",

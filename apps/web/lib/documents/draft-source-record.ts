@@ -226,7 +226,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     await createFlag(
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      match.target.id,
+      match.target,
       { id: row.id, amount: d.record.amount },
     );
     return { kind: "unsupported", reason: "flagged" };
