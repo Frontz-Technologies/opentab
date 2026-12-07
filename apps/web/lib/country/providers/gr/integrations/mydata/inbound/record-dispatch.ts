@@ -15,19 +15,19 @@ import {
   INVOICE_STATUS,
   invoices,
 } from "@opentab/db/schema";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { db } from "@/lib/db";
 import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
+import type { MydataCursor } from "./cursor";
 import {
   documentPolicy,
-  expenseInvoiceTypes,
   IGNORE_REASON,
   type PolicyResult,
 } from "./document-policy";
 import { buildExternalInvoice } from "./issued-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { BuildError, buildReceivedExpense } from "./received-builder";
+import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "./types";
 
 export interface RecordContext {
@@ -223,6 +223,22 @@ function dryRunRecord(
   else counts.skipped++;
 }
 
+/** An outcome that names a source row (and maybe a target) to cancel. */
+function hasCancellableTarget(
+  outcome: IngestOutcome,
+): outcome is Extract<
+  IngestOutcome,
+  { kind: "created" | "created_invoice" | "linked" | "unmatched" | "flagged" }
+> {
+  return (
+    outcome.kind === "created" ||
+    outcome.kind === "created_invoice" ||
+    outcome.kind === "linked" ||
+    outcome.kind === "unmatched" ||
+    outcome.kind === "flagged"
+  );
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -290,47 +306,9 @@ export async function dispatchInvoice(
     ignoreReason ?? (cancelledNew ? IGNORE_REASON.CANCELLED_IN_SOURCE : null),
   );
 
-  if (
-    invoice.cancelledByMark &&
-    (outcome.kind === "created" ||
-      outcome.kind === "created_invoice" ||
-      outcome.kind === "linked" ||
-      outcome.kind === "unmatched" ||
-      outcome.kind === "flagged")
-  ) {
+  if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
     await applyCancelledTarget(orgId, outcome);
   }
-}
-
-/** Mirrors the filter of the repair step: whether it will draft this row. */
-async function willBeRepaired(
-  orgId: string,
-  direction: MydataDirection,
-  rowId: string,
-  row: { payload: unknown; kind: string | null; currency: string | null },
-): Promise<boolean> {
-  const header = (row.payload as Partial<ParsedInvoice> | null)?.invoiceHeader;
-  if (
-    direction !== "received" ||
-    row.kind === "credit_note" ||
-    !header ||
-    !expenseInvoiceTypes().includes(header.invoiceType) ||
-    (row.currency !== null &&
-      !(SUPPORTED_CURRENCY_CODES as readonly string[]).includes(row.currency))
-  ) {
-    return false;
-  }
-  const [flag] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, rowId),
-      ),
-    )
-    .limit(1);
-  return !flag;
 }
 
 /**
@@ -343,6 +321,7 @@ async function willBeRepaired(
 export async function applyCancellation(
   ctx: RecordContext,
   event: { invoiceMark: string; cancellationMark: string },
+  cursor: MydataCursor,
 ): Promise<void> {
   const { orgId, counts } = ctx;
   const source = sourceForDirection(ctx.direction);
@@ -361,11 +340,7 @@ export async function applyCancellation(
   }
   if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
     const [current] = await db
-      .select({
-        payload: inboundDocuments.rawPayloadJson,
-        kind: inboundDocuments.kind,
-        currency: inboundDocuments.currency,
-      })
+      .select({ payload: inboundDocuments.rawPayloadJson })
       .from(inboundDocuments)
       .where(
         and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
@@ -389,11 +364,12 @@ export async function applyCancellation(
         );
     }
     // The repair step flags it once it builds the expense. A row it will
-    // never pick up (not drafted by type, or a person already has a flag for
-    // it) is flagged now, on the source row alone.
+    // never pick up (not drafted by type, a person already has a flag for
+    // it, or it gave up after five tries) is flagged now, on the source row
+    // alone.
     if (
       current &&
-      !(await willBeRepaired(orgId, ctx.direction, row.id, current))
+      !(await willBeRepaired(orgId, ctx.direction, cursor, row.id))
     ) {
       await flagCancelled(orgId, { inboundDocumentId: row.id });
     }

@@ -81,7 +81,9 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
         inArray(inboundDocuments.source, SOURCES),
         isNull(inboundDocuments.filePath),
         sql`jsonb_typeof(${inboundDocuments.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
-        sql`${link} ~ '[^[:space:]]'`,
+        // Blank the way `trim()` sees it: the database does not count the
+        // no-break space or the byte order mark as space.
+        sql`${link} ~ '[^[:space:]\\u00a0\\ufeff]'`,
         or(
           isNull(inboundDocuments.pdfState),
           sql`${inboundDocuments.pdfState} = ${STATE.PENDING}`,

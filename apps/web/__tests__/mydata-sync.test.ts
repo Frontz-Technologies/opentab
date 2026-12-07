@@ -570,6 +570,27 @@ describe("runMydataSync", () => {
       ]);
     });
 
+    it("a row that gave up after five tries gets the flag when its document is cancelled later", async () => {
+      m.requestPage.mockResolvedValueOnce(page([inv(1, { net: "90.00" })]));
+      await sync();
+      for (let i = 0; i < 5; i++) {
+        m.requestPage.mockResolvedValueOnce(page([]));
+        await sync();
+      }
+      expect((await cursor())?.attempts[mark(1)]).toBe(5);
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      const flags = await flagsOf();
+      expect(flags).toHaveLength(1);
+      expect(flags[0]).toMatchObject({
+        kind: "cancelled_in_source",
+        expenseId: null,
+      });
+      expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
+    });
+
     it("a row already flagged by a person's check gets the cancellation flag too", async () => {
       await seedExpense(db(), orgId, {
         contactVatNumber: "123456789",
