@@ -31,7 +31,10 @@ import {
 
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
-export { getSyncStatus } from "./inbound/status";
+export { isValidStartDate } from "./inbound/cursor";
+export { encrypt } from "./encryption";
+export { rescanHistory } from "./inbound/start-date";
+export { getSyncStatus, isSyncRunning } from "./inbound/status";
 export type { DirectionStatus, SyncStatus } from "./inbound/status";
 
 const log = createLogger("mydata");

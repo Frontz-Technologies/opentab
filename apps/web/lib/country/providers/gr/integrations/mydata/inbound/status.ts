@@ -116,20 +116,45 @@ function currentError(rows: StateRow[]): string | null {
   return (ran.length ? ran : rows).find((r) => r.lastError)?.lastError ?? null;
 }
 
-/** `running` is derived: a run started, none finished since, and it wrote lately. */
+/** A run started, none finished since (a failed one stores its error), and it wrote lately. */
+function hasRunningRun(rows: StateRow[], now: Date): boolean {
+  return rows.some(
+    (r) =>
+      r.lastStartedAt &&
+      !r.lastError &&
+      (!r.lastSuccessAt || r.lastStartedAt > r.lastSuccessAt) &&
+      now.getTime() - r.updatedAt.getTime() < RUNNING_STALE_MS,
+  );
+}
+
+/** `running` is derived; a stored error is shown first, whether or not a run is going. */
 export function deriveSyncPhase(
   rows: StateRow[],
   now: Date = new Date(),
 ): SyncPhase {
   if (currentError(rows)) return "error";
-  const running = rows.some(
-    (r) =>
-      r.lastStartedAt &&
-      (!r.lastSuccessAt || r.lastStartedAt > r.lastSuccessAt) &&
-      now.getTime() - r.updatedAt.getTime() < RUNNING_STALE_MS,
-  );
-  if (running) return "running";
+  if (hasRunningRun(rows, now)) return "running";
   return rows.some((r) => r.lastSuccessAt) ? "ok" : "never";
+}
+
+/** True while a run of this organisation started, has not finished and has stored no error: a failed run stores its error and counts as finished. */
+export async function isSyncRunning(
+  orgId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const rows = await db
+    .select()
+    .from(connectorSyncStates)
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        inArray(
+          connectorSyncStates.connector,
+          DIRECTIONS.map((d) => d.connector),
+        ),
+      ),
+    );
+  return hasRunningRun(rows, now);
 }
 
 function directionStatus(
