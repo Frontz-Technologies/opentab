@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import type { DocumentBadge } from "./badges";
 
 const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
 
@@ -105,12 +106,21 @@ export type ExceptionKind =
   | "unprocessed_source_record"
   | "open_flag";
 
+/** The amounts stored on a flag when it was raised. */
+export type FlagDetail = {
+  documentAmount: string | null;
+  canonicalAmount: string | null;
+};
+
 export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
   invoiceId: string | null;
   inboundDocumentId: string | null;
   flagId: string | null;
+  /** The flag's kind for an `open_flag` row. */
+  flagKind: string | null;
+  flagDetail: FlagDetail | null;
   /** ISO date used for the period filter, when the row has one. */
   date: string | null;
 };
@@ -118,11 +128,17 @@ export type ExceptionRow = {
 export type DocumentRow = {
   type: "expense" | "invoice" | "source";
   id: string;
-  date: string;
+  /** Null for a source row that has no issue date yet. */
+  date: string | null;
   number: string | null;
   counterparty: string | null;
-  amount: string;
+  /** Null for a source row that has no amount yet. */
+  amount: string | null;
   currency: string | null;
+  /** Stored file name of a source row, shown when nothing else identifies it. */
+  fileName: string | null;
   /** Distinct origins: "opentab" for in-app records plus linked source names. */
   foundIn: string[];
+  /** Where the document is found, for display: myDATA, Email, Upload, OpenTab. */
+  badges: DocumentBadge[];
 };

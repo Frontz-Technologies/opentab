@@ -299,7 +299,7 @@ describe("list_expense_exceptions", () => {
     const start = await run();
     expect(listed(start)).toContain(ids.E3);
 
-    expect(await confirmNoVat(ORG_A, ids.E3)).toBe(true);
+    expect(await confirmNoVat(ORG_A, ids.E3)).toEqual({ kind: "confirmed" });
     expect(listed(await run())).not.toContain(ids.E3);
 
     await db
