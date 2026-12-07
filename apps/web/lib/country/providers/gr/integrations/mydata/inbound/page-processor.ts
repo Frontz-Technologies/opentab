@@ -15,7 +15,11 @@ import {
   sourceForDirection,
   type RecordContext,
 } from "./record-dispatch";
-import type { RequestedDocPage } from "./types";
+import type {
+  ParsedCancellation,
+  ParsedInvoice,
+  RequestedDocPage,
+} from "./types";
 
 export interface PageOutcome {
   cursor: MydataCursor;
@@ -67,7 +71,38 @@ export async function processPage(
   const state: PageOutcome = { cursor, marks: [], partial: false };
   const source = sourceForDirection(ctx.direction);
 
-  for (const invoice of page.invoices) {
+  const runCancellation = (event: ParsedCancellation) => {
+    state.marks.push(event.cancellationMark);
+    return guarded(
+      ctx,
+      state,
+      event.cancellationMark,
+      () => applyCancellation(ctx, event, state.cursor),
+      async () => false,
+    );
+  };
+
+  // The order of a page must not change the result. A document that is
+  // cancelled on this page goes first, and its cancellation is applied right
+  // after it, so a document sent again under the same number never matches the
+  // invoice that is about to be cancelled. A cancellation for a document of an
+  // earlier run is applied before every document of the page.
+  const pageMarks = new Set(page.invoices.map((i) => i.mark));
+  const cancelledHere = new Set(
+    page.cancelledInvoices
+      .filter((e) => pageMarks.has(e.invoiceMark))
+      .map((e) => e.invoiceMark),
+  );
+  for (const event of page.cancelledInvoices) {
+    if (!cancelledHere.has(event.invoiceMark)) await runCancellation(event);
+  }
+  const isCancelled = (i: ParsedInvoice) =>
+    cancelledHere.has(i.mark) || !!i.cancelledByMark;
+  const ordered = [
+    ...page.invoices.filter(isCancelled),
+    ...page.invoices.filter((i) => !isCancelled(i)),
+  ];
+  for (const invoice of ordered) {
     state.marks.push(invoice.mark);
     await guarded(
       ctx,
@@ -76,18 +111,9 @@ export async function processPage(
       () => dispatchInvoice(ctx, invoice),
       async () => !!(await findSourceRow(ctx.orgId, source, invoice.mark)),
     );
-  }
-
-  // After the invoices, so a cancellation on the same page finds its target.
-  for (const event of page.cancelledInvoices) {
-    state.marks.push(event.cancellationMark);
-    await guarded(
-      ctx,
-      state,
-      event.cancellationMark,
-      () => applyCancellation(ctx, event),
-      async () => false,
-    );
+    for (const event of page.cancelledInvoices) {
+      if (event.invoiceMark === invoice.mark) await runCancellation(event);
+    }
   }
 
   // These events are not used, so one without a MARK loses nothing and must

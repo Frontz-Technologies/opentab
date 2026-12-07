@@ -9,14 +9,11 @@ import {
   Tooltip,
 } from "recharts";
 import { useChartTheme } from "@/hooks/use-chart-theme";
+import { useChartMoney } from "./use-chart-money";
 
 interface ClientData {
   displayName: string;
   total: number;
-}
-
-function formatCurrency(value: number): string {
-  return `\u20AC${value.toLocaleString("en", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
 function truncate(s: string, max: number): string {
@@ -26,9 +23,11 @@ function truncate(s: string, max: number): string {
 function CustomTooltip({
   active,
   payload,
+  formatCurrency,
 }: {
   active?: boolean;
   payload?: Array<{ payload: ClientData }>;
+  formatCurrency: (n: number) => string;
 }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
@@ -42,8 +41,15 @@ function CustomTooltip({
   );
 }
 
-export function RevenueByClientBar({ data }: { data: ClientData[] }) {
+export function RevenueByClientBar({
+  data,
+  currency,
+}: {
+  data: ClientData[];
+  currency: string;
+}) {
   const theme = useChartTheme();
+  const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
   if (!data.length) return null;
   const height = Math.max(200, data.length * 40);
   const sum = data.reduce((acc, d) => acc + d.total, 0);
@@ -56,7 +62,7 @@ export function RevenueByClientBar({ data }: { data: ClientData[] }) {
         <BarChart data={data} layout="vertical" margin={{ left: 10 }}>
           <XAxis
             type="number"
-            tickFormatter={formatCurrency}
+            tickFormatter={formatAxis}
             tick={{ fill: theme.tickText, fontSize: 12 }}
             axisLine={false}
             tickLine={false}
@@ -70,7 +76,9 @@ export function RevenueByClientBar({ data }: { data: ClientData[] }) {
             axisLine={false}
             tickLine={false}
           />
-          <Tooltip content={<CustomTooltip />} />
+          <Tooltip
+            content={<CustomTooltip formatCurrency={formatCurrency} />}
+          />
           <Bar dataKey="total" fill={theme.primary} radius={[0, 4, 4, 0]} />
         </BarChart>
       </ResponsiveContainer>

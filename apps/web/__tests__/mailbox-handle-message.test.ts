@@ -220,6 +220,46 @@ describe("createMessageHandler", () => {
     expect(err).toBeInstanceOf(ZodError);
   });
 
+  it.each([
+    ["22021", "bad data, as the driver raises it"],
+    ["23505", "a broken constraint, as the driver raises it"],
+  ])(
+    "counts a database refusal %s (%s) against the mail, also when Drizzle wraps it",
+    async (state) => {
+      const raw = Object.assign(new Error("db refused"), { code: state });
+      for (const thrown of [raw, new Error("Failed query", { cause: raw })]) {
+        const { handler, deps, tally } = setup();
+        vi.mocked(deps.stage).mockRejectedValueOnce(thrown);
+        const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+          "2": PDF,
+        });
+        const err = await handler(message).catch((e: unknown) => e);
+        expect(err).toBe(thrown);
+        expect(err).not.toBeInstanceOf(OwnSideFault);
+        expect(tally.messages).toBe(0);
+      }
+    },
+  );
+
+  it.each([
+    ["08006", "a lost connection"],
+    ["53300", "too many connections"],
+    ["ECONNREFUSED", "a refused socket"],
+  ])(
+    "counts nothing against the mail for %s (%s), also when Drizzle wraps it",
+    async (code) => {
+      const raw = Object.assign(new Error("down"), { code });
+      for (const thrown of [raw, new Error("Failed query", { cause: raw })]) {
+        const { handler, deps } = setup();
+        vi.mocked(deps.stage).mockRejectedValueOnce(thrown);
+        const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+          "2": PDF,
+        });
+        await expect(handler(message)).rejects.toBeInstanceOf(OwnSideFault);
+      }
+    },
+  );
+
   it("repairs a lone surrogate in a name before it is stored or tallied", async () => {
     const { handler, deps, staged, tally } = setup();
     // The store refuses a name that is not well formed, like the real one.

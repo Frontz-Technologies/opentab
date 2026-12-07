@@ -26,14 +26,20 @@ export {
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
-export { linkDocumentToExpense } from "./link";
+export { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
+export { isUuid } from "./ids";
+export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
+export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+export { taxIdSql } from "./tax-id-sql";
 export { listExceptions } from "./exceptions";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
+export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions, describeGroups } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
@@ -49,6 +55,7 @@ export type {
 } from "./group-exceptions";
 export {
   amountsChanged,
+  hasOpenAmountMismatch,
   isAmountEditBlocked,
   isAmountLocked,
 } from "./amount-lock";
@@ -61,7 +68,7 @@ export type {
   NotDraftableReason,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag, confirmNoVat } from "./flags";
+export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { sourceRecordSchema } from "./types";

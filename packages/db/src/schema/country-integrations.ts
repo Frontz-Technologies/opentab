@@ -34,6 +34,15 @@ export const INBOUND_DOCUMENT_STATUS = {
   CONFIRMED: 4,
 } as const;
 
+export const INBOUND_DOCUMENT_PDF_STATE = {
+  PENDING: "pending",
+  FETCHED: "fetched",
+  UNAVAILABLE: "unavailable",
+  BLOCKED: "blocked",
+  FAILED: "failed",
+  SKIPPED: "skipped",
+} as const;
+
 export const INBOUND_DOCUMENT_SOURCE = {
   MYDATA_RECEIVED: "mydata_received",
   MYDATA_TRANSMITTED: "mydata_transmitted",
@@ -155,6 +164,15 @@ export const inboundDocuments = pgTable(
     mimeType: varchar("mime_type", { length: 100 }),
     fileSize: integer("file_size"),
     fetchedAt: timestamp("fetched_at"),
+    // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
+    // Null state: no link, or not looked at yet.
+    pdfState: varchar("pdf_state", { length: 20 }),
+    pdfReason: varchar("pdf_reason", { length: 40 }),
+    pdfAttempts: integer("pdf_attempts").notNull().default(0),
+    pdfNextAttemptAt: timestamp("pdf_next_attempt_at"),
+    // sha256 of the link and the host only: the link itself can act as a token
+    pdfUrlHash: varchar("pdf_url_hash", { length: 64 }),
+    pdfHost: varchar("pdf_host", { length: 255 }),
     linkMethod: varchar("link_method", { length: 30 }),
     ignoreReason: text("ignore_reason"),
     status: integer("status")
@@ -181,6 +199,10 @@ export const inboundDocuments = pgTable(
     index("inbound_document_org_sha256_idx").on(
       table.orgId,
       table.contentSha256,
+    ),
+    index("inbound_document_pdf_state_idx").on(
+      table.pdfState,
+      table.pdfNextAttemptAt,
     ),
   ],
 );
