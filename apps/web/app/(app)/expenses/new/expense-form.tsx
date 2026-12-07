@@ -1,29 +1,86 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useUnsavedChangesWarning } from "@/hooks/use-unsaved-changes-warning";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { format, parseISO } from "date-fns";
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
+import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
+import { Hourglass, Upload, Paperclip, X, Info, Sparkles } from "lucide-react";
 import type {
   Contact,
   ExpenseCategory,
   ExpenseGroup,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { CurrencyCombobox } from "@/components/ui/currency-combobox";
+import type { SupportedCurrencyCode } from "@/lib/currency";
+import { DatePicker } from "@/components/ui/date-picker";
+import { CategoryCombobox } from "./category-combobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
+import type { ExpenseSeed } from "@/lib/expenses/seed-from-source";
 import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
+import {
+  acceptExtractionPreview,
+  discardPreview,
+  exitFieldPreview,
+  exitItemPreview,
+  type PreviewableFieldName,
+  type Snapshot,
+} from "@/lib/expenses/extraction-preview-state";
 import {
   createExpense,
   uploadAndExtractReceipt,
   cleanupTempAttachment,
+  lookupVat,
+  findContactByVat,
+  createSupplierContact,
   type UploadedFileInfo,
   type UploadReceiptResult,
 } from "../actions";
+import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
+import { detectCountryFromTaxId } from "@/lib/utils";
+import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
+import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-create-dialog";
+
+type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
+
+type FieldErrors = Record<string, string[] | undefined>;
+
+const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
+type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
+
+function formatExpenseError(
+  error: FieldErrors | string | undefined,
+  t: (key: KnownErrorKey) => string,
+): string {
+  if (typeof error === "string") return error;
+  if (error) {
+    for (const messages of Object.values(error)) {
+      const first = messages?.[0];
+      if (first && (KNOWN_ERROR_KEYS as readonly string[]).includes(first)) {
+        return t(first as KnownErrorKey);
+      }
+    }
+  }
+  return JSON.stringify(error);
+}
 
 interface ExpenseFormProps {
   contacts: Contact[];
@@ -32,6 +89,7 @@ interface ExpenseFormProps {
   defaultCurrency: string;
   defaultTaxRate: string;
   aiExtractionAvailable?: boolean;
+  seed?: ExpenseSeed | null;
 }
 
 export function ExpenseForm({
@@ -41,37 +99,93 @@ export function ExpenseForm({
   defaultCurrency,
   defaultTaxRate,
   aiExtractionAvailable = false,
+  seed = null,
 }: ExpenseFormProps) {
   const t = useTranslations("expenses");
+  const tContacts = useTranslations("contacts");
   const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [contactId, setContactId] = useState("");
-  const [supplierName, setSupplierName] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [contactId, setContactId] = useState(seed?.contactId ?? "");
+  const [supplierName, setSupplierName] = useState(seed?.contactName ?? "");
+  const [supplierVat, setSupplierVat] = useState("");
+  const [supplierLookupPending, setSupplierLookupPending] = useState(false);
+  const [vatMatchToast, setVatMatchToast] = useState<string | null>(null);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [vatMatchChecked, setVatMatchChecked] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState(seed?.categoryId ?? "");
+  // expenseDate intentionally NOT seeded — always defaults to today.
   const [expenseDate, setExpenseDate] = useState(
     new Date().toISOString().split("T")[0],
   );
   const [paymentDate, setPaymentDate] = useState("");
-  const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
-  const [usesInclusiveTax, setUsesInclusiveTax] = useState(false);
+  const [currencyCode, setCurrencyCode] = useState(
+    seed?.currencyCode ?? defaultCurrency,
+  );
+  const [usesInclusiveTax, setUsesInclusiveTax] = useState(
+    seed?.usesInclusiveTax ?? false,
+  );
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
-  const [description, setDescription] = useState("");
-  const [notes, setNotes] = useState("");
+  const [description, setDescription] = useState(seed?.description ?? "");
+  const [notes, setNotes] = useState(seed?.notes ?? "");
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(
     null,
   );
   const [extractResult, setExtractResult] =
-    useState<UploadReceiptResult | null>(null);
+    useState<UploadReceiptSuccess | null>(null);
   const [showAutofillPrompt, setShowAutofillPrompt] = useState(false);
   const [showNoDataNotice, setShowNoDataNotice] = useState(false);
+  const [previewFields, setPreviewFields] = useState<Set<PreviewableFieldName>>(
+    new Set(),
+  );
+  const [previewLineItems, setPreviewLineItems] = useState<Set<string>>(
+    new Set(),
+  );
+  const [preExtractionSnapshot, setPreExtractionSnapshot] = useState<Snapshot>(
+    {},
+  );
   const [isUploading, setIsUploading] = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const tCommon = useTranslations("common");
 
   const selectedContact = contacts.find((c) => c.id === contactId);
+
+  // Auto-promote to a matching contact when the VAT field exactly
+  // matches one we've already saved. Runs both for typed VAT and for
+  // VAT values that AI extraction or Business Lookup populate via the
+  // same `setSupplierVat`. Debounced to avoid hammering the action on
+  // every keystroke.
+  useEffect(() => {
+    const trimmed = supplierVat.trim().replace(/\s/g, "").toUpperCase();
+    if (!trimmed) return;
+    if (contactId) return;
+    if (vatMatchChecked === trimmed) return;
+    let cancelled = false;
+    const handle = setTimeout(async () => {
+      const match = await findContactByVat(trimmed);
+      // Drop the result if a newer effect run has fired since — a fast
+      // typist (or an AI-extraction setter race) can otherwise see a
+      // stale match overwrite fresh form state.
+      if (cancelled) return;
+      setVatMatchChecked(trimmed);
+      if (match) {
+        setContactId(match.id);
+        setSupplierName(match.displayName ?? "");
+        setSupplierVat(match.vatNumber ?? "");
+        if (match.defaultCurrency) setCurrencyCode(match.defaultCurrency);
+        setVatMatchToast(match.displayName ?? "");
+        setTimeout(() => setVatMatchToast(null), 4000);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [supplierVat, contactId, vatMatchChecked]);
 
   // Track whether the form has unsaved data
   const isDirty =
@@ -84,46 +198,144 @@ export function ExpenseForm({
     !!supplierInvoiceNumber ||
     items.length > 0;
 
-  useUnsavedChangesWarning(isDirty, t("discardConfirm"));
-
   const submittedRef = useRef(false);
 
-  function applyAutofill(result: UploadReceiptResult) {
+  const [rateInfo, setRateInfo] = useState<{
+    rate: number;
+    effectiveDate: string;
+    staleFallback: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (currencyCode === defaultCurrency || !expenseDate) {
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(
+          `/api/fx/preview?date=${encodeURIComponent(expenseDate)}&from=${encodeURIComponent(currencyCode)}&to=${encodeURIComponent(defaultCurrency)}`,
+          { signal: ctrl.signal },
+        );
+        if (r.ok) setRateInfo(await r.json());
+        else setRateInfo(null);
+      } catch {
+        setRateInfo(null);
+      }
+    }, 300);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [currencyCode, expenseDate, defaultCurrency]);
+
+  function applyAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
     if (!data) return;
 
-    if (result.supplierMatch) {
-      setContactId(result.supplierMatch.contactId);
-    }
-    if (data.vendorName && !contactId) {
-      setSupplierName(data.vendorName);
-    }
-    if (data.date) {
-      setExpenseDate(data.date);
-    }
-    if (data.currency && currencyCode === defaultCurrency) {
-      setCurrencyCode(data.currency);
-    }
-    if (data.description && !description) {
-      setDescription(data.description);
-    }
-    if (data.categoryId && !categoryId) {
-      setCategoryId(data.categoryId);
-    }
+    const builtItems =
+      items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
+        ? buildAutofilledLineItems({
+            lineItems: data.lineItems,
+            totalAmount: data.totalAmount,
+            description: data.description,
+            defaultTaxRate,
+            usesInclusiveTax,
+          })
+        : [];
 
-    if (items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)) {
-      setItems(
-        buildAutofilledLineItems({
-          lineItems: data.lineItems,
-          totalAmount: data.totalAmount,
-          description: data.description,
-          defaultTaxRate,
-          usesInclusiveTax,
-        }),
-      );
-    }
+    const accepted = acceptExtractionPreview({
+      state: {
+        contactId,
+        supplierName,
+        supplierVat,
+        expenseDate,
+        currencyCode,
+        description,
+        categoryId,
+        items,
+      },
+      defaultCurrency,
+      defaultTaxRate,
+      usesInclusiveTax,
+      supplierMatch: result.supplierMatch ?? null,
+      data,
+      builtItems,
+    });
 
+    setContactId(accepted.nextState.contactId);
+    setSupplierName(accepted.nextState.supplierName);
+    setSupplierVat(accepted.nextState.supplierVat);
+    setExpenseDate(accepted.nextState.expenseDate);
+    setCurrencyCode(accepted.nextState.currencyCode);
+    setDescription(accepted.nextState.description);
+    setCategoryId(accepted.nextState.categoryId);
+    setItems(accepted.nextState.items);
+
+    setPreviewFields(accepted.previewFields);
+    setPreviewLineItems(accepted.previewLineItems);
+    setPreExtractionSnapshot(accepted.snapshot);
+  }
+
+  function handleApplyPanel() {
+    setPreviewFields(new Set());
+    setPreviewLineItems(new Set());
+    setPreExtractionSnapshot({});
     setShowAutofillPrompt(false);
+  }
+
+  function handleDiscardPanel() {
+    const result = discardPreview({
+      state: {
+        contactId,
+        supplierName,
+        supplierVat,
+        expenseDate,
+        currencyCode,
+        description,
+        categoryId,
+        items,
+      },
+      previewFields,
+      previewLineItems,
+      snapshot: preExtractionSnapshot,
+    });
+    setContactId(result.nextState.contactId);
+    setSupplierName(result.nextState.supplierName);
+    setSupplierVat(result.nextState.supplierVat);
+    setExpenseDate(result.nextState.expenseDate);
+    setCurrencyCode(result.nextState.currencyCode);
+    setDescription(result.nextState.description);
+    setCategoryId(result.nextState.categoryId);
+    setItems(result.nextState.items);
+    setPreviewFields(new Set());
+    setPreviewLineItems(new Set());
+    setPreExtractionSnapshot({});
+    setShowAutofillPrompt(false);
+  }
+
+  function handleExitFieldPreview(name: PreviewableFieldName) {
+    if (!previewFields.has(name)) return;
+    const result = exitFieldPreview({
+      name,
+      previewFields,
+      snapshot: preExtractionSnapshot,
+    });
+    setPreviewFields(result.previewFields);
+    setPreExtractionSnapshot(result.snapshot);
+  }
+
+  function handleExitItemPreview(id: string) {
+    if (!previewLineItems.has(id)) return;
+    const result = exitItemPreview({ id, previewLineItems });
+    setPreviewLineItems(result.previewLineItems);
+  }
+
+  const previewWrapperClass =
+    "rounded-lg bg-primary/10 outline outline-1 outline-primary/15 outline-offset-0 transition-colors duration-200";
+
+  function fieldWrapperClass(name: PreviewableFieldName): string {
+    return previewFields.has(name) ? previewWrapperClass : "";
   }
 
   async function handleReceiptUpload(file: File) {
@@ -134,6 +346,17 @@ export function ExpenseForm({
     try {
       const result = await uploadAndExtractReceipt(formData);
       if (!result.success) {
+        if ("duplicateExpenseId" in result) {
+          const duplicateId = result.duplicateExpenseId;
+          toast.error(t("duplicateReceiptTitle"), {
+            action: {
+              label: t("duplicateReceiptOpen"),
+              onClick: () => router.push(`/expenses/${duplicateId}`),
+            },
+          });
+          setIsUploading(false);
+          return;
+        }
         setError(result.error ?? "Upload failed");
         setIsUploading(false);
         return;
@@ -152,9 +375,10 @@ export function ExpenseForm({
           result.extractedData.lineItems.length > 0);
 
       if (hasData) {
+        applyAutofill(result);
         const pref = localStorage.getItem("receiptAutofillPreference");
         if (pref === "always") {
-          applyAutofill(result);
+          handleApplyPanel();
         } else {
           setShowAutofillPrompt(true);
         }
@@ -177,12 +401,6 @@ export function ExpenseForm({
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
-
-  // Group categories by expense group for optgroup display
-  const groupedCategories = groups.map((group) => ({
-    group,
-    items: categories.filter((c) => c.groupCode === group.code),
-  }));
 
   // Group names are stored per-locale on the expense_group table
   // (nameEn notNull, nameEl/nameEs/nameDe nullable). Use the active
@@ -216,7 +434,54 @@ export function ExpenseForm({
     });
   }
 
+  async function handleSupplierLookup() {
+    const trimmed = supplierVat.trim();
+    if (!trimmed) return;
+    setSupplierLookupPending(true);
+    try {
+      const result = await lookupVat(trimmed);
+      if (result.success && result.data?.name) {
+        setSupplierName(result.data.name);
+        toast.success(tContacts("vatLookupSuccess"));
+      } else {
+        toast.error(result.error || tContacts("vatLookupError"));
+      }
+    } catch {
+      toast.error(tContacts("vatLookupError"));
+    }
+    setSupplierLookupPending(false);
+  }
+
+  async function handleClearAll() {
+    if (uploadedFile) {
+      await cleanupTempAttachment(uploadedFile.filePath);
+    }
+    setContactId("");
+    setSupplierName("");
+    setSupplierVat("");
+    setCategoryId("");
+    setExpenseDate(new Date().toISOString().split("T")[0]);
+    setPaymentDate("");
+    setCurrencyCode(defaultCurrency);
+    setUsesInclusiveTax(false);
+    setSupplierInvoiceNumber("");
+    setDescription("");
+    setNotes("");
+    setItems([]);
+    setError(null);
+    setUploadedFile(null);
+    setExtractResult(null);
+    setShowAutofillPrompt(false);
+    setShowNoDataNotice(false);
+    setClearDialogOpen(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   function handleSubmit() {
+    if (!categoryId) {
+      setError(t("categoryRequired"));
+      return;
+    }
     if (items.length === 0) {
       setError(t("itemRequired"));
       return;
@@ -234,7 +499,10 @@ export function ExpenseForm({
       "contactName",
       selectedContact?.displayName ?? supplierName ?? "",
     );
-    formData.set("contactVatNumber", selectedContact?.vatNumber ?? "");
+    formData.set(
+      "contactVatNumber",
+      selectedContact?.vatNumber ?? supplierVat ?? "",
+    );
     formData.set("description", description);
     formData.set("notes", notes);
     formData.set("items", JSON.stringify(items));
@@ -243,18 +511,27 @@ export function ExpenseForm({
     }
 
     startTransition(async () => {
-      const result = await createExpense(formData);
-      if (result.success) {
-        submittedRef.current = true;
-        router.push("/expenses");
-      } else {
-        setError(JSON.stringify(result.error));
+      try {
+        const result = await createExpense(formData);
+        if (result.success) {
+          submittedRef.current = true;
+          router.push("/expenses");
+        } else {
+          setError(formatExpenseError(result.error, t));
+        }
+      } catch (err) {
+        if (err instanceof Error && /no rate available/i.test(err.message)) {
+          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+          return;
+        }
+        throw err;
       }
     });
   }
 
   return (
     <div className="space-y-6 max-w-4xl">
+      <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
           <div className="flex items-center gap-4">
@@ -274,9 +551,11 @@ export function ExpenseForm({
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
             >
-              <span className="material-symbols-outlined text-[18px] mr-1">
-                {isUploading ? "hourglass_empty" : "upload_file"}
-              </span>
+              {isUploading ? (
+                <Hourglass className="h-[18px] w-[18px] mr-1" />
+              ) : (
+                <Upload className="h-[18px] w-[18px] mr-1" />
+              )}
               {isUploading
                 ? aiExtractionAvailable
                   ? t("analyzingReceipt")
@@ -284,16 +563,16 @@ export function ExpenseForm({
                 : t("uploadReceipt")}
             </Button>
             <span className="text-sm text-on-surface/50">
-              {t("uploadReceiptHint")}
+              {isUploading
+                ? t("processingReceiptHint")
+                : t("uploadReceiptHint")}
             </span>
           </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px] text-primary">
-                  attach_file
-                </span>
+                <Paperclip className="h-[18px] w-[18px] text-primary" />
                 <span className="text-sm text-on-surface font-medium">
                   {uploadedFile.fileName}
                 </span>
@@ -307,9 +586,7 @@ export function ExpenseForm({
                 type="button"
                 onClick={handleRemoveAttachment}
               >
-                <span className="material-symbols-outlined text-[16px]">
-                  close
-                </span>
+                <X className="h-4 w-4" />
                 {t("removeAttachment")}
               </Button>
             </div>
@@ -319,12 +596,10 @@ export function ExpenseForm({
                 role="status"
                 className="flex items-start gap-3 rounded-lg bg-surface-container-high px-4 py-3"
               >
-                <span
+                <Info
                   aria-hidden="true"
-                  className="material-symbols-outlined text-on-surface-variant text-[20px]"
-                >
-                  info
-                </span>
+                  className="h-5 w-5 text-on-surface-variant"
+                />
                 <div className="flex-1 space-y-1">
                   <p className="text-sm text-on-surface font-medium">
                     {t("receiptNoDataTitle")}
@@ -340,39 +615,26 @@ export function ExpenseForm({
                   aria-label={t("dismiss")}
                   onClick={() => setShowNoDataNotice(false)}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="material-symbols-outlined text-[16px]"
-                  >
-                    close
-                  </span>
+                  <X aria-hidden="true" className="h-4 w-4" />
                 </Button>
               </div>
             )}
 
             {showAutofillPrompt && (
               <div className="flex items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
-                <span className="material-symbols-outlined text-primary text-[20px]">
-                  auto_fix_high
-                </span>
+                <Sparkles className="h-5 w-5 text-primary" />
                 <span className="text-sm text-on-surface flex-1">
                   {t("autofillPrompt")}
                 </span>
                 <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    type="button"
-                    onClick={() => {
-                      if (extractResult) applyAutofill(extractResult);
-                    }}
-                  >
+                  <Button size="sm" type="button" onClick={handleApplyPanel}>
                     {t("autofillApply")}
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     type="button"
-                    onClick={() => setShowAutofillPrompt(false)}
+                    onClick={handleDiscardPanel}
                   >
                     {t("autofillIgnore")}
                   </Button>
@@ -410,39 +672,119 @@ export function ExpenseForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("supplier")}
         </h2>
-        <select
-          value={contactId}
-          onChange={(e) => {
-            setContactId(e.target.value);
-            if (e.target.value) setSupplierName("");
-            const contact = contacts.find((c) => c.id === e.target.value);
-            if (contact?.defaultCurrency)
-              setCurrencyCode(contact.defaultCurrency);
-          }}
-          className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-        >
-          <option value="">{t("selectSupplier")}</option>
-          {contacts
-            .filter((c) => c.type === "supplier" || c.type === "both")
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName}
-              </option>
-            ))}
-        </select>
-        {!contactId && (
-          <div>
-            <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("supplierNameFreeText")}
-            </label>
-            <Input
-              value={supplierName}
-              onChange={(e) => setSupplierName(e.target.value)}
-              placeholder={t("supplierNamePlaceholder")}
-            />
+        {contactId && selectedContact ? (
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low px-3.5 py-3 border border-outline/15">
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-medium text-on-surface truncate">
+                {selectedContact.displayName}
+              </span>
+              {selectedContact.vatNumber && (
+                <span className="text-xs text-on-surface-variant font-mono tracking-tight">
+                  {selectedContact.vatNumber}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                handleExitFieldPreview("contactId");
+                setContactId("");
+                setSupplierName("");
+                setSupplierVat("");
+                setVatMatchChecked(null);
+              }}
+              className="shrink-0 text-xs text-on-surface-variant hover:text-on-surface px-2 py-1 rounded hover:bg-surface-container-high transition-colors"
+            >
+              {tCommon("clear")}
+            </button>
           </div>
+        ) : (
+          <>
+            <div className={fieldWrapperClass("supplierName")}>
+              <SupplierCombobox
+                value={supplierName}
+                onChange={(v) => {
+                  handleExitFieldPreview("supplierName");
+                  setSupplierName(v);
+                }}
+                onSelect={(c) => {
+                  setContactId(c.id);
+                  setSupplierName(c.displayName);
+                  setSupplierVat(c.vatNumber ?? "");
+                  const full = contacts.find((cc) => cc.id === c.id);
+                  if (full?.defaultCurrency)
+                    setCurrencyCode(full.defaultCurrency);
+                }}
+                contacts={contacts}
+                placeholder={t("selectOrTypeSupplier")}
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className={`sm:w-[60%] ${fieldWrapperClass("supplierVat")}`}>
+                <Input
+                  value={supplierVat}
+                  onChange={(e) => {
+                    handleExitFieldPreview("supplierVat");
+                    setSupplierVat(e.target.value);
+                  }}
+                  onFocus={() => handleExitFieldPreview("supplierVat")}
+                  placeholder={tContacts("vatNumber")}
+                  inputMode="text"
+                />
+              </div>
+              {isCountrySupportedByAnySource(
+                detectCountryFromTaxId(supplierVat.trim()),
+              ) && (
+                <button
+                  type="button"
+                  onClick={handleSupplierLookup}
+                  disabled={supplierLookupPending}
+                  className="sm:w-[40%] h-10 px-3 rounded-md bg-surface-container-high text-on-surface font-label text-sm hover:bg-surface-container-highest transition-colors disabled:opacity-60 whitespace-nowrap"
+                >
+                  {supplierLookupPending ? "..." : tContacts("vatLookup")}
+                </button>
+              )}
+            </div>
+            {supplierName.trim() &&
+              supplierVat.trim() &&
+              vatMatchChecked ===
+                supplierVat.trim().replace(/\s/g, "").toUpperCase() && (
+                <button
+                  type="button"
+                  onClick={() => setQuickCreateOpen(true)}
+                  className="group flex items-center gap-2 self-start rounded-md bg-primary/5 px-3 py-2 text-sm text-primary hover:bg-primary/10 transition-colors"
+                >
+                  <Sparkles className="h-4 w-4 opacity-70 group-hover:opacity-100 transition-opacity" />
+                  <span>
+                    {t("addAsContact", { name: supplierName.trim() })}
+                  </span>
+                </button>
+              )}
+          </>
+        )}
+        {vatMatchToast && (
+          <p
+            role="status"
+            className="rounded-md border border-tertiary/20 bg-tertiary/10 px-3 py-2 text-xs text-tertiary"
+          >
+            {t("vatMatchedSwitching", { name: vatMatchToast })}
+          </p>
         )}
       </div>
+      <ContactQuickCreateDialog
+        open={quickCreateOpen}
+        onOpenChange={setQuickCreateOpen}
+        prefill={{
+          supplierName,
+          supplierVat,
+        }}
+        createSupplierContact={createSupplierContact}
+        onSaved={(c) => {
+          setContactId(c.id);
+          setSupplierName(c.displayName);
+          setSupplierVat(c.vatNumber ?? "");
+        }}
+      />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <h2 className="font-headline text-lg font-semibold text-on-surface">
@@ -451,29 +793,40 @@ export function ExpenseForm({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
-              {t("category")}
+              {t("category")} <span className="text-tertiary">*</span>
             </label>
-            <select
-              value={categoryId}
-              onChange={(e) => handleCategoryChange(e.target.value)}
-              className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-            >
-              <option value="">{t("selectCategory")}</option>
-              {groupedCategories
-                .filter((g) => g.items.length > 0)
-                .map((g) => (
-                  <optgroup
-                    key={g.group.code}
-                    label={`${GROUP_TYPE_MARKER[g.group.type]} ${groupNameForLocale(g.group)}`}
-                  >
-                    {g.items.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-            </select>
+            {categories.length === 0 ? (
+              <EmptyEntityHint
+                message={t("noCategoriesYet")}
+                ctaLabel={t("manageCategories")}
+                ctaHref="/expenses/categories"
+              />
+            ) : (
+              <div className={fieldWrapperClass("categoryId")}>
+                <CategoryCombobox
+                  value={categoryId || undefined}
+                  onChange={(v) => {
+                    handleExitFieldPreview("categoryId");
+                    handleCategoryChange(v);
+                  }}
+                  categories={categories.map((c) => ({
+                    id: c.id,
+                    name: c.name,
+                    groupCode: c.groupCode,
+                  }))}
+                  groupNameForLocale={(code) => {
+                    const g = groups.find((gr) => gr.code === code);
+                    if (!g) return code;
+                    return `${GROUP_TYPE_MARKER[g.type]} ${groupNameForLocale(g)}`;
+                  }}
+                />
+                <input
+                  type="hidden"
+                  name="categoryId"
+                  value={categoryId ?? ""}
+                />
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -489,54 +842,84 @@ export function ExpenseForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("expenseDate")} <span className="text-tertiary">*</span>
             </label>
-            <Input
-              type="date"
-              value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
-            />
+            <div className={fieldWrapperClass("expenseDate")}>
+              <DatePicker
+                value={expenseDate ? parseISO(expenseDate) : undefined}
+                onChange={(d) => {
+                  handleExitFieldPreview("expenseDate");
+                  setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
+                }}
+                ariaLabel={t("expenseDate")}
+              />
+            </div>
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("paymentDate")}
             </label>
-            <Input
-              type="date"
-              value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
+            <DatePicker
+              value={paymentDate ? parseISO(paymentDate) : undefined}
+              onChange={(d) => setPaymentDate(d ? format(d, "yyyy-MM-dd") : "")}
+              ariaLabel={t("paymentDate")}
             />
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("currency")}
             </label>
-            <Input
-              value={currencyCode}
-              onChange={(e) => setCurrencyCode(e.target.value)}
-              maxLength={3}
-            />
-          </div>
-          <div className="flex items-end">
-            <label className="flex items-center gap-2 text-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={usesInclusiveTax}
-                onChange={(e) => setUsesInclusiveTax(e.target.checked)}
-                className="rounded"
+            <div className={fieldWrapperClass("currencyCode")}>
+              <CurrencyCombobox
+                value={currencyCode as SupportedCurrencyCode}
+                onChange={(v) => {
+                  handleExitFieldPreview("currencyCode");
+                  setCurrencyCode(v);
+                }}
+                name="currencyCode"
+                defaultCurrency={defaultCurrency as SupportedCurrencyCode}
               />
-              {t("inclusiveTax")}
-            </label>
+            </div>
+            {currencyCode !== defaultCurrency &&
+              rateInfo &&
+              !rateInfo.staleFallback && (
+                <p className="text-on-surface-variant text-xs mt-1">
+                  {tCommon("rateHint", {
+                    from: currencyCode,
+                    to: defaultCurrency,
+                    rate: rateInfo.rate.toFixed(4),
+                    date: rateInfo.effectiveDate,
+                  })}
+                </p>
+              )}
+            {currencyCode !== defaultCurrency && rateInfo?.staleFallback && (
+              <p className="text-warning text-xs mt-1">
+                {tCommon("rateHintStale", { date: rateInfo.effectiveDate })}
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <h2 className="font-headline text-lg font-semibold text-on-surface">
-            {t("lineItems")} <span className="text-tertiary">*</span>
-          </h2>
-          {items.length === 0 && (
-            <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
-          )}
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <div className="flex items-center gap-2">
+            <h2 className="font-headline text-lg font-semibold text-on-surface">
+              {t("lineItems")} <span className="text-tertiary">*</span>
+            </h2>
+            {items.length === 0 && (
+              <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
+            )}
+          </div>
+          <label
+            htmlFor="usesInclusiveTax"
+            className="flex items-center gap-2 text-sm text-on-surface-variant"
+          >
+            <Checkbox
+              id="usesInclusiveTax"
+              checked={usesInclusiveTax}
+              onCheckedChange={(v) => setUsesInclusiveTax(v === true)}
+            />
+            {t("inclusiveTax")}
+          </label>
         </div>
         <LineItemsBuilder
           items={items}
@@ -544,6 +927,10 @@ export function ExpenseForm({
           products={[]}
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
+          currencyCode={currencyCode}
+          previewIds={previewLineItems}
+          onItemEdit={handleExitItemPreview}
+          showDescription={false}
         />
       </div>
 
@@ -552,12 +939,18 @@ export function ExpenseForm({
           <label className="block text-sm font-label text-on-surface/60 mb-1">
             {t("description")}
           </label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-          />
+          <div className={fieldWrapperClass("description")}>
+            <textarea
+              value={description}
+              onChange={(e) => {
+                handleExitFieldPreview("description");
+                setDescription(e.target.value);
+              }}
+              onFocus={() => handleExitFieldPreview("description")}
+              rows={3}
+              className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
+            />
+          </div>
         </div>
         <div>
           <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -572,11 +965,45 @@ export function ExpenseForm({
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <RequiredFieldsHint />
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          type="button"
+          disabled={isPending || !isDirty}
+          onClick={() => setClearDialogOpen(true)}
+        >
+          {t("clearAll")}
+        </Button>
         <Button onClick={handleSubmit} disabled={isPending}>
           {isPending ? t("saving") : t("save")}
         </Button>
       </div>
+
+      <Dialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("clearAllTitle")}</DialogTitle>
+            <DialogDescription>{t("clearAllDescription")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setClearDialogOpen(false)}
+            >
+              {tCommon("cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleClearAll}
+            >
+              {tCommon("discard")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

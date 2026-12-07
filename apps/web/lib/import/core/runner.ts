@@ -1,5 +1,6 @@
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { ImporterDescriptor, ImportRunResult, RowResult } from "./types";
 
@@ -7,7 +8,7 @@ const log = createLogger("import:runner");
 
 const BATCH_SIZE = 100;
 
-export type DbInstance = typeof prodDb;
+export type DbInstance = Db;
 
 export interface RunImportArgs<T extends Record<string, unknown>> {
   orgId: string;
@@ -71,7 +72,6 @@ export async function runImport<T extends Record<string, unknown>>(
     // (orgId, importIdempotencyKey) catches duplicates from prior
     // runs. The `returning()` count tells us how many actually
     // landed; the difference is the dedup count.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const inserted = (await (db as any)
       .insert(table)
       .values(values)
@@ -100,10 +100,10 @@ export async function runImport<T extends Record<string, unknown>>(
   };
 }
 
-// CSV-injection guard (OWASP) — same shape as the lib/activities/csv.ts
-// fix from PR #211. Excel / Numbers / Sheets interpret a field whose
-// first character is one of `= + - @ \t \r` as a formula on import
-// (e.g. `=cmd|/c calc!A0`). Error CSV cells echo the user's own input
+// CSV-injection guard (OWASP) — same shape as lib/activities/csv.ts.
+// Excel / Numbers / Sheets interpret a field whose first character is
+// one of `= + - @ \t \r` as a formula on import (e.g.
+// `=cmd|/c calc!A0`). Error CSV cells echo the user's own input
 // straight back, so a hostile or accidentally-malformed value would
 // otherwise execute on open. Prefix such fields with a single
 // apostrophe — the apostrophe is consumed by the spreadsheet parser

@@ -14,7 +14,7 @@ export const expenseLineItemSchema = z.object({
 
 export const createExpenseSchema = z.object({
   contactId: z.string().uuid().optional().or(z.literal("")),
-  categoryId: z.string().uuid().optional().or(z.literal("")),
+  categoryId: z.string().min(1, "categoryRequired"),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   paymentDate: z
     .string()
@@ -33,8 +33,21 @@ export const createExpenseSchema = z.object({
     .min(1, "At least one line item is required"),
 });
 
+// The attachment sent back by the form after a receipt upload. Client input:
+// the storage key is checked separately against the caller's org.
+export const expenseAttachmentInputSchema = z.object({
+  filePath: z.string().max(512),
+  fileName: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(100),
+  fileSize: z.number().int().min(0).max(2147483647),
+  fileHash: z.string().min(1).max(64),
+});
+
 export const updateExpenseSchema = createExpenseSchema;
 
+export type ExpenseAttachmentInput = z.infer<
+  typeof expenseAttachmentInputSchema
+>;
 export type ExpenseLineItemInput = z.infer<typeof expenseLineItemSchema>;
 export type ExpenseCreateInput = z.infer<typeof createExpenseSchema>;
 export type ExpenseUpdateInput = z.infer<typeof updateExpenseSchema>;

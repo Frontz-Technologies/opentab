@@ -1,11 +1,25 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Plus } from "lucide-react";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { CurrencyCombobox } from "@/components/ui/currency-combobox";
+import type { SupportedCurrencyCode } from "@/lib/currency";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +30,8 @@ import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
+import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
@@ -33,6 +49,7 @@ export function InvoiceForm({
   defaultTaxRate,
 }: InvoiceFormProps) {
   const t = useTranslations("invoices");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -59,6 +76,35 @@ export function InvoiceForm({
   const [error, setError] = useState<string | null>(null);
 
   const selectedContact = allContacts.find((c) => c.id === contactId);
+
+  const [rateInfo, setRateInfo] = useState<{
+    rate: number;
+    effectiveDate: string;
+    staleFallback: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (currencyCode === defaultCurrency || !issueDate) {
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(
+          `/api/fx/preview?date=${encodeURIComponent(issueDate)}&from=${encodeURIComponent(currencyCode)}&to=${encodeURIComponent(defaultCurrency)}`,
+          { signal: ctrl.signal },
+        );
+        if (r.ok) setRateInfo(await r.json());
+        else setRateInfo(null);
+      } catch {
+        setRateInfo(null);
+      }
+    }, 300);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [currencyCode, issueDate, defaultCurrency]);
 
   function resetCreateContactForm() {
     setNewContactClassification("business");
@@ -127,11 +173,19 @@ export function InvoiceForm({
     if (publish) formData.set("publish", "true");
 
     startTransition(async () => {
-      const result = await createInvoice(formData);
-      if (result.success) {
-        router.push("/invoices");
-      } else {
-        setError(JSON.stringify(result.error));
+      try {
+        const result = await createInvoice(formData);
+        if (result.success) {
+          router.push("/invoices");
+        } else {
+          setError(JSON.stringify(result.error));
+        }
+      } catch (err) {
+        if (err instanceof Error && /no rate available/i.test(err.message)) {
+          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+          return;
+        }
+        throw err;
       }
     });
   }
@@ -151,36 +205,51 @@ export function InvoiceForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("client")} <span className="text-tertiary">*</span>
         </h2>
-        <select
-          value={contactId}
-          onChange={(e) => {
-            setContactId(e.target.value);
-            const contact = allContacts.find((c) => c.id === e.target.value);
-            if (contact?.defaultCurrency)
-              setCurrencyCode(contact.defaultCurrency);
-            if (contact?.defaultPaymentTerms) {
-              const due = new Date(issueDate);
-              due.setDate(due.getDate() + contact.defaultPaymentTerms);
-              setDueDate(due.toISOString().split("T")[0]);
-            }
-          }}
-          className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-        >
-          <option value="">{t("selectClient")}</option>
-          {allContacts.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.displayName}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => setShowCreateContact(true)}
-          className="text-sm text-primary hover:text-primary/80 font-medium flex items-center gap-1"
-        >
-          <span className="material-symbols-outlined text-[16px]">add</span>
-          {t("createContact")}
-        </button>
+        {allContacts.length === 0 ? (
+          <EmptyEntityHint
+            message={t("noClientsYet")}
+            ctaLabel={t("createContact")}
+            ctaOnClick={() => setShowCreateContact(true)}
+          />
+        ) : (
+          <div className="flex items-stretch gap-2">
+            <Select
+              value={contactId || undefined}
+              onValueChange={(v) => {
+                const next = v;
+                setContactId(next);
+                const contact = allContacts.find((c) => c.id === next);
+                if (contact?.defaultCurrency)
+                  setCurrencyCode(contact.defaultCurrency);
+                if (contact?.defaultPaymentTerms) {
+                  const due = new Date(issueDate);
+                  due.setDate(due.getDate() + contact.defaultPaymentTerms);
+                  setDueDate(due.toISOString().split("T")[0]);
+                }
+              }}
+            >
+              <SelectTrigger className="flex-1 min-w-0">
+                <SelectValue placeholder={t("selectClient")} />
+              </SelectTrigger>
+              <SelectContent>
+                {allContacts.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <button
+              type="button"
+              onClick={() => setShowCreateContact(true)}
+              aria-label={t("createContact")}
+              title={t("createContact")}
+              className="shrink-0 inline-flex h-auto w-10 items-center justify-center rounded-lg bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container hover:text-primary transition-colors"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+          </div>
+        )}
 
         <Dialog
           open={showCreateContact}
@@ -199,21 +268,25 @@ export function InvoiceForm({
                   {t("contactClassification")}{" "}
                   <span className="text-tertiary">*</span>
                 </label>
-                <select
+                <Select
                   value={newContactClassification}
-                  onChange={(e) => setNewContactClassification(e.target.value)}
-                  className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
+                  onValueChange={(v) => setNewContactClassification(v)}
                 >
-                  <option value="business">
-                    {t("classificationBusiness")}
-                  </option>
-                  <option value="government">
-                    {t("classificationGovernment")}
-                  </option>
-                  <option value="individual">
-                    {t("classificationIndividual")}
-                  </option>
-                </select>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="business">
+                      {t("classificationBusiness")}
+                    </SelectItem>
+                    <SelectItem value="government">
+                      {t("classificationGovernment")}
+                    </SelectItem>
+                    <SelectItem value="individual">
+                      {t("classificationIndividual")}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -288,54 +361,76 @@ export function InvoiceForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("issueDate")} <span className="text-tertiary">*</span>
             </label>
-            <Input
-              type="date"
-              value={issueDate}
-              onChange={(e) => setIssueDate(e.target.value)}
+            <DatePicker
+              value={issueDate ? parseISO(issueDate) : undefined}
+              onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+              name="issueDate"
+              ariaLabel={t("issueDate")}
             />
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("dueDate")}
             </label>
-            <Input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
+            <DatePicker
+              value={dueDate ? parseISO(dueDate) : undefined}
+              onChange={(d) => setDueDate(d ? format(d, "yyyy-MM-dd") : "")}
+              name="dueDate"
+              ariaLabel={t("dueDate")}
             />
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("currency")}
             </label>
-            <Input
-              value={currencyCode}
-              onChange={(e) => setCurrencyCode(e.target.value)}
-              maxLength={3}
+            <CurrencyCombobox
+              value={currencyCode as SupportedCurrencyCode}
+              onChange={(v) => setCurrencyCode(v)}
+              name="currencyCode"
+              defaultCurrency={defaultCurrency as SupportedCurrencyCode}
             />
-          </div>
-          <div className="flex items-end">
-            <label className="flex items-center gap-2 text-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={usesInclusiveTax}
-                onChange={(e) => setUsesInclusiveTax(e.target.checked)}
-                className="rounded"
-              />
-              {t("inclusiveTax")}
-            </label>
+            {currencyCode !== defaultCurrency &&
+              rateInfo &&
+              !rateInfo.staleFallback && (
+                <p className="text-on-surface-variant text-xs mt-1">
+                  {tCommon("rateHint", {
+                    from: currencyCode,
+                    to: defaultCurrency,
+                    rate: rateInfo.rate.toFixed(4),
+                    date: rateInfo.effectiveDate,
+                  })}
+                </p>
+              )}
+            {currencyCode !== defaultCurrency && rateInfo?.staleFallback && (
+              <p className="text-warning text-xs mt-1">
+                {tCommon("rateHintStale", { date: rateInfo.effectiveDate })}
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <h2 className="font-headline text-lg font-semibold text-on-surface">
-            {t("lineItems")} <span className="text-tertiary">*</span>
-          </h2>
-          {items.length === 0 && (
-            <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
-          )}
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <div className="flex items-center gap-2">
+            <h2 className="font-headline text-lg font-semibold text-on-surface">
+              {t("lineItems")} <span className="text-tertiary">*</span>
+            </h2>
+            {items.length === 0 && (
+              <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
+            )}
+          </div>
+          <label
+            htmlFor="usesInclusiveTax"
+            className="flex items-center gap-2 text-sm text-on-surface-variant"
+          >
+            <Checkbox
+              id="usesInclusiveTax"
+              checked={usesInclusiveTax}
+              onCheckedChange={(v) => setUsesInclusiveTax(v === true)}
+            />
+            {t("inclusiveTax")}
+          </label>
         </div>
         <LineItemsBuilder
           items={items}
@@ -343,6 +438,7 @@ export function InvoiceForm({
           products={products}
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
+          currencyCode={currencyCode}
         />
       </div>
 
@@ -385,16 +481,22 @@ export function InvoiceForm({
         </div>
       </div>
 
-      <div className="flex justify-end gap-2">
+      <RequiredFieldsHint />
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:gap-3 sm:justify-end">
         <Button
           variant="outline"
           onClick={() => handleSubmit(false)}
           disabled={isPending}
+          className="w-full sm:w-auto"
         >
-          {isPending ? "Saving..." : t("saveAsDraft")}
+          {isPending ? t("saving") : t("saveAsDraft")}
         </Button>
-        <Button onClick={() => handleSubmit(true)} disabled={isPending}>
-          {isPending ? "Saving..." : t("saveAndPublish")}
+        <Button
+          onClick={() => handleSubmit(true)}
+          disabled={isPending}
+          className="w-full sm:w-auto"
+        >
+          {isPending ? t("saving") : t("saveAndPublish")}
         </Button>
       </div>
     </div>

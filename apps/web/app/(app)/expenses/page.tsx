@@ -1,10 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { FolderTree, Plus, Upload } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
-import { expenses } from "@opentab/db/schema";
+import { expenses, expenseCategories } from "@opentab/db/schema";
 import { eq, desc, count } from "drizzle-orm";
 import { ExpenseList } from "./expense-list";
 import { Pagination } from "@/components/ui/pagination";
@@ -28,8 +29,15 @@ export default async function ExpensesPage({
 
   const [allExpenses, [{ total }]] = await Promise.all([
     db
-      .select()
+      .select({
+        expense: expenses,
+        categoryName: expenseCategories.name,
+      })
       .from(expenses)
+      .leftJoin(
+        expenseCategories,
+        eq(expenseCategories.id, expenses.categoryId),
+      )
       .where(eq(expenses.orgId, session.org.id))
       .orderBy(desc(expenses.createdAt))
       .limit(DEFAULT_PAGE_SIZE)
@@ -39,6 +47,11 @@ export default async function ExpensesPage({
       .from(expenses)
       .where(eq(expenses.orgId, session.org.id)),
   ]);
+
+  const expenseRows = allExpenses.map(({ expense, categoryName }) => ({
+    ...expense,
+    categoryName,
+  }));
 
   return (
     <>
@@ -53,9 +66,7 @@ export default async function ExpensesPage({
               aria-label={t("categories")}
               className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg border border-on-surface/10 text-on-surface/60 font-medium text-sm hover:bg-surface-container-low transition-colors"
             >
-              <span className="material-symbols-outlined text-[18px] leading-none">
-                category
-              </span>
+              <FolderTree className="h-[18px] w-[18px]" />
               <span className="hidden sm:inline">{t("categories")}</span>
             </Link>
             <Link
@@ -63,9 +74,7 @@ export default async function ExpensesPage({
               aria-label={t("import")}
               className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg border border-on-surface/20 text-on-surface font-medium text-sm hover:bg-surface-container-low transition-colors"
             >
-              <span className="material-symbols-outlined text-[18px] leading-none">
-                upload
-              </span>
+              <Upload className="h-[18px] w-[18px]" />
               <span className="hidden sm:inline">{t("import")}</span>
             </Link>
             <Link
@@ -73,16 +82,17 @@ export default async function ExpensesPage({
               aria-label={t("addExpense")}
               className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg bg-primary text-on-primary font-medium text-sm hover:bg-primary/80 transition-colors"
             >
-              <span className="material-symbols-outlined text-[18px] leading-none">
-                add
-              </span>
+              <Plus className="h-[18px] w-[18px]" />
               <span className="hidden sm:inline">{t("addExpense")}</span>
             </Link>
           </div>
         }
       />
       <div className="px-6 py-6">
-        <ExpenseList expenses={allExpenses} />
+        <ExpenseList
+          expenses={expenseRows}
+          baseCurrency={session.org.defaultCurrency}
+        />
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}

@@ -1,13 +1,29 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import {
+  REVENUE_INVOICE_STATUSES,
+  REVENUE_CREDIT_NOTE_STATUSES,
+  OUTSTANDING_INVOICE_STATUSES,
+} from "./basis";
 import type {
   RevenueByCientRow,
   TimeBucketRow,
   ExpenseByCategoryRow,
   VatLineRow,
+  AgeingBucketName,
+  AgeingBucketRow,
+  OutstandingInvoiceRow,
 } from "./types";
 
-type DbInstance = Pick<typeof db, "execute">;
+type DbInstance = Pick<Db, "execute">;
+
+// Status lists come from ./basis, the single place that says what counts.
+// The values are integer constants, so sql.raw cannot carry user input.
+const inList = (ids: readonly number[]) => sql.raw(ids.join(", "));
+const REVENUE_INVOICE_IN = inList(REVENUE_INVOICE_STATUSES);
+const REVENUE_CREDIT_NOTE_IN = inList(REVENUE_CREDIT_NOTE_STATUSES);
+const OUTSTANDING_IN = inList(OUTSTANDING_INVOICE_STATUSES);
 
 // drizzle's `db.execute()` returns `RowList[]` for postgres-js but
 // `{ rows: RowList[] }` for PGlite. Normalise so test + prod agree.
@@ -24,9 +40,14 @@ function rowsOf(result: unknown): Record<string, unknown>[] {
 }
 
 // Revenue is computed as: SUM(invoice.total) − SUM(credit_note.total)
-// for the same period. Invoices count when status IN (SENT=2, PARTIAL=3,
-// PAID=4); credit notes count when status IN (PUBLISHED=2, SENT=3) —
-// CANCELLED is excluded on both sides.
+// for the same period. Which statuses count is set in ./basis
+// (REVENUE_INVOICE_STATUSES, REVENUE_CREDIT_NOTE_STATUSES); cancelled
+// documents are excluded on both sides.
+//
+// Multi-currency: every monetary column is multiplied by the row's
+// snapshotted exchange_rate so foreign-currency entries land in the
+// org's base currency. Legacy single-currency rows have rate = 1, so
+// the multiplication is identity for them.
 export async function getRevenue(
   orgId: string,
   start: Date,
@@ -37,17 +58,17 @@ export async function getRevenue(
   const endDate = end.toISOString().slice(0, 10);
   const [invResult, cnResult] = await Promise.all([
     dbInstance.execute(sql`
-      SELECT COALESCE(SUM(total::numeric), 0) AS total, COUNT(*)::int AS count
+      SELECT COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS total, COUNT(*)::int AS count
       FROM invoice
       WHERE org_id = ${orgId}
-        AND status IN (2, 3, 4)
+        AND status IN (${REVENUE_INVOICE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
     dbInstance.execute(sql`
-      SELECT COALESCE(SUM(total::numeric), 0) AS credits
+      SELECT COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
-        AND status IN (2, 3)
+        AND status IN (${REVENUE_CREDIT_NOTE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
     `),
   ]);
@@ -63,24 +84,27 @@ export async function getRevenueByClient(
   orgId: string,
   start: Date,
   end: Date,
+  dbInstance: DbInstance = db,
+  { limit = 10 }: { limit?: number } = {},
 ): Promise<RevenueByCientRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const result = await db.execute(sql`
+  const result = await dbInstance.execute(sql`
     WITH inv AS (
-      SELECT contact_id, contact_name,
-        SUM(total::numeric) AS total, COUNT(*)::int AS invoice_count
+      SELECT contact_id,
+        (array_agg(contact_name ORDER BY issue_date DESC, id))[1] AS contact_name,
+        SUM(total::numeric * exchange_rate::numeric) AS total, COUNT(*)::int AS invoice_count
       FROM invoice
       WHERE org_id = ${orgId}
-        AND status IN (2, 3, 4)
+        AND status IN (${REVENUE_INVOICE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
-      GROUP BY contact_id, contact_name
+      GROUP BY contact_id
     ),
     cn AS (
-      SELECT contact_id, SUM(total::numeric) AS credits
+      SELECT contact_id, SUM(total::numeric * exchange_rate::numeric) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
-        AND status IN (2, 3)
+        AND status IN (${REVENUE_CREDIT_NOTE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY contact_id
     )
@@ -90,9 +114,9 @@ export async function getRevenueByClient(
     FROM inv
     LEFT JOIN cn ON cn.contact_id = inv.contact_id
     ORDER BY (inv.total - COALESCE(cn.credits, 0)) DESC
-    LIMIT 10
+    LIMIT ${Math.trunc(limit)}
   `);
-  const rows = result as unknown as Record<string, unknown>[];
+  const rows = rowsOf(result);
   return rows.map(
     (r) =>
       ({
@@ -109,25 +133,26 @@ export async function getRevenueByPeriod(
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month",
+  dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const result = await db.execute(sql`
+  const result = await dbInstance.execute(sql`
     WITH inv AS (
       SELECT date_trunc(${bucket}, issue_date::timestamp) AS bucket,
-        SUM(total::numeric) AS total
+        SUM(total::numeric * exchange_rate::numeric) AS total
       FROM invoice
       WHERE org_id = ${orgId}
-        AND status IN (2, 3, 4)
+        AND status IN (${REVENUE_INVOICE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY bucket
     ),
     cn AS (
       SELECT date_trunc(${bucket}, issue_date::timestamp) AS bucket,
-        SUM(total::numeric) AS credits
+        SUM(total::numeric * exchange_rate::numeric) AS credits
       FROM credit_note
       WHERE org_id = ${orgId}
-        AND status IN (2, 3)
+        AND status IN (${REVENUE_CREDIT_NOTE_IN})
         AND issue_date BETWEEN ${startDate} AND ${endDate}
       GROUP BY bucket
     )
@@ -137,7 +162,7 @@ export async function getRevenueByPeriod(
     FULL OUTER JOIN cn ON inv.bucket = cn.bucket
     ORDER BY bucket
   `);
-  const rows = result as unknown as Record<string, unknown>[];
+  const rows = rowsOf(result);
   return rows.map((r) => ({
     bucket: String(r.bucket).slice(0, 10),
     total: Number(r.total),
@@ -148,14 +173,15 @@ export async function getExpenseTotal(
   orgId: string,
   start: Date,
   end: Date,
+  dbInstance: DbInstance = db,
 ): Promise<{ total: number; count: number }> {
-  const result = await db.execute(sql`
-    SELECT COALESCE(SUM(total::numeric), 0) AS total, COUNT(*)::int AS count
+  const result = await dbInstance.execute(sql`
+    SELECT COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS total, COUNT(*)::int AS count
     FROM expense
     WHERE org_id = ${orgId}
       AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
   `);
-  const row = (result as unknown as Record<string, unknown>[])[0];
+  const row = rowsOf(result)[0] ?? { total: 0, count: 0 };
   return { total: Number(row.total), count: Number(row.count) };
 }
 
@@ -163,20 +189,21 @@ export async function getExpensesByCategory(
   orgId: string,
   start: Date,
   end: Date,
+  dbInstance: DbInstance = db,
 ): Promise<ExpenseByCategoryRow[]> {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
-  const result = await db.execute(sql`
+  const result = await dbInstance.execute(sql`
     SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
-      COALESCE(SUM(e.total::numeric), 0) AS total
+      COALESCE(SUM(e.total::numeric * e.exchange_rate::numeric), 0) AS total
     FROM expense e
     LEFT JOIN expense_category ec ON ec.id = e.category_id
     WHERE e.org_id = ${orgId}
       AND e.expense_date BETWEEN ${startDate} AND ${endDate}
     GROUP BY e.category_id, ec.name
-    ORDER BY SUM(e.total::numeric) DESC
+    ORDER BY SUM(e.total::numeric * e.exchange_rate::numeric) DESC
   `);
-  const rows = result as unknown as Array<Record<string, unknown>>;
+  const rows = rowsOf(result);
   const totalExpenses = rows.reduce((sum, r) => sum + Number(r.total), 0);
   return rows.map(
     (r) =>
@@ -192,24 +219,36 @@ export async function getExpensesByCategory(
   );
 }
 
-export async function getOutstanding(orgId: string): Promise<{
+// `today` (YYYY-MM-DD) replaces the database date for "overdue", so a caller
+// can use the user's own calendar day. Without it the behaviour is unchanged.
+export async function getOutstanding(
+  orgId: string,
+  dbInstance: DbInstance = db,
+  { today }: { today?: string } = {},
+): Promise<{
   total: number;
   overdueTotal: number;
   count: number;
   overdueCount: number;
 }> {
-  const result = await db.execute(sql`
+  const todaySql = today ? sql`${today}::date` : sql`CURRENT_DATE`;
+  const result = await dbInstance.execute(sql`
     SELECT
-      COALESCE(SUM(balance::numeric), 0) AS total,
+      COALESCE(SUM(balance::numeric * exchange_rate::numeric), 0) AS total,
       COUNT(*)::int AS count,
-      COALESCE(SUM(CASE WHEN due_date < CURRENT_DATE THEN balance::numeric ELSE 0 END), 0) AS overdue_total,
-      COALESCE(SUM(CASE WHEN due_date < CURRENT_DATE THEN 1 ELSE 0 END), 0)::int AS overdue_count
+      COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN balance::numeric * exchange_rate::numeric ELSE 0 END), 0) AS overdue_total,
+      COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN 1 ELSE 0 END), 0)::int AS overdue_count
     FROM invoice
     WHERE org_id = ${orgId}
-      AND status IN (2, 3)
+      AND status IN (${OUTSTANDING_IN})
       AND balance::numeric > 0
   `);
-  const row = (result as unknown as Record<string, unknown>[])[0];
+  const row = rowsOf(result)[0] ?? {
+    total: 0,
+    overdue_total: 0,
+    count: 0,
+    overdue_count: 0,
+  };
   return {
     total: Number(row.total),
     overdueTotal: Number(row.overdue_total),
@@ -218,15 +257,119 @@ export async function getOutstanding(orgId: string): Promise<{
   };
 }
 
+const AGEING_ORDER: AgeingBucketName[] = [
+  "not_due",
+  "overdue_1_30",
+  "overdue_31_60",
+  "overdue_61_90",
+  "overdue_over_90",
+  "no_due_date",
+];
+
+// Same filter as getOutstanding, split by how late the invoice is on `today`
+// (YYYY-MM-DD). Always returns all six buckets, in AGEING_ORDER.
+export async function getOutstandingAgeing(
+  orgId: string,
+  today: string,
+  dbInstance: DbInstance = db,
+): Promise<AgeingBucketRow[]> {
+  const result = await dbInstance.execute(sql`
+    SELECT
+      CASE
+        WHEN due_date IS NULL THEN 'no_due_date'
+        WHEN due_date >= ${today}::date THEN 'not_due'
+        WHEN (${today}::date - due_date) <= 30 THEN 'overdue_1_30'
+        WHEN (${today}::date - due_date) <= 60 THEN 'overdue_31_60'
+        WHEN (${today}::date - due_date) <= 90 THEN 'overdue_61_90'
+        ELSE 'overdue_over_90'
+      END AS bucket,
+      COALESCE(SUM(balance::numeric * exchange_rate::numeric), 0) AS total,
+      COUNT(*)::int AS count
+    FROM invoice
+    WHERE org_id = ${orgId}
+      AND status IN (${OUTSTANDING_IN})
+      AND balance::numeric > 0
+    GROUP BY 1
+  `);
+  const byName = new Map(rowsOf(result).map((r) => [String(r.bucket), r]));
+  return AGEING_ORDER.map((bucket) => {
+    const r = byName.get(bucket);
+    return {
+      bucket,
+      total: r ? Number(r.total) : 0,
+      count: r ? Number(r.count) : 0,
+    };
+  });
+}
+
+// Unpaid invoices (same filter as getOutstanding), oldest due date first.
+// `total` is the row count before limit and offset, so a caller can page.
+export async function listOutstandingInvoices(
+  orgId: string,
+  opts: {
+    today: string;
+    filter: "all" | "overdue";
+    limit: number;
+    offset: number;
+  },
+  dbInstance: DbInstance = db,
+): Promise<{ rows: OutstandingInvoiceRow[]; total: number }> {
+  const overdueOnly =
+    opts.filter === "overdue" ? sql`AND due_date < ${opts.today}::date` : sql``;
+  const [result, countResult] = await Promise.all([
+    dbInstance.execute(sql`
+    SELECT id, invoice_number, contact_id, contact_name, issue_date, due_date,
+      currency_code,
+      balance::numeric AS balance_original,
+      balance::numeric * exchange_rate::numeric AS balance,
+      CASE WHEN due_date IS NULL THEN 0
+        ELSE GREATEST(${opts.today}::date - due_date, 0) END AS days_overdue
+    FROM invoice
+    WHERE org_id = ${orgId}
+      AND status IN (${OUTSTANDING_IN})
+      AND balance::numeric > 0
+      ${overdueOnly}
+    ORDER BY due_date ASC NULLS LAST, id ASC
+    LIMIT ${Math.trunc(opts.limit)} OFFSET ${Math.trunc(opts.offset)}
+  `),
+    // Counted apart so a page past the end still reports the real total.
+    dbInstance.execute(sql`
+    SELECT COUNT(*)::int AS total
+    FROM invoice
+    WHERE org_id = ${orgId}
+      AND status IN (${OUTSTANDING_IN})
+      AND balance::numeric > 0
+      ${overdueOnly}
+  `),
+  ]);
+  const rows = rowsOf(result);
+  return {
+    rows: rows.map((r) => ({
+      id: String(r.id),
+      invoiceNumber: r.invoice_number == null ? null : String(r.invoice_number),
+      contactId: r.contact_id == null ? null : String(r.contact_id),
+      contactName: r.contact_name == null ? "" : String(r.contact_name),
+      issueDate: String(r.issue_date).slice(0, 10),
+      dueDate: r.due_date == null ? null : String(r.due_date).slice(0, 10),
+      currencyCode: String(r.currency_code),
+      balanceOriginal: Number(r.balance_original),
+      balance: Number(r.balance),
+      daysOverdue: Number(r.days_overdue),
+    })),
+    total: Number(rowsOf(countResult)[0]?.total ?? 0),
+  };
+}
+
 export async function getOutputVat(
   orgId: string,
   start: Date,
   end: Date,
+  dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
-  const result = await db.execute(sql`
+  const result = await dbInstance.execute(sql`
     SELECT ii.tax_rate,
-      COALESCE(SUM(ii.quantity::numeric * ii.unit_price::numeric), 0) AS taxable_base,
-      COALESCE(SUM(ii.tax_amount::numeric), 0) AS vat_amount
+      COALESCE(SUM(ii.quantity::numeric * ii.unit_price::numeric * i.exchange_rate::numeric), 0) AS taxable_base,
+      COALESCE(SUM(ii.tax_amount::numeric * i.exchange_rate::numeric), 0) AS vat_amount
     FROM invoice_item ii
     JOIN invoice i ON i.id = ii.invoice_id
     WHERE i.org_id = ${orgId}
@@ -235,7 +378,7 @@ export async function getOutputVat(
     GROUP BY ii.tax_rate
     ORDER BY ii.tax_rate DESC
   `);
-  const rows = result as unknown as Record<string, unknown>[];
+  const rows = rowsOf(result);
   return rows.map((r) => ({
     rate: Number(r.tax_rate),
     label: `${Number(r.tax_rate)}%`,
@@ -248,11 +391,12 @@ export async function getInputVat(
   orgId: string,
   start: Date,
   end: Date,
+  dbInstance: DbInstance = db,
 ): Promise<VatLineRow[]> {
-  const result = await db.execute(sql`
+  const result = await dbInstance.execute(sql`
     SELECT ei.tax_rate,
-      COALESCE(SUM(ei.quantity::numeric * ei.unit_price::numeric), 0) AS taxable_base,
-      COALESCE(SUM(ei.tax_amount::numeric), 0) AS vat_amount
+      COALESCE(SUM(ei.quantity::numeric * ei.unit_price::numeric * e.exchange_rate::numeric), 0) AS taxable_base,
+      COALESCE(SUM(ei.tax_amount::numeric * e.exchange_rate::numeric), 0) AS vat_amount
     FROM expense_item ei
     JOIN expense e ON e.id = ei.expense_id
     WHERE e.org_id = ${orgId}
@@ -260,7 +404,7 @@ export async function getInputVat(
     GROUP BY ei.tax_rate
     ORDER BY ei.tax_rate DESC
   `);
-  const rows = result as unknown as Record<string, unknown>[];
+  const rows = rowsOf(result);
   return rows.map((r) => ({
     rate: Number(r.tax_rate),
     label: `${Number(r.tax_rate)}%`,
@@ -274,17 +418,18 @@ export async function getExpensesByPeriod(
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month",
+  dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
-  const result = await db.execute(sql`
+  const result = await dbInstance.execute(sql`
     SELECT date_trunc(${bucket}, expense_date::timestamp) AS bucket,
-      COALESCE(SUM(total::numeric), 0) AS total
+      COALESCE(SUM(total::numeric * exchange_rate::numeric), 0) AS total
     FROM expense
     WHERE org_id = ${orgId}
       AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
     GROUP BY bucket
     ORDER BY bucket
   `);
-  const rows = result as unknown as Record<string, unknown>[];
+  const rows = rowsOf(result);
   return rows.map((r) => ({
     bucket: String(r.bucket).slice(0, 10),
     total: Number(r.total),
@@ -296,10 +441,11 @@ export async function getCashFlowData(
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month" = "day",
+  dbInstance: DbInstance = db,
 ): Promise<{ revenue: TimeBucketRow[]; expenses: TimeBucketRow[] }> {
   const [revenue, expenses] = await Promise.all([
-    getRevenueByPeriod(orgId, start, end, bucket),
-    getExpensesByPeriod(orgId, start, end, bucket),
+    getRevenueByPeriod(orgId, start, end, bucket, dbInstance),
+    getExpensesByPeriod(orgId, start, end, bucket, dbInstance),
   ]);
   return { revenue, expenses };
 }

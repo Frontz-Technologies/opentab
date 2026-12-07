@@ -58,13 +58,152 @@ export function InvoiceList({ invoices }: InvoiceListProps) { ... }
 
 ### Server Actions
 
-Server actions live in `lib/actions/` and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createInvoice`, `deleteClient`, `updateOrganisation`.
+Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `lib/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createInvoice`, `deleteClient`, `updateOrganisation`.
 
 ```typescript
-// lib/actions/create-invoice.ts
+// app/(app)/invoices/actions.ts
 "use server";
 export async function createInvoice(data: CreateInvoiceInput) { ... }
 ```
+
+---
+
+## Cross-org safety
+
+Every Drizzle query against an org-owned entity table MUST include
+`eq(<table>.orgId, session.org.id)` (or a verified `orgId` parameter
+from a session-checked caller). Helpers that take `orgId` MUST verify
+the caller is operating on the same session's org. Inserts MUST set
+`orgId` from a verified source. UPDATE / DELETE statements MUST scope
+their WHERE clause by `orgId` even when a preceding SELECT was scoped
+(defence-in-depth — closes the TOCTOU window).
+
+**Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
+`expense_category`, `invoices`, `invoice_item`, `quotes`, `quote_item`,
+`credit_notes`, `credit_note_item`, `contacts`, `products`,
+`recurring_invoice`, `recurring_invoice_item`, `recurring_expense`,
+`recurring_expense_item`, `country_integration_credential`,
+`country_integration_submission`, `ai_settings`. Per-user tables like
+`user_preferences` filter by `userId`; the user belonging to the right
+org is implied by `getSession()`.
+
+**Org-agnostic tables** (safe without `orgId`): `fx_rate_cache`,
+`organisation` (queries scope by `id`), `auth.*` (Better Auth managed),
+`expense_group` (global system table keyed by `code`), `org_members`
+(uses `orgId` as a key by design).
+
+**Foreign-key same-org validation:** Cross-table FKs (`*.contactId`,
+`*.categoryId`, `*.invoiceId`, `*.productId`) MUST be validated as
+same-org on insert / update. The audit at #274 fixed read-path leaks
+caused by this gap; the write-side validation tracks separately.
+
+**Enforcement:** the `no-unscoped-org-query` ESLint rule (added in #274)
+fails any new `db.select()` against an org-owned table that doesn't
+include `eq(<table>.orgId, …)` in the same call. See issue #274 for
+the audit history.
+
+---
+
+## Module Structure
+
+The codebase follows the **deep module** pattern (Ousterhout, popularised by Pocock for AI-agent codebases). A module is a black box; outside code imports only from its `index.ts`.
+
+### The rule
+
+> A module under `apps/web/lib/<name>/` is a black box. Code outside the module imports it ONLY by `import { ... } from "@/lib/<name>"` — never by reaching into `@/lib/<name>/sub/file`.
+
+This is enforced by `eslint-plugin-boundaries` for modules on the strict-list (errors) and the rest of `apps/web/lib/*` (warnings, until each is migrated). The strict-list lives in `apps/web/eslint.config.mjs`; per-module migration PRs flip the module from warn to strict in the same diff.
+
+**Warning ceiling.** `pnpm lint` runs with `--max-warnings <N>` where `N` is the current count. CI fails if a PR adds new boundary warnings without removing existing ones. After each migration PR drops warnings, lower `N` in `apps/web/package.json` to match the new count — the new ceiling locks in the gain.
+
+### Canonical layout
+
+A domain module looks like:
+
+```
+apps/web/lib/<module>/
+  index.ts               # public surface — re-exports only
+  types.ts               # public types + tagged-error union
+  orchestrator.ts        # the entry function (e.g. lookupCompany, getFxRate)
+  registry.ts            # source / provider list + sync metadata helpers
+  <internal>.ts          # implementation details (helpers, internal utilities)
+  sources/ or providers/ # adapter pattern when multiple integrations exist
+  cache/                 # internal sub-module if there is caching logic
+  jobs/                  # business logic for scheduled/queued work (BullMQ adapter lives in lib/jobs/)
+apps/web/__tests__/<module>-*.test.ts
+```
+
+### Public-surface rule
+
+`index.ts` re-exports a **small, deliberate named set** — every entry should answer "what does an outside consumer need?" If a module legitimately has multiple concerns (e.g. an orchestrator + a sync helper + a job entry point), expose one named export per concern, but resist adding everything just because it exists internally. Group by concern in the file (separate `export` blocks with a blank line between groups), and add TSDoc on every public name. Examples:
+
+```ts
+// apps/web/lib/business-lookup/index.ts (target shape)
+export { lookupCompany } from "./orchestrator";
+export type { CompanyLookupResult, LookupError, LookupOutcome } from "./types";
+export { isCountrySupportedByAnySource } from "./registry";
+```
+
+For modules with broader concerns (orchestrator + jobs + settings-UI helpers), still group by concern:
+
+```ts
+// apps/web/lib/fx/index.ts (target shape)
+// Core lookup
+export { getFxRate, getFxRateWithFallback } from "./orchestrator";
+export type { FxRate, FxResult, FxError } from "./types";
+
+// Sync metadata for renders that can't await
+export { supportedCurrencies, isCurrencySupported } from "./registry";
+
+// Settings-UI helpers
+export { getActiveFxProvider } from "./registry";
+export type { FxProvider } from "./provider";
+
+// Job entry points (called from lib/jobs/processors/)
+export { runPrewarmRates } from "./jobs/prewarm-rates";
+export type { PrewarmResult } from "./jobs/prewarm-rates";
+export { runPruneCache } from "./jobs/prune-cache";
+export type { PruneResult } from "./jobs/prune-cache";
+```
+
+**Never `export *` from `index.ts`.** That defeats the whole pattern.
+
+### Tagged errors over thrown exceptions
+
+Source adapters never throw post-boundary. They return a discriminated outcome:
+
+```ts
+export type LookupOutcome<T> =
+  | { kind: "Hit"; value: T }
+  | { kind: "NotFound" }
+  | { kind: "NetworkTimeout" }
+  | { kind: "BadResponse"; detail: string }
+  | { kind: "ProviderUnavailable"; detail: string };
+```
+
+The orchestrator switches on `outcome.kind` exhaustively. Consumers of the public surface get back either a typed-error variant they can handle OR a Promise-throwing convenience wrapper — see `getFxRate` (outcome) vs `getFxRateWithFallback` (throws on error) in `lib/fx/`.
+
+### Wire-boundary decoding
+
+Every external HTTP/JSON response goes through Zod `safeParse` exactly once, at the source adapter. **No `as Type` casts on wire data.** Decode failures map to `BadResponse` with a path-based detail string.
+
+### Done checklist for a module migration
+
+A module is ready to be flipped from warn to strict when:
+
+- [ ] `pnpm check` passes (lint + typecheck + tests)
+- [ ] Outside code imports only `@/lib/<module>` (run `grep -rn "@/lib/<module>/" apps/web/app apps/web/components apps/web/lib --include="*.ts" --include="*.tsx" | grep -v "@/lib/<module>\""` — should be empty for production code; tests are exempt)
+- [ ] `index.ts` exports have TSDoc on every public name
+- [ ] At least one happy-path + one error-path test exists
+- [ ] Bundle-size and `tsc --noEmit` median (5 runs) before/after are recorded in the PR description
+
+### Recipe for adding a new module
+
+Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. No scaffolding tool — the reference module is the scaffold.
+
+### Breaking the rule
+
+Tests under `apps/web/__tests__/` are exempt — they may import internals to stub source adapters. Production code is not. If a consumer legitimately needs deeper access (rare), promote what they need to the module's `index.ts` instead of widening the boundary rule.
 
 ---
 
@@ -167,8 +306,26 @@ Breaking changes: append `!` after the type and explain in the body:
 feat!: change org membership to support multiple roles
 
 BREAKING CHANGE: org_memberships.role is now an enum.
-The compose db-sync service runs `pnpm db:push` automatically on
-deploy — no manual migration step.
+The docker entrypoints run `pnpm db:push` automatically on start — no manual migration step.
+```
+
+---
+
+## Comment hygiene
+
+Comments and test labels describe present-tense **behaviour**, not the historical PR or issue that introduced the code. The git history is the right home for "this is here because PR #N showed the race"; the code itself should explain what's load-bearing today.
+
+**Rules:**
+
+- No `(#NNN)`, `PR #NNN`, `tester PR #NNN`, `carry-over from #N`, or `post-#N` framing in comments or test names.
+- Keep comments that capture non-obvious **why** — Postgres semantics, race-window guards, Drizzle index requirements, AI-extraction edge cases. Strip the issue references inside them.
+- Delete comments whose only content was a GitHub-internal reference. The git blame keeps the trail.
+
+**Verification snippet:**
+
+```sh
+# Should return only string-content references (CSS hex, HTML entities) — never inline comments or test labels.
+git grep -nE '#[0-9]{2,4}' apps packages e2e -- '*.ts' '*.tsx'
 ```
 
 ---
@@ -225,7 +382,7 @@ Every user-visible feature ships with a Playwright spec that drives its primary 
 
 ### Verify Through the Prod Entry Chain
 
-Before opening a PR, run the feature through `docker compose -f docker/docker-compose.dev.yml up` or `pnpm dev` at the repo root — both route through turbo. The shortcut `pnpm --filter @opentab/web dev` bypasses turbo entirely. Turbo 2.x runs in strict env mode and only passes vars listed in `turbo.json`'s `globalPassThroughEnv` (plus the `NEXT_PUBLIC_*` variants Next.js framework inference auto-passes); a new server env var that isn't allowlisted will work under the shortcut and silently fail in docker/turbo.
+Before opening a PR, run the feature through `pnpm dev` at the repo root, which routes through turbo. The shortcut `pnpm --filter @opentab/web dev` bypasses turbo entirely. Turbo 2.x runs in strict env mode and only passes vars listed in `turbo.json`'s `globalPassThroughEnv` (plus the `NEXT_PUBLIC_*` variants Next.js framework inference auto-passes); a new server env var that isn't allowlisted will work under the shortcut and silently fail under `pnpm dev`. The docker dev stack (`docker compose -f docker/docker-compose.dev.yml up`) also bypasses turbo — its entrypoint runs `next dev` directly — so it does not exercise the allowlist.
 
 ### No Silent Empty-State Early Returns
 
@@ -254,7 +411,7 @@ Use Tailwind classes directly on JSX elements. Do not write custom CSS unless yo
 <div style={{ backgroundColor: "#201F1F", borderRadius: "0.75rem" }}>
 ```
 
-### Design Tokens from tailwind.config.ts
+### Design Tokens from globals.css
 
 Always use the named design tokens, never hardcoded hex values in JSX:
 
@@ -266,7 +423,7 @@ Always use the named design tokens, never hardcoded hex values in JSX:
 <div className="bg-[#201F1F] text-[#E5E2E1]">
 ```
 
-The only place hex values appear is `tailwind.config.ts` and `globals.css`.
+The only place hex values appear is the `@theme` / theme blocks in `apps/web/app/globals.css` (Tailwind v4 — there is no `tailwind.config.ts`).
 
 ### No Inline Styles
 
@@ -305,7 +462,7 @@ shadcn components are installed into `apps/web/components/ui/` and owned by this
 
 - Override defaults to match the design system (surfaces, fonts, colours)
 - Use the semantic tokens (`bg-surface-container`, `text-on-surface`, etc.) — they resolve per theme, so the component works in both dark and light mode without branching
-- Replace default buttons with surface variants; the solid emerald primary is the CTA (`.btn-gradient` is reserved per `docs/DESIGN.md:197`, do not use in new code)
+- Replace default buttons with surface variants; the solid emerald primary is the CTA (`.btn-gradient` is reserved per `docs/DESIGN.md` "Glass & Gradient Rule", do not use in new code)
 - Apply `backdrop-blur-[24px]` (dark) / `backdrop-blur-[16px]` (light) and theme-appropriate opacity to Dialog/Sheet overlays for the glassmorphic effect — see `docs/DESIGN.md` "Glass & Gradient Rule"
 - Use `font-label` (Space Grotesk) for component labels, `font-body` (Inter) for content
 
@@ -362,5 +519,7 @@ const t = useTranslations("invoices");
 - **Branch off `main`**, rebase onto `main` before opening a PR.
 - **Squash or clean up commits** before merging — the `main` history should read like a changelog of features, not a stream of WIP saves.
 - **PR titles** follow the same Conventional Commits format as commit messages.
+- **Small PRs.** One PR makes one change, in about 300 lines of code and 500 at most (tests, translations, migrations and generated files don't count). Split a bigger feature so that `main` works after every merge: make room, then schema, then logic, then the screen.
+- **Short text, full evidence.** A PR description, plan or comment fits on one screen, with a diagram where it explains faster than words. The evidence table with its screenshots is always complete and doesn't count. Logs and long lists go in a `<details>` block.
 
 **Commit granularity:** commit at logical checkpoints, not at save points. A commit should represent a complete, coherent change that could be reverted independently without breaking the app.

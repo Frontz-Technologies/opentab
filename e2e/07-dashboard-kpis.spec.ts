@@ -19,19 +19,23 @@ test.describe("Dashboard KPIs", () => {
     await page.close();
   });
 
-  test("dashboard page renders with heading", async () => {
+  test("dashboard page renders with time-based greeting", async () => {
     await page.goto("/dashboard");
+    // The hero h1 is "Good morning/afternoon/evening, {firstName}".
+    // Match the greeting pattern without pinning to a specific time.
     await expect(
-      page.getByRole("heading", { name: "Dashboard" }),
+      page.getByRole("heading", { name: /^Good (morning|afternoon|evening),/ }),
     ).toBeVisible();
   });
 
   test("dashboard shows KPI cards for revenue, outstanding, and expenses", async () => {
     // The dashboard renders KPI placeholders even with no data
     // Look for the KPI label text (translated keys: revenue, outstanding, expenses)
-    await expect(page.locator("text=€0.00").first()).toBeVisible({
-      timeout: 10000,
-    });
+    await expect(page.getByText(/€\s?0[.,]00|0[.,]00\s?€/).first()).toBeVisible(
+      {
+        timeout: 10000,
+      },
+    );
     await page.screenshot({ path: "e2e/screenshots/dashboard-kpis.png" });
   });
 

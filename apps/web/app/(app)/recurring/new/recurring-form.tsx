@@ -1,16 +1,28 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { Contact, Product } from "@opentab/db/schema";
 import { FREQUENCY } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
+import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { createRecurring } from "../actions";
 
 interface RecurringFormProps {
@@ -27,6 +39,7 @@ export function RecurringForm({
   defaultTaxRate,
 }: RecurringFormProps) {
   const t = useTranslations("recurring");
+  const tInv = useTranslations("invoices");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -104,18 +117,29 @@ export function RecurringForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("client")}
         </h2>
-        <select
-          value={contactId}
-          onChange={(e) => setContactId(e.target.value)}
-          className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-        >
-          <option value="">{t("selectClient")}</option>
-          {contacts.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.displayName}
-            </option>
-          ))}
-        </select>
+        {contacts.length === 0 ? (
+          <EmptyEntityHint
+            message={t("noClientsYet")}
+            ctaLabel={t("createContact")}
+            ctaHref="/contacts/new"
+          />
+        ) : (
+          <Select
+            value={contactId || undefined}
+            onValueChange={(v) => setContactId(v)}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder={t("selectClient")} />
+            </SelectTrigger>
+            <SelectContent>
+              {contacts.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.displayName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
@@ -127,36 +151,37 @@ export function RecurringForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("frequency")}
             </label>
-            <select
-              value={frequency}
-              onChange={(e) => setFrequency(e.target.value)}
-              className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-            >
-              {frequencyOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <Select value={frequency} onValueChange={(v) => setFrequency(v)}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {frequencyOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={String(opt.value)}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("startDate")}
             </label>
-            <Input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+            <DatePicker
+              value={startDate ? parseISO(startDate) : undefined}
+              onChange={(d) => setStartDate(d ? format(d, "yyyy-MM-dd") : "")}
+              ariaLabel={t("startDate")}
             />
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("endDate")}
             </label>
-            <Input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+            <DatePicker
+              value={endDate ? parseISO(endDate) : undefined}
+              onChange={(d) => setEndDate(d ? format(d, "yyyy-MM-dd") : "")}
+              ariaLabel={t("endDate")}
             />
             <p className="text-xs text-on-surface/40 mt-1">
               {t("endDateHelp")}
@@ -177,35 +202,37 @@ export function RecurringForm({
             </p>
           </div>
           <div className="flex items-end">
-            <label className="flex items-center gap-2 text-sm text-on-surface">
-              <input
-                type="checkbox"
+            <label
+              htmlFor="autoSend"
+              className="flex items-center gap-2 text-sm text-on-surface"
+            >
+              <Checkbox
+                id="autoSend"
                 checked={autoSend}
-                onChange={(e) => setAutoSend(e.target.checked)}
-                className="rounded"
+                onCheckedChange={(v) => setAutoSend(v === true)}
               />
               {t("autoSend")}
-            </label>
-          </div>
-          <div className="flex items-end">
-            <label className="flex items-center gap-2 text-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={usesInclusiveTax}
-                onChange={(e) => setUsesInclusiveTax(e.target.checked)}
-                className="rounded"
-              />
-              Prices include tax
             </label>
           </div>
         </div>
       </div>
 
       <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
           <h2 className="font-headline text-lg font-semibold text-on-surface">
             {t("lineItems")} <span className="text-tertiary">*</span>
           </h2>
+          <label
+            htmlFor="usesInclusiveTax"
+            className="flex items-center gap-2 text-sm text-on-surface-variant"
+          >
+            <Checkbox
+              id="usesInclusiveTax"
+              checked={usesInclusiveTax}
+              onCheckedChange={(v) => setUsesInclusiveTax(v === true)}
+            />
+            {tInv("inclusiveTax")}
+          </label>
         </div>
         <LineItemsBuilder
           items={items}
@@ -213,12 +240,14 @@ export function RecurringForm({
           products={products}
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
+          currencyCode={currencyCode}
         />
       </div>
 
+      <RequiredFieldsHint />
       <div className="flex justify-end">
         <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? "Saving..." : t("save")}
+          {isPending ? t("saving") : t("save")}
         </Button>
       </div>
     </div>

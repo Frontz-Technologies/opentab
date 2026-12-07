@@ -1,27 +1,46 @@
 {
   "name": "opentab",
+  "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "turbo run dev worker --parallel",
     "build": "turbo build",
     "test": "turbo test",
     "lint": "turbo lint",
+    "check": "turbo run check",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "db:generate": "turbo db:generate",
     "db:migrate": "turbo db:migrate",
     "db:push": "turbo db:push",
     "e2e": "playwright test",
-    "e2e:ui": "playwright test --ui"
+    "e2e:ui": "playwright test --ui",
+    "e2e:typecheck": "tsc -p e2e",
+    "dev:stop": "node scripts/dev-stop.mjs",
+    "lint:count": "node scripts/lint-count.mjs",
+    "knip": "knip",
+    "dup": "jscpd",
+    "quality": "pnpm --filter @opentab/web lint:quality && pnpm dup",
+    "prepare": "husky || true"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@playwright/test": "^1.59.1",
+    "@types/node": "^22.20.7",
+    "husky": "^9.1.7",
+    "jscpd": "5.4.3",
+    "knip": "^6.49.0",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.5.0",
     "turbo": "^2.5.0",
     "typescript": "^5.8.0"
   },
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=26.0.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,md,yml,yaml}": "prettier --write"
   }
 }

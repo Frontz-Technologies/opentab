@@ -1,0 +1,28 @@
+name: Lint cache
+
+# Warms the ESLint cache on main so pull requests can restore it (caches saved
+# on a pull request are not readable by other pull requests). The key must
+# match the one in pr-check.yml.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  lint-cache:
+    name: Warm ESLint cache
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-main-${{ github.sha }}
+          restore-keys: |
+            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-main-
+      - run: pnpm lint

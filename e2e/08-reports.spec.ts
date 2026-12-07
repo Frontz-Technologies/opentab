@@ -33,41 +33,26 @@ test.describe("Reports", () => {
     await page.waitForURL("**/reports");
   });
 
-  test("reports index page renders with heading", async () => {
+  test("reports landing redirects to the P&L report", async () => {
+    // /reports has no index page any more: it redirects to /reports/pnl and
+    // the report tab strip links between the reports.
     await page.goto("/reports");
-    await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
-    await page.screenshot({ path: "e2e/screenshots/reports-index.png" });
-  });
-
-  test("reports index shows all cards; regional ones link to settings when country unset", async () => {
-    // P&L is always unlocked. The previous regex `/P.*L/i` cross-matched
-    // sidebar items (e.g. "Products" + "Invoices") and the two locked
-    // report cards, blowing strict-mode. Pin to the exact accessible
-    // name instead.
+    await page.waitForURL("**/reports/pnl");
+    await expect(
+      page.getByRole("heading", { name: "Profit & Loss", level: 1 }),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Profit & Loss", exact: true }),
     ).toBeVisible();
-
-    // VAT and Tax Projection cards are always rendered. When the org has no
-    // country set they point at /settings/organisation (locked state);
-    // when set they point at their own routes.
-    const vat = page.getByRole("link", { name: /VAT/i });
-    const tax = page.getByRole("link", { name: /Tax.*Projection/i });
-    await expect(vat).toBeVisible();
-    await expect(tax).toBeVisible();
-
-    const vatHref = await vat.getAttribute("href");
-    expect(vatHref).toMatch(/^(\/reports\/vat|\/settings\/organisation)$/);
-    const taxHref = await tax.getAttribute("href");
-    expect(taxHref).toMatch(
-      /^(\/reports\/tax-projection|\/settings\/organisation)$/,
-    );
+    await page.screenshot({ path: "e2e/screenshots/reports-index.png" });
   });
 
   test("P&L report page loads", async () => {
     await page.goto("/reports/pnl");
-    // PnlClient renders date inputs and a generate button
-    await expect(page.locator('input[type="date"]').first()).toBeVisible({
+    // PnlClient renders a DateRangePicker (button trigger) and presets.
+    await expect(
+      page.getByRole("button", { name: /date range/i }).first(),
+    ).toBeVisible({
       timeout: 10000,
     });
     await page.screenshot({ path: "e2e/screenshots/reports-pnl.png" });
@@ -82,7 +67,7 @@ test.describe("Reports", () => {
       page.locator("button").filter({ hasText: /Quarter/i }),
     ).toBeVisible();
     await expect(
-      page.locator("button").filter({ hasText: /Year/i }),
+      page.locator("button").filter({ hasText: /This Year/i }),
     ).toBeVisible();
   });
 
@@ -92,16 +77,18 @@ test.describe("Reports", () => {
     // For GR orgs, it shows the VAT report with date inputs
     const url = page.url();
     if (url.includes("/reports/vat")) {
-      // GR org — verify date inputs render
-      await expect(page.locator('input[type="date"]').first()).toBeVisible();
+      // GR org — verify the DateRangePicker trigger renders
+      await expect(
+        page.getByRole("button", { name: /date range/i }).first(),
+      ).toBeVisible();
       // Quarter buttons Q1-Q4
       await expect(
         page.locator("button").filter({ hasText: "Q1" }),
       ).toBeVisible();
       await page.screenshot({ path: "e2e/screenshots/reports-vat.png" });
     } else {
-      // Non-GR org — should redirect to /reports
-      expect(url).toMatch(/\/reports$/);
+      // Non-GR org — redirected back to /reports, which lands on /reports/pnl
+      expect(url).toMatch(/\/reports(\/pnl)?$/);
     }
   });
 
@@ -116,7 +103,43 @@ test.describe("Reports", () => {
       });
     } else {
       // Non-GR org — should redirect to /reports
-      expect(url).toMatch(/\/reports$/);
+      expect(url).toMatch(/\/reports(\/pnl)?$/);
     }
+  });
+
+  test("Reports tab strip does not wrap labels on a 360px viewport", async () => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/reports/pnl");
+
+    const tabs = page.locator("a, button").filter({
+      hasText:
+        /^(Profit|VAT|Tax|Έσοδα|ΦΠΑ|Φορολογική|Ganancias|IVA|Proyección)/,
+    });
+    const heights = await tabs.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().height),
+    );
+    for (const h of heights) {
+      // h-8 (32px) + py-1.5 padding = ~40px max single-line; wrapped ~52+.
+      expect(h).toBeLessThan(44);
+    }
+
+    // Reset for any subsequent tests in this file.
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  test('active Reports tab carries aria-current="page"', async () => {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.goto("/reports/pnl");
+    // The active link in the Reports tab strip is the one with
+    // aria-current="page". AnimatedFilterBar in link mode sets this on
+    // the active item only, so exactly one match should exist.
+    const activeTab = page.locator('a[aria-current="page"]').first();
+    await expect(activeTab).toBeVisible();
+    // The accessible name should be the P&L label in the active locale.
+    const text = (await activeTab.textContent())?.trim();
+    expect(text).toMatch(/Profit & Loss|Έσοδα & Έξοδα|Ganancias y pérdidas/);
+
+    // Reset for any subsequent tests in this file.
+    await page.setViewportSize({ width: 1280, height: 720 });
   });
 });

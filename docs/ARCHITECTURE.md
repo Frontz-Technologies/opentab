@@ -16,7 +16,7 @@ opentab/
 │       ├── components/       # Shared UI components
 │       ├── hooks/            # Custom React hooks
 │       ├── i18n/             # next-intl configuration
-│       ├── lib/              # Auth, utilities, server actions
+│       ├── lib/              # Auth, utilities, domain modules
 │       └── messages/         # i18n translation files
 ├── packages/
 │   └── db/                   # Drizzle ORM schema + client
@@ -41,7 +41,7 @@ opentab/
 | Layer                | Technology          | Version      |
 | -------------------- | ------------------- | ------------ |
 | Framework            | Next.js App Router  | 15.x         |
-| Runtime              | Node.js             | >=22         |
+| Runtime              | Node.js             | >=26         |
 | Language             | TypeScript          | 5.8 (strict) |
 | Auth                 | Better Auth         | 1.x          |
 | ORM                  | Drizzle ORM         | latest       |
@@ -93,7 +93,7 @@ Better Auth is used **as a library**, not a hosted service. The auth logic runs 
 
 **Auth files:**
 
-- `apps/web/lib/auth.ts` — server-side Better Auth configuration
+- `apps/web/lib/auth-server.ts` — server-side Better Auth configuration
 - `apps/web/lib/auth-client.ts` — client-side Better Auth hooks/methods
 
 **Getting the session in a server component:**
@@ -113,33 +113,25 @@ const { user, session: sessionData } = session;
 
 ### Schema (packages/db)
 
-| Table                            | Purpose                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `users`                          | Authentication identity, profile data                                                      |
-| `organisations`                  | One per user — the financial entity                                                        |
-| `org_memberships`                | Links users to orgs with a role (owner/member)                                             |
-| `contacts`                       | Clients and suppliers with VAT, address, defaults                                          |
-| `products`                       | Product/service catalogue with tax categories                                              |
-| `invoices`                       | Sales invoices with status flow and denormalized contact                                   |
-| `invoice_items`                  | Line items per invoice (separate table, not JSON)                                          |
-| `quotes`                         | Estimates with conversion to invoice                                                       |
-| `quote_items`                    | Line items per quote                                                                       |
-| `recurring_invoices`             | Recurring invoice templates with frequency                                                 |
-| `recurring_invoice_items`        | Line items per recurring template                                                          |
-| `invoice_number_sequences`       | Auto-numbering configuration per org                                                       |
-| `expense_groups`                 | 16 universal expense groups (string PK)                                                    |
-| `expense_categories`             | Per-org categories linked to groups                                                        |
-| `expenses`                       | Expense records with status flow and category                                              |
-| `expense_items`                  | Line items per expense                                                                     |
-| `expense_attachments`            | File attachments with AI extraction status                                                 |
-| `recurring_expenses`             | Recurring expense templates with frequency                                                 |
-| `recurring_expense_items`        | Line items per recurring expense template                                                  |
-| `country_integration_credential` | Encrypted credentials per `(org, country, kind)` — e.g. GR myDATA, DE XRechnung            |
-| `country_integration_submission` | Outbound submission queue with retry, QR, external ID — country/kind-agnostic              |
-| `inbound_document`               | Inbound feed (e.g. AADE counterparty invoices, IT SDI arrivals) with expense/invoice match |
-| `ai_settings`                    | Encrypted AI API keys and model preferences per org                                        |
+Table definitions live in `packages/db/src/schema/` (one file per table or table group, exported from `schema/index.ts`). Line items are separate tables, not JSON. Expense groups are a global, string-keyed system table; expense categories are per-org.
 
 Better Auth manages its own session/account/verification tables alongside these. Drizzle schema types are exported and used throughout `apps/web` for type-safe queries.
+
+### Source records for received documents
+
+`inbound_document` is the source record for documents received from outside (myDATA, a mailbox): `source`, `external_ref` (unique per org with `source`), the stored file (`file_path`, `content_sha256`, `file_name`, `mime_type`, `file_size`), and how it was linked (`link_method`, `matched_*`, `ignore_reason`). Related tables: `document_flag` (review flags such as possible duplicates), `invoice_attachment` and `expense_attachment` (both can point back to the source via `inbound_document_id`, with `provenance` of `original` or `manual`), and `connector_sync_state` (cursor and last-run status per org and connector). `invoice.origin` is `opentab` for invoices issued here and `external` for received ones; external invoices are never submitted to a country integration (`submit-invoice.ts`, `submit-credit-note.ts`).
+
+### Documents module (`lib/documents/`)
+
+`ingestSourceRecord(orgId, record)` stores one normalised source record in `inbound_document`, then links it or drafts it. Calling it again with the same `(source, external_ref)` returns `duplicate` (or `ignored` after the user deleted the linked expense). The document number is stored as printed (`document_number`) and normalised (`document_number_normalized`, see `normalizeDocumentNumber`), and matching reads the normalised column. Expenses keep the printed supplier number, so the org's expenses are filtered by normalised tax ID in SQL and the number is compared in code (no extra index). `findCanonicalMatch` is conservative: a link needs the same tax ID, normalised number, total and currency (`vat_number_amount`), or the MARK of an invoice OpenTab sent (`mark`). A different total raises an `amount_mismatch` flag, and the same tax ID and total within 7 days with a number missing raises `possible_duplicate`; neither links. An unmatched received record becomes a draft expense (`expense.source = 'mydata'`); an unmatched transmitted record stays UNMATCHED. The module never issues an invoice or submits to a tax system, and makes no network calls. `listExceptions` reports what needs attention (missing receipt, category or VAT, missing PDFs, unprocessed records, open flags), `resolveFlag` and `confirmNoVat` settle flags, and `markSourceRecordsDeleted` runs inside `deleteExpense` so the source row is IGNORED instead of being drafted again.
+
+### File storage keys
+
+Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Invoice attachment files are not in the manifest yet.
+
+### Outbound requests to untrusted URLs
+
+Fetch URLs that come from outside the app (mailbox links, provider-supplied URLs) only through `safeFetch` in `lib/net-safety/`. It allows https only, rejects URL credentials, checks every DNS answer and every redirect hop against public unicast ranges (`assertPublicAddress`), connects to the validated address, and caps redirects (5), response size and total time.
 
 ### One-Org-Per-User Model
 
@@ -178,12 +170,12 @@ Tests use `@electric-sql/pglite` — an in-process WebAssembly PostgreSQL build.
 
 ## Testing Strategy
 
-| Type        | Tool                | What it tests                                                      |
-| ----------- | ------------------- | ------------------------------------------------------------------ |
-| Unit        | Vitest              | Pure functions, utilities, schema types                            |
-| Integration | Vitest + PGlite     | DB queries, auth flows, server actions                             |
-| E2E         | Playwright (`e2e/`) | Full user journeys against the dev stack (login → create → verify) |
-| Visual      | Playwright MCP      | Ad-hoc UI inspection during review                                 |
+| Type        | Tool                | What it tests                                                  |
+| ----------- | ------------------- | -------------------------------------------------------------- |
+| Unit        | Vitest              | Pure functions, utilities, schema types                        |
+| Integration | Vitest + PGlite     | DB queries, auth flows, server actions                         |
+| E2E         | Playwright (`e2e/`) | Full user journeys in a real browser (login → create → verify) |
+| Visual      | Playwright MCP      | Ad-hoc UI inspection during review                             |
 
 **Philosophy:** TDD. Tests are written before implementation code. The test suite is the living specification of behaviour.
 
@@ -192,7 +184,7 @@ Run tests:
 ```bash
 pnpm test            # unit + integration across packages via Turborepo
 pnpm test --filter=web  # web app only
-pnpm e2e             # Playwright end-to-end suite (requires docker dev stack up)
+pnpm e2e             # Playwright end-to-end suite (locally builds + starts the app itself; needs Postgres + Redis running)
 ```
 
 ### E2E notes
@@ -222,7 +214,7 @@ Opt-in "try it with real numbers" experience gated by `DEMO_SAMPLE_DATA_ENABLED=
 The factory layer lives in `apps/web/lib/demo/` and is composed of:
 
 - `rng.ts` — seeded mulberry32 PRNG so every populate is byte-identical for a given seed.
-- `data-pool.ts` — narrative data for "Δελφίνι Α.Ε.", a fictional Athens catering/events business (8 clients, 6 suppliers, 12 products).
+- `data-pool.ts` — narrative data for "Aegean Systems Ltd.", a fictional Athens tech consultancy (clients, suppliers, products, invoice/expense narratives).
 - `populate.ts` — `populateOrgDemo(db, orgId)` and `clearOrgData(db, orgId)` — order-aware inserts respecting FK/denormalised-snapshot invariants; uses the real `calculateLineTotal` helper so totals match the production code path.
 - `ensure.ts` — idempotent provisioning + reset.
 
@@ -252,16 +244,16 @@ No feature flags, no separate branches. The same `apps/web` build runs both vari
 `docker/` contains the Docker Compose configuration. This is the **source of truth for production and self-hosting** topology:
 
 - **PostgreSQL 16** — primary database with persistent volume
-- **Redis 7** — optional cache layer for report aggregations
+- **Redis 7** — backs the BullMQ job queue (`REDIS_URL` is required to enqueue jobs; the worker process consumes it)
 - **Caddy** — reverse proxy with automatic HTTPS (production only)
-- **Next.js app** — built from the monorepo, auto-migrates DB on start
+- **Next.js app** — built from the monorepo, runs `db:push` against the DB on start
 
 Two compose files are provided:
 
 - `docker-compose.dev.yml` — development mode with source mounting and hot reload
 - `docker-compose.yml` — production mode with Caddy, built image, and persistent volumes
 
-Environment variables are passed through Turbo to the Next.js dev process. Server-side variables (e.g. `DATABASE_URL`, `BETTER_AUTH_SECRET`) are configured in `turbo.json`'s `globalPassThroughEnv` to ensure they reach the app at runtime.
+Root `pnpm dev` runs through Turbo, which only passes env vars allowlisted in `turbo.json`'s `globalPassThroughEnv` to the Next.js dev process. The docker dev entrypoint bypasses Turbo and runs `next dev` directly (Turbo's env passthrough stripped server-only vars for persistent tasks), so the full container env reaches the app there.
 
 Local development can also use `pnpm dev` directly against a local PostgreSQL instance without Docker.
 
@@ -306,6 +298,10 @@ apps/web/lib/country/
                 ├── document-types.ts
                 ├── classification-codes.ts
                 ├── retry.ts
+                ├── endpoints.ts     # Fixed production and sandbox base URLs
+                ├── inbound/         # Read-only RequestDocs / RequestTransmittedDocs client,
+                │                    #   strict XML parser (saxes) and mapper; GET only,
+                │                    #   never submits, cancels or classifies
                 ├── encryption.ts
                 └── services/aade.ts  # AFM lookup SOAP call
 ```
@@ -331,7 +327,7 @@ Each provider declares what the country supports. The interface covers:
 | `vatReport` / `taxProjection` / `returnSchedule` | Report-pipeline hooks (delegation targets for `/reports`)                    |
 | `aiTools` / `aiContext` / `aiKnowledgeSource`    | AI-agent surface: tools the LLM can call, system-prompt context, RAG source  |
 | `integrations`                                   | Array of `Integration` — e-invoicing, VAT-filing, authority connectors       |
-| `mapGroupToTaxCode`                              | Map the 16 universal expense groups to the country's tax-code catalogue      |
+| `mapGroupToTaxCode`                              | Map the universal expense groups to the country's tax-code catalogue         |
 
 ### Integration contract
 
@@ -366,6 +362,8 @@ User publishes invoice
 
 The core `submitInvoice` service iterates `provider.integrations`; there are no `=== "GR"` branches outside provider code.
 
+A deployment can turn direct submission off with `EINVOICING_DIRECT_SUBMISSION=off` (unset means on). The submit and cancel services then return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, and the invoice pages hide the submission controls and status. Credential settings, test connection and inbound reads are not affected.
+
 ### UI slot pattern
 
 - Sidebar iterates `provider.integrations.filter(i => i.dashboardModule)` and injects nav items.
@@ -380,7 +378,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-See [country-provider onboarding guide](./country-provider-onboarding.md) (tracked in #147). In brief: create `providers/xx.ts`, register in `country/index.ts`, add `integrations.<kind>.*` translation keys, ship.
+Create `providers/xx.ts`, register in `country/index.ts`, add `integrations.<kind>.*` translation keys, ship.
 
 ### Plugin marketplace
 
@@ -390,7 +388,7 @@ Future / optional (#145). Phases 1-3 build a clean `CountryProvider` + `Integrat
 
 Expense categories use a universal-then-local architecture:
 
-1. **Expense groups** (`expense_groups` table) — 20 universal groups with string PKs (e.g. `office_supplies`, `travel`, `professional_services`, `purchases`, `salaries`). These are seeded once and shared across all organisations.
+1. **Expense groups** (`expense_groups` table) — universal groups with string PKs (e.g. `office_supplies`, `travel`, `professional_services`, `purchases`, `salaries`). These are seeded once and shared across all organisations.
 2. **Expense categories** (`expense_categories` table) — per-organisation categories linked to a group. Country-specific seed data creates localised category names and descriptions.
 
 Each country provider implements `mapGroupToTaxCode(groupId)` to map universal groups to country-specific tax deduction codes (e.g. Greek E3 codes, German SKR03/04). This allows the reporting and integration layers to derive tax treatment from the category without country-specific branching.
@@ -411,11 +409,11 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `tax/types.ts` — shared tax projection types (country-specific calculators live under `lib/country/providers/*`)
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
-- `cache.ts` — optional Redis cache layer for expensive aggregations
+- `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)
 
 ### Cache Strategy
 
-Report queries can be expensive for organisations with large transaction volumes. An optional Redis cache (`lib/reports/cache.ts`) stores aggregated results keyed by `org:period:report-type`. Cache is invalidated when invoices or expenses are created/updated. When Redis is not configured, queries run directly against PostgreSQL.
+Report queries can be expensive for organisations with large transaction volumes. `lib/reports/cache.ts` exposes `getCachedOrCompute` / `invalidateReportCache` as the seam for caching, but caching is not implemented yet: it calls `compute()` directly and invalidation is a no-op, so queries run against PostgreSQL.
 
 ### UI Components
 
@@ -457,16 +455,32 @@ The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamTe
 - **System prompt** (`lib/ai/system-prompt.ts`) — provides org context, user role, and available capabilities
 - **Tools** (`lib/ai/tools.ts`) — read-only functions that query real financial data (revenue, expenses, invoices, contacts)
 - **Rate limiting** (`lib/ai/rate-limiter.ts`) — per-org rate limits to control API usage
-- **Confirmation flow** (`lib/ai/types.ts`) — write operations require explicit user approval before execution
-- **Custom client** (`lib/ai/chat-client.ts`) — vanilla stream consumer (no `useChat` hook) for full control over message rendering
+- **Tool approval** — the route lists the write tools (`createDraftExpense`, `createDraftInvoice`) under `toolApproval`, so the SDK pauses before they run and streams an approval request. Approval requests are HMAC-signed (`experimental_toolApprovalSecret`, derived from `BETTER_AUTH_SECRET`), so a client cannot forge an approved tool part in the chat history it sends back
+- **Client** (`components/ai/ai-chat-provider.tsx`) — one `useChat` instance with `DefaultChatTransport`, mounted above the sheet so closing the sheet keeps the conversation. Assistant text renders as it streams. Approve and Reject call `addToolApprovalResponse`, and the SDK resumes the same assistant message
+- **Markdown safety** (`components/ai/ai-markdown.tsx`) — model output is untrusted: images are dropped, raw HTML is skipped and links render as plain text with the URL shown
+- **Mock model for e2e** (`lib/ai/mock-model.ts`) — `createAiProvider` returns a scripted `MockLanguageModelV4` only when `OPENTAB_E2E_MOCK_MODEL=1`. Only `playwright.config.ts` and `.github/workflows/e2e.yml` set it. The marker in the last user message picks the script (`[e2e:slow]`, `[e2e:error]`, `[e2e:expense]`)
 
-Tools are role-scoped: accountants see different capabilities than owners. All tool results render inline with the conversation via `DynamicToolUIPart` components.
+Tools are role-scoped: accountants see different capabilities than owners. Tool calls render inline with the conversation as `tool-<name>` parts (`isToolUIPart`).
+
+### Tool Catalogue
+
+`lib/tool-catalogue/` holds read-only tools that answer business questions with the same queries as the report pages (`lib/reports`). The chat route does not use it yet; it is the shared base for chat, MCP and dashboard widgets.
+
+- **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, MCP later) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.
+- **Context is never model input.** `ToolContext` (org, user, role, locale, base currency, time zone, clock) is built on the server and closed over by the adapter. The schema the model sees has no org, user or role field.
+- **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
+- **Periods** go through `resolvePeriod` (calendar months, quarters and years, comparison window one year earlier). Do not write another period parser.
+- **Untrusted strings.** Names and numbers from third-party documents pass through `sanitizeUntrusted` and are declared with `untrustedText(max)` in the output schema, so a tool that forgets to sanitize fails its own tests.
+
+Adding a tool: write the definition with `defineCatalogueTool` in `tools/` (snake_case `verb_noun` name, read-only annotations, every input optional or defaulted, object output with `meta`); take numbers from `@/lib/reports` and the basis from `basis.ts`; use `untrustedText` for third-party strings; add it to `registry.ts`; test it with two organisations and a hostile name; compare it with the matching report.
+
+To print a tool's output for an organisation: `pnpm tsx scripts/run-tool.ts <tool> <org-slug> '<json>'` from `apps/web`.
 
 ### Security
 
 - API keys are encrypted at rest (AES-256-GCM) and never exposed to the client
 - The chat route validates the session and org membership before every request
-- Tools are read-only by default; write operations go through a confirmation step
+- Tools are read-only by default; write operations pause for a signed user approval
 - Rate limiting prevents runaway API costs
 
 ---

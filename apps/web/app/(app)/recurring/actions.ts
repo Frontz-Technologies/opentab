@@ -11,17 +11,27 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import {
+  assertContactInOrg,
+  assertProductsInOrg,
+  CROSS_ORG_ACCESS_ERROR,
+} from "@/lib/security";
+import {
+  moneyString,
+  quantityString,
+  taxRateString,
+} from "@/lib/validation/money";
 
 const lineItemSchema = z.object({
   productId: z.string().uuid().optional().or(z.literal("")),
   sortOrder: z.coerce.number().int().min(0),
   name: z.string().min(1).max(255),
   description: z.string().optional().default(""),
-  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
-  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  quantity: quantityString,
+  unitPrice: moneyString,
   unit: z.string().max(50).optional().default(""),
   taxCategory: z.string().max(50).default("standard"),
-  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: taxRateString,
 });
 
 const recurringSchema = z.object({
@@ -74,46 +84,72 @@ export async function createRecurring(formData: FormData) {
 
   const data = parsed.data;
 
-  const [recurring] = await db
-    .insert(recurringInvoices)
-    .values({
-      orgId: session.org.id,
-      contactId: data.contactId,
-      frequency: data.frequency,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      nextSendDate: data.nextSendDate,
-      remainingCycles: data.remainingCycles ?? null,
-      autoSend: data.autoSend,
-      usesInclusiveTax: data.usesInclusiveTax,
-      currencyCode: data.currencyCode,
-      notes: data.notes || null,
-      terms: data.terms || null,
-    })
-    .returning();
-
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(recurringInvoiceItems).values({
-      recurringInvoiceId: recurring.id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
+  // Validate contactId + every line-item productId belong to the
+  // session org BEFORE the INSERT. The Zod schema accepts any UUID;
+  // without these guards a cross-org id would either trip the FK
+  // constraint (opaque) or, for productId, silently link the line
+  // to another org's product.
+  try {
+    await assertContactInOrg(db, data.contactId, session.org.id);
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, session.org.id);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or product not found"] },
+      };
+    }
+    throw err;
   }
+
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
+  const recurring = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(recurringInvoices)
+      .values({
+        orgId: session.org.id,
+        contactId: data.contactId,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        nextSendDate: data.nextSendDate,
+        remainingCycles: data.remainingCycles ?? null,
+        autoSend: data.autoSend,
+        usesInclusiveTax: data.usesInclusiveTax,
+        currencyCode: data.currencyCode,
+        notes: data.notes || null,
+        terms: data.terms || null,
+      })
+      .returning();
+
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(recurringInvoiceItems).values({
+        recurringInvoiceId: created.id,
+        productId: item.productId || null,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        taxCategory: item.taxCategory,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+
+    return created;
+  });
 
   revalidatePath("/recurring");
   return { success: true, recurring };
@@ -122,6 +158,26 @@ export async function createRecurring(formData: FormData) {
 export async function updateRecurring(id: string, formData: FormData) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
+
+  // Pre-check the recurring invoice belongs to this org BEFORE
+  // touching its line items. Without this guard, a cross-org id would
+  // no-op the parent UPDATE (which is correctly scoped) but the
+  // subsequent `delete(recurringInvoiceItems).where(recurringInvoiceId
+  // = id)` would still wipe another org's items, since
+  // recurringInvoiceItems has no orgId column. Mirror of the
+  // updateInvoice / updateCreditNote pre-check shape.
+  const [existing] = await db
+    .select()
+    .from(recurringInvoices)
+    .where(
+      and(
+        eq(recurringInvoices.id, id),
+        eq(recurringInvoices.orgId, session.org.id),
+      ),
+    );
+  if (!existing) {
+    return { success: false, error: { _: ["Recurring invoice not found"] } };
+  }
 
   let rawItems: unknown;
   try {
@@ -150,54 +206,80 @@ export async function updateRecurring(id: string, formData: FormData) {
 
   const data = parsed.data;
 
-  await db
-    .update(recurringInvoices)
-    .set({
-      contactId: data.contactId,
-      frequency: data.frequency,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      nextSendDate: data.nextSendDate,
-      remainingCycles: data.remainingCycles ?? null,
-      autoSend: data.autoSend,
-      usesInclusiveTax: data.usesInclusiveTax,
-      currencyCode: data.currencyCode,
-      notes: data.notes || null,
-      terms: data.terms || null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(recurringInvoices.id, id),
-        eq(recurringInvoices.orgId, session.org.id),
-      ),
-    );
-
-  await db
-    .delete(recurringInvoiceItems)
-    .where(eq(recurringInvoiceItems.recurringInvoiceId, id));
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(recurringInvoiceItems).values({
-      recurringInvoiceId: id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
+  // Validate contactId + every line-item productId belong to the
+  // session org BEFORE the UPDATE. Mirror of createRecurring — same
+  // guards, same shape.
+  try {
+    await assertContactInOrg(db, data.contactId, session.org.id);
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, session.org.id);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or product not found"] },
+      };
+    }
+    throw err;
   }
+
+  // Header update + delete-then-reinsert items in one transaction so a
+  // failing item insert cannot leave the recurring invoice with its
+  // old items deleted.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(recurringInvoices)
+      .set({
+        contactId: data.contactId,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        nextSendDate: data.nextSendDate,
+        remainingCycles: data.remainingCycles ?? null,
+        autoSend: data.autoSend,
+        usesInclusiveTax: data.usesInclusiveTax,
+        currencyCode: data.currencyCode,
+        notes: data.notes || null,
+        terms: data.terms || null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(recurringInvoices.id, id),
+          eq(recurringInvoices.orgId, session.org.id),
+        ),
+      );
+
+    // recurringInvoiceItems has no orgId column; the org-scoped lookup
+    // at the top of this action verified `id` before this DELETE runs.
+    await tx
+      .delete(recurringInvoiceItems)
+      .where(eq(recurringInvoiceItems.recurringInvoiceId, id));
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(recurringInvoiceItems).values({
+        recurringInvoiceId: id,
+        productId: item.productId || null,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        taxCategory: item.taxCategory,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+  });
 
   revalidatePath("/recurring");
   revalidatePath(`/recurring/${id}`);

@@ -26,6 +26,8 @@ describe("AI system prompt", () => {
         postalCode: null,
         region: null,
         phone: null,
+        email: null,
+        isDemo: false,
         setupCompletedSteps: [],
       },
       role: "owner",

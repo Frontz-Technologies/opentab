@@ -4,10 +4,12 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Landmark } from "lucide-react";
 import { signUp } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { FormError } from "@/components/auth/form-error";
 
 interface RegisterClientProps {
@@ -70,9 +72,7 @@ export function RegisterClient({
       {/* Mobile logo — hidden on desktop */}
       <div className="flex lg:hidden items-center gap-3 mb-8">
         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-primary-container flex items-center justify-center">
-          <span className="material-symbols-outlined text-on-primary text-lg">
-            account_balance
-          </span>
+          <Landmark className="h-5 w-5 text-on-primary" />
         </div>
         <span className="font-headline text-xl font-bold text-on-surface">
           OpenTab
@@ -121,9 +121,8 @@ export function RegisterClient({
           <Label htmlFor="password" className="text-on-surface-variant">
             {t("password")}
           </Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             placeholder={t("passwordAtLeast8")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -136,9 +135,8 @@ export function RegisterClient({
           <Label htmlFor="confirmPassword" className="text-on-surface-variant">
             {t("confirmPassword")}
           </Label>
-          <Input
+          <PasswordInput
             id="confirmPassword"
-            type="password"
             placeholder="••••••••"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}

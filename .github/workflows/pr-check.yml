@@ -9,8 +9,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # No checkout: on pull_request events paths-filter lists changed files
+      # through the GitHub API. A PR is code unless every changed file is
+      # markdown or under docs/.
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+
+  # Runs on every pull request, docs-only ones included: cheap, and docs-only
+  # pull requests skip the heavy job below.
+  docs:
+    name: Format & docs references
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Docs reference existing files
+        run: pnpm --filter @opentab/web exec vitest run __tests__/docs-references.test.ts
+
   check:
     name: Lint, Test & Build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-latest
 
     services:
@@ -40,15 +87,18 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          # The quality gate needs the merge base with the target branch.
+          fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
           cache: "pnpm"
 
       - name: Install dependencies
@@ -57,11 +107,79 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      - name: Restore ESLint cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-${{ github.head_ref || github.ref_name }}-
+            eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/web/eslint*.mjs', 'apps/web/package.json', 'apps/web/eslint-rules/**') }}-main-
+
       - name: Lint
         run: pnpm lint
 
-      - name: Run tests
-        run: pnpm test
+      - name: Lint ceiling ratchet
+        # Fails when warnings are below the --max-warnings ceiling: lower the
+        # ceiling in apps/web/package.json to the printed number. Reuses the
+        # ESLint cache of the Lint step.
+        run: pnpm lint:count --exact
+
+      - name: Unused code report (knip)
+        # Report-only: findings go to the job summary. Flip to blocking once
+        # the current list is cleaned up.
+        continue-on-error: true
+        run: |
+          pnpm knip --reporter markdown > knip.md || true
+          cat knip.md >> "$GITHUB_STEP_SUMMARY"
+          pnpm knip --reporter compact
+
+      - name: Complexity, size and duplication reports
+        # Report-only: worst offenders go to the job summary. Rules live in
+        # apps/web/eslint.quality.config.mjs and .jscpd.json, not in `pnpm lint`.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          {
+            echo "## Code quality (report-only)"
+            pnpm --filter @opentab/web --silent exec eslint -c eslint.quality.config.mjs . -f json | node scripts/quality-summary.mjs eslint \
+              || echo "Report failed: complexity and size (ESLint or its summary), see the job log."
+            pnpm --silent dup > /dev/null \
+              && node scripts/quality-summary.mjs jscpd \
+              || echo "Report failed: duplication (jscpd or its summary), see the job log."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Quality gate on changed files
+        # Blocking: a file this PR changes must not get more complexity, size or
+        # depth findings than it had at the merge base, and a new file must have
+        # none. Same rules as the report above (apps/web/eslint.quality.config.mjs).
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/quality-gate.mjs --base "origin/$BASE_REF"
+
+      - name: Migrations match the schema
+        # A schema change must ship with its generated migration. If
+        # db:generate writes anything, run `pnpm db:generate` and commit it.
+        run: |
+          pnpm --filter @opentab/db exec drizzle-kit generate
+          if [ -n "$(git status --porcelain packages/db/migrations)" ]; then
+            git status --short packages/db/migrations
+            echo "::error::Schema changed without a migration. Run 'pnpm db:generate' and commit packages/db/migrations."
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
+
+      - name: Typecheck
+        run: |
+          pnpm --filter @opentab/web typecheck
+          pnpm --filter @opentab/db exec tsc --noEmit
+
+      - name: Typecheck e2e specs
+        run: pnpm e2e:typecheck
+
+      - name: Run tests with coverage
+        run: pnpm test -- --coverage
         env:
           DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
           REDIS_URL: redis://localhost:6379

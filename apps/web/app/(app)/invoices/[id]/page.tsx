@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { AlertCircle, ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -12,9 +13,11 @@ import {
 } from "@opentab/db/schema";
 import { eq, and, asc, desc } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
+import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
+import { isDirectSubmissionEnabled } from "@/lib/config";
 
 // Unified with the list-view map in ../invoice-list.tsx — same states,
 // same tokens (semantic, not raw Tailwind), same chips across detail
@@ -55,9 +58,10 @@ export default async function InvoiceDetailPage({
     .orderBy(asc(invoiceItems.sortOrder));
 
   const provider = getCountryProvider(session.org.countryCode);
-  const mydataIntegration = provider.integrations.find(
-    (i) => i.kind === "mydata",
-  );
+  // With direct submission switched off there is no submission UI or status.
+  const mydataIntegration = isDirectSubmissionEnabled()
+    ? provider.integrations.find((i) => i.kind === "mydata")
+    : undefined;
   let latestTransmission:
     | typeof countryIntegrationSubmissions.$inferSelect
     | null = null;
@@ -101,7 +105,7 @@ export default async function InvoiceDetailPage({
             href="/invoices"
             className="text-on-surface/50 hover:text-on-surface transition-colors"
           >
-            <span className="material-symbols-outlined">arrow_back</span>
+            <ArrowLeft className="h-6 w-6" />
           </Link>
           <h1 className="font-headline text-2xl font-bold text-on-surface">
             {invoice.invoiceNumber ?? t("draftHeading")}
@@ -236,9 +240,13 @@ export default async function InvoiceDetailPage({
             </div>
             <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
               <span>{t("totalAmount")}</span>
-              <span className="font-mono">
-                {invoice.currencyCode} {invoice.total}
-              </span>
+              <MoneyWithBase
+                amount={invoice.total}
+                currencyCode={invoice.currencyCode}
+                exchangeRate={invoice.exchangeRate}
+                baseCurrency={session.org.defaultCurrency}
+                className="font-mono"
+              />
             </div>
           </div>
         </div>
@@ -308,9 +316,7 @@ export default async function InvoiceDetailPage({
                 role="alert"
                 className="rounded-lg bg-error/10 px-3 py-2 text-xs text-error flex items-start gap-2"
               >
-                <span className="material-symbols-outlined text-[16px] leading-none">
-                  error
-                </span>
+                <AlertCircle className="h-4 w-4" />
                 <span>{t("mydataFailedTooltip", { error: mydataError })}</span>
               </div>
             )}

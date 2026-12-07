@@ -4,7 +4,7 @@ import {
   groupRowsByCreditNote,
 } from "../../lib/import/importers/credit-notes";
 
-describe("credit-notes importer descriptor (#215 PR-B)", () => {
+describe("credit-notes importer descriptor", () => {
   it("requires creditNoteNumber + issueDate + contactName + total + reason + line", () => {
     const r = creditNotesImporter.rowSchema.safeParse({
       creditNoteNumber: "CN-0001",
@@ -50,7 +50,7 @@ describe("credit-notes importer descriptor (#215 PR-B)", () => {
     expect(k).toEqual(["org-1", "num", "cn-0001"]);
   });
 
-  it("idempotency key falls back to contact+date+total fingerprint when number is empty (v1.1, #220)", () => {
+  it("idempotency key falls back to contact+date+total fingerprint when number is empty (v1.1)", () => {
     const k = creditNotesImporter.idempotencyKeyParts(
       {
         contactName: "Acme Co",
@@ -70,9 +70,9 @@ describe("credit-notes importer descriptor (#215 PR-B)", () => {
   });
 });
 
-describe("groupRowsByCreditNote (#215 PR-B)", () => {
+describe("groupRowsByCreditNote", () => {
   it("groups rows whose creditNoteNumber repeats into one credit note", () => {
-    const rows = [
+    const rows: Parameters<typeof groupRowsByCreditNote>[0] = [
       {
         creditNoteNumber: "CN-0001",
         issueDate: "2026-04-25",
@@ -84,6 +84,10 @@ describe("groupRowsByCreditNote (#215 PR-B)", () => {
         quantity: "1",
         unitPrice: "50.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        reasonNote: undefined,
+        parentInvoiceNumber: undefined,
+        unit: undefined,
       },
       {
         creditNoteNumber: "CN-0001",
@@ -96,6 +100,10 @@ describe("groupRowsByCreditNote (#215 PR-B)", () => {
         quantity: "1",
         unitPrice: "50.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        reasonNote: undefined,
+        parentInvoiceNumber: undefined,
+        unit: undefined,
       },
       {
         creditNoteNumber: "CN-0002",
@@ -108,6 +116,10 @@ describe("groupRowsByCreditNote (#215 PR-B)", () => {
         quantity: "1",
         unitPrice: "200.00",
         taxRate: "24",
+        contactVatNumber: undefined,
+        reasonNote: undefined,
+        parentInvoiceNumber: undefined,
+        unit: undefined,
       },
     ];
     const grouped = groupRowsByCreditNote(rows);

@@ -100,6 +100,8 @@ export {
   inboundDocuments,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   INBOUND_DOCUMENT_STATUS,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_LINK_METHOD,
   type CountryIntegrationCredential,
   type NewCountryIntegrationCredential,
   type CountryIntegrationSubmission,
@@ -107,6 +109,23 @@ export {
   type InboundDocument,
   type NewInboundDocument,
 } from "./country-integrations";
+export {
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+  type DocumentFlag,
+  type NewDocumentFlag,
+} from "./document-flags";
+export {
+  invoiceAttachments,
+  type InvoiceAttachment,
+  type NewInvoiceAttachment,
+} from "./invoice-attachments";
+export {
+  connectorSyncStates,
+  type ConnectorSyncState,
+  type NewConnectorSyncState,
+} from "./connector-sync-state";
 export { aiSettings, type AiSettings, type NewAiSettings } from "./ai-settings";
 export {
   userPreferences,
@@ -124,3 +143,8 @@ export {
   type CreditNoteItem,
   type NewCreditNoteItem,
 } from "./credit-notes";
+export {
+  fxRateCache,
+  type FxRateCacheRow,
+  type NewFxRateCacheRow,
+} from "./fx-rate-cache";

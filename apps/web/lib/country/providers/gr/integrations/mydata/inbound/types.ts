@@ -1,0 +1,53 @@
+import type { z } from "zod";
+import type { Continuation } from "./request-query";
+import type {
+  cancelledInvoiceSchema,
+  expensesClassificationDocSchema,
+  incomeClassificationDocSchema,
+  paymentMethodDocSchema,
+} from "./schema-events";
+import type { invoiceSchema, partySchema } from "./schema-invoice";
+
+export type { Continuation };
+
+/**
+ * One invoice as AADE reports it. Every amount, quantity, exchange rate and
+ * MARK is the exact text from the XML. `invoiceSummary` keeps net, VAT,
+ * withheld and gross together; `totalGrossValue` is after withholding.
+ */
+export type ParsedInvoice = z.output<typeof invoiceSchema>;
+export type ParsedParty = z.output<typeof partySchema>;
+export type ParsedCancellation = z.output<typeof cancelledInvoiceSchema>;
+export type ParsedIncomeClassificationDoc = z.output<
+  typeof incomeClassificationDocSchema
+>;
+export type ParsedExpensesClassificationDoc = z.output<
+  typeof expensesClassificationDocSchema
+>;
+export type ParsedPaymentMethodDoc = z.output<typeof paymentMethodDocSchema>;
+
+export type RequestedDocList =
+  | "invoices"
+  | "cancelledInvoices"
+  | "incomeClassifications"
+  | "expensesClassifications"
+  | "paymentMethods";
+
+/** A record that failed validation. Paths are schema paths, never values. */
+export interface RejectedRecord {
+  list: RequestedDocList;
+  index: number;
+  /** The record's MARK, only when it is itself a valid MARK. */
+  mark: string | null;
+  paths: string[];
+}
+
+export interface RequestedDocPage {
+  continuation: Continuation | null;
+  invoices: ParsedInvoice[];
+  cancelledInvoices: ParsedCancellation[];
+  incomeClassifications: ParsedIncomeClassificationDoc[];
+  expensesClassifications: ParsedExpensesClassificationDoc[];
+  paymentMethods: ParsedPaymentMethodDoc[];
+  rejected: RejectedRecord[];
+}

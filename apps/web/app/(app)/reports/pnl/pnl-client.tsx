@@ -1,13 +1,18 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { LineChart, Plus } from "lucide-react";
+import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports/types";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { getPnlReport, exportPnlCsv } from "../actions";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
+import { getLastYearRange } from "@/lib/reports/presets";
 
-type Preset = "month" | "quarter" | "year";
+type Preset = "month" | "quarter" | "year" | "lastYear";
 
 function formatEur(n: number): string {
   return `\u20AC${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -92,16 +97,30 @@ export function PnlClient({
         s = new Date(now.getFullYear(), 0, 1);
         e = new Date(now.getFullYear(), 11, 31);
         break;
+      case "lastYear": {
+        const range = getLastYearRange(now);
+        s = range.start;
+        e = range.end;
+        break;
+      }
     }
     setActivePreset(preset);
     setStartDate(s.toISOString().slice(0, 10));
     setEndDate(e.toISOString().slice(0, 10));
   };
 
-  const handleDateChange = (setter: (v: string) => void, value: string) => {
+  const handleRangeChange = (range: DateRange | undefined) => {
     setActivePreset(null);
-    setter(value);
+    if (range?.from) setStartDate(format(range.from, "yyyy-MM-dd"));
+    if (range?.to) setEndDate(format(range.to, "yyyy-MM-dd"));
   };
+
+  const range: DateRange | undefined = startDate
+    ? {
+        from: parseISO(startDate),
+        to: endDate ? parseISO(endDate) : undefined,
+      }
+    : undefined;
 
   const isEmpty =
     data !== null &&
@@ -111,21 +130,15 @@ export function PnlClient({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-8">
-        <input
-          type="date"
-          value={startDate}
-          onChange={(e) => handleDateChange(setStartDate, e.target.value)}
-          className="bg-surface-container-lowest rounded-lg px-3 py-2 text-sm text-on-surface"
-        />
-        <span className="text-on-surface-variant text-sm">{t("dateTo")}</span>
-        <input
-          type="date"
-          value={endDate}
-          onChange={(e) => handleDateChange(setEndDate, e.target.value)}
-          className="bg-surface-container-lowest rounded-lg px-3 py-2 text-sm text-on-surface"
-        />
+        <div className="w-72">
+          <DateRangePicker
+            value={range}
+            onChange={handleRangeChange}
+            ariaLabel={t("dateRange")}
+          />
+        </div>
         <div className="flex gap-1 ml-auto">
-          {(["month", "quarter", "year"] as const).map((p) => {
+          {(["month", "quarter", "year", "lastYear"] as const).map((p) => {
             const active = activePreset === p;
             return (
               <button
@@ -148,9 +161,7 @@ export function PnlClient({
 
       {isEmpty && (
         <div className="bg-surface-container-low rounded-2xl p-12 flex flex-col items-center text-center">
-          <span className="material-symbols-outlined text-5xl text-on-surface-variant mb-4 block">
-            monitoring
-          </span>
+          <LineChart className="h-12 w-12 text-on-surface-variant mb-4" />
           <h3 className="font-headline text-xl font-semibold text-on-surface mb-2">
             {t("pnlEmptyTitle")}
           </h3>
@@ -162,14 +173,14 @@ export function PnlClient({
               href="/invoices/new"
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 font-label text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
             >
-              <span className="material-symbols-outlined text-[18px]">add</span>
+              <Plus className="h-[18px] w-[18px]" />
               {t("createInvoiceCta")}
             </Link>
             <Link
               href="/expenses/new"
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-surface-container-high px-5 font-label text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-highest"
             >
-              <span className="material-symbols-outlined text-[18px]">add</span>
+              <Plus className="h-[18px] w-[18px]" />
               {t("recordExpenseCta")}
             </Link>
           </div>

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import {
   invoices,
   invoiceItems,
@@ -8,10 +9,18 @@ import {
 } from "@opentab/db/schema";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import {
+  isDirectSubmissionEnabled,
+  DIRECT_SUBMISSION_DISABLED_CODE,
+} from "@/lib/config";
 import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
+import {
+  loadContactLocation,
+  type ContactLocation,
+} from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities/activity";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
 const log = createLogger("country-submit");
 
@@ -21,6 +30,7 @@ export interface SubmitInvoiceResult {
   submissionId?: string;
   externalId?: string;
   error?: string;
+  errorCode?: string;
 }
 
 interface OrgContext {
@@ -52,10 +62,11 @@ function buildInput(
   orgCtx: OrgContext,
   invoice: typeof invoices.$inferSelect,
   items: (typeof invoiceItems.$inferSelect)[],
+  contact: ContactLocation,
   credentials: unknown,
 ): IntegrationInvoiceInput {
-  // #132: invoice_number is nullable on drafts. submit-invoice
-  // only runs from sendInvoice / scheduler paths AFTER
+  // invoice_number is nullable on drafts. submit-invoice only runs
+  // from sendInvoice / scheduler paths AFTER
   // assignInvoiceNumberIfMissing has assigned a number, so this
   // should never fire — guard defensively rather than crash on a
   // hypothetical mis-ordering.
@@ -77,6 +88,10 @@ function buildInput(
       taxAmount: invoice.taxAmount,
       total: invoice.total,
       contactVatNumber: invoice.contactVatNumber,
+      contactName: invoice.contactName,
+      contactCountryCode: contact.countryCode,
+      contactPostalCode: contact.postalCode,
+      contactCity: contact.city,
     },
     items: items.map((item) => ({
       id: item.id,
@@ -97,6 +112,16 @@ export async function submitInvoiceThroughPlugins(
 ): Promise<SubmitInvoiceResult[]> {
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
+  if (!isDirectSubmissionEnabled()) {
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
+        error: "Direct submission is turned off",
+      },
+    ];
+  }
 
   const [invoice] = await db
     .select()
@@ -107,11 +132,30 @@ export async function submitInvoiceThroughPlugins(
     return [{ kind: "unknown", ok: false, error: "Invoice not found" }];
   }
 
+  // Invoices received from another system were never issued by this org,
+  // so they must not be submitted to a country integration.
+  if (invoice.origin === "external") {
+    log.warn("submit: refusing external invoice", {
+      invoiceId,
+      orgId: orgCtx.id,
+    });
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: "EXTERNAL_INVOICE",
+        error: "External invoices cannot be submitted",
+      },
+    ];
+  }
+
   const items = await db
     .select()
     .from(invoiceItems)
     .where(eq(invoiceItems.invoiceId, invoiceId))
     .orderBy(asc(invoiceItems.sortOrder));
+
+  const contact = await loadContactLocation(orgCtx.id, invoice.contactId);
 
   const results: SubmitInvoiceResult[] = [];
 
@@ -150,7 +194,7 @@ export async function submitInvoiceThroughPlugins(
       let validation;
       try {
         validation = await integration.validate(
-          buildInput(orgCtx, invoice, items, credentials),
+          buildInput(orgCtx, invoice, items, contact, credentials),
         );
       } catch (error) {
         const errorMessage =
@@ -196,9 +240,9 @@ export async function submitInvoiceThroughPlugins(
       })
       .returning();
 
-    // Audit log (#131): only myDATA in v1; future country plugins
-    // get their own activity types when they land. The kind check
-    // keeps ACTIVITY_TYPE a closed union.
+    // Audit log: only myDATA in v1; future country plugins get their
+    // own activity types when they land. The kind check keeps
+    // ACTIVITY_TYPE a closed union.
     if (integration.kind === "mydata") {
       await recordActivity({
         orgId: orgCtx.id,
@@ -214,7 +258,7 @@ export async function submitInvoiceThroughPlugins(
     let result;
     try {
       result = await integration.submit(
-        buildInput(orgCtx, invoice, items, credentials),
+        buildInput(orgCtx, invoice, items, contact, credentials),
       );
     } catch (error) {
       const errorMessage =
@@ -232,7 +276,12 @@ export async function submitInvoiceThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, submission.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, submission.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -277,12 +326,22 @@ export async function submitInvoiceThroughPlugins(
           submittedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, submission.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, submission.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
       if (credId) {
         await db
           .update(countryIntegrationCredentials)
           .set({ lastValidatedAt: new Date(), updatedAt: new Date() })
-          .where(eq(countryIntegrationCredentials.id, credId));
+          .where(
+            and(
+              eq(countryIntegrationCredentials.id, credId),
+              eq(countryIntegrationCredentials.orgId, orgCtx.id),
+            ),
+          );
       }
       if (integration.kind === "mydata") {
         await recordActivity({
@@ -310,7 +369,12 @@ export async function submitInvoiceThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, submission.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, submission.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -348,7 +412,7 @@ export async function persistPreflightFailure(
     kind: string;
     errorMessage: string;
   },
-  dbInstance: typeof db = db,
+  dbInstance: Db = db,
 ) {
   const [row] = await dbInstance
     .insert(countryIntegrationSubmissions)
@@ -370,6 +434,17 @@ export async function cancelInvoiceOnPlugins(
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
   const provider = getCountryProvider(orgCtx.countryCode);
+  if (provider.integrations.length === 0) return [];
+  if (!isDirectSubmissionEnabled()) {
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
+        error: "Direct submission is turned off",
+      },
+    ];
+  }
   const results: SubmitInvoiceResult[] = [];
 
   for (const integration of provider.integrations) {
@@ -441,7 +516,12 @@ export async function cancelInvoiceOnPlugins(
           responseJson: result.responsePayload ?? null,
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, latest.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, latest.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
     }
 
     results.push({

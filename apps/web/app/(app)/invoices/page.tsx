@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { Plus, Upload } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
@@ -11,6 +12,7 @@ import {
 } from "@opentab/db/schema";
 import { eq, desc, count, and, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import { isDirectSubmissionEnabled } from "@/lib/config";
 import { InvoiceList } from "./invoice-list";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -46,9 +48,10 @@ export default async function InvoicesPage({
   ]);
 
   const provider = getCountryProvider(session.org.countryCode);
-  const mydataIntegration = provider.integrations.find(
-    (i) => i.kind === "mydata",
-  );
+  // With direct submission switched off there is no submission UI or status.
+  const mydataIntegration = isDirectSubmissionEnabled()
+    ? provider.integrations.find((i) => i.kind === "mydata")
+    : undefined;
   // The myDATA column only makes sense when the org has actually
   // connected its ΑΑΔΕ credentials — not just because the country
   // provider declares the integration. Otherwise the column renders
@@ -108,21 +111,19 @@ export default async function InvoicesPage({
           <div className="flex items-center gap-2">
             <Link
               href="/import/invoices"
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-on-surface/20 text-on-surface font-medium text-sm hover:bg-surface-container-low transition-colors"
+              aria-label={t("import")}
+              className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg border border-on-surface/20 text-on-surface font-medium text-sm hover:bg-surface-container-low transition-colors"
             >
-              <span className="material-symbols-outlined text-[18px] leading-none">
-                upload
-              </span>
-              {t("import")}
+              <Upload className="h-[18px] w-[18px]" />
+              <span className="hidden sm:inline">{t("import")}</span>
             </Link>
             <Link
               href="/invoices/new"
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-on-primary font-medium text-sm hover:bg-primary/80 transition-colors"
+              aria-label={t("addInvoice")}
+              className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg bg-primary text-on-primary font-medium text-sm hover:bg-primary/80 transition-colors"
             >
-              <span className="material-symbols-outlined text-[18px] leading-none">
-                add
-              </span>
-              {t("addInvoice")}
+              <Plus className="h-[18px] w-[18px]" />
+              <span className="hidden sm:inline">{t("addInvoice")}</span>
             </Link>
           </div>
         }
@@ -130,6 +131,7 @@ export default async function InvoicesPage({
       <div className="px-6 py-6">
         <InvoiceList
           invoices={allInvoices}
+          baseCurrency={session.org.defaultCurrency}
           showMyData={mydataConnected}
           mydataStatusByInvoice={mydataStatusByInvoice}
         />

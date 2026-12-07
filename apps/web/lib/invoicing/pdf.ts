@@ -1,4 +1,4 @@
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const MAX_ATTEMPTS = 3;
 const BACKOFF_MS = [200, 400] as const;

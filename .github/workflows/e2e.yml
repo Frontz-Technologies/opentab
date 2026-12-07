@@ -1,0 +1,133 @@
+name: E2E
+
+on:
+  pull_request:
+    branches: [main, develop, "feature/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # No checkout: on pull_request events paths-filter lists changed files
+      # through the GitHub API. A PR is code unless every changed file is
+      # markdown or under docs/.
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+
+  e2e:
+    name: Playwright e2e
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: opentab_dev
+          POSTGRES_USER: opentab
+          POSTGRES_PASSWORD: opentab_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opentab -d opentab_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      gotenberg:
+        image: gotenberg/gotenberg:8
+        ports:
+          - 3100:3000
+
+    # Test-only values. Same as the local Playwright webServer env.
+    env:
+      DATABASE_URL: postgresql://opentab:opentab_dev@localhost:5432/opentab_dev
+      REDIS_URL: redis://localhost:6379
+      GOTENBERG_URL: http://localhost:3100
+      BETTER_AUTH_SECRET: e2e-test-secret-at-least-32-chars!
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      AI_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      DEMO_SAMPLE_DATA_ENABLED: "true"
+      NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true"
+      NEXT_PUBLIC_FEATURE_AI_CHAT: "on"
+      # Scripted chat model and dummy settings: the chat works with no real key.
+      OPENTAB_E2E_MOCK_MODEL: "1"
+      OPENROUTER_API_KEY: e2e-mock-key
+      AI_MODEL_CHAT: e2e-mock
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Push schema
+        run: pnpm --filter @opentab/db db:push
+
+      - name: Build app
+        run: pnpm --filter @opentab/web build
+
+      - name: Start app and worker
+        run: |
+          nohup pnpm --filter @opentab/web start > app.log 2>&1 &
+          nohup pnpm --filter @opentab/web worker > worker.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3000/api/healthz && exit 0
+            sleep 2
+          done
+          echo "app did not become healthy"; cat app.log; exit 1
+
+      - name: Run Playwright
+        run: pnpm e2e
+
+      - name: Flaky test report
+        # Report-only: lists tests that passed only on retry. Never fails the job.
+        if: always()
+        continue-on-error: true
+        run: node scripts/flaky-report.mjs test-results/results.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Playwright report and server logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            app.log
+            worker.log
+          retention-days: 14

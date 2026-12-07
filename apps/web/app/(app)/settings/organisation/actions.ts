@@ -6,24 +6,14 @@ import { organisations } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { db } from "@/lib/db";
+import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { z } from "zod";
 
 const companySettingsSchema = z.object({
   name: z.string().min(1).max(255),
-  defaultCurrency: z.enum([
-    "EUR",
-    "USD",
-    "GBP",
-    "CHF",
-    "SEK",
-    "DKK",
-    "NOK",
-    "PLN",
-    "CZK",
-    "HUF",
-    "RON",
-    "BGN",
-  ]),
+  defaultCurrency: z.enum(
+    SUPPORTED_CURRENCY_CODES as unknown as [string, ...string[]],
+  ),
   fiscalYearStart: z.coerce.number().int().min(1).max(12),
   taxId: z.string().max(50).optional().default(""),
   taxAuthority: z.string().max(255).optional().default(""),
@@ -34,6 +24,7 @@ const companySettingsSchema = z.object({
   postalCode: z.string().max(20).optional().default(""),
   region: z.string().max(100).optional().default(""),
   phone: z.string().max(50).optional().default(""),
+  email: z.string().email().max(255).optional().or(z.literal("")),
 });
 
 export async function updateCompanySettings(formData: FormData) {
@@ -57,6 +48,7 @@ export async function updateCompanySettings(formData: FormData) {
     postalCode: formData.get("postalCode"),
     region: formData.get("region"),
     phone: formData.get("phone"),
+    email: formData.get("email"),
   });
 
   if (!parsed.success) {
@@ -76,6 +68,7 @@ export async function updateCompanySettings(formData: FormData) {
     postalCode,
     region,
     phone,
+    email,
   } = parsed.data;
 
   const detectedCountry = taxId ? detectCountryFromTaxId(taxId) : null;
@@ -106,6 +99,7 @@ export async function updateCompanySettings(formData: FormData) {
       postalCode: postalCode || null,
       region: region || null,
       phone: phone || null,
+      email: email || null,
       setupCompletedSteps: completedSteps,
       updatedAt: new Date(),
     })

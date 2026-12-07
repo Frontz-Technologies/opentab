@@ -46,6 +46,7 @@ export const contacts = pgTable(
     vatValidated: boolean("vat_validated").notNull().default(false),
     countryCode: varchar("country_code", { length: 2 }),
     taxOffice: varchar("tax_office", { length: 255 }),
+    arGemi: varchar("ar_gemi", { length: 20 }),
     addressLine1: varchar("address_line1", { length: 255 }),
     addressLine2: varchar("address_line2", { length: 255 }),
     city: varchar("city", { length: 100 }),
@@ -55,8 +56,8 @@ export const contacts = pgTable(
     defaultLanguage: varchar("default_language", { length: 5 }),
     defaultPaymentTerms: integer("default_payment_terms"),
     notes: text("notes"),
-    // Per-org dedup key for CSV imports (#215). Null for any contact
-    // not created via /import/contacts; partial unique index below.
+    // Per-org dedup key for CSV imports. Null for any contact not
+    // created via /import/contacts; partial unique index below.
     importIdempotencyKey: varchar("import_idempotency_key", { length: 64 }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

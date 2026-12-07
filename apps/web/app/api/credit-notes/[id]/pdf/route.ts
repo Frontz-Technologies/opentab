@@ -1,17 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSession } from "@/lib/session";
-import { db } from "@/lib/db";
-import {
-  creditNotes,
-  creditNoteItems,
-  invoices,
-  organisations,
-} from "@opentab/db/schema";
-import { eq, and, asc } from "drizzle-orm";
-import { generatePdfFromHtml } from "@/lib/invoicing/pdf";
-import { renderCreditNotePdfHtml } from "@/components/invoicing/credit-note-pdf-template";
-import { createLogger } from "@/lib/logging/logger";
+import { renderCreditNotePdf } from "@/lib/invoicing";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("credit-note-pdf-route");
 
@@ -29,25 +20,9 @@ export async function GET(
   const done = log.time("credit-note-pdf-generate");
 
   try {
-    const [[creditNote], items, [org]] = await Promise.all([
-      db
-        .select()
-        .from(creditNotes)
-        .where(
-          and(eq(creditNotes.id, id), eq(creditNotes.orgId, session.org.id)),
-        ),
-      db
-        .select()
-        .from(creditNoteItems)
-        .where(eq(creditNoteItems.creditNoteId, id))
-        .orderBy(asc(creditNoteItems.sortOrder)),
-      db
-        .select()
-        .from(organisations)
-        .where(eq(organisations.id, session.org.id)),
-    ]);
+    const rendered = await renderCreditNotePdf(session.org.id, id);
 
-    if (!creditNote) {
+    if (!rendered) {
       log.warn("credit note not found", {
         requestId,
         creditNoteId: id,
@@ -56,36 +31,19 @@ export async function GET(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    let invoiceNumber: string | null = null;
-    if (creditNote.invoiceId) {
-      const [inv] = await db
-        .select({ invoiceNumber: invoices.invoiceNumber })
-        .from(invoices)
-        .where(eq(invoices.id, creditNote.invoiceId));
-      invoiceNumber = inv?.invoiceNumber ?? null;
-    }
-
-    const html = renderCreditNotePdfHtml({
-      creditNote,
-      items,
-      org,
-      invoiceNumber,
-    });
-    const pdf = await generatePdfFromHtml(html);
-
     done("credit note pdf generated", {
       requestId,
       creditNoteId: id,
       orgId: session.org.id,
-      itemCount: items.length,
-      htmlBytes: html.length,
-      pdfBytes: pdf.length,
+      itemCount: rendered.meta.itemCount,
+      htmlBytes: rendered.meta.htmlBytes,
+      pdfBytes: rendered.pdf.length,
     });
 
-    return new NextResponse(new Uint8Array(pdf), {
+    return new NextResponse(new Uint8Array(rendered.pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${creditNote.creditNoteNumber ?? `draft-cn-${creditNote.id.slice(0, 8)}`}.pdf"`,
+        "Content-Disposition": `attachment; filename="${rendered.filename}"`,
       },
     });
   } catch (err) {

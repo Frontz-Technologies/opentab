@@ -1,8 +1,124 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { lookupVat as lookupVatAction } from "../contacts/actions";
+import { detectCountryFromTaxId } from "@/lib/utils";
+
+export async function lookupVat(vatNumber: string) {
+  return lookupVatAction(vatNumber);
+}
+
+export async function findContactByVat(vatNumber: string) {
+  const cleaned = vatNumber.trim().replace(/\s/g, "").toUpperCase();
+  if (!cleaned) return null;
+
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+
+  // Narrow projection — the form-side consumer only needs these fields
+  // (matches the SupplierContactOption shape + defaultCurrency for the
+  // currency-sync side-effect on auto-promote).
+  const rows = await db
+    .select({
+      id: contacts.id,
+      displayName: contacts.displayName,
+      company: contacts.company,
+      vatNumber: contacts.vatNumber,
+      type: contacts.type,
+      defaultCurrency: contacts.defaultCurrency,
+    })
+    .from(contacts)
+    .where(
+      and(eq(contacts.orgId, session.org.id), eq(contacts.vatNumber, cleaned)),
+    )
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+export async function createSupplierContact(input: {
+  supplierName: string;
+  supplierVat: string;
+  address?: string;
+  city?: string;
+  postalCode?: string;
+  taxOffice?: string;
+}) {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+
+  if (!input.supplierName.trim()) {
+    return { success: false as const, error: "Name is required" };
+  }
+
+  const cleanedVat = input.supplierVat.trim().replace(/\s/g, "").toUpperCase();
+
+  // Pre-insert dedupe: if a contact with this VAT already exists,
+  // return it instead of creating a duplicate. Closes the race window
+  // where two users in the same org submit the dialog with the same
+  // VAT — the second writer gets the first writer's row instead of a
+  // duplicate. (The (orgId, vatNumber) index is non-unique today, so
+  // we can't rely on a 23505 catch.)
+  if (cleanedVat) {
+    const existing = await db
+      .select({
+        id: contacts.id,
+        displayName: contacts.displayName,
+        company: contacts.company,
+        vatNumber: contacts.vatNumber,
+        type: contacts.type,
+      })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.orgId, session.org.id),
+          eq(contacts.vatNumber, cleanedVat),
+        ),
+      )
+      .limit(1);
+    if (existing[0]) {
+      return { success: true as const, contact: existing[0] };
+    }
+  }
+
+  const detectedCountry = cleanedVat
+    ? detectCountryFromTaxId(cleanedVat)
+    : null;
+
+  const trimmedName = input.supplierName.trim();
+  const [contact] = await db
+    .insert(contacts)
+    .values({
+      orgId: session.org.id,
+      type: "supplier",
+      classification: "business",
+      displayName: trimmedName,
+      company: trimmedName,
+      vatNumber: cleanedVat || null,
+      countryCode: detectedCountry || session.org.countryCode || null,
+      addressLine1: input.address?.trim() || null,
+      city: input.city?.trim() || null,
+      postalCode: input.postalCode?.trim() || null,
+      taxOffice: input.taxOffice?.trim() || null,
+    })
+    .returning();
+
+  revalidatePath("/contacts");
+
+  return {
+    success: true as const,
+    contact: {
+      id: contact.id,
+      displayName: contact.displayName,
+      company: contact.company,
+      vatNumber: contact.vatNumber,
+      type: contact.type,
+    },
+  };
+}
 import { getSession } from "@/lib/session";
 import {
+  contacts,
   expenseAttachments,
   expenseCategories,
   invoiceSequences,
@@ -12,7 +128,9 @@ import {
   expenseItems,
   createExpenseSchema,
   updateExpenseSchema,
-} from "@/lib/entities/expense";
+  expenseAttachmentInputSchema,
+  type ExpenseAttachmentInput,
+} from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -25,17 +143,32 @@ import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { createDraftExpense } from "@/lib/expenses/draft-expenses";
 import {
+  assertContactInOrg,
+  assertExpenseCategoryInOrg,
+  CROSS_ORG_ACCESS_ERROR,
+} from "@/lib/security";
+import { getFxRateWithFallback } from "@/lib/fx";
+import {
+  isSupportedCurrency,
+  type SupportedCurrencyCode,
+} from "@/lib/currency";
+import {
   generateTempId,
   storeTempFile,
   deleteTempFile,
   moveTempToExpense,
 } from "@/lib/expenses/file-storage";
-import { extractReceiptData } from "@/lib/expenses/ai-extraction";
+import {
+  extractReceiptData,
+  type ExtractedExpenseData,
+} from "@/lib/expenses/ai-extraction";
 import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/actions/ai-settings";
-import { createLogger } from "@/lib/logging/logger";
+import { markSourceRecordsDeleted } from "@/lib/documents";
+import { createLogger } from "@/lib/logging";
+import { isOrgTempKey } from "@/lib/storage";
 
 const log = createLogger("expenses");
 
@@ -89,7 +222,9 @@ async function generateExpenseNumber(orgId: string): Promise<string> {
     await tx
       .update(invoiceSequences)
       .set({ nextNumber: seq.nextNumber + 1 })
-      .where(eq(invoiceSequences.id, seq.id));
+      .where(
+        and(eq(invoiceSequences.id, seq.id), eq(invoiceSequences.orgId, orgId)),
+      );
 
     return number;
   });
@@ -127,12 +262,31 @@ export async function createExpense(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
+  // Check the attachment before anything is saved. It is client input and
+  // must name a temp file of the caller's org.
+  const attachmentJson = formData.get("attachment") as string | null;
+  let attachment: ExpenseAttachmentInput | null = null;
+  if (attachmentJson) {
+    let rawAttachment: unknown;
+    try {
+      rawAttachment = JSON.parse(attachmentJson);
+    } catch {
+      rawAttachment = null;
+    }
+    const parsedAttachment =
+      expenseAttachmentInputSchema.safeParse(rawAttachment);
+    if (
+      !parsedAttachment.success ||
+      !isOrgTempKey(session.org.id, parsedAttachment.data.filePath)
+    ) {
+      return { success: false, error: { attachment: ["attachmentInvalid"] } };
+    }
+    attachment = parsedAttachment.data;
+  }
+
   const { expense } = await createDraftExpense(session.org.id, parsed.data);
 
-  // Handle attachment if provided
-  const attachmentJson = formData.get("attachment") as string | null;
-  if (attachmentJson) {
-    const attachment = JSON.parse(attachmentJson) as UploadedFileInfo;
+  if (attachment) {
     const finalPath = await moveTempToExpense(
       attachment.filePath,
       session.org.id,
@@ -163,27 +317,39 @@ export interface UploadedFileInfo {
   fileHash: string;
 }
 
-export interface UploadReceiptResult {
-  success: boolean;
-  error?: string;
-  fileInfo?: UploadedFileInfo;
-  extractedData?: {
-    vendorName: string | null;
-    vendorVat: string | null;
-    date: string | null;
-    totalAmount: string | null;
-    currency: string | null;
-    description: string | null;
-    categoryId: string | null;
-    lineItems: {
-      name: string;
-      quantity: string;
-      unitPrice: string;
-      taxRate: string;
-    }[];
-  } | null;
-  supplierMatch?: { contactId: string; displayName: string } | null;
-}
+export type ReceiptExtractedData = {
+  vendorName: string | null;
+  vendorVat: string | null;
+  date: string | null;
+  totalAmount: string | null;
+  currency: string | null;
+  description: string | null;
+  categoryId: string | null;
+  lineItems: ExtractedExpenseData["lineItems"];
+};
+
+export type ReceiptSupplierMatch = {
+  contactId: string;
+  displayName: string;
+};
+
+export type UploadReceiptResult =
+  | {
+      success: true;
+      fileInfo: UploadedFileInfo;
+      extractedData: ReceiptExtractedData | null;
+      supplierMatch: ReceiptSupplierMatch | null;
+    }
+  | {
+      // Sonner "Open existing expense" toast needs the parent
+      // expenseId on the duplicate-receipt branch. Safe to project
+      // because the SELECT below joins through expense.orgId, so the
+      // matched expense is guaranteed same-org.
+      success: false;
+      error: "duplicate";
+      duplicateExpenseId: string;
+    }
+  | { success: false; error: string };
 
 export async function uploadAndExtractReceipt(
   formData: FormData,
@@ -207,19 +373,38 @@ export async function uploadAndExtractReceipt(
   const buffer = Buffer.from(await file.arrayBuffer());
   const hash = computeFileHash(buffer);
 
-  // Check for duplicates
+  // Check for duplicates — scope by orgId so a hash collision in
+  // another org doesn't leak existence (and isn't blocked here).
+  // expenseAttachments has no orgId column, so we JOIN through
+  // expenses, which carries orgId. Project expenseId so the client
+  // can offer "open existing expense" UX — safe because the JOIN
+  // already filters to same-org rows.
   const [duplicate] = await db
-    .select()
+    .select({
+      id: expenseAttachments.id,
+      expenseId: expenseAttachments.expenseId,
+    })
     .from(expenseAttachments)
-    .where(eq(expenseAttachments.fileHash, hash))
+    .innerJoin(expenses, eq(expenses.id, expenseAttachments.expenseId))
+    .where(
+      and(
+        eq(expenseAttachments.fileHash, hash),
+        eq(expenses.orgId, session.org.id),
+      ),
+    )
     .limit(1);
 
   if (duplicate) {
     log.info("duplicate receipt detected", {
       orgId: session.org.id,
       fileHash: hash,
+      duplicateExpenseId: duplicate.expenseId,
     });
-    return { success: false, error: "This file has already been uploaded" };
+    return {
+      success: false as const,
+      error: "duplicate" as const,
+      duplicateExpenseId: duplicate.expenseId,
+    };
   }
 
   // Store file immediately
@@ -243,8 +428,8 @@ export async function uploadAndExtractReceipt(
   };
 
   // Try AI extraction if enabled
-  let extractedData: UploadReceiptResult["extractedData"] = null;
-  let supplierMatch: UploadReceiptResult["supplierMatch"] = null;
+  let extractedData: ReceiptExtractedData | null = null;
+  let supplierMatch: ReceiptSupplierMatch | null = null;
 
   const extractionEnabled = await isReceiptExtractionEnabled(session.org.id);
   if (extractionEnabled) {
@@ -349,8 +534,8 @@ export async function cleanupTempAttachment(filePath: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
-  // Only allow deleting temp files (safety check)
-  if (!filePath.includes("/tmp/")) return { success: false };
+  // Only the caller's own temp files
+  if (!isOrgTempKey(session.org.id, filePath)) return { success: false };
 
   await deleteTempFile(filePath);
   return { success: true };
@@ -396,6 +581,29 @@ export async function updateExpense(id: string, formData: FormData) {
   const data = parsed.data;
   const usesInclusiveTax = data.usesInclusiveTax;
 
+  // Validate contactId / categoryId belong to the session org BEFORE
+  // the UPDATE. The Zod schema accepts any UUID; without this guard
+  // a cross-org id would either crash on the FK constraint (opaque
+  // error) or, if both contacts.id and the wrong-org row exist,
+  // silently link the expense to another org's row. Mirror of the
+  // createDraftExpense check.
+  try {
+    if (data.contactId) {
+      await assertContactInOrg(db, data.contactId, session.org.id);
+    }
+    if (data.categoryId) {
+      await assertExpenseCategoryInOrg(db, data.categoryId, session.org.id);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or category not found"] },
+      };
+    }
+    throw err;
+  }
+
   const totals = calculateInvoiceTotals(
     data.items.map((i) => ({
       quantity: i.quantity,
@@ -405,6 +613,25 @@ export async function updateExpense(id: string, formData: FormData) {
     usesInclusiveTax,
   );
 
+  // Refresh the FX snapshot only when currency or expense date changed
+  // since the previous version. Otherwise keep the original rate so
+  // historical reports stay deterministic for unrelated edits.
+  let nextExchangeRate = existing.exchangeRate;
+  const currencyChanged = data.currencyCode !== existing.currencyCode;
+  const dateChanged = data.expenseDate !== existing.expenseDate;
+  if (
+    (currencyChanged || dateChanged) &&
+    isSupportedCurrency(data.currencyCode) &&
+    isSupportedCurrency(session.org.defaultCurrency)
+  ) {
+    const fx = await getFxRateWithFallback(
+      new Date(`${data.expenseDate}T00:00:00Z`),
+      data.currencyCode as SupportedCurrencyCode,
+      session.org.defaultCurrency as SupportedCurrencyCode,
+    );
+    nextExchangeRate = fx.rate.toFixed(6);
+  }
+
   await db
     .update(expenses)
     .set({
@@ -413,6 +640,7 @@ export async function updateExpense(id: string, formData: FormData) {
       expenseDate: data.expenseDate,
       paymentDate: data.paymentDate || null,
       currencyCode: data.currencyCode,
+      exchangeRate: nextExchangeRate,
       usesInclusiveTax,
       subtotal: totals.subtotal,
       taxAmount: totals.taxAmount,
@@ -468,22 +696,25 @@ export async function deleteExpense(id: string) {
   // Collect file paths BEFORE the DB delete (the cascade will drop
   // the attachment rows and we'd lose the paths). The actual file
   // deletion is enqueued so the action returns fast — the worker
-  // owns the storage cleanup (#85).
+  // owns the storage cleanup.
   const attachments = await db
     .select({ filePath: expenseAttachments.filePath })
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, id));
 
-  await db
-    .delete(expenses)
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
+  await db.transaction(async (tx) => {
+    await markSourceRecordsDeleted(tx, session.org.id, { expenseId: id });
+    await tx
+      .delete(expenses)
+      .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
+  });
 
   if (attachments.length > 0) {
-    // Best-effort enqueue (tester PR #216 Medium #2). Redis being
-    // unreachable at delete time would otherwise throw a 500 to the
-    // user even though the expense row is already gone. Swallow,
-    // log, and continue — cleanup-temp-files (24h repeatable) is
-    // the safety net that sweeps up the orphaned files.
+    // Best-effort enqueue. Redis being unreachable at delete time
+    // would otherwise throw a 500 to the user even though the
+    // expense row is already gone. Swallow, log, and continue —
+    // cleanup-temp-files (24h repeatable) is the safety net that
+    // sweeps up the orphaned files.
     try {
       const { enqueue } = await import("@/lib/jobs/queues");
       await enqueue("delete-expense-files", {

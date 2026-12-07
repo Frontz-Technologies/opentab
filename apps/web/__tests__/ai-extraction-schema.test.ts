@@ -5,7 +5,7 @@ import {
   normalizeExtractedData,
 } from "../lib/expenses/ai-extraction";
 
-// AI SDK v6 calls zod v4's `z.toJSONSchema()` under the hood when a Zod
+// The AI SDK calls zod v4's `z.toJSONSchema()` under the hood when a Zod
 // schema is passed to `generateObject({ schema })`. Any feature the
 // converter cannot represent (e.g. `.transform()`) makes the whole call
 // throw before any network request. These tests pin that the extraction
@@ -13,7 +13,7 @@ import {
 const toJsonSchema = (s: unknown): unknown =>
   (z as unknown as { toJSONSchema: (s: unknown) => unknown }).toJSONSchema(s);
 
-describe("buildExtractionSchema (#173)", () => {
+describe("buildExtractionSchema", () => {
   it("does not throw when building with no categories", () => {
     expect(() => buildExtractionSchema([])).not.toThrow();
   });
@@ -72,7 +72,7 @@ describe("buildExtractionSchema (#173)", () => {
   });
 });
 
-describe("normalizeExtractedData (#173)", () => {
+describe("normalizeExtractedData", () => {
   it("coerces numeric values to strings and keeps nulls", () => {
     const out = normalizeExtractedData({
       vendorName: "Acme",
@@ -85,14 +85,18 @@ describe("normalizeExtractedData (#173)", () => {
     expect(out.lineItems).toEqual([]);
   });
 
-  it("maps line-item numeric values to strings with defaults", () => {
+  it("preserves explicit zero VAT and distinguishes an unknown VAT rate", () => {
     const out = normalizeExtractedData({
       lineItems: [
         { name: "Coffee", quantity: 2, unitPrice: 3.5, taxRate: null },
+        { name: "Software", quantity: 1, unitPrice: 20, taxRate: 0 },
+        { name: "Service", quantity: 1, unitPrice: 10 },
       ],
     });
     expect(out.lineItems).toEqual([
-      { name: "Coffee", quantity: "2", unitPrice: "3.5", taxRate: "0" },
+      { name: "Coffee", quantity: "2", unitPrice: "3.5", taxRate: null },
+      { name: "Software", quantity: "1", unitPrice: "20", taxRate: "0" },
+      { name: "Service", quantity: "1", unitPrice: "10", taxRate: null },
     ]);
   });
 

@@ -4,36 +4,72 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import {
+  BarChart3,
+  FileText,
+  MoreHorizontal,
+  Package,
+  RefreshCw,
+  Settings,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
 import { Sheet, SheetTrigger, SheetContent } from "@/components/ui/sheet";
 
-const moreItems = [
-  { icon: "bar_chart", labelKey: "reports", href: "/reports" },
-  { icon: "settings", labelKey: "settings", href: "/settings" },
-] as const;
+interface IntegrationNavEntry {
+  kind: string;
+  label: string;
+  slug: string;
+}
 
-export function MobileMoreSheet() {
+type MoreItem =
+  | { icon: LucideIcon; labelKey: string; href: string }
+  | { icon: LucideIcon; literalLabel: string; href: string };
+
+const baseItems: MoreItem[] = [
+  { icon: Package, labelKey: "products", href: "/products" },
+  { icon: Undo2, labelKey: "creditNotes", href: "/credit-notes" },
+  { icon: FileText, labelKey: "quotes", href: "/quotes" },
+  { icon: BarChart3, labelKey: "reports", href: "/reports" },
+  { icon: Settings, labelKey: "settings", href: "/settings" },
+];
+
+interface MobileMoreSheetProps {
+  integrationNav?: IntegrationNavEntry[];
+}
+
+export function MobileMoreSheet({ integrationNav }: MobileMoreSheetProps) {
   const pathname = usePathname();
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
 
-  const isActive = moreItems.some(
+  const items: MoreItem[] = [...baseItems];
+  if (integrationNav) {
+    for (const entry of integrationNav) {
+      items.push({
+        icon: RefreshCw,
+        literalLabel: entry.label,
+        href: `/integrations/${entry.slug}`,
+      });
+    }
+  }
+
+  const isActive = items.some(
     (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
   );
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
-        className={`flex-1 flex flex-col items-center justify-center gap-1 transition-colors ${
+        className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 transition-colors ${
           isActive
             ? "text-primary"
             : "text-on-surface/40 hover:text-on-surface/70"
         }`}
       >
-        <span className="material-symbols-outlined text-[22px] leading-none">
-          more_horiz
-        </span>
+        <MoreHorizontal className="h-[22px] w-[22px]" />
         <span
-          className={`font-label text-[10px] uppercase tracking-widest leading-none ${
+          className={`font-label text-[10px] uppercase tracking-wider leading-none ${
             isActive ? "font-bold" : ""
           }`}
         >
@@ -46,9 +82,12 @@ export function MobileMoreSheet() {
         className="bg-surface-container/70 backdrop-blur-[24px] border-t border-outline-variant/15 rounded-t-2xl p-4 pb-8"
       >
         <div className="flex flex-col gap-1">
-          {moreItems.map((item) => {
+          {items.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(item.href + "/");
+            const label =
+              "labelKey" in item ? t(item.labelKey) : item.literalLabel;
+            const Icon = item.icon;
             return (
               <Link
                 key={item.href}
@@ -60,10 +99,8 @@ export function MobileMoreSheet() {
                     : "text-on-surface/60 hover:text-on-surface hover:bg-surface-container-high/30"
                 }`}
               >
-                <span className="material-symbols-outlined text-[22px] leading-none">
-                  {item.icon}
-                </span>
-                <span className="font-label text-sm">{t(item.labelKey)}</span>
+                <Icon className="h-[22px] w-[22px]" />
+                <span className="font-label text-sm">{label}</span>
               </Link>
             );
           })}

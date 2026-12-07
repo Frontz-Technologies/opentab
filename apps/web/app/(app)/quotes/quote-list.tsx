@@ -4,14 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { FileText, Plus } from "lucide-react";
 import type { Quote } from "@opentab/db/schema";
 import { QUOTE_STATUS } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
+import { MoneyWithBase } from "@/components/ui/money-with-base";
 
 interface QuoteListProps {
   quotes: Quote[];
+  baseCurrency: string;
 }
 
 const statusColors: Record<number, string> = {
@@ -24,7 +27,7 @@ const statusColors: Record<number, string> = {
 
 type StatusFilter = "all" | "draft" | "sent" | "accepted";
 
-export function QuoteList({ quotes }: QuoteListProps) {
+export function QuoteList({ quotes, baseCurrency }: QuoteListProps) {
   const t = useTranslations("quotes");
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -64,12 +67,12 @@ export function QuoteList({ quotes }: QuoteListProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
         <Input
           placeholder={t("searchPlaceholder")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="max-w-sm"
+          className="w-full md:flex-1 md:max-w-md"
         />
         <AnimatedFilterBar
           items={filters.map((f) => ({ value: f.key, label: f.label }))}
@@ -79,13 +82,29 @@ export function QuoteList({ quotes }: QuoteListProps) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-12 text-on-surface/50">
-          <span className="material-symbols-outlined text-4xl mb-2 block">
-            description
-          </span>
-          <p className="font-label">{t("noQuotes")}</p>
-          <p className="text-sm mt-1">{t("noQuotesDescription")}</p>
-        </div>
+        quotes.length === 0 ? (
+          <div className="flex flex-col items-center text-center py-16 px-6">
+            <FileText className="h-12 w-12 text-on-surface-variant mb-4" />
+            <h3 className="font-headline text-xl font-semibold text-on-surface mb-2">
+              {t("noQuotes")}
+            </h3>
+            <p className="text-sm text-on-surface-variant max-w-sm mb-6">
+              {t("noQuotesDescription")}
+            </p>
+            <Link
+              href="/quotes/new"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 font-label text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
+            >
+              <Plus className="h-[18px] w-[18px]" />
+              {t("addQuote")}
+            </Link>
+          </div>
+        ) : (
+          <div className="text-center py-12 text-on-surface-variant">
+            <FileText className="h-9 w-9 mx-auto mb-2" />
+            <p className="font-label">{t("noQuotesMatch")}</p>
+          </div>
+        )
       ) : (
         <>
           <div className="hidden md:block">
@@ -138,7 +157,12 @@ export function QuoteList({ quotes }: QuoteListProps) {
                         {quote.validUntil || "\u2014"}
                       </td>
                       <td className="px-4 py-3 text-on-surface text-sm text-right font-mono">
-                        {quote.currencyCode} {quote.total}
+                        <MoneyWithBase
+                          amount={quote.total}
+                          currencyCode={quote.currencyCode}
+                          exchangeRate={quote.exchangeRate}
+                          baseCurrency={baseCurrency}
+                        />
                       </td>
                       <td className="px-4 py-3">
                         <Badge
@@ -166,9 +190,13 @@ export function QuoteList({ quotes }: QuoteListProps) {
                   <span className="font-mono text-sm text-on-surface">
                     {quote.quoteNumber}
                   </span>
-                  <span className="font-label text-lg font-bold text-on-surface">
-                    {quote.currencyCode} {quote.total}
-                  </span>
+                  <MoneyWithBase
+                    amount={quote.total}
+                    currencyCode={quote.currencyCode}
+                    exchangeRate={quote.exchangeRate}
+                    baseCurrency={baseCurrency}
+                    className="font-label text-lg font-bold text-on-surface"
+                  />
                 </div>
                 <p className="text-sm text-on-surface mb-2">
                   {quote.contactName}

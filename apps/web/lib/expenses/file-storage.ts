@@ -1,5 +1,6 @@
-import { randomUUID } from "crypto";
-import { createLogger } from "@/lib/logging/logger";
+import { createHash, randomUUID } from "crypto";
+import { createLogger } from "@/lib/logging";
+import { isOrgTempKey, resolveLocalPath, safeExtension } from "@/lib/storage";
 
 const log = createLogger("file-storage");
 
@@ -34,12 +35,13 @@ async function s3() {
 // Local filesystem backend (default — no S3 config needed)
 // ---------------------------------------------------------------------------
 
+// Every local path comes from `resolveLocalPath`, which throws for a key that
+// leaves the uploads folder.
 async function fs() {
   const { mkdir, writeFile, readFile, rename, unlink } =
     await import("fs/promises");
-  const { join } = await import("path");
-  const uploadsDir = process.env.UPLOADS_DIR || join(process.cwd(), "uploads");
-  return { mkdir, writeFile, readFile, rename, unlink, join, uploadsDir };
+  const { dirname } = await import("path");
+  return { mkdir, writeFile, readFile, rename, unlink, dirname };
 }
 
 // ---------------------------------------------------------------------------
@@ -52,7 +54,7 @@ export async function storeFile(
   buffer: Buffer,
   originalName: string,
 ): Promise<string> {
-  const ext = originalName.split(".").pop() || "bin";
+  const ext = safeExtension(originalName);
   const key = `${orgId}/expenses/${expenseId}.${ext}`;
   const backend = useS3 ? "s3" : "local";
 
@@ -70,13 +72,61 @@ export async function storeFile(
       new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
     );
   } else {
-    const { mkdir, writeFile, join, uploadsDir } = await fs();
-    const dir = join(uploadsDir, orgId, "expenses");
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${expenseId}.${ext}`), buffer);
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
   }
 
   log.debug("file stored", { orgId, expenseId, key, backend });
+  return key;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/**
+ * Stores a received source document at `<orgId>/sources/<sha256>.<ext>`.
+ * Keyed by content hash, not by expense id, so a source outlives any expense
+ * or invoice that references it. Idempotent: the same bytes map to the same
+ * key. `delete-expense-files` never deletes keys under `sources/`.
+ */
+export async function storeSourceFile(
+  orgId: string,
+  sha256: string,
+  buffer: Buffer,
+  originalName: string,
+): Promise<string> {
+  if (!SHA256_HEX.test(sha256)) {
+    throw new Error("storeSourceFile: sha256 must be 64 lowercase hex chars");
+  }
+  const actual = createHash("sha256").update(buffer).digest("hex");
+  if (actual !== sha256) {
+    throw new Error("storeSourceFile: sha256 does not match the file content");
+  }
+
+  const ext = safeExtension(originalName);
+  const key = `${orgId}/sources/${sha256}.${ext}`;
+  const backend = useS3 ? "s3" : "local";
+
+  log.info("storing source file", {
+    orgId,
+    ext,
+    sizeBytes: buffer.length,
+    backend,
+  });
+
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
+
   return key;
 }
 
@@ -97,8 +147,8 @@ export async function getFile(relativePath: string): Promise<Buffer> {
     }
     return Buffer.concat(chunks);
   } else {
-    const { readFile, join, uploadsDir } = await fs();
-    return readFile(join(uploadsDir, relativePath));
+    const { readFile } = await fs();
+    return readFile(resolveLocalPath(relativePath));
   }
 }
 
@@ -125,7 +175,7 @@ export async function storeTempFile(
   buffer: Buffer,
   originalName: string,
 ): Promise<string> {
-  const ext = originalName.split(".").pop() || "bin";
+  const ext = safeExtension(originalName);
   const key = `${orgId}/expenses/tmp/${tempId}.${ext}`;
   const backend = useS3 ? "s3" : "local";
 
@@ -143,13 +193,50 @@ export async function storeTempFile(
       new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
     );
   } else {
-    const { mkdir, writeFile, join, uploadsDir } = await fs();
-    const dir = join(uploadsDir, orgId, "expenses", "tmp");
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${tempId}.${ext}`), buffer);
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
   }
 
   return key;
+}
+
+export async function storeImportTempFile(
+  orgId: string,
+  importId: string,
+  buffer: Buffer,
+  originalName: string,
+): Promise<string> {
+  const ext = safeExtension(originalName);
+  const key = `${orgId}/imports/tmp/${importId}.${ext}`;
+  const backend = useS3 ? "s3" : "local";
+
+  log.info("storing import temp file", {
+    orgId,
+    importId,
+    ext,
+    sizeBytes: buffer.length,
+    backend,
+  });
+
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
+
+  return key;
+}
+
+export async function getImportTempFile(relativePath: string): Promise<Buffer> {
+  return getFile(relativePath);
 }
 
 export async function moveTempToExpense(
@@ -157,7 +244,10 @@ export async function moveTempToExpense(
   orgId: string,
   expenseId: string,
 ): Promise<string> {
-  const ext = tempRelativePath.split(".").pop() || "bin";
+  if (!isOrgTempKey(orgId, tempRelativePath)) {
+    throw new Error("Invalid temp file key");
+  }
+  const ext = safeExtension(tempRelativePath);
   const finalKey = `${orgId}/expenses/${expenseId}.${ext}`;
   const backend = useS3 ? "s3" : "local";
 
@@ -181,34 +271,54 @@ export async function moveTempToExpense(
       new DeleteObjectCommand({ Bucket: BUCKET, Key: tempRelativePath }),
     );
   } else {
-    const { mkdir, rename, join, uploadsDir } = await fs();
-    const finalDir = join(uploadsDir, orgId, "expenses");
-    await mkdir(finalDir, { recursive: true });
-    await rename(
-      join(uploadsDir, tempRelativePath),
-      join(finalDir, `${expenseId}.${ext}`),
-    );
+    const { mkdir, rename, dirname } = await fs();
+    const from = resolveLocalPath(tempRelativePath);
+    const to = resolveLocalPath(finalKey);
+    await mkdir(dirname(to), { recursive: true });
+    await rename(from, to);
   }
 
   log.debug("temp file moved", { orgId, expenseId, finalKey });
   return finalKey;
 }
 
-export async function deleteTempFile(tempRelativePath: string): Promise<void> {
+// Detects "the file isn't there" across both backends without falling back
+// to message-string regex. Local FS throws NodeJS.ErrnoException with
+// `code === "ENOENT"`; AWS SDK v3 throws errors with `name === "NoSuchKey"`
+// or `"NotFound"` and `$metadata.httpStatusCode === 404`. All four are
+// structured fields that the SDKs reliably set — the prior regex on
+// `err.message` was paranoia layered on top of the proper checks and is
+// dropped to avoid false positives on unrelated errors whose messages
+// happen to contain "NotFound".
+export function isMissingFileError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException).code;
+  const name = (err as { name?: string }).name;
+  const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata
+    ?.httpStatusCode;
+  return (
+    code === "ENOENT" ||
+    name === "NoSuchKey" ||
+    name === "NotFound" ||
+    status === 404
+  );
+}
+
+export async function deleteTempFile(key: string): Promise<void> {
   const backend = useS3 ? "s3" : "local";
-  log.debug("deleting temp file", { tempRelativePath, backend });
 
   try {
     if (useS3) {
       const { s3Client, BUCKET, DeleteObjectCommand } = await s3();
       await s3Client.send(
-        new DeleteObjectCommand({ Bucket: BUCKET, Key: tempRelativePath }),
+        new DeleteObjectCommand({ Bucket: BUCKET, Key: key }),
       );
     } else {
-      const { unlink, join, uploadsDir } = await fs();
-      await unlink(join(uploadsDir, tempRelativePath));
+      const { unlink } = await fs();
+      await unlink(resolveLocalPath(key));
     }
-  } catch {
-    log.debug("temp file already cleaned up", { tempRelativePath });
+    log.debug("temp file deleted", { key, backend });
+  } catch (err) {
+    if (isMissingFileError(err)) return;
+    throw err;
   }
 }

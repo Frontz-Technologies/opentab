@@ -1,0 +1,24 @@
+/**
+ * Net-safety module: guarded outbound HTTPS for URLs that originate outside
+ * the app (mailbox links, provider-supplied URLs).
+ *
+ * Public surface: `safeFetch` (https only, every hop re-validated, pinned
+ * connection address, size and time caps) and `assertPublicAddress` (all DNS
+ * answers must be public unicast addresses). Internal to the module: the IP
+ * range check and the redirect loop.
+ *
+ * @example
+ *   import { safeFetch } from "@/lib/net-safety";
+ *
+ *   const res = await safeFetch("https://example.com/invoice.pdf", {
+ *     maxBytes: 5 * 1024 * 1024,
+ *   });
+ *   if (res.status === 200) use(res.body);
+ */
+export {
+  assertPublicAddress,
+  UnsafeAddressError,
+} from "./assert-public-address";
+export type { PublicAddress } from "./assert-public-address";
+export { safeFetch, SafeFetchError } from "./safe-fetch";
+export type { SafeFetchOptions, SafeFetchResponse } from "./safe-fetch";

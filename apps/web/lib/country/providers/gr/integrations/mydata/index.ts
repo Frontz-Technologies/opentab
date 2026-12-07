@@ -13,31 +13,17 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { MyDataClient, MyDataApiError } from "./client";
-import { decrypt } from "./encryption";
+import { decryptCredentials } from "./inbound/credentials";
 import { resolveDocumentType } from "./document-types";
+import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import {
   resolveClassification,
   MYDATA_VAT_CATEGORIES,
 } from "./classification-codes";
-import type { MyDataConfig, MyDataInvoice } from "./types";
-import { createLogger } from "@/lib/logging/logger";
+import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("mydata");
-
-interface MydataCredentials {
-  aadeUserId: string;
-  subscriptionKey: string;
-  environment: "production" | "sandbox";
-}
-
-function decryptCredentials(raw: unknown): MyDataConfig {
-  const cfg = raw as MydataCredentials;
-  return {
-    aadeUserId: cfg.aadeUserId,
-    subscriptionKey: decrypt(cfg.subscriptionKey),
-    environment: cfg.environment,
-  };
-}
 
 async function findParentMark(
   orgId: string,
@@ -62,17 +48,18 @@ async function findParentMark(
   return row?.externalId ?? null;
 }
 
-function buildMyDataCreditNote(
-  input: IntegrationCreditNoteInput,
-  documentType: string,
-  classification: { category: string; type: string },
-  parentMark: string | null,
-): MyDataInvoice {
-  const { creditNote, items, orgTaxId } = input;
-  const isB2C = !creditNote.contactVatNumber;
-  const series = creditNote.creditNoteNumber.replace(/[-\d]+$/, "") || "CN";
+type LineItem = IntegrationInvoiceInput["items"][number];
 
-  const invoiceDetails = items
+/**
+ * Invoice lines shared by invoices and credit notes. This is the one place a
+ * line is turned into a myDATA detail, so line-level fields (for example the
+ * VAT exemption category) belong here.
+ */
+function buildInvoiceDetails(
+  items: LineItem[],
+  classification: { category: string; type: string },
+): MyDataInvoiceDetail[] {
+  return items
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((item, idx) => {
@@ -90,16 +77,23 @@ function buildMyDataCreditNote(
         },
       };
     });
+}
+
+function buildMyDataCreditNote(
+  input: IntegrationCreditNoteInput,
+  documentType: string,
+  classification: { category: string; type: string },
+  counterpartCountry: string,
+  parentMark: string | null,
+): MyDataInvoice {
+  const { creditNote, items, orgTaxId } = input;
+  const series = creditNote.creditNoteNumber.replace(/[-\d]+$/, "") || "CN";
+
+  const invoiceDetails = buildInvoiceDetails(items, classification);
 
   return {
     issuer: { vatNumber: orgTaxId ?? "", country: "GR", branch: 0 },
-    counterpart: isB2C
-      ? undefined
-      : {
-          vatNumber: creditNote.contactVatNumber!,
-          country: "GR",
-          branch: 0,
-        },
+    counterpart: buildCounterpart(creditNote, counterpartCountry),
     invoiceHeader: {
       series,
       aa: creditNote.creditNoteNumber,
@@ -132,29 +126,12 @@ function buildMyDataInvoice(
   input: IntegrationInvoiceInput,
   documentType: string,
   classification: { category: string; type: string },
+  counterpartCountry: string,
 ): MyDataInvoice {
   const { invoice, items, orgTaxId, credentials: _c } = input;
-  const isB2C = !invoice.contactVatNumber;
   const series = invoice.invoiceNumber.replace(/[-\d]+$/, "") || "INV";
 
-  const invoiceDetails = items
-    .slice()
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((item, idx) => {
-      const taxRate = Number(item.taxRate);
-      const vatCat = MYDATA_VAT_CATEGORIES[taxRate]?.category ?? 1;
-      return {
-        lineNumber: idx + 1,
-        netValue: item.lineTotal,
-        vatCategory: vatCat,
-        vatAmount: item.taxAmount,
-        incomeClassification: {
-          classificationType: classification.type,
-          classificationCategory: classification.category,
-          amount: item.lineTotal,
-        },
-      };
-    });
+  const invoiceDetails = buildInvoiceDetails(items, classification);
 
   return {
     issuer: {
@@ -162,13 +139,7 @@ function buildMyDataInvoice(
       country: "GR",
       branch: 0,
     },
-    counterpart: isB2C
-      ? undefined
-      : {
-          vatNumber: invoice.contactVatNumber!,
-          country: "GR",
-          branch: 0,
-        },
+    counterpart: buildCounterpart(invoice, counterpartCountry),
     invoiceHeader: {
       series,
       aa: invoice.invoiceNumber,
@@ -292,8 +263,12 @@ export const MydataIntegration: Integration = {
       (i) => i.unit === "hour" || i.unit === "day" || i.unit === "service",
     );
 
+    const counterpartCountry = resolveCounterpartCountry(
+      input.invoice.contactCountryCode,
+      input.invoice.contactVatNumber,
+    );
     const documentType = resolveDocumentType({
-      contactCountryCode: "GR",
+      contactCountryCode: counterpartCountry,
       contactVatNumber: input.invoice.contactVatNumber,
       isService,
       isCreditNote: false,
@@ -305,6 +280,7 @@ export const MydataIntegration: Integration = {
       input,
       documentType,
       classification,
+      counterpartCountry,
     );
 
     let config: MyDataConfig;
@@ -383,8 +359,12 @@ export const MydataIntegration: Integration = {
       (i) => i.unit === "hour" || i.unit === "day" || i.unit === "service",
     );
 
+    const counterpartCountry = resolveCounterpartCountry(
+      input.creditNote.contactCountryCode,
+      input.creditNote.contactVatNumber,
+    );
     const documentType = resolveDocumentType({
-      contactCountryCode: "GR",
+      contactCountryCode: counterpartCountry,
       contactVatNumber: input.creditNote.contactVatNumber,
       isService,
       isCreditNote: true,
@@ -415,6 +395,7 @@ export const MydataIntegration: Integration = {
       input,
       documentType,
       classification,
+      counterpartCountry,
       parentMark,
     );
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   calculateGreekTax,
   getDefaultProjectionInput,
@@ -101,6 +101,93 @@ describe("calculateGreekTax", () => {
       );
       // 10000*0.09 + 10000*0.09 + 10000*0.26 = 900 + 900 + 2600 = 4400
       expect(result.incomeTax).toBe(4400);
+    });
+  });
+
+  // Characterisation of current behaviour: these pass on the
+  // code as it was before the bracket loop was split into helpers.
+  describe("youth discount characterisation (fixed clock)", () => {
+    // Age is measured at 31 Dec 2026. Mid-year birth dates avoid timezone
+    // shifts when "YYYY-MM-DD" is parsed as UTC.
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const tax = (annualRevenue: number, birthDate?: string) =>
+      calculateGreekTax(makeInput({ annualRevenue, birthDate }));
+
+    it.each([
+      ["age 24 gets 0% on the first two brackets", "2002-06-15", 2600],
+      ["age 25 gets no youth discount (current behaviour)", "2001-06-15", 5500],
+      ["age 26 gets 9% on the second bracket", "2000-06-15", 4400],
+      ["age 30 gets 9% on the second bracket", "1996-06-15", 4400],
+      ["age 31 gets no youth discount", "1995-06-15", 5500],
+      ["unparseable birth date gets no discount", "not-a-date", 5500],
+      ["missing birth date gets no discount", undefined, 5500],
+    ])("30000 income: %s", (_name, birthDate, expected) => {
+      expect(tax(30000, birthDate).incomeTax).toBe(expected);
+    });
+
+    it("age 25 gets no youth discount, same as no birth date", () => {
+      const age25 = tax(30000, "2001-06-15");
+      const none = tax(30000);
+      expect(age25.incomeTax).toBe(none.incomeTax);
+      expect(age25.bracketBreakdown).toEqual(none.bracketBreakdown);
+    });
+
+    it("crosses six brackets at 100000 income", () => {
+      expect(tax(100000, "2002-06-15").incomeTax).toBe(31400);
+      expect(tax(100000, "1998-06-15").incomeTax).toBe(33200);
+      expect(tax(100000, "2001-06-15").incomeTax).toBe(34300);
+      expect(tax(100000).incomeTax).toBe(34300);
+    });
+
+    it("applies the discount inside discounted brackets only", () => {
+      expect(tax(15000, "1998-06-15").incomeTax).toBe(1350);
+      expect(tax(15000, "2002-06-15").incomeTax).toBe(0);
+    });
+
+    it("reports the full breakdown for age 24 at 30000", () => {
+      expect(tax(30000, "2002-06-15").bracketBreakdown).toEqual([
+        { from: 0, to: 10000, rate: 0, taxAmount: 0 },
+        { from: 10001, to: 20000, rate: 0, taxAmount: 0 },
+        { from: 20001, to: 30000, rate: 0.26, taxAmount: 2600 },
+      ]);
+    });
+
+    it("reports the full breakdown for age 28 at 30000", () => {
+      expect(tax(30000, "1998-06-15").bracketBreakdown).toEqual([
+        { from: 0, to: 10000, rate: 0.09, taxAmount: 900 },
+        { from: 10001, to: 20000, rate: 0.09, taxAmount: 900 },
+        { from: 20001, to: 30000, rate: 0.26, taxAmount: 2600 },
+      ]);
+    });
+
+    it("reports the full breakdown at 100000 with the top bracket", () => {
+      expect(tax(100000).bracketBreakdown).toEqual([
+        { from: 0, to: 10000, rate: 0.09, taxAmount: 900 },
+        { from: 10001, to: 20000, rate: 0.2, taxAmount: 2000 },
+        { from: 20001, to: 30000, rate: 0.26, taxAmount: 2600 },
+        { from: 30001, to: 40000, rate: 0.34, taxAmount: 3400 },
+        { from: 40001, to: 60000, rate: 0.39, taxAmount: 7800 },
+        { from: 60001, to: 100000, rate: 0.44, taxAmount: 17600 },
+      ]);
+    });
+
+    it("handles income on the bracket boundaries", () => {
+      expect(tax(10000).incomeTax).toBe(900);
+      expect(tax(10001).incomeTax).toBe(900.2);
+      expect(tax(20000).incomeTax).toBe(2900);
+      expect(tax(60000).incomeTax).toBe(16700);
+      expect(tax(60000).bracketBreakdown).toHaveLength(5);
+      expect(tax(10001).bracketBreakdown).toEqual([
+        { from: 0, to: 10000, rate: 0.09, taxAmount: 900 },
+        { from: 10001, to: 20000, rate: 0.2, taxAmount: 0.2 },
+      ]);
     });
   });
 

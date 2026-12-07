@@ -1,11 +1,13 @@
 import { getTranslations } from "next-intl/server";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
+import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { QuoteActions } from "./quote-actions";
 
 // Unified with the list-view map in ../quote-list.tsx — same states,
@@ -59,7 +61,7 @@ export default async function QuoteDetailPage({
             href="/quotes"
             className="text-on-surface/50 hover:text-on-surface transition-colors"
           >
-            <span className="material-symbols-outlined">arrow_back</span>
+            <ArrowLeft className="h-6 w-6" />
           </Link>
           <h1 className="font-headline text-2xl font-bold text-on-surface">
             {quote.quoteNumber}
@@ -169,9 +171,13 @@ export default async function QuoteDetailPage({
             </div>
             <div className="flex justify-between text-on-surface font-semibold border-t border-on-surface/10 pt-1">
               <span>Total</span>
-              <span className="font-mono">
-                {quote.currencyCode} {quote.total}
-              </span>
+              <MoneyWithBase
+                amount={quote.total}
+                currencyCode={quote.currencyCode}
+                exchangeRate={quote.exchangeRate}
+                baseCurrency={session.org.defaultCurrency}
+                className="font-mono"
+              />
             </div>
           </div>
         </div>

@@ -294,6 +294,12 @@ OpenTab's copy should sound like a confident colleague, not a press release. Dir
 - Nav items: `font-label text-sm`, `on-surface-variant` at rest, `on-surface` + `surface-container-high` background when active
 - Active indicator: 2px left border in `primary`
 
+### Mobile bottom nav
+
+- Shown below `md`, fixed to the bottom. Height comes from the `--mobile-nav-height` token in `globals.css` (4rem plus the iOS safe-area inset). Page bottom padding uses `--mobile-content-clearance` (or `--ai-fab-clearance` when the AI button shows) and the AI button uses `--ai-fab-offset`, all derived from that token, so never hard-code the nav height.
+- Style: the same glass as the More sheet (`mobile-more-sheet.tsx`), `bg-surface-container/70 backdrop-blur-[24px]` with a `border-t border-outline-variant/15` ghost edge.
+- Four primary items (Dashboard, Invoices, Expenses, Contacts) plus More. Everything else lives in the More sheet.
+
 ### Status Badges
 
 Implemented via `.status-badge` utility class:
@@ -332,19 +338,12 @@ Never introduce blue (`#0070F3`, etc.) for status badges — keep all status col
 
 ## Icons
 
-Two icon systems, each for a distinct context:
+**Lucide React** is the only icon system (navigation, feature icons, and inline UI icons via shadcn). The Material Symbols font is not loaded.
 
-**Material Symbols Outlined** — navigation, feature icons, section markers
-
-- Use the `outlined` weight for consistency with the open, airy aesthetic
-- Size at 20px or 24px; never smaller than 16px
-
-**Lucide React** — small in-line UI icons (via shadcn)
-
+- Navigation, feature icons and section markers
 - Inline icons inside buttons, inputs, table cells
 - Stroke-based, pairs cleanly with Inter at small sizes
-
-Never mix the two systems within a single UI region. Navigation uses Material; inline UI uses Lucide.
+- Sizes: `size-5` (20px) for sidebar / nav, `size-4` (16px) for inline action icons. The `SidebarMenuButton` cva pins descendant SVGs to `size-5`; do not rely on `h-5 w-5` on the `<Icon />` itself, since the descendant selector wins on specificity.
 
 ---
 
@@ -375,7 +374,7 @@ OpenTab supports two themes: **Dark** (default) and **Light**. Dark is the prima
 
 ### Implementation
 
-- `darkMode: "class"` in `tailwind.config.ts` toggles between themes
+- The `dark` variant is `@custom-variant dark (&:is(.dark *))` in `apps/web/app/globals.css` (Tailwind v4 — no `tailwind.config.ts`)
 - The `dark` class on `<html>` activates dark mode (default)
 - Removing the `dark` class activates light mode
 - User preference is stored in the `user_preferences.theme` column and applied server-side
@@ -403,3 +402,28 @@ Danger:          #B3261E (text) / #F9DEDC (container)
 Ghost border:    rgba(194, 207, 198, 0.10)
 Glass:           85% opacity, blur(16px)
 ```
+
+## Form primitives (post-2026-04-29 sweep)
+
+The application uses shadcn/ui primitives for every interactive form control. Native HTML form elements (`<select>`, `<input type="date">`, `<input type="checkbox">`) are only acceptable when:
+
+- they are hidden (`type="hidden"`), used to round-trip values to FormData / server actions;
+- they are part of a third-party widget being integrated; or
+- they are intentionally rendered for accessibility-tree reasons inside a styled wrapper that is the user-facing element.
+
+In every other case, use the wrappers in `apps/web/components/ui/`:
+
+| Need                                               | Use                                                         |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| Pick from up to ~7 short options, no search needed | `<Select>` (shadcn Select)                                  |
+| Pick from a long list, search is helpful           | `<Combobox>` (`components/ui/combobox.tsx`)                 |
+| Action menu / non-form dropdown                    | `<DropdownMenu>`                                            |
+| Single date                                        | `<DatePicker>` (`components/ui/date-picker.tsx`)            |
+| Date range                                         | `<DateRangePicker>` (`components/ui/date-range-picker.tsx`) |
+| Boolean toggle (form field)                        | `<Checkbox>` (`components/ui/checkbox.tsx`)                 |
+| Boolean toggle (settings)                          | `<Switch>`                                                  |
+| Toast / transient feedback                         | `<Sonner>` (`components/ui/sonner.tsx`)                     |
+
+The Combobox and date pickers always render a hidden `<input>` mirror with the configured `name` so server actions reading `FormData` continue to work without changes. The Checkbox uses `onCheckedChange` (returning `boolean | "indeterminate"`); when binding to a `boolean` setter, coerce via `=== true`.
+
+When a long-list `<Select>` is hard to scan (countries, categories, large enums), prefer `<Combobox>`. New code should not introduce native `<select>` / `<input type="date">` / `<input type="checkbox">`. Lint rules in a follow-up will enforce this once the codebase is fully migrated.

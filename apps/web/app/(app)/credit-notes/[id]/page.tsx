@@ -2,6 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { eq, and, asc } from "drizzle-orm";
+import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -11,6 +12,7 @@ import {
   CREDIT_NOTE_STATUS,
 } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
+import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { CreditNoteActions } from "./credit-note-actions";
 
 const statusColors: Record<number, string> = {
@@ -46,12 +48,20 @@ export default async function CreditNoteDetailPage({
     .where(eq(creditNoteItems.creditNoteId, id))
     .orderBy(asc(creditNoteItems.sortOrder));
 
+  // Scope the parent-invoice lookup by orgId. cn.invoiceId is a
+  // foreign-key field that the create/update flow does not validate
+  // as same-org (the schema accepts any UUID). Without the orgId
+  // clause, an attacker who set cn.invoiceId to another org's invoice
+  // would see that org's invoice number rendered in the credit-note
+  // detail page.
   let linkedInvoiceNumber: string | null = null;
   if (cn.invoiceId) {
     const [inv] = await db
       .select({ invoiceNumber: invoices.invoiceNumber })
       .from(invoices)
-      .where(eq(invoices.id, cn.invoiceId));
+      .where(
+        and(eq(invoices.id, cn.invoiceId), eq(invoices.orgId, session.org.id)),
+      );
     linkedInvoiceNumber = inv?.invoiceNumber ?? null;
   }
 
@@ -70,7 +80,7 @@ export default async function CreditNoteDetailPage({
             href="/credit-notes"
             className="text-on-surface/50 hover:text-on-surface"
           >
-            <span className="material-symbols-outlined">arrow_back</span>
+            <ArrowLeft className="h-6 w-6" />
           </Link>
           <h1 className="font-headline text-2xl font-bold text-on-surface">
             {cn.creditNoteNumber ?? t("draftHeading")}
@@ -210,7 +220,13 @@ export default async function CreditNoteDetailPage({
                   {t("creditTotal")}
                 </td>
                 <td className="text-right font-mono font-bold py-2 text-tertiary">
-                  -{cn.total}
+                  <MoneyWithBase
+                    amount={cn.total}
+                    currencyCode={cn.currencyCode}
+                    exchangeRate={cn.exchangeRate}
+                    baseCurrency={session.org.defaultCurrency}
+                    negate
+                  />
                 </td>
               </tr>
             </tbody>

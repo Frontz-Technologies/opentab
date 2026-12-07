@@ -1,8 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
-// Smoke test for /api/invoices/[id]/activity.csv (#131). Failure-
-// surface coverage (RFC-4180 quoting, system-row formatting, helper
+// Smoke test for /api/invoices/[id]/activity.csv. Failure-surface
+// coverage (RFC-4180 quoting, system-row formatting, helper
 // best-effort behaviour) is in the unit tests at:
 //   apps/web/__tests__/activities-record.test.ts
 //   apps/web/__tests__/activities-csv.test.ts
@@ -12,7 +18,7 @@ import { registerTestUser, loginTestUser } from "./helpers";
 // each transition.
 test.describe.configure({ mode: "serial", retries: 1 });
 
-test.describe("Invoice activity log CSV (#131)", () => {
+test.describe("Invoice activity log CSV", () => {
   let page: Page;
   let invoiceId: string;
 
@@ -25,27 +31,20 @@ test.describe("Invoice activity log CSV (#131)", () => {
     }
 
     // Seed a client.
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("Activity Test Client");
-    await page.locator('input[name="email"]').fill("activity-client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "Activity Test Client",
+      email: "activity-client@test.com",
+    });
 
     // Create a draft invoice with one line item.
     await page.goto("/invoices/new");
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "Activity Test Client" });
+    await pickClient(page, "Activity Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByPlaceholder("Item").fill("Activity smoke item");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("100");
+    await fillLineItem(page, {
+      name: "Activity smoke item",
+      qty: "1",
+      price: "100",
+    });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/invoices", { timeout: 15000 });
 

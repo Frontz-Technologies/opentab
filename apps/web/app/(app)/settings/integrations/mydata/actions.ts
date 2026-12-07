@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { z } from "zod";
 import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
 import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
 const log = createLogger("country-integration-credentials");
@@ -69,13 +69,20 @@ export async function saveMyDataCredentials(formData: FormData) {
   };
 
   if (existing) {
+    // Defence-in-depth: pair the id check with orgId so every
+    // mutation carries the org scope, not just the preceding SELECT.
     await db
       .update(countryIntegrationCredentials)
       .set({
         configJson,
         updatedAt: new Date(),
       })
-      .where(eq(countryIntegrationCredentials.id, existing.id));
+      .where(
+        and(
+          eq(countryIntegrationCredentials.id, existing.id),
+          eq(countryIntegrationCredentials.orgId, session.org.id),
+        ),
+      );
     log.info("credentials updated", {
       orgId: session.org.id,
       kind: MYDATA,
@@ -135,10 +142,17 @@ export async function testMyDataConnection() {
   });
 
   if (result.ok) {
+    // Defence-in-depth: scope the lastValidatedAt update by orgId
+    // even though `cred` was just selected with orgId already.
     await db
       .update(countryIntegrationCredentials)
       .set({ lastValidatedAt: new Date(), updatedAt: new Date() })
-      .where(eq(countryIntegrationCredentials.id, cred.id));
+      .where(
+        and(
+          eq(countryIntegrationCredentials.id, cred.id),
+          eq(countryIntegrationCredentials.orgId, session.org.id),
+        ),
+      );
     return { success: true };
   }
 

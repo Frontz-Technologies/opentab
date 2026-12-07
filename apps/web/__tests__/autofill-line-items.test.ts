@@ -37,23 +37,47 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
     expect(items[2].lineTotal).toBe("6.70");
   });
 
-  it("falls back to defaultTaxRate when the extracted rate is empty or zero-string", () => {
+  it("keeps explicit zero VAT when the invoice total matches the net amount", () => {
     const items = buildAutofilledLineItems({
       lineItems: [
-        { name: "A", quantity: "2", unitPrice: "10", taxRate: "" },
-        { name: "B", quantity: "1", unitPrice: "10", taxRate: "0" },
+        {
+          name: "Software subscription",
+          quantity: "1",
+          unitPrice: "20.00",
+          taxRate: "0",
+        },
       ],
+      totalAmount: "20.00",
       defaultTaxRate: "24",
       usesInclusiveTax: false,
     });
-    // Both fall back to 24% → 20*0.24=4.80 and 10*0.24=2.40.
-    expect(items[0].taxRate).toBe("24");
-    expect(items[0].taxAmount).toBe("4.80");
-    expect(items[0].lineTotal).toBe("24.80");
-    expect(items[1].taxRate).toBe("24");
-    expect(items[1].taxAmount).toBe("2.40");
-    expect(items[1].lineTotal).toBe("12.40");
+
+    expect(items[0]).toMatchObject({
+      taxRate: "0",
+      taxAmount: "0.00",
+      lineTotal: "20.00",
+    });
   });
+
+  it.each(["", "  ", null])(
+    "uses the Greek default when the receipt VAT rate is unreadable (%j)",
+    (taxRate) => {
+      const items = buildAutofilledLineItems({
+        lineItems: [
+          { name: "ΠΥΡΟΣΒΕΣΤΗΡΑΣ", quantity: "1", unitPrice: "20", taxRate },
+        ],
+        totalAmount: "24.80",
+        defaultTaxRate: "24",
+        usesInclusiveTax: false,
+      });
+
+      expect(items[0]).toMatchObject({
+        taxRate: "24",
+        taxAmount: "4.80",
+        lineTotal: "24.80",
+      });
+    },
+  );
 
   it("handles inclusive-tax totals by extracting tax from gross", () => {
     const items = buildAutofilledLineItems({

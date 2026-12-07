@@ -11,6 +11,11 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import {
+  assertContactInOrg,
+  assertExpenseCategoryInOrg,
+  CROSS_ORG_ACCESS_ERROR,
+} from "@/lib/security";
 
 const lineItemSchema = z.object({
   sortOrder: z.coerce.number().int().min(0),
@@ -74,44 +79,69 @@ export async function createRecurringExpense(formData: FormData) {
 
   const data = parsed.data;
 
-  const [recurring] = await db
-    .insert(recurringExpenses)
-    .values({
-      orgId: session.org.id,
-      contactId: data.contactId || null,
-      categoryId: data.categoryId || null,
-      frequency: data.frequency,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      nextRunDate: data.nextRunDate,
-      remainingCycles: data.remainingCycles ?? null,
-      autoConfirm: data.autoConfirm,
-      usesInclusiveTax: data.usesInclusiveTax,
-      currencyCode: data.currencyCode,
-      description: data.description || null,
-      notes: data.notes || null,
-    })
-    .returning();
-
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(recurringExpenseItems).values({
-      recurringExpenseId: recurring.id,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
+  // Validate contactId + categoryId belong to the session org
+  // BEFORE the INSERT. Both are nullable here — the Zod schema
+  // accepts any UUID without validating same-org membership.
+  try {
+    if (data.contactId) {
+      await assertContactInOrg(db, data.contactId, session.org.id);
+    }
+    if (data.categoryId) {
+      await assertExpenseCategoryInOrg(db, data.categoryId, session.org.id);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or category not found"] },
+      };
+    }
+    throw err;
   }
+
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
+  const recurring = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(recurringExpenses)
+      .values({
+        orgId: session.org.id,
+        contactId: data.contactId || null,
+        categoryId: data.categoryId || null,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        nextRunDate: data.nextRunDate,
+        remainingCycles: data.remainingCycles ?? null,
+        autoConfirm: data.autoConfirm,
+        usesInclusiveTax: data.usesInclusiveTax,
+        currencyCode: data.currencyCode,
+        description: data.description || null,
+        notes: data.notes || null,
+      })
+      .returning();
+
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(recurringExpenseItems).values({
+        recurringExpenseId: created.id,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+
+    return created;
+  });
 
   revalidatePath("/recurring-expenses");
   return { success: true, recurring };
@@ -120,6 +150,27 @@ export async function createRecurringExpense(formData: FormData) {
 export async function updateRecurringExpense(id: string, formData: FormData) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
+
+  // Pre-check that the recurring expense belongs to this org BEFORE
+  // deleting its items. Without this guard, a cross-org id would
+  // silently no-op the parent UPDATE (which is correctly scoped) yet
+  // the subsequent
+  // `delete(recurringExpenseItems).where(recurringExpenseId = id)`
+  // would still wipe another org's line items, since
+  // recurringExpenseItems has no orgId column. Mirror of the
+  // updateInvoice / updateRecurring pre-check shape.
+  const [existing] = await db
+    .select()
+    .from(recurringExpenses)
+    .where(
+      and(
+        eq(recurringExpenses.id, id),
+        eq(recurringExpenses.orgId, session.org.id),
+      ),
+    );
+  if (!existing) {
+    return { success: false, error: { _: ["Recurring expense not found"] } };
+  }
 
   let rawItems: unknown;
   try {
@@ -150,53 +201,77 @@ export async function updateRecurringExpense(id: string, formData: FormData) {
 
   const data = parsed.data;
 
-  await db
-    .update(recurringExpenses)
-    .set({
-      contactId: data.contactId || null,
-      categoryId: data.categoryId || null,
-      frequency: data.frequency,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      nextRunDate: data.nextRunDate,
-      remainingCycles: data.remainingCycles ?? null,
-      autoConfirm: data.autoConfirm,
-      usesInclusiveTax: data.usesInclusiveTax,
-      currencyCode: data.currencyCode,
-      description: data.description || null,
-      notes: data.notes || null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(recurringExpenses.id, id),
-        eq(recurringExpenses.orgId, session.org.id),
-      ),
-    );
-
-  await db
-    .delete(recurringExpenseItems)
-    .where(eq(recurringExpenseItems.recurringExpenseId, id));
-
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(recurringExpenseItems).values({
-      recurringExpenseId: id,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
+  // Validate contactId + categoryId belong to the session org
+  // BEFORE the UPDATE. Mirror of createRecurringExpense.
+  try {
+    if (data.contactId) {
+      await assertContactInOrg(db, data.contactId, session.org.id);
+    }
+    if (data.categoryId) {
+      await assertExpenseCategoryInOrg(db, data.categoryId, session.org.id);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or category not found"] },
+      };
+    }
+    throw err;
   }
+
+  // Header update + delete-then-reinsert items in one transaction so a
+  // failing item insert cannot leave the recurring expense with its
+  // old items deleted.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(recurringExpenses)
+      .set({
+        contactId: data.contactId || null,
+        categoryId: data.categoryId || null,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        nextRunDate: data.nextRunDate,
+        remainingCycles: data.remainingCycles ?? null,
+        autoConfirm: data.autoConfirm,
+        usesInclusiveTax: data.usesInclusiveTax,
+        currencyCode: data.currencyCode,
+        description: data.description || null,
+        notes: data.notes || null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(recurringExpenses.id, id),
+          eq(recurringExpenses.orgId, session.org.id),
+        ),
+      );
+
+    await tx
+      .delete(recurringExpenseItems)
+      .where(eq(recurringExpenseItems.recurringExpenseId, id));
+
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(recurringExpenseItems).values({
+        recurringExpenseId: id,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+  });
 
   revalidatePath("/recurring-expenses");
   revalidatePath(`/recurring-expenses/${id}`);

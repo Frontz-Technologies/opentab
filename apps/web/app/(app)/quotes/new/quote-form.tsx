@@ -1,15 +1,29 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { CurrencyCombobox } from "@/components/ui/currency-combobox";
+import type { SupportedCurrencyCode } from "@/lib/currency";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
+import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { createQuote } from "../actions";
 
 interface QuoteFormProps {
@@ -26,6 +40,8 @@ export function QuoteForm({
   defaultTaxRate,
 }: QuoteFormProps) {
   const t = useTranslations("quotes");
+  const tInv = useTranslations("invoices");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -42,6 +58,35 @@ export function QuoteForm({
   const [error, setError] = useState<string | null>(null);
 
   const selectedContact = contacts.find((c) => c.id === contactId);
+
+  const [rateInfo, setRateInfo] = useState<{
+    rate: number;
+    effectiveDate: string;
+    staleFallback: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (currencyCode === defaultCurrency || !issueDate) {
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(
+          `/api/fx/preview?date=${encodeURIComponent(issueDate)}&from=${encodeURIComponent(currencyCode)}&to=${encodeURIComponent(defaultCurrency)}`,
+          { signal: ctrl.signal },
+        );
+        if (r.ok) setRateInfo(await r.json());
+        else setRateInfo(null);
+      } catch {
+        setRateInfo(null);
+      }
+    }, 300);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [currencyCode, issueDate, defaultCurrency]);
 
   function handleSubmit() {
     if (!contactId) {
@@ -78,11 +123,19 @@ export function QuoteForm({
     formData.set("items", JSON.stringify(items));
 
     startTransition(async () => {
-      const result = await createQuote(formData);
-      if (result.success) {
-        router.push("/quotes");
-      } else {
-        setError(JSON.stringify(result.error));
+      try {
+        const result = await createQuote(formData);
+        if (result.success) {
+          router.push("/quotes");
+        } else {
+          setError(JSON.stringify(result.error));
+        }
+      } catch (err) {
+        if (err instanceof Error && /no rate available/i.test(err.message)) {
+          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+          return;
+        }
+        throw err;
       }
     });
   }
@@ -102,23 +155,35 @@ export function QuoteForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("client")} <span className="text-tertiary">*</span>
         </h2>
-        <select
-          value={contactId}
-          onChange={(e) => {
-            setContactId(e.target.value);
-            const contact = contacts.find((c) => c.id === e.target.value);
-            if (contact?.defaultCurrency)
-              setCurrencyCode(contact.defaultCurrency);
-          }}
-          className="w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface"
-        >
-          <option value="">{t("selectClient")}</option>
-          {contacts.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.displayName}
-            </option>
-          ))}
-        </select>
+        {contacts.length === 0 ? (
+          <EmptyEntityHint
+            message={t("noClientsYet")}
+            ctaLabel={t("createContact")}
+            ctaHref="/contacts/new"
+          />
+        ) : (
+          <Select
+            value={contactId || undefined}
+            onValueChange={(v) => {
+              const next = v;
+              setContactId(next);
+              const contact = contacts.find((c) => c.id === next);
+              if (contact?.defaultCurrency)
+                setCurrencyCode(contact.defaultCurrency);
+            }}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder={t("selectClient")} />
+            </SelectTrigger>
+            <SelectContent>
+              {contacts.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.displayName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
@@ -130,54 +195,76 @@ export function QuoteForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("issueDate")} <span className="text-tertiary">*</span>
             </label>
-            <Input
-              type="date"
-              value={issueDate}
-              onChange={(e) => setIssueDate(e.target.value)}
+            <DatePicker
+              value={issueDate ? parseISO(issueDate) : undefined}
+              onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+              name="issueDate"
+              ariaLabel={t("issueDate")}
             />
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("validUntil")}
             </label>
-            <Input
-              type="date"
-              value={validUntil}
-              onChange={(e) => setValidUntil(e.target.value)}
+            <DatePicker
+              value={validUntil ? parseISO(validUntil) : undefined}
+              onChange={(d) => setValidUntil(d ? format(d, "yyyy-MM-dd") : "")}
+              name="validUntil"
+              ariaLabel={t("validUntil")}
             />
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               Currency
             </label>
-            <Input
-              value={currencyCode}
-              onChange={(e) => setCurrencyCode(e.target.value)}
-              maxLength={3}
+            <CurrencyCombobox
+              value={currencyCode as SupportedCurrencyCode}
+              onChange={(v) => setCurrencyCode(v)}
+              name="currencyCode"
+              defaultCurrency={defaultCurrency as SupportedCurrencyCode}
             />
-          </div>
-          <div className="flex items-end">
-            <label className="flex items-center gap-2 text-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={usesInclusiveTax}
-                onChange={(e) => setUsesInclusiveTax(e.target.checked)}
-                className="rounded"
-              />
-              Prices include tax
-            </label>
+            {currencyCode !== defaultCurrency &&
+              rateInfo &&
+              !rateInfo.staleFallback && (
+                <p className="text-on-surface-variant text-xs mt-1">
+                  {tCommon("rateHint", {
+                    from: currencyCode,
+                    to: defaultCurrency,
+                    rate: rateInfo.rate.toFixed(4),
+                    date: rateInfo.effectiveDate,
+                  })}
+                </p>
+              )}
+            {currencyCode !== defaultCurrency && rateInfo?.staleFallback && (
+              <p className="text-warning text-xs mt-1">
+                {tCommon("rateHintStale", { date: rateInfo.effectiveDate })}
+              </p>
+            )}
           </div>
         </div>
       </div>
 
       <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <h2 className="font-headline text-lg font-semibold text-on-surface">
-            {t("lineItems")} <span className="text-tertiary">*</span>
-          </h2>
-          {items.length === 0 && (
-            <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
-          )}
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <div className="flex items-center gap-2">
+            <h2 className="font-headline text-lg font-semibold text-on-surface">
+              {t("lineItems")} <span className="text-tertiary">*</span>
+            </h2>
+            {items.length === 0 && (
+              <p className="text-sm text-on-surface/50">{t("itemRequired")}</p>
+            )}
+          </div>
+          <label
+            htmlFor="usesInclusiveTax"
+            className="flex items-center gap-2 text-sm text-on-surface-variant"
+          >
+            <Checkbox
+              id="usesInclusiveTax"
+              checked={usesInclusiveTax}
+              onCheckedChange={(v) => setUsesInclusiveTax(v === true)}
+            />
+            {tInv("inclusiveTax")}
+          </label>
         </div>
         <LineItemsBuilder
           items={items}
@@ -185,6 +272,7 @@ export function QuoteForm({
           products={products}
           defaultTaxRate={defaultTaxRate}
           usesInclusiveTax={usesInclusiveTax}
+          currencyCode={currencyCode}
         />
       </div>
 
@@ -213,9 +301,10 @@ export function QuoteForm({
         </div>
       </div>
 
+      <RequiredFieldsHint />
       <div className="flex justify-end">
         <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? "Saving..." : t("saveAsDraft")}
+          {isPending ? t("saving") : t("saveAsDraft")}
         </Button>
       </div>
     </div>

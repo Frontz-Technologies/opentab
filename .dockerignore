@@ -3,6 +3,7 @@
 .gitignore
 .github
 .env*
+**/.env*
 .claude
 .research
 
@@ -12,12 +13,14 @@ node_modules
 dist
 .vite
 .next
+.next-e2e
 .turbo
 
 # Test and output artifacts
 coverage
 test-results
 playwright-report
+work-tmp
 
 # Generated assets and caches
 *.tsbuildinfo

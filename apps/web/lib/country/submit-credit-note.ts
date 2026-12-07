@@ -9,10 +9,18 @@ import {
 } from "@opentab/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import {
+  isDirectSubmissionEnabled,
+  DIRECT_SUBMISSION_DISABLED_CODE,
+} from "@/lib/config";
 import type { IntegrationCreditNoteInput } from "@/lib/country/types";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities/activity";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { recordActivity } from "@/lib/activities/record";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
+import {
+  loadContactLocation,
+  type ContactLocation,
+} from "@/lib/country/contact-location";
 
 const log = createLogger("country-submit-cn");
 
@@ -22,6 +30,7 @@ export interface SubmitCreditNoteResult {
   submissionId?: string;
   externalId?: string;
   error?: string;
+  errorCode?: string;
 }
 
 interface OrgContext {
@@ -54,6 +63,7 @@ function buildInput(
   cn: typeof creditNotes.$inferSelect,
   parentInvoice: { id: string; invoiceNumber: string | null } | null,
   items: (typeof creditNoteItems.$inferSelect)[],
+  contact: ContactLocation,
   credentials: unknown,
 ): IntegrationCreditNoteInput {
   if (cn.creditNoteNumber === null) {
@@ -73,6 +83,10 @@ function buildInput(
       taxAmount: cn.taxAmount,
       total: cn.total,
       contactVatNumber: cn.contactVatNumber,
+      contactName: cn.contactName,
+      contactCountryCode: contact.countryCode,
+      contactPostalCode: contact.postalCode,
+      contactCity: contact.city,
       reason: cn.reason,
     },
     parentInvoice,
@@ -95,6 +109,16 @@ export async function submitCreditNoteThroughPlugins(
 ): Promise<SubmitCreditNoteResult[]> {
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
+  if (!isDirectSubmissionEnabled()) {
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: DIRECT_SUBMISSION_DISABLED_CODE,
+        error: "Direct submission is turned off",
+      },
+    ];
+  }
 
   const [cn] = await db
     .select()
@@ -110,13 +134,40 @@ export async function submitCreditNoteThroughPlugins(
     return [{ kind: "unknown", ok: false, error: "Credit note not found" }];
   }
 
+  // Scope the parent-invoice lookup by orgId. cn.invoiceId is a
+  // foreign-key field that the create/update flow does not validate
+  // as same-org (the schema accepts any UUID). Without the orgId
+  // clause, an attacker who set cn.invoiceId to another org's invoice
+  // would leak that invoice's number through the country-plugin
+  // payload (myDATA, etc).
   let parentInvoice: { id: string; invoiceNumber: string | null } | null = null;
   if (cn.invoiceId) {
     const [inv] = await db
-      .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber })
+      .select({
+        id: invoices.id,
+        invoiceNumber: invoices.invoiceNumber,
+        origin: invoices.origin,
+      })
       .from(invoices)
-      .where(eq(invoices.id, cn.invoiceId));
-    parentInvoice = inv ?? null;
+      .where(and(eq(invoices.id, cn.invoiceId), eq(invoices.orgId, orgCtx.id)));
+    // A credit note would reference a document this org never issued.
+    if (inv?.origin === "external") {
+      log.warn("submit-cn: refusing credit note on external invoice", {
+        creditNoteId,
+        orgId: orgCtx.id,
+      });
+      return [
+        {
+          kind: "unknown",
+          ok: false,
+          errorCode: "EXTERNAL_INVOICE",
+          error: "Credit notes on external invoices cannot be submitted",
+        },
+      ];
+    }
+    parentInvoice = inv
+      ? { id: inv.id, invoiceNumber: inv.invoiceNumber }
+      : null;
   }
 
   const items = await db
@@ -124,6 +175,8 @@ export async function submitCreditNoteThroughPlugins(
     .from(creditNoteItems)
     .where(eq(creditNoteItems.creditNoteId, creditNoteId))
     .orderBy(asc(creditNoteItems.sortOrder));
+
+  const contact = await loadContactLocation(orgCtx.id, cn.contactId);
 
   const results: SubmitCreditNoteResult[] = [];
 
@@ -181,7 +234,7 @@ export async function submitCreditNoteThroughPlugins(
     let result;
     try {
       result = await integration.submitCreditNote(
-        buildInput(orgCtx, cn, parentInvoice, items, credentials),
+        buildInput(orgCtx, cn, parentInvoice, items, contact, credentials),
       );
     } catch (error) {
       const errorMessage =
@@ -195,7 +248,12 @@ export async function submitCreditNoteThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, submission.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, submission.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -232,7 +290,12 @@ export async function submitCreditNoteThroughPlugins(
           submittedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, submission.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, submission.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,
@@ -259,7 +322,12 @@ export async function submitCreditNoteThroughPlugins(
           attemptCount: 1,
           updatedAt: new Date(),
         })
-        .where(eq(countryIntegrationSubmissions.id, submission.id));
+        .where(
+          and(
+            eq(countryIntegrationSubmissions.id, submission.id),
+            eq(countryIntegrationSubmissions.orgId, orgCtx.id),
+          ),
+        );
       if (integration.kind === "mydata") {
         await recordActivity({
           orgId: orgCtx.id,

@@ -1,11 +1,9 @@
 import { eq, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
-import type { db as prodDb } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { createRng, type Rng } from "./rng";
-
-type Db = typeof prodDb;
 import {
   DEMO_ORG,
   CLIENTS,
@@ -453,9 +451,9 @@ async function seedInvoices(
       }
       const balance = (parseFloat(total) - parseFloat(amountPaid)).toFixed(2);
 
-      // #132: drafts (status=1) seed with no invoice number — they
-      // hold a slot in the table but don't reserve a number until
-      // they're published/sent. This mirrors what real users see now.
+      // Drafts (status=1) seed with no invoice number — they hold a
+      // slot in the table but don't reserve a number until they're
+      // published/sent. This mirrors real run-time behaviour.
       const seededNumber =
         status === 1 ? null : `INV-${year}-${String(number).padStart(4, "0")}`;
       const [inv] = await db
@@ -502,8 +500,8 @@ async function seedInvoices(
         })),
       );
 
-      // Activity backfill (#131): synthesize a plausible audit trail
-      // matching this invoice's terminal status. created → (sent) →
+      // Activity backfill: synthesize a plausible audit trail matching
+      // this invoice's terminal status. created → (sent) →
       // (paid|cancelled). Timestamps are anchored to issueDate /
       // paidAt so the CSV reads like a real timeline. status codes:
       // 1=DRAFT, 2=SENT, 3=PARTIAL, 4=PAID, 5=CANCELLED.
@@ -560,9 +558,9 @@ async function seedInvoices(
       }
       await db.insert(activities).values(activityRows);
 
-      // #132: only non-DRAFT seeded invoices consume a sequence
-      // number — drafts hold the row but no number, matching the
-      // real run-time behaviour after this issue.
+      // Only non-DRAFT seeded invoices consume a sequence number —
+      // drafts hold the row but no number, matching real run-time
+      // behaviour.
       if (status !== 1) number++;
     }
   }
@@ -586,7 +584,7 @@ const CREDIT_NOTE_REASONS = [
 // Picks up to CREDIT_NOTE_COUNT PAID/SENT invoices and issues a
 // SENT credit note against each. Each credit refunds a single random
 // line (not the full invoice) so the dashboard P&L still shows
-// positive net revenue. Activity rows are backfilled per #131.
+// positive net revenue. Activity rows are backfilled.
 async function seedCreditNotes(
   db: Db,
   orgId: string,
@@ -883,6 +881,22 @@ export async function clearOrgData(
   // user preferences, and AI settings — the demo-org stays alive, just
   // empty of business records.
   const counts: Record<string, number> = {};
+
+  // source records and their dependents (flags and invoice attachments
+  // reference invoices, expenses and inbound documents, so they go first)
+  await db
+    .delete(schema.documentFlags)
+    .where(eq(schema.documentFlags.orgId, orgId));
+  await db.execute(sql`
+    DELETE FROM ${schema.invoiceAttachments}
+    WHERE invoice_id IN (SELECT id FROM ${schema.invoices} WHERE org_id = ${orgId})
+  `);
+  await db
+    .delete(schema.inboundDocuments)
+    .where(eq(schema.inboundDocuments.orgId, orgId));
+  await db
+    .delete(schema.connectorSyncStates)
+    .where(eq(schema.connectorSyncStates.orgId, orgId));
 
   // expenses + line items + attachments
   await db.execute(sql`

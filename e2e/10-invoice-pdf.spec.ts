@@ -1,10 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import {
+  registerTestUser,
+  loginTestUser,
+  createContact,
+  pickClient,
+  fillLineItem,
+} from "./helpers";
 
 // Smoke test for /api/invoices/[id]/pdf — golden path through the
 // Gotenberg wrapper. Failure-surface coverage (timeout / retry /
 // transient-vs-deterministic classification) is in the unit test at
-// apps/web/__tests__/invoicing-pdf.test.ts (#155).
+// apps/web/__tests__/invoicing-pdf.test.ts.
 //
 // This spec needs a reachable Gotenberg instance. The Playwright
 // webServer config does not start one, so devs must either:
@@ -28,7 +34,7 @@ async function gotenbergReachable(): Promise<boolean> {
   }
 }
 
-test.describe("Invoice PDF route (#155)", () => {
+test.describe("Invoice PDF route", () => {
   let page: Page;
   let invoiceId: string;
   let gotenbergUp = false;
@@ -53,26 +59,15 @@ test.describe("Invoice PDF route (#155)", () => {
     }
 
     // Seed the minimum data needed to create an invoice.
-    await page.goto("/contacts/new");
-    await page.locator('select[name="type"]').selectOption("client");
-    await page
-      .locator('select[name="classification"]')
-      .selectOption("business");
-    await page.locator('input[name="company"]').fill("PDF Test Client");
-    await page.locator('input[name="email"]').fill("pdf-client@test.com");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await createContact(page, {
+      company: "PDF Test Client",
+      email: "pdf-client@test.com",
+    });
 
     await page.goto("/invoices/new");
-    await page
-      .locator("select")
-      .first()
-      .selectOption({ label: "PDF Test Client" });
+    await pickClient(page, "PDF Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
-    await page.getByPlaceholder("Item").fill("PDF smoke item");
-    const numberInputs = page.locator('input[type="number"]');
-    await numberInputs.nth(0).fill("1");
-    await numberInputs.nth(1).fill("42");
+    await fillLineItem(page, { name: "PDF smoke item", qty: "1", price: "42" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     await page.waitForURL("**/invoices", { timeout: 15000 });
 

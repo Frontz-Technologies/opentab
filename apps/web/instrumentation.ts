@@ -10,6 +10,7 @@
 // Sentry init is skipped if SENTRY_DSN is unset.
 
 import { beforeSend } from "./lib/sentry/before-send";
+import { isInsecureAppUrl } from "./lib/insecure-app-url";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -19,6 +20,16 @@ export async function register() {
     }
     if (!/^[0-9a-f]{64}$/i.test(key)) {
       throw new Error("ENCRYPTION_KEY must be a 32-byte hex string (64 chars)");
+    }
+
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (isInsecureAppUrl(appUrl)) {
+      console.warn(
+        `[security] NEXT_PUBLIC_APP_URL is ${appUrl}: plain HTTP on a ` +
+          "non-localhost host. Passwords, session cookies and tax-authority " +
+          "keys cross the network unencrypted. Serve OpenTab over HTTPS " +
+          "through a reverse proxy (see README, 'HTTPS').",
+      );
     }
 
     if (process.env.DEMO_SAMPLE_DATA_ENABLED === "true") {

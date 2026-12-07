@@ -1,0 +1,44 @@
+import { describe, it, expect } from "vitest";
+import {
+  stripVatPrefix,
+  resolveCounterpartCountry,
+} from "../lib/country/providers/gr/integrations/mydata/counterpart";
+
+describe("stripVatPrefix", () => {
+  it("removes EL prefix for GR", () => {
+    expect(stripVatPrefix("EL123456789", "GR")).toBe("123456789");
+  });
+  it("removes GR prefix for GR", () => {
+    expect(stripVatPrefix("GR123456789", "GR")).toBe("123456789");
+  });
+  it("trims, uppercases, removes DE prefix", () => {
+    expect(stripVatPrefix(" de 123456789", "DE")).toBe("123456789");
+  });
+  it("leaves a number without prefix unchanged", () => {
+    expect(stripVatPrefix("123456789", "US")).toBe("123456789");
+  });
+});
+
+describe("resolveCounterpartCountry", () => {
+  it("contact country wins over the VAT prefix", () => {
+    expect(resolveCounterpartCountry("DE", "EL123456789")).toBe("DE");
+  });
+  it("null country + EL vat -> GR", () => {
+    expect(resolveCounterpartCountry(null, "EL123456789")).toBe("GR");
+  });
+  it("null country + DE vat -> DE", () => {
+    expect(resolveCounterpartCountry(null, "DE123456789")).toBe("DE");
+  });
+  it("null country + null vat -> GR", () => {
+    expect(resolveCounterpartCountry(null, null)).toBe("GR");
+  });
+  it("null country + 9-digit vat -> GR", () => {
+    expect(resolveCounterpartCountry(null, "123456789")).toBe("GR");
+  });
+  it("empty string country + DE vat -> DE", () => {
+    expect(resolveCounterpartCountry("", "DE123456789")).toBe("DE");
+  });
+  it("lowercase contact is uppercased", () => {
+    expect(resolveCounterpartCountry("de", null)).toBe("DE");
+  });
+});

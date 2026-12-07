@@ -1,17 +1,22 @@
 node_modules/
 .next/
+.next-e2e/
+apps/web/next-env.d.ts
 dist/
 .turbo/
 .env
 .env.local
 .research/
 .env.dev
+.env.backup
 *.log
 .DS_Store
 coverage/
 .vercel/
 docs/superpowers/
 test-results/
+# Local QA logs and screenshots
+work-tmp/
 playwright-report/
 .test-user.json
 *.tsbuildinfo
@@ -24,3 +29,6 @@ core.*
 # keep tracked. Negation must come AFTER the broad rules above.
 !apps/web/lib/import/core/
 !apps/web/lib/import/core/**
+
+# Playwright specs write screenshots here
+e2e/screenshots/

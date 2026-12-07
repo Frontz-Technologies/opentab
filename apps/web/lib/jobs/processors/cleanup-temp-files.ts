@@ -1,16 +1,16 @@
 import { readdir, stat, unlink } from "fs/promises";
 import { join } from "path";
 import { z } from "zod";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:cleanup-temp-files");
 
-// Boundary validation (tester PR #216 Medium #1). A poisoned Redis
-// value with ageHours <= 0 made `cutoff` a future timestamp, causing
-// every file under every org's tmp/ to look "older than cutoff" and
-// get unlinked. zod-parse rejects that at the door so BullMQ's retry
-// + failed-job machinery surfaces it as an alertable failure rather
-// than a silent mass-delete. 720h (30 days) cap is a sanity bound.
+// Boundary validation. A poisoned Redis value with ageHours <= 0
+// would make `cutoff` a future timestamp, causing every file under
+// every org's tmp/ to look "older than cutoff" and get unlinked.
+// zod-parse rejects that at the door so BullMQ's retry + failed-job
+// machinery surfaces it as an alertable failure rather than a silent
+// mass-delete. 720h (30 days) cap is a sanity bound.
 const cleanupPayloadSchema = z.object({
   ageHours: z.number().finite().int().positive().max(720),
 });
@@ -42,26 +42,32 @@ export async function processCleanupTempFiles(
     return { deleted: 0 };
   }
 
-  for (const org of orgs) {
-    const tmpDir = join(uploadsDir, org, "expenses", "tmp");
+  async function sweepDir(prefix: string): Promise<number> {
+    let n = 0;
     let files: string[];
     try {
-      files = await readdir(tmpDir);
+      files = await readdir(prefix);
     } catch {
-      continue;
+      return 0;
     }
     for (const file of files) {
-      const fullPath = join(tmpDir, file);
+      const fullPath = join(prefix, file);
       try {
         const s = await stat(fullPath);
         if (s.mtimeMs < cutoff) {
           await unlink(fullPath);
-          deleted++;
+          n++;
         }
       } catch {
         // file vanished between readdir and stat/unlink — ignore
       }
     }
+    return n;
+  }
+
+  for (const org of orgs) {
+    deleted += await sweepDir(join(uploadsDir, org, "expenses", "tmp"));
+    deleted += await sweepDir(join(uploadsDir, org, "imports", "tmp"));
   }
 
   log.info("cleanup-temp-files completed", { ageHours, deleted });

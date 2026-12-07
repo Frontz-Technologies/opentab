@@ -4,7 +4,7 @@ import {
   groupRowsByInvoice,
 } from "../../lib/import/importers/invoices";
 
-describe("invoices importer descriptor (#215)", () => {
+describe("invoices importer descriptor", () => {
   it("requires invoiceNumber + issueDate + contactName + total", () => {
     const r = invoicesImporter.rowSchema.safeParse({
       invoiceNumber: "INV-0001",
@@ -34,7 +34,7 @@ describe("invoices importer descriptor (#215)", () => {
     expect(k).toEqual(["org-1", "num", "inv-0001"]);
   });
 
-  it("idempotency key falls back to contact+date+total fingerprint when number is empty (v1.1, #220)", () => {
+  it("idempotency key falls back to contact+date+total fingerprint when number is empty (v1.1)", () => {
     const k = invoicesImporter.idempotencyKeyParts(
       {
         contactName: "Acme Co",
@@ -47,9 +47,9 @@ describe("invoices importer descriptor (#215)", () => {
   });
 });
 
-describe("groupRowsByInvoice (#215)", () => {
+describe("groupRowsByInvoice", () => {
   it("groups rows whose invoiceNumber repeats into one invoice with multiple lines", () => {
-    const rows = [
+    const rows: Parameters<typeof groupRowsByInvoice>[0] = [
       {
         invoiceNumber: "INV-0001",
         issueDate: "2026-04-25",
@@ -60,6 +60,8 @@ describe("groupRowsByInvoice (#215)", () => {
         quantity: "10",
         unitPrice: "10.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        unit: undefined,
       },
       {
         invoiceNumber: "INV-0001",
@@ -71,6 +73,8 @@ describe("groupRowsByInvoice (#215)", () => {
         quantity: "1",
         unitPrice: "50.00",
         taxRate: "0",
+        contactVatNumber: undefined,
+        unit: undefined,
       },
       {
         invoiceNumber: "INV-0002",
@@ -82,6 +86,8 @@ describe("groupRowsByInvoice (#215)", () => {
         quantity: "1",
         unitPrice: "200.00",
         taxRate: "24",
+        contactVatNumber: undefined,
+        unit: undefined,
       },
     ];
     const grouped = groupRowsByInvoice(rows);

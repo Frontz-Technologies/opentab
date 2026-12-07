@@ -6,7 +6,7 @@ import {
   products,
   createProductSchema,
   updateProductSchema,
-} from "@/lib/entities/product";
+} from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 

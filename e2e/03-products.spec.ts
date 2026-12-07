@@ -1,11 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import { registerTestUser, loginTestUser, chooseSelectOption } from "./helpers";
 
-// retries:1 mitigates the dev-server instability class flagged in the
-// PR #179 tester follow-up (socket hang-up / page-closed mid-
-// navigation on the auth redirect chain). Short-term — the real fix
-// is a separate investigation into HMR recompile / shared
-// apiRequestContext keep-alive.
+// retries:1 mitigates a dev-server instability class (socket hang-up
+// / page-closed mid-navigation on the auth redirect chain).
+// Short-term — the real fix is a separate investigation into HMR
+// recompile / shared apiRequestContext keep-alive.
 test.describe.configure({ mode: "serial", retries: 1 });
 
 test.describe("Products", () => {
@@ -53,21 +52,24 @@ test.describe("Products", () => {
   test("product form has all required fields", async () => {
     await expect(page.locator('input[name="name"]')).toBeVisible();
     await expect(page.locator('textarea[name="description"]')).toBeVisible();
-    await expect(page.locator('[name="unitPrice"]')).toBeVisible();
-    await expect(page.locator('select[name="unit"]')).toBeVisible();
-    await expect(page.locator('select[name="taxCategory"]')).toBeVisible();
+    // Unit price is a MoneyInput (aria-label) with a hidden mirror input;
+    // unit and tax category are Radix Selects (role=combobox).
+    await expect(page.getByLabel("Unit price", { exact: true })).toBeVisible();
+    await expect(page.locator("form").getByRole("combobox")).not.toHaveCount(0);
   });
 
   test("unit dropdown has correct options", async () => {
-    const unitSelect = page.locator('select[name="unit"]');
-    const options = unitSelect.locator("option");
-    await expect(options).toHaveCount(6); // item, hour, day, service, kg, unit
+    const unitSelect = page.locator("form").getByRole("combobox").nth(0);
+    await unitSelect.click();
+    await expect(page.getByRole("option")).toHaveCount(6); // item, hour, day, service, kg, unit
+    await page.keyboard.press("Escape");
   });
 
   test("tax category dropdown has correct options", async () => {
-    const taxSelect = page.locator('select[name="taxCategory"]');
-    const options = taxSelect.locator("option");
-    await expect(options).toHaveCount(6); // standard, reduced, super_reduced, zero_rated, exempt, reverse_charge
+    const taxSelect = page.locator("form").getByRole("combobox").nth(1);
+    await taxSelect.click();
+    await expect(page.getByRole("option")).toHaveCount(6); // standard, reduced, super_reduced, zero_rated, exempt, reverse_charge
+    await page.keyboard.press("Escape");
   });
 
   test("create a product", async () => {
@@ -75,11 +77,16 @@ test.describe("Products", () => {
     await page
       .locator('textarea[name="description"]')
       .fill("Hourly web development services");
-    await page.locator('[name="unitPrice"]').fill("85");
-    await page.locator('select[name="unit"]').selectOption("hour");
-    await page.locator('select[name="taxCategory"]').selectOption("standard");
+    await page.getByLabel("Unit price", { exact: true }).fill("85");
+    await chooseSelectOption(
+      page,
+      page.locator("form").getByRole("combobox").nth(0),
+      "Hour",
+    );
 
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page
+      .getByRole("button", { name: "Add Product", exact: true })
+      .click();
     await page.waitForURL("**/products", { timeout: 10000 });
   });
 
@@ -104,11 +111,16 @@ test.describe("Products", () => {
     await page
       .locator('textarea[name="description"]')
       .fill("Cloud hosting subscription");
-    await page.locator('[name="unitPrice"]').fill("29.99");
-    await page.locator('select[name="unit"]').selectOption("service");
-    await page.locator('select[name="taxCategory"]').selectOption("standard");
+    await page.getByLabel("Unit price", { exact: true }).fill("29.99");
+    await chooseSelectOption(
+      page,
+      page.locator("form").getByRole("combobox").nth(0),
+      "Service",
+    );
 
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page
+      .getByRole("button", { name: "Add Product", exact: true })
+      .click();
     await page.waitForURL("**/products", { timeout: 10000 });
   });
 
@@ -137,6 +149,8 @@ test.describe("Products", () => {
     await expect(page.locator('input[name="name"]')).toHaveValue(
       "Web Development",
     );
-    await expect(page.locator('[name="unitPrice"]')).toHaveValue("85.00");
+    await expect(page.getByLabel("Unit price", { exact: true })).toHaveValue(
+      /^85([.,]00)?$/,
+    );
   });
 });

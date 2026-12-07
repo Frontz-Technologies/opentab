@@ -4,8 +4,8 @@ import { db } from "@/lib/db";
 import { creditNotes, activities, users } from "@opentab/db/schema";
 import { and, eq, asc } from "drizzle-orm";
 import { activitiesToCsv } from "@/lib/activities/csv";
-import { ENTITY_TYPE } from "@/lib/entities/activity";
-import { createLogger } from "@/lib/logging/logger";
+import { ENTITY_TYPE } from "@/lib/entities";
+import { createLogger } from "@/lib/logging";
 
 const log = createLogger("credit-note-activity-csv");
 

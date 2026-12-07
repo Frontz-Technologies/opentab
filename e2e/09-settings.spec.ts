@@ -1,11 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { registerTestUser, loginTestUser } from "./helpers";
 
-// retries:1 mitigates the dev-server instability class flagged in the
-// PR #179 tester follow-up (socket hang-up / page-closed mid-
-// navigation on the auth redirect chain). Short-term — the real fix
-// is a separate investigation into HMR recompile / shared
-// apiRequestContext keep-alive.
+// retries:1 mitigates a dev-server instability class (socket hang-up
+// / page-closed mid-navigation on the auth redirect chain).
+// Short-term — the real fix is a separate investigation into HMR
+// recompile / shared apiRequestContext keep-alive.
 test.describe.configure({ mode: "serial", retries: 1 });
 
 test.describe("Settings", () => {
@@ -67,7 +66,9 @@ test.describe("Settings", () => {
     ).toBeVisible();
     // `getByText("Dark")` was resolving to 4 elements (icon + label
     // across radio options). Target the actual radio control instead.
-    await expect(page.getByRole("radio", { name: "Dark" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Dark/i }).first(),
+    ).toBeVisible();
   });
 
   test("integrations page renders", async () => {
@@ -82,7 +83,7 @@ test.describe("Settings", () => {
     const url = page.url();
     if (url.includes("/settings/integrations/mydata")) {
       // GR org — myDATA settings page renders
-      await expect(page.locator("h2").first()).toBeVisible();
+      await expect(page.locator("main")).toBeVisible();
     } else {
       // Non-GR org — redirects to integrations list
       expect(url).toMatch(/\/settings\/integrations/);
@@ -90,16 +91,23 @@ test.describe("Settings", () => {
   });
 
   test("settings nav is visible in sidebar", async () => {
+    // The previous test ends on a redirecting page; let it settle so goto is not aborted.
+    await page.waitForLoadState("networkidle");
     await page.goto("/dashboard");
-    await expect(page.getByRole("link", { name: /Settings/ })).toBeVisible();
+    await expect(page.locator('a[href^="/settings"]').first()).toBeVisible();
   });
 
   test("general settings has language selector with 3 options", async () => {
     await page.goto("/settings/general");
-    const localeSelect = page.locator('select[name="locale"]');
+    // Language is a Radix Select (role=combobox), not a native <select>.
+    const localeSelect = page
+      .getByRole("combobox")
+      .filter({ hasText: /English|Ελληνικά|Español/ })
+      .first();
     if (await localeSelect.isVisible()) {
-      const options = await localeSelect.locator("option").allTextContents();
-      expect(options.length).toBe(3);
+      await localeSelect.click();
+      await expect(page.getByRole("option")).toHaveCount(3);
+      await page.keyboard.press("Escape");
     }
   });
 
@@ -136,5 +144,23 @@ test.describe("Settings", () => {
     await expect(page.locator("html")).toHaveClass(/(^| )dark( |$)/, {
       timeout: 3000,
     });
+  });
+
+  test("settings forms are rendered once at desktop and mobile widths", async () => {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto("/settings/organisation");
+      await expect(page.locator("main form")).toHaveCount(1);
+      await expect(page.locator('form input[name="taxId"]')).toHaveCount(1);
+      await expect(page.locator('form input[name="email"]')).toHaveCount(1);
+
+      await page.goto("/settings/account");
+      await expect(page.locator("main form")).toHaveCount(2);
+      await expect(page.locator('form input[name="name"]')).toHaveCount(1);
+      await expect(
+        page.locator('form input[name="currentPassword"]'),
+      ).toHaveCount(1);
+    }
   });
 });

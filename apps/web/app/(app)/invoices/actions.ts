@@ -8,11 +8,15 @@ import {
   INVOICE_STATUS,
   createInvoiceSchema,
   updateInvoiceSchema,
-} from "@/lib/entities/invoice";
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  activities,
+} from "@/lib/entities";
 import {
   submitInvoiceThroughPlugins,
   cancelInvoiceOnPlugins,
 } from "@/lib/country/submit-invoice";
+import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -21,13 +25,18 @@ import {
 } from "@/lib/invoicing/calculations";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
-import { createLogger } from "@/lib/logging/logger";
+import { getFxRateWithFallback } from "@/lib/fx";
+import {
+  isSupportedCurrency,
+  type SupportedCurrencyCode,
+} from "@/lib/currency";
+import { createLogger } from "@/lib/logging";
 import { recordActivity } from "@/lib/activities/record";
 import {
-  ACTIVITY_TYPE,
-  ENTITY_TYPE,
-  activities,
-} from "@/lib/entities/activity";
+  assertContactInOrg,
+  assertProductsInOrg,
+  CROSS_ORG_ACCESS_ERROR,
+} from "@/lib/security";
 
 const log = createLogger("invoices");
 
@@ -71,17 +80,17 @@ export async function createInvoice(formData: FormData) {
 
   const publish = formData.get("publish") === "true";
   // If publish flag is set, immediately transition to PUBLISHED and
-  // assign the invoice number (#132 — drafts hold no number).
-  // Wrapped in a transaction (tester finding on PR #212): if the
-  // number-assign throws, the status flip is rolled back so the
-  // invoice never appears as PUBLISHED with `invoice_number = null`.
+  // assign the invoice number — drafts hold no number. Wrapped in a
+  // transaction: if the number-assign throws, the status flip is
+  // rolled back so the invoice never appears as PUBLISHED with
+  // `invoice_number = null`.
   let assignedNumber: string | null = null;
   if (publish) {
     assignedNumber = await db.transaction(async (tx) => {
       await tx
         .update(invoices)
         .set({ status: INVOICE_STATUS.PUBLISHED, updatedAt: new Date() })
-        .where(eq(invoices.id, invoice.id));
+        .where(and(eq(invoices.id, invoice.id), eq(invoices.orgId, orgId)));
       return assignInvoiceNumberIfMissing(invoice.id, orgId, tx);
     });
   }
@@ -185,6 +194,27 @@ export async function updateInvoice(id: string, formData: FormData) {
   const data = parsed.data;
   const usesInclusiveTax = data.usesInclusiveTax;
 
+  // Validate contactId + every line-item productId belong to the
+  // session org BEFORE the UPDATE. The Zod schema accepts any UUID;
+  // without this guard a cross-org id either trips the FK constraint
+  // (opaque error) or — for productId, which is nullable — silently
+  // links the line to another org's product.
+  try {
+    await assertContactInOrg(db, data.contactId, orgId);
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, orgId);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or product not found"] },
+      };
+    }
+    throw err;
+  }
+
   const totals = calculateInvoiceTotals(
     data.items.map((i) => ({
       quantity: i.quantity,
@@ -194,6 +224,25 @@ export async function updateInvoice(id: string, formData: FormData) {
     usesInclusiveTax,
   );
 
+  // Refresh the FX snapshot only when currency or issue date changed
+  // since the previous version. Otherwise keep the original rate so
+  // historical reports stay deterministic for unrelated edits.
+  let nextExchangeRate = existing.exchangeRate;
+  const currencyChanged = data.currencyCode !== existing.currencyCode;
+  const dateChanged = data.issueDate !== existing.issueDate;
+  if (
+    (currencyChanged || dateChanged) &&
+    isSupportedCurrency(data.currencyCode) &&
+    isSupportedCurrency(session.org.defaultCurrency)
+  ) {
+    const fx = await getFxRateWithFallback(
+      new Date(`${data.issueDate}T00:00:00Z`),
+      data.currencyCode as SupportedCurrencyCode,
+      session.org.defaultCurrency as SupportedCurrencyCode,
+    );
+    nextExchangeRate = fx.rate.toFixed(6);
+  }
+
   await db
     .update(invoices)
     .set({
@@ -201,6 +250,7 @@ export async function updateInvoice(id: string, formData: FormData) {
       issueDate: data.issueDate,
       dueDate: data.dueDate || null,
       currencyCode: data.currencyCode,
+      exchangeRate: nextExchangeRate,
       usesInclusiveTax,
       subtotal: totals.subtotal,
       taxAmount: totals.taxAmount,
@@ -217,7 +267,9 @@ export async function updateInvoice(id: string, formData: FormData) {
     })
     .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
 
-  // Replace all line items
+  // Replace all line items. invoiceId is session-verified by the L141
+  // pre-check (eq(orgId, session.org.id)); invoice_item has no orgId
+  // column so the scope flows through the parent.
   await db.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id));
 
   for (const item of data.items) {
@@ -295,11 +347,11 @@ export async function sendInvoice(id: string) {
     };
   }
 
-  // #132 + tester finding on PR #212: status flip + number assignment
-  // run in a single transaction. If the helper throws, the SENT
-  // transition is rolled back so the invoice never appears as SENT
-  // with `invoice_number = null`. Helper is idempotent — no-op if
-  // the number is already set (e.g. previously published before send).
+  // Status flip + number assignment run in a single transaction. If
+  // the helper throws, the SENT transition is rolled back so the
+  // invoice never appears as SENT with `invoice_number = null`. The
+  // helper is idempotent — no-op if the number is already set (e.g.
+  // already published before send).
   await db.transaction(async (tx) => {
     await tx
       .update(invoices)
@@ -308,7 +360,7 @@ export async function sendInvoice(id: string) {
         sentAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(invoices.id, id));
+      .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
     await assignInvoiceNumberIfMissing(id, orgId, tx);
   });
 
@@ -323,6 +375,7 @@ export async function sendInvoice(id: string) {
     session.user.id,
   );
   for (const r of submissionResults) {
+    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
     if (!r.ok) {
       log.error("integration submission failed", {
         orgId,
@@ -384,10 +437,9 @@ export async function publishInvoice(id: string) {
     return { success: false, error: "Only draft invoices can be published" };
   }
 
-  // #132 + tester finding on PR #212: status flip + number assignment
-  // run in a single transaction. If the helper throws, the PUBLISHED
-  // transition is rolled back so the invoice never appears as
-  // PUBLISHED with `invoice_number = null`.
+  // Status flip + number assignment run in a single transaction. If
+  // the helper throws, the PUBLISHED transition is rolled back so the
+  // invoice never appears as PUBLISHED with `invoice_number = null`.
   await db.transaction(async (tx) => {
     await tx
       .update(invoices)
@@ -395,7 +447,7 @@ export async function publishInvoice(id: string) {
         status: INVOICE_STATUS.PUBLISHED,
         updatedAt: new Date(),
       })
-      .where(eq(invoices.id, id));
+      .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
     await assignInvoiceNumberIfMissing(id, orgId, tx);
   });
 
@@ -454,7 +506,7 @@ export async function markAsPaid(id: string) {
       paidAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(invoices.id, id));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
   log.info("invoice marked as paid", { orgId, invoiceId: id });
 
@@ -503,7 +555,7 @@ export async function cancelInvoice(id: string) {
       status: INVOICE_STATUS.CANCELLED,
       updatedAt: new Date(),
     })
-    .where(eq(invoices.id, id));
+    .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
   const cancellations = await cancelInvoiceOnPlugins(id, {
     id: session.org.id,
@@ -511,6 +563,7 @@ export async function cancelInvoice(id: string) {
     countryCode: session.org.countryCode,
   });
   for (const r of cancellations) {
+    if (r.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) continue;
     if (!r.ok) {
       log.error("integration cancellation failed", {
         orgId,
@@ -561,13 +614,13 @@ export async function deleteInvoice(id: string) {
     return { success: false, error: "Only draft invoices can be deleted" };
   }
 
-  // App-layer cascade in a single transaction (tester finding on
-  // PR #211): without the transaction, an invoice-delete failure
-  // after a successful activities-delete leaves the invoice live but
-  // its audit history gone. The transaction either commits both or
-  // rolls back both. The tombstone `recordActivity` call below stays
-  // best-effort outside the transaction — it shouldn't gate the
-  // user's delete on the audit table being healthy.
+  // App-layer cascade in a single transaction. Without the
+  // transaction, an invoice-delete failure after a successful
+  // activities-delete would leave the invoice live but its audit
+  // history gone. The transaction either commits both or rolls back
+  // both. The tombstone `recordActivity` call below stays best-effort
+  // outside the transaction — it shouldn't gate the user's delete on
+  // the audit table being healthy.
   await db.transaction(async (tx) => {
     await tx
       .delete(activities)

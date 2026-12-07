@@ -1,13 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { Invoice } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
+import { CurrencyCombobox } from "@/components/ui/currency-combobox";
+import type { SupportedCurrencyCode } from "@/lib/currency";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
+import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { createCreditNote } from "../actions";
 
 interface ContactRow {
@@ -49,6 +62,7 @@ export function CreditNoteForm({
   prefilledInvoice,
 }: CreditNoteFormProps) {
   const t = useTranslations("creditNotes");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -58,11 +72,41 @@ export function CreditNoteForm({
   const [issueDate, setIssueDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
+  const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
   const [reason, setReason] = useState<string>(CREDIT_NOTE_REASON.RETURN);
   const [reasonNote, setReasonNote] = useState("");
   const [items, setItems] = useState<LineItem[]>([newLine(0)]);
 
   const selectedContact = contacts.find((c) => c.id === contactId);
+
+  const [rateInfo, setRateInfo] = useState<{
+    rate: number;
+    effectiveDate: string;
+    staleFallback: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (currencyCode === defaultCurrency || !issueDate) {
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(
+          `/api/fx/preview?date=${encodeURIComponent(issueDate)}&from=${encodeURIComponent(currencyCode)}&to=${encodeURIComponent(defaultCurrency)}`,
+          { signal: ctrl.signal },
+        );
+        if (r.ok) setRateInfo(await r.json());
+        else setRateInfo(null);
+      } catch {
+        setRateInfo(null);
+      }
+    }, 300);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [currencyCode, issueDate, defaultCurrency]);
 
   function updateItem(idx: number, patch: Partial<LineItem>) {
     setItems((prev) =>
@@ -88,7 +132,7 @@ export function CreditNoteForm({
     formData.set("contactId", contactId);
     if (prefilledInvoice) formData.set("invoiceId", prefilledInvoice.id);
     formData.set("issueDate", issueDate);
-    formData.set("currencyCode", defaultCurrency);
+    formData.set("currencyCode", currencyCode);
     formData.set("usesInclusiveTax", "false");
     formData.set("contactName", selectedContact.displayName);
     formData.set("contactEmail", selectedContact.email ?? "");
@@ -98,12 +142,20 @@ export function CreditNoteForm({
     formData.set("items", JSON.stringify(items));
 
     startTransition(async () => {
-      const result = await createCreditNote(formData);
-      if (result.success && result.creditNote) {
-        toast.success(t("created"));
-        router.push(`/credit-notes/${result.creditNote.id}`);
-      } else {
-        toast.error(t("validationFailed"));
+      try {
+        const result = await createCreditNote(formData);
+        if (result.success && result.creditNote) {
+          toast.success(t("created"));
+          router.push(`/credit-notes/${result.creditNote.id}`);
+        } else {
+          toast.error(t("validationFailed"));
+        }
+      } catch (err) {
+        if (err instanceof Error && /no rate available/i.test(err.message)) {
+          toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
+          return;
+        }
+        throw err;
       }
     });
   }
@@ -130,19 +182,29 @@ export function CreditNoteForm({
           >
             {t("client")}
           </label>
-          <select
-            id="cn-contactId"
-            className="bg-surface-container-lowest text-on-surface rounded-lg px-3 h-10 w-full"
-            value={contactId}
-            onChange={(e) => setContactId(e.target.value)}
-            required
-          >
-            {contacts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName}
-              </option>
-            ))}
-          </select>
+          {contacts.length === 0 ? (
+            <EmptyEntityHint
+              message={t("noClientsYet")}
+              ctaLabel={t("createContact")}
+              ctaHref="/contacts/new"
+            />
+          ) : (
+            <Select
+              value={contactId || undefined}
+              onValueChange={(v) => setContactId(v)}
+            >
+              <SelectTrigger id="cn-contactId" className="w-full">
+                <SelectValue placeholder={t("selectClient")} />
+              </SelectTrigger>
+              <SelectContent>
+                {contacts.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
         <div>
           <label
@@ -151,13 +213,40 @@ export function CreditNoteForm({
           >
             {t("issueDate")}
           </label>
-          <Input
-            id="cn-issueDate"
-            type="date"
-            value={issueDate}
-            onChange={(e) => setIssueDate(e.target.value)}
-            required
+          <DatePicker
+            value={issueDate ? parseISO(issueDate) : undefined}
+            onChange={(d) => setIssueDate(d ? format(d, "yyyy-MM-dd") : "")}
+            name="issueDate"
+            ariaLabel={t("issueDate")}
           />
+        </div>
+        <div>
+          <label className="block text-sm font-label text-on-surface mb-1">
+            {tCommon("currencyPlaceholder")}
+          </label>
+          <CurrencyCombobox
+            value={currencyCode as SupportedCurrencyCode}
+            onChange={(v) => setCurrencyCode(v)}
+            name="currencyCode"
+            defaultCurrency={defaultCurrency as SupportedCurrencyCode}
+          />
+          {currencyCode !== defaultCurrency &&
+            rateInfo &&
+            !rateInfo.staleFallback && (
+              <p className="text-on-surface-variant text-xs mt-1">
+                {tCommon("rateHint", {
+                  from: currencyCode,
+                  to: defaultCurrency,
+                  rate: rateInfo.rate.toFixed(4),
+                  date: rateInfo.effectiveDate,
+                })}
+              </p>
+            )}
+          {currencyCode !== defaultCurrency && rateInfo?.staleFallback && (
+            <p className="text-warning text-xs mt-1">
+              {tCommon("rateHintStale", { date: rateInfo.effectiveDate })}
+            </p>
+          )}
         </div>
       </div>
 
@@ -168,21 +257,25 @@ export function CreditNoteForm({
         >
           {t("reason")}
         </label>
-        <select
-          id="cn-reason"
-          className="bg-surface-container-lowest text-on-surface rounded-lg px-3 h-10 w-full"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        >
-          <option value={CREDIT_NOTE_REASON.RETURN}>{t("reasonReturn")}</option>
-          <option value={CREDIT_NOTE_REASON.CORRECTION}>
-            {t("reasonCorrection")}
-          </option>
-          <option value={CREDIT_NOTE_REASON.DISCOUNT}>
-            {t("reasonDiscount")}
-          </option>
-          <option value={CREDIT_NOTE_REASON.OTHER}>{t("reasonOther")}</option>
-        </select>
+        <Select value={reason} onValueChange={(v) => setReason(v)}>
+          <SelectTrigger id="cn-reason" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={CREDIT_NOTE_REASON.RETURN}>
+              {t("reasonReturn")}
+            </SelectItem>
+            <SelectItem value={CREDIT_NOTE_REASON.CORRECTION}>
+              {t("reasonCorrection")}
+            </SelectItem>
+            <SelectItem value={CREDIT_NOTE_REASON.DISCOUNT}>
+              {t("reasonDiscount")}
+            </SelectItem>
+            <SelectItem value={CREDIT_NOTE_REASON.OTHER}>
+              {t("reasonOther")}
+            </SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div>
@@ -217,29 +310,26 @@ export function CreditNoteForm({
               onChange={(e) => updateItem(idx, { name: e.target.value })}
               required
             />
-            <Input
+            <MoneyInput
               id={`cn-item-qty-${idx}`}
               aria-label={t("quantity")}
-              type="number"
-              step="0.01"
+              decimalScale={4}
               value={item.quantity}
-              onChange={(e) => updateItem(idx, { quantity: e.target.value })}
+              onChange={(v) => updateItem(idx, { quantity: v })}
             />
-            <Input
+            <MoneyInput
               id={`cn-item-price-${idx}`}
               aria-label={t("unitPrice")}
-              type="number"
-              step="0.01"
+              decimalScale={2}
               value={item.unitPrice}
-              onChange={(e) => updateItem(idx, { unitPrice: e.target.value })}
+              onChange={(v) => updateItem(idx, { unitPrice: v })}
             />
-            <Input
+            <MoneyInput
               id={`cn-item-tax-${idx}`}
               aria-label={t("taxRate")}
-              type="number"
-              step="0.01"
+              decimalScale={2}
               value={item.taxRate}
-              onChange={(e) => updateItem(idx, { taxRate: e.target.value })}
+              onChange={(v) => updateItem(idx, { taxRate: v })}
             />
             {items.length > 1 && (
               <Button

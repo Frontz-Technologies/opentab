@@ -3,13 +3,10 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { ArrowLeft } from "lucide-react";
 import { SettingsNav } from "./settings-nav";
 
-export function SettingsMobileLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export function SettingsMobileLayout() {
   const pathname = usePathname();
   const t = useTranslations("settingsNav");
 
@@ -17,7 +14,11 @@ export function SettingsMobileLayout({
   const isIndex = pathname === "/settings";
 
   if (isIndex) {
-    return <SettingsNav />;
+    return (
+      <div className="md:hidden">
+        <SettingsNav />
+      </div>
+    );
   }
 
   // Determine the current section label
@@ -34,23 +35,17 @@ export function SettingsMobileLayout({
       pathname.startsWith(path),
     )?.[1] ?? t("organisation");
 
-  // On sub-pages, show back button + content (hide the page's own PageHeader)
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-6">
-        <Link
-          href="/settings"
-          className="flex items-center gap-1 text-on-surface/60 hover:text-on-surface transition-colors"
-        >
-          <span className="material-symbols-outlined text-[20px]">
-            arrow_back
-          </span>
-        </Link>
-        <h2 className="font-headline text-lg font-semibold text-on-surface">
-          {label}
-        </h2>
-      </div>
-      <div className="[&>header]:hidden">{children}</div>
+    <div className="flex items-center gap-3 mb-6 md:hidden">
+      <Link
+        href="/settings"
+        className="flex items-center gap-1 text-on-surface/60 hover:text-on-surface transition-colors"
+      >
+        <ArrowLeft className="h-5 w-5" />
+      </Link>
+      <h2 className="font-headline text-lg font-semibold text-on-surface">
+        {label}
+      </h2>
     </div>
   );
 }

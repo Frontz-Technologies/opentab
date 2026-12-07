@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { cookies } from "next/headers";
 import {
@@ -12,6 +12,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import { InsecureConnectionBanner } from "@/components/layout/insecure-connection-banner";
 import { getUserPreferences } from "@/lib/actions/user-preferences";
 import {
   resolveTheme,
@@ -45,6 +46,13 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-mono",
   display: "swap",
 });
+
+// viewport-fit=cover makes env(safe-area-inset-*) real on notched iPhones.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "OpenTab: Keep tabs on your business",
@@ -97,16 +105,13 @@ export default async function RootLayout({
       )}
     >
       <head>
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-        />
         <Script id="theme-init" strategy="beforeInteractive">
           {THEME_PRE_HYDRATION_SCRIPT}
         </Script>
       </head>
       <body className="font-body antialiased bg-surface-dim text-on-surface">
         <NextIntlClientProvider messages={messages}>
+          <InsecureConnectionBanner />
           {children}
         </NextIntlClientProvider>
       </body>

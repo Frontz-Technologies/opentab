@@ -15,20 +15,35 @@ import { db } from "@/lib/db";
 import { z } from "zod";
 import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
 import {
+  assertContactInOrg,
+  assertProductsInOrg,
+  CROSS_ORG_ACCESS_ERROR,
+} from "@/lib/security";
+import {
   calculateLineTotal,
   calculateInvoiceTotals,
 } from "@/lib/invoicing/calculations";
+import { getFxRateWithFallback } from "@/lib/fx";
+import {
+  isSupportedCurrency,
+  type SupportedCurrencyCode,
+} from "@/lib/currency";
+import {
+  moneyString,
+  quantityString,
+  taxRateString,
+} from "@/lib/validation/money";
 
 const lineItemSchema = z.object({
   productId: z.string().uuid().optional().or(z.literal("")),
   sortOrder: z.coerce.number().int().min(0),
   name: z.string().min(1).max(255),
   description: z.string().optional().default(""),
-  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
-  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  quantity: quantityString,
+  unitPrice: moneyString,
   unit: z.string().max(50).optional().default(""),
   taxCategory: z.string().max(50).default("standard"),
-  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: taxRateString,
 });
 
 const quoteSchema = z.object({
@@ -100,7 +115,9 @@ async function generateNextNumber(
     await tx
       .update(invoiceSequences)
       .set({ nextNumber: seq.nextNumber + 1 })
-      .where(eq(invoiceSequences.id, seq.id));
+      .where(
+        and(eq(invoiceSequences.id, seq.id), eq(invoiceSequences.orgId, orgId)),
+      );
 
     return number;
   });
@@ -136,6 +153,26 @@ export async function createQuote(formData: FormData) {
   }
 
   const data = parsed.data;
+
+  // Validate contactId + every line-item productId belong to the
+  // session org BEFORE the INSERT. Mirror of the updateInvoice /
+  // createDraftInvoice guards.
+  try {
+    await assertContactInOrg(db, data.contactId, session.org.id);
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, session.org.id);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or product not found"] },
+      };
+    }
+    throw err;
+  }
+
   const totals = calculateInvoiceTotals(
     data.items.map((i) => ({
       quantity: i.quantity,
@@ -145,52 +182,76 @@ export async function createQuote(formData: FormData) {
     data.usesInclusiveTax,
   );
 
+  // Snapshot the FX rate at save time so historical reports stay
+  // stable even if ECB later revises a published rate. When the
+  // quote currency matches the org default currency, getFxRate's
+  // identity branch returns 1 — kept explicit so the fallthrough is
+  // obvious to future readers.
+  let exchangeRate = "1.000000";
+  if (
+    isSupportedCurrency(data.currencyCode) &&
+    isSupportedCurrency(session.org.defaultCurrency)
+  ) {
+    const fx = await getFxRateWithFallback(
+      new Date(`${data.issueDate}T00:00:00Z`),
+      data.currencyCode as SupportedCurrencyCode,
+      session.org.defaultCurrency as SupportedCurrencyCode,
+    );
+    exchangeRate = fx.rate.toFixed(6);
+  }
+
   const quoteNumber = await generateNextNumber(session.org.id, "quote");
 
-  const [quote] = await db
-    .insert(quotes)
-    .values({
-      orgId: session.org.id,
-      contactId: data.contactId,
-      quoteNumber,
-      issueDate: data.issueDate,
-      validUntil: data.validUntil || null,
-      currencyCode: data.currencyCode,
-      usesInclusiveTax: data.usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      contactName: data.contactName,
-      contactEmail: data.contactEmail || null,
-      contactVatNumber: data.contactVatNumber || null,
-      contactAddress: data.contactAddress || null,
-      notes: data.notes || null,
-      terms: data.terms || null,
-    })
-    .returning();
+  // Header + item rows in one transaction, so a failed item insert rolls back the header.
+  const quote = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(quotes)
+      .values({
+        orgId: session.org.id,
+        contactId: data.contactId,
+        quoteNumber,
+        issueDate: data.issueDate,
+        validUntil: data.validUntil || null,
+        currencyCode: data.currencyCode,
+        exchangeRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
+        contactName: data.contactName,
+        contactEmail: data.contactEmail || null,
+        contactVatNumber: data.contactVatNumber || null,
+        contactAddress: data.contactAddress || null,
+        notes: data.notes || null,
+        terms: data.terms || null,
+      })
+      .returning();
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(quoteItems).values({
-      quoteId: quote.id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
-  }
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(quoteItems).values({
+        quoteId: created.id,
+        productId: item.productId || null,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        taxCategory: item.taxCategory,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+
+    return created;
+  });
 
   revalidatePath("/quotes");
   return { success: true, quote };
@@ -239,6 +300,25 @@ export async function updateQuote(id: string, formData: FormData) {
   }
 
   const data = parsed.data;
+
+  // Validate contactId + every line-item productId belong to the
+  // session org BEFORE the UPDATE. Mirror of the createQuote guard.
+  try {
+    await assertContactInOrg(db, data.contactId, session.org.id);
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, session.org.id);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact or product not found"] },
+      };
+    }
+    throw err;
+  }
+
   const totals = calculateInvoiceTotals(
     data.items.map((i) => ({
       quantity: i.quantity,
@@ -248,50 +328,74 @@ export async function updateQuote(id: string, formData: FormData) {
     data.usesInclusiveTax,
   );
 
-  await db
-    .update(quotes)
-    .set({
-      contactId: data.contactId,
-      issueDate: data.issueDate,
-      validUntil: data.validUntil || null,
-      currencyCode: data.currencyCode,
-      usesInclusiveTax: data.usesInclusiveTax,
-      subtotal: totals.subtotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      contactName: data.contactName,
-      contactEmail: data.contactEmail || null,
-      contactVatNumber: data.contactVatNumber || null,
-      contactAddress: data.contactAddress || null,
-      notes: data.notes || null,
-      terms: data.terms || null,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
-
-  await db.delete(quoteItems).where(eq(quoteItems.quoteId, id));
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
-    await db.insert(quoteItems).values({
-      quoteId: id,
-      productId: item.productId || null,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: lineTotals.taxAmount,
-      lineTotal: lineTotals.lineTotal,
-    });
+  // Refresh the FX snapshot only when currency or issue date changed
+  // since the previous version. Otherwise keep the original rate so
+  // historical reports stay deterministic for unrelated edits.
+  let nextExchangeRate = existing.exchangeRate;
+  const currencyChanged = data.currencyCode !== existing.currencyCode;
+  const dateChanged = data.issueDate !== existing.issueDate;
+  if (
+    (currencyChanged || dateChanged) &&
+    isSupportedCurrency(data.currencyCode) &&
+    isSupportedCurrency(session.org.defaultCurrency)
+  ) {
+    const fx = await getFxRateWithFallback(
+      new Date(`${data.issueDate}T00:00:00Z`),
+      data.currencyCode as SupportedCurrencyCode,
+      session.org.defaultCurrency as SupportedCurrencyCode,
+    );
+    nextExchangeRate = fx.rate.toFixed(6);
   }
+
+  // Header update + delete-then-reinsert items in one transaction, so a
+  // failed item insert rolls back the delete.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(quotes)
+      .set({
+        contactId: data.contactId,
+        issueDate: data.issueDate,
+        validUntil: data.validUntil || null,
+        currencyCode: data.currencyCode,
+        exchangeRate: nextExchangeRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+        subtotal: totals.subtotal,
+        taxAmount: totals.taxAmount,
+        total: totals.total,
+        contactName: data.contactName,
+        contactEmail: data.contactEmail || null,
+        contactVatNumber: data.contactVatNumber || null,
+        contactAddress: data.contactAddress || null,
+        notes: data.notes || null,
+        terms: data.terms || null,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
+
+    await tx.delete(quoteItems).where(eq(quoteItems.quoteId, id));
+    for (const item of data.items) {
+      const lineTotals = calculateLineTotal({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        usesInclusiveTax: data.usesInclusiveTax,
+      });
+      await tx.insert(quoteItems).values({
+        quoteId: id,
+        productId: item.productId || null,
+        sortOrder: item.sortOrder,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        taxCategory: item.taxCategory,
+        taxRate: item.taxRate,
+        taxAmount: lineTotals.taxAmount,
+        lineTotal: lineTotals.lineTotal,
+      });
+    }
+  });
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -359,8 +463,8 @@ export async function convertToInvoice(id: string) {
     .from(quoteItems)
     .where(eq(quoteItems.quoteId, id));
 
-  // #132: quote → invoice conversion creates a DRAFT invoice — no
-  // number is allocated until the user publishes/sends it.
+  // Quote → invoice conversion creates a DRAFT invoice — no number
+  // is allocated until the user publishes/sends it.
   const [invoice] = await db
     .insert(invoices)
     .values({
@@ -409,7 +513,7 @@ export async function convertToInvoice(id: string) {
       invoiceId: invoice.id,
       updatedAt: new Date(),
     })
-    .where(eq(quotes.id, id));
+    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
 
   revalidatePath("/quotes");
   revalidatePath("/invoices");

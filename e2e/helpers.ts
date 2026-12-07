@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
  * process env. This gives every spec in the same `pnpm e2e` run the
  * same email (so cross-spec `loginTestUser` hits the user that
  * `registerTestUser` just created) while still rotating between runs
- * (so yesterday's leftover `e2e-*` rows never collide). See #178.
+ * (so yesterday's leftover `e2e-*` rows never collide).
  *
  * A local fallback UUID is used if the env var is unset — e.g. when
  * running a helper import outside Playwright for ad-hoc scripts.
@@ -21,13 +21,44 @@ export const TEST_USER = {
   password: "E2eTestPass123!",
 };
 
+/**
+ * POST to a Better Auth endpoint, waiting out its built-in rate limit.
+ * The production build throttles sign-in/sign-up (about 3 calls per 10 s per
+ * IP), and the suite signs in once per spec file from one IP, so a 429 is
+ * expected under load. Honour `x-retry-after` and retry.
+ *
+ * Better Auth validates the `Origin` header whenever the request carries a
+ * cookie. Right after sign-up the session cookie is already stored, so the
+ * next sign-in POST got a 403 without it. Always send the app origin.
+ */
+async function postAuth(
+  page: Page,
+  path: string,
+  data: Record<string, string>,
+) {
+  // Mirrors `baseURL` in playwright.config.ts.
+  const origin = new URL(process.env.E2E_BASE_URL || "http://localhost:3000")
+    .origin;
+  const options = { data, headers: { origin } };
+  let response = await page.request.post(path, options);
+  for (let attempt = 0; attempt < 4 && response.status() === 429; attempt++) {
+    const waitS = Number(response.headers()["x-retry-after"]) || 10;
+    await page.waitForTimeout((waitS + 1) * 1000);
+    response = await page.request.post(path, options);
+  }
+  return response;
+}
+
+/**
+ * Creates the shared test user and signs in. Safe to call again: sign-up
+ * fails when the user exists and the login still runs. Call it in `beforeAll`
+ * of any spec that may run on its own.
+ */
 export async function registerTestUser(page: Page): Promise<void> {
-  const response = await page.request.post("/api/auth/sign-up/email", {
-    data: {
-      name: TEST_USER.name,
-      email: TEST_USER.email,
-      password: TEST_USER.password,
-    },
+  const response = await postAuth(page, "/api/auth/sign-up/email", {
+    name: TEST_USER.name,
+    email: TEST_USER.email,
+    password: TEST_USER.password,
   });
 
   // 2xx = created successfully. Non-2xx usually means "user already
@@ -45,12 +76,15 @@ export async function registerTestUser(page: Page): Promise<void> {
   await loginTestUser(page);
 }
 
+/**
+ * Signs the shared test user in through the API and opens /dashboard. Throws
+ * if the credentials are rejected, for example when the user was never
+ * registered.
+ */
 export async function loginTestUser(page: Page): Promise<void> {
-  const response = await page.request.post("/api/auth/sign-in/email", {
-    data: {
-      email: TEST_USER.email,
-      password: TEST_USER.password,
-    },
+  const response = await postAuth(page, "/api/auth/sign-in/email", {
+    email: TEST_USER.email,
+    password: TEST_USER.password,
   });
 
   if (!response.ok()) {
@@ -64,18 +98,111 @@ export async function loginTestUser(page: Page): Promise<void> {
 
   // Use URL stability as the post-auth marker rather than a heading
   // assertion. Middleware redirects unauthenticated requests to /login,
-  // so staying on /dashboard proves the session is live. This avoids
-  // the strict-mode `getByRole("heading", { name: "Dashboard" })`
-  // ambiguity when a page renders more than one <h1>/<h2> with that
-  // text — the dashboard currently does two (PageHeader + body hero),
-  // and more broadly the helper should not be coupled to any
-  // page-specific heading copy. See #178.
+  // so staying on /dashboard proves the session is live. The dashboard
+  // hero is a time-based greeting ("Good morning, {name}"), so coupling
+  // helpers to a specific heading string would be brittle.
   await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 10000 });
 }
 
+/**
+ * Opens /dashboard and signs in if redirected to /login. Does not create the
+ * user: call registerTestUser first when the spec can run on its own.
+ */
 export async function ensureLoggedIn(page: Page): Promise<void> {
   await page.goto("/dashboard", { timeout: 15000 });
   if (page.url().includes("/login")) {
     await loginTestUser(page);
   }
+}
+
+/**
+ * Open a Radix `Select` (shadcn) via its trigger and pick an option.
+ * The trigger is a `role="combobox"` button; the options render in a
+ * portal as `role="option"`. Native `<select>` helpers do not work here.
+ */
+export async function chooseSelectOption(
+  page: Page,
+  trigger: Locator,
+  optionName: string | RegExp,
+): Promise<void> {
+  await trigger.click();
+  await page
+    .getByRole("option", {
+      name: optionName,
+      exact: typeof optionName === "string",
+    })
+    .first()
+    .click();
+}
+
+/**
+ * Create a contact through `/contacts/new`. The form defaults to
+ * type=client / classification=business, so only a non-default type needs
+ * a click. Type and classification are Radix Selects with hidden inputs.
+ */
+export async function createContact(
+  page: Page,
+  opts: {
+    company: string;
+    email?: string;
+    vatNumber?: string;
+    type?: "client" | "supplier" | "both";
+  },
+): Promise<void> {
+  await page.goto("/contacts/new");
+  const form = page.locator("form");
+  await expect(form.locator('input[name="company"]')).toBeVisible();
+  if (opts.type && opts.type !== "client") {
+    const label = { supplier: "Supplier", both: "Both" }[opts.type];
+    await chooseSelectOption(page, form.getByRole("combobox").first(), label);
+  }
+  await form.locator('input[name="company"]').fill(opts.company);
+  if (opts.email) await form.locator('input[name="email"]').fill(opts.email);
+  if (opts.vatNumber) {
+    await form.locator('input[name="vatNumber"]').fill(opts.vatNumber);
+  }
+  await page.getByRole("button", { name: "Add Contact", exact: true }).click();
+  await page.waitForURL("**/contacts", { timeout: 15000 });
+}
+
+/** Pick a client on `/invoices/new` (Radix Select, placeholder "Select a client"). */
+export async function pickClient(page: Page, name: string): Promise<void> {
+  await chooseSelectOption(
+    page,
+    page.getByRole("combobox").filter({ hasText: "Select a client" }),
+    name,
+  );
+}
+
+/** Type into the supplier free-text combobox on `/expenses/new` and pick the match. */
+export async function pickSupplier(page: Page, name: string): Promise<void> {
+  await page.getByPlaceholder("Select or type a supplier").fill(name);
+  await page.getByRole("option").filter({ hasText: name }).first().click();
+}
+
+/** Fill the most recently added line-item row (after clicking "Add item"). */
+export async function fillLineItem(
+  page: Page,
+  item: { name: string; qty: string; price: string },
+): Promise<void> {
+  // Invoice/expense forms say "Item" and "Qty"; the credit-note form says "Item name" and "Quantity".
+  await page
+    .getByPlaceholder(/^Item( name)?$/)
+    .last()
+    .fill(item.name);
+  await page
+    .getByLabel(/^(Qty|Quantity)$/)
+    .last()
+    .fill(item.qty);
+  await page.getByLabel("Unit price", { exact: true }).last().fill(item.price);
+}
+
+/** Pick the first category in the expense form's category Combobox (required field). */
+export async function pickFirstCategory(page: Page): Promise<void> {
+  await page
+    .locator('button[aria-haspopup="listbox"]')
+    .filter({ hasText: /select.*categor/i })
+    .first()
+    .click();
+  await page.getByRole("option").first().click();
 }

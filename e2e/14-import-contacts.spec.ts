@@ -1,13 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { registerTestUser, loginTestUser } from "./helpers";
 
-// #215 happy-path. Owner uploads a small contacts CSV, accepts the
-// auto-mapped columns, previews 2 rows, commits, and asserts both
-// rows land in the contacts list. Then re-importing the same CSV
-// produces 0 new contacts (idempotency dedup).
+// Contacts CSV import happy-path. Owner uploads a small contacts
+// CSV, accepts the auto-mapped columns, previews 2 rows, commits,
+// and asserts both rows land in the contacts list. Then re-importing
+// the same CSV produces 0 new contacts (idempotency dedup).
 test.describe.configure({ mode: "serial", retries: 1 });
 
-test.describe("Contacts CSV import (#215)", () => {
+test.describe("Contacts CSV import", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
@@ -36,11 +36,12 @@ test.describe("Contacts CSV import (#215)", () => {
       buffer: Buffer.from(csv),
     });
 
+    // Continue commits the import and lands on the Done step.
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
-    await expect(page.getByText(/Created/i)).toBeVisible({ timeout: 10000 });
-    await page.getByRole("button", { name: /^Done$/i }).click();
-    await page.waitForURL("**/contacts", { timeout: 10000 });
+    await expect(page.getByText(/Import complete/i)).toBeVisible({
+      timeout: 15000,
+    });
+    await page.goto("/contacts");
 
     await expect(page.getByText("ImportTestCo").first()).toBeVisible();
     await expect(page.getByText("ImportSecondCo").first()).toBeVisible();
@@ -57,7 +58,6 @@ test.describe("Contacts CSV import (#215)", () => {
       buffer: Buffer.from(csv),
     });
     await page.getByRole("button", { name: /Continue/i }).click();
-    await page.getByRole("button", { name: /^Import$/i }).click();
     await expect(page.getByText(/Skipped \(duplicate\)/i)).toBeVisible({
       timeout: 10000,
     });

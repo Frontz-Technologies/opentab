@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { UserCircle2 } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Field, inputClass } from "@/components/forms/form-field";
 import { updateProfile, changePassword } from "./actions";
-
-const inputClass =
-  "w-full bg-surface-container-lowest border-none rounded-xl px-4 h-12 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:bg-surface-container-high transition-colors";
 
 interface AccountFormProps {
   initialData: {
@@ -73,10 +73,7 @@ export function AccountForm({ initialData }: AccountFormProps) {
       <form onSubmit={handleProfileSubmit} className="space-y-8">
         <SettingsSection title={t("profile")}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="space-y-1.5">
-              <label className="block font-medium text-sm text-on-surface">
-                {t("name")}
-              </label>
+            <Field label={t("name")}>
               <input
                 type="text"
                 name="name"
@@ -84,11 +81,8 @@ export function AccountForm({ initialData }: AccountFormProps) {
                 defaultValue={initialData.name}
                 required
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block font-medium text-sm text-on-surface">
-                {t("email")}
-              </label>
+            </Field>
+            <Field label={t("email")} hint={t("emailHint")}>
               <input
                 type="email"
                 name="email"
@@ -96,19 +90,14 @@ export function AccountForm({ initialData }: AccountFormProps) {
                 defaultValue={initialData.email}
                 disabled
               />
-              <p className="text-xs text-on-surface-variant/70">
-                {t("emailHint")}
-              </p>
-            </div>
+            </Field>
           </div>
           <div className="mt-4">
             <label className="block font-medium text-sm text-on-surface mb-1.5">
               {t("avatar")}
             </label>
             <div className="flex flex-col items-center justify-center min-h-[100px] rounded-xl bg-surface-container-lowest text-on-surface/30 gap-2">
-              <span className="material-symbols-outlined text-3xl">
-                account_circle
-              </span>
+              <UserCircle2 className="h-8 w-8" />
               <p className="text-sm font-medium">{t("avatarPlaceholder")}</p>
             </div>
           </div>
@@ -127,39 +116,27 @@ export function AccountForm({ initialData }: AccountFormProps) {
       <form onSubmit={handlePasswordSubmit} className="space-y-8">
         <SettingsSection title={t("security")}>
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="block font-medium text-sm text-on-surface">
-                {t("currentPassword")}
-              </label>
-              <input
-                type="password"
+            <Field label={t("currentPassword")}>
+              <PasswordInput
                 name="currentPassword"
                 className={inputClass}
                 required
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block font-medium text-sm text-on-surface">
-                {t("newPassword")}
-              </label>
-              <input
-                type="password"
+            </Field>
+            <Field label={t("newPassword")}>
+              <PasswordInput
                 name="newPassword"
                 className={inputClass}
                 required
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block font-medium text-sm text-on-surface">
-                {t("confirmPassword")}
-              </label>
-              <input
-                type="password"
+            </Field>
+            <Field label={t("confirmPassword")}>
+              <PasswordInput
                 name="confirmPassword"
                 className={inputClass}
                 required
               />
-            </div>
+            </Field>
           </div>
         </SettingsSection>
         <div className="flex justify-end">

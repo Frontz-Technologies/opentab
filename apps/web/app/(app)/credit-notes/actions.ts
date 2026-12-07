@@ -10,21 +10,30 @@ import {
   CREDIT_NOTE_STATUS,
   createCreditNoteSchema,
   updateCreditNoteSchema,
-} from "@/lib/entities/credit-note";
-import {
   ACTIVITY_TYPE,
   ENTITY_TYPE,
   activities,
-} from "@/lib/entities/activity";
+} from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
 } from "@/lib/invoicing/calculations";
+import { getFxRateWithFallback } from "@/lib/fx";
+import {
+  isSupportedCurrency,
+  type SupportedCurrencyCode,
+} from "@/lib/currency";
 import { assignCreditNoteNumberIfMissing } from "@/lib/invoicing/credit-note-numbering";
 import { recordActivity } from "@/lib/activities/record";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
+import {
+  assertContactInOrg,
+  assertInvoiceInOrg,
+  assertProductsInOrg,
+  CROSS_ORG_ACCESS_ERROR,
+} from "@/lib/security";
 
 const log = createLogger("credit-notes");
 
@@ -81,9 +90,51 @@ export async function createCreditNote(formData: FormData) {
     return { success: false, error: { contactId: ["Contact not found"] } };
   }
 
-  // Header + N item rows in a single transaction (PR #211 lesson) so a
-  // mid-loop failure (e.g. numeric overflow on an item) rolls back the
-  // header and the user is not left with a half-built credit note.
+  // Validate the optional invoiceId + every line-item productId
+  // belong to the session org BEFORE the INSERT. The Zod schema
+  // accepts any UUID; without these guards a cross-org id would
+  // either trip the FK constraint (opaque) or, for productId,
+  // silently link the line to another org's product. contactId is
+  // already same-org-scoped by the SELECT above.
+  try {
+    if (data.invoiceId) {
+      await assertInvoiceInOrg(db, data.invoiceId, orgId);
+    }
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, orgId);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced invoice or product not found"] },
+      };
+    }
+    throw err;
+  }
+
+  // Snapshot the FX rate at save time so historical reports stay
+  // stable even if ECB later revises a published rate. When the
+  // credit-note currency matches the org default currency, getFxRate's
+  // identity branch returns 1 — kept explicit so the fallthrough is
+  // obvious to future readers.
+  let exchangeRate = "1.000000";
+  if (
+    isSupportedCurrency(data.currencyCode) &&
+    isSupportedCurrency(session.org.defaultCurrency)
+  ) {
+    const fx = await getFxRateWithFallback(
+      new Date(`${data.issueDate}T00:00:00Z`),
+      data.currencyCode as SupportedCurrencyCode,
+      session.org.defaultCurrency as SupportedCurrencyCode,
+    );
+    exchangeRate = fx.rate.toFixed(6);
+  }
+
+  // Header + N item rows in a single transaction so a mid-loop
+  // failure (e.g. numeric overflow on an item) rolls back the header
+  // and the user is not left with a half-built credit note.
   const creditNote = await db.transaction(async (tx) => {
     const [cn] = await tx
       .insert(creditNotes)
@@ -93,6 +144,7 @@ export async function createCreditNote(formData: FormData) {
         invoiceId: data.invoiceId || null,
         issueDate: data.issueDate,
         currencyCode: data.currencyCode,
+        exchangeRate,
         usesInclusiveTax: data.usesInclusiveTax,
         subtotal: totals.subtotal,
         taxAmount: totals.taxAmount,
@@ -206,6 +258,29 @@ export async function updateCreditNote(id: string, formData: FormData) {
   }
 
   const data = parsed.data;
+
+  // Validate contactId + the optional invoiceId + every line-item
+  // productId belong to the session org BEFORE the UPDATE. Mirror of
+  // the createCreditNote guard.
+  try {
+    await assertContactInOrg(db, data.contactId, orgId);
+    if (data.invoiceId) {
+      await assertInvoiceInOrg(db, data.invoiceId, orgId);
+    }
+    const productIds = data.items
+      .map((i) => i.productId)
+      .filter((id): id is string => !!id);
+    await assertProductsInOrg(db, productIds, orgId);
+  } catch (err) {
+    if (err instanceof Error && err.message === CROSS_ORG_ACCESS_ERROR) {
+      return {
+        success: false,
+        error: { _: ["Referenced contact, invoice or product not found"] },
+      };
+    }
+    throw err;
+  }
+
   const totals = calculateInvoiceTotals(
     data.items.map((i) => ({
       quantity: i.quantity,
@@ -215,11 +290,30 @@ export async function updateCreditNote(id: string, formData: FormData) {
     data.usesInclusiveTax,
   );
 
-  // Wrap header update + delete-then-reinsert items in one transaction so a
-  // mid-loop failure cannot leave the credit note with the old items deleted
-  // and only a prefix of the new items inserted (PR #211 lesson, applied to
-  // the edit path which is more dangerous than create — the deletion comes
-  // BEFORE the inserts).
+  // Refresh the FX snapshot only when currency or issue date changed
+  // since the previous version. Otherwise keep the original rate so
+  // historical reports stay deterministic for unrelated edits.
+  let nextExchangeRate = existing.exchangeRate;
+  const currencyChanged = data.currencyCode !== existing.currencyCode;
+  const dateChanged = data.issueDate !== existing.issueDate;
+  if (
+    (currencyChanged || dateChanged) &&
+    isSupportedCurrency(data.currencyCode) &&
+    isSupportedCurrency(session.org.defaultCurrency)
+  ) {
+    const fx = await getFxRateWithFallback(
+      new Date(`${data.issueDate}T00:00:00Z`),
+      data.currencyCode as SupportedCurrencyCode,
+      session.org.defaultCurrency as SupportedCurrencyCode,
+    );
+    nextExchangeRate = fx.rate.toFixed(6);
+  }
+
+  // Wrap header update + delete-then-reinsert items in one
+  // transaction so a mid-loop failure cannot leave the credit note
+  // with the old items deleted and only a prefix of the new items
+  // inserted. The edit path is more dangerous than create — the
+  // deletion comes BEFORE the inserts.
   await db.transaction(async (tx) => {
     await tx
       .update(creditNotes)
@@ -228,6 +322,7 @@ export async function updateCreditNote(id: string, formData: FormData) {
         invoiceId: data.invoiceId || null,
         issueDate: data.issueDate,
         currencyCode: data.currencyCode,
+        exchangeRate: nextExchangeRate,
         usesInclusiveTax: data.usesInclusiveTax,
         subtotal: totals.subtotal,
         taxAmount: totals.taxAmount,
@@ -242,8 +337,11 @@ export async function updateCreditNote(id: string, formData: FormData) {
         terms: data.terms || null,
         updatedAt: new Date(),
       })
-      .where(eq(creditNotes.id, id));
+      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
 
+    // creditNoteItems has no orgId column. The L195 pre-check
+    // verified orgId, so creditNoteId is session-verified; scope flows
+    // through the parent.
     await tx
       .delete(creditNoteItems)
       .where(eq(creditNoteItems.creditNoteId, id));
@@ -300,7 +398,7 @@ export async function publishCreditNote(id: string) {
         status: CREDIT_NOTE_STATUS.PUBLISHED,
         updatedAt: new Date(),
       })
-      .where(eq(creditNotes.id, id));
+      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
     await assignCreditNoteNumberIfMissing(id, orgId, tx);
   });
 
@@ -349,7 +447,7 @@ export async function sendCreditNote(id: string) {
         sentAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(creditNotes.id, id));
+      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
     await assignCreditNoteNumberIfMissing(id, orgId, tx);
   });
 
@@ -398,7 +496,7 @@ export async function cancelCreditNote(id: string) {
   await db
     .update(creditNotes)
     .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
-    .where(eq(creditNotes.id, id));
+    .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
 
   await recordActivity({
     orgId,
@@ -431,8 +529,8 @@ export async function deleteCreditNote(id: string) {
     };
   }
 
-  // Activities-cascade + invoice-delete in one transaction (per the
-  // PR #211 lesson). Tombstone activity outside the tx, best-effort.
+  // Activities-cascade + invoice-delete in one transaction.
+  // Tombstone activity outside the tx, best-effort.
   await db.transaction(async (tx) => {
     await tx
       .delete(activities)
@@ -442,7 +540,9 @@ export async function deleteCreditNote(id: string) {
           eq(activities.entityId, id),
         ),
       );
-    await tx.delete(creditNotes).where(eq(creditNotes.id, id));
+    await tx
+      .delete(creditNotes)
+      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   });
 
   await recordActivity({

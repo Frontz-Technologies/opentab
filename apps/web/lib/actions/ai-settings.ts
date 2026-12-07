@@ -9,12 +9,12 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { encryptApiKey, decryptApiKey } from "@/lib/ai/encryption";
 import { createAiProvider } from "@/lib/ai/provider";
-import { createLogger } from "@/lib/logging/logger";
-import { getFeatureModel, type AiFeature } from "@/lib/ai/features";
+import { createLogger } from "@/lib/logging";
+import { getFeatureModel, type AiFeature } from "@/lib/ai";
 
 const log = createLogger("ai-settings");
 
-// One-shot boot warning for operators upgrading from the pre-#246 env
+// One-shot boot warning for operators upgrading from the older env
 // surface. The old `OPENROUTER_MODEL` knob is no longer read — point
 // them at the per-feature replacement so they don't sit confused with
 // a stale env var that silently does nothing.
@@ -173,6 +173,10 @@ export async function updateAiSettings(input: unknown) {
     : (encryptedKey?.last4 ?? existing?.apiKeyLast4 ?? null);
 
   if (existing) {
+    // Defence-in-depth: pair the id check with orgId on the UPDATE
+    // WHERE. `existing` was just fetched by orgId via
+    // getAiSettingsRow, but the mutation itself should carry orgId so
+    // any future caller-shape change keeps the org scope.
     await db
       .update(aiSettings)
       .set({
@@ -185,7 +189,7 @@ export async function updateAiSettings(input: unknown) {
         apiKeyLast4: nextApiKeyLast4,
         updatedAt: new Date(),
       })
-      .where(eq(aiSettings.id, existing.id));
+      .where(and(eq(aiSettings.id, existing.id), eq(aiSettings.orgId, orgId)));
   } else {
     await db.insert(aiSettings).values({
       orgId,
@@ -216,6 +220,11 @@ export async function deleteApiKey(orgId: string) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   assertSettingsAdmin(session.role);
+  // Explicit cross-org guard. Reject the call up front when the
+  // caller-supplied orgId does not match the session org so the
+  // intent is obvious to readers and the DB sees a single,
+  // clearly-scoped UPDATE.
+  if (orgId !== session.org.id) throw new Error("Forbidden");
 
   await db
     .update(aiSettings)
@@ -225,9 +234,7 @@ export async function deleteApiKey(orgId: string) {
       apiKeyLast4: null,
       updatedAt: new Date(),
     })
-    .where(
-      and(eq(aiSettings.orgId, orgId), eq(aiSettings.orgId, session.org.id)),
-    );
+    .where(eq(aiSettings.orgId, session.org.id));
 
   log.info("API key deleted", { orgId: session.org.id });
 

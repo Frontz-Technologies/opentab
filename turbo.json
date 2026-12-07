@@ -5,6 +5,7 @@
     "BETTER_AUTH_SECRET",
     "REDIS_URL",
     "GOTENBERG_URL",
+    "NEXT_DIST_DIR",
     "OPENROUTER_API_KEY",
     "OPENROUTER_MODEL",
     "AI_ENCRYPTION_KEY",
@@ -20,12 +21,48 @@
     "S3_FORCE_PATH_STYLE",
     "DEMO_SAMPLE_DATA_ENABLED",
     "NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED",
-    "LOG_FORWARD_LEVEL"
+    "LOG_FORWARD_LEVEL",
+    "NEXT_PUBLIC_APP_URL",
+    "NEXT_PUBLIC_FEATURE_AI_CHAT",
+    "PUBLIC_REGISTRATION",
+    "EINVOICING_DIRECT_SUBMISSION",
+    "AI_MODEL_CHAT",
+    "AI_MODEL_EXTRACTION",
+    "OPENTAB_E2E_MOCK_MODEL",
+    "EMAIL_SMTP_HOST",
+    "EMAIL_SMTP_PORT",
+    "EMAIL_SMTP_USER",
+    "EMAIL_SMTP_PASSWORD",
+    "EMAIL_FROM_ADDRESS",
+    "EMAIL_FROM_NAME",
+    "EXPENSE_EMAIL_WEBHOOK_SECRET",
+    "GOTENBERG_TIMEOUT_MS",
+    "LEGAL_PRIVACY_URL",
+    "LEGAL_TERMS_URL",
+    "LEGAL_COOKIES_URL",
+    "LEGAL_DPA_URL",
+    "SENTRY_DSN",
+    "SENTRY_ENVIRONMENT",
+    "BACKUP_S3_BUCKET",
+    "BACKUP_S3_REGION",
+    "BACKUP_S3_ENDPOINT",
+    "BACKUP_S3_ACCESS_KEY",
+    "BACKUP_S3_SECRET_KEY",
+    "BACKUP_AGE_PUBLIC_KEY",
+    "BACKUP_MODE",
+    "BACKUP_SET",
+    "BACKUP_RESTORE_DATABASE_URL",
+    "BACKUP_RESTORE_UPLOADS_DIR",
+    "BACKUP_RESTORE_S3_BUCKET",
+    "BACKUP_AGE_IDENTITY_FILE",
+    "RESTIC_REPOSITORY",
+    "RESTIC_PASSWORD_FILE"
   ],
   "tasks": {
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["PORT"]
     },
     "worker": {
       "cache": false,
@@ -39,6 +76,9 @@
       "dependsOn": ["^build"]
     },
     "lint": {
+      "dependsOn": ["^build"]
+    },
+    "check": {
       "dependsOn": ["^build"]
     },
     "db:generate": { "cache": false, "env": ["DATABASE_URL"] },

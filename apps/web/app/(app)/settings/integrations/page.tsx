@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { Bot, Coins, RefreshCw, Search } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
@@ -14,6 +15,8 @@ export default async function IntegrationsPage() {
   if (!session) redirect("/login");
 
   const t = await getTranslations("settingsIntegrations");
+  const tFx = await getTranslations("settingsFx");
+  const tBusinessLookup = await getTranslations("settingsBusinessLookup");
   const tNav = await getTranslations("nav");
   const isOwnerOrAdmin = session.role === "owner" || session.role === "admin";
 
@@ -68,7 +71,7 @@ export default async function IntegrationsPage() {
           {configurableIntegrations.map((integration) => (
             <IntegrationCard
               key={integration.kind}
-              icon="cloud_sync"
+              icon={RefreshCw}
               name={integration.label}
               description={integration.description ?? ""}
               href={`/settings/integrations/${integration.settingsPage!.slug}`}
@@ -82,7 +85,7 @@ export default async function IntegrationsPage() {
           ))}
           {isOwnerOrAdmin && (
             <IntegrationCard
-              icon="smart_toy"
+              icon={Bot}
               name={t("aiName")}
               description={t("aiDescription")}
               href="/settings/integrations/ai"
@@ -94,6 +97,22 @@ export default async function IntegrationsPage() {
               statusLabels={statusLabels}
             />
           )}
+          <IntegrationCard
+            icon={Coins}
+            name={tFx("title")}
+            description={tFx("comingSoon")}
+            href="/settings/integrations/fx"
+            status="connected"
+            statusLabels={statusLabels}
+          />
+          <IntegrationCard
+            icon={Search}
+            name={tBusinessLookup("title")}
+            description={tBusinessLookup("cardDescription")}
+            href="/settings/integrations/business-lookup"
+            status="connected"
+            statusLabels={statusLabels}
+          />
         </div>
       </main>
     </>

@@ -7,6 +7,7 @@ type SpawnHandlers = {
   // For the age validator (first spawn call) — same shape as a real run
   validatorCloseCode?: number | null;
   validatorEmitError?: Error;
+  validatorStderr?: string;
   // pg_dump (second spawn call)
   dumpCloseCode?: number | null;
   dumpEmitError?: Error;
@@ -60,6 +61,9 @@ const { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers } =
 
       // Schedule async emission so listeners attach first.
       setImmediate(() => {
+        if (kind === "validator" && handlers.validatorStderr) {
+          proc.stderr.emit("data", Buffer.from(handlers.validatorStderr));
+        }
         if (emitError) {
           proc.emit("error", emitError);
           return;
@@ -88,7 +92,9 @@ const { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers } =
       (this as { done: typeof uploadDoneMock }).done = uploadDoneMock;
     }) as unknown as new (...args: unknown[]) => unknown;
 
-    const S3ClientMock = vi.fn(() => ({}));
+    const S3ClientMock = vi.fn(function () {
+      return {};
+    });
 
     return { uploadDoneMock, spawnMock, S3ClientMock, UploadMock, handlers };
   });
@@ -145,8 +151,10 @@ describe("nightly backup job", () => {
 
   it("throws when BACKUP_AGE_PUBLIC_KEY is invalid (age validator exits non-zero)", async () => {
     handlers.validatorCloseCode = 1;
+    handlers.validatorStderr =
+      "invalid recipient: a synthetic private identity";
     await expect(processBackup({ data: {} } as never)).rejects.toThrow(
-      /invalid age recipient/,
+      /^invalid age recipient \(exit 1\)$/,
     );
     expect(spawnMock).toHaveBeenCalledOnce();
   });

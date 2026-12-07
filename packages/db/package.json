@@ -10,17 +10,22 @@
   },
   "scripts": {
     "db:push": "drizzle-kit push",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run"
   },
   "dependencies": {
-    "drizzle-orm": "^0.44.0",
-    "postgres": "^3.4.0"
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.1.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.2.0",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "5.1.2",
     "drizzle-kit": "^0.30.0",
-    "vitest": "^3.1.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.2"
   }
 }

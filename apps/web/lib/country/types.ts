@@ -22,6 +22,8 @@ export interface CompanyLookupResult {
   postalCode?: string;
   taxOffice?: string;
   activity?: string;
+  arGemi?: string;
+  companyStatus?: string;
 }
 
 export interface TaxBracket {
@@ -155,6 +157,11 @@ export interface IntegrationInvoiceInput {
     taxAmount: string;
     total: string;
     contactVatNumber: string | null;
+    contactName: string;
+    /** ISO 3166-1 alpha-2 from the live contact; null when the contact has none. */
+    contactCountryCode: string | null;
+    contactPostalCode: string | null;
+    contactCity: string | null;
   };
   items: Array<{
     id: string;
@@ -167,8 +174,8 @@ export interface IntegrationInvoiceInput {
   credentials: unknown;
 }
 
-// Credit note submission shape (#133). Mirrors IntegrationInvoiceInput
-// but adds the back-reference to the original invoice so plugins that
+// Credit note submission shape. Mirrors IntegrationInvoiceInput but
+// adds the back-reference to the original invoice so plugins that
 // need it (myDATA: parent MARK number) can include it in the payload.
 export interface IntegrationCreditNoteInput {
   orgId: string;
@@ -182,6 +189,11 @@ export interface IntegrationCreditNoteInput {
     taxAmount: string;
     total: string;
     contactVatNumber: string | null;
+    contactName: string;
+    /** ISO 3166-1 alpha-2 from the live contact; null when the contact has none. */
+    contactCountryCode: string | null;
+    contactPostalCode: string | null;
+    contactCity: string | null;
     reason: string;
   };
   /** Original invoice this credit note references; null for standalone credits. */
@@ -255,9 +267,9 @@ export interface Integration {
   validate?(input: IntegrationInvoiceInput): Promise<IntegrationValidateResult>;
   submit?(input: IntegrationInvoiceInput): Promise<IntegrationSubmitResult>;
 
-  // Credit-note flow (#133). Sibling of submit() — separate so the
-  // existing invoice path is untouched. Refactor to a generic
-  // submitDocument() when a third doc type lands.
+  // Credit-note flow. Sibling of submit() — separate so the existing
+  // invoice path is untouched. Refactor to a generic submitDocument()
+  // when a third doc type lands.
   submitCreditNote?(
     input: IntegrationCreditNoteInput,
   ): Promise<IntegrationSubmitResult>;
@@ -297,7 +309,6 @@ export interface CountryProvider {
   name: string;
 
   capabilities: {
-    companyLookup: boolean;
     taxOfficeList: boolean;
     eInvoicing: boolean;
     taxProjection: boolean;
@@ -310,8 +321,6 @@ export interface CountryProvider {
 
   validateTaxId(taxId: string): boolean;
   getDefaultVatRate(): number;
-
-  lookupCompany?(taxId: string): Promise<CompanyLookupResult>;
 
   // E-Invoicing (Phase 4)
   resolveDocumentType?(params: DocumentTypeParams): string;

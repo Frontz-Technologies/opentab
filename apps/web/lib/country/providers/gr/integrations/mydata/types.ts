@@ -10,10 +10,18 @@ export interface MyDataIssuer {
   branch: number;
 }
 
+export interface MyDataAddress {
+  postalCode: string;
+  city: string;
+}
+
 export interface MyDataCounterpart {
   vatNumber: string;
   country: string;
   branch: number;
+  /** Foreign counterparts only; myDATA rejects a name for a Greek one. */
+  name?: string;
+  address?: MyDataAddress;
 }
 
 export interface MyDataInvoiceHeader {
@@ -35,6 +43,8 @@ export interface MyDataInvoiceDetail {
   netValue: string;
   vatCategory: number;
   vatAmount: string;
+  /** VAT exemption cause code (AADE table 8.3); mandatory when vatCategory is 7. */
+  vatExemptionCategory?: number;
   incomeClassification?: MyDataIncomeClassification;
 }
 

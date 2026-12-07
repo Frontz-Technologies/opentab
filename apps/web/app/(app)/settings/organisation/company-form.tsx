@@ -2,15 +2,24 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { ImageIcon } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
+import { CurrencyCombobox } from "@/components/ui/currency-combobox";
+import type { SupportedCurrencyCode } from "@/lib/currency";
 import { detectCountryFromTaxId } from "@/lib/utils";
+import {
+  Field,
+  SectionHeading,
+  inputClass,
+} from "@/components/forms/form-field";
 import { updateCompanySettings } from "./actions";
-
-const CURRENCIES = [
-  { code: "EUR", label: "Euro (€)" },
-  { code: "USD", label: "US Dollar ($)" },
-  { code: "GBP", label: "British Pound (£)" },
-  { code: "CHF", label: "Swiss Franc (CHF)" },
-];
 
 const MONTHS = [
   "January",
@@ -57,37 +66,8 @@ const EU_COUNTRIES = [
   { code: "SE", name: "Sweden" },
 ];
 
-const inputClass =
-  "w-full bg-surface-container-lowest border-none rounded-xl px-4 h-12 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:bg-surface-container-high transition-colors";
-
 const selectClass =
   "w-full bg-surface-container-lowest border-none rounded-xl px-4 h-12 text-sm text-on-surface focus:outline-none focus:bg-surface-container-high transition-colors appearance-none cursor-pointer";
-
-interface FieldProps {
-  label: string;
-  children: React.ReactNode;
-  hint?: string;
-}
-
-function Field({ label, children, hint }: FieldProps) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block font-medium text-sm text-on-surface">
-        {label}
-      </label>
-      {children}
-      {hint && <p className="text-xs text-on-surface-variant/70">{hint}</p>}
-    </div>
-  );
-}
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="font-headline text-lg font-bold text-on-surface mb-4">
-      {children}
-    </h3>
-  );
-}
 
 export interface CompanyFormData {
   name: string;
@@ -102,6 +82,7 @@ export interface CompanyFormData {
   postalCode: string;
   region: string;
   phone: string;
+  email: string;
 }
 
 interface CompanyFormProps {
@@ -114,6 +95,12 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
   const [isPending, startTransition] = useTransition();
   const [detectedCountry, setDetectedCountry] = useState<string | null>(
     initialData.country || null,
+  );
+  const [defaultCurrency, setDefaultCurrency] = useState<string>(
+    initialData.defaultCurrency,
+  );
+  const [fiscalYearStart, setFiscalYearStart] = useState<string>(
+    String(initialData.fiscalYearStart),
   );
   const [toast, setToast] = useState<{
     type: "success" | "error";
@@ -173,40 +160,34 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
               />
             </Field>
             <Field label={t("defaultCurrency")}>
-              <div className="relative">
-                <select
-                  name="defaultCurrency"
-                  className={selectClass}
-                  defaultValue={initialData.defaultCurrency}
-                >
-                  {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-base text-on-surface-variant">
-                  expand_more
-                </span>
-              </div>
+              <CurrencyCombobox
+                value={defaultCurrency as SupportedCurrencyCode}
+                onChange={(v) => setDefaultCurrency(v)}
+                name="defaultCurrency"
+                defaultCurrency={defaultCurrency as SupportedCurrencyCode}
+              />
             </Field>
             <Field label={t("fiscalYearStart")}>
-              <div className="relative">
-                <select
-                  name="fiscalYearStart"
-                  className={selectClass}
-                  defaultValue={String(initialData.fiscalYearStart)}
-                >
+              <Select
+                value={fiscalYearStart}
+                onValueChange={(v) => setFiscalYearStart(v)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
                   {MONTHS.map((month, index) => (
-                    <option key={index + 1} value={index + 1}>
+                    <SelectItem key={index + 1} value={String(index + 1)}>
                       {month}
-                    </option>
+                    </SelectItem>
                   ))}
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-base text-on-surface-variant">
-                  expand_more
-                </span>
-              </div>
+                </SelectContent>
+              </Select>
+              <input
+                type="hidden"
+                name="fiscalYearStart"
+                value={fiscalYearStart}
+              />
             </Field>
           </div>
         </section>
@@ -249,24 +230,22 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
           <SectionHeading>{t("address")}</SectionHeading>
           <div className="grid grid-cols-1 gap-5">
             <Field label={t("country")}>
-              <div className="relative">
-                <select
-                  name="country"
-                  className={selectClass}
-                  value={detectedCountry ?? ""}
-                  onChange={(e) => setDetectedCountry(e.target.value || null)}
-                >
-                  <option value="">Select country…</option>
-                  {EU_COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-base text-on-surface-variant">
-                  expand_more
-                </span>
-              </div>
+              <Combobox
+                options={EU_COUNTRIES.map((c) => ({
+                  value: c.code,
+                  label: c.name,
+                }))}
+                value={detectedCountry ?? undefined}
+                onChange={(code) => setDetectedCountry(code || null)}
+                placeholder={t("selectCountry")}
+                searchPlaceholder={t("searchCountry")}
+                ariaLabel={t("country")}
+              />
+              <input
+                type="hidden"
+                name="country"
+                value={detectedCountry ?? ""}
+              />
             </Field>
             <Field label={t("addressLine1")}>
               <input
@@ -331,6 +310,15 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
                 defaultValue={initialData.phone}
               />
             </Field>
+            <Field label={t("email")}>
+              <input
+                type="email"
+                name="email"
+                className={inputClass}
+                placeholder="contact@acme.com"
+                defaultValue={initialData.email}
+              />
+            </Field>
           </div>
         </section>
 
@@ -338,7 +326,7 @@ export function CompanyForm({ initialData }: CompanyFormProps) {
         <section className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10">
           <SectionHeading>{t("branding")}</SectionHeading>
           <div className="flex flex-col items-center justify-center min-h-[120px] rounded-xl bg-surface-container-lowest text-on-surface/30 gap-2">
-            <span className="material-symbols-outlined text-3xl">image</span>
+            <ImageIcon className="h-8 w-8" />
             <p className="text-sm font-medium">{t("logoPlaceholder")}</p>
           </div>
         </section>

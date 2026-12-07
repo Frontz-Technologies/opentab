@@ -5,18 +5,23 @@ import {
   getModelCapabilities,
   type ModelCapabilities,
 } from "@/lib/actions/ai-settings";
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
+import { normalizeMoneyString } from "@/lib/validation/money";
 import { isFeatureEnabled } from "../ai/features";
+
+// Re-export for any external callers that imported this from
+// lib/expenses/ai-extraction (canonical home is lib/validation/money).
+export { normalizeMoneyString };
 
 const log = createLogger("ai-extraction");
 
 const loggedSchemaKeys = new Set<string>();
 
 // Dump the JSON-Schema form of the extraction schema once per
-// category-code set per process. #175 diagnostic step 2: we need to
-// inspect what the provider's structured-output layer actually sees —
-// the Zod → JSON-Schema conversion can silently produce shapes (oneOf,
-// nullable expansions, enum constraints) that a given model rejects.
+// category-code set per process — diagnostic. We need to inspect what
+// the provider's structured-output layer actually sees: the Zod →
+// JSON-Schema conversion can silently produce shapes (oneOf, nullable
+// expansions, enum constraints) that a given model rejects.
 function logSchemaOnce(categoryCodes: readonly string[]): void {
   const key = [...categoryCodes].sort().join(",");
   if (loggedSchemaKeys.has(key)) return;
@@ -41,7 +46,7 @@ export interface ExtractedLineItem {
   name: string;
   quantity: string;
   unitPrice: string;
-  taxRate: string;
+  taxRate: string | null;
 }
 
 export interface ExtractedExpenseData {
@@ -63,7 +68,7 @@ export interface CategoryHint {
 /**
  * Build the extraction schema.
  *
- * IMPORTANT: Zod v4's `z.toJSONSchema()` (which AI SDK v6 invokes under
+ * IMPORTANT: Zod v4's `z.toJSONSchema()` (which the AI SDK invokes under
  * the hood when `generateObject({ schema })` is called) cannot represent
  * `.transform()` — it throws "Transforms cannot be represented in JSON
  * Schema". Keep this schema pure data-shape: scalar types, unions,
@@ -144,9 +149,9 @@ export function normalizeExtractedData(raw: {
     categoryCode: raw.categoryCode ?? null,
     lineItems: (raw.lineItems ?? []).map((li) => ({
       name: coerceString(li.name, ""),
-      quantity: coerceString(li.quantity, "1"),
-      unitPrice: coerceString(li.unitPrice, "0"),
-      taxRate: coerceString(li.taxRate, "0"),
+      quantity: normalizeMoneyString(li.quantity, "1", 4),
+      unitPrice: normalizeMoneyString(li.unitPrice, "0", 2),
+      taxRate: normalizeMoneyString(li.taxRate, "", 2) || null,
     })),
   };
 }
@@ -178,7 +183,7 @@ export function getExtractionStrategy(
 
 /**
  * Prepare content blocks for the AI message based on the extraction strategy.
- * AI SDK v6 (ai@^6): file/image parts use `mediaType`, not `mimeType`.
+ * In the AI SDK, file/image parts use `mediaType`, not `mimeType`.
  */
 function buildContentBlocks(
   buffer: Buffer,
@@ -221,8 +226,18 @@ Required JSON format:
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
-  "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number"}]
+  "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number or null"}]
 }${categoryBlock}
+
+Numeric fields (totalAmount, quantity, unitPrice, taxRate) must be plain
+decimals: period as the decimal separator, no currency symbols, no thousand
+separators. Round unitPrice, taxRate, and totalAmount to at most 2 decimals;
+quantity to at most 4 decimals. Examples: 3.99 not "3,99" or "3.99 €";
+0.99 not "0.9975"; 24 not "24%"; 1 not "1.00 pcs". taxRate is the VAT
+percentage (e.g. 24, 13, 6, 0), not the VAT amount.
+Use 0 only when the document shows that no VAT was charged (for example,
+explicit 0% VAT, a VAT exemption, or reverse charge without VAT charged).
+Otherwise, use null if you cannot determine the VAT percentage.
 
 Return ONLY valid JSON.`;
 }
@@ -293,10 +308,10 @@ export async function extractReceiptData(
     } catch (structuredErr) {
       if (!NoObjectGeneratedError.isInstance(structuredErr))
         throw structuredErr;
-      // Surface the raw model output so #175 diagnostic step 1 can
-      // distinguish markdown-wrapped JSON, garbage, and schema-shape
-      // mismatch. Clipped to 1 KB — receipts are well under this; we
-      // only need a shape hint, not the full payload.
+      // Surface the raw model output to distinguish markdown-wrapped
+      // JSON, garbage, and schema-shape mismatch. Clipped to 1 KB —
+      // receipts are well under this; we only need a shape hint, not
+      // the full payload.
       const rawText =
         typeof (structuredErr as { text?: unknown }).text === "string"
           ? (structuredErr as { text: string }).text

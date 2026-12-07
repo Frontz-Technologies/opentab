@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
@@ -49,17 +50,19 @@ export default async function QuotesPage({
         actions={
           <Link
             href="/quotes/new"
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-on-primary font-medium text-sm hover:bg-primary/80 transition-colors"
+            aria-label={t("addQuote")}
+            className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg bg-primary text-on-primary font-medium text-sm hover:bg-primary/80 transition-colors"
           >
-            <span className="material-symbols-outlined text-[18px] leading-none">
-              add
-            </span>
-            {t("addQuote")}
+            <Plus className="h-[18px] w-[18px]" />
+            <span className="hidden sm:inline">{t("addQuote")}</span>
           </Link>
         }
       />
       <div className="px-6 py-6">
-        <QuoteList quotes={allQuotes} />
+        <QuoteList
+          quotes={allQuotes}
+          baseCurrency={session.org.defaultCurrency}
+        />
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}

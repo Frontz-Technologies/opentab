@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1.7
-FROM node:22-alpine AS base
+# Keep the PostgreSQL 16 client available and match the production server.
+FROM node:26-alpine3.23 AS base
 RUN apk add --no-cache postgresql16-client age curl
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+# Node 26 images no longer ship corepack; install the pinned pnpm directly.
+RUN npm install -g pnpm@10.33.0
 
 # --- Deps stage ---
 FROM base AS deps
@@ -10,6 +12,16 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY apps/web/package.json apps/web/
 COPY packages packages
 RUN pnpm install --frozen-lockfile
+
+# Dedicated backup and recovery tools; the normal web image does not need them.
+FROM deps AS backup-runner
+RUN apk add --no-cache restic rclone
+COPY apps/web/lib apps/web/lib
+COPY apps/web/scripts apps/web/scripts
+COPY apps/web/worker.ts apps/web/tsconfig.json apps/web/
+WORKDIR /app/apps/web
+ENV NODE_ENV=production
+CMD ["pnpm", "worker"]
 
 # --- Builder stage ---
 FROM base AS builder

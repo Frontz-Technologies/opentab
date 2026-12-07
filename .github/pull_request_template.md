@@ -1,18 +1,21 @@
-## Summary
+<!-- One change per PR. Keep the text to one screen; the evidence table doesn't count. -->
 
-<!-- What does this PR do and why? -->
+## What and why
 
-## Changes
+<!-- Two or three sentences. Add a diagram if it helps. -->
 
-<!-- Bullet list of key changes -->
+Closes #
 
-## How to test
+## Evidence
 
-<!-- Steps to verify this works -->
+<!-- One row per acceptance criterion, plus the edge cases and neighbouring flows you checked. Add a screenshot or video to every row that shows on screen; otherwise a test name or log excerpt. Never shorten or collapse this table. -->
 
-## Checklist
+| AC   | Check | Result | Evidence |
+| ---- | ----- | ------ | -------- |
+| AC-1 |       |        |          |
 
-- [ ] Tests pass locally (`pnpm test`)
-- [ ] Formatting is correct (`pnpm format:check`)
-- [ ] Lint passes (`pnpm lint`)
-- [ ] No unrelated changes included
+## Worth knowing
+
+<!-- Migrations, settings, risks, anything not tested. Delete if there is nothing. -->
+
+<!-- Before you publish: no hostnames, IPs, emails, tokens or customer data in the text or images. -->
