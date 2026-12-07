@@ -7,6 +7,12 @@ export interface MailboxCursor {
   /** A message whose handler failed, and how many runs in a row. */
   failedUid?: number;
   failCount?: number;
+  /**
+   * The first read of a folder: only mail up to `upTo` that is newer than
+   * `since` (an ISO date) is read, over as many runs as it takes. Mail above
+   * `upTo` arrived later and is read without a date filter.
+   */
+  backlog?: { upTo: number; since: string };
 }
 
 export type CursorDecision =
@@ -36,6 +42,16 @@ export function parseCursor(json: unknown): MailboxCursor | null {
   if (isCount(j.failedUid) && isCount(j.failCount)) {
     cursor.failedUid = j.failedUid;
     cursor.failCount = j.failCount;
+  }
+  const b = j.backlog as Record<string, unknown> | null | undefined;
+  if (
+    typeof b === "object" &&
+    b !== null &&
+    isCount(b.upTo) &&
+    typeof b.since === "string" &&
+    !Number.isNaN(new Date(b.since).getTime())
+  ) {
+    cursor.backlog = { upTo: b.upTo, since: b.since };
   }
   return cursor;
 }
