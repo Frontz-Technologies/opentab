@@ -1,6 +1,7 @@
 import type { InsightCard, InsightContext } from "./types";
 
 export function cashFlowInsight(ctx: InsightContext): InsightCard | null {
+  if (ctx.periodUnfinished) return null;
   if (ctx.revenue.previousTotal === null || ctx.revenue.previousTotal === 0)
     return null;
   const change =
@@ -14,6 +15,6 @@ export function cashFlowInsight(ctx: InsightContext): InsightCard | null {
     type: up ? "success" : "risk",
     icon: "Landmark",
     title: up ? "Cash flow improving" : "Cash flow declining",
-    description: `Revenue ${up ? "increased" : "decreased"} by ${Math.abs(change).toFixed(1)}% vs previous period.`,
+    description: `Revenue ${up ? "increased" : "decreased"} by ${Math.abs(change).toFixed(1)}% vs the same dates last year.`,
   };
 }

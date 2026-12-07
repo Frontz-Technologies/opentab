@@ -185,7 +185,9 @@
     "basisNote": "Revenue, expenses and profit exclude VAT. Outstanding includes VAT.",
     "basisNoteVatNotReclaimed": "Revenue excludes VAT. Expenses include VAT, which your business cannot reclaim. Outstanding includes VAT.",
     "outstandingVatHint": "incl. VAT",
-    "marginLabel": "{value}% margin"
+    "marginLabel": "{value}% margin",
+    "comparedWith": "vs same dates last year",
+    "comparedWithSoFar": "vs same dates last year, period not over yet"
   },
   "quickSetup": {
     "title": "Get Started",
@@ -1090,6 +1092,7 @@
     "dateTo": "to",
     "dateRange": "Date range",
     "pnlEmptyTitle": "Nothing to report yet",
+    "pnlComparedWith": "Changes compare with the same dates last year.",
     "basisNote": "Amounts exclude VAT.",
     "basisNoteVatNotReclaimed": "Revenue excludes VAT. Expenses include VAT, which your business cannot reclaim.",
     "pnlEmptySubtext": "Your P&L report will take shape as soon as you add an invoice or an expense for the selected period.",

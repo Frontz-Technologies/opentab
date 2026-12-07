@@ -19,7 +19,12 @@ export { executeTool, runCatalogueTool } from "./run";
 export { catalogueTools, getCatalogueTool } from "./registry";
 export { toAiSdkTools } from "./adapters/ai-sdk";
 export { buildToolContext, getToolContext } from "./context";
-export { resolvePeriod, todayInZone, monthsBetween } from "./period";
+export {
+  resolvePeriod,
+  todayInZone,
+  monthsBetween,
+  yearEarlier,
+} from "./period";
 export type { PeriodPreset, ResolvedPeriod } from "./period";
 export { sanitizeUntrusted, untrustedText } from "./sanitize";
 export { metaSchema, buildMeta } from "./meta";

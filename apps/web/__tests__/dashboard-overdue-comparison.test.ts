@@ -1,0 +1,230 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  afterEach,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  organisations,
+  contacts,
+  invoices,
+  users,
+  isInvoiceOverdue,
+  INVOICE_STATUS as S,
+} from "@opentab/db/schema";
+import { overdueWhere } from "@/app/(app)/invoices/overdue-where";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({
+  getSession: async () => ({
+    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    org: {
+      id: "11111111-1111-4111-8111-111111111111",
+      countryCode: null,
+      defaultCurrency: "EUR",
+      vatRegistered: true,
+    },
+    role: "owner",
+  }),
+}));
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+
+import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { runCatalogueTool, buildToolContext } from "@/lib/tool-catalogue";
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const TODAY = "2026-12-10";
+type SeedDb = Awaited<ReturnType<typeof createTestDb>>["db"];
+
+type Row = {
+  status: number;
+  issueDate: string;
+  dueDate: string | null;
+  total: string;
+  balance: string;
+};
+
+// Today is 10 December 2026.
+//   overdue: due 9 Dec (100) and due 1 Nov (50); 2 invoices, 150
+//   not overdue: due today (200), part-paid with balance 0, no due date
+//   issued 5 Dec 2025 and paid: 400, the "same dates last year" revenue
+const ROWS: Row[] = [
+  {
+    status: S.SENT,
+    issueDate: "2026-12-02",
+    dueDate: "2026-12-09",
+    total: "100.00",
+    balance: "100.00",
+  },
+  {
+    status: S.SENT,
+    issueDate: "2026-12-02",
+    dueDate: TODAY,
+    total: "200.00",
+    balance: "200.00",
+  },
+  {
+    status: S.PARTIAL,
+    issueDate: "2026-12-02",
+    dueDate: "2026-12-01",
+    total: "300.00",
+    balance: "0.00",
+  },
+  {
+    status: S.SENT,
+    issueDate: "2026-12-02",
+    dueDate: null,
+    total: "10.00",
+    balance: "10.00",
+  },
+  {
+    status: S.PAID,
+    issueDate: "2025-12-05",
+    dueDate: "2025-12-20",
+    total: "400.00",
+    balance: "0.00",
+  },
+  {
+    status: S.SENT,
+    issueDate: "2026-11-01",
+    dueDate: "2026-11-01",
+    total: "50.00",
+    balance: "50.00",
+  },
+];
+
+describe("overdue and the earlier period are one rule", () => {
+  let db: SeedDb;
+  let teardown: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ db, teardown } = await createTestDb());
+    dbHolder.current = db;
+    await db
+      .insert(organisations)
+      .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+    await db.insert(users).values({
+      id: "u1",
+      email: "u@example.test",
+      name: "U",
+      timezone: "UTC",
+    });
+    const [c] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, displayName: "Client" })
+      .returning();
+    await db.insert(invoices).values(
+      ROWS.map((r, i) => ({
+        orgId: ORG,
+        contactId: c.id,
+        contactName: "Client",
+        invoiceNumber: `INV-${i}`,
+        currencyCode: "EUR",
+        exchangeRate: "1.000000",
+        subtotal: r.total,
+        taxAmount: "0.00",
+        ...r,
+      })),
+    );
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T12:00:00Z`) });
+  }, 60_000);
+  afterAll(async () => {
+    vi.useRealTimers();
+    await teardown();
+  });
+  afterEach(() => {
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+  });
+
+  it("the dashboard count, the list filter and the row rule agree", async () => {
+    const data = await getDashboardData("month");
+    const listed = await db
+      .select()
+      .from(invoices)
+      .where(overdueWhere(ORG, TODAY));
+    const all = await db.select().from(invoices);
+    const byRule = all.filter((i) => isInvoiceOverdue(i, TODAY));
+
+    expect(data.outstanding.overdueCount).toBe(2);
+    expect(data.outstanding.overdueTotal).toBe(150);
+    expect(listed).toHaveLength(2);
+    expect(listed.map((i) => i.id).sort()).toEqual(
+      byRule.map((i) => i.id).sort(),
+    );
+  });
+
+  it("counts on the user's calendar day, not the database's", async () => {
+    // 23:30 UTC on 9 December is already 10 December in Athens.
+    vi.setSystemTime(new Date("2026-12-09T23:30:00Z"));
+    await db
+      .update(users)
+      .set({ timezone: "Europe/Athens" })
+      .where(eq(users.id, "u1"));
+    try {
+      const data = await getDashboardData("month");
+      expect(data.outstanding.overdueCount).toBe(2);
+    } finally {
+      await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+    }
+  });
+
+  it("an invoice due today is not overdue until tomorrow", async () => {
+    vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+    const data = await getDashboardData("month");
+    const listed = await db
+      .select()
+      .from(invoices)
+      .where(overdueWhere(ORG, "2026-12-11"));
+    expect(data.outstanding.overdueCount).toBe(3);
+    expect(listed).toHaveLength(3);
+  });
+
+  it("compares with the same dates last year and says the month is not over", async () => {
+    const data = await getDashboardData("month");
+    const tool = (await runCatalogueTool(
+      "get_revenue_summary",
+      buildToolContext({
+        userId: "u1",
+        locale: "en",
+        orgId: ORG,
+        countryCode: null,
+        baseCurrency: "EUR",
+        role: "owner",
+        timeZone: "UTC",
+        db: db as never,
+      }),
+      { period: "this_month" },
+    )) as { comparison: { total: number } };
+
+    expect(data.revenue.previousValue).toBe(400);
+    expect(data.revenue.previousValue).toBe(tool.comparison.total);
+    expect(data.revenue.changePercent).toBe(52.5);
+    expect(data.comparisonLabel).toBe("comparedWithSoFar");
+  });
+
+  it("has no earlier period for all time", async () => {
+    const data = await getDashboardData("all");
+    expect(data.revenue.previousValue).toBeNull();
+    expect(data.comparisonLabel).toBeNull();
+  });
+
+  it("the last 30 days end today, so the comparison is a whole period", async () => {
+    const data = await getDashboardData("30days");
+    expect(data.comparisonLabel).toBe("comparedWith");
+  });
+});

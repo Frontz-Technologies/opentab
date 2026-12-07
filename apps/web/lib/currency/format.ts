@@ -57,3 +57,11 @@ export function formatMoney(
     numberFormat,
   );
 }
+
+/** A percentage with one decimal ("91.5"), separators from `numberFormat`. */
+export function formatPercent(
+  value: number,
+  numberFormat: NumberFormat = "eu",
+): string {
+  return localizeSeparators(value.toFixed(1), numberFormat);
+}

@@ -13,7 +13,9 @@ import {
 import { eq, desc, count, and, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { InvoiceList } from "./invoice-list";
+import { overdueWhere } from "./overdue-where";
 import { Pagination } from "@/components/ui/pagination";
 import {
   parsePage,
@@ -32,19 +34,25 @@ export default async function InvoicesPage({
   const t = await getTranslations("invoices");
   const params = await searchParams;
   const page = parsePage(params);
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const overdueOnly = params.filter === "overdue";
+  const initialFilter = (["draft", "sent", "paid"] as const).find(
+    (f) => f === params.status,
+  );
+  const where = overdueOnly
+    ? overdueWhere(session.org.id, today)
+    : eq(invoices.orgId, session.org.id);
 
   const [allInvoices, [{ total }]] = await Promise.all([
     db
       .select()
       .from(invoices)
-      .where(eq(invoices.orgId, session.org.id))
+      .where(where)
       .orderBy(desc(invoices.createdAt))
       .limit(DEFAULT_PAGE_SIZE)
       .offset(paginationOffset(page)),
-    db
-      .select({ total: count() })
-      .from(invoices)
-      .where(eq(invoices.orgId, session.org.id)),
+    db.select({ total: count() }).from(invoices).where(where),
   ]);
 
   const provider = getCountryProvider(session.org.countryCode);
@@ -130,7 +138,11 @@ export default async function InvoicesPage({
       />
       <div className="px-6 py-6">
         <InvoiceList
+          key={overdueOnly ? "overdue" : (initialFilter ?? "all")}
           invoices={allInvoices}
+          today={today}
+          overdueOnly={overdueOnly}
+          initialFilter={initialFilter}
           baseCurrency={session.org.defaultCurrency}
           showMyData={mydataConnected}
           mydataStatusByInvoice={mydataStatusByInvoice}

@@ -1,4 +1,8 @@
-import { resolvePeriod, type PeriodPreset } from "@/lib/tool-catalogue";
+import {
+  resolvePeriod,
+  yearEarlier,
+  type PeriodPreset,
+} from "@/lib/tool-catalogue";
 import type { PeriodKey, DateRange } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -8,12 +12,6 @@ const PRESET: Record<"month" | "quarter" | "year", PeriodPreset> = {
   month: "this_month",
   quarter: "this_quarter",
   year: "this_year",
-};
-
-const PREVIOUS_PRESET: Record<"month" | "quarter" | "year", PeriodPreset> = {
-  month: "last_month",
-  quarter: "last_quarter",
-  year: "last_year",
 };
 
 /** UTC-midnight Date for a YYYY-MM-DD string; queries read it with toISOString. */
@@ -40,24 +38,14 @@ export function periodToDateRange(period: PeriodKey, today: string): DateRange {
   }
 }
 
-export function previousPeriodRange(
-  period: PeriodKey,
-  today: string,
-): DateRange | null {
-  switch (period) {
-    case "all":
-      return null;
-    case "30days": {
-      const end = shiftDays(today, -31);
-      return { start: utcDay(shiftDays(end, -29)), end: utcDay(end) };
-    }
-    case "month":
-    case "quarter":
-    case "year": {
-      const r = resolvePeriod({ period: PREVIOUS_PRESET[period] }, today);
-      return { start: utcDay(r.start), end: utcDay(r.end) };
-    }
-  }
+/**
+ * The same dates one year earlier (29 February becomes 28 February): the one
+ * earlier period the dashboard, the P&L and the chat tools compare with.
+ */
+export function comparisonRange(range: DateRange): DateRange {
+  const earlier = (d: Date) =>
+    utcDay(yearEarlier(d.toISOString().slice(0, 10)));
+  return { start: earlier(range.start), end: earlier(range.end) };
 }
 
 export function timeBucket(period: PeriodKey): "day" | "week" | "month" {

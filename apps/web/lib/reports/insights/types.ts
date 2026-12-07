@@ -32,4 +32,6 @@ export interface InsightContext {
   revenueByClient: RevenueByCientRow[];
   countryCode: string | null;
   period: PeriodKey;
+  /** The period has not ended: its figures so far are not a full period. */
+  periodUnfinished: boolean;
 }
