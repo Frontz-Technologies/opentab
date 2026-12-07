@@ -2,6 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { MoneyInput } from "../components/ui/money-input";
 
@@ -9,6 +10,7 @@ function Wrap(props: {
   format: "us" | "eu" | "fr";
   initial?: string;
   decimalScale?: 2 | 4;
+  allowNegative?: boolean;
   onChange?: (v: string) => void;
 }) {
   const [value, setValue] = React.useState(props.initial ?? "");
@@ -21,6 +23,7 @@ function Wrap(props: {
           props.onChange?.(next);
         }}
         decimalScale={props.decimalScale ?? 2}
+        allowNegative={props.allowNegative}
         aria-label="amount"
       />
     </NumberFormatProvider>
@@ -178,6 +181,9 @@ describe("MoneyInput reads typed and pasted text", () => {
         fireEvent.change(input, { target: { value: input.value + ch } });
       }
       expect(onChange).toHaveBeenLastCalledWith("42.50");
+      // The text stays as typed while the field has focus.
+      expect(input.value).toBe(`42${sep}50`);
+      fireEvent.blur(input);
       expect(input.value).toBe("42,50");
       view.unmount();
     }
@@ -264,5 +270,98 @@ describe("MoneyInput reads typed and pasted text", () => {
     expect(screen.getByLabelText("amount").getAttribute("inputmode")).toBe(
       "decimal",
     );
+  });
+});
+
+describe("MoneyInput typed key by key gives what a paste gives", () => {
+  async function typeThroughBlur(
+    format: Format,
+    text: string,
+    decimalScale: 2 | 4 = 2,
+  ) {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    const view = render(
+      <Wrap format={format} decimalScale={decimalScale} onChange={onChange} />,
+    );
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    await user.click(input);
+    await user.type(input, text);
+    const saved = onChange.mock.calls.at(-1)?.[0];
+    await user.tab();
+    const shown = input.value;
+    view.unmount();
+    return { saved, shown };
+  }
+
+  const money: [Format, string, string, string][] = [
+    ["eu", "1.000", "1000", "1.000"],
+    ["eu", "42.50", "42.50", "42,50"],
+    ["eu", "42,50", "42.50", "42,50"],
+    ["eu", "62.5", "62.5", "62,5"],
+    ["eu", "1.234,56", "1234.56", "1.234,56"],
+    ["eu", "12.345,6", "12345.6", "12.345,6"],
+    ["eu", "1.0005", "1.00", "1,00"],
+    ["us", "1,000", "1000", "1,000"],
+    ["us", "42.50", "42.50", "42.50"],
+    ["us", "62,5", "62.5", "62.5"],
+    ["us", "1,234.56", "1234.56", "1,234.56"],
+    ["us", "12,345.6", "12345.6", "12,345.6"],
+    ["us", "1,0005", "1.00", "1.00"],
+    ["fr", "1.000", "1000", "1 000"],
+    ["fr", "1 234,56", "1234.56", "1 234,56"],
+  ];
+  it.each(money)(
+    "%s: typing %j saves %j and shows %j after blur",
+    async (format, text, saved, shown) => {
+      const typed = await typeThroughBlur(format, text);
+      expect(typed.saved).toBe(saved);
+      expect(typed.shown).toBe(shown);
+      expect(typed.saved).toBe(paste(format, text));
+    },
+  );
+
+  it("quantity: typing 1.500 stays 1.500", async () => {
+    const typed = await typeThroughBlur("eu", "1.500", 4);
+    expect(typed.saved).toBe("1.500");
+    expect(typed.shown).toBe("1,500");
+  });
+
+  it("deleting the dot in the middle with Backspace re-reads the text", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Wrap format="eu" onChange={onChange} />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    await user.click(input);
+    await user.type(input, "42.50");
+    expect(onChange).toHaveBeenLastCalledWith("42.50");
+    await user.type(input, "{Backspace}", {
+      initialSelectionStart: 3,
+      initialSelectionEnd: 3,
+    });
+    expect(onChange).toHaveBeenLastCalledWith("4250");
+    await user.tab();
+    expect(input.value).toBe("4.250");
+  });
+
+  it("tabbing into a filled field selects it, typing replaces it", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Wrap format="eu" initial="1234.5" onChange={onChange} />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    expect(input.value).toBe("1.234,5");
+    await user.tab();
+    await user.keyboard("7.000");
+    expect(onChange).toHaveBeenLastCalledWith("7000");
+    await user.tab();
+    expect(input.value).toBe("7.000");
+  });
+
+  it("a minus typed where negatives are allowed is kept", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Wrap format="eu" allowNegative onChange={onChange} />);
+    await user.type(screen.getByLabelText("amount"), "-1.000");
+    expect(onChange).toHaveBeenLastCalledWith("-1000");
   });
 });

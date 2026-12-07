@@ -1,11 +1,15 @@
 "use client";
 
-import { NumberFormatBase, useNumericFormat } from "react-number-format";
+import { numericFormatter } from "react-number-format";
 import { flushSync } from "react-dom";
 import { useState, type ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/utils";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { SEPARATORS, readMoneyText } from "@/lib/validation/money";
+import {
+  SEPARATORS,
+  readMoneyText,
+  type NumberFormat,
+} from "@/lib/validation/money";
 
 type MoneyInputProps = {
   value: string;
@@ -25,6 +29,33 @@ type MoneyInputProps = {
   "value" | "onChange" | "type" | "step" | "defaultValue"
 >;
 
+// What a typed or pasted text means as a plain decimal string ("1234.5").
+// The text is read as a whole with readMoneyText, so typing it key by key and
+// pasting it give the same amount. Extra decimals are cut, never rounded.
+function readDraft(
+  text: string,
+  format: NumberFormat,
+  decimalScale: 2 | 4,
+  allowNegative: boolean,
+): string {
+  const own = SEPARATORS[format].decimal;
+  const read = readMoneyText(text, format, decimalScale);
+  const negative = allowNegative && read.startsWith("-");
+  const [whole = "", fraction] = read.replace("-", "").split(own);
+  const digits = whole.replace(/^0+(?=\d)/, "");
+  const cut = fraction?.slice(0, decimalScale);
+  if (digits === "" && !cut) return "";
+  const number = `${digits || "0"}${cut ? `.${cut}` : ""}`;
+  return negative ? `-${number}` : number;
+}
+
+// The characters a money field keeps in its text while the user types.
+function cleanDraft(text: string, allowNegative: boolean): string {
+  const kept = text.replace(/[^0-9.,-]/g, "");
+  const minus = allowNegative && kept.startsWith("-") ? "-" : "";
+  return minus + kept.replace(/-/g, "");
+}
+
 export function MoneyInput({
   value,
   onChange,
@@ -40,59 +71,68 @@ export function MoneyInput({
   const fmt = useNumberFormat();
   const sep = SEPARATORS[fmt];
   const [focused, setFocused] = useState(false);
+  // What the user typed, as typed. It is shown as is until the field loses
+  // focus, so what is shown while typing and what is saved cannot differ.
+  const [draft, setDraft] = useState<string | null>(null);
 
-  const numeric = useNumericFormat({
-    // The iOS decimal keypad has no minus key, so fields that allow a
-    // negative keep the library default.
-    ...(allowNegative ? {} : { inputMode: "decimal" as const }),
-    value,
-    onValueChange: (values) => onChange(values.value ?? ""),
-    decimalSeparator: sep.decimal,
-    // No grouping while typing: it would rewrite the text under the cursor.
-    thousandSeparator: focused ? false : sep.thousand,
-    decimalScale,
-    fixedDecimalScale: false,
-    allowedDecimalSeparators: [".", ","],
-    allowNegative,
-    placeholder,
-    disabled,
-    className: cn(
-      "h-8 w-full rounded-lg border border-border bg-input px-2.5 py-1 text-sm text-right font-mono outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
-      className,
-    ),
-    ...rest,
-    onFocus: (e) => {
-      const input = e.target as HTMLInputElement;
-      const allSelected =
-        input.value !== "" &&
-        input.selectionStart === 0 &&
-        input.selectionEnd === input.value.length;
-      // Dropping the grouping rewrites the text, which clears a select-all
-      // (tabbing in, then typing would append). Put it back.
-      flushSync(() => setFocused(true));
-      if (allSelected) input.select();
-      onFocus?.(e);
-    },
-    onBlur: (e) => {
-      setFocused(false);
-      onBlur?.(e);
-    },
-  });
+  const format = (thousandSeparator: string | false) =>
+    value === ""
+      ? ""
+      : numericFormatter(value, {
+          decimalSeparator: sep.decimal,
+          thousandSeparator,
+          decimalScale,
+          allowNegative,
+        });
+
+  const shown =
+    draft !== null &&
+    readDraft(draft, fmt, decimalScale, allowNegative) === value
+      ? draft
+      : // No grouping while the field has focus: it would rewrite the text
+        // under the cursor.
+        format(focused ? false : sep.thousand);
 
   return (
-    <NumberFormatBase
-      {...numeric}
-      removeFormatting={(text, meta) =>
-        // Only text the user typed or pasted (meta is set, more than one
-        // character changed) is read with the "." / "," rule. Text the
-        // library formatted itself is parsed as is.
-        numeric.removeFormatting!(
-          meta && meta.to.end - meta.to.start > 1
-            ? readMoneyText(text, fmt, decimalScale)
-            : text,
-          meta,
-        )
-      }
+    <input
+      // The iOS decimal keypad has no minus key, so fields that allow a
+      // negative keep the default keyboard.
+      {...(allowNegative ? {} : { inputMode: "decimal" as const })}
+      type="text"
+      autoComplete="off"
+      placeholder={placeholder}
+      disabled={disabled}
+      className={cn(
+        "h-8 w-full rounded-lg border border-border bg-input px-2.5 py-1 text-sm text-right font-mono outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+        className,
+      )}
+      {...rest}
+      value={shown}
+      onChange={(e) => {
+        const text = cleanDraft(e.target.value, allowNegative);
+        setDraft(text);
+        onChange(readDraft(text, fmt, decimalScale, allowNegative));
+      }}
+      onFocus={(e) => {
+        const input = e.target;
+        const allSelected =
+          input.value !== "" &&
+          input.selectionStart === 0 &&
+          input.selectionEnd === input.value.length;
+        // Dropping the grouping rewrites the text, which clears a select-all
+        // (tabbing in, then typing would append). Put it back.
+        flushSync(() => {
+          setDraft(null);
+          setFocused(true);
+        });
+        if (allSelected) input.select();
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setDraft(null);
+        setFocused(false);
+        onBlur?.(e);
+      }}
     />
   );
 }

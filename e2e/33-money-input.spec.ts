@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { registerTestUser, loginTestUser } from "./helpers";
 
 // Typing 42.50 in a money field in the default (European) number format
-// must give 42.50, not 4250.
+// must give 42.50, not 4250, and typing 1.000 gives the same as pasting it.
 test.describe("Money input", () => {
   let page: Page;
 
@@ -24,17 +24,26 @@ test.describe("Money input", () => {
     await page.getByRole("button", { name: "Add item" }).click();
     const price = page.getByLabel("Unit price", { exact: true }).last();
 
+    // Typing key by key gives what a paste gives.
     await price.fill("");
     await price.pressSequentially("42.50");
+    await price.blur();
     await expect(price).toHaveValue("42,50");
 
-    await price.fill("1.000");
-    await expect(price).toHaveValue("1000");
+    await price.fill("");
+    await price.pressSequentially("1.000");
+    await expect(price).toHaveValue("1.000");
     await price.blur();
     await expect(price).toHaveValue("1.000");
 
-    await price.fill("62.5");
+    await price.fill("");
+    await price.pressSequentially("62.5");
     await price.blur();
     await expect(price).toHaveValue("62,5");
+
+    await price.fill("");
+    await price.pressSequentially("1.234,56");
+    await price.blur();
+    await expect(price).toHaveValue("1.234,56");
   });
 });
