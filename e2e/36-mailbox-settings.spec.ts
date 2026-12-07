@@ -36,14 +36,17 @@ const provider = () => page.getByRole("combobox", { name: "Mail provider" });
 
 test("the page says what is read, kept and sent", async () => {
   await page.goto("/settings/integrations/mailbox");
+  const privacy = page.getByRole("region", {
+    name: "What is read, kept and sent",
+  });
   await expect(
-    page.getByText(/Only the folder you choose is read/),
+    privacy.getByText(/Only the folder you choose is read/),
   ).toBeVisible();
-  await expect(page.getByText(/opened read-only/)).toBeVisible();
+  await expect(privacy.getByText(/opened read-only/)).toBeVisible();
   await expect(
-    page.getByText(/Mail text, subjects and senders are not kept/),
+    privacy.getByText(/Mail text, subjects and senders are not kept/),
   ).toBeVisible();
-  await expect(page.getByText(/What goes to the AI provider/)).toBeVisible();
+  await expect(privacy.getByText(/What goes to the AI provider/)).toBeVisible();
 });
 
 test("a preset fills the server, port and security", async () => {
