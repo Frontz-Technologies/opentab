@@ -280,10 +280,7 @@ describe("overdue and the earlier period are one rule", () => {
   describe("a period runs to the end of its last day in the user's time zone", () => {
     const inZone = async (zone: string, at: string) => {
       vi.setSystemTime(new Date(at));
-      await db
-        .update(users)
-        .set({ timezone: zone })
-        .where(eq(users.id, "u1"));
+      await db.update(users).set({ timezone: zone }).where(eq(users.id, "u1"));
     };
     afterEach(async () => {
       await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
