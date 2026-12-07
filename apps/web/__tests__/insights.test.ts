@@ -4,6 +4,7 @@ import { revenueTrendInsight } from "../lib/reports/insights/revenue-trend";
 import { overdueInvoicesInsight } from "../lib/reports/insights/overdue-invoices";
 import { topClientInsight } from "../lib/reports/insights/top-client";
 import { expenseSpikeInsight } from "../lib/reports/insights/expense-spike";
+import { vatFilingInsight } from "../lib/reports/insights/vat-filing";
 import { generateInsights } from "../lib/reports/insights/index";
 
 function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
@@ -18,6 +19,7 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     revenueByClient: [],
     countryCode: null,
     period: "month",
+    today: "2026-12-10",
     periodUnfinished: false,
     ...overrides,
   };
@@ -264,6 +266,7 @@ describe("InsightCard.icon shape", () => {
       ],
       countryCode: "GR",
       period: "month",
+      today: "2026-12-10",
       periodUnfinished: false,
     };
     const cards = generateInsights(trippyCtx);
@@ -304,6 +307,57 @@ describe("generateInsights", () => {
     }
     if (firstInfo >= 0 && firstSuccess >= 0) {
       expect(firstInfo).toBeLessThan(firstSuccess);
+    }
+  });
+});
+
+describe("vatFilingInsight", () => {
+  const gr = (today: string) => makeCtx({ countryCode: "GR", today });
+
+  it.each([
+    ["2026-12-15", "VAT period ends in 16 days"],
+    ["2026-12-30", "VAT period ends in 1 day"],
+    ["2026-12-31", "VAT period ends in 0 days"],
+    ["2026-03-20", "VAT period ends in 11 days"],
+  ])("on %s says %s", (today, title) => {
+    expect(vatFilingInsight(gr(today))?.title).toBe(title);
+  });
+
+  it("stays quiet more than 20 days before the quarter ends", () => {
+    expect(vatFilingInsight(gr("2026-12-10"))).toBeNull();
+  });
+
+  it("names no amount", () => {
+    const card = vatFilingInsight(gr("2026-12-15"))!;
+    expect(`${card.title} ${card.description}`).not.toMatch(/[€$%]/);
+    expect(card.description).not.toMatch(/\d/);
+  });
+
+  it("is absent without a VAT report", () => {
+    expect(vatFilingInsight(makeCtx({ today: "2026-12-15" }))).toBeNull();
+  });
+});
+
+describe("the insights that stay", () => {
+  it("never produce a tax reserve, cash flow or unpaid ageing card", () => {
+    const cards = generateInsights(
+      makeCtx({
+        countryCode: "GR",
+        today: "2026-12-30",
+        revenue: { total: 50000, previousTotal: 10000 },
+        outstanding: { total: 9000, overdueTotal: 4000, overdueCount: 2 },
+      }),
+    );
+    const ids = cards.map((c) => c.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "revenue-trend",
+        "overdue-invoices",
+        "vat-filing",
+      ]),
+    );
+    for (const gone of ["tax-set-aside", "cash-flow", "unpaid-aging"]) {
+      expect(ids).not.toContain(gone);
     }
   });
 });
