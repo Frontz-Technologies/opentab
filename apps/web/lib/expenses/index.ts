@@ -25,7 +25,11 @@ export type {
 } from "./ai-extraction";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
-export { addFileToExpense, removeFileFromExpense } from "./expense-files";
+export {
+  addFileToExpense,
+  attachStoredFile,
+  removeFileFromExpense,
+} from "./expense-files";
 export type { AddFileResult } from "./expense-files";
-export { MAX_RECEIPT_BYTES } from "./file-checks";
+export { MAX_RECEIPT_BYTES, checkReceiptFile } from "./file-checks";
 export { ensureCategoriesSeeded } from "./category-seed";

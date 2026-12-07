@@ -3,6 +3,10 @@
 import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import {
+  updateUserPreferencesSchema,
+  type UpdateUserPreferencesInput,
+} from "@/lib/entities";
 import { getSession } from "@/lib/session";
 
 export async function getUserPreferences() {
@@ -17,19 +21,11 @@ export async function getUserPreferences() {
   return prefs ?? null;
 }
 
-export async function upsertUserPreferences(
-  data: Partial<{
-    locale: string;
-    dateFormat: string;
-    numberFormat: string;
-    notifyInvoicePaid: boolean;
-    notifyExpenseApproved: boolean;
-    theme: string;
-    density: string;
-  }>,
-) {
+export async function upsertUserPreferences(input: UpdateUserPreferencesInput) {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
+
+  const data = updateUserPreferencesSchema.parse(input);
 
   const [existing] = await db
     .select()
@@ -47,7 +43,7 @@ export async function upsertUserPreferences(
 
   const [created] = await db
     .insert(userPreferences)
-    .values({ userId: session.user.id, ...data })
+    .values({ ...data, userId: session.user.id })
     .returning();
   return created;
 }

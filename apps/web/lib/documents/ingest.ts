@@ -4,6 +4,7 @@ import {
   documentFlags,
   expenses,
   inboundDocuments,
+  invoices,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
@@ -23,7 +24,11 @@ import {
 } from "./draft-expense";
 import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
-import { findCanonicalMatch, type CanonicalMatch } from "./match";
+import {
+  findCanonicalMatch,
+  type CanonicalMatch,
+  type MatchTarget,
+} from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import {
   SOURCE_RECORD_KIND,
@@ -68,23 +73,29 @@ async function storeFile(orgId: string, record: SourceRecord) {
 export async function createFlag(
   orgId: string,
   kind: string,
-  expenseId: string,
+  target: MatchTarget,
   doc: { id: string; amount: string },
 ) {
-  const [expense] = await db
-    .select({ total: expenses.total })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  const isInvoice = target.type === "invoice";
+  const [canonical] = isInvoice
+    ? await db
+        .select({ total: invoices.total })
+        .from(invoices)
+        .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
+    : await db
+        .select({ total: expenses.total })
+        .from(expenses)
+        .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
   const [flag] = await db
     .insert(documentFlags)
     .values({
       orgId,
       kind,
-      expenseId,
+      ...(isInvoice ? { invoiceId: target.id } : { expenseId: target.id }),
       inboundDocumentId: doc.id,
       detailJson: {
         documentAmount: doc.amount,
-        canonicalAmount: expense?.total ?? null,
+        canonicalAmount: canonical?.total ?? null,
       },
     })
     .returning({ id: documentFlags.id });
@@ -133,6 +144,12 @@ async function insertRow(
     .returning();
   return inserted;
 }
+
+const FLAG_KIND_BY_MATCH = {
+  possible_duplicate: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+  amount_mismatch: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+  number_conflict: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+} as const;
 
 export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
@@ -195,6 +212,12 @@ export interface IngestOptions {
    * default one-item draft. It must be safe to run twice for one row.
    */
   build?: (row: InboundDocument) => Promise<{ expenseId: string }>;
+  /**
+   * Creates the external invoice for an unmatched issued record. Without it
+   * an issued record stays unmatched. It must be safe to run twice for one
+   * row, and it must never number, send or submit the invoice.
+   */
+  buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
   /** Match and link as usual, but never draft: the row stays unmatched. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason; nothing else happens. */
@@ -204,6 +227,17 @@ export interface IngestOptions {
    * IGNORED with this reason instead of drafting or leaving it unmatched.
    */
   ignoreIfUnmatched?: string;
+}
+
+/**
+ * An issued document becomes an invoice only in euro. The myDATA
+ * documentation says the rate is the one "against euro" but never says the
+ * amounts are always euro, so a document in another currency stays unmatched
+ * for a person to see, like an unsupported currency on the received side.
+ * No currency means euro (the default of the format).
+ */
+export function isEuroOrUnstated(currency: string | null): boolean {
+  return currency === null || currency.toUpperCase() === "EUR";
 }
 
 async function hasOpenFlag(
@@ -239,6 +273,7 @@ export async function isLegitimatelyUnmatched(
   const [row] = await db
     .select({
       kind: inboundDocuments.kind,
+      source: inboundDocuments.source,
       currency: inboundDocuments.currency,
       issueDate: inboundDocuments.issueDate,
     })
@@ -248,6 +283,9 @@ export async function isLegitimatelyUnmatched(
     );
   if (!row || row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return true;
   if (await hasOpenFlag(orgId, rowId)) return true;
+  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    return !isEuroOrUnstated(row.currency);
+  }
   return !(await canDraftWithRealRate(orgId, {
     currency: row.currency,
     issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
@@ -364,14 +402,19 @@ export async function settleStoredRow(
     // The target vanished between match and link: treat the record as unmatched.
   }
 
-  if (match.kind === "possible_duplicate" || match.kind === "amount_mismatch") {
+  if (
+    match.kind === "possible_duplicate" ||
+    match.kind === "amount_mismatch" ||
+    match.kind === "number_conflict"
+  ) {
     const flagId = await createFlag(
       orgId,
-      match.kind === "amount_mismatch"
-        ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
-        : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      match.target.id,
-      { id: row.id, amount: row.amount ?? "0" },
+      FLAG_KIND_BY_MATCH[match.kind],
+      match.target,
+      {
+        id: row.id,
+        amount: row.amount ?? "0",
+      },
     );
     return {
       kind: "flagged",
@@ -398,8 +441,19 @@ export async function settleStoredRow(
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 
+  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    if (
+      options.manualOnly ||
+      !options.buildInvoice ||
+      !isEuroOrUnstated(row.currency)
+    ) {
+      return { kind: "unmatched", inboundDocumentId: row.id };
+    }
+    const { invoiceId } = await options.buildInvoice(row);
+    return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+  }
+
   if (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED ||
     options.manualOnly ||
     !(await canDraftWithRealRate(orgId, {
       currency: row.currency,
@@ -416,6 +470,12 @@ export async function settleStoredRow(
  * Finishes a stored row that is still UNMATCHED with no target, for example
  * after a crash between the insert and the link. Returns null when the row is
  * not in that state. A flag that already exists is not raised twice.
+ *
+ * Runs in the organisation's turn (`withOrgLock`), like ingest, and reads the
+ * row again inside it: of two parallel resumes the second finds the row
+ * linked and returns null. The link step claims the row only while it is
+ * still UNMATCHED, so a row the user ignored meanwhile stays ignored. Throws
+ * `OrgLockTimeoutError` before anything changes when the turn does not come.
  */
 export async function resumeSourceRecord(
   orgId: string,

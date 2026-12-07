@@ -4,6 +4,7 @@ import { revenueTrendInsight } from "../lib/reports/insights/revenue-trend";
 import { overdueInvoicesInsight } from "../lib/reports/insights/overdue-invoices";
 import { topClientInsight } from "../lib/reports/insights/top-client";
 import { expenseSpikeInsight } from "../lib/reports/insights/expense-spike";
+import { vatFilingInsight } from "../lib/reports/insights/vat-filing";
 import { generateInsights } from "../lib/reports/insights/index";
 
 function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
@@ -17,7 +18,11 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     outstanding: { total: 0, overdueTotal: 0, overdueCount: 0 },
     revenueByClient: [],
     countryCode: null,
+    currency: "EUR",
+    vatRegistered: true,
     period: "month",
+    today: "2026-12-10",
+    periodUnfinished: false,
     ...overrides,
   };
 }
@@ -47,6 +52,16 @@ describe("revenueTrendInsight", () => {
     expect(card).toBeNull();
   });
 
+  it("returns null while the period is unfinished, whatever the change", () => {
+    const card = revenueTrendInsight(
+      makeCtx({
+        revenue: { total: 1000, previousTotal: 10000 },
+        periodUnfinished: true,
+      }),
+    );
+    expect(card).toBeNull();
+  });
+
   it("returns null when no previous data", () => {
     const card = revenueTrendInsight(
       makeCtx({ revenue: { total: 10000, previousTotal: null } }),
@@ -69,6 +84,17 @@ describe("overdueInvoicesInsight", () => {
     expect(card).not.toBeNull();
     expect(card!.type).toBe("risk");
     expect(card!.action?.href).toBe("/invoices?filter=overdue");
+  });
+
+  it("names the overdue amount in the organisation's currency", () => {
+    const card = overdueInvoicesInsight(
+      makeCtx({
+        currency: "USD",
+        outstanding: { total: 500, overdueTotal: 100, overdueCount: 1 },
+      }),
+    );
+    expect(card!.money).toEqual({ amount: { amount: 100, currency: "USD" } });
+    expect(card!.values).toEqual({ count: 1 });
   });
 
   it("returns null when no overdue", () => {
@@ -108,8 +134,8 @@ describe("topClientInsight", () => {
     );
     expect(card).not.toBeNull();
     expect(card!.type).toBe("info");
-    expect(card!.description).toContain("Big Corp");
-    expect(card!.description).toContain("60%");
+    expect(card!.values).toEqual({ client: "Big Corp" });
+    expect(card!.percent).toEqual({ percent: 60 });
   });
 
   it("returns null when max client is 40%", () => {
@@ -177,7 +203,7 @@ describe("expenseSpikeInsight", () => {
     );
     expect(card).not.toBeNull();
     expect(card!.type).toBe("risk");
-    expect(card!.description).toContain("Software");
+    expect(card!.values?.category).toBe("Software");
   });
 
   it("returns null when categories are balanced", () => {
@@ -271,7 +297,11 @@ describe("InsightCard.icon shape", () => {
         },
       ],
       countryCode: "GR",
+      currency: "EUR",
+      vatRegistered: true,
       period: "month",
+      today: "2026-12-10",
+      periodUnfinished: false,
     };
     const cards = generateInsights(trippyCtx);
     expect(cards.length).toBeGreaterThan(0);
@@ -311,6 +341,65 @@ describe("generateInsights", () => {
     }
     if (firstInfo >= 0 && firstSuccess >= 0) {
       expect(firstInfo).toBeLessThan(firstSuccess);
+    }
+  });
+});
+
+describe("vatFilingInsight", () => {
+  const gr = (today: string) => makeCtx({ countryCode: "GR", today });
+
+  it.each([
+    ["2026-12-15", "vatEndsInTitle", 16],
+    ["2026-12-30", "vatEndsInTitle", 1],
+    ["2026-12-31", "vatEndsTodayTitle", 0],
+    ["2026-03-20", "vatEndsInTitle", 11],
+  ])("on %s says %s with %i days", (today, titleKey, days) => {
+    const card = vatFilingInsight(gr(today));
+    expect(card?.titleKey).toBe(titleKey);
+    expect(card?.values).toEqual({ days });
+  });
+
+  it("stays quiet more than 20 days before the quarter ends", () => {
+    expect(vatFilingInsight(gr("2026-12-10"))).toBeNull();
+  });
+
+  it("names no amount", () => {
+    const card = vatFilingInsight(gr("2026-12-15"))!;
+    expect(card.money).toBeUndefined();
+    expect(Object.keys(card.values ?? {})).toEqual(["days"]);
+  });
+
+  it("is absent when the organisation is not registered for VAT", () => {
+    expect(
+      vatFilingInsight({ ...gr("2026-12-15"), vatRegistered: false }),
+    ).toBeNull();
+  });
+
+  it("is absent without a VAT report", () => {
+    expect(vatFilingInsight(makeCtx({ today: "2026-12-15" }))).toBeNull();
+  });
+});
+
+describe("the insights that stay", () => {
+  it("never produce a tax reserve, cash flow or unpaid ageing card", () => {
+    const cards = generateInsights(
+      makeCtx({
+        countryCode: "GR",
+        today: "2026-12-30",
+        revenue: { total: 50000, previousTotal: 10000 },
+        outstanding: { total: 9000, overdueTotal: 4000, overdueCount: 2 },
+      }),
+    );
+    const ids = cards.map((c) => c.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "revenue-trend",
+        "overdue-invoices",
+        "vat-filing",
+      ]),
+    );
+    for (const gone of ["tax-set-aside", "cash-flow", "unpaid-aging"]) {
+      expect(ids).not.toContain(gone);
     }
   });
 });
