@@ -94,6 +94,8 @@ describe("mock chat model scripts", () => {
     expect(text(withOutput({ type: "error-text", value: "boom" }))).toBe(
       "The data could not be loaded.",
     );
+    // A rejected draft is not a failed lookup.
+    expect(text(withOutput({ type: "execution-denied" }))).toBe("Done.");
   });
 
   it("streams the slow script as one text delta per word", () => {
