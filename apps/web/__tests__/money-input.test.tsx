@@ -301,6 +301,7 @@ describe("MoneyInput typed key by key gives what a paste gives", () => {
     ["eu", "62.5", "62.5", "62,5"],
     ["eu", "1.234,56", "1234.56", "1.234,56"],
     ["eu", "12.345,6", "12345.6", "12.345,6"],
+    ["eu", "12.345", "12345", "12.345"],
     ["eu", "1.0005", "1.00", "1,00"],
     ["us", "1,000", "1000", "1,000"],
     ["us", "42.50", "42.50", "42.50"],
@@ -320,6 +321,12 @@ describe("MoneyInput typed key by key gives what a paste gives", () => {
       expect(typed.saved).toBe(paste(format, text));
     },
   );
+
+  it("a minus typed where negatives are not allowed is dropped, as before", async () => {
+    const typed = await typeThroughBlur("eu", "-5");
+    expect(typed.saved).toBe("5");
+    expect(typed.shown).toBe("5");
+  });
 
   it("quantity: typing 1.500 stays 1.500", async () => {
     const typed = await typeThroughBlur("eu", "1.500", 4);
