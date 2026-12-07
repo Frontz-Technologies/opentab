@@ -24,6 +24,8 @@ export type SessionContext = {
     email: string | null;
     setupCompletedSteps: string[];
     isDemo: boolean;
+    /** null = not set; reports detect it. */
+    vatRegistered: boolean | null;
   };
   role: "owner" | "admin" | "member" | "accountant";
 };
@@ -76,6 +78,7 @@ export async function getSession(): Promise<SessionContext | null> {
       email: org.email ?? null,
       setupCompletedSteps: (org.setupCompletedSteps as string[]) || [],
       isDemo: org.isDemo,
+      vatRegistered: org.vatRegistered ?? null,
     },
     role: membership.role as SessionContext["role"],
   };
