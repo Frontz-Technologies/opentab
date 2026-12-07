@@ -1,0 +1,256 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { createTestDb } from "@opentab/db/test-utils";
+import { and, eq } from "drizzle-orm";
+import {
+  organisations,
+  contacts,
+  invoices,
+  invoiceItems,
+  creditNotes,
+  creditNoteItems,
+  expenses,
+  expenseGroups,
+  expenseCategories,
+} from "@opentab/db/schema";
+
+// Commit regressions: the same invoice or credit-note file imported twice,
+// and the category and exchange rate of imported expenses.
+
+const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  getSessionMock: vi.fn(),
+  fakeFileBuffer: { current: Buffer.from("") },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("@/lib/activities/record", () => ({
+  recordActivity: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  getImportTempFile: async () => fakeFileBuffer.current,
+  deleteTempFile: async () => undefined,
+  storeImportTempFile: async () => "test-key",
+}));
+// 1 USD = 0.92 EUR; a rate for anything else is "not available".
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async (_date: Date, from: string) => {
+    if (from === "USD") return { rate: 0.92 };
+    throw new Error("no rate");
+  }),
+}));
+
+import { commitImport } from "../../app/(app)/import/[entity]/actions";
+
+function rowsToCsv(rows: Record<string, string>[]): string {
+  const headers = Object.keys(rows[0]);
+  const lines = [headers.join(",")];
+  for (const row of rows) lines.push(headers.map((h) => row[h]).join(","));
+  return lines.join("\n");
+}
+
+async function commit(
+  entityKey: string,
+  rows: Record<string, string>[],
+  autoCreateToggles: Record<string, boolean> = {},
+) {
+  fakeFileBuffer.current = Buffer.from(rowsToCsv(rows));
+  const mapping = Object.fromEntries(
+    Object.keys(rows[0]).map((h) => [h, h]),
+  ) as Record<string, string>;
+  return commitImport({
+    entityKey,
+    importId: "tmp_00000000-0000-4000-8000-000000000000",
+    mapping,
+    skippedByUser: [],
+    autoCreateToggles,
+  });
+}
+
+describe("commitImport: re-import, category and exchange rate", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let categoryId: string;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+
+    const [org] = await ctx.db
+      .insert(organisations)
+      .values({ name: "Test", slug: "t-import-reimport", countryCode: "GR" })
+      .returning();
+    orgId = org.id;
+    await ctx.db.insert(contacts).values({ orgId, displayName: "Acme Co" });
+    await ctx.db
+      .insert(expenseGroups)
+      .values({ code: "other", nameEn: "Other" })
+      .onConflictDoNothing();
+    const [category] = await ctx.db
+      .insert(expenseCategories)
+      .values({ orgId, groupCode: "other", code: "TRAVEL", name: "Travel" })
+      .returning();
+    categoryId = category.id;
+
+    getSessionMock.mockResolvedValue({
+      org: { id: orgId },
+      user: { id: "user-1" },
+      role: "owner",
+    });
+  });
+  afterAll(async () => teardown());
+
+  const lineRows = (extra: Record<string, string>) =>
+    [
+      { itemName: "Hours", unitPrice: "100.00" },
+      { itemName: "Setup", unitPrice: "25.00" },
+    ].map((l) => ({
+      issueDate: "2026-04-25",
+      contactName: "Acme Co",
+      total: "155.00",
+      quantity: "1",
+      taxRate: "24",
+      ...extra,
+      ...l,
+    }));
+
+  it("importing the same invoice file twice keeps two lines and the same VAT", async () => {
+    const rows = lineRows({ invoiceNumber: "INV-R1" });
+    await commit("invoices", rows);
+    await commit("invoices", rows);
+
+    const [header] = await dbHolder.current
+      .select()
+      .from(invoices)
+      .where(eq(invoices.invoiceNumber, "INV-R1"));
+    const items = await dbHolder.current
+      .select()
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, header.id));
+    expect(items).toHaveLength(2);
+    expect(header.taxAmount).toBe("30.00");
+    expect(header.subtotal).toBe("125.00");
+  });
+
+  it("importing the same credit-note file twice keeps two lines and the same VAT", async () => {
+    const rows = lineRows({ creditNoteNumber: "CN-R1", reason: "return" });
+    await commit("credit-notes", rows);
+    await commit("credit-notes", rows);
+
+    const [header] = await dbHolder.current
+      .select()
+      .from(creditNotes)
+      .where(eq(creditNotes.creditNoteNumber, "CN-R1"));
+    const items = await dbHolder.current
+      .select()
+      .from(creditNoteItems)
+      .where(eq(creditNoteItems.creditNoteId, header.id));
+    expect(items).toHaveLength(2);
+    expect(header.taxAmount).toBe("30.00");
+  });
+
+  const expenseRow = (extra: Record<string, string>) => ({
+    expenseDate: "2026-04-25",
+    total: "100.00",
+    ...extra,
+  });
+  const expenseByNumber = async (n: string) =>
+    (
+      await dbHolder.current
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.orgId, orgId), eq(expenses.expenseNumber, n)))
+    )[0];
+
+  it("keeps the category column, by code or by name", async () => {
+    await commit("expenses", [
+      expenseRow({
+        expenseNumber: "X-CAT-1",
+        categoryCode: "travel",
+        categoryName: "",
+      }),
+      expenseRow({
+        expenseNumber: "X-CAT-2",
+        categoryCode: "",
+        categoryName: "Travel",
+      }),
+      expenseRow({
+        expenseNumber: "X-CAT-3",
+        categoryCode: "",
+        categoryName: "Nowhere",
+      }),
+    ]);
+    expect((await expenseByNumber("X-CAT-1")).categoryId).toBe(categoryId);
+    expect((await expenseByNumber("X-CAT-2")).categoryId).toBe(categoryId);
+    expect((await expenseByNumber("X-CAT-3")).categoryId).toBeNull();
+  });
+
+  it("stores the exchange rate of a foreign-currency expense", async () => {
+    await commit("expenses", [
+      expenseRow({ expenseNumber: "X-FX-1", currencyCode: "USD" }),
+      expenseRow({ expenseNumber: "X-FX-2", currencyCode: "EUR" }),
+    ]);
+    expect((await expenseByNumber("X-FX-1")).exchangeRate).toBe("0.920000");
+    expect((await expenseByNumber("X-FX-2")).exchangeRate).toBe("1.000000");
+  });
+
+  it("blocks a row whose currency has no rate instead of storing rate 1", async () => {
+    const result = await commit("expenses", [
+      expenseRow({ expenseNumber: "X-FX-3", currencyCode: "XYZ" }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect(await expenseByNumber("X-FX-3")).toBeUndefined();
+  });
+
+  it("keeps the whole row in the error file when its rate is missing", async () => {
+    const result = await commit("expenses", [
+      expenseRow({
+        expenseNumber: "X-FX-4",
+        currencyCode: "XYZ",
+        taxAmount: "24.00",
+        supplierName: "Supplier SA",
+      }),
+    ]);
+    expect(result).toMatchObject({ failed: 1 });
+    const csv = (result as { errorCsv: string }).errorCsv;
+    expect(csv).toContain("24.00");
+    expect(csv).toContain("Supplier SA");
+  });
+
+  it("uses the organisation's currency and seeded categories for a new org", async () => {
+    const [usdOrg] = await dbHolder.current
+      .insert(organisations)
+      .values({
+        name: "Usd",
+        slug: "t-import-usd",
+        countryCode: "GR",
+        defaultCurrency: "USD",
+      })
+      .returning();
+    getSessionMock.mockResolvedValue({
+      org: { id: usdOrg.id },
+      user: { id: "user-2" },
+      role: "owner",
+    });
+    await commit("expenses", [
+      expenseRow({ expenseNumber: "X-USD-1", categoryCode: "gr_travel" }),
+    ]);
+    const [row] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, usdOrg.id));
+    expect(row.currencyCode).toBe("USD");
+    expect(row.exchangeRate).toBe("1.000000");
+    expect(row.categoryId).not.toBeNull();
+  });
+});
