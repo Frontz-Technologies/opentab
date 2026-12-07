@@ -67,7 +67,8 @@ export async function inOneTransaction<T>(
 }
 
 /**
- * The step before every link of a stored row: takes the row while it is still
+ * The step before a link of a stored row to an expense (not the flag actions,
+ * invoice links or the myDATA builder): takes the row while it is still
  * unmatched (and unflagged, unless the flag is closed here), and closes the
  * flag. False means someone else got there first, or the flag was settled
  * elsewhere: the caller must change nothing more.
