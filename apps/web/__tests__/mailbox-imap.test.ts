@@ -48,6 +48,7 @@ import {
   saveMailboxAccount,
   testMailboxConnection,
   pollMailbox,
+  OwnSideFault,
   type MailboxMessage,
 } from "@/lib/mailbox";
 
@@ -459,6 +460,20 @@ describe("mailbox imap", () => {
       expect((await syncRow()).lastCountsJson).toMatchObject({ skipped: 1 });
       expect((await syncRow()).cursorJson).not.toHaveProperty("failedUid");
       expect((await poll(failOn2)).seen).toEqual([]);
+    });
+
+    it("never counts a fault of our own side against the mail", async () => {
+      setMessages([msg(1), msg(2)]);
+      const storageDown = async (m: MailboxMessage) => {
+        if (m.uid === 2) throw new OwnSideFault();
+      };
+      for (let i = 0; i < 5; i++) {
+        const run = await poll(storageDown);
+        expect(run.outcome).toEqual({ kind: "error", code: "handler_failed" });
+      }
+      expect((await syncRow()).cursorJson).not.toHaveProperty("failCount");
+      // the mail is still there when our side is back
+      expect((await poll()).seen).toEqual([2]);
     });
 
     it("counts failures per message, not across messages", async () => {
