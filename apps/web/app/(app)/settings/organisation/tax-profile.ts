@@ -1,5 +1,5 @@
 import type { CountryProvider } from "@/lib/country";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 import type { SessionContext } from "@/lib/session";
 import type { CompanyFormData } from "./company-form";
 
@@ -13,7 +13,7 @@ export function efkaOptions(
   return (
     categories?.map((c) => ({
       value: String(c.level),
-      label: label(c.level, formatCurrencyCompact(c.monthly)),
+      label: label(c.level, formatMoney(c.monthly, "EUR", { compact: "auto" })),
     })) ?? null
   );
 }
