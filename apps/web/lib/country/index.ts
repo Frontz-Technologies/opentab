@@ -10,6 +10,9 @@ export type {
   TaxCodeMapping,
 } from "./types";
 
+export { encryptField, decryptField } from "./crypto";
+export { throttleTestConnection } from "./test-connection-throttle";
+
 const providers = new Map<string, CountryProvider>();
 providers.set("GR", greeceProvider);
 
