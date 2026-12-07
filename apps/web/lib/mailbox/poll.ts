@@ -11,7 +11,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError, OwnSideFault, StopRun } from "./errors";
+import { mapImapError, OwnSideFault, refusedFileName, StopRun } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
 import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
@@ -206,11 +206,15 @@ interface HandleResult {
 }
 
 /** Records a message given up for good, and tells the caller before moving on. */
-async function giveUp(ctx: RunContext, message: MailboxMessage): Promise<void> {
-  await ctx.onSkipped?.({ uid: message.uid, date: message.date });
+async function giveUp(
+  ctx: RunContext,
+  message: MailboxMessage,
+  name: string,
+): Promise<void> {
+  await ctx.onSkipped?.({ uid: message.uid, date: message.date, name });
   const item = {
     reason: "handler_failed",
-    name: "",
+    name,
     date: message.date ? message.date.toISOString().slice(0, 10) : null,
     uid: message.uid,
   };
@@ -245,6 +249,7 @@ async function handleMessages(
     let stopRun = false;
     let lost = false;
     let ownSide = false;
+    let fileName = "";
     try {
       await ctx.onMessage(message);
     } catch (err) {
@@ -252,6 +257,7 @@ async function handleMessages(
       else {
         failure = true;
         ownSide = err instanceof OwnSideFault;
+        fileName = refusedFileName(err);
         // A dropped connection is counted against the mail like any failure
         // (a mail that always kills the connection is still given up), but
         // the run reports it as a connection error.
@@ -279,7 +285,7 @@ async function handleMessages(
       cursor.failedUid === message.uid ? (cursor.failCount ?? 0) + 1 : 1;
     if (runs >= MAX_FAILED_RUNS) {
       try {
-        await giveUp(ctx, message);
+        await giveUp(ctx, message, fileName);
         const next = advance(cursor, message.uid);
         await saveCursor(ctx, next);
         cursor = next;

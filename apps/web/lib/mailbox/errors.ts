@@ -126,3 +126,17 @@ export function isDatabaseDataFault(err: unknown): boolean {
   }
   return false;
 }
+
+const refusedFiles = new WeakMap<object, string>();
+
+/** Remembers the (safe) name of the file whose storing raised `err`. */
+export function rememberRefusedFile(err: unknown, name: string): void {
+  if (typeof err === "object" && err !== null) refusedFiles.set(err, name);
+}
+
+/** The name remembered for `err`, or an empty string. */
+export function refusedFileName(err: unknown): string {
+  return typeof err === "object" && err !== null
+    ? (refusedFiles.get(err) ?? "")
+    : "";
+}

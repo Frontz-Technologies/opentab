@@ -9,6 +9,7 @@ import {
   isDatabaseDataFault,
   mapImapError,
   OwnSideFault,
+  rememberRefusedFile,
   StopRun,
 } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
@@ -142,10 +143,11 @@ export function createMessageHandler(
           return;
         }
         await ensureRoom(mayStage, local, tally);
+        const fileName = safeFileName(part.name, type.ext);
         const outcome = await deps
           .stage(orgId, {
             buffer: read.buffer,
-            name: safeFileName(part.name, type.ext),
+            name: fileName,
             mimeType: type.mime as
               | "application/pdf"
               | "image/jpeg"
@@ -157,9 +159,12 @@ export function createMessageHandler(
             // Input the store or the database refuses is the mail's fault and
             // counts against it. Anything else (storage, connection) is ours
             // and counts for nothing.
-            throw err instanceof ZodError || isDatabaseDataFault(err)
-              ? err
-              : new OwnSideFault();
+            if (err instanceof ZodError || isDatabaseDataFault(err)) {
+              // Kept, so a mail given up later can be listed by this name.
+              rememberRefusedFile(err, fileName);
+              throw err;
+            }
+            throw new OwnSideFault();
           });
         if (outcome.kind === "duplicate") {
           local.known = (local.known ?? 0) + 1;

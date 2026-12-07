@@ -6,6 +6,7 @@ import {
   classifyExtraction,
   completeSourceRecord,
   getStagedSource,
+  isLegitimatelyUnmatched,
   ignoreStagedSource,
   markSourceSettled,
   NOT_INVOICE_REASON,
@@ -102,6 +103,7 @@ export async function processSourceRecord(
       if (outcome && outcome.kind !== "unmatched") {
         await markSourceSettled(orgId, id);
       }
+      await tryAgainIfUnsettled(orgId, id, outcome);
     }
     return { status: "skipped" };
   }
@@ -190,8 +192,9 @@ async function readAndSettle(
     );
     return { status: "incomplete" };
   }
+  let outcome;
   try {
-    await completeSourceRecord(orgId, id, verdict.record);
+    outcome = await completeSourceRecord(orgId, id, verdict.record);
   } catch (err) {
     // A reading the schema rejects never gets better: it becomes a to-do.
     if (err instanceof ZodError) {
@@ -204,5 +207,23 @@ async function readAndSettle(
     });
     throw new Error("settle_failed");
   }
+  await tryAgainIfUnsettled(orgId, id, outcome);
   return { status: "done" };
+}
+
+/**
+ * A file that was read and saved but ended with no link, expense or flag must
+ * be settled again unless it is meant to stay open (a credit note, a currency
+ * with no rate). Settling can fail without an error, for example when the rate
+ * service is down for a moment: the retry is then queued, not left to the
+ * slow sweep. The saved reading is used again; the model is not called.
+ */
+async function tryAgainIfUnsettled(
+  orgId: string,
+  id: string,
+  outcome: { kind: string } | null,
+): Promise<void> {
+  if (outcome?.kind !== "unmatched") return;
+  if (await isLegitimatelyUnmatched(orgId, id)) return;
+  throw new Error("settle_failed");
 }

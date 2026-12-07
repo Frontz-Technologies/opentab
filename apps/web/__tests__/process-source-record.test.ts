@@ -85,6 +85,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
+import { getFxRateWithFallback } from "@/lib/fx";
 import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import {
@@ -495,6 +496,36 @@ describe("process-source-record", () => {
         (row?.rawPayloadJson as { read: { settled?: boolean } }).read.settled,
       ).toBe(true);
       expect(ai.extract).not.toHaveBeenCalled();
+    });
+
+    it("tries a read file again when settling left it with no expense and no flag", async () => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(
+        reading({ currency: "USD", documentNumber: "USD-7" }),
+      );
+      // The rate service is down for this one try: the file is read and
+      // saved, but not drafted.
+      vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
+        new Error("rate service down"),
+      );
+      await expect(run(orgA, id)).rejects.toThrow(/^settle_failed$/);
+      const left = await getStagedSource(orgA, id);
+      expect(left?.matchedExpenseId).toBeNull();
+      // The next try finishes it, without a second call to the model.
+      expect(await run(orgA, id)).toEqual({ status: "skipped" });
+      const done = await getStagedSource(orgA, id);
+      expect(done?.matchedExpenseId).toBeTruthy();
+      expect(ai.extract).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a file with no rate for its currency as a to-do, not a retry loop", async () => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(
+        reading({ currency: "RSD", documentNumber: "RSD-8" }),
+      );
+      expect(await run(orgA, id)).toEqual({ status: "done" });
+      expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeNull();
+      expect(await run(orgA, id)).toEqual({ status: "skipped" });
     });
   });
 

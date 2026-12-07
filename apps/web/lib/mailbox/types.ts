@@ -80,11 +80,13 @@ export interface PollOptions {
    * cursor moves past it. If it throws, the message is not skipped yet and the
    * next run calls it again. Two runs at once can both call the handler and
    * this for one message before one of them loses the cursor, so both must
-   * be safe to repeat. Pass no subject, sender or name onwards.
+   * be safe to repeat. Pass no subject or sender onwards.
    */
   onSkipped?: (info: {
     uid: number;
     date: Date | null;
+    /** The safe name of the file the database refused, when it was one. */
+    name?: string;
   }) => void | Promise<void>;
   /**
    * Counts the handler collects. The caller keeps this object and changes it

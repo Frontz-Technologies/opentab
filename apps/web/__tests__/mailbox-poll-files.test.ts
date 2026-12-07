@@ -50,6 +50,7 @@ import {
   resetMailboxCursor,
   type MailboxMessage,
 } from "@/lib/mailbox";
+import { rememberRefusedFile } from "@/lib/mailbox/errors";
 
 const base = {
   preset: "custom" as const,
@@ -205,6 +206,26 @@ describe("mailbox poll: files groundwork", () => {
     expect((await syncRow()).cursorJson).toBeNull();
     await pollMailbox(orgId, async (m) => void seen.push(m.uid));
     expect(seen).toEqual([1, 2]);
+  });
+
+  it("lists a mail given up for a file the database refused by that file's name", async () => {
+    setMessages([msg(1)]);
+    const refused = async () => {
+      const err = new Error("refused");
+      rememberRefusedFile(err, "bill.pdf");
+      throw err;
+    };
+    const named: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await pollMailbox(orgId, refused, {
+        onSkipped: (info) => void named.push(info.name ?? ""),
+      });
+    }
+    expect(named).toEqual(["bill.pdf"]);
+    const counts = (await syncRow()).lastCountsJson as {
+      givenUp?: { name: string }[];
+    };
+    expect(counts.givenUp).toMatchObject([{ name: "bill.pdf" }]);
   });
 
   it("keeps a given-up mail in the saved counts until the cursor is reset", async () => {
