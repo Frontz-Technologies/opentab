@@ -245,17 +245,20 @@ describe("updateExpense on an expense without line items", () => {
     expect((await rowOf(e.id)).currencyCode).toBe("EUR");
   });
 
-  it("a save without lines adds nothing to the input VAT report; entering a line does", async () => {
+  it("a save without lines leaves the input VAT report as it was; entering a line keeps the rate", async () => {
     const e = await importedExpense({ expenseDate: "2031-07-10" });
     const range = [new Date("2031-07-01"), new Date("2031-07-31")] as const;
-    // Lines carry the VAT rate: an expense without lines is not in the report.
-    expect(await getInputVat(orgId, ...range, dbHolder.current)).toEqual([]);
+    // An expense without lines counts from its header.
+    const before = await getInputVat(orgId, ...range, dbHolder.current);
+    expect(before.map((r) => r.rate)).toEqual([24]);
     const result = await updateExpense(
       e.id,
       form([], { notes: "vat", expenseDate: "2031-07-10" }),
     );
     expect(result).toEqual({ success: true });
-    expect(await getInputVat(orgId, ...range, dbHolder.current)).toEqual([]);
+    expect(await getInputVat(orgId, ...range, dbHolder.current)).toEqual(
+      before,
+    );
 
     await updateExpense(
       e.id,
