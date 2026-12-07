@@ -275,7 +275,18 @@ describe("mailbox poll job", () => {
     await processMailboxPoll({ orgId });
     expect(queued).toEqual([stale]);
 
+    // A file waiting for AI is not queued while AI is off.
     queued.length = 0;
+    await db()
+      .update(inboundDocuments)
+      .set({
+        rawPayloadJson: { read: { state: "no_ai" } },
+        updatedAt: new Date(Date.now() - 20 * 60_000),
+      })
+      .where(eq(inboundDocuments.id, stale));
+    await processMailboxPoll({ orgId });
+    expect(queued).toEqual([]);
+
     await db()
       .update(mailboxAccounts)
       .set({ enabled: false })

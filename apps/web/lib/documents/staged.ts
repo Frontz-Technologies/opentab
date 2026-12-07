@@ -150,7 +150,10 @@ export async function listWaitingSources(
   orgId: string,
   before: Date,
   limit = 50,
+  opts: { includeNoAi?: boolean } = {},
 ): Promise<string[]> {
+  const states: StoredReadState[] = [READ_STATE.PENDING, READ_STATE.STOPPED];
+  if (opts.includeNoAi) states.push(READ_STATE.NO_AI);
   const rows = await db
     .select({ id: inboundDocuments.id })
     .from(inboundDocuments)
@@ -162,7 +165,10 @@ export async function listWaitingSources(
         isNull(inboundDocuments.amount),
         isNotNull(inboundDocuments.filePath),
         lt(inboundDocuments.updatedAt, before),
-        sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${READ_STATE.PENDING}, ${READ_STATE.NO_AI}, ${READ_STATE.STOPPED})`,
+        sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
+          states.map((s) => sql`${s}`),
+          sql`, `,
+        )})`,
       ),
     )
     .orderBy(inboundDocuments.updatedAt)

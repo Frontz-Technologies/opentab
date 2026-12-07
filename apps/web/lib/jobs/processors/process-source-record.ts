@@ -102,7 +102,12 @@ export async function processSourceRecord(
     return await readAndSettle(orgId, id, row, allowed.secret);
   } catch (err) {
     log.warn("reading a file failed", {
-      code: err instanceof Error ? err.message : "unknown",
+      // Only our own codes: other messages can hold what the model read.
+      code:
+        err instanceof Error &&
+        ["read_failed", "settle_failed"].includes(err.message)
+          ? err.message
+          : "unknown",
       finalAttempt: opts.finalAttempt,
     });
     if (opts.finalAttempt) {

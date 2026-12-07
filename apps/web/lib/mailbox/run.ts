@@ -2,6 +2,7 @@ import "server-only";
 import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 import { countSourceFilesSince, listWaitingSources } from "@/lib/documents";
+import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { getAccountRow, isMailboxEnabled } from "./account";
@@ -79,9 +80,18 @@ async function recordGivenUp(
  */
 async function sweep(orgId: string): Promise<number> {
   if (!(await isMailboxEnabled(orgId))) return 0;
+  // Files waiting for AI are queued only once AI could read them, so a switched
+  // off organisation does not fill the read queue with no-op jobs.
+  const settings = await getAiSettings(orgId);
+  const aiReady =
+    isFeatureEnabled("extraction") &&
+    !(settings && (!settings.enabled || !settings.receiptExtractionEnabled)) &&
+    (await getAiSettingsSecret(orgId, "extraction")) !== null;
   const ids = await listWaitingSources(
     orgId,
     new Date(Date.now() - SWEEP_AFTER_MS),
+    50,
+    { includeNoAi: aiReady },
   );
   let queued = 0;
   for (const id of ids) {
@@ -136,6 +146,8 @@ export async function processMailboxPoll(
 
   const outcome = await pollMailbox(orgId, createMessageHandler(orgId, tally), {
     shouldStop,
+    // Three polls run at once, so one slow server must not hold a slot long.
+    totalTimeoutMs: 3 * 60_000,
     onSkipped: (info) => recordGivenUp(orgId, row.id, info),
     tally,
   });
