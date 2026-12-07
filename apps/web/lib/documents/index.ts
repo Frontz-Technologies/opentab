@@ -87,9 +87,14 @@ export {
 } from "./expire-files";
 export { completeSourceRecord } from "./complete";
 export type { CompleteOutcome } from "./complete";
-export { classifyExtraction } from "./classify-extraction";
-export type { Classification, ReadRecord } from "./classify-extraction";
+export { classifyExtraction, usableFields } from "./classify-extraction";
+export type {
+  Classification,
+  ReadRecord,
+  UsableFields,
+} from "./classify-extraction";
 export { countOpenMailFiles } from "./read-counts";
+export { saveIncompleteReading, savedTotal } from "./incomplete";
 export { readStateOf, storedReadState, READ_STATE } from "./read-state";
 export type { ReadState, StoredReadState } from "./read-state";
 export type {

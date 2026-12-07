@@ -69,6 +69,8 @@ describe("classifyExtraction", () => {
     ["no vendor name and no VAT id", { vendorName: null, vendorVat: null }],
     ["a control character in the name", { vendorName: "Acme\u0000SA" }],
     ["a newline in the number", { documentNumber: "A\n12" }],
+    ["a total of 1,234 (could be 1 234 or 1.234)", { totalAmount: "1,234" }],
+    ["a total of 1.234 (could be 1 234 or 1.234)", { totalAmount: "1.234" }],
     ["a hex total", { totalAmount: "0x10" }],
     ["an exponent total", { totalAmount: "1e3" }],
     ["a name over 255 characters", { vendorName: "a".repeat(256) }],
