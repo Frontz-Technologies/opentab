@@ -46,9 +46,16 @@ describe("password reset", { timeout: 60_000 }, () => {
     await auth.api.signUpEmail({
       body: { name: "Reset User", email: EMAIL, password: OLD_PASSWORD },
     });
-    await auth.api.signInEmail({
+    const signIn = await auth.api.signInEmail({
       body: { email: EMAIL, password: OLD_PASSWORD },
+      asResponse: true,
     });
+    const cookie = signIn.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const headers = new Headers({ cookie });
+    expect((await auth.api.getSession({ headers }))?.user.email).toBe(EMAIL);
     const [user] = await dbHolder.current.select().from(users).limit(1);
     const userId = user!.id;
     const before = await dbHolder.current
@@ -73,6 +80,7 @@ describe("password reset", { timeout: 60_000 }, () => {
       .from(sessions)
       .where(eq(sessions.userId, userId));
     expect(after).toHaveLength(0);
+    expect(await auth.api.getSession({ headers })).toBeNull();
 
     const signedIn = await auth.api.signInEmail({
       body: { email: EMAIL, password: NEW_PASSWORD },

@@ -56,10 +56,6 @@ If you didn't request this, you can safely ignore this email.`,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 30,
-    cookieCache: {
-      enabled: true,
-      maxAge: 60 * 5,
-    },
   },
   databaseHooks: {
     user: {
