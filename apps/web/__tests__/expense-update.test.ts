@@ -341,6 +341,77 @@ describe("updateExpense", () => {
     expect((await rowOf(e.id)).total).toBe("124.00");
   });
 
+  describe("saved amounts that do not recompute", () => {
+    // After "use document amount" the lines are scaled to the document total,
+    // so the stored amounts no longer equal quantity x price x rate.
+    const seedScaled = async () => {
+      const e = await seedExpense(dbHolder.current, orgId, {
+        total: "130.00",
+        subtotal: "104.00",
+        taxAmount: "26.00",
+      });
+      await dbHolder.current
+        .update(expenseItems)
+        .set({ taxAmount: "26.00", lineTotal: "130.00" })
+        .where(eq(expenseItems.expenseId, e.id));
+      return e;
+    };
+    const link = (expenseId: string) =>
+      dbHolder.current.insert(inboundDocuments).values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: `S-${expenseId}`,
+        amount: "130.00",
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: expenseId,
+      });
+
+    it("saves a note on a locked expense and keeps the stored amounts", async () => {
+      const e = await seedScaled();
+      await link(e.id);
+      const result = await updateExpense(
+        e.id,
+        form([line({ name: "Renamed" })], { notes: "only a note" }),
+      );
+      expect(result).toEqual({ success: true });
+      const row = await rowOf(e.id);
+      expect(row.notes).toBe("only a note");
+      expect([row.subtotal, row.taxAmount, row.total]).toEqual([
+        "104.00",
+        "26.00",
+        "130.00",
+      ]);
+      const [item] = await itemsOf(e.id);
+      expect(item.name).toBe("Renamed");
+      expect([item.taxAmount, item.lineTotal]).toEqual(["26.00", "130.00"]);
+    });
+
+    it("keeps the stored amounts of an unlocked expense too", async () => {
+      const e = await seedScaled();
+      await updateExpense(e.id, form([line()], { notes: "n" }));
+      expect((await rowOf(e.id)).total).toBe("130.00");
+    });
+
+    it("recomputes when a price changes", async () => {
+      const e = await seedScaled();
+      await updateExpense(e.id, form([line({ unitPrice: "200.00" })]));
+      const row = await rowOf(e.id);
+      expect(row.total).toBe("248.00");
+      expect((await itemsOf(e.id))[0].lineTotal).toBe("248.00");
+    });
+
+    it("recomputes when the tax mode changes", async () => {
+      const e = await seedScaled();
+      await updateExpense(
+        e.id,
+        form([line()], { usesInclusiveTax: "true", notes: "n" }),
+      );
+      expect((await rowOf(e.id)).total).toBe("100.00");
+    });
+  });
+
   it("gives not found for another org, an unknown id and a bad id", async () => {
     const e = await seedExpense(dbHolder.current, otherOrgId);
     for (const id of [e.id, "00000000-0000-4000-8000-000000000000", "nope"]) {

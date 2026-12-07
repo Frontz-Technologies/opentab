@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { registerTestUser } from "./helpers";
-import { SEEDED, seedDocuments } from "./seed";
+import { SEEDED, seedDocuments, setTestUserRole } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose
 // total comes from a received document. The seeded rows come from e2e/seed.ts:
@@ -72,6 +72,21 @@ test("an expense linked to a received document keeps its total", async () => {
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
+});
+
+test("a note on a linked expense saves although its lines do not recompute", async () => {
+  await openExpense(SEEDED.linked);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  // The seeded line is tax-inclusive with 24 % and no tax amount stored.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "must stay" }),
+  ).toHaveCount(0);
+  await pickCategory();
+  await page.locator("textarea").last().fill("Note on a linked expense");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Note on a linked expense")).toBeVisible();
 });
 
 test("an imported expense without line items saves without retyping the money", async () => {
@@ -182,6 +197,35 @@ test("edits and saves an expense on a phone", async () => {
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Edited at 375")).toBeVisible();
   if (original) await page.setViewportSize(original);
+});
+
+test("an accountant sees no Edit button and cannot open the form", async () => {
+  await openExpense(SEEDED.mismatch);
+  const detailUrl = page.url();
+  await setTestUserRole("accountant");
+  try {
+    await page.goto(detailUrl);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Edit", exact: true }),
+    ).toHaveCount(0);
+    await page.goto(`${detailUrl}/edit`);
+    await expect(page).toHaveURL(detailUrl);
+  } finally {
+    await setTestUserRole("owner");
+  }
+});
+
+test("a blank line name and price are named next to the field", async () => {
+  await openExpense(SEEDED.mismatch);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  await pickCategory();
+  await page.getByPlaceholder("Item", { exact: true }).first().fill("");
+  await page.getByLabel("Unit price", { exact: true }).first().fill("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Enter a name for this line.")).toBeVisible();
+  await expect(page.getByText("Enter a price for this line.")).toBeVisible();
 });
 
 test("an unknown or malformed id gives not found", async () => {

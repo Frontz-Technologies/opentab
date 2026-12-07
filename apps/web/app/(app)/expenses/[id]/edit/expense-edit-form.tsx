@@ -20,6 +20,7 @@ import {
 } from "@/components/invoicing/line-items-builder";
 import { updateExpense } from "../../actions";
 import { SavedAmounts } from "./saved-amounts";
+import { hasFieldErrors, validateExpenseEdit } from "./validate-expense-edit";
 import {
   DetailsSection,
   NotesSection,
@@ -65,6 +66,8 @@ interface ExpenseEditFormProps {
   /** False for an imported expense: it has amounts but no line items. */
   hasItems: boolean;
   locked: boolean;
+  /** The locked amount has an open "amount differs" item in To do. */
+  hasAmountMismatchFlag: boolean;
   initial: ExpenseEditValues;
   contacts: Contact[];
   groups: ExpenseGroup[];
@@ -101,10 +104,22 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     value: ExpenseEditValues[K],
   ) => setValues((v) => ({ ...v, [key]: value }));
 
-  const selectedContact = props.contacts.find((c) => c.id === values.contactId);
   const isDirty = !saved && JSON.stringify(values) !== JSON.stringify(initial);
 
-  // The builder keeps every line's gross amount up to date.
+  // The builder keeps every line's gross amount up to date. Saved lines may
+  // not add up to the saved total (for example after the amounts were set to a
+  // document's total), so the totals are compared only once an amount changed.
+  const amountsEdited =
+    values.usesInclusiveTax !== initial.usesInclusiveTax ||
+    values.items.length !== initial.items.length ||
+    values.items.some((item, i) => {
+      const was = initial.items[i];
+      return (
+        item.quantity !== was.quantity ||
+        item.unitPrice !== was.unitPrice ||
+        item.taxRate !== was.taxRate
+      );
+    });
   const totalCents = values.items.reduce(
     (sum, item) => sum + Math.round(Number(item.lineTotal) * 100),
     0,
@@ -113,7 +128,13 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const totalMoved =
     locked &&
     !keepAmounts &&
+    amountsEdited &&
     totalCents !== Math.round(Number(savedTotal) * 100);
+
+  // Blank fields are named once the user has tried to save.
+  const [attempted, setAttempted] = useState(false);
+  const fieldErrors = validateExpenseEdit(values, !keepAmounts);
+  const shown = attempted ? fieldErrors : null;
 
   function messageFor(code: string | null): string {
     if (code === "categoryRequired") return t("categoryRequired");
@@ -128,6 +149,8 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     if (!keepAmounts && values.items.length === 0) {
       return setError(t("itemRequired"));
     }
+    setAttempted(true);
+    if (hasFieldErrors(fieldErrors)) return setError(t("fixHighlighted"));
 
     const formData = new FormData();
     formData.set("version", version);
@@ -138,14 +161,10 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     formData.set("currencyCode", values.currencyCode);
     formData.set("usesInclusiveTax", String(values.usesInclusiveTax));
     formData.set("supplierInvoiceNumber", values.supplierInvoiceNumber);
-    formData.set(
-      "contactName",
-      selectedContact?.displayName ?? values.contactName,
-    );
-    formData.set(
-      "contactVatNumber",
-      selectedContact?.vatNumber ?? values.contactVatNumber,
-    );
+    // The supplier combobox copies the contact's name and VAT number into
+    // `values` when it is picked. A contact renamed since is not re-read here.
+    formData.set("contactName", values.contactName);
+    formData.set("contactVatNumber", values.contactVatNumber);
     formData.set("description", values.description);
     formData.set("notes", values.notes);
     // No lines: the server keeps the saved amounts only if it has none either.
@@ -182,12 +201,16 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
           <Lock className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
           <div className="space-y-1">
             <p>{t("lockedBanner")}</p>
-            <Link
-              href="/documents?tab=todo"
-              className="text-primary underline underline-offset-2"
-            >
-              {t("lockedBannerLink")}
-            </Link>
+            {props.hasAmountMismatchFlag ? (
+              <Link
+                href="/documents?tab=todo"
+                className="text-primary underline underline-offset-2"
+              >
+                {t("lockedBannerLink")}
+              </Link>
+            ) : (
+              <p>{t("lockedBannerDelete")}</p>
+            )}
           </div>
         </div>
       )}
@@ -210,6 +233,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
         groups={props.groups}
         defaultCurrency={props.defaultCurrency}
         locked={locked}
+        dateError={shown?.expenseDate ? t("dateRequired") : undefined}
       />
 
       {keepAmounts ? (
@@ -246,6 +270,11 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
             usesInclusiveTax={values.usesInclusiveTax}
             currencyCode={values.currencyCode}
             showDescription={false}
+            recalcOnMount={false}
+            rowErrors={shown?.lines.map((line) => ({
+              name: line.name && t(line.name),
+              unitPrice: line.unitPrice && t(line.unitPrice),
+            }))}
           />
           {totalMoved && (
             <p role="alert" className="mt-3 text-sm text-error">

@@ -94,11 +94,13 @@ export function DetailsSection({
   groups,
   defaultCurrency,
   locked,
+  dateError,
 }: SectionProps & {
   categories: ExpenseCategory[];
   groups: ExpenseGroup[];
   defaultCurrency: string;
   locked: boolean;
+  dateError?: string;
 }) {
   const t = useTranslations("expenses");
   const locale = useLocale();
@@ -157,6 +159,11 @@ export function DetailsSection({
             }
             ariaLabel={t("expenseDate")}
           />
+          {dateError && (
+            <p role="alert" className="mt-1 text-xs text-error">
+              {dateError}
+            </p>
+          )}
         </div>
         <div>
           <label className="block text-sm font-label text-on-surface/60 mb-1">
