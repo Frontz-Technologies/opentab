@@ -115,6 +115,7 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
 
   // A second preview finds nothing left before that date.
   await page.goto("/settings/integrations/mydata");
+  await date.fill("2026-03-01");
   await shown(page.getByRole("button", { name: "Preview" })).click();
   await expect(shown(page.getByText("Nothing to change"))).toBeVisible();
 
