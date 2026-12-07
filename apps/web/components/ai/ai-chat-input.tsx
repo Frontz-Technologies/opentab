@@ -6,6 +6,9 @@ import { isToolUIPart } from "ai";
 import { Send, Square } from "lucide-react";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
 
+/** Lets the thread picker give the input focus back when its dialog closes. */
+export const AI_CHAT_INPUT_ID = "ai-chat-input";
+
 export function AiChatInput() {
   const t = useTranslations("ai");
   const [value, setValue] = useState("");
@@ -57,6 +60,7 @@ export function AiChatInput() {
     <form onSubmit={handleSubmit} className="border-t border-on-surface/10 p-4">
       <div className="flex items-end gap-3 rounded-2xl bg-surface-container-high p-3">
         <textarea
+          id={AI_CHAT_INPUT_ID}
           ref={textarea}
           value={value}
           onChange={(e) => {

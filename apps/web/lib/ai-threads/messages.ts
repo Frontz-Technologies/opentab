@@ -27,6 +27,9 @@ function approvalOf(part: unknown): Record<string, unknown> | null {
   return isToolPart(part) && isRecord(part.approval) ? part.approval : null;
 }
 
+/** Zero-width space, joiners, word joiner, BOM, directional marks. */
+const INVISIBLE = /[\u200B-\u200F\u2060\uFEFF]/g;
+
 /** NUL cannot be stored in a PostgreSQL text column, and is never real text. */
 function stripNul(text: string): string {
   return text.replaceAll("\u0000", "");
@@ -82,7 +85,9 @@ function userTextOf(incoming: Record<string, unknown>): string | null {
       text += part.text;
   }
   text = stripNul(text);
-  return text.trim() === "" ? null : text;
+  // Spaces and zero-width marks alone are an empty message. The stored text
+  // is not changed: a joiner inside real text stays, emoji need it.
+  return text.replace(INVISIBLE, "").trim() === "" ? null : text;
 }
 
 /** Any approved call still waiting to run becomes a refusal, never a late run. */

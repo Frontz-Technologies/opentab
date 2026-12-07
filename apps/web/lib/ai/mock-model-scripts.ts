@@ -7,6 +7,7 @@ export type MockScriptKind =
   | "slow"
   | "error"
   | "expense"
+  | "code"
   | "after-tool";
 export type MockChunk = Record<string, unknown> & { type: string };
 
@@ -30,6 +31,7 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:slow]")) return "slow";
   if (text.includes("[e2e:error]")) return "error";
   if (text.includes("[e2e:expense]")) return "expense";
+  if (text.includes("[e2e:code]")) return "code";
   return "default";
 }
 
@@ -73,6 +75,15 @@ export function buildMockScript(kind: MockScriptKind): MockChunk[] {
     case "default":
       return [
         ...textBlock("t1", ["Hello", " from", " the", " mock", " model."]),
+        finish("stop"),
+      ];
+    case "code":
+      return [
+        ...textBlock("t1", [
+          "Here is a wide line:\n\n```\n",
+          `${"wide-code-".repeat(30)}\n`,
+          "```",
+        ]),
         finish("stop"),
       ];
     case "slow":

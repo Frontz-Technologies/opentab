@@ -122,6 +122,7 @@ export function useAiThreads(enabled: boolean): {
     setReady(true);
     setFailed(false);
     setActive({ id: newThreadId(), messages: [] });
+    setFocusRequest((n) => n + 1);
   }, []);
 
   const selectThread = useCallback(

@@ -20,6 +20,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { AI_CHAT_INPUT_ID } from "@/components/ai/ai-chat-input";
 import { cn } from "@/lib/utils";
 
 type AiThreadPickerProps = {
@@ -104,7 +105,9 @@ export function AiThreadPicker({
         <Trash2 className="h-4 w-4" />
       </Button>
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent>
+        <DialogContent
+          finalFocus={() => document.getElementById(AI_CHAT_INPUT_ID)}
+        >
           <DialogHeader>
             <DialogTitle>{t("deleteTitle")}</DialogTitle>
             <DialogDescription>{t("deleteBody")}</DialogDescription>

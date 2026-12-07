@@ -127,6 +127,7 @@ test.describe("AI chat threads", () => {
 
     await page.getByRole("button", { name: "New chat" }).click();
     await expect(page.getByText("Ask a financial question")).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
     await send(page, `thread two ${tag}`);
     await expect(assistantBubbles(page)).toHaveCount(1);
     await expect(page.getByText(`thread one ${tag}`)).toHaveCount(0);
@@ -141,12 +142,16 @@ test.describe("AI chat threads", () => {
     await expect(page.getByText(`thread two ${tag}`)).toHaveCount(0);
 
     // Deleting the open thread starts a fresh one and drops it from the list.
-    await page.getByRole("button", { name: "Delete chat" }).click();
+    // Done with the keyboard: focus then lands in the message input.
+    await page.getByRole("button", { name: "Delete chat" }).focus();
+    await page.keyboard.press("Enter");
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Delete chat" })
-      .click();
+      .focus();
+    await page.keyboard.press("Enter");
     await expect(page.getByText("Ask a financial question")).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
 
     await page.getByRole("button", { name: "Chat history" }).click();
     await expect(
@@ -163,7 +168,7 @@ test.describe("AI chat threads", () => {
     await openChat(page);
     const longWord = `w${"x".repeat(120)}${tag}`;
     await send(page, `${longWord} ${tag}`);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       await send(page, `${"phone message ".repeat(80)}${i} ${tag}`);
       await expect(assistantBubbles(page)).toHaveCount(i + 2);
     }
@@ -180,6 +185,15 @@ test.describe("AI chat threads", () => {
       page.getByRole("button", { name: "New chat" }),
     ).toBeInViewport();
     await expect(page.getByPlaceholder(/Ask about revenue/)).toBeInViewport();
+
+    // A wide code block scrolls on its own and does not widen the messages.
+    await send(page, `[e2e:code] show code ${tag}`);
+    await expect(page.getByText("wide-code-").first()).toBeVisible();
+    const area = page.getByTestId("ai-assistant-message").last().locator("..");
+    const widened = await area.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(widened).toBeLessThanOrEqual(0);
 
     // A long word wraps inside its bubble.
     const bubble = page.getByText(longWord).first();

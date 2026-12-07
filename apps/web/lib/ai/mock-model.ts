@@ -11,6 +11,7 @@ const CHUNK_DELAY_MS: Record<MockScriptKind, number> = {
   slow: 300,
   error: 0,
   expense: 0,
+  code: 0,
   "after-tool": 0,
 };
 
