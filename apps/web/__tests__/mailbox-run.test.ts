@@ -296,8 +296,24 @@ describe("mailbox poll job", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("stops in the middle of a batch when the mailbox was disconnected and replaced", async () => {
-    setMessages([msg(1, "a"), msg(2, "b"), msg(3, "c")]);
+  it("stops in the middle of one mail when the mailbox was disconnected and replaced", async () => {
+    // One mail with three files: only the check before each file can stop it.
+    const three: FakeMessage = {
+      uid: 1,
+      messageId: "<three@mail.test>",
+      internalDate: new Date(Date.now() - 2 * 86_400_000),
+      bodyStructure: {
+        type: "multipart/mixed",
+        childNodes: ["1", "2", "3"].map((part) => ({
+          type: "application/pdf",
+          part,
+          size: 100,
+          dispositionParameters: { filename: `f${part}.pdf` },
+        })),
+      },
+      parts: { "1": pdf("a"), "2": pdf("b"), "3": pdf("c") },
+    };
+    setMessages([three]);
     const { enqueueSourceRead } = await import("@/lib/jobs");
     vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
       queued.push(id);
@@ -328,6 +344,20 @@ describe("mailbox poll job", () => {
     await processMailboxPoll({ orgId });
     expect(await rows()).toHaveLength(100);
     expect(await counts()).toMatchObject({ pausedBy: "day_limit" });
+  });
+
+  it("treats a connection that dropped during a download as a connection error, not as a file of a bad type", async () => {
+    setMessages([msg(1, "a")]);
+    server.dropOnDownload = true;
+    expect(await processMailboxPoll({ orgId })).toEqual({
+      status: "connect_failed",
+    });
+    expect(await rows()).toHaveLength(0);
+    expect(await counts()).not.toHaveProperty("skippedByReason.bad_type");
+    // The mail kept its place: the next run, with the connection back, reads it.
+    server.dropOnDownload = false;
+    expect(await processMailboxPoll({ orgId })).toEqual({ status: "ok" });
+    expect(await rows()).toHaveLength(1);
   });
 
   it("keeps a mail given up after three runs in the saved list, and drops it on reset", async () => {
