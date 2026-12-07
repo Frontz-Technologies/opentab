@@ -13,7 +13,7 @@ import {
   getOutputVat,
   getInputVat,
 } from "@/lib/reports/queries";
-import { resolveReclaimsVat } from "@/lib/reports";
+import { percentChange, resolveReclaimsVat } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import {
   getToolContext,
@@ -109,22 +109,9 @@ export async function getPnlReport(
     profitMargin,
     expensesExcludeVat,
     comparison: {
-      revenueChange:
-        prevRev.total > 0
-          ? Math.round(((rev.total - prevRev.total) / prevRev.total) * 1000) /
-            10
-          : null,
-      expenseChange:
-        prevExp.total > 0
-          ? Math.round(((exp.total - prevExp.total) / prevExp.total) * 1000) /
-            10
-          : null,
-      profitChange:
-        prevNetProfit !== 0
-          ? Math.round(
-              ((netProfit - prevNetProfit) / Math.abs(prevNetProfit)) * 1000,
-            ) / 10
-          : null,
+      revenueChange: percentChange(rev.total, prevRev.total),
+      expenseChange: percentChange(exp.total, prevExp.total),
+      profitChange: percentChange(netProfit, prevNetProfit),
     },
   };
 }

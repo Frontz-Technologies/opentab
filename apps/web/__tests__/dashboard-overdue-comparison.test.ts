@@ -13,6 +13,7 @@ import {
   organisations,
   contacts,
   invoices,
+  expenses,
   users,
   isInvoiceOverdue,
   INVOICE_STATUS as S,
@@ -45,6 +46,8 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { getPnlReport } from "@/app/(app)/reports/actions";
+import messages from "@/messages/en.json";
 import { runCatalogueTool, buildToolContext } from "@/lib/tool-catalogue";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -215,6 +218,79 @@ describe("overdue and the earlier period are one rule", () => {
     expect(data.revenue.previousValue).toBe(tool.comparison.total);
     expect(data.revenue.changePercent).toBe(52.5);
     expect(data.comparisonLabel).toBe("comparedWithSoFar");
+  });
+
+  const toolCtx = () =>
+    buildToolContext({
+      userId: "u1",
+      locale: "en",
+      orgId: ORG,
+      countryCode: null,
+      baseCurrency: "EUR",
+      role: "owner",
+      timeZone: "UTC",
+      db: db as never,
+    });
+
+  it("the chat tool lists the same overdue invoices and totals as the dashboard", async () => {
+    const data = await getDashboardData("month");
+    const tool = (await runCatalogueTool("list_unpaid_invoices", toolCtx(), {
+      filter: "overdue",
+    })) as {
+      totals: { overdue: number; overdueCount: number };
+      invoices: { number: string | null; balance: number }[];
+    };
+    const all = await db.select().from(invoices);
+    const byRule = all.filter((i) => isInvoiceOverdue(i, TODAY));
+
+    expect(tool.totals.overdueCount).toBe(data.outstanding.overdueCount);
+    expect(tool.totals.overdue).toBe(data.outstanding.overdueTotal);
+    expect(tool.invoices.map((i) => i.number).sort()).toEqual(
+      byRule.map((i) => i.invoiceNumber).sort(),
+    );
+    // Paid and zero-balance invoices are never overdue, whatever the due date.
+    const settled = all.filter((i) => Number(i.balance) === 0);
+    expect(settled.length).toBeGreaterThan(0);
+    for (const i of settled) expect(isInvoiceOverdue(i, TODAY)).toBe(false);
+  });
+
+  it("the dashboard and the P&L report compare with the same dates last year", async () => {
+    const data = await getDashboardData("month");
+    const pnl = await getPnlReport("2026-12-01", "2026-12-31");
+    const tool = (await runCatalogueTool("get_revenue_summary", toolCtx(), {
+      period: "this_month",
+    })) as { comparison: { start: string; end: string; deltaPercent: number } };
+
+    expect(tool.comparison.start).toBe("2025-12-01");
+    expect(tool.comparison.end).toBe("2025-12-31");
+    expect(data.revenue.changePercent).toBe(tool.comparison.deltaPercent);
+    expect(pnl.comparison.revenueChange).toBe(tool.comparison.deltaPercent);
+    expect(messages.dashboard.comparedWith).toBe("vs same dates last year");
+  });
+
+  it("shows no percentage when the earlier profit was a loss", async () => {
+    const [row] = await db
+      .insert(expenses)
+      .values({
+        orgId: ORG,
+        expenseNumber: "EXP-LOSS",
+        expenseDate: "2025-12-05",
+        subtotal: "1000.00",
+        total: "1000.00",
+      })
+      .returning();
+    try {
+      // Last December: revenue 400, expenses 1000, profit -600. This
+      // December has a profit.
+      const data = await getDashboardData("month");
+      const pnl = await getPnlReport("2026-12-01", "2026-12-31");
+      expect(data.netProfit.previousValue).toBeLessThan(0);
+      expect(data.netProfit.value).toBeGreaterThan(0);
+      expect(data.netProfit.changePercent).toBeNull();
+      expect(pnl.comparison.profitChange).toBeNull();
+    } finally {
+      await db.delete(expenses).where(eq(expenses.id, row.id));
+    }
   });
 
   it("has no earlier period for all time", async () => {

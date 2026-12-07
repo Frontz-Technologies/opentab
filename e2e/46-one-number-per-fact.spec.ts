@@ -73,6 +73,12 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     viewport: testInfo.project.use.viewport,
   });
   await registerTestUser(page);
+  // The database outlives a run: a second run on it keeps the first seed.
+  await page.goto("/invoices");
+  const seeded = await rows().count();
+  if (seeded === 3) return;
+  if (seeded !== 0) throw new Error(`Found ${seeded} seeded invoices, not 0/3`);
+
   await createContact(page, { company: CLIENT });
   // Two invoices past their due date, one with no due date.
   await publishInvoice("100", 45);

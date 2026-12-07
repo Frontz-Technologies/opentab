@@ -17,18 +17,10 @@ import {
   getRevenueByClient,
   getExpensesByCategory,
 } from "@/lib/reports/queries";
-import { resolveReclaimsVat } from "@/lib/reports";
+import { percentChange, resolveReclaimsVat } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
-
-function changePercent(
-  current: number,
-  previous: number | null,
-): number | null {
-  if (previous === null || previous === 0) return null;
-  return Math.round(((current - previous) / previous) * 1000) / 10;
-}
 
 export async function getDashboardData(
   period: PeriodKey,
@@ -100,13 +92,13 @@ export async function getDashboardData(
         revenue: {
           value: rev.total,
           previousValue: prevRev?.total ?? null,
-          changePercent: changePercent(rev.total, prevRev?.total ?? null),
+          changePercent: percentChange(rev.total, prevRev?.total ?? null),
           secondary: t("invoicesCount", { count: rev.count }),
         },
         expenses: {
           value: exp.total,
           previousValue: prevExp?.total ?? null,
-          changePercent: changePercent(exp.total, prevExp?.total ?? null),
+          changePercent: percentChange(exp.total, prevExp?.total ?? null),
           secondary: t("expensesCount", { count: exp.count }),
         },
         outstanding: {
@@ -120,7 +112,7 @@ export async function getDashboardData(
         netProfit: {
           value: netProfit,
           previousValue: prevNetProfit,
-          changePercent: changePercent(netProfit, prevNetProfit),
+          changePercent: percentChange(netProfit, prevNetProfit),
           marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
         },
         cashFlow,

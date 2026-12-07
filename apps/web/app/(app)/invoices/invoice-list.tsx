@@ -186,7 +186,7 @@ export function InvoiceList({
       </div>
 
       {filtered.length === 0 ? (
-        invoices.length === 0 ? (
+        invoices.length === 0 && !overdueOnly ? (
           <div className="flex flex-col items-center text-center py-16 px-6">
             <ReceiptText className="h-12 w-12 text-on-surface-variant mb-4" />
             <h3 className="font-headline text-xl font-semibold text-on-surface mb-2">
