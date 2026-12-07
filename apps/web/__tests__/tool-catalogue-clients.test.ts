@@ -19,8 +19,9 @@ import {
 //   2 invoices, with a credit note of 30: 570
 //   Beta 300, hostile-name client 100
 //   credit note of 50 for Gamma, who has no invoices.
-// Revenue = 1000 - 30 - 50 = 920. Listed clients add up to 970, so
-// otherTotal = 920 - 970 = -50.
+// Revenue = 1000 - 30 - 50 = 920. Gamma is listed with -50, so the clients
+// add up to 920 and otherTotal is 0. A limit that cuts Gamma off puts -50 in
+// otherTotal.
 const HOSTILE = `[click](https://x.test) ![i](https://x.test/a.png)\n${"x".repeat(200)}`;
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 
@@ -68,6 +69,7 @@ describe("list_top_clients", () => {
     await addCreditNote(db, {
       orgId: ORG_A,
       contactId: gamma,
+      contactName: "Gamma",
       issueDate: "2026-04-12",
       status: CN.PUBLISHED,
       total: "50.00",
@@ -94,6 +96,7 @@ describe("list_top_clients", () => {
       ["Alpha Ltd", 570, 62],
       ["Beta", 300, 32.6],
       [expect.stringMatching(/^click/), 100, 10.9],
+      ["Gamma", -50, -5.4],
     ]);
     expect(out.top1Share).toBe(62);
     expect(out.top3Share).toBe(105.4);
@@ -114,8 +117,19 @@ describe("list_top_clients", () => {
     expect(raw.filter((r) => r.contactId === alpha)).toHaveLength(1);
   });
 
-  it("shows a credit-note-only client as the difference, not as a row", async () => {
+  it("lists a credit-note-only client with a negative total, so the list adds up", async () => {
     const out = await run(APRIL);
+    const gamma = out.clients.find((c: any) => c.name === "Gamma");
+    expect(gamma).toMatchObject({ total: -50, share: -5.4, invoiceCount: 0 });
+    const listed = out.clients.reduce((s: number, c: any) => s + c.total, 0);
+    expect(listed).toBe(out.total);
+    expect(out.otherTotal).toBe(0);
+    expect(out.otherShare).toBe(0);
+  });
+
+  it("puts a credit-note-only client into other when the limit cuts it off", async () => {
+    const out = await run({ ...APRIL, limit: 3 });
+    expect(out.clients).toHaveLength(3);
     expect(out.clients.some((c: any) => c.name === "Gamma")).toBe(false);
     expect(out.otherTotal).toBe(-50);
     expect(out.otherShare).toBe(-5.4);
@@ -164,5 +178,6 @@ describe("list_top_clients", () => {
       db as never,
     );
     expect(rows.length).toBeLessThanOrEqual(10);
+    expect(rows.map((r) => r.displayName)).toContain("Gamma");
   });
 });
