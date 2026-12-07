@@ -12,6 +12,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   expenses,
   inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
   mailboxAccounts,
   organisations,
 } from "@opentab/db/schema";
@@ -20,17 +21,24 @@ import { resetServer, setMessages } from "./helpers/fake-imap";
 // The sweep must bring back files whose settling failed, never an expense the
 // user deleted. Real settling on PGlite; the queue and the model are replaced.
 
-const { dbHolder, lookupMock, queued, files, queue } = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  lookupMock: vi.fn(),
-  queued: [] as string[],
-  files: new Map<string, Buffer>(),
-  queue: { down: false },
-}));
+const { dbHolder, lookupMock, queued, files, queue, storage } = vi.hoisted(
+  () => ({
+    dbHolder: {
+      current: null as unknown as Awaited<
+        ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+      >["db"],
+    },
+    lookupMock: vi.fn(),
+    queued: [] as string[],
+    files: new Map<string, Buffer>(),
+    queue: { down: false },
+    storage: {
+      failAll: false,
+      failKeys: new Set<string>(),
+      beforeDelete: null as null | ((key: string) => Promise<void>),
+    },
+  }),
+);
 
 vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
@@ -41,7 +49,7 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
+vi.mock("@/lib/expenses/file-storage", async (importOriginal) => ({
   storeSourceFile: vi.fn(
     async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
       const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
@@ -50,9 +58,15 @@ vi.mock("@/lib/expenses/file-storage", () => ({
     },
   ),
   getFile: vi.fn(async (key: string) => files.get(key)),
+  // The real function runs, so its own folder check is what the tests see.
   deleteSourceFile: vi.fn(async (orgId: string, key: string) => {
-    if (!key.startsWith(`${orgId}/sources/`)) throw new Error("wrong org");
-    if (queue.down) throw new Error("storage down");
+    const real =
+      await importOriginal<typeof import("@/lib/expenses/file-storage")>();
+    await real.deleteSourceFile(orgId, key);
+    await storage.beforeDelete?.(key);
+    if (storage.failAll || storage.failKeys.has(key)) {
+      throw new Error("storage down");
+    }
     files.delete(key);
   }),
 }));
@@ -73,11 +87,17 @@ vi.mock("imapflow", async () => {
 });
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
-import { processMailboxPoll, saveMailboxAccount } from "@/lib/mailbox";
+import {
+  processMailboxPoll,
+  processMailboxTick,
+  removeExpiredNotInvoiceFiles,
+  saveMailboxAccount,
+} from "@/lib/mailbox";
 import {
   completeSourceRecord,
   ignoreStagedSource,
   importNotInvoice,
+  listNotInvoiceSources,
   markSourceRecordsDeleted,
   NOT_INVOICE_REASON,
   stageSourceFile,
@@ -116,6 +136,9 @@ describe("mailbox sweep", () => {
     setMessages([]);
     queued.length = 0;
     queue.down = false;
+    storage.failAll = false;
+    storage.failKeys.clear();
+    storage.beforeDelete = null;
     lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     n++;
     const [org] = await db()
@@ -194,6 +217,12 @@ describe("mailbox sweep", () => {
       expect(outcome.kind).toBe("created");
       if (outcome.kind !== "created") return;
       await userDeletes(outcome.expenseId);
+      // What keeps it from coming back is the user's delete itself: the row
+      // is closed as user_deleted, so it is no longer an open file.
+      expect(await rowOf(id)).toMatchObject({
+        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        ignoreReason: "user_deleted",
+      });
       await age();
       await processMailboxPoll({ orgId });
       expect(queued).not.toContain(id);
@@ -267,24 +296,31 @@ describe("mailbox sweep", () => {
   });
 
   describe("files that are not invoices", () => {
-    async function notInvoice(text: string, ageDays: number) {
+    const ago = (days: number) => new Date(Date.now() - days * DAY);
+
+    /** Judged not an invoice `verdictDays` ago, arrived `arrivedDays` ago. */
+    async function notInvoice(
+      text: string,
+      verdictDays: number,
+      arrivedDays = verdictDays,
+    ) {
       const id = await stage(text);
       expect(await ignoreStagedSource(orgId, id, NOT_INVOICE_REASON)).toBe(
         true,
       );
       await db()
         .update(inboundDocuments)
-        .set({ fetchedAt: new Date(Date.now() - ageDays * DAY) })
+        .set({ fetchedAt: ago(arrivedDays), updatedAt: ago(verdictDays) })
         .where(eq(inboundDocuments.id, id));
       return id;
     }
 
-    it("removes the file after 30 days and keeps the row, sha and name", async () => {
+    it("removes the file 30 days after the verdict and keeps the row, sha and name", async () => {
       const old = await notInvoice("old", 31);
       const young = await notInvoice("young", 29);
       const before = await rowOf(old);
       expect(files.has(before.filePath!)).toBe(true);
-      await processMailboxPoll({ orgId });
+      await removeExpiredNotInvoiceFiles();
       const after = await rowOf(old);
       expect(files.has(before.filePath!)).toBe(false);
       expect(after.filePath).toBeNull();
@@ -294,40 +330,104 @@ describe("mailbox sweep", () => {
         externalRef: before.externalRef,
         status: before.status,
       });
-      // 29 days: stays
       expect((await rowOf(young)).filePath).not.toBeNull();
     });
 
-    it("removes old files even when the mailbox is paused", async () => {
-      const id = await notInvoice("paused", 40);
+    it("counts from the verdict, not from the arrival", async () => {
+      // Arrived two months ago, waited for AI, judged yesterday.
+      const id = await notInvoice("late verdict", 1, 60);
+      await removeExpiredNotInvoiceFiles();
+      expect((await rowOf(id)).filePath).not.toBeNull();
+    });
+
+    it("removes old files when the tick runs, for a paused mailbox and for a disconnected one", async () => {
+      const paused = await notInvoice("paused", 40);
       await db()
         .update(mailboxAccounts)
         .set({ enabled: false })
         .where(eq(mailboxAccounts.orgId, orgId));
-      expect(await processMailboxPoll({ orgId })).toEqual({
-        status: "not_configured",
-      });
+      await processMailboxTick();
+      expect((await rowOf(paused)).filePath).toBeNull();
+
+      const disconnected = await notInvoice("disconnected", 40);
+      await db()
+        .delete(mailboxAccounts)
+        .where(eq(mailboxAccounts.orgId, orgId));
+      await processMailboxTick();
+      expect((await rowOf(disconnected)).filePath).toBeNull();
+    });
+
+    it("puts the path back when the delete fails, keeps the verdict date, and tries again", async () => {
+      const id = await notInvoice("retry", 40);
+      const { filePath, updatedAt } = await rowOf(id);
+      storage.failAll = true;
+      expect(await removeExpiredNotInvoiceFiles()).toBe(0);
+      const failed = await rowOf(id);
+      expect(failed.filePath).toBe(filePath);
+      expect(failed.updatedAt).toEqual(updatedAt);
+      storage.failAll = false;
+      expect(await removeExpiredNotInvoiceFiles()).toBe(1);
       expect((await rowOf(id)).filePath).toBeNull();
     });
 
-    it("tries again when the delete fails", async () => {
-      const id = await notInvoice("retry", 40);
-      const path = (await rowOf(id)).filePath!;
-      queue.down = true; // makes the storage double throw too
-      await processMailboxPoll({ orgId });
-      expect((await rowOf(id)).filePath).toBe(path);
-      queue.down = false;
-      await processMailboxPoll({ orgId });
-      expect((await rowOf(id)).filePath).toBeNull();
+    it("takes one file at a time: the others keep their path until their turn", async () => {
+      const ids = [
+        await notInvoice("one", 50),
+        await notInvoice("two", 45),
+        await notInvoice("three", 40),
+      ];
+      const stillStored: number[] = [];
+      storage.beforeDelete = async () => {
+        const rows = await db()
+          .select({ filePath: inboundDocuments.filePath })
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.orgId, orgId));
+        stillStored.push(rows.filter((r) => r.filePath !== null).length);
+      };
+      try {
+        expect(await removeExpiredNotInvoiceFiles()).toBe(3);
+      } finally {
+        storage.beforeDelete = null;
+      }
+      // A batch claim would show 0 at every delete.
+      expect(stillStored).toEqual([2, 1, 0]);
+      for (const id of ids) expect((await rowOf(id)).filePath).toBeNull();
+    });
+
+    it("skips a file that cannot be removed and still removes the rest", async () => {
+      const bad = await notInvoice("bad", 50);
+      const good = await notInvoice("good", 40);
+      const badPath = (await rowOf(bad)).filePath!;
+      storage.failKeys.add(badPath);
+      try {
+        expect(await removeExpiredNotInvoiceFiles()).toBe(1);
+      } finally {
+        storage.failKeys.clear();
+      }
+      expect((await rowOf(good)).filePath).toBeNull();
+      expect((await rowOf(bad)).filePath).toBe(badPath);
     });
 
     it("never removes a file that Import anyway brought back", async () => {
       const id = await notInvoice("imported", 40);
       expect(await importNotInvoice(orgId, id)).toBe(true);
       const path = (await rowOf(id)).filePath!;
-      await processMailboxPoll({ orgId });
+      await removeExpiredNotInvoiceFiles();
       expect(files.has(path)).toBe(true);
       expect((await rowOf(id)).filePath).toBe(path);
+    });
+
+    it("leaves nothing to import or list once the file is gone", async () => {
+      const id = await notInvoice("gone", 40);
+      expect((await listNotInvoiceSources(orgId)).map((r) => r.id)).toContain(
+        id,
+      );
+      await removeExpiredNotInvoiceFiles();
+      expect(await importNotInvoice(orgId, id)).toBe(false);
+      expect((await rowOf(id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+      expect(
+        (await listNotInvoiceSources(orgId)).map((r) => r.id),
+      ).not.toContain(id);
     });
 
     it("never removes a file an expense attachment uses", async () => {
@@ -340,12 +440,12 @@ describe("mailbox sweep", () => {
         .update(inboundDocuments)
         .set({ filePath: path })
         .where(eq(inboundDocuments.id, other));
-      await processMailboxPoll({ orgId });
+      await removeExpiredNotInvoiceFiles();
       expect(files.has(path)).toBe(true);
       expect((await rowOf(other)).filePath).toBe(path);
     });
 
-    it("never touches a file outside the row's own organisation", async () => {
+    it("never deletes a file outside the row's own organisation", async () => {
       const id = await notInvoice("foreign", 40);
       const foreign = "00000000-0000-4000-8000-000000000000/sources/x.pdf";
       files.set(foreign, Buffer.from("x"));
@@ -353,8 +453,10 @@ describe("mailbox sweep", () => {
         .update(inboundDocuments)
         .set({ filePath: foreign })
         .where(eq(inboundDocuments.id, id));
-      await processMailboxPoll({ orgId });
+      // The real folder check refuses; the path is put back, the file stays.
+      expect(await removeExpiredNotInvoiceFiles()).toBe(0);
       expect(files.has(foreign)).toBe(true);
+      expect((await rowOf(id)).filePath).toBe(foreign);
     });
   });
 });

@@ -28,6 +28,22 @@ describe("mapImapError", () => {
     );
   });
 
+  it.each([
+    "LineTooLarge",
+    "LiteralTooLarge",
+    "ParserError12",
+    "TooManyTokens",
+  ])(
+    "maps a server that does not speak IMAP (%s) to connect_failed, even inside a TLS upgrade",
+    (code) => {
+      expect(mapImapError(withCode(code))).toBe("connect_failed");
+      // imapflow marks every error raised during an upgrade as a TLS failure.
+      expect(mapImapError(withCode(code, { tlsFailed: true }))).toBe(
+        "connect_failed",
+      );
+    },
+  );
+
   it("maps a failed TLS upgrade to tls_failed", () => {
     expect(mapImapError(withCode("X", { tlsFailed: true }))).toBe("tls_failed");
   });
