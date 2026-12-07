@@ -70,9 +70,10 @@ export const openFlagOn = (orgId: string) =>
  * turn does not come in time it throws `OrgLockTimeoutError`, and nothing
  * has changed.
  *
- * Safe against a double click and two tabs. The link step claims the row only
- * while it is still unmatched, so of two parallel calls one wins and the
- * other removes the expense it just drafted and reports `not_found`.
+ * Safe against a double click and two tabs. Calls of one organisation take
+ * turns, and the row is read again inside the turn: the second call finds it
+ * already matched and reports `not_found`. The claim step stays as a guard
+ * for a change made outside the turn, and then drops the draft it made.
  */
 export async function createExpenseFromSourceRecord(
   orgId: string,
