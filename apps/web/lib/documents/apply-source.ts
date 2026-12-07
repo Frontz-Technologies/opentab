@@ -4,6 +4,7 @@ import {
   expenses,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { lockExpense } from "@/lib/expenses";
 import type { Tx } from "./link";
 
 const toCents = (value: string) => Math.round(Number(value) * 100);
@@ -35,14 +36,9 @@ export async function applySourceTotal(
   expenseId: string,
   doc: Pick<InboundDocument, "amount" | "currency">,
 ): Promise<boolean> {
-  const [expense] = await tx
-    .select({
-      total: expenses.total,
-      subtotal: expenses.subtotal,
-      currencyCode: expenses.currencyCode,
-    })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  // Locked, so a save of the edit form that runs at the same moment finishes
+  // first and this reads the total it saved.
+  const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense || !doc.amount || Number(expense.total) === 0) return false;
   if (doc.currency && doc.currency !== expense.currencyCode) return false;
 
