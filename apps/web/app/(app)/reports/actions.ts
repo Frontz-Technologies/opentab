@@ -13,10 +13,51 @@ import {
   getOutputVat,
   getInputVat,
 } from "@/lib/reports/queries";
+import { resolveReclaimsVat } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
+import {
+  getToolContext,
+  resolvePeriod,
+  todayInZone,
+  type PeriodPreset,
+} from "@/lib/tool-catalogue";
 import { pnlToCsv } from "@/lib/reports/export/csv";
 
 const dateSchema = z.string().date();
+
+const REPORT_PRESETS: Record<string, PeriodPreset> = {
+  month: "this_month",
+  lastMonth: "last_month",
+  quarter: "this_quarter",
+  year: "this_year",
+  lastYear: "last_year",
+};
+
+const reportPresetSchema = z.enum([
+  "month",
+  "lastMonth",
+  "quarter",
+  "year",
+  "lastYear",
+]);
+
+/**
+ * First and last day (YYYY-MM-DD) of a report date button, worked out from
+ * today's date in the user's time zone, the same rule the chat tools use.
+ */
+export async function resolveReportPeriod(
+  preset: z.infer<typeof reportPresetSchema>,
+): Promise<{ start: string; end: string }> {
+  const key = reportPresetSchema.parse(preset);
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  const ctx = await getToolContext(session);
+  const { start, end } = resolvePeriod(
+    { period: REPORT_PRESETS[key] },
+    todayInZone(ctx.now(), ctx.timeZone),
+  );
+  return { start, end };
+}
 
 export async function getPnlReport(
   startDate: string,
@@ -37,13 +78,15 @@ export async function getPnlReport(
 
   const bucket = timeBucket("month");
 
-  const [rev, revByClient, revByPeriod, exp, expByCat] = await Promise.all([
-    getRevenue(orgId, start, end),
-    getRevenueByClient(orgId, start, end),
-    getRevenueByPeriod(orgId, start, end, bucket),
-    getExpenseTotal(orgId, start, end),
-    getExpensesByCategory(orgId, start, end),
-  ]);
+  const [rev, revByClient, revByPeriod, exp, expByCat, expensesExcludeVat] =
+    await Promise.all([
+      getRevenue(orgId, start, end),
+      getRevenueByClient(orgId, start, end),
+      getRevenueByPeriod(orgId, start, end, bucket),
+      getExpenseTotal(orgId, start, end),
+      getExpensesByCategory(orgId, start, end),
+      resolveReclaimsVat(orgId),
+    ]);
 
   const [prevRev, prevExp] = await Promise.all([
     getRevenue(orgId, prevStart, prevEnd),
@@ -66,6 +109,7 @@ export async function getPnlReport(
     },
     netProfit,
     profitMargin,
+    expensesExcludeVat,
     comparison: {
       revenueChange:
         prevRev.total > 0
