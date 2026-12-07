@@ -73,6 +73,8 @@ export interface DashboardData {
   revenueByClient: RevenueByCientRow[];
   expensesByCategory: ExpenseByCategoryRow[];
   period: PeriodKey;
+  /** Expenses are shown without VAT (the business reclaims it). */
+  expensesExcludeVat: boolean;
 }
 
 export interface PnlReportData {
@@ -87,6 +89,8 @@ export interface PnlReportData {
   };
   netProfit: number;
   profitMargin: number;
+  /** Expenses are shown without VAT (the business reclaims it). */
+  expensesExcludeVat: boolean;
   comparison: {
     revenueChange: number | null;
     expenseChange: number | null;

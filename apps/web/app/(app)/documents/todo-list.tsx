@@ -1,0 +1,139 @@
+import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
+import { formatMoney } from "@/lib/currency";
+import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import { ExceptionActions } from "./exception-actions";
+
+function hrefFor(row: ExceptionView): string | null {
+  if (row.expenseId) return `/expenses/${row.expenseId}`;
+  if (row.invoiceId) return `/invoices/${row.invoiceId}`;
+  return null;
+}
+
+/**
+ * The "To do" tab: exceptions grouped by kind, each with its actions. Groups
+ * arrive already capped; `total` is the real size of the group. An accountant
+ * only reads, so gets no buttons.
+ */
+export async function TodoList({
+  groups,
+  canEdit,
+}: {
+  groups: ExceptionGroup<ExceptionView>[];
+  canEdit: boolean;
+}) {
+  const t = await getTranslations("documents");
+  const locale = await getLocale();
+  if (groups.length === 0) {
+    return (
+      <p className="py-12 text-center text-on-surface/60">{t("empty.todo")}</p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      {groups.map((group) => (
+        <section key={group.key} aria-labelledby={`todo-${group.key}`}>
+          <h2 id={`todo-${group.key}`} className="text-base font-semibold">
+            {t("todo.heading", {
+              kind: t(`todo.kind.${group.key}`),
+              count: group.total,
+            })}
+          </h2>
+          <p className="mb-3 text-sm text-on-surface/60">
+            {t(`todo.hint.${group.key}`)}
+          </p>
+          {group.total > group.rows.length ? (
+            <p className="mb-3 text-sm">
+              {t("todo.showing", {
+                shown: group.rows.length,
+                total: group.total,
+              })}
+            </p>
+          ) : null}
+          <ul className="flex flex-col gap-3">
+            {group.rows.map((row) => {
+              const href = hrefFor(row);
+              const title =
+                row.number ??
+                row.fileName ??
+                row.counterparty ??
+                row.date ??
+                "-";
+              const flag = row.flagDetail;
+              return (
+                <li
+                  key={`${row.kind}:${row.flagId ?? row.expenseId ?? row.invoiceId ?? row.inboundDocumentId}`}
+                  className="flex flex-col gap-3 rounded-xl border border-on-surface/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    {href ? (
+                      <Link
+                        href={href}
+                        title={title}
+                        className="font-medium [overflow-wrap:anywhere] hover:underline"
+                      >
+                        {title}
+                      </Link>
+                    ) : (
+                      <span
+                        title={title}
+                        className="font-medium [overflow-wrap:anywhere]"
+                      >
+                        {title}
+                      </span>
+                    )}
+                    <p className="text-sm text-on-surface/60 [overflow-wrap:anywhere]">
+                      {[
+                        row.date,
+                        row.counterparty,
+                        row.amount
+                          ? formatMoney(row.amount, row.currency, locale)
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    {group.key === "amount_mismatch" && flag ? (
+                      <p className="text-sm">
+                        {flag.canonicalAmount
+                          ? t("todo.yourAmount", {
+                              amount: formatMoney(
+                                flag.canonicalAmount,
+                                row.currency,
+                                locale,
+                              ),
+                            })
+                          : null}
+                        {" · "}
+                        {flag.documentAmount
+                          ? t("todo.sourceAmount", {
+                              amount: formatMoney(
+                                flag.documentAmount,
+                                row.currency,
+                                locale,
+                              ),
+                            })
+                          : null}
+                      </p>
+                    ) : null}
+                  </div>
+                  {canEdit ? (
+                    <ExceptionActions
+                      kind={row.kind}
+                      flagId={row.flagId}
+                      flagKind={row.flagKind}
+                      expenseId={row.expenseId}
+                      inboundDocumentId={row.inboundDocumentId}
+                      draftBlockedBy={row.draftBlockedBy}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
