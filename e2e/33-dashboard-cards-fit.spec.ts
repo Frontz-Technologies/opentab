@@ -23,6 +23,21 @@ const RUNS = [
   { locale: "es", format: /\(French/, label: "fr" },
 ] as const;
 
+const FORMAT_TRIGGER = /\(US\)|\(European\)|\(French/;
+
+async function setNumberFormat(page: Page, format: string | RegExp) {
+  await setLocale(page, "en");
+  await page.goto("/settings/general");
+  await chooseSelectOption(
+    page,
+    page.getByRole("combobox").filter({ hasText: FORMAT_TRIGGER }),
+    format,
+  );
+  await page.getByRole("button", { name: /^Save changes$/i }).click();
+  // The toast shows once the preference is stored.
+  await expect(page.getByText("Preferences saved")).toBeVisible();
+}
+
 async function setLocale(page: Page, locale: string) {
   await page
     .context()
@@ -31,6 +46,8 @@ async function setLocale(page: Page, locale: string) {
 
 test.describe("Dashboard summary cards never cut an amount", () => {
   let page: Page;
+  // The shared e2e user keeps its own number format after this spec.
+  let originalFormat: RegExp;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
@@ -39,6 +56,17 @@ test.describe("Dashboard summary cards never cut an amount", () => {
     } catch {
       await loginTestUser(page);
     }
+    await setLocale(page, "en");
+    await page.goto("/settings/general");
+    const current = await page
+      .getByRole("combobox")
+      .filter({ hasText: FORMAT_TRIGGER })
+      .innerText();
+    originalFormat = /\(US\)/.test(current)
+      ? /\(US\)/
+      : /\(European\)/.test(current)
+        ? /\(European\)/
+        : /\(French/;
     await createContact(page, { company: "Cards Fit Client" });
     await createContact(page, {
       company: "Cards Fit Supplier",
@@ -85,24 +113,14 @@ test.describe("Dashboard summary cards never cut an amount", () => {
   });
 
   test.afterAll(async () => {
+    await setNumberFormat(page, originalFormat);
     await page.close();
   });
 
   for (const run of RUNS) {
     test(`no amount is cut off: ${run.locale}, ${run.label} separators`, async () => {
       // Pick the separators in English, then switch the language.
-      await setLocale(page, "en");
-      await page.goto("/settings/general");
-      await chooseSelectOption(
-        page,
-        page
-          .getByRole("combobox")
-          .filter({ hasText: /\(US\)|\(European\)|\(French/ }),
-        run.format,
-      );
-      await page.getByRole("button", { name: /^Save changes$/i }).click();
-      // The toast shows once the preference is stored.
-      await expect(page.getByText("Preferences saved")).toBeVisible();
+      await setNumberFormat(page, run.format);
       await setLocale(page, run.locale);
 
       for (const theme of THEMES) {
