@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1796592971346,
-      "tag": "0005_tough_blade",
+      "when": 1796591294163,
+      "tag": "0005_loud_cable",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796630366184,
+      "tag": "0006_free_the_fury",
       "breakpoints": true
     }
   ]

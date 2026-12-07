@@ -78,6 +78,7 @@ async function fetchOnce(
       method: "GET",
       headers: { ...PROVIDER_REQUEST_HEADERS },
       maxRedirects: MAX_REDIRECTS,
+      allowedPorts: [443],
       maxBytes: MAX_PDF_BYTES,
       timeoutMs: TIMEOUT_MS,
     });
