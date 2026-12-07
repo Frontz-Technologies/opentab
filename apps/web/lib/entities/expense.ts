@@ -43,7 +43,11 @@ export const expenseAttachmentInputSchema = z.object({
   fileHash: z.string().min(1).max(64),
 });
 
-export const updateExpenseSchema = createExpenseSchema;
+// A save without lines is valid when the stored expense has none either
+// (an imported one). The action checks that against the stored row.
+export const updateExpenseSchema = createExpenseSchema.extend({
+  items: z.array(expenseLineItemSchema),
+});
 
 export type ExpenseAttachmentInput = z.infer<
   typeof expenseAttachmentInputSchema

@@ -927,7 +927,7 @@
       "rateUnavailable": "Could not get the exchange rate. Try again shortly, or change the currency or date.",
       "changedElsewhere": "This expense was changed elsewhere. Your entries are kept. Save again to overwrite it.",
       "invalidItems": "The line items are not valid.",
-      "itemsRequired": "This expense needs at least one line item.",
+      "itemsRequired": "This expense now has line items. Reload the page to edit them.",
       "saveFailed": "Could not save. Your entries are kept. Try again."
     },
     "addFile": "Add file",

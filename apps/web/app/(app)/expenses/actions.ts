@@ -140,10 +140,16 @@ import {
   generateTempId,
   storeTempFile,
   deleteTempFile,
+  deleteStoredFile,
   getFile,
   moveTempToExpense,
 } from "@/lib/expenses/file-storage";
-import { checkReceiptFile, MAX_RECEIPT_BYTES } from "@/lib/expenses";
+import {
+  attachStoredFile,
+  checkReceiptFile,
+  MAX_RECEIPT_BYTES,
+} from "@/lib/expenses";
+
 import {
   extractReceiptData,
   type ExtractedExpenseData,
@@ -308,15 +314,28 @@ export async function createExpense(formData: FormData) {
       expense.id,
     );
 
-    await db.insert(expenseAttachments).values({
-      expenseId: expense.id,
+    // The same org-wide claim as adding a file to a saved expense. A file
+    // that is used elsewhere now undoes this save: nothing is kept half-done.
+    const attached = await attachStoredFile(session.org.id, expense.id, {
       filePath: finalPath,
       fileName: attachment.fileName,
       mimeType: attachment.mimeType,
       fileSize: attachment.fileSize,
       fileHash: attachment.fileHash,
-      aiStatus: "completed",
     });
+    if (attached.kind === "refused") {
+      await deleteStoredFile(finalPath).catch(() => {});
+      await db
+        .delete(expenses)
+        .where(
+          and(eq(expenses.id, expense.id), eq(expenses.orgId, session.org.id)),
+        );
+      return {
+        success: false,
+        error: { attachment: ["usedElsewhere"] },
+        ...(attached.expenseId && { expenseId: attached.expenseId }),
+      };
+    }
   }
 
   revalidatePath("/expenses");
@@ -376,12 +395,10 @@ export async function uploadAndExtractReceipt(
   if (!file) return { success: false, error: "No file provided" };
 
   const totalTimer = log.time("upload-and-extract");
-  const mimeType = file.type || "application/octet-stream";
-
   log.info("receipt upload started", {
     orgId: session.org.id,
     fileName: file.name,
-    mimeType,
+    claimedType: file.type,
     fileSize: file.size,
   });
 
@@ -393,6 +410,8 @@ export async function uploadAndExtractReceipt(
   // The same checks as for a file added to a saved expense.
   const check = checkReceiptFile(buffer);
   if (!check.ok) return { success: false, error: check.code };
+  // The type comes from the bytes, never from the browser or the file name.
+  const mimeType = check.mime;
   const hash = computeFileHash(buffer);
 
   // Check for duplicates — scope by orgId so a hash collision in
@@ -436,7 +455,7 @@ export async function uploadAndExtractReceipt(
     session.org.id,
     tempId,
     buffer,
-    file.name,
+    `receipt.${check.ext}`,
   );
   storeTimer("file stored", { tempId, filePath });
 

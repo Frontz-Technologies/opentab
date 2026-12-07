@@ -15,7 +15,8 @@ import {
   expenseGroups,
   expenses,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { createHash } from "crypto";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, getSessionMock, storage } = vi.hoisted(() => ({
   dbHolder: {
@@ -29,6 +30,7 @@ const { dbHolder, getSessionMock, storage } = vi.hoisted(() => ({
     storeTempFile: vi.fn(),
     deleteTempFile: vi.fn(),
     moveTempToExpense: vi.fn(),
+    deleteStoredFile: vi.fn(),
     getFile: vi.fn(),
   },
 }));
@@ -53,6 +55,10 @@ import {
 } from "@/app/(app)/expenses/actions";
 
 const pdf = Buffer.from("%PDF-1.4 new form");
+const png = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from("png body"),
+]);
 const exe = Buffer.from("MZ\x90\x00 an executable");
 
 const upload = (bytes: Buffer, name = "receipt.pdf") => {
@@ -93,6 +99,7 @@ describe("the same file checks on the new expense form", () => {
       org: { id: orgId, defaultCurrency: "EUR", countryCode: "GR" },
     });
     storage.deleteTempFile.mockResolvedValue(undefined);
+    storage.deleteStoredFile.mockResolvedValue(undefined);
     storage.generateTempId.mockReturnValue("t1");
     storage.storeTempFile.mockResolvedValue(`${orgId}/expenses/tmp/t1.pdf`);
     storage.moveTempToExpense.mockResolvedValue(`${orgId}/expenses/x.pdf`);
@@ -103,6 +110,20 @@ describe("the same file checks on the new expense form", () => {
       const result = await upload(pdf);
       expect(result.success).toBe(true);
       expect(storage.storeTempFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("stores a temp file under the detected type, not the name's", async () => {
+      const result = await upload(png, "receipt.pdf");
+      expect(storage.storeTempFile).toHaveBeenCalledWith(
+        orgId,
+        "t1",
+        expect.anything(),
+        "receipt.png",
+      );
+      expect(result).toMatchObject({
+        success: true,
+        fileInfo: { mimeType: "image/png", fileName: "receipt.pdf" },
+      });
     });
 
     it("refuses a wrong type behind a right extension and stores nothing", async () => {
@@ -186,6 +207,28 @@ describe("the same file checks on the new expense form", () => {
         error: { attachment: ["attachmentInvalid"] },
       });
       expect(await countExpenses()).toBe(before);
+    });
+
+    it("refuses a file another expense holds by now, and keeps nothing of the save", async () => {
+      const taken = Buffer.from("%PDF-1.4 held by another expense");
+      const holder = await seedExpense(dbHolder.current, orgId);
+      await dbHolder.current.insert(expenseAttachments).values({
+        expenseId: holder.id,
+        filePath: `${orgId}/expenses/${holder.id}.pdf`,
+        fileName: "held.pdf",
+        mimeType: "application/pdf",
+        fileSize: taken.length,
+        fileHash: createHash("sha256").update(taken).digest("hex"),
+      });
+      storage.getFile.mockResolvedValue(taken);
+      const before = await countExpenses();
+      expect(await createExpense(form(claim()))).toEqual({
+        success: false,
+        error: { attachment: ["usedElsewhere"] },
+        expenseId: holder.id,
+      });
+      expect(await countExpenses()).toBe(before);
+      expect(storage.deleteStoredFile).toHaveBeenCalledTimes(1);
     });
 
     it("attaches a real file, with type, size and hash read from its bytes", async () => {

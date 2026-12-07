@@ -39,13 +39,26 @@ export type AddFileResult =
 const refused = (code: Extract<AddFileResult, { kind: "refused" }>["code"]) =>
   ({ kind: "refused", code }) as const;
 
+type FileTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Two requests can add the same bytes to different expenses, so the lock on
+ * one expense is not enough. Hold a lock on org and hash until commit, before
+ * checking whether the bytes are used.
+ */
+async function claimFileHash(tx: FileTx, orgId: string, sha: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`expense-file:${orgId}:${sha}`}, 0))`,
+  );
+}
+
 /**
  * Where the same bytes are already stored for another expense or received
  * document of the org, or null. `expenseId` is set when another expense holds
  * them.
  */
 async function usedElsewhere(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: FileTx,
   orgId: string,
   expenseId: string,
   sha: string,
@@ -135,11 +148,7 @@ export async function addFileToExpense(
         .where(eq(expenseAttachments.expenseId, expenseId));
       if (held.length >= MAX_EXPENSE_FILES) return refused("tooMany");
       if (held.some((a) => a.hash === sha)) return refused("alreadyAttached");
-      // The same bytes added to two expenses at once: the expense lock above
-      // is per expense, so claim the org and hash until commit.
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`expense-file:${orgId}:${sha}`}, 0))`,
-      );
+      await claimFileHash(tx, orgId, sha);
       const used = await usedElsewhere(tx, orgId, expenseId, sha);
       if (used) return { ...refused("usedElsewhere"), ...used };
       await tx.insert(expenseAttachments).values({
@@ -167,6 +176,37 @@ export async function addFileToExpense(
 
   if (outcome.kind === "refused") await deleteBestEffort(key);
   return outcome;
+}
+
+/**
+ * Attaches a file the new expense form stored earlier to the expense it just
+ * saved, with the same org-wide claim as `addFileToExpense`. Refused (nothing
+ * inserted) when the bytes are used elsewhere; `expenseId` names the expense
+ * that holds them.
+ */
+export async function attachStoredFile(
+  orgId: string,
+  expenseId: string,
+  row: {
+    filePath: string;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    fileHash: string;
+  },
+): Promise<{ kind: "added" } | { kind: "refused"; expenseId?: string }> {
+  return db.transaction(async (tx) => {
+    if (!(await lockExpense(tx, orgId, expenseId))) {
+      return { kind: "refused" as const };
+    }
+    await claimFileHash(tx, orgId, row.fileHash);
+    const used = await usedElsewhere(tx, orgId, expenseId, row.fileHash);
+    if (used) return { kind: "refused" as const, ...used };
+    await tx
+      .insert(expenseAttachments)
+      .values({ expenseId, ...row, aiStatus: "completed" });
+    return { kind: "added" as const };
+  });
 }
 
 async function deleteBestEffort(key: string) {

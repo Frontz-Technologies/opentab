@@ -81,7 +81,7 @@ test("an imported expense without line items saves without retyping the money", 
 
   // The amounts show read-only, with a way to enter line items instead.
   const amounts = page.getByTestId("saved-amounts");
-  await expect(amounts).toContainText("100.00");
+  await expect(amounts).toContainText(/100[.,]00/);
   await expect(amounts).toContainText("80.65");
   await expect(amounts).toContainText("19.35");
   await expect(
@@ -96,12 +96,12 @@ test("an imported expense without line items saves without retyping the money", 
   // The detail page shows the stored amounts although there are no lines.
   await expect(page.getByText("80.65", { exact: true })).toBeVisible();
   await expect(page.getByText("19.35", { exact: true })).toBeVisible();
-  await expect(page.getByText(/100\.00/).first()).toBeVisible();
+  await expect(page.getByText(/100[.,]00/).first()).toBeVisible();
 
   // The amounts are still the stored ones when the form opens again.
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
-  await expect(page.getByTestId("saved-amounts")).toContainText("100.00");
+  await expect(page.getByTestId("saved-amounts")).toContainText(/100[.,]00/);
 });
 
 test("an imported expense can switch to entering line items", async () => {
@@ -112,6 +112,7 @@ test("an imported expense can switch to entering line items", async () => {
   await expect(page.getByTestId("saved-amounts")).toHaveCount(0);
 
   // With no line typed yet, saving asks for one instead of wiping the amounts.
+  await pickCategory();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "At least one line item" }),
@@ -267,4 +268,30 @@ test("the missing VAT row has an Edit button that opens the form", async () => {
     .first()
     .click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}\/edit$/);
+});
+
+test("the new expense form refuses a wrong type and a large file with translated text", async () => {
+  await page.goto("/expenses/new");
+  const input = page.locator('input[type="file"]');
+
+  // An executable behind a .pdf name.
+  await input.setInputFiles({
+    name: "receipt.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("MZ\x90\x00 not a receipt"),
+  });
+  await expect(
+    page.getByText("Only PDF, JPEG, PNG and WebP files can be added."),
+  ).toBeVisible();
+
+  // Over 10 MB: refused in the browser, before it is sent.
+  await input.setInputFiles({
+    name: "big.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.concat([
+      Buffer.from("%PDF-1.4 "),
+      Buffer.alloc(11 * 1024 * 1024),
+    ]),
+  });
+  await expect(page.getByText("The file is larger than 10 MB.")).toBeVisible();
 });

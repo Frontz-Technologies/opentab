@@ -189,7 +189,7 @@ export async function seedDocuments(): Promise<void> {
       INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
         expense_date, total, subtotal, tax_amount, contact_name, source)
       VALUES (${orgId}, ${`E2E-${tag}-6`}, ${SEEDED.imported}, '2031-05-10',
-        '100.00', '80.65', '19.35', ${`Supplier ${SEEDED.imported}`}, 'csv')`;
+        '100.00', '80.65', '19.35', ${`Supplier ${SEEDED.imported}`}, 'import')`;
 
     await source(SEEDED.receivedRecord, { amount: "77.00" });
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });

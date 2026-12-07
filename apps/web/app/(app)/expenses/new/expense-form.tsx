@@ -57,6 +57,7 @@ import {
 import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
+import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-create-dialog";
 
 type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
@@ -67,7 +68,13 @@ const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
 
 /** Codes of a refused receipt file: the same texts as on a saved expense. */
-const FILE_ERROR_CODES = ["empty", "tooLarge", "type"] as const;
+const FILE_ERROR_CODES = [
+  "empty",
+  "tooLarge",
+  "type",
+  "usedElsewhere",
+  "forbidden",
+] as const;
 type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
 const isFileError = (code: unknown): code is FileErrorCode =>
   (FILE_ERROR_CODES as readonly unknown[]).includes(code);
@@ -348,8 +355,13 @@ export function ExpenseForm({
   }
 
   async function handleReceiptUpload(file: File) {
-    setIsUploading(true);
     setError(null);
+    // Refuse here too: a file the server will not take is not worth sending.
+    if (file.size > MAX_RECEIPT_BYTES) {
+      setError(t("fileError.tooLarge"));
+      return;
+    }
+    setIsUploading(true);
     const formData = new FormData();
     formData.set("file", file);
     try {
@@ -395,7 +407,7 @@ export function ExpenseForm({
         setShowNoDataNotice(true);
       }
     } catch {
-      setError("Failed to upload receipt");
+      setError(t("fileError.failed"));
     }
     setIsUploading(false);
   }
@@ -547,7 +559,7 @@ export function ExpenseForm({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
