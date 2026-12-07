@@ -10,9 +10,11 @@ import {
   markSourceSettled,
   NOT_INVOICE_REASON,
   resumeSourceRecord,
+  saveIncompleteReading,
   setReadState,
   storedReadState,
   type StoredReadState,
+  usableFields,
 } from "@/lib/documents";
 import {
   getAiSettings,
@@ -176,7 +178,13 @@ async function readAndSettle(
     return { status: "not_invoice" };
   }
   if (verdict.kind === "incomplete") {
-    await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
+    // Keep what was usable, so "Create expense" starts from it.
+    await saveIncompleteReading(
+      orgId,
+      id,
+      usableFields(data, new Date()),
+      WAITING,
+    );
     return { status: "incomplete" };
   }
   try {

@@ -24,6 +24,7 @@ import {
   type DraftableRecord,
 } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
+import { savedTotal } from "./incomplete";
 import { isUuid } from "./ids";
 import { linkDocumentToExpense } from "./link";
 import { readStateOf } from "./read-state";
@@ -130,7 +131,8 @@ export async function createExpenseFromSourceRecord(
 
 /**
  * A mailbox file nobody could read (no amount or date): drafts one expense
- * with whatever was read, 0.00 if nothing, so the user types the amount. The
+ * with whatever was read (the supplier, number and a total that looked
+ * right), 0.00 if nothing, so the user types or checks the amount. The
  * date is the document's, else the mail's, else the fetch day. A currency
  * that is unknown or has no rate becomes the organisation's. The link method
  * `entered` keeps the amount editable. Refused while the file is still being
@@ -145,7 +147,7 @@ async function createExpenseFromUnreadRecord(
   }
   const record = {
     ...row,
-    amount: row.amount ?? "0.00",
+    amount: row.amount ?? savedTotal(row.rawPayloadJson) ?? "0.00",
     issueDate: row.issueDate ?? effectiveSourceDate(row),
   };
   const usable = await canDraftWithRealRate(orgId, record);

@@ -70,6 +70,41 @@ function currencyOf(v: string | null): string | null {
   return /^[A-Za-z]{3}$/.test(code) ? code.toUpperCase() : null;
 }
 
+/** The parts of a half-read file that are safe to keep. */
+export interface UsableFields {
+  amount?: string;
+  issueDate?: string;
+  currency?: string;
+  documentNumber?: string;
+  counterpartyName?: string;
+  counterpartyTaxId?: string;
+}
+
+/**
+ * What can be kept from a reading that is `incomplete`: each part is checked
+ * on its own, so a good supplier survives a bad date. Parts that fail the
+ * same checks as a complete reading are left out.
+ */
+export function usableFields(
+  data: ExtractedExpenseData,
+  now: Date,
+): UsableFields {
+  const amount = toAmount(data.totalAmount);
+  const fields: UsableFields = {};
+  if (AMOUNT.test(amount) && Number(amount) > 0) fields.amount = amount;
+  const issueDate = plausibleDate(data.date, now);
+  if (issueDate) fields.issueDate = issueDate;
+  const currency = currencyOf(data.currency);
+  if (currency) fields.currency = currency;
+  const number = clean(data.documentNumber, 100);
+  if (number) fields.documentNumber = number;
+  const name = clean(data.vendorName, 255);
+  if (name) fields.counterpartyName = name;
+  const taxId = clean(data.vendorVat, 50);
+  if (taxId) fields.counterpartyTaxId = taxId;
+  return fields;
+}
+
 /**
  * Judges a model's reading of a file. A wrong "not an invoice" must not lose
  * a real invoice, so that verdict needs the reading to be empty or `other`;
