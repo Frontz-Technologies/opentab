@@ -140,6 +140,24 @@ describe("issued document matches an invoice that exists", () => {
     expect(outcome).toMatchObject({ kind: "linked", invoiceId: mine.id });
   });
 
+  it("links when the invoice holds the amount after withholding", async () => {
+    const mine = await seedInvoice(orgId, {
+      invoiceNumber: "A 0034",
+      contactVatNumber: "987654321",
+      total: "1040.00",
+    });
+    const outcome = await ingest(
+      orgId,
+      issued(34, {
+        aa: "0034",
+        lines: [{ net: "1000.00", vat: "240.00", cat: "1" }],
+        gross: "1040.00",
+        summary: { totalWithheldAmount: "200.00" },
+      }),
+    );
+    expect(outcome).toMatchObject({ kind: "linked", invoiceId: mine.id });
+  });
+
   it("links by the bare number when the series is not part of the local number", async () => {
     const mine = await seedInvoice(orgId, {
       invoiceNumber: "INV-0032",
