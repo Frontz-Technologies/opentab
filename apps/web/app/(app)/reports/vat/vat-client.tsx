@@ -107,11 +107,11 @@ export function VatClient({
       {data && (
         <div className={isPending ? "opacity-60 transition-opacity" : ""}>
           {/* Output VAT */}
-          <div className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 mb-6">
+          <div className="bg-surface-container-low rounded-2xl p-4 sm:p-6 border border-outline-variant/10 mb-6">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("outputVat")}
             </h3>
-            <table className="w-full text-sm">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
                 <tr className="text-on-surface-variant text-xs uppercase tracking-widest border-b border-outline-variant/10">
                   <th className="text-left py-2">{t("rate")}</th>
@@ -126,10 +126,10 @@ export function VatClient({
                     className="border-b border-outline-variant/5"
                   >
                     <td className="py-2 text-on-surface">{row.label}</td>
-                    <td className="py-2 text-right font-mono text-on-surface">
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
                       {formatTotal(row.taxableBase)}
                     </td>
-                    <td className="py-2 text-right font-mono text-on-surface">
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
                       {formatTotal(row.vatAmount)}
                     </td>
                   </tr>
@@ -137,7 +137,7 @@ export function VatClient({
                 <tr className="font-bold">
                   <td className="py-2 text-on-surface">{t("total")}</td>
                   <td />
-                  <td className="py-2 text-right font-mono text-on-surface">
+                  <td className="py-2 pl-2 text-right font-mono text-on-surface">
                     {formatTotal(data.totalOutput)}
                   </td>
                 </tr>
@@ -146,11 +146,11 @@ export function VatClient({
           </div>
 
           {/* Input VAT */}
-          <div className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 mb-6">
+          <div className="bg-surface-container-low rounded-2xl p-4 sm:p-6 border border-outline-variant/10 mb-6">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("inputVat")}
             </h3>
-            <table className="w-full text-sm">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
                 <tr className="text-on-surface-variant text-xs uppercase tracking-widest border-b border-outline-variant/10">
                   <th className="text-left py-2">{t("rate")}</th>
@@ -165,10 +165,10 @@ export function VatClient({
                     className="border-b border-outline-variant/5"
                   >
                     <td className="py-2 text-on-surface">{row.label}</td>
-                    <td className="py-2 text-right font-mono text-on-surface">
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
                       {formatTotal(row.taxableBase)}
                     </td>
-                    <td className="py-2 text-right font-mono text-on-surface">
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
                       {formatTotal(row.vatAmount)}
                     </td>
                   </tr>
@@ -176,7 +176,7 @@ export function VatClient({
                 <tr className="font-bold">
                   <td className="py-2 text-on-surface">{t("total")}</td>
                   <td />
-                  <td className="py-2 text-right font-mono text-on-surface">
+                  <td className="py-2 pl-2 text-right font-mono text-on-surface">
                     {formatTotal(data.totalInput)}
                   </td>
                 </tr>
