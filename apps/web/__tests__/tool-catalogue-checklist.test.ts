@@ -23,7 +23,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { getMonthChecklist } from "@/lib/accountant-package";
+import { defaultPeriod, getMonthChecklist } from "@/lib/accountant-package";
 import { runCatalogueTool, ToolError } from "@/lib/tool-catalogue";
 
 type Out = Record<string, any>;
@@ -90,13 +90,19 @@ describe("get_accountant_checklist", () => {
     expect(out.noDocuments).toBe(false);
   });
 
-  it("defaults to last month in the user's time zone", async () => {
-    // 2026-07-01 03:00 UTC is still 30 June in Los Angeles.
+  it("defaults to the page's month (UTC), whatever the user's zone", async () => {
+    // 2026-07-01 03:00 UTC is still 30 June in Los Angeles. The page says
+    // last month is June (UTC), and so must the tool.
     const now = "2026-07-01T03:00:00Z";
-    expect((await run(ctxFor(db, ORG_A, now, "UTC"))).period).toBe("2026-06");
+    for (const zone of ["UTC", "America/Los_Angeles", "Pacific/Auckland"]) {
+      const out = await run(ctxFor(db, ORG_A, now, zone));
+      expect(out.period).toBe(defaultPeriod(new Date(now)));
+      expect(out.period).toBe("2026-06");
+    }
+    // In Los Angeles June has not ended yet, so it is still open.
     expect(
-      (await run(ctxFor(db, ORG_A, now, "America/Los_Angeles"))).period,
-    ).toBe("2026-05");
+      (await run(ctxFor(db, ORG_A, now, "America/Los_Angeles"))).monthStatus,
+    ).toBe("open");
   });
 
   it("marks the current month open and a past month closed", async () => {

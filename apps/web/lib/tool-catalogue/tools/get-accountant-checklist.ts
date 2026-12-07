@@ -87,7 +87,7 @@ export const getAccountantChecklist = defineCatalogueTool({
   title: "Accountant checklist for a month",
   description:
     "What the accountant page shows for one month: how many issued and received documents there are, which have no file (missing), and other open problems (missing category, possibly missing VAT, unprocessed tax-office records, open flags). " +
-    "Optional month as YYYY-MM (default last month, never a future month). " +
+    "Optional month as YYYY-MM (default last month by UTC, as on the page; never a future month). " +
     `counts and exceptions.byKind are exact; missing and exceptions.rows list the first ${MAX_ROWS} only. ` +
     "noDocuments true means nothing is recorded for the month: say so, never 'all complete'. monthStatus open means the month has not ended and the list can still grow. " +
     "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis does not apply.",
@@ -101,13 +101,15 @@ export const getAccountantChecklist = defineCatalogueTool({
   handler: async (ctx, input) => {
     // Like the page, any signed-in role of the organisation may read this.
     // Only sharing a package is limited to owners and admins, and it is not here.
-    const today = todayInZone(ctx.now(), ctx.timeZone);
-    const todayDate = new Date(`${today}T00:00:00Z`);
-    const period = input.month ?? defaultPeriod(todayDate);
+    // The default month and the future check use the page's rule (the UTC
+    // month), so the tool and /accountant agree at the same moment.
+    const now = ctx.now();
+    const today = todayInZone(now, ctx.timeZone);
+    const period = input.month ?? defaultPeriod(now);
     if (!isValidPeriod(period)) {
       throw new ToolError("invalid_input", "month must be YYYY-MM");
     }
-    if (isFuturePeriod(period, todayDate)) {
+    if (isFuturePeriod(period, now)) {
       throw new ToolError("invalid_input", "month is in the future");
     }
 
