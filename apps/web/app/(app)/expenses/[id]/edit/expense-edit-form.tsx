@@ -19,6 +19,7 @@ import {
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
 import { updateExpense } from "../../actions";
+import { SavedAmounts } from "./saved-amounts";
 import {
   DetailsSection,
   NotesSection,
@@ -30,6 +31,7 @@ const SAVE_ERROR_CODES = [
   "forbidden",
   "referenceNotFound",
   "amountLocked",
+  "itemsRequired",
   "rateUnavailable",
   "changedElsewhere",
   "invalidItems",
@@ -58,6 +60,10 @@ interface ExpenseEditFormProps {
   version: string;
   /** Gross total as saved. A locked expense must keep it. */
   savedTotal: string;
+  savedSubtotal: string;
+  savedTax: string;
+  /** False for an imported expense: it has amounts but no line items. */
+  hasItems: boolean;
   locked: boolean;
   initial: ExpenseEditValues;
   contacts: Contact[];
@@ -86,6 +92,9 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   const [version, setVersion] = useState(props.version);
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(false);
+  // Without lines the saved amounts stay, until the user chooses to enter lines.
+  const [enteringItems, setEnteringItems] = useState(false);
+  const keepAmounts = !props.hasItems && !enteringItems;
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof ExpenseEditValues>(
     key: K,
@@ -102,7 +111,9 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
   );
   const totalNow = (totalCents / 100).toFixed(2);
   const totalMoved =
-    locked && totalCents !== Math.round(Number(savedTotal) * 100);
+    locked &&
+    !keepAmounts &&
+    totalCents !== Math.round(Number(savedTotal) * 100);
 
   function messageFor(code: string | null): string {
     if (code === "categoryRequired") return t("categoryRequired");
@@ -114,7 +125,9 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
 
   function handleSubmit() {
     if (!values.categoryId) return setError(t("categoryRequired"));
-    if (values.items.length === 0) return setError(t("itemRequired"));
+    if (!keepAmounts && values.items.length === 0) {
+      return setError(t("itemRequired"));
+    }
 
     const formData = new FormData();
     formData.set("version", version);
@@ -135,7 +148,8 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
     );
     formData.set("description", values.description);
     formData.set("notes", values.notes);
-    formData.set("items", JSON.stringify(values.items));
+    // No lines: the server keeps the saved amounts only if it has none either.
+    formData.set("items", JSON.stringify(keepAmounts ? [] : values.items));
 
     startTransition(async () => {
       try {
@@ -198,38 +212,61 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
         locked={locked}
       />
 
-      <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
-          <h2 className="font-headline text-lg font-semibold text-on-surface">
-            {t("lineItems")} <span className="text-tertiary">*</span>
-          </h2>
-          <label
-            htmlFor="usesInclusiveTax"
-            className="flex items-center gap-2 text-sm text-on-surface-variant"
-          >
-            <Checkbox
-              id="usesInclusiveTax"
-              checked={values.usesInclusiveTax}
-              onCheckedChange={(v) => set("usesInclusiveTax", v === true)}
-            />
-            {t("inclusiveTax")}
-          </label>
-        </div>
-        <LineItemsBuilder
-          items={values.items}
-          onChange={(items) => set("items", items)}
-          products={[]}
-          defaultTaxRate={props.defaultTaxRate}
-          usesInclusiveTax={values.usesInclusiveTax}
+      {keepAmounts ? (
+        <SavedAmounts
+          subtotal={props.savedSubtotal}
+          tax={props.savedTax}
+          total={savedTotal}
           currencyCode={values.currencyCode}
-          showDescription={false}
+          onEnterItems={() => setEnteringItems(true)}
         />
-        {totalMoved && (
-          <p role="alert" className="mt-3 text-sm text-error">
-            {t("totalMustStay", { now: totalNow, saved: savedTotal })}
-          </p>
-        )}
-      </div>
+      ) : (
+        <div className="bg-surface-container rounded-xl p-6">
+          <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+            <h2 className="font-headline text-lg font-semibold text-on-surface">
+              {t("lineItems")} <span className="text-tertiary">*</span>
+            </h2>
+            <label
+              htmlFor="usesInclusiveTax"
+              className="flex items-center gap-2 text-sm text-on-surface-variant"
+            >
+              <Checkbox
+                id="usesInclusiveTax"
+                checked={values.usesInclusiveTax}
+                onCheckedChange={(v) => set("usesInclusiveTax", v === true)}
+              />
+              {t("inclusiveTax")}
+            </label>
+          </div>
+          <LineItemsBuilder
+            items={values.items}
+            onChange={(items) => set("items", items)}
+            products={[]}
+            defaultTaxRate={props.defaultTaxRate}
+            usesInclusiveTax={values.usesInclusiveTax}
+            currencyCode={values.currencyCode}
+            showDescription={false}
+          />
+          {totalMoved && (
+            <p role="alert" className="mt-3 text-sm text-error">
+              {t("totalMustStay", { now: totalNow, saved: savedTotal })}
+            </p>
+          )}
+          {!props.hasItems && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="mt-3"
+              onClick={() => {
+                set("items", []);
+                setEnteringItems(false);
+              }}
+            >
+              {t("keepSavedAmounts")}
+            </Button>
+          )}
+        </div>
+      )}
 
       <NotesSection values={values} set={set} />
 
