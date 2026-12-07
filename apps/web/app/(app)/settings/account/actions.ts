@@ -42,7 +42,7 @@ export async function changePassword(formData: FormData) {
   try {
     await auth.api.changePassword({
       headers: await headers(),
-      body: { currentPassword, newPassword },
+      body: { currentPassword, newPassword, revokeOtherSessions: true },
     });
     revalidatePath("/settings/account");
     return { success: true };
