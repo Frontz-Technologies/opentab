@@ -32,7 +32,7 @@ export function periodToDateRange(period: PeriodKey, today: string): DateRange {
       return { start: utcDay(r.start), end: utcDay(r.end) };
     }
     case "30days":
-      return { start: utcDay(shiftDays(today, -30)), end: utcDay(today) };
+      return { start: utcDay(shiftDays(today, -29)), end: utcDay(today) };
     case "all":
       return { start: utcDay(ALL_TIME_START), end: utcDay(today) };
   }
