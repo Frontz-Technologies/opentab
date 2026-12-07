@@ -6,7 +6,7 @@ import {
   registerTestUser,
 } from "./helpers";
 
-const CLIENT = "Overdue Fact Client";
+const CLIENT = "Single Number Client";
 
 let page: Page;
 
