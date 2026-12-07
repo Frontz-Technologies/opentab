@@ -314,6 +314,8 @@ export interface Integration {
 export interface CountryProvider {
   code: string;
   name: string;
+  /** IANA zone used for "today" when a user has not saved a time zone. */
+  defaultTimeZone?: string;
 
   capabilities: {
     taxOfficeList: boolean;

@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   eq,
   gte,
   inArray,
@@ -9,7 +10,7 @@ import {
   notExists,
   sql,
 } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import type { AnyColumn, SQL } from "drizzle-orm";
 import {
   contacts,
   documentFlags,
@@ -26,7 +27,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSourceRecordExpense } from "./expense-source";
-import type { ExceptionKind, ExceptionRow } from "./types";
+import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 export type ExceptionPeriod = { from?: string; to?: string };
@@ -41,10 +42,28 @@ function row(
     invoiceId: null,
     inboundDocumentId: null,
     flagId: null,
+    flagKind: null,
+    flagDetail: null,
     date: null,
     ...fields,
   };
 }
+
+function flagDetail(detail: unknown): FlagDetail | null {
+  if (!detail || typeof detail !== "object") return null;
+  const { documentAmount, canonicalAmount } = detail as Record<string, unknown>;
+  const amount = (v: unknown) => (typeof v === "string" ? v : null);
+  return {
+    documentAmount: amount(documentAmount),
+    canonicalAmount: amount(canonicalAmount),
+  };
+}
+
+/** A fixed order for a to-do group: newest first, then id for ties. */
+const newestFirst = (date: AnyColumn, id: AnyColumn) => [
+  sql`${date} desc nulls last`,
+  asc(id),
+];
 
 function expenseRange(orgId: string, period?: ExceptionPeriod): SQL {
   const conditions = [eq(expenses.orgId, orgId)];
@@ -70,7 +89,8 @@ async function expenseExceptions(
       source: expenses.source,
     })
     .from(expenses)
-    .where(and(expenseRange(orgId, period), notExists(hasAttachment)));
+    .where(and(expenseRange(orgId, period), notExists(hasAttachment)))
+    .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
   for (const e of missingReceipt) {
     rows.push(
       row(
@@ -85,7 +105,8 @@ async function expenseExceptions(
   const missingCategory = await db
     .select({ id: expenses.id, date: expenses.expenseDate })
     .from(expenses)
-    .where(and(expenseRange(orgId, period), isNull(expenses.categoryId)));
+    .where(and(expenseRange(orgId, period), isNull(expenses.categoryId)))
+    .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
   for (const e of missingCategory) {
     rows.push(
       row("expense_missing_category", { expenseId: e.id, date: e.date }),
@@ -124,7 +145,8 @@ async function missingVatExceptions(
       contacts,
       and(eq(contacts.id, expenses.contactId), eq(contacts.orgId, orgId)),
     )
-    .where(and(expenseRange(orgId, period), notExists(confirmed)));
+    .where(and(expenseRange(orgId, period), notExists(confirmed)))
+    .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
   if (candidates.length === 0) return [];
 
   const items = await db
@@ -173,7 +195,8 @@ async function invoiceExceptions(
   const missing = await db
     .select({ id: invoices.id, date: invoices.issueDate })
     .from(invoices)
-    .where(and(...conditions, notExists(hasAttachment)));
+    .where(and(...conditions, notExists(hasAttachment)))
+    .orderBy(...newestFirst(invoices.issueDate, invoices.id));
   return missing.map((i) =>
     row("issued_missing_pdf", { invoiceId: i.id, date: i.date }),
   );
@@ -203,13 +226,17 @@ async function sourceExceptions(
   const unprocessed = await db
     .select({ id: inboundDocuments.id, date: inboundDocuments.issueDate })
     .from(inboundDocuments)
-    .where(and(...conditions, notExists(openFlag)));
+    .where(and(...conditions, notExists(openFlag)))
+    .orderBy(...newestFirst(inboundDocuments.issueDate, inboundDocuments.id));
 
   const flags = await db
     .select({
       id: documentFlags.id,
       expenseId: documentFlags.expenseId,
+      invoiceId: documentFlags.invoiceId,
       inboundDocumentId: documentFlags.inboundDocumentId,
+      kind: documentFlags.kind,
+      detail: documentFlags.detailJson,
     })
     .from(documentFlags)
     .where(
@@ -218,7 +245,8 @@ async function sourceExceptions(
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         ne(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
       ),
-    );
+    )
+    .orderBy(...newestFirst(documentFlags.createdAt, documentFlags.id));
 
   return [
     ...unprocessed.map((d) =>
@@ -231,7 +259,10 @@ async function sourceExceptions(
       row("open_flag", {
         flagId: f.id,
         expenseId: f.expenseId,
+        invoiceId: f.invoiceId,
         inboundDocumentId: f.inboundDocumentId,
+        flagKind: f.kind,
+        flagDetail: flagDetail(f.detail),
       }),
     ),
   ];
