@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   BarChart3,
+  FileStack,
   FileText,
   MoreHorizontal,
   Package,
@@ -27,6 +28,7 @@ type MoreItem =
   | { icon: LucideIcon; literalLabel: string; href: string };
 
 const baseItems: MoreItem[] = [
+  { icon: FileStack, labelKey: "documents", href: "/documents" },
   { icon: Package, labelKey: "products", href: "/products" },
   { icon: Undo2, labelKey: "creditNotes", href: "/credit-notes" },
   { icon: FileText, labelKey: "quotes", href: "/quotes" },
