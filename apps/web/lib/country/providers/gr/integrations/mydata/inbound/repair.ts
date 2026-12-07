@@ -17,7 +17,6 @@ import {
 import {
   documentFlags,
   inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -31,7 +30,14 @@ import {
   expenseInvoiceTypes,
   IGNORE_REASON,
 } from "./document-policy";
-import { failureCode, flagCancelled } from "./record-dispatch";
+import { buildExternalInvoice } from "./issued-builder";
+import type { MydataDirection } from "./mapper";
+import {
+  applyCancelledTarget,
+  createsAction,
+  failureCode,
+  sourceForDirection,
+} from "./record-dispatch";
 import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
 
 /** Rows looked at per run; the rest wait for the next run. */
@@ -48,7 +54,9 @@ export async function completeUnfinished(
   orgId: string,
   cursor: MydataCursor,
   counts: SyncCounts,
+  direction: MydataDirection = "received",
 ): Promise<MydataCursor> {
+  const received = direction === "received";
   const gaveUp = Object.keys(cursor.attempts).filter((m) =>
     isExhausted(cursor, m),
   );
@@ -58,23 +66,27 @@ export async function completeUnfinished(
     .where(
       and(
         eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED),
+        eq(inboundDocuments.source, sourceForDirection(direction)),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
         isNull(inboundDocuments.matchedExpenseId),
         isNull(inboundDocuments.matchedInvoiceId),
         ne(inboundDocuments.kind, "credit_note"),
-        // Only the types that become expenses: rows that stay unmatched on
-        // purpose must not fill the batch and starve the others.
+        // Only the types that become records (expenses or invoices, the
+        // same types): rows that stay unmatched on purpose must not fill the
+        // batch and starve the others.
         inArray(
           sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
           expenseInvoiceTypes(),
         ),
-        // Same for a currency that can never be drafted and a row a person
-        // already has a flag for (of any status).
-        or(
-          isNull(inboundDocuments.currency),
-          inArray(inboundDocuments.currency, [...SUPPORTED_CURRENCY_CODES]),
-        ),
+        // Same for a currency that can never be drafted (an issued document
+        // is always euro) and a row a person already has a flag for (of any
+        // status).
+        received
+          ? or(
+              isNull(inboundDocuments.currency),
+              inArray(inboundDocuments.currency, [...SUPPORTED_CURRENCY_CODES]),
+            )
+          : undefined,
         notExists(
           db
             .select({ one: sql`1` })
@@ -102,13 +114,14 @@ export async function completeUnfinished(
       const invoice = payloadAsInvoice(row.rawPayloadJson);
       const policy = documentPolicy(
         invoice.invoiceHeader.invoiceType,
-        "received",
+        received ? "received" : "issued",
       );
-      if (policy.action !== "expense") continue;
+      if (policy.action !== createsAction(direction)) continue;
       if (await isLegitimatelyUnmatched(orgId, row.id)) continue;
-      // Matched and flagged like a new record before anything is drafted.
+      // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
         build: (r) => buildReceivedExpense(orgId, r, invoice),
+        buildInvoice: (r) => buildExternalInvoice(orgId, r, invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
@@ -119,13 +132,16 @@ export async function completeUnfinished(
       if (outcome.kind === "ignored") {
         addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
       } else if (outcome.kind === "created") counts.created++;
+      else if (outcome.kind === "created_invoice") counts.created++;
       else if (outcome.kind === "linked") counts.linked++;
       else if (outcome.kind === "flagged") counts.flagged++;
       if (
         invoice.cancelledByMark &&
-        (outcome.kind === "created" || outcome.kind === "linked")
+        (outcome.kind === "created" ||
+          outcome.kind === "created_invoice" ||
+          outcome.kind === "linked")
       ) {
-        await flagCancelled(orgId, outcome);
+        await applyCancelledTarget(orgId, outcome);
       }
     } catch (err) {
       next = recordAttempt(next, mark);

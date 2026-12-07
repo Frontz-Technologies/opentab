@@ -19,7 +19,12 @@ const { dbHolder, m } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  m: { requestPage: vi.fn(), loadMydataConfig: vi.fn(), fx: vi.fn() },
+  m: {
+    requestPage: vi.fn(),
+    transmitted: vi.fn(),
+    loadMydataConfig: vi.fn(),
+    fx: vi.fn(),
+  },
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -41,12 +46,18 @@ vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/request-docs",
   async (orig) => ({
     ...(await orig<object>()),
-    requestPage: m.requestPage,
+    requestPage: (c: unknown, op: string, q: unknown) =>
+      op === "RequestTransmittedDocs"
+        ? m.transmitted(c, op, q)
+        : m.requestPage(c, op, q),
   }),
 );
 
 const { runMydataSync } =
   await import("../../lib/country/providers/gr/integrations/mydata/inbound/sync");
+
+// The issued chain has nothing new in these tests.
+m.transmitted.mockResolvedValue(page([]));
 
 describe("mydata sync — cross-org", () => {
   let teardown: () => Promise<void>;
