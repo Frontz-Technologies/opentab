@@ -252,46 +252,6 @@ test.describe("Accountant package", () => {
     }
   });
 
-  test("the builds list does not scroll sideways at 768 and 1280 in Greek", async () => {
-    const origin = new URL(page.url()).origin;
-    const period = new Date().toISOString().slice(0, 7);
-    await page
-      .context()
-      .addCookies([{ name: "locale", value: "el", url: origin }]);
-    try {
-      for (const width of [768, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.goto(`/accountant?period=${period}`);
-        const list = page.getByTestId("accountant-builds");
-        await expect(list.locator("li").first()).toBeVisible();
-        // The list and every row fit their own box, so nothing is cut off.
-        const overflow = await list.evaluate((ul) =>
-          [ul, ...Array.from(ul.querySelectorAll("li"))].map(
-            (el) => el.scrollWidth - el.clientWidth,
-          ),
-        );
-        expect(Math.max(...overflow), `width ${width}`).toBeLessThanOrEqual(0);
-        const pageOverflow = await page.evaluate(
-          () =>
-            document.documentElement.scrollWidth -
-            document.documentElement.clientWidth,
-        );
-        expect(pageOverflow, `width ${width}`).toBeLessThanOrEqual(0);
-        // The Share button sits inside its row.
-        const ready = list.locator('li[data-status="ready"]').first();
-        const row = await ready.boundingBox();
-        const share = await ready.getByTestId("share-open").boundingBox();
-        expect(row && share, `width ${width}`).toBeTruthy();
-        expect(share!.x + share!.width, `width ${width}`).toBeLessThanOrEqual(
-          row!.x + row!.width,
-        );
-      }
-    } finally {
-      await page.context().clearCookies({ name: "locale" });
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
-  });
-
   test("answers 404 for an unknown package id", async () => {
     const response = await page.request.get(
       "/api/accountant/packages/00000000-0000-4000-8000-000000000000/download",
@@ -318,7 +278,7 @@ test.describe("Accountant package", () => {
     await page.goto(`/accountant?period=${period}`);
     const row = page
       .getByTestId("accountant-builds")
-      .locator('tr[data-status="expired"]')
+      .locator('li[data-status="expired"]')
       .first();
     await expect(row).toBeVisible();
     await expect(row).toContainText("Expired");
@@ -346,5 +306,48 @@ test.describe("Accountant package", () => {
     );
     // The "leaves the list after a PDF is added" step waits for #470, which
     // adds the screen that attaches a file to an existing expense.
+  });
+
+  test("the builds list does not scroll sideways at 768 and 1280 in Greek", async () => {
+    const origin = new URL(page.url()).origin;
+    const period = new Date().toISOString().slice(0, 7);
+    await page
+      .context()
+      .addCookies([{ name: "locale", value: "el", url: origin }]);
+    try {
+      for (const width of [768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`/accountant?period=${period}`);
+        const list = page.getByTestId("accountant-builds");
+        await expect(list.locator("li").first()).toBeVisible();
+        // The list and every row fit their own box, so nothing is cut off.
+        const overflow = await list.evaluate((ul) =>
+          [ul, ...Array.from(ul.querySelectorAll("li"))].map(
+            (el) => el.scrollWidth - el.clientWidth,
+          ),
+        );
+        expect(Math.max(...overflow), `width ${width}`).toBeLessThanOrEqual(0);
+        const pageOverflow = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        );
+        expect(pageOverflow, `width ${width}`).toBeLessThanOrEqual(0);
+        // Every state (ready, shared, failed, expired) keeps its buttons and
+        // hints inside the row.
+        const outside = await list.evaluate((ul) =>
+          Array.from(ul.querySelectorAll("li")).flatMap((li) => {
+            const row = li.getBoundingClientRect();
+            return Array.from(li.querySelectorAll("a, button, p")).filter(
+              (el) => el.getBoundingClientRect().right > row.right + 0.5,
+            ).length;
+          }),
+        );
+        expect(Math.max(...outside), `width ${width}`).toBe(0);
+      }
+    } finally {
+      await page.context().clearCookies({ name: "locale" });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
   });
 });
