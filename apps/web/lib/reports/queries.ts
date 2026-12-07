@@ -202,9 +202,10 @@ export async function getExpensesByCategory(
   );
   const result = await dbInstance.execute(sql`
     SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
-      COALESCE(SUM(${amount}), 0) AS total
+      COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
     FROM expense e
-    LEFT JOIN expense_category ec ON ec.id = e.category_id
+    LEFT JOIN expense_category ec
+      ON ec.id = e.category_id AND ec.org_id = e.org_id
     WHERE e.org_id = ${orgId}
       AND e.expense_date BETWEEN ${startDate} AND ${endDate}
     GROUP BY e.category_id, ec.name
@@ -218,6 +219,7 @@ export async function getExpensesByCategory(
         categoryId: (r.category_id as string) ?? "",
         category: r.category as string,
         total: Number(r.total),
+        count: Number(r.count),
         percentage:
           totalExpenses > 0
             ? Math.round((Number(r.total) / totalExpenses) * 1000) / 10

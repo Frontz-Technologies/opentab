@@ -11,3 +11,5 @@ export {
 } from "./draft-expenses";
 export type { CreateDraftExpenseInput } from "./draft-expenses";
 export { storeSourceFile, getFile, isMissingFileError } from "./file-storage";
+export { lockExpense } from "./lock-expense";
+export type { ExpenseTx } from "./lock-expense";
