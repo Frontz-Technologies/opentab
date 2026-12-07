@@ -1140,7 +1140,8 @@
         "deleteAction": "Delete credentials",
         "actionForbidden": "Only an owner or admin can do this.",
         "actionNoCredentials": "Connect myDATA first.",
-        "actionBusy": "Another change was in progress. Try again."
+        "actionBusy": "Another change was in progress. Try again.",
+        "actionRunning": "A sync is already running. Try again when it has finished."
       },
       "markPaid": {
         "title": "Mark imported invoices as paid",

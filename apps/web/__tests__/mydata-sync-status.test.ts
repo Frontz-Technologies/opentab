@@ -253,4 +253,12 @@ describe("getSyncStatus", () => {
       ignored: 0,
     });
   });
+
+  it("shows no counts for a stored JSON array instead of crashing", async () => {
+    const orgD = await seedOrg(db(), "status-d");
+    await state(orgD, "mydata:received", { lastCountsJson: [1, 2, 3] });
+    await state(orgD, "mydata:transmitted", { lastCountsJson: [] });
+    const s = await getSyncStatus(orgD, NOW);
+    expect(s.directions).toEqual([]);
+  });
 });
