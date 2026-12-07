@@ -6,6 +6,8 @@ type Adapter = HookContext["context"]["adapter"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Clients looked at per run; the next run takes the rest. */
 const BATCH = 500;
+/** Rows read per page when looking for clients that are in use. */
+const PAGE = 1000;
 
 /**
  * The library stores a client the moment its document is read, which happens
@@ -29,11 +31,18 @@ export async function deleteIdleClients(
   const ids = old.map((c) => c.clientId);
   const inUse = new Set<string>();
   for (const model of ["oauthConsent", "oauthRefreshToken"]) {
-    const rows = await adapter.findMany<{ clientId: string }>({
-      model,
-      where: [{ field: "clientId", operator: "in", value: ids }],
-    });
-    for (const row of rows) inUse.add(row.clientId);
+    // The adapter returns 100 rows unless told otherwise, so read every page.
+    for (let offset = 0; ; offset += PAGE) {
+      const rows = await adapter.findMany<{ clientId: string }>({
+        model,
+        where: [{ field: "clientId", operator: "in", value: ids }],
+        limit: PAGE,
+        offset,
+        sortBy: { field: "id", direction: "asc" },
+      });
+      for (const row of rows) inUse.add(row.clientId);
+      if (rows.length < PAGE) break;
+    }
   }
   const idle = ids.filter((id) => !inUse.has(id));
   if (idle.length === 0) return 0;

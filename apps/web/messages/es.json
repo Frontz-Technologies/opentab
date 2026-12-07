@@ -1196,7 +1196,7 @@
     "appLabel": "Aplicación",
     "hostLabel": "Obtenida de",
     "redirectLabel": "Te devuelve a",
-    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, clientes, gastos, IVA y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
+    "permission": "Acceso de solo lectura a los libros de tu organización: facturas, clientes, gastos, IVA, estimación de impuestos, estado de sincronización y documentos. La aplicación no puede crear, cambiar ni borrar nada.",
     "disconnectHint": "Puedes desconectarla en cualquier momento en Ajustes > Integraciones > Aplicaciones conectadas.",
     "caution": "Cualquiera puede publicar una aplicación con cualquier nombre. Continúa solo si iniciaste esta conexión y reconoces la dirección de arriba.",
     "allow": "Permitir acceso de solo lectura",
