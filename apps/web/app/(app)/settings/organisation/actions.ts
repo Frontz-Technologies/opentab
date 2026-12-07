@@ -115,8 +115,9 @@ export async function updateCompanySettings(formData: FormData) {
       email: email || null,
       // Absent field leaves the stored setting alone.
       ...(vatStatus && { vatRegistered: VAT_STATUS_TO_REGISTERED[vatStatus] }),
-      // Merged in SQL, so the other stored keys stay and two saves at once
-      // cannot overwrite each other.
+      // Merged in SQL, so the other stored keys stay even if another save
+      // changes them at the same moment. Two saves of this same key still end
+      // with the last one.
       ...(vatPeriod && {
         taxSettings: mergedTaxSettings({
           vatPeriod: vatPeriod === "unset" ? null : vatPeriod,
