@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
+import { getCountryProvider } from "@/lib/country";
 import { buildToolContext } from "./context";
 import type { ToolContext } from "./types";
 
@@ -41,6 +42,7 @@ export async function getToolContextForUser(
     baseCurrency: org.defaultCurrency,
     role: membership.role as ToolContext["role"],
     timeZone: user.timezone,
+    defaultTimeZone: getCountryProvider(org.countryCode).defaultTimeZone,
     db: testDb,
   });
 }
