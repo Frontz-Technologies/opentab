@@ -141,6 +141,12 @@ export {
 } from "./connector-sync-state";
 export { aiSettings, type AiSettings, type NewAiSettings } from "./ai-settings";
 export {
+  mailboxAccounts,
+  MAILBOX_SECURITY,
+  type MailboxAccount,
+  type NewMailboxAccount,
+} from "./mailbox-account";
+export {
   userPreferences,
   type UserPreferences,
   type NewUserPreferences,
