@@ -63,3 +63,16 @@ export function mapImapError(err: unknown): MailboxErrorCode {
   if (CONNECT_CODES.has(code)) return "connect_failed";
   return "unknown";
 }
+
+/**
+ * Thrown by the message handler to end the run in the middle of a mail (a
+ * limit was reached, or the mailbox was paused). Not a failure: the mail keeps
+ * its place and is read again next run, files already stored come back as
+ * known.
+ */
+export class StopRun extends Error {
+  constructor() {
+    super("stop_run");
+    this.name = "StopRun";
+  }
+}
