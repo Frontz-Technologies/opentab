@@ -1,0 +1,428 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
+import {
+  setupToolDb,
+  ctxFor,
+  addContact,
+  addCreditNote,
+  addInvoice,
+  INVOICE_STATUS as S,
+  CREDIT_NOTE_STATUS as CN,
+  ORG_A,
+  ORG_B,
+  type TestDb,
+} from "./helpers/tool-catalogue-db";
+
+// The P&L page action reads the global db and the session; both are pointed
+// at the same PGlite database the tool reads through its context.
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({
+  getSession: async () => ({
+    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    org: { id: "11111111-1111-4111-8111-111111111111", countryCode: "GR" },
+    role: "owner",
+  }),
+}));
+
+import { getPnlReport } from "@/app/(app)/reports/actions";
+import { getCountryProvider } from "@/lib/country";
+import { runCatalogueTool } from "@/lib/tool-catalogue";
+import {
+  annualise,
+  dayOfYear,
+} from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
+
+const ORG_C = "33333333-3333-4333-8333-333333333333";
+const NOW = "2026-03-14T12:00:00Z";
+const STATEMENT_START = "Rough planning estimate, not tax advice.";
+
+// Today is 2026-03-14: day 73 of 365, so the year is 365 / 73 = 5 times the
+// year to date. Greek 2026 brackets: 9% to 10,000, 20% to 20,000, 26% to
+// 30,000, 34% to 40,000, 39% to 60,000, 44% above. EFKA category 3 is
+// 343.88 a month, category 6 is 644.77.
+//
+// Organisation A (freelancer, category 3, not the first year, VAT reclaimed):
+//   revenue, no VAT: 4,500 (01-10) + 2,000 (03-10) - credit note 500 (02-01)
+//     = 6,000. Not counted: draft 1,000, 2025-12-31 9,999, 2026-03-15 7,777.
+//   expenses, no VAT: 1,500 (01-20) + 900 (03-14) = 2,400. Not counted:
+//     2025-12-31 and 2026-03-15.
+//   profit 3,600.
+//   Year to date: tax 3,600 x 9% = 324.00. EFKA 343.88 x 12 = 4,126.56.
+//     advance 324 x 55% = 178.20. set aside 324 + 4,126.56 = 4,450.56.
+//   Full year: revenue 30,000, expenses 12,000, profit 18,000.
+//     tax 10,000 x 9% + 8,000 x 20% = 900 + 1,600 = 2,500.
+//     advance 2,500 x 55% = 1,375. set aside 2,500 + 4,126.56 = 6,626.56.
+//
+// Organisation C (freelancer, category 6, first year, born 1990-05-05):
+//   revenue 12,000, expenses 3,000, profit 9,000.
+//   Year to date: tax 9,000 x 9% = 810. EFKA 644.77 x 12 = 7,737.24.
+//     advance 810 x 50% = 405. set aside 810 + 7,737.24 = 8,547.24.
+//   Full year: revenue 60,000, expenses 15,000, profit 45,000.
+//     tax 900 + 10,000 x 20% + 10,000 x 26% + 10,000 x 34% + 5,000 x 39%
+//       = 900 + 2,000 + 2,600 + 3,400 + 1,950 = 10,850.
+//     advance 10,850 x 50% = 5,425. set aside 10,850 + 7,737.24 = 18,587.24.
+describe("get_tax_set_aside", () => {
+  let db: TestDb;
+  let teardown: () => Promise<void>;
+  let n = 0;
+  const run = (
+    org = ORG_A,
+    now = NOW,
+    override: Record<string, unknown> = {},
+    timeZone = "UTC",
+  ) =>
+    runCatalogueTool(
+      "get_tax_set_aside",
+      { ...ctxFor(db, org, now, timeZone), ...override },
+      {},
+    ) as Promise<Record<string, any>>;
+
+  const newOrg = async (
+    id: string,
+    taxSettings: Record<string, unknown> | null,
+  ) => {
+    await db.insert(organisations).values({
+      id,
+      name: `Org ${id.slice(0, 2)}`,
+      slug: `org-${id.slice(0, 2)}`,
+      defaultCurrency: "EUR",
+      countryCode: "GR",
+      vatRegistered: true,
+      taxSettings,
+    });
+  };
+  const addExpense = (
+    orgId: string,
+    date: string,
+    total: string,
+    tax: string,
+  ) => {
+    n += 1;
+    return db.insert(expenses).values({
+      orgId,
+      expenseNumber: `TX-${n}`,
+      expenseDate: date,
+      subtotal: (Number(total) - Number(tax)).toFixed(2),
+      taxAmount: tax,
+      total,
+      source: EXPENSE_SOURCE.MANUAL,
+    });
+  };
+
+  beforeAll(async () => {
+    ({ db, teardown } = await setupToolDb());
+    dbHolder.current = db;
+    await db
+      .update(organisations)
+      .set({
+        countryCode: "GR",
+        vatRegistered: true,
+        taxSettings: {
+          entityType: "freelancer",
+          efkaCategory: 3,
+          isFirstYear: false,
+        },
+      })
+      .where(eq(organisations.id, ORG_A));
+    await newOrg(ORG_C, {
+      entityType: "freelancer",
+      efkaCategory: 6,
+      isFirstYear: true,
+      ownerBirthDate: "1990-05-05",
+    });
+
+    const a = await addContact(db, ORG_A, "Client A");
+    const inv = (date: string, status: number, total: string, tax: string) =>
+      addInvoice(db, {
+        orgId: ORG_A,
+        contactId: a,
+        issueDate: date,
+        status,
+        total,
+        taxAmount: tax,
+        subtotal: (Number(total) - Number(tax)).toFixed(2),
+      });
+    await inv("2026-01-10", S.SENT, "5580.00", "1080.00");
+    await inv("2026-03-10", S.PAID, "2480.00", "480.00");
+    await addCreditNote(db, {
+      orgId: ORG_A,
+      contactId: a,
+      issueDate: "2026-02-01",
+      status: CN.PUBLISHED,
+      total: "620.00",
+      taxAmount: "120.00",
+    });
+    await inv("2026-02-02", S.DRAFT, "1240.00", "240.00");
+    await inv("2025-12-31", S.SENT, "12399.00", "2400.00");
+    await inv("2026-03-15", S.SENT, "9643.48", "1866.48");
+    await addExpense(ORG_A, "2026-01-20", "1860.00", "360.00");
+    await addExpense(ORG_A, "2026-03-14", "1116.00", "216.00");
+    await addExpense(ORG_A, "2025-12-31", "620.00", "120.00");
+    await addExpense(ORG_A, "2026-03-15", "620.00", "120.00");
+
+    const c = await addContact(db, ORG_C, "Client C");
+    await addInvoice(db, {
+      orgId: ORG_C,
+      contactId: c,
+      issueDate: "2026-02-02",
+      status: S.SENT,
+      total: "14880.00",
+      taxAmount: "2880.00",
+      subtotal: "12000.00",
+    });
+    await addExpense(ORG_C, "2026-01-05", "3720.00", "720.00");
+
+    // Organisation B has other sales and no tax settings.
+    const b = await addContact(db, ORG_B, "Client B");
+    await addInvoice(db, {
+      orgId: ORG_B,
+      contactId: b,
+      issueDate: "2026-02-01",
+      status: S.SENT,
+      total: "777.00",
+    });
+    await addExpense(ORG_B, "2026-02-02", "333.00", "0.00");
+  }, 60_000);
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("year to date equals the P&L page for 1 January to today", async () => {
+    const out = await run();
+    const pnl = await getPnlReport("2026-01-01", "2026-03-14");
+    expect(out.yearToDate).toEqual({
+      from: "2026-01-01",
+      to: "2026-03-14",
+      revenue: 6000,
+      expenses: 2400,
+      profit: 3600,
+      invoiceCount: 2,
+      expenseCount: 2,
+    });
+    expect(out.yearToDate.revenue).toBe(pnl.revenue.total);
+    expect(out.yearToDate.expenses).toBe(pnl.expenses.total);
+    expect(out.yearToDate.profit).toBe(pnl.netProfit);
+  });
+
+  it("works the year to date tax out by hand (profit 3,600)", async () => {
+    const out = await run();
+    expect(out.status).toBe("ok");
+    expect(out.scenarios.yearToDate).toEqual({
+      revenue: 6000,
+      expenses: 2400,
+      taxableIncome: 3600,
+      incomeTaxForYear: 324,
+      brackets: [{ from: 0, to: 10000, rate: 0.09, tax: 324 }],
+      efkaForYear: 4126.56,
+      efkaMonthly: 343.88,
+      advanceDueNextYear: 178.2,
+      setAsideNow: 4450.56,
+    });
+  });
+
+  it("scales a profit of 18,000 over the year: tax 2,500", async () => {
+    const out = await run();
+    expect(out.scenarios.annualisedUnavailable).toBeNull();
+    expect(out.scenarios.annualised).toEqual({
+      revenue: 30000,
+      expenses: 12000,
+      taxableIncome: 18000,
+      incomeTaxForYear: 2500,
+      brackets: [
+        { from: 0, to: 10000, rate: 0.09, tax: 900 },
+        { from: 10001, to: 20000, rate: 0.2, tax: 1600 },
+      ],
+      efkaForYear: 4126.56,
+      efkaMonthly: 343.88,
+      advanceDueNextYear: 1375,
+      setAsideNow: 6626.56,
+    });
+  });
+
+  it("scales a profit of 45,000 over the year: tax 10,850", async () => {
+    const out = await run(ORG_C);
+    expect(out.yearToDate.profit).toBe(9000);
+    expect(out.scenarios.yearToDate).toMatchObject({
+      taxableIncome: 9000,
+      incomeTaxForYear: 810,
+      efkaForYear: 7737.24,
+      efkaMonthly: 644.77,
+      advanceDueNextYear: 405,
+      setAsideNow: 8547.24,
+    });
+    expect(out.scenarios.annualised).toEqual({
+      revenue: 60000,
+      expenses: 15000,
+      taxableIncome: 45000,
+      incomeTaxForYear: 10850,
+      brackets: [
+        { from: 0, to: 10000, rate: 0.09, tax: 900 },
+        { from: 10001, to: 20000, rate: 0.2, tax: 2000 },
+        { from: 20001, to: 30000, rate: 0.26, tax: 2600 },
+        { from: 30001, to: 40000, rate: 0.34, tax: 3400 },
+        { from: 40001, to: 60000, rate: 0.39, tax: 1950 },
+      ],
+      efkaForYear: 7737.24,
+      efkaMonthly: 644.77,
+      advanceDueNextYear: 5425,
+      setAsideNow: 18587.24,
+    });
+  });
+
+  it("matches the app's own calculator for the same input", async () => {
+    const out = await run(ORG_C);
+    const direct = getCountryProvider("GR").calculateTax!({
+      annualRevenue: 60000,
+      deductibleExpenses: 15000,
+      entityType: "freelancer",
+      efkaCategory: 6,
+      isFirstYear: true,
+    });
+    expect(out.scenarios.annualised.incomeTaxForYear).toBe(direct.incomeTax);
+    expect(out.scenarios.annualised.efkaForYear).toBe(direct.efkaAnnual);
+    expect(out.scenarios.annualised.advanceDueNextYear).toBe(
+      direct.taxPrepayment,
+    );
+  });
+
+  it("never returns the birth date and always says it is an estimate", async () => {
+    const out = await run(ORG_C);
+    expect(JSON.stringify(out)).not.toMatch(/1990|birth/i);
+    expect(out.isEstimate).toBe(true);
+    expect(out.statement.startsWith(STATEMENT_START)).toBe(true);
+    expect(out.rules).toEqual({
+      year: 2026,
+      reviewStatus: "unreviewed",
+      reviewedOn: null,
+    });
+  });
+
+  it("lists every assumption as a caveat", async () => {
+    const codes = (await run()).meta.caveats.map(
+      (c: { code: string }) => c.code,
+    );
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "tax_freelancer_only",
+        "tax_rules_unreviewed",
+        "tax_income_basis",
+        "tax_expenses_all",
+        "tax_efka_not_deducted",
+        "tax_youth_relief_not_applied",
+        "tax_no_allowances",
+        "tax_withheld_not_offset",
+        "tax_annualised_straight_line",
+        "tax_set_aside_not_tracked",
+        "tax_minimum_income_not_modelled",
+        "tax_contributions_double_counted",
+        "no_connectors",
+      ]),
+    );
+  });
+
+  describe("statuses without a tax amount", () => {
+    const noAmounts = (out: Record<string, any>) => {
+      expect(out.scenarios).toBeNull();
+      expect(out.isEstimate).toBe(true);
+      expect(out.statement.startsWith(STATEMENT_START)).toBe(true);
+      expect(out.note).toEqual(expect.any(String));
+    };
+
+    it("names the missing settings and keeps the year to date", async () => {
+      const out = await run(ORG_B);
+      expect(out.status).toBe("needs_settings");
+      expect(out.missingSettings).toEqual(["entityType", "efkaCategory"]);
+      expect(out.yearToDate.revenue).toBe(777);
+      expect(out.yearToDate.expenses).toBe(333);
+      noAmounts(out);
+    });
+
+    it("asks only for what is missing", async () => {
+      const id = "44444444-4444-4444-8444-444444444444";
+      await newOrg(id, { entityType: "freelancer" });
+      const out = await run(id);
+      expect(out.status).toBe("needs_settings");
+      expect(out.missingSettings).toEqual(["efkaCategory"]);
+    });
+
+    it("reads a malformed stored value as not set", async () => {
+      const id = "55555555-5555-4555-8555-555555555555";
+      await newOrg(id, { entityType: "freelancer", efkaCategory: 9 });
+      const out = await run(id);
+      expect(out.status).toBe("needs_settings");
+      expect(out.missingSettings).toEqual(["efkaCategory"]);
+    });
+
+    it("refuses a company type", async () => {
+      const id = "66666666-6666-4666-8666-666666666666";
+      await newOrg(id, { entityType: "ike", efkaCategory: 3 });
+      const out = await run(id);
+      expect(out.status).toBe("entity_not_supported");
+      noAmounts(out);
+    });
+
+    it("refuses a year without rules, by the user's own today", async () => {
+      const next = await run(ORG_A, "2027-01-05T12:00:00Z");
+      expect(next.status).toBe("rules_not_available");
+      expect(next.taxYear).toBe(2027);
+      noAmounts(next);
+      // 12:00 UTC on 31 December is already 1 January in Auckland.
+      const utc = await run(ORG_A, "2026-12-31T12:00:00Z");
+      const nz = await run(
+        ORG_A,
+        "2026-12-31T12:00:00Z",
+        {},
+        "Pacific/Auckland",
+      );
+      expect(utc.status).toBe("ok");
+      expect(nz.status).toBe("rules_not_available");
+      expect(nz.taxYear).toBe(2027);
+    });
+
+    it("refuses a currency other than euro", async () => {
+      const out = await run(ORG_A, NOW, { baseCurrency: "USD" });
+      expect(out.status).toBe("currency_not_supported");
+      noAmounts(out);
+    });
+
+    it("refuses a country without a tax estimate", async () => {
+      const out = await run(ORG_A, NOW, { countryCode: null });
+      expect(out.status).toBe("unsupported_country");
+      noAmounts(out);
+    });
+  });
+
+  describe("full-year scenario", () => {
+    it("is not given before day 60 and is given on day 60", async () => {
+      const id = "77777777-7777-4777-8777-777777777777";
+      await newOrg(id, { entityType: "freelancer", efkaCategory: 1 });
+      // 2026-02-28 is day 59, 2026-03-01 is day 60.
+      const early = await run(id, "2026-02-28T12:00:00Z");
+      expect(early.scenarios.annualised).toBeNull();
+      expect(early.scenarios.annualisedUnavailable).toBe("too_early_in_year");
+      expect(early.scenarios.yearToDate.setAsideNow).toBe(2640.96);
+      const day60 = await run(id, "2026-03-01T12:00:00Z");
+      expect(day60.scenarios.annualisedUnavailable).toBeNull();
+      // Category 1 is 220.08 x 12 = 2,640.96 with no profit, so no tax.
+      expect(day60.scenarios.annualised.setAsideNow).toBe(2640.96);
+    });
+
+    it("counts days with the leap year", () => {
+      expect(dayOfYear("2026-01-01")).toEqual({ day: 1, daysInYear: 365 });
+      expect(dayOfYear("2026-12-31")).toEqual({ day: 365, daysInYear: 365 });
+      expect(dayOfYear("2028-02-29")).toEqual({ day: 60, daysInYear: 366 });
+      expect(dayOfYear("2028-12-31")).toEqual({ day: 366, daysInYear: 366 });
+      // Day 61 of 366: 61 x 6 = 366.
+      expect(annualise(1000, 61, 366)).toBe(6000);
+      expect(annualise(6000, 73, 365)).toBe(30000);
+    });
+  });
+});
