@@ -1,4 +1,4 @@
-import { createLogger } from "@/lib/logging/logger";
+import { createLogger } from "@/lib/logging";
 
 type Env = Record<string, string | undefined>;
 
