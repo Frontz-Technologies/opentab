@@ -55,6 +55,16 @@ describe("describeConsent", () => {
     expect(view.clientName.length).toBeLessThanOrEqual(60);
   });
 
+  it.each(["mailto:someone@example.com", "data:text/plain,hi"])(
+    "is invalid when the redirect address %s has no host",
+    (redirectUri) => {
+      const client = { ...CLIENT, redirectUris: [redirectUri] };
+      expect(
+        describeConsent({ ...PARAMS, redirectUri }, client, "owner"),
+      ).toEqual({ kind: "invalid" });
+    },
+  );
+
   it("falls back to the host when the name is empty after cleaning", () => {
     const view = describeConsent(PARAMS, { ...CLIENT, name: "<>" }, "owner");
     expect(view).toMatchObject({ clientName: "client.example.com" });

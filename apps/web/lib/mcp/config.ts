@@ -1,3 +1,5 @@
+import { createLogger } from "@/lib/logging/logger";
+
 type Env = Record<string, string | undefined>;
 
 export interface McpConfig {
@@ -13,9 +15,29 @@ export interface McpConfig {
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Off unless `FEATURE_MCP` is exactly "on". */
+const log = createLogger("mcp");
+let lastLoggedProblem = "";
+
+/**
+ * Off unless `FEATURE_MCP` is exactly "on" and the public URL is usable. A bad
+ * URL switches the feature off with a log line instead of throwing, so the
+ * sign-in pages keep working.
+ */
 export function isMcpEnabled(env: Env = process.env): boolean {
-  return env.FEATURE_MCP === "on";
+  if (env.FEATURE_MCP !== "on") return false;
+  try {
+    getMcpConfig(env);
+    return true;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (reason !== lastLoggedProblem) {
+      lastLoggedProblem = reason;
+      log.error("MCP is switched off: the public address is not usable", {
+        reason,
+      });
+    }
+    return false;
+  }
 }
 
 /** `MCP_ALLOWED_CLIENT_HOSTS`: comma-separated host names, lower-cased. */

@@ -38,7 +38,8 @@ export type ConsentView =
 function hostOf(uri: string): string | null {
   try {
     const url = new URL(uri);
-    return url.host || `${url.protocol}`;
+    // An address with no host (mailto:, data:) has nothing to show the user.
+    return url.host || null;
   } catch {
     return null;
   }

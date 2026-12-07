@@ -9,6 +9,7 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { isClientDocumentUrlAllowed } from "./client-url-policy";
 import { getMcpConfig, isMcpEnabled, type McpConfig } from "./config";
+import { createClientSweeper } from "./client-cleanup";
 import { canUseMcp } from "./consent";
 import {
   endTokensWithConsent,
@@ -50,6 +51,7 @@ export function buildMcpAuthOptions(
   loadRole: RoleLoader,
   fetchMetadata: typeof fetchClientMetadataResource = fetchClientMetadataResource,
 ) {
+  const sweepIdleClients = createClientSweeper();
   return {
     // One value for issuer, metadata and token checks, never the request.
     baseURL: config.origin,
@@ -62,6 +64,7 @@ export function buildMcpAuthOptions(
         if (ctx.path === "/oauth2/delete-consent") {
           return endTokensWithConsent(ctx);
         }
+        if (ctx.path === "/oauth2/authorize") await sweepIdleClients(ctx);
         if (
           ctx.path !== "/oauth2/authorize" &&
           ctx.path !== "/oauth2/consent" &&
