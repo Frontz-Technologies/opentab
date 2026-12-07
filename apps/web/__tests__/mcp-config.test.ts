@@ -30,6 +30,20 @@ describe("isMcpEnabled", () => {
     );
     spy.mockRestore();
   });
+
+  it("logs once even when the module is loaded twice (one bundle per route)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const env = { FEATURE_MCP: "on", NEXT_PUBLIC_APP_URL: "ftp://dup.example" };
+    expect(isMcpEnabled(env)).toBe(false);
+    vi.resetModules();
+    const second = await import("@/lib/mcp/config");
+    expect(second.isMcpEnabled(env)).toBe(false);
+    const lines = spy.mock.calls.map((c) => String(c[0]));
+    expect(lines.filter((l) => l.includes("MCP is switched off"))).toHaveLength(
+      1,
+    );
+    spy.mockRestore();
+  });
 });
 
 describe("parseAllowedClientHosts", () => {
