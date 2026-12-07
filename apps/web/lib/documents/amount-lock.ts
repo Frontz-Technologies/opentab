@@ -1,5 +1,8 @@
 import { and, eq, ne } from "drizzle-orm";
 import {
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_STATUS,
@@ -42,6 +45,31 @@ export async function isAmountLocked(
     )
     .limit(1);
   return Boolean(link);
+}
+
+/**
+ * Whether the expense has an open "amount differs" item in To do, the place
+ * where a locked amount can be fixed. Reads are scoped to `orgId`.
+ */
+export async function hasOpenAmountMismatch(
+  orgId: string,
+  expenseId: string,
+  reader: Reader = db,
+): Promise<boolean> {
+  if (!isUuid(expenseId)) return false;
+  const [flag] = await reader
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.expenseId, expenseId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    )
+    .limit(1);
+  return Boolean(flag);
 }
 
 /**

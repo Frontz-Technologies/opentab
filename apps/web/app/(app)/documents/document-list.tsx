@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { formatMoney } from "@/lib/currency";
+import type { FormatMoneyOptions } from "@/lib/currency";
+import { formatAmount } from "./format-amount";
 import type { DocumentRow } from "@/lib/documents";
 import { DocumentBadges } from "./document-badges";
 
@@ -47,10 +48,12 @@ function Cell({
 export async function DocumentList({
   rows,
   filtered,
+  numberFormat,
 }: {
   rows: DocumentRow[];
   /** A direction or date filter is active. */
   filtered: boolean;
+  numberFormat: FormatMoneyOptions["numberFormat"];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -62,7 +65,9 @@ export async function DocumentList({
     );
   }
   const money = (row: DocumentRow) =>
-    row.amount === null ? DASH : formatMoney(row.amount, row.currency, locale);
+    row.amount === null
+      ? DASH
+      : formatAmount(row.amount, row.currency, numberFormat);
   const label = (row: DocumentRow) =>
     row.number ?? row.fileName ?? t(`type.${row.type}`);
 

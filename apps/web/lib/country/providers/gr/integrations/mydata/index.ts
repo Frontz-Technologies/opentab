@@ -22,6 +22,28 @@ import {
 } from "./classification-codes";
 import type { MyDataConfig, MyDataInvoice, MyDataInvoiceDetail } from "./types";
 import { createLogger } from "@/lib/logging";
+import { enqueueMydataSync } from "@/lib/jobs";
+
+import {
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
+} from "./inbound/credential-hooks";
+
+export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
+export { setStartDate } from "./inbound/sync";
+export { isValidStartDate } from "./inbound/cursor";
+export { encrypt } from "./encryption";
+export { rescanHistory } from "./inbound/start-date";
+export { getSyncStatus, isSyncRunning } from "./inbound/status";
+export type { DirectionStatus, SyncStatus } from "./inbound/status";
+export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
+export type { MarkPaidPreview, MarkPaidResult } from "./inbound/mark-paid";
+export {
+  BATCH_PAGE_SIZE,
+  listBatchInvoices,
+  listBulkBatches,
+} from "./inbound/bulk-history";
+export type { BatchInvoice, BulkBatch } from "./inbound/bulk-history";
 
 const log = createLogger("mydata");
 
@@ -544,10 +566,16 @@ export const MydataIntegration: Integration = {
     component: "./dashboard",
   },
 
+  onCredentialsSaved: onMydataCredentialsSaved,
+  onCredentialsRemoved: onMydataCredentialsRemoved,
+
   syncInbound: {
     cadence: "daily",
-    async run(_ctx) {
-      // Phase 3 implements AADE inbound pull → inbound_documents table
+    // Only queues the run: it happens in the worker, one at a time, and a
+    // second request while one is waiting or running is dropped. The count of
+    // fetched documents is in the sync state, not here.
+    async run(ctx) {
+      await enqueueMydataSync(ctx.orgId, "manual");
       return { fetched: 0 };
     },
   },

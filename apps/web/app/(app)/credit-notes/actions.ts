@@ -14,7 +14,8 @@ import {
   ENTITY_TYPE,
   activities,
 } from "@/lib/entities";
-import { contacts } from "@opentab/db/schema";
+import { contacts, invoices } from "@opentab/db/schema";
+import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
@@ -36,6 +37,18 @@ import {
 } from "@/lib/security";
 
 const log = createLogger("credit-notes");
+
+/** A credit note on an invoice issued elsewhere would be a document this org never issued. */
+async function isExternalParent(
+  orgId: string,
+  invoiceId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ origin: invoices.origin })
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
+  return row ? isExternalInvoice(row) : false;
+}
 
 export async function createCreditNote(formData: FormData) {
   const session = await getSession();
@@ -112,6 +125,9 @@ export async function createCreditNote(formData: FormData) {
       };
     }
     throw err;
+  }
+  if (data.invoiceId && (await isExternalParent(orgId, data.invoiceId))) {
+    return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
   }
 
   // Snapshot the FX rate at save time so historical reports stay
@@ -279,6 +295,9 @@ export async function updateCreditNote(id: string, formData: FormData) {
       };
     }
     throw err;
+  }
+  if (data.invoiceId && (await isExternalParent(orgId, data.invoiceId))) {
+    return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
   }
 
   const totals = calculateInvoiceTotals(
