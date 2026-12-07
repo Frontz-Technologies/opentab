@@ -87,29 +87,3 @@ export function localizeSeparators(
 }
 
 export const NUMBER_FORMATS: readonly NumberFormat[] = ["us", "eu", "fr"];
-
-const moneyFormatters = new Map<string, Intl.NumberFormat>();
-
-/**
- * Money as text with the user's separator convention: cents, or whole units
- * when `compact` (chart labels). One shared formatter for new surfaces.
- */
-export function formatMoney(
-  amount: number,
-  currency: string,
-  numberFormat: NumberFormat = "eu",
-  compact = false,
-): string {
-  const key = `${currency}|${compact}`;
-  let f = moneyFormatters.get(key);
-  if (!f) {
-    f = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: compact ? 0 : 2,
-      maximumFractionDigits: compact ? 0 : 2,
-    });
-    moneyFormatters.set(key, f);
-  }
-  return localizeSeparators(f.format(amount), numberFormat);
-}

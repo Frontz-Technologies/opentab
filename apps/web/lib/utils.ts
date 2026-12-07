@@ -52,6 +52,32 @@ export function formatCurrencyCompact(
   return localizeSeparators(base, numberFormat);
 }
 
+const moneyFormatters = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Money as text with the user's separator convention: cents, or whole units
+ * when `compact` (chart labels). The exact figure, never abbreviated.
+ */
+export function formatMoney(
+  amount: number,
+  currency: string,
+  numberFormat: NumberFormat = "eu",
+  compact = false,
+): string {
+  const key = `${currency}|${compact}`;
+  let f = moneyFormatters.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: compact ? 0 : 2,
+      maximumFractionDigits: compact ? 0 : 2,
+    });
+    moneyFormatters.set(key, f);
+  }
+  return localizeSeparators(f.format(amount), numberFormat);
+}
+
 export function detectCountryFromTaxId(taxId: string): string | null {
   const cleaned = taxId.trim().replace(/\s/g, "").toUpperCase();
   if (/^\d{9}$/.test(cleaned)) return "GR";
