@@ -226,17 +226,20 @@ test.describe("Accountant package", () => {
           .first()
           .locator("a");
         await expect(download).toBeVisible();
-        await expect(download, `locale ${locale}`).toBeInViewport({
-          ratio: 1,
-        });
-        await expect(
-          page
-            .getByTestId("accountant-builds-cards")
-            .locator('li[data-status="ready"]')
-            .first()
-            .getByTestId("share-open"),
-          `locale ${locale}`,
-        ).toBeInViewport({ ratio: 1 });
+        // Sideways only: the card may sit below the fold, but never off the
+        // right edge. Scrolling into view would hide that, so measure first.
+        const card = page
+          .getByTestId("accountant-builds-cards")
+          .locator('li[data-status="ready"]')
+          .first();
+        for (const button of [download, card.getByTestId("share-open")]) {
+          const box = await button.boundingBox();
+          expect(box, `locale ${locale}`).not.toBeNull();
+          expect(box!.x, `locale ${locale}`).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width, `locale ${locale}`).toBeLessThanOrEqual(
+            375,
+          );
+        }
         const overflow = await page.evaluate(
           () =>
             document.documentElement.scrollWidth -
