@@ -88,4 +88,26 @@ describe("drafting a received record is safe to retry", () => {
       .where(eq(inboundDocuments.id, row.id));
     expect(after.matchedExpenseId).toBe(rows[0].id);
   });
+
+  it("with a VAT id, the retry links its own draft and raises no flag", async () => {
+    const org = await seedOrg(dbHolder.current, "draft-retry-vat");
+    linkFail.times = 1;
+    const rec = sourceRecord({
+      source: "mailbox",
+      documentNumber: undefined,
+      externalRef: "mail-2",
+    });
+    await expect(ingestSourceRecord(org, rec)).rejects.toThrow("link_failed");
+    const [row] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.externalRef, "mail-2"));
+    const outcome = await resumeSourceRecord(org, row.id);
+    expect(outcome?.kind).toBe("created");
+    const rows = await dbHolder.current
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(eq(expenses.orgId, org));
+    expect(rows).toHaveLength(1);
+  });
 });
