@@ -7,7 +7,11 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
-import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
+import {
+  MydataIntegration,
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
+} from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
@@ -102,6 +106,9 @@ export async function saveMyDataCredentials(formData: FormData) {
     });
   }
 
+  // Never throws: Redis down must not fail the save.
+  await onMydataCredentialsSaved(session.org.id);
+
   revalidatePath("/settings/mydata");
   return { success: true };
 }
@@ -175,6 +182,8 @@ export async function deleteMyDataCredentials() {
     .where(grMydataFilter(session.org.id));
 
   log.info("credentials deleted", { orgId: session.org.id, kind: MYDATA });
+
+  await onMydataCredentialsRemoved(session.org.id);
 
   revalidatePath("/settings/mydata");
   return { success: true };

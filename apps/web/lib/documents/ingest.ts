@@ -7,7 +7,9 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -83,7 +85,11 @@ async function createFlag(
   return flag.id;
 }
 
-async function insertRow(orgId: string, record: SourceRecord) {
+async function insertRow(
+  orgId: string,
+  record: SourceRecord,
+  ignoreReason?: string,
+) {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -112,6 +118,9 @@ async function insertRow(orgId: string, record: SourceRecord) {
         : null,
       rawPayloadJson: record.rawPayload ?? null,
       fetchedAt: new Date(),
+      ...(ignoreReason
+        ? { status: INBOUND_DOCUMENT_STATUS.IGNORED, ignoreReason }
+        : {}),
       ...file,
     })
     .onConflictDoNothing()
@@ -145,9 +154,17 @@ async function applyLink(
 async function draftFromRecord(
   orgId: string,
   row: StoredRow,
-  record: SourceRecord,
+  build?: IngestOptions["build"],
 ): Promise<IngestOutcome> {
-  const expenseId = await createExpenseFromRecord(orgId, record);
+  if (build) {
+    const { expenseId } = await build(row);
+    return { kind: "created", inboundDocumentId: row.id, expenseId };
+  }
+  const expenseId = await createExpenseFromRecord(orgId, {
+    ...row,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+    amount: row.amount ?? "0",
+  });
   await db.transaction((tx) =>
     linkDocumentToExpense(
       tx,
@@ -158,6 +175,71 @@ async function draftFromRecord(
     ),
   );
   return { kind: "created", inboundDocumentId: row.id, expenseId };
+}
+
+export interface IngestOptions {
+  /**
+   * Creates the expense for an unmatched received record, instead of the
+   * default one-item draft. It must be safe to run twice for one row.
+   */
+  build?: (row: InboundDocument) => Promise<{ expenseId: string }>;
+  /** Match and link as usual, but never draft: the row stays unmatched. */
+  manualOnly?: boolean;
+  /** Store the row as IGNORED with this reason; nothing else happens. */
+  ignoreReason?: string;
+  /**
+   * Match, link and flag as usual, but when nothing matches store the row as
+   * IGNORED with this reason instead of drafting or leaving it unmatched.
+   */
+  ignoreIfUnmatched?: string;
+}
+
+async function hasOpenFlag(
+  orgId: string,
+  rowId: string,
+  anyStatus = false,
+): Promise<boolean> {
+  const [flag] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, rowId),
+        anyStatus
+          ? undefined
+          : eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    )
+    .limit(1);
+  return !!flag;
+}
+
+/**
+ * Whether an UNMATCHED row is meant to stay that way: a credit note, a row
+ * with an open flag, or one that cannot be drafted at a real exchange rate.
+ * The repair step of a sync leaves exactly these rows alone.
+ */
+export async function isLegitimatelyUnmatched(
+  orgId: string,
+  rowId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({
+      kind: inboundDocuments.kind,
+      currency: inboundDocuments.currency,
+      issueDate: inboundDocuments.issueDate,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
+    );
+  if (!row || row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return true;
+  if (await hasOpenFlag(orgId, rowId)) return true;
+  return !(await canDraftWithRealRate(orgId, {
+    currency: row.currency,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+  }));
 }
 
 /**
@@ -180,14 +262,16 @@ async function draftFromRecord(
 export async function ingestSourceRecord(
   orgId: string,
   input: SourceRecordInput,
+  options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
-  return withOrgLock(orgId, () => ingestLocked(orgId, record));
+  return withOrgLock(orgId, () => ingestLocked(orgId, record, options));
 }
 
 async function ingestLocked(
   orgId: string,
   record: SourceRecord,
+  options: IngestOptions,
 ): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
@@ -200,7 +284,7 @@ async function ingestLocked(
     };
   }
 
-  const inserted = await insertRow(orgId, record);
+  const inserted = await insertRow(orgId, record, options.ignoreReason);
   if (!inserted) {
     // Lost a race with a parallel ingest of the same record.
     const raced = await findExisting(orgId, record);
@@ -208,16 +292,34 @@ async function ingestLocked(
     return { kind: "duplicate", inboundDocumentId: raced.id };
   }
 
-  // A credit note reverses an invoice: it is kept for review and never
-  // compared with, linked to, or drafted as an expense.
-  if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    return { kind: "unmatched", inboundDocumentId: inserted.id };
+  if (options.ignoreReason) {
+    return { kind: "ignored", inboundDocumentId: inserted.id };
   }
 
-  const match = await findCanonicalMatch(orgId, inserted.id);
+  return matchAndBuild(orgId, inserted, options);
+}
+
+/**
+ * The steps after a source row exists: match against what the user already
+ * has (link, or raise a flag), then draft. Shared by a fresh ingest and by the
+ * repair of a row that a crash left half-finished, so a repaired row is
+ * matched and flagged exactly like a new one before anything is drafted.
+ */
+async function matchAndBuild(
+  orgId: string,
+  row: StoredRow,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
+  // A credit note reverses an invoice: it is kept for review and never
+  // compared with, linked to, or drafted as an expense.
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
+  }
+
+  const match = await findCanonicalMatch(orgId, row.id);
 
   if (match.kind === "linked") {
-    const outcome = await applyLink(orgId, inserted, match);
+    const outcome = await applyLink(orgId, row, match);
     if (outcome) return outcome;
     // The target vanished between match and link: treat the record as unmatched.
   }
@@ -229,22 +331,86 @@ async function ingestLocked(
         ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target.id,
-      { id: inserted.id, amount: record.amount },
+      { id: row.id, amount: row.amount ?? "0" },
     );
     return {
       kind: "flagged",
-      inboundDocumentId: inserted.id,
+      inboundDocumentId: row.id,
       flagIds: [flagId],
     };
   }
 
-  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
-    return { kind: "unmatched", inboundDocumentId: inserted.id };
+  if (options.ignoreIfUnmatched) {
+    await db
+      .update(inboundDocuments)
+      .set({
+        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        ignoreReason: options.ignoreIfUnmatched,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundDocuments.id, row.id),
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        ),
+      );
+    return { kind: "ignored", inboundDocumentId: row.id };
   }
 
-  if (!(await canDraftWithRealRate(orgId, record))) {
-    return { kind: "unmatched", inboundDocumentId: inserted.id };
+  if (
+    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED ||
+    options.manualOnly ||
+    !(await canDraftWithRealRate(orgId, {
+      currency: row.currency,
+      issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+    }))
+  ) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
   }
 
-  return draftFromRecord(orgId, inserted, record);
+  return draftFromRecord(orgId, row, options.build);
+}
+
+/**
+ * Finishes a stored row that is still UNMATCHED with no target, for example
+ * after a crash between the insert and the link. Returns null when the row is
+ * not in that state. A flag that already exists is not raised twice.
+ *
+ * Runs in the organisation's turn (`withOrgLock`), like ingest, and reads the
+ * row again inside it: of two parallel resumes the second finds the row
+ * linked and returns null. The link step claims the row only while it is
+ * still UNMATCHED, so a row the user ignored meanwhile stays ignored. Throws
+ * `OrgLockTimeoutError` before anything changes when the turn does not come.
+ */
+export async function resumeSourceRecord(
+  orgId: string,
+  rowId: string,
+  options: IngestOptions = {},
+): Promise<IngestOutcome | null> {
+  return withOrgLock(orgId, () => resumeLocked(orgId, rowId, options));
+}
+
+async function resumeLocked(
+  orgId: string,
+  rowId: string,
+  options: IngestOptions,
+): Promise<IngestOutcome | null> {
+  const [row] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
+    );
+  if (
+    !row ||
+    row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
+    row.matchedExpenseId ||
+    row.matchedInvoiceId
+  ) {
+    return null;
+  }
+  // A flag of any status means a person has been or is being asked.
+  if (await hasOpenFlag(orgId, row.id, true)) return null;
+  return matchAndBuild(orgId, row, options);
 }
