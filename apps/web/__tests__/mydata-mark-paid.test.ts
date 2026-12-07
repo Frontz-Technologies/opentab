@@ -48,7 +48,7 @@ vi.mock(
 
 const lib = await import("../lib/country/providers/gr/integrations/mydata");
 const bulk =
-  await import("../app/(app)/settings/integrations/mydata/mark-paid-actions");
+  await import("../app/(app)/settings/integrations/mydata/sync-actions");
 const single = await import("../app/(app)/invoices/actions");
 
 const db = () => dbHolder.current;

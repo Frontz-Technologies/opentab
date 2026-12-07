@@ -24,7 +24,7 @@ import {
   calculateInvoiceTotals,
 } from "@/lib/invoicing/calculations";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
-import { paidActivityPayload, paidColumns } from "@/lib/invoicing/mark-paid";
+import { paidActivityPayload, paidColumns } from "@/lib/invoicing";
 import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
 import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
 import { getFxRateWithFallback } from "@/lib/fx";

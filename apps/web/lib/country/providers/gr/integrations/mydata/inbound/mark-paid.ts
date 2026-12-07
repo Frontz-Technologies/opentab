@@ -8,7 +8,7 @@ import {
   activities,
   invoices,
 } from "@/lib/entities";
-import { paidActivityPayload, paidColumns } from "@/lib/invoicing/mark-paid";
+import { paidActivityPayload, paidColumns } from "@/lib/invoicing";
 
 // "Mark imported invoices before a date as paid". It changes local payment
 // state only: no code here submits, cancels or issues an invoice, or calls

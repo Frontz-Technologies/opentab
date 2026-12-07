@@ -17,7 +17,7 @@ import {
 import {
   confirmMarkImportedPaid,
   previewMarkImportedPaid,
-} from "./mark-paid-actions";
+} from "./sync-actions";
 
 interface Props {
   /** Today in the user's time zone, `YYYY-MM-DD`: the latest cutoff allowed. */
