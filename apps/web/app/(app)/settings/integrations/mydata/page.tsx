@@ -3,7 +3,8 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { MyDataSettingsForm } from "./mydata-settings-form";
-import { getMyDataCredentialsStatus } from "./actions";
+import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
+import { SyncStatusCard } from "./sync-status-card";
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -18,6 +19,7 @@ export default async function MyDataIntegrationPage() {
   const t = await getTranslations("integrations.mydata");
   const tInt = await getTranslations("settingsIntegrations");
   const credentials = await getMyDataCredentialsStatus();
+  const status = await getMyDataSyncStatus();
 
   return (
     <>
@@ -29,7 +31,19 @@ export default async function MyDataIntegrationPage() {
       />
       <main className="px-6 py-6">
         <p className="text-on-surface/60 text-sm mb-8">{t("description")}</p>
-        <MyDataSettingsForm credentials={credentials} />
+        {credentials && (
+          <div className="mb-6">
+            <SyncStatusCard
+              status={status}
+              environment={credentials.environment}
+              canManage={session.role === "owner" || session.role === "admin"}
+            />
+          </div>
+        )}
+        <MyDataSettingsForm
+          credentials={credentials}
+          savedStartDate={status.startDate}
+        />
       </main>
     </>
   );

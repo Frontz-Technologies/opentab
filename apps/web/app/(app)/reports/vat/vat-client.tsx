@@ -14,19 +14,25 @@ function formatEur(n: number): string {
   return `€${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+interface VatClientProps {
+  defaultStart: string;
+  defaultEnd: string;
+  defaultPreset: Preset;
+}
+
 export function VatClient({
   defaultStart,
   defaultEnd,
-}: {
-  defaultStart: string;
-  defaultEnd: string;
-}) {
+  defaultPreset,
+}: VatClientProps) {
   const t = useTranslations("reports");
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<VatReportData | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [activePreset, setActivePreset] = useState<Preset | null>("month");
+  const [activePreset, setActivePreset] = useState<Preset | null>(
+    defaultPreset,
+  );
 
   useEffect(() => {
     startTransition(async () => {

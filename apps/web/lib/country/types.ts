@@ -349,6 +349,9 @@ export interface CountryProvider {
   corporateTax?: CorporateTaxRates;
   socialSecurity?: SocialSecurityConfig;
 
+  /** The one tax year the rates above are for, and when an accountant last checked them. */
+  taxRules?: { year: number; reviewedOn: string | null };
+
   // Country plugin surface (Phase 1 foundation — populated per-provider in Phase 2+)
   integrations: Integration[];
   documentTypes: DocumentTypeSpec[];
