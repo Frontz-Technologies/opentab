@@ -10,10 +10,12 @@ import {
   getRevenueByPeriod,
   getExpenseTotal,
   getExpensesByCategory,
-  getOutputVat,
-  getInputVat,
 } from "@/lib/reports/queries";
-import { percentChange, resolveReclaimsVat } from "@/lib/reports";
+import {
+  getVatPosition,
+  percentChange,
+  resolveReclaimsVat,
+} from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import {
   getToolContext,
@@ -147,32 +149,10 @@ export async function getVatReport(
   const start = new Date(startDate);
   const end = new Date(endDate);
 
-  const [output, input] = await Promise.all([
-    getOutputVat(orgId, start, end),
-    getInputVat(orgId, start, end),
-  ]);
-
-  // Map rate labels from provider's vatRates
-  const rateLabels = new Map(
-    provider.vatRates.map((vr) => [vr.rate, vr.label]),
+  return getVatPosition(
+    orgId,
+    start,
+    end,
+    new Map(provider.vatRates.map((vr) => [vr.rate, vr.label])),
   );
-  const labeledOutput = output.map((row) => ({
-    ...row,
-    label: rateLabels.get(row.rate) ?? `${row.rate}%`,
-  }));
-  const labeledInput = input.map((row) => ({
-    ...row,
-    label: rateLabels.get(row.rate) ?? `${row.rate}%`,
-  }));
-
-  const totalOutput = output.reduce((s, r) => s + r.vatAmount, 0);
-  const totalInput = input.reduce((s, r) => s + r.vatAmount, 0);
-
-  return {
-    output: labeledOutput,
-    input: labeledInput,
-    totalOutput,
-    totalInput,
-    netPayable: totalOutput - totalInput,
-  };
 }
