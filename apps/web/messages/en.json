@@ -370,7 +370,18 @@
     "aiDescription": "AI-powered financial insights and chat assistant",
     "connected": "Connected",
     "notConfigured": "Not configured",
-    "noCredentialsDescription": "This integration works automatically. No credentials required."
+    "noCredentialsDescription": "This integration works automatically. No credentials required.",
+    "connectedAppsName": "Connected apps",
+    "connectedAppsDescription": "Outside apps with read-only access to your books"
+  },
+  "settingsConnectedApps": {
+    "title": "Connected apps",
+    "description": "Apps you let read your organisation's books. Disconnecting ends their access at once.",
+    "empty": "No app is connected.",
+    "since": "connected",
+    "disconnect": "Disconnect",
+    "disconnecting": "Disconnecting...",
+    "error": "Could not disconnect. Try again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",
@@ -1082,7 +1093,8 @@
     "appLabel": "App",
     "hostLabel": "Fetched from",
     "redirectLabel": "Sends you back to",
-    "permission": "Read-only access to your organisation's books: invoices, clients and revenue. The app cannot create, change or delete anything.",
+    "permission": "Read-only access to your organisation's books: invoices, clients, expenses, VAT and documents. The app cannot create, change or delete anything.",
+    "disconnectHint": "You can disconnect any time in Settings > Integrations > Connected apps.",
     "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
     "allow": "Allow read-only access",
     "deny": "Deny",

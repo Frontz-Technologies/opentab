@@ -15,3 +15,5 @@ export type { RoleLoader } from "./role-lookup";
 export type { ConsentView, ConsentParams, ConsentClient } from "./consent";
 export { createMcpPost } from "./serve";
 export type { McpRouteDeps } from "./serve";
+export { listConnections, revokeConnection } from "./connections";
+export type { ConnectedApp } from "./connections";
