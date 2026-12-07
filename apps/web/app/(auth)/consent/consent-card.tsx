@@ -43,7 +43,7 @@ export function ConsentCard({
   }
 
   return (
-    <div className="bg-surface-container-low rounded-2xl p-8">
+    <div className="bg-surface-container-low rounded-2xl p-6 sm:p-8">
       <h1 className="font-headline text-2xl font-bold text-on-surface mb-2">
         {t("title")}
       </h1>
@@ -56,7 +56,7 @@ export function ConsentCard({
           <dt className="text-xs text-on-surface-variant">{t("appLabel")}</dt>
           <dd
             data-testid="consent-client-name"
-            className="text-xl font-bold text-on-surface break-words"
+            className="text-xl font-bold text-on-surface [overflow-wrap:anywhere]"
           >
             {clientName}
           </dd>
@@ -97,7 +97,7 @@ export function ConsentCard({
           variant="outline"
           disabled={pending}
           onClick={() => answer(false)}
-          className="h-11 sm:flex-1"
+          className="h-auto min-h-11 whitespace-normal py-2 text-center sm:flex-1"
         >
           {t("deny")}
         </Button>
@@ -105,7 +105,7 @@ export function ConsentCard({
           type="button"
           disabled={pending}
           onClick={() => answer(true)}
-          className="h-11 sm:flex-1"
+          className="h-auto min-h-11 whitespace-normal py-2 text-center sm:flex-1"
         >
           {pending ? t("working") : t("allow")}
         </Button>

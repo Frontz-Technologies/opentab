@@ -9,7 +9,13 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { isClientDocumentUrlAllowed } from "./client-url-policy";
 import { getMcpConfig, isMcpEnabled, type McpConfig } from "./config";
+import { createClientSweeper } from "./client-cleanup";
 import { canUseMcp } from "./consent";
+import {
+  endTokensWithConsent,
+  hashToken,
+  refuseRefreshWithoutConsent,
+} from "./consent-tokens";
 import { loadMembershipRole, type RoleLoader } from "./role-lookup";
 
 /** The one scope a client can ask for: read-only access to the books. */
@@ -45,12 +51,20 @@ export function buildMcpAuthOptions(
   loadRole: RoleLoader,
   fetchMetadata: typeof fetchClientMetadataResource = fetchClientMetadataResource,
 ) {
+  const sweepIdleClients = createClientSweeper();
   return {
     // One value for issuer, metadata and token checks, never the request.
     baseURL: config.origin,
     disabledPaths: ["/token"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/oauth2/token") {
+          return refuseRefreshWithoutConsent(ctx);
+        }
+        if (ctx.path === "/oauth2/delete-consent") {
+          return endTokensWithConsent(ctx);
+        }
+        if (ctx.path === "/oauth2/authorize") await sweepIdleClients(ctx);
         if (
           ctx.path !== "/oauth2/authorize" &&
           ctx.path !== "/oauth2/consent" &&
@@ -79,6 +93,7 @@ export function buildMcpAuthOptions(
         accessTokenExpiresIn: ACCESS_TOKEN_SECONDS,
         refreshTokenExpiresIn: REFRESH_TOKEN_SECONDS,
         refreshTokenReuseInterval: 0,
+        storeTokens: { hash: hashToken },
         codeExpiresIn: CODE_SECONDS,
         // No signed-in user may create clients or resources by hand: clients
         // come only from their own documents, the resource from this config.

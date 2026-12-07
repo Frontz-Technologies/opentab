@@ -119,9 +119,12 @@ describe("MCP with the flag on", () => {
     ["no public address", undefined],
     ["a plain http public address", "http://app.example.com"],
     ["an address with a path", "https://app.example.com/opentab"],
-  ])("refuses to start with %s", (_n, url) => {
+  ])("registers nothing, and does not throw, with %s", async (_n, url) => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("FEATURE_MCP", "on");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", url ?? "");
-    expect(() => mcpAuthOptions()).toThrow(/NEXT_PUBLIC_APP_URL|public/);
+    expect(mcpAuthOptions()).toEqual({});
+    expect((await protectedResource(new Request(WELL_KNOWN))).status).toBe(404);
+    spy.mockRestore();
   });
 });

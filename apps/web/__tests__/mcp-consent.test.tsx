@@ -55,6 +55,16 @@ describe("describeConsent", () => {
     expect(view.clientName.length).toBeLessThanOrEqual(60);
   });
 
+  it.each(["mailto:someone@example.com", "data:text/plain,hi"])(
+    "is invalid when the redirect address %s has no host",
+    (redirectUri) => {
+      const client = { ...CLIENT, redirectUris: [redirectUri] };
+      expect(
+        describeConsent({ ...PARAMS, redirectUri }, client, "owner"),
+      ).toEqual({ kind: "invalid" });
+    },
+  );
+
   it("falls back to the host when the name is empty after cleaning", () => {
     const view = describeConsent(PARAMS, { ...CLIENT, name: "<>" }, "owner");
     expect(view).toMatchObject({ clientName: "client.example.com" });
@@ -129,6 +139,20 @@ describe("ConsentCard", () => {
     expect(
       screen.getByText(/Read-only access to your organisation's books/),
     ).toBeTruthy();
+  });
+
+  // jsdom has no layout, so this pins the classes that stop a sideways scroll
+  // on a 320 px phone: labels may wrap, a name with no break may break.
+  it("lets button labels and an unbroken name wrap", () => {
+    renderCard();
+    for (const label of ["Deny", "Allow read-only access"]) {
+      const cls = screen.getByText(label).className;
+      expect(cls).toContain("whitespace-normal");
+      expect(cls).not.toContain("whitespace-nowrap");
+    }
+    expect(screen.getByTestId("consent-client-name").className).toContain(
+      "overflow-wrap:anywhere",
+    );
   });
 
   it("renders a hostile name as text, not markup", () => {

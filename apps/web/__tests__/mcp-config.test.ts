@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   isMcpEnabled,
   parseAllowedClientHosts,
@@ -7,11 +7,28 @@ import {
 
 describe("isMcpEnabled", () => {
   it("is on only for exactly 'on'", () => {
-    expect(isMcpEnabled({ FEATURE_MCP: "on" })).toBe(true);
-    expect(isMcpEnabled({})).toBe(false);
-    expect(isMcpEnabled({ FEATURE_MCP: "off" })).toBe(false);
-    expect(isMcpEnabled({ FEATURE_MCP: "true" })).toBe(false);
-    expect(isMcpEnabled({ FEATURE_MCP: "ON" })).toBe(false);
+    const url = { NEXT_PUBLIC_APP_URL: "https://app.example.com" };
+    expect(isMcpEnabled({ FEATURE_MCP: "on", ...url })).toBe(true);
+    expect(isMcpEnabled({ ...url })).toBe(false);
+    expect(isMcpEnabled({ FEATURE_MCP: "off", ...url })).toBe(false);
+    expect(isMcpEnabled({ FEATURE_MCP: "true", ...url })).toBe(false);
+    expect(isMcpEnabled({ FEATURE_MCP: "ON", ...url })).toBe(false);
+  });
+
+  it.each([
+    ["no public address", undefined],
+    ["a plain http public address", "http://app.example.com"],
+    ["an address with a path", "https://app.example.com/opentab"],
+  ])("is off, with one log line and no throw, for %s", (_n, url) => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const env = { FEATURE_MCP: "on", NEXT_PUBLIC_APP_URL: url };
+    expect(isMcpEnabled(env)).toBe(false);
+    expect(isMcpEnabled(env)).toBe(false);
+    const lines = spy.mock.calls.map((c) => String(c[0]));
+    expect(lines.filter((l) => l.includes("MCP is switched off"))).toHaveLength(
+      1,
+    );
+    spy.mockRestore();
   });
 });
 
