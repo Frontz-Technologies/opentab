@@ -49,6 +49,30 @@ describe("middleware publicPaths", () => {
     },
   );
 
+  it.each(["/api/mcpx", "/legalese", "/login-evil", "/api/healthzz"])(
+    "does not treat %s as public just because it starts like a public path",
+    (path) => {
+      const res = middleware(makeRequest(path));
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toContain("/login");
+    },
+  );
+
+  it("still passes paths below a public path", () => {
+    expect(middleware(makeRequest("/api/auth/get-session")).status).toBe(200);
+    expect(middleware(makeRequest("/legal/terms")).status).toBe(200);
+  });
+
+  it("forbids framing of the consent page and of nothing else", () => {
+    const consent = middleware(makeRequest("/consent?client_id=x", true));
+    expect(consent.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'none'",
+    );
+    expect(consent.headers.get("x-frame-options")).toBe("DENY");
+    const other = middleware(makeRequest("/dashboard", true));
+    expect(other.headers.get("content-security-policy")).toBeNull();
+  });
+
   it("keeps /consent behind sign-in", () => {
     const res = middleware(makeRequest("/consent?client_id=x"));
     expect(res.status).toBe(307);
