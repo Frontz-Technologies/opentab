@@ -113,9 +113,7 @@ test("saved paused: the password never comes back", async () => {
 
 test("a paused mailbox offers Resume and cannot be read now", async () => {
   await page.goto("/settings/integrations/mailbox");
-  await expect(
-    page.locator("main:visible").getByText(/Reading is paused/),
-  ).toBeVisible();
+  await expect(page.getByText(/Reading is paused/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Read now" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
   await page.getByRole("button", { name: "Re-read the folder" }).click();
