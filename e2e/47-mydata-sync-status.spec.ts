@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registerTestUser, TEST_USER } from "./helpers";
 import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
 
@@ -10,6 +10,9 @@ const USER = {
   name: "E2E Sync Status",
   email: `e2e-sync-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}@opentab.dev`,
 };
+
+// The settings layout renders the page twice (desktop and mobile, one hidden).
+const shown = (l: Locator) => l.filter({ visible: true });
 
 test.describe.configure({ mode: "serial" });
 
@@ -27,7 +30,7 @@ test.afterAll(async () => {
   await page.close();
 });
 
-const section = () => page.getByTestId("sync-status");
+const section = () => shown(page.getByTestId("sync-status"));
 
 test("an organisation without credentials has no sync section", async () => {
   await seedMydataStatus(USER.email, {
@@ -38,7 +41,7 @@ test("an organisation without credentials has no sync section", async () => {
     unmatchedDocuments: 0,
   });
   await page.goto("/settings/integrations/mydata");
-  await expect(page.getByText("Not Connected").first()).toBeVisible();
+  await expect(shown(page.getByText("Not Connected")).first()).toBeVisible();
   await expect(section()).toHaveCount(0);
 });
 
@@ -51,7 +54,7 @@ test("a connected organisation that never synced says so, with the default start
     unmatchedDocuments: 0,
   });
   await page.goto("/settings/integrations/mydata");
-  await expect(page.getByTestId("sync-headline")).toHaveText(
+  await expect(shown(page.getByTestId("sync-headline"))).toHaveText(
     "Never synced. The first run is queued.",
   );
   await expect(section()).toContainText("on or after Jan 1,");
@@ -66,16 +69,16 @@ test("shows the last run in words and what is waiting", async () => {
     unmatchedDocuments: 2,
   });
   await page.goto("/settings/integrations/mydata");
-  await expect(page.getByTestId("sync-headline")).toHaveText(
+  await expect(shown(page.getByTestId("sync-headline"))).toHaveText(
     /Last synced \d+ minutes? ago/,
   );
-  const purchases = page.getByTestId("sync-received");
+  const purchases = shown(page.getByTestId("sync-received"));
   await expect(purchases).toContainText("12 new expenses");
   await expect(purchases).toContainText("3 matched to ones you already had");
   await expect(purchases).toContainText("2 need your attention");
   await expect(purchases).toContainText("2 documents stored since connecting");
-  await expect(page.getByTestId("sync-transmitted")).toHaveCount(0);
-  await expect(page.getByTestId("sync-waiting")).toContainText(
+  await expect(shown(page.getByTestId("sync-transmitted"))).toHaveCount(0);
+  await expect(shown(page.getByTestId("sync-waiting"))).toContainText(
     "2 documents need your decision",
   );
   await expect(section()).not.toContainText("Test mode: OpenTab only counts");
@@ -90,10 +93,10 @@ test("sandbox shows the banner and what would be imported", async () => {
   });
   await page.goto("/settings/integrations/mydata");
   await expect(section()).toContainText("Test mode: OpenTab only counts");
-  await expect(page.getByTestId("sync-received")).toContainText(
+  await expect(shown(page.getByTestId("sync-received"))).toContainText(
     "5 expenses would be added",
   );
-  await expect(page.getByTestId("sync-waiting")).toContainText(
+  await expect(shown(page.getByTestId("sync-waiting"))).toContainText(
     "Nothing is waiting.",
   );
 });
@@ -106,7 +109,9 @@ test("a stored error shows plain words and no raw code", async () => {
     unmatchedDocuments: 0,
   });
   await page.goto("/settings/integrations/mydata");
-  await expect(page.getByTestId("sync-headline")).toHaveText("Sync stopped");
+  await expect(shown(page.getByTestId("sync-headline"))).toHaveText(
+    "Sync stopped",
+  );
   const alert = section().getByRole("alert");
   await expect(alert).toContainText("AADE did not accept your user ID or key");
   await expect(alert).toContainText("AADE error numbers: 101");
