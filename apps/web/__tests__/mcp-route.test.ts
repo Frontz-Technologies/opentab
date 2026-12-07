@@ -100,9 +100,19 @@ describe("POST /api/mcp", () => {
       );
     });
 
-    it("is POST only", async () => {
-      const route = await import("@/app/api/mcp/route");
-      expect(Object.keys(route).sort()).toEqual(["POST"]);
+    it("serves POST only: the other methods answer 405 when the flag is on", async () => {
+      vi.stubEnv("FEATURE_MCP", "on");
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", h.config.origin);
+      const route = (await import("@/app/api/mcp/route")) as unknown as Record<
+        string,
+        () => Promise<Response>
+      >;
+      for (const method of ["GET", "HEAD", "PUT", "PATCH", "DELETE"]) {
+        const res = await route[method]();
+        expect(res.status, method).toBe(405);
+        expect(res.headers.get("allow")).toBe("POST");
+      }
+      vi.unstubAllEnvs();
     });
   });
 
