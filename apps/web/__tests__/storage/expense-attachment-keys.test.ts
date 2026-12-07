@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm, access, readFile } from "fs/promises";
 import { tmpdir } from "os";
+import { Readable } from "stream";
 import { join } from "path";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
@@ -190,7 +191,9 @@ describe("expense attachment storage keys", () => {
       const upload = new FormData();
       upload.set(
         "file",
-        new File(["receipt-bytes"], "Receipt.PDF", { type: "application/pdf" }),
+        new File(["%PDF-1.4 receipt-bytes"], "Receipt.PDF", {
+          type: "application/pdf",
+        }),
       );
       const uploaded = await actions.uploadAndExtractReceipt(upload);
       if (!uploaded.success) throw new Error("upload failed");
@@ -217,7 +220,7 @@ describe("expense attachment storage keys", () => {
         params: Promise.resolve({ path: attachment.filePath.split("/") }),
       });
       expect(res.status).toBe(200);
-      expect(await res.text()).toBe("receipt-bytes");
+      expect(await res.text()).toBe("%PDF-1.4 receipt-bytes");
     });
 
     it("cleans up a temp file of the caller's org", async () => {
@@ -314,6 +317,12 @@ describe("expense attachment storage keys", () => {
     it("copies and deletes a temp key of the caller's org", async () => {
       const { actions } = await loadModules();
       const tempKey = `${orgA}/expenses/tmp/tmp_a.pdf`;
+      // The save reads the stored bytes first, to check them again.
+      sendMock.mockImplementation(async (command: object) =>
+        command.constructor.name === "GetObjectCommand"
+          ? { Body: Readable.from([Buffer.from("%PDF-1.4 stored")]) }
+          : {},
+      );
       const result = await actions.createExpense(
         formData(attachmentFor(tempKey)),
       );
@@ -321,9 +330,10 @@ describe("expense attachment storage keys", () => {
       const inputs = sendMock.mock.calls.map(
         (c) => (c[0] as { input: Record<string, string> }).input,
       );
-      expect(inputs).toHaveLength(2);
-      expect(inputs[0].CopySource).toBe(`test-bucket/${tempKey}`);
-      expect(inputs[1].Key).toBe(tempKey);
+      expect(inputs).toHaveLength(3);
+      expect(inputs[0].Key).toBe(tempKey);
+      expect(inputs[1].CopySource).toBe(`test-bucket/${tempKey}`);
+      expect(inputs[2].Key).toBe(tempKey);
     });
 
     it("makes no S3 call and creates no expense for a foreign or malformed key", async () => {
