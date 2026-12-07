@@ -198,6 +198,36 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(exp.notes).toContain("withheld 20.00");
   });
 
+  it("stores what the document cost (gross + withheld), not what was paid", async () => {
+    // net 100 + VAT 24 = 124 owed; 20 is withheld, so 104 is paid.
+    await run({
+      summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+    });
+    const [row] = await rows();
+    expect(row!.amount).toBe("124.00");
+    expect(await flagRows()).toEqual([]);
+  });
+
+  it("links an existing expense of 124.00 to a document with 20.00 withheld: no second expense, no flag", async () => {
+    const existing = await seedExpense(db(), orgId, {
+      total: "124.00",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+    });
+    m.requestPage.mockResolvedValueOnce(
+      page([
+        inv(1, {
+          summary: { totalWithheldAmount: "20.00", totalGrossValue: "104.00" },
+        }),
+      ]),
+    );
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+    expect(await flagRows()).toEqual([]);
+    const [row] = await rows();
+    expect(row!.matchedExpenseId).toBe(existing.id);
+  });
+
   it("fees and withholding together", async () => {
     const { exp } = await run({
       summary: {
