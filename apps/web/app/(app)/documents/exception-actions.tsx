@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import type { CategoryOption } from "./category-picker";
+import { RowExtras, hasRowExtras } from "./row-extras";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +36,8 @@ export interface ExceptionActionsProps {
   inboundDocumentId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
   draftBlockedBy: string | null;
+  /** Active categories, for the "missing category" row. */
+  categories?: CategoryOption[];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
@@ -138,11 +142,17 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   }
 
-  if (buttons.length === 0 && !props.draftBlockedBy) return null;
+  const extras = hasRowExtras(props.kind, expenseId);
+  if (buttons.length === 0 && !props.draftBlockedBy && !extras) return null;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
+        <RowExtras
+          kind={props.kind}
+          expenseId={expenseId}
+          categories={props.categories ?? []}
+        />
         {buttons.map((b, i) => (
           <Button
             key={b.label}
