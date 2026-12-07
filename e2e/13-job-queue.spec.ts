@@ -45,13 +45,14 @@ test.describe("Async job queue — delete-expense-files", () => {
     await pickSupplier(page, "Job Queue Supplier");
     await pickFirstCategory(page);
 
-    // Attach a small dummy file
+    // Attach a small real PDF: the type is read from the bytes
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({
-      name: "smoke.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("smoke-test-content"),
+      name: "smoke.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from(`%PDF-1.4 smoke-test-content ${Date.now()}`),
     });
+    await expect(page.getByText("smoke.pdf").first()).toBeVisible();
 
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {
