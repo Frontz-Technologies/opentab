@@ -46,6 +46,7 @@ vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import {
   saveMailboxAccount,
+  setMailboxAccountEnabled,
   testMailboxConnection,
   pollMailbox,
   type MailboxMessage,
@@ -465,11 +466,7 @@ describe("mailbox imap", () => {
         kind: "error",
         code: "not_configured",
       });
-      await saveMailboxAccount(orgId, {
-        ...base,
-        password: "",
-        enabled: false,
-      });
+      await setMailboxAccountEnabled(orgId, false);
       expect((await poll()).outcome).toEqual({
         kind: "error",
         code: "not_configured",

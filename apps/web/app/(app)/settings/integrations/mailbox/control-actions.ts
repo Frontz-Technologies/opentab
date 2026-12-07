@@ -3,12 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { importNotInvoice } from "@/lib/documents";
-import { sourceRecordIdSchema, type SaveMailboxInput } from "@/lib/entities";
+import { sourceRecordIdSchema } from "@/lib/entities";
 import {
-  getMailboxAccountView,
   requestMailboxPoll,
   resetMailboxCursor,
-  saveMailboxAccount,
+  setMailboxAccountEnabled,
 } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
 
@@ -83,22 +82,9 @@ export async function setMailboxEnabled(
   if (!orgId) return FORBIDDEN;
   const parsed = z.boolean().safeParse(enabled);
   if (!parsed.success) return { ok: false, code: "invalid" };
-  const view = await getMailboxAccountView(orgId);
-  if (!view) return { ok: false, code: "not_configured" };
-
-  const saved = await saveMailboxAccount(orgId, {
-    preset: view.preset as SaveMailboxInput["preset"],
-    host: view.host,
-    port: view.port,
-    security: view.security,
-    username: view.username,
-    password: "",
-    folder: view.folder,
-    maxAgeDays: view.maxAgeDays,
-    enabled: parsed.data,
-  });
+  const done = await setMailboxAccountEnabled(orgId, parsed.data);
   refresh();
-  return saved.kind === "ok" ? { ok: true } : { ok: false, code: "unknown" };
+  return done ? { ok: true } : { ok: false, code: "not_configured" };
 }
 
 /** "Import anyway": a file judged not to be an invoice becomes a to-do. */
