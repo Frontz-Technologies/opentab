@@ -474,6 +474,8 @@ Tools are role-scoped: accountants see different capabilities than owners. Tool 
 
 ### Tool Catalogue
 
+The same tools are served to outside AI apps over MCP, read-only; see [mcp.md](mcp.md).
+
 `lib/tool-catalogue/` holds read-only tools that answer business questions with the same queries as the report pages (`lib/reports`). The chat route does not use it yet; it is the shared base for chat, MCP and dashboard widgets.
 
 - **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, MCP later) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.

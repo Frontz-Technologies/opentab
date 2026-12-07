@@ -1,0 +1,174 @@
+import { createHash, randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { registerTestUser } from "./helpers";
+
+// The whole MCP flow with a test client: authorize with PKCE, sign in, agree
+// on the consent page, get a token, list and call a tool, then Disconnect and
+// see the same token and the refresh token stop working. A real client needs
+// a public https client document, so this spec stores the client row itself
+// (the same row the server stores after it reads such a document). Nothing
+// leaves the machine: the redirect goes to a loopback address that is
+// answered inside the browser. Tokens are never printed.
+
+const CLIENT_ID = "https://e2e-client.example.test/client.json";
+const REDIRECT_URI = "http://127.0.0.1:9/callback";
+const CLIENT_NAME = "E2E Test Assistant";
+
+function loadPostgres() {
+  const rootDir = path.resolve(__dirname, "..");
+  const mod = createRequire(path.join(rootDir, "packages/db/package.json"))(
+    "postgres",
+  );
+  return mod.default ?? mod;
+}
+
+/** Stores the public PKCE client, and removes what an earlier run left. */
+async function storeClient(): Promise<void> {
+  const url = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL;
+  if (!url) throw new Error("no database URL for the MCP e2e spec");
+  const target = new URL(url);
+  const localHost = ["localhost", "127.0.0.1"].includes(target.hostname);
+  if (
+    !localHost ||
+    !["opentab_e2e", "opentab_dev"].includes(target.pathname.slice(1))
+  ) {
+    throw new Error(
+      "refusing to seed a database that is not the local e2e one",
+    );
+  }
+  const sql = loadPostgres()(url, { max: 1, onnotice: () => {} });
+  try {
+    await sql`DELETE FROM oauth_client WHERE client_id = ${CLIENT_ID}`;
+    await sql`
+      INSERT INTO oauth_client (
+        id, client_id, name, redirect_uris, token_endpoint_auth_method,
+        grant_types, response_types, require_pkce, scopes, disabled,
+        created_at, updated_at
+      ) VALUES (
+        ${randomBytes(12).toString("hex")}, ${CLIENT_ID}, ${CLIENT_NAME},
+        ${sql.array([REDIRECT_URI])}, 'none',
+        ${sql.array(["authorization_code", "refresh_token"])},
+        ${sql.array(["code"])}, true,
+        ${sql.array(["mcp:read", "offline_access"])}, false, now(), now()
+      )`;
+  } finally {
+    await sql.end();
+  }
+}
+
+function pkce() {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  return { verifier, challenge };
+}
+
+async function rpc(
+  request: APIRequestContext,
+  token: string,
+  method: string,
+  params?: object,
+) {
+  return request.post("/api/mcp", {
+    data: { jsonrpc: "2.0", id: 1, method, params },
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json, text/event-stream",
+    },
+  });
+}
+
+async function result(res: Awaited<ReturnType<typeof rpc>>) {
+  const text = await res.text();
+  const data = text.startsWith("{")
+    ? text
+    : (text.split("\n").find((l) => l.startsWith("data:")) ?? "data: {}").slice(
+        5,
+      );
+  return JSON.parse(data).result;
+}
+
+test("connect an app, use its tools, then disconnect it", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await storeClient();
+  await registerTestUser(page);
+  await page.route("http://127.0.0.1:9/**", (route) =>
+    route.fulfill({ status: 200, body: "done" }),
+  );
+
+  const { verifier, challenge } = pkce();
+  const authorize = new URL("/api/auth/oauth2/authorize", baseURL);
+  authorize.search = new URLSearchParams({
+    response_type: "code",
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: "mcp:read offline_access",
+    state: "e2e-state",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: `${baseURL}/api/mcp`,
+  }).toString();
+
+  await page.goto(authorize.toString());
+  await expect(page).toHaveURL(/\/consent/);
+  await expect(page.getByText(CLIENT_NAME)).toBeVisible();
+  await expect(
+    page.getByText(/Settings > Integrations > Connected apps/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Allow read-only access" }).click();
+  await page.waitForURL(/127\.0\.0\.1:9\/callback/);
+  const back = new URL(page.url());
+  expect(back.searchParams.get("state")).toBe("e2e-state");
+  const code = back.searchParams.get("code")!;
+
+  const tokenRes = await request.post("/api/auth/oauth2/token", {
+    form: {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      client_id: CLIENT_ID,
+      code_verifier: verifier,
+      resource: `${baseURL}/api/mcp`,
+    },
+  });
+  expect(tokenRes.status()).toBe(200);
+  const tokens = await tokenRes.json();
+  const accessToken = tokens.access_token as string;
+  const refreshToken = tokens.refresh_token as string;
+
+  const list = await result(await rpc(request, accessToken, "tools/list"));
+  const names = list.tools.map((t: { name: string }) => t.name);
+  expect(names).toContain("get_revenue_summary");
+  for (const t of list.tools) expect(t.annotations.readOnlyHint).toBe(true);
+
+  const call = await result(
+    await rpc(request, accessToken, "tools/call", {
+      name: "get_revenue_summary",
+      arguments: { period: "this_year" },
+    }),
+  );
+  expect(call.isError).not.toBe(true);
+  expect(call.structuredContent.total).toBeDefined();
+
+  await page.goto("/settings/integrations/connected-apps");
+  const row = page.getByRole("listitem").filter({ hasText: CLIENT_NAME });
+  await expect(row).toContainText("e2e-client.example.test");
+  await row.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByText(CLIENT_NAME)).toHaveCount(0);
+
+  const after = await rpc(request, accessToken, "tools/list");
+  expect(after.status()).toBe(401);
+  const refreshed = await request.post("/api/auth/oauth2/token", {
+    form: {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: CLIENT_ID,
+      resource: `${baseURL}/api/mcp`,
+    },
+  });
+  expect(refreshed.status()).toBe(400);
+});
