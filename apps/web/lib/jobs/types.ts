@@ -6,6 +6,7 @@ export const QUEUE = {
   BACKUP: "backup",
   FX_PREWARM_RATES: "fx-prewarm-rates",
   FX_PRUNE_CACHE: "fx-prune-cache",
+  MYDATA_SYNC: "mydata-sync",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -22,6 +23,10 @@ export interface JobPayloadMap {
   [QUEUE.BACKUP]: Record<string, never>;
   [QUEUE.FX_PREWARM_RATES]: Record<string, never>;
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
+  [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: MydataSyncTrigger };
 }
+
+// "continue" is the follow-up of a run that stopped at its page cap.
+export type MydataSyncTrigger = "schedule" | "manual" | "continue";
 
 export type JobPayload<Q extends QueueName> = JobPayloadMap[Q];

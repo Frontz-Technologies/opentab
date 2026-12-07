@@ -81,6 +81,6 @@ export async function completeSourceRecord(
       )
       .returning();
     if (!updated) return { kind: "duplicate", inboundDocumentId };
-    return settleStoredRow(orgId, updated, record);
+    return settleStoredRow(orgId, updated);
   });
 }

@@ -1,0 +1,181 @@
+// Turns one stored received myDATA document into an expense: one item per VAT
+// group with AADE's own VAT amount, the supplier as a contact, and the link to
+// the source row, all in one transaction. A second run for the same MARK finds
+// the idempotency key and links the expense that exists, never a second one.
+
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import {
+  contacts,
+  EXPENSE_SOURCE,
+  INBOUND_DOCUMENT_LINK_METHOD,
+  type InboundDocument,
+} from "@opentab/db/schema";
+import { db } from "@/lib/db";
+import { linkDocumentToExpense } from "@/lib/documents";
+import {
+  insertDraftExpense,
+  matchSupplier,
+  prepareDraftExpense,
+} from "@/lib/expenses";
+import { receivedExpenseExtras } from "./external-totals";
+import type { ParsedInvoice } from "./types";
+import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
+
+/** A failure with a short code that is safe to store and show. */
+export class BuildError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = "BuildError";
+  }
+}
+
+const sha256 = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+
+/** One key per organisation, source and MARK. */
+export function expenseIdempotencyKey(
+  orgId: string,
+  source: string,
+  mark: string,
+): string {
+  return sha256(`${orgId}\nmydata\n${source}\n${mark}`);
+}
+
+/**
+ * The stored payload is the parsed invoice. It was validated when it was
+ * fetched; this only guards the shape the builder reads.
+ */
+export function payloadAsInvoice(raw: unknown): ParsedInvoice {
+  const p = raw as Partial<ParsedInvoice> | null;
+  if (
+    !p ||
+    typeof p !== "object" ||
+    !Array.isArray(p.invoiceDetails) ||
+    p.invoiceDetails.length === 0 ||
+    !p.invoiceSummary ||
+    !p.invoiceHeader
+  ) {
+    throw new BuildError("bad_payload");
+  }
+  return p as ParsedInvoice;
+}
+
+/** The supplier contact for a VAT number: an existing one, or one created once. */
+async function supplierContactId(
+  orgId: string,
+  issuer: ParsedInvoice["issuer"],
+  name: string | null,
+): Promise<string | null> {
+  if (!issuer?.vatNumber) return null;
+  const match = await matchSupplier(orgId, issuer.vatNumber, null);
+  if (match) return match.contactId;
+
+  const key = sha256(
+    `${orgId}\nmydata-contact\n${issuer.country}\n${issuer.vatNumber}`,
+  );
+  const [created] = await db
+    .insert(contacts)
+    .values({
+      orgId,
+      type: "supplier",
+      displayName: (name ?? `VAT ${issuer.vatNumber}`).slice(0, 255),
+      company: name?.slice(0, 255) ?? null,
+      vatNumber: issuer.vatNumber.slice(0, 50),
+      countryCode: issuer.country,
+      importIdempotencyKey: key,
+    })
+    .onConflictDoNothing()
+    .returning({ id: contacts.id });
+  if (created) return created.id;
+  const [existing] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
+    );
+  return existing?.id ?? null;
+}
+
+/**
+ * Creates the expense for a received document and links the source row to it.
+ * The caller has already decided that this record may be drafted (a supported
+ * currency with a rate, not a credit note, no open flag).
+ *
+ * Throws `BuildError("totals_mismatch")` when the line sums differ from the
+ * document's own net and VAT by more than a cent: nothing is guessed.
+ */
+export async function buildReceivedExpense(
+  orgId: string,
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): Promise<{ expenseId: string }> {
+  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
+    throw new BuildError("totals_mismatch");
+  }
+  const groups = groupDetailsByVat(invoice.invoiceDetails);
+  const extras = receivedExpenseExtras(invoice.invoiceSummary);
+  const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
+    0,
+    255,
+  );
+
+  const contactId = await supplierContactId(
+    orgId,
+    invoice.issuer,
+    row.counterpartyName,
+  );
+  const prepared = await prepareDraftExpense(orgId, {
+    contactId: contactId ?? "",
+    expenseDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
+    currencyCode: row.currency ?? "EUR",
+    usesInclusiveTax: false,
+    supplierInvoiceNumber: row.documentNumber ?? "",
+    contactName: row.counterpartyName ?? "",
+    contactVatNumber: row.counterpartyTaxId ?? "",
+    categoryId: "",
+    description: "",
+    notes: extras.note,
+    items: [
+      ...groups.map((g, i) => ({
+        sortOrder: i,
+        name: label,
+        description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
+        quantity: "1",
+        unitPrice: g.net,
+        taxRate: g.taxRate,
+        taxAmount: g.vat,
+      })),
+      ...(extras.itemAmount
+        ? [
+            {
+              sortOrder: groups.length,
+              name: label,
+              description: "Fees, stamp duty and other charges",
+              quantity: "1",
+              unitPrice: extras.itemAmount,
+              taxRate: "0.00",
+              taxAmount: "0.00",
+            },
+          ]
+        : []),
+    ],
+  });
+
+  const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
+  return db.transaction(async (tx) => {
+    const { expense } = await insertDraftExpense(tx, orgId, prepared, {
+      source: EXPENSE_SOURCE.MYDATA,
+      importIdempotencyKey: key,
+    });
+    const linked = await linkDocumentToExpense(
+      tx,
+      orgId,
+      row,
+      expense.id,
+      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    );
+    if (!linked) throw new BuildError("link_failed");
+    return { expenseId: expense.id };
+  });
+}
