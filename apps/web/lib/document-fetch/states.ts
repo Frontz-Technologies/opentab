@@ -46,8 +46,9 @@ export async function getPdfStateForExpense(
 
 /**
  * Puts a `failed` document back in the queue (fresh attempt count, due now).
- * Any other state, an unlinked row or another organisation's row changes
- * nothing and gives false.
+ * A document that is already waiting (a second tab, or a double click) counts
+ * as done: true, nothing changes. Any other state, an unlinked row or another
+ * organisation's row changes nothing and gives false.
  */
 export async function retryPdfFetch(
   orgId: string,
@@ -72,5 +73,18 @@ export async function retryPdfFetch(
       ),
     )
     .returning({ id: inboundDocuments.id });
-  return rows.length > 0;
+  if (rows.length > 0) return true;
+
+  const [waiting] = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, docId),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.pdfState, STATE.PENDING),
+        inArray(inboundDocuments.status, LINKED),
+      ),
+    );
+  return !!waiting;
 }

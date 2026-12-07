@@ -51,7 +51,12 @@ interface Candidate {
   link: string;
 }
 
-/** Documents due now, oldest waiting first, at most `perOrg` per organisation, orgs taking turns. */
+/**
+ * Documents due now, oldest waiting first, organisations taking turns. At most
+ * `scan` rows are read. The per-organisation cap is applied by the caller, on
+ * documents it really fetches: one that waits behind a paused host must not
+ * use up a place.
+ */
 async function dueDocuments(now: Date): Promise<Candidate[]> {
   const link = sql<string>`${inboundDocuments.rawPayloadJson}->>'downloadingInvoiceUrl'`;
   const rows = await db
@@ -83,11 +88,12 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
   const byOrg = new Map<string, Candidate[]>();
   for (const r of rows) {
     const list = byOrg.get(r.orgId) ?? [];
-    if (list.length < SWEEP_LIMITS.perOrg) list.push(r);
+    list.push(r);
     byOrg.set(r.orgId, list);
   }
   const turns: Candidate[] = [];
-  for (let i = 0; i < SWEEP_LIMITS.perOrg; i++) {
+  const longest = Math.max(0, ...[...byOrg.values()].map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
     for (const list of byOrg.values()) if (list[i]) turns.push(list[i]);
   }
   return turns;
@@ -125,6 +131,25 @@ async function pauseDocument(c: Candidate): Promise<void> {
     );
 }
 
+/** Fetches one document and tallies its state; a throw is logged and counted, never raised. */
+async function fetchOne(
+  c: Candidate,
+  guarded: typeof safeFetch,
+  result: SweepResult,
+): Promise<void> {
+  try {
+    const state = await fetchDocumentPdf(c.orgId, c.id, guarded);
+    result.states[state] = (result.states[state] ?? 0) + 1;
+  } catch (err) {
+    result.states.error = (result.states.error ?? 0) + 1;
+    log.error("document pdf failed", {
+      orgId: c.orgId,
+      documentId: c.id,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 /**
  * One pass over the documents that are due. Bounded and polite: at most 40
  * requests, 10 documents per organisation, 20 requests per host and 4
@@ -150,7 +175,7 @@ export async function runDocumentFetchSweep(
   const perHost = new Map<string, number>();
   const shared = new Map<string, ReturnType<typeof safeFetch>>();
   const due = await dueDocuments(new Date(started));
-  result.considered = due.length;
+  const fetched = new Map<string, number>();
 
   for (const c of due) {
     if (
@@ -159,6 +184,9 @@ export async function runDocumentFetchSweep(
     ) {
       break;
     }
+    // Only documents really handed to a fetch count toward the cap.
+    if ((fetched.get(c.orgId) ?? 0) >= SWEEP_LIMITS.perOrg) continue;
+    result.considered++;
     const checked = checkPdfUrl(c.link);
     const host = checked.ok ? checked.host : null;
     if (host && pacer.tripped(host)) {
@@ -190,17 +218,8 @@ export async function runDocumentFetchSweep(
       return request;
     }) as typeof safeFetch;
 
-    try {
-      const state = await fetchDocumentPdf(c.orgId, c.id, guarded);
-      result.states[state] = (result.states[state] ?? 0) + 1;
-    } catch (err) {
-      result.states.error = (result.states.error ?? 0) + 1;
-      log.error("document pdf failed", {
-        orgId: c.orgId,
-        documentId: c.id,
-        errorMessage: err instanceof Error ? err.message : String(err),
-      });
-    }
+    fetched.set(c.orgId, (fetched.get(c.orgId) ?? 0) + 1);
+    await fetchOne(c, guarded, result);
   }
 
   log.info("document fetch sweep", { ...result });
