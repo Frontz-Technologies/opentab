@@ -1,6 +1,5 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { nextCookies } from "better-auth/next-js";
 import * as schema from "@opentab/db/schema";
 import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
@@ -80,8 +79,4 @@ If you didn't request this, you can safely ignore this email.`,
       },
     },
   },
-  // Lets server actions set the session cookie, e.g. the new one after a
-  // password change. Must be the last plugin. Requests that come in through
-  // the /api/auth route handler are not affected.
-  plugins: [nextCookies()],
 });

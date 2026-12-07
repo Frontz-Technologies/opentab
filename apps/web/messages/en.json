@@ -315,6 +315,8 @@
     "passwordChanged": "Password changed successfully",
     "passwordMismatch": "Passwords do not match",
     "wrongPassword": "Current password is incorrect",
+    "passwordTooShort": "The new password must be at least 8 characters",
+    "passwordChangeFailed": "Could not change the password. Try again.",
     "profileSaved": "Profile updated"
   },
   "settingsAppearance": {
