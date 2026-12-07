@@ -8,8 +8,14 @@
 export {
   createDraftExpense,
   createDraftExpenseInputSchema,
+  insertDraftExpense,
+  prepareDraftExpense,
 } from "./draft-expenses";
-export type { CreateDraftExpenseInput } from "./draft-expenses";
+export type {
+  CreateDraftExpenseInput,
+  PreparedDraftExpense,
+} from "./draft-expenses";
+export { matchSupplier } from "./supplier-matching";
 export { storeSourceFile, getFile } from "./file-storage";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";

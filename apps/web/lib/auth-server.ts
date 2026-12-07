@@ -5,8 +5,12 @@ import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
+import { mcpAuthOptions } from "./mcp";
 
 const log = createLogger("auth");
+
+// Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
+const mcpOptions = mcpAuthOptions();
 
 export const auth = betterAuth({
   // When unset, Better Auth derives the base URL from the incoming request
@@ -17,6 +21,8 @@ export const auth = betterAuth({
   // here means a misconfigured env still produces correct, request-based
   // URLs.
   baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // Last, so that with MCP on its pinned base URL wins.
+  ...mcpOptions,
   trustedOrigins: deriveTrustedOrigins,
   database: drizzleAdapter(db, {
     provider: "pg",
