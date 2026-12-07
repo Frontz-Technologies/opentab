@@ -17,6 +17,7 @@ import {
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
+import { sourceDateSql } from "./source-date";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -95,9 +96,7 @@ function documentKeys(orgId: string, filters: DocumentFilters) {
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
         id: sql<string>`${inboundDocuments.id}`.as("id"),
-        sort_date: sql<string | null>`${inboundDocuments.issueDate}`.as(
-          "sort_date",
-        ),
+        sort_date: sql<string | null>`${sourceDateSql}`.as("sort_date"),
       })
       .from(inboundDocuments)
       .where(sourceConditions(orgId, filters)),

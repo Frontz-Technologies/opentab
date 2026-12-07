@@ -36,6 +36,8 @@ export interface ExceptionActionsProps {
   inboundDocumentId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
   draftBlockedBy: string | null;
+  /** A mail file nobody read: after "Create expense" the user types the amount. */
+  readState?: string | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
@@ -53,7 +55,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     setConfirmOpen(true);
   };
 
-  function run(call: () => Promise<Outcome>, done: string) {
+  function run(call: () => Promise<Outcome>, done: string, edit = false) {
     startTransition(async () => {
       let outcome: Outcome;
       try {
@@ -64,6 +66,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       }
       if (outcome.success) {
         toast.success(done);
+        if (edit && outcome.expenseId) {
+          router.push(`/expenses/${outcome.expenseId}/edit`);
+        }
       } else if (outcome.error === "unsupported" && outcome.reason) {
         toast.error(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
@@ -125,13 +130,17 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           run(
             () => createExpenseFromRecord(inboundDocumentId),
             t("result.created"),
+            Boolean(props.readState),
           ),
       });
     }
-    buttons.push({
-      label: t("action.ignore"),
-      onClick: () => askConfirm("ignore"),
-    });
+    // A file being read needs nothing from the user yet.
+    if (props.draftBlockedBy !== "reading") {
+      buttons.push({
+        label: t("action.ignore"),
+        onClick: () => askConfirm("ignore"),
+      });
+    }
   }
 
   function confirmAction() {

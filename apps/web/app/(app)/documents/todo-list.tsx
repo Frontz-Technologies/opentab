@@ -97,6 +97,22 @@ export async function TodoList({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {row.readState && row.readState !== "reading" ? (
+                      <p className="text-sm">
+                        {t(`readState.${row.readState}`)}
+                        {row.readState === "waiting_ai" ? (
+                          <>
+                            {" "}
+                            <Link
+                              href="/settings/integrations/ai"
+                              className="underline"
+                            >
+                              {t("readState.aiSettings")}
+                            </Link>
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
                     {group.key === "amount_mismatch" && flag ? (
                       <p className="text-sm">
                         {flag.canonicalAmount
@@ -129,6 +145,7 @@ export async function TodoList({
                       expenseId={row.expenseId}
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
+                      readState={row.readState}
                       categories={categories}
                     />
                   ) : null}

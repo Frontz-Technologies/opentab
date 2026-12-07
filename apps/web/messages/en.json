@@ -849,7 +849,8 @@
       "credit_note": "Credit notes are not turned into expenses.",
       "currency": "This currency cannot be converted, so no expense can be created.",
       "incomplete": "The record has no amount or date, so no expense can be created.",
-      "flagged": "Settle the open flag on this record first."
+      "flagged": "Settle the open flag on this record first.",
+      "reading": "This file is being read. It needs nothing from you yet."
     },
     "result": {
       "done": "Done.",
@@ -860,6 +861,12 @@
       "forbidden": "Your role cannot change documents.",
       "error": "Something went wrong. Try again.",
       "categorySaved": "Category saved."
+    },
+    "readState": {
+      "waiting_ai": "This file is waiting for AI to read it. You can still create the expense by hand.",
+      "aiSettings": "AI settings",
+      "stopped": "Mailbox reading is paused. You can still create the expense by hand.",
+      "unreadable": "Could not read this file. Create the expense and type the amount, or ignore it."
     }
   },
   "expenses": {

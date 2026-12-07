@@ -10,16 +10,24 @@ import {
   documentFlags,
   expenses,
   inboundDocuments,
+  INBOUND_DOCUMENT_SOURCE,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { closeFlag } from "./close-flag";
-import { canDraftWithRealRate, createExpenseFromRecord } from "./draft-expense";
+import {
+  canDraftWithRealRate,
+  createExpenseFromRecord,
+  type DraftableRecord,
+} from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
 import { isUuid } from "./ids";
 import { linkDocumentToExpense } from "./link";
+import { readStateOf } from "./read-state";
+import { effectiveSourceDate } from "./source-date";
 import { SOURCE_RECORD_KIND } from "./types";
 
 /** Why a stored source record cannot be turned into an expense. */
@@ -28,6 +36,7 @@ export type NotDraftableReason =
   | "credit_note"
   | "currency"
   | "incomplete"
+  | "reading"
   | "flagged";
 
 export type CreateFromSourceResult =
@@ -89,7 +98,9 @@ export async function createExpenseFromSourceRecord(
     return { kind: "unsupported", reason: "credit_note" };
   }
   if (!row.amount || !row.issueDate) {
-    return { kind: "unsupported", reason: "incomplete" };
+    return row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+      ? createExpenseFromUnreadRecord(orgId, row)
+      : { kind: "unsupported", reason: "incomplete" };
   }
   if (!options.closeFlagId) {
     const [flagged] = await db
@@ -108,7 +119,56 @@ export async function createExpenseFromSourceRecord(
   if (!(await canDraftWithRealRate(orgId, record))) {
     return { kind: "unsupported", reason: "currency" };
   }
+  return draftAndLink(
+    orgId,
+    row,
+    record,
+    INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    options.closeFlagId,
+  );
+}
 
+/**
+ * A mailbox file nobody could read (no amount or date): drafts one expense
+ * with whatever was read, 0.00 if nothing, so the user types the amount. The
+ * date is the document's, else the mail's, else the fetch day. A currency
+ * that is unknown or has no rate becomes the organisation's. The link method
+ * `entered` keeps the amount editable. Refused while the file is still being
+ * read. A double click or two tabs give one expense.
+ */
+async function createExpenseFromUnreadRecord(
+  orgId: string,
+  row: InboundDocument,
+): Promise<CreateFromSourceResult> {
+  if (readStateOf(row, new Date()) === "reading") {
+    return { kind: "unsupported", reason: "reading" };
+  }
+  const record = {
+    ...row,
+    amount: row.amount ?? "0.00",
+    issueDate: row.issueDate ?? effectiveSourceDate(row),
+  };
+  const usable = await canDraftWithRealRate(orgId, record);
+  return draftAndLink(
+    orgId,
+    row,
+    usable ? record : { ...record, currency: null },
+    INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
+  );
+}
+
+/**
+ * Drafts the expense and links the row to it. The link step claims the row
+ * only while it is still unmatched (and, without `closeFlagId`, unflagged);
+ * the losing call removes its own draft.
+ */
+async function draftAndLink(
+  orgId: string,
+  row: InboundDocument,
+  record: DraftableRecord,
+  method: string,
+  closeFlagId?: string,
+): Promise<CreateFromSourceResult> {
   const expenseId = await createExpenseFromRecord(orgId, record);
   const dropDraft = () =>
     db
@@ -125,17 +185,17 @@ export async function createExpenseFromSourceRecord(
             eq(inboundDocuments.orgId, orgId),
             eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
             // A flag raised since the early check still blocks the claim.
-            options.closeFlagId ? undefined : notExists(openFlagOn(orgId)),
+            closeFlagId ? undefined : notExists(openFlagOn(orgId)),
           ),
         )
         .returning({ id: inboundDocuments.id });
       if (claimed.length === 0) return tx.rollback();
       if (
-        options.closeFlagId &&
+        closeFlagId &&
         !(await closeFlag(
           tx,
           orgId,
-          options.closeFlagId,
+          closeFlagId,
           DOCUMENT_FLAG_STATUS.RESOLVED,
         ))
       ) {
@@ -146,7 +206,7 @@ export async function createExpenseFromSourceRecord(
         orgId,
         row,
         expenseId,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        method,
       );
     })
     .catch(async (err: unknown) => {

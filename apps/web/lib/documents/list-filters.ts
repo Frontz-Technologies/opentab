@@ -8,6 +8,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import type { ExceptionPeriod } from "./exceptions";
+import { sourceDateSql } from "./source-date";
 
 /** Issued = sales side (invoices and transmitted records). Received = purchases. */
 export type DocumentDirection = "issued" | "received";
@@ -58,7 +59,7 @@ export function sourceConditions(
       : direction === "received"
         ? ne(inboundDocuments.source, transmitted)
         : undefined,
-    period?.from ? gte(inboundDocuments.issueDate, period.from) : undefined,
-    period?.to ? lte(inboundDocuments.issueDate, period.to) : undefined,
+    period?.from ? gte(sourceDateSql, period.from) : undefined,
+    period?.to ? lte(sourceDateSql, period.to) : undefined,
   ) as SQL;
 }

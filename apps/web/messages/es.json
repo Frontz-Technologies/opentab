@@ -849,7 +849,8 @@
       "credit_note": "Las notas de crédito no se convierten en gastos.",
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
-      "flagged": "Resuelve primero la alerta abierta de este registro."
+      "flagged": "Resuelve primero la alerta abierta de este registro.",
+      "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
     "result": {
       "done": "Hecho.",
@@ -860,6 +861,12 @@
       "forbidden": "Tu rol no puede modificar documentos.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada."
+    },
+    "readState": {
+      "waiting_ai": "El archivo espera a que la IA lo lea. Aún puedes crear el gasto a mano.",
+      "aiSettings": "Ajustes de IA",
+      "stopped": "La lectura del buzón está en pausa. Aún puedes crear el gasto a mano.",
+      "unreadable": "No se pudo leer este archivo. Crea el gasto y escribe el importe, o ignóralo."
     }
   },
   "expenses": {
