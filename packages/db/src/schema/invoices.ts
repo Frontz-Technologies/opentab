@@ -24,6 +24,17 @@ export const INVOICE_STATUS = {
   PUBLISHED: 6,
 } as const;
 
+/**
+ * Statuses of an invoice that is still owed money (together with
+ * `balance > 0`). Shared by the reports, the dashboard and the invoice list so
+ * "unpaid" and "overdue" mean the same everywhere.
+ */
+export const UNPAID_INVOICE_STATUSES = [
+  INVOICE_STATUS.SENT,
+  INVOICE_STATUS.PARTIAL,
+  INVOICE_STATUS.PUBLISHED,
+] as const;
+
 export const invoices = pgTable(
   "invoice",
   {

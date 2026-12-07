@@ -8,7 +8,8 @@ export function createGetOutstandingInvoicesTool(orgId: string) {
   });
 
   return defineTool({
-    description: "Get outstanding invoice totals and overdue counts.",
+    description:
+      "Get outstanding invoice totals and overdue counts. Amounts include VAT (what clients still owe); published, sent and partly paid invoices count.",
     parameters: parameters,
     execute: async (args) => {
       parameters.parse(args);

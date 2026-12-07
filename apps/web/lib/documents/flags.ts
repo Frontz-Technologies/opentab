@@ -1,8 +1,11 @@
-import { and, eq, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
+  contacts,
   documentFlags,
+  expenseItems,
   expenses,
   inboundDocuments,
+  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
@@ -11,45 +14,35 @@ import {
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
 import { isUuid } from "./ids";
+import { closeFlag } from "./close-flag";
+import {
+  createExpenseFromSourceRecord,
+  openFlagOn,
+  type NotDraftableReason,
+} from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
+import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
-const FLAG_ACTIONS = ["use_source", "keep", "dismiss"] as const;
+const FLAG_ACTIONS = [
+  "use_source",
+  "keep",
+  "dismiss",
+  "not_duplicate",
+] as const;
 
 export type FlagAction = (typeof FLAG_ACTIONS)[number];
 
 export type ResolveFlagResult =
   | { kind: "resolved" }
   | { kind: "dismissed" }
+  | { kind: "created"; expenseId: string }
   | { kind: "not_found" }
-  | { kind: "unsupported" };
-
-/**
- * Closes a flag only while it is still open in this org, so settling twice or
- * settling a dismissed flag changes nothing. Returns whether it closed.
- */
-async function closeFlag(
-  executor: Pick<typeof db, "update">,
-  orgId: string,
-  flagId: string,
-  status: string,
-): Promise<boolean> {
-  const closed = await executor
-    .update(documentFlags)
-    .set({ status, updatedAt: new Date() })
-    .where(
-      and(
-        eq(documentFlags.id, flagId),
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-      ),
-    )
-    .returning({ id: documentFlags.id });
-  return closed.length > 0;
-}
+  | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
  * Keeping the existing record or dismissing the flag settles the source row
- * too, so it does not linger as an unprocessed record.
+ * too, so it does not linger as an unprocessed record. The row is only
+ * ignored once its last open flag is settled.
  */
 async function ignoreUnlinkedSource(
   orgId: string,
@@ -68,8 +61,33 @@ async function ignoreUnlinkedSource(
         eq(inboundDocuments.id, inboundDocumentId),
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        notExists(openFlagOn(orgId)),
       ),
     );
+}
+
+/** "Not a duplicate": drafts the received record as its own expense. */
+async function resolveNotDuplicate(
+  orgId: string,
+  flag: { id: string; kind: string; inboundDocumentId: string | null },
+): Promise<ResolveFlagResult> {
+  if (
+    flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
+    !flag.inboundDocumentId
+  ) {
+    return { kind: "unsupported" };
+  }
+  const drafted = await createExpenseFromSourceRecord(
+    orgId,
+    flag.inboundDocumentId,
+    { closeFlagId: flag.id },
+  );
+  if (drafted.kind === "created") {
+    return { kind: "created", expenseId: drafted.expenseId };
+  }
+  return drafted.kind === "unsupported"
+    ? { kind: "unsupported", reason: drafted.reason }
+    : { kind: "not_found" };
 }
 
 /**
@@ -78,9 +96,12 @@ async function ignoreUnlinkedSource(
  * source total and links the source row when it is not linked yet, with
  * method `manual`; it is `unsupported` when the currencies differ or the
  * expense total is zero. `keep` leaves the expense untouched and resolves.
+ * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
+ * expense from the stored source record and closes the flag in one step, and
+ * is `unsupported` (flag stays open) when the record cannot be drafted.
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
- * set an unlinked source row to IGNORED. Reads and writes are scoped to
- * `orgId`. `action` and `flagId` come from a caller and are checked at run
+ * set an unlinked source row to IGNORED once no other open flag points at
+ * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
  * time: an unknown action is `unsupported` and changes nothing; an id that is
  * not a UUID is `not_found`.
  */
@@ -99,6 +120,8 @@ export async function resolveFlag(
   if (!flag || flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
     return { kind: "not_found" };
   }
+
+  if (action === "not_duplicate") return resolveNotDuplicate(orgId, flag);
 
   const status =
     action === "dismiss"
@@ -160,6 +183,11 @@ export async function resolveFlag(
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
 
+export type ConfirmNoVatResult =
+  | { kind: "confirmed" }
+  | { kind: "not_found" }
+  | { kind: "unsupported" };
+
 /**
  * Opens an `amount_mismatch` flag for a drafted expense whose total cannot
  * follow the source document, so the user checks it on the to-do list. A flag
@@ -202,37 +230,69 @@ export async function raiseAmountMismatch(
 
 /**
  * Records that a zero-VAT expense is correct, so it never shows up as
- * `expense_missing_vat` again. Idempotent. Returns false when the expense is
- * not in the org.
+ * `expense_missing_vat` again. Idempotent, also for parallel calls: the
+ * expense row is locked while the flag is checked and added. Only an expense
+ * that the list shows as missing VAT (domestic supplier, every item at a zero
+ * rate) can be confirmed; any other is `unsupported` and gets no flag.
+ * `not_found` when the expense is not in the org.
  */
 export async function confirmNoVat(
   orgId: string,
   expenseId: string,
-): Promise<boolean> {
-  if (!isUuid(expenseId)) return false;
-  const [expense] = await db
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-  if (!expense) return false;
+): Promise<ConfirmNoVatResult> {
+  if (!isUuid(expenseId)) return { kind: "not_found" };
+  return db.transaction(async (tx) => {
+    const [expense] = await tx
+      .select({ id: expenses.id, contactId: expenses.contactId })
+      .from(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
+      .for("update");
+    if (!expense) return { kind: "not_found" };
 
-  const [existing] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.expenseId, expenseId),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-      ),
-    );
-  if (!existing) {
-    await db.insert(documentFlags).values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
-      expenseId,
-      status: DOCUMENT_FLAG_STATUS.RESOLVED,
-    });
-  }
-  return true;
+    const [org] = await tx
+      .select({ countryCode: organisations.countryCode })
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    const [contact] = expense.contactId
+      ? await tx
+          .select({ countryCode: contacts.countryCode })
+          .from(contacts)
+          .where(
+            and(eq(contacts.id, expense.contactId), eq(contacts.orgId, orgId)),
+          )
+      : [];
+    const items = await tx
+      .select({ taxRate: expenseItems.taxRate })
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, expenseId));
+    if (
+      !isDomesticSupplier(
+        contact?.countryCode ?? null,
+        org?.countryCode ?? null,
+      ) ||
+      !allItemsZeroRate(items.map((item) => item.taxRate))
+    ) {
+      return { kind: "unsupported" };
+    }
+
+    const [existing] = await tx
+      .select({ id: documentFlags.id })
+      .from(documentFlags)
+      .where(
+        and(
+          eq(documentFlags.orgId, orgId),
+          eq(documentFlags.expenseId, expenseId),
+          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+        ),
+      );
+    if (!existing) {
+      await tx.insert(documentFlags).values({
+        orgId,
+        kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+        expenseId,
+        status: DOCUMENT_FLAG_STATUS.RESOLVED,
+      });
+    }
+    return { kind: "confirmed" };
+  });
 }

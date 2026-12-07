@@ -12,7 +12,8 @@ export function createGetExpenseSummaryTool(orgId: string) {
   });
 
   return defineTool({
-    description: "Get expense totals and category breakdown for a time period.",
+    description:
+      "Get expense totals and category breakdown for a time period. Amounts exclude VAT when the business reclaims VAT, otherwise they include it.",
     parameters: parameters,
     execute: async (args) => {
       const { period, year, quarter, month } = parameters.parse(args);
