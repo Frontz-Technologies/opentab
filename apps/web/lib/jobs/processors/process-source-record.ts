@@ -20,7 +20,11 @@ import {
   isFeatureEnabled,
   type AiSecret,
 } from "@/lib/ai";
-import { extractReceiptData, getFile } from "@/lib/expenses";
+import {
+  ExtractionDeclined,
+  extractReceiptData,
+  getFile,
+} from "@/lib/expenses";
 import { createLogger } from "@/lib/logging";
 import { isMailboxEnabled } from "@/lib/mailbox";
 
@@ -140,14 +144,29 @@ async function readAndSettle(
     await setReadState(orgId, id, now.state, { from: WAITING });
     return { status: now.state };
   }
-  const data = await extractReceiptData(
-    buffer,
-    row.mimeType,
-    now.secret.apiKey,
-    now.secret.model,
-    [],
-    now.secret.baseUrl,
-  );
+  // The capability lookup and the structured call can take a while: check
+  // once more right before each call that carries the file.
+  const held: { state: "stopped" | "no_ai" | null } = { state: null };
+  let data;
+  try {
+    data = await extractReceiptData(
+      buffer,
+      row.mimeType,
+      now.secret.apiKey,
+      now.secret.model,
+      [],
+      now.secret.baseUrl,
+      async () => {
+        const again = await gate(orgId);
+        if ("state" in again) held.state = again.state;
+        return held.state === null;
+      },
+    );
+  } catch (err) {
+    if (!(err instanceof ExtractionDeclined) || held.state === null) throw err;
+    await setReadState(orgId, id, held.state, { from: WAITING });
+    return { status: held.state };
+  }
   // `null` is a provider or parsing failure, not a verdict: retry.
   if (!data) throw new Error("read_failed");
 

@@ -20,6 +20,8 @@ export interface FakeServer {
   lockError: unknown;
   fetchError: unknown;
   searchFails: boolean;
+  /** Downloads find the connection gone, as after a dropped socket. */
+  dropOnDownload: boolean;
   logoutHangs: boolean;
   folders: {
     path: string;
@@ -44,6 +46,7 @@ export const server: FakeServer = {
   lockError: null,
   fetchError: null,
   searchFails: false,
+  dropOnDownload: false,
   logoutHangs: false,
   folders: [],
   mailbox: { uidValidity: BigInt(1), uidNext: 1, exists: 0 },
@@ -64,6 +67,7 @@ export function resetServer(): void {
   server.lockError = null;
   server.fetchError = null;
   server.searchFails = false;
+  server.dropOnDownload = false;
   server.logoutHangs = false;
   server.folders = [{ path: "INBOX", status: { messages: 3 } }];
   server.mailbox = { uidValidity: BigInt(1), uidNext: 1, exists: 0 };
@@ -106,6 +110,7 @@ const ALLOWED = new Set([
 
 class Fake {
   mailbox: false | FakeServer["mailbox"] = false;
+  usable = true;
   private busy = false;
 
   constructor(options: Record<string, unknown>) {
@@ -195,6 +200,12 @@ class Fake {
   async download(uid: string, part: string, options: { maxBytes?: number }) {
     this.touch("download");
     server.downloads.push({ uid, part, options });
+    if (server.dropOnDownload) {
+      // Like imapflow after a closed socket: no mailbox, an empty answer.
+      this.mailbox = false;
+      this.usable = false;
+      return {};
+    }
     const msg = server.messages.find((m) => String(m.uid) === uid);
     const buf = msg?.parts?.[part];
     if (!buf) return {};
