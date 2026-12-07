@@ -25,7 +25,14 @@ const companySettingsSchema = z.object({
   region: z.string().max(100).optional().default(""),
   phone: z.string().max(50).optional().default(""),
   email: z.string().email().max(255).optional().or(z.literal("")),
+  vatStatus: z.enum(["auto", "yes", "no"]).optional(),
 });
+
+const VAT_STATUS_TO_REGISTERED = {
+  auto: null,
+  yes: true,
+  no: false,
+} as const;
 
 export async function updateCompanySettings(formData: FormData) {
   const session = await getSession();
@@ -49,6 +56,7 @@ export async function updateCompanySettings(formData: FormData) {
     region: formData.get("region"),
     phone: formData.get("phone"),
     email: formData.get("email"),
+    vatStatus: formData.get("vatStatus") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -69,6 +77,7 @@ export async function updateCompanySettings(formData: FormData) {
     region,
     phone,
     email,
+    vatStatus,
   } = parsed.data;
 
   const detectedCountry = taxId ? detectCountryFromTaxId(taxId) : null;
@@ -100,6 +109,8 @@ export async function updateCompanySettings(formData: FormData) {
       region: region || null,
       phone: phone || null,
       email: email || null,
+      // Absent field leaves the stored setting alone.
+      ...(vatStatus && { vatRegistered: VAT_STATUS_TO_REGISTERED[vatStatus] }),
       setupCompletedSteps: completedSteps,
       updatedAt: new Date(),
     })

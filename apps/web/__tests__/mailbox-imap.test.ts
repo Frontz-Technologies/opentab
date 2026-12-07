@@ -361,6 +361,64 @@ describe("mailbox imap", () => {
       expect(second.seen).toEqual([2, 3]);
     });
 
+    it("never hands over older mail that sits between window mail, on later polls", async () => {
+      setMessages([
+        msg(1, { internalDate: old() }),
+        msg(2),
+        msg(3, { internalDate: old() }),
+      ]);
+      expect((await poll()).seen).toEqual([2]);
+      setMessages([
+        msg(1, { internalDate: old() }),
+        msg(2),
+        msg(3, { internalDate: old() }),
+        msg(4),
+      ]);
+      const second = await poll();
+      // new mail is not filtered by the first read's window
+      expect(second.seen).toEqual([4]);
+    });
+
+    it("applies the first read's age window across pages", async () => {
+      setMessages([msg(1), msg(2, { internalDate: old() }), msg(3), msg(4)]);
+      const first = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(first.seen).toEqual([1]);
+      const second = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(second.seen).toEqual([3]);
+      const third = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(third.seen).toEqual([4]);
+      expect((await poll()).seen).toEqual([]);
+    });
+
+    it("finishes the open backlog first, then reads mail that arrived later without the age filter", async () => {
+      setMessages([msg(1), msg(2)]);
+      expect((await poll(undefined, { maxMessagesPerRun: 1 })).seen).toEqual([
+        1,
+      ]);
+      setMessages([msg(1), msg(2), msg(3, { internalDate: old() })]);
+      const second = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(second.seen).toEqual([2]);
+      const third = await poll(undefined, { maxMessagesPerRun: 1 });
+      expect(third.seen).toEqual([3]);
+    });
+
+    it("applies the first read's age window after a failed first run", async () => {
+      setMessages([msg(1), msg(2, { internalDate: old() }), msg(3)]);
+      const failOn1 = async (m: MailboxMessage) => {
+        if (m.uid === 1) throw new Error("boom");
+      };
+      expect((await poll(failOn1)).outcome.kind).toBe("error");
+      expect((await poll(failOn1)).outcome.kind).toBe("error");
+      expect((await poll()).seen).toEqual([1, 3]);
+    });
+
+    it("does not filter mail that arrives after the first read by age", async () => {
+      setMessages([msg(1)]);
+      await poll();
+      setMessages([msg(1), msg(2, { internalDate: old() })]);
+      expect((await poll()).seen).toEqual([2]);
+    });
+
     it("treats a refused search as an error and leaves the cursor alone", async () => {
       setMessages([msg(1), msg(2)]);
       server.searchFails = true;
