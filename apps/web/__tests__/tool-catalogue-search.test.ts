@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { expenses, inboundDocuments, INVOICE_STATUS } from "@opentab/db/schema";
 import {
   setupToolDb,
@@ -159,6 +159,19 @@ describe("search_documents", () => {
       expect(got).not.toContain(idsB[0]);
     },
   );
+
+  it("finds a name stored with separate accent marks, and a name with unusual characters does not fail the page", async () => {
+    await expense("nfd", "Café Nürnberg", "2026-03-09");
+    await expense("odd", "Oddname ht­tps://x.test", "2026-03-09");
+    expect(await found("café")).toContain(ids.nfd);
+    expect(await found("Café")).toContain(ids.nfd);
+    expect(await found("nürnberg")).toContain(ids.nfd);
+    const out = await run({ query: "oddname" });
+    expect(out.documents.map((d: Out) => d.id)).toEqual([ids.odd]);
+    expect(JSON.stringify(out)).not.toContain("x.test");
+    // Keep the other tests' data as it was.
+    await db.delete(expenses).where(inArray(expenses.id, [ids.nfd, ids.odd]));
+  });
 
   it("matches numbers and tax ids, and a description it never returns", async () => {
     expect(await found("N-ath1")).toEqual(sorted("ath1"));
