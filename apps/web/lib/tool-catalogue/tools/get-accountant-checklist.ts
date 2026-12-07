@@ -29,8 +29,11 @@ const EXCEPTION_KINDS = [
 ] as const;
 
 const inputSchema = z.object({
-  /** YYYY-MM. Default: last month in the user's time zone. */
-  month: z.string().optional(),
+  /** YYYY-MM. Default: the previous UTC month, as on the accountant page. */
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM")
+    .optional(),
 });
 
 const outputSchema = z.object({
@@ -65,7 +68,11 @@ const outputSchema = z.object({
       open_flag: z.number().int(),
     }),
     total: z.number().int(),
-    /** Ids and dates only; names come from list_expense_exceptions. */
+    /**
+     * Ids and dates only. Names of expenses come from
+     * list_expense_exceptions, names of unprocessed records from
+     * search_documents.
+     */
     rows: z
       .array(
         z.object({
@@ -89,7 +96,8 @@ export const getAccountantChecklist = defineCatalogueTool({
     "What the accountant page shows for one month: how many issued and received documents there are, which have no file (missing), and other open problems (missing category, possibly missing VAT, unprocessed tax-office records, open flags). " +
     "Optional month as YYYY-MM (default last month by UTC, as on the page; never a future month). " +
     `counts and exceptions.byKind are exact; missing and exceptions.rows list the first ${MAX_ROWS} only. ` +
-    "noDocuments true means nothing is recorded for the month: say so, never 'all complete'. monthStatus open means the month has not ended and the list can still grow. " +
+    "Drafts and cancelled documents are left out. noDocuments true means no issued or received documents: say so, never 'all complete'; if exceptions.byKind.unprocessed_source_record is above 0, say those tax-office records still wait to be processed. " +
+    "expense_missing_vat is a guess: say 'possibly missing VAT'. open_flag counts all open flags of the organisation, whatever their month, as the page does. monthStatus open means the month has not ended and the list can still grow. " +
     "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis does not apply.",
   inputSchema,
   outputSchema,
@@ -99,10 +107,8 @@ export const getAccountantChecklist = defineCatalogueTool({
     idempotentHint: true,
   },
   handler: async (ctx, input) => {
-    // Like the page, any signed-in role of the organisation may read this.
-    // Only sharing a package is limited to owners and admins, and it is not here.
-    // The default month and the future check use the page's rule (the UTC
-    // month), so the tool and /accountant agree at the same moment.
+    // Any role may read this, as on the page.
+    // Month rules use UTC, like the page, so both show the same month.
     const now = ctx.now();
     const today = todayInZone(now, ctx.timeZone);
     const period = input.month ?? defaultPeriod(now);
@@ -124,7 +130,16 @@ export const getAccountantChecklist = defineCatalogueTool({
     };
     const exceptionRows: z.output<typeof outputSchema>["exceptions"]["rows"] =
       [];
-    for (const e of checklist.exceptions) {
+    // A stable order, so "the first 50" is the same on every call.
+    const ordered = [...checklist.exceptions].sort(
+      (a, b) =>
+        (a.date ?? "").localeCompare(b.date ?? "") ||
+        a.kind.localeCompare(b.kind) ||
+        (a.expenseId ?? a.inboundDocumentId ?? a.flagId ?? "").localeCompare(
+          b.expenseId ?? b.inboundDocumentId ?? b.flagId ?? "",
+        ),
+    );
+    for (const e of ordered) {
       if (!(e.kind in byKind)) continue;
       const kind = e.kind as (typeof EXCEPTION_KINDS)[number];
       byKind[kind] += 1;
@@ -145,7 +160,7 @@ export const getAccountantChecklist = defineCatalogueTool({
       counterparty: m.counterparty ? sanitizeUntrusted(m.counterparty) : null,
       number: m.number ? sanitizeUntrusted(m.number, 50) : null,
     }));
-    const sourced = checklist.missing.filter(
+    const missingWithSource = checklist.missing.filter(
       (m) => m.documentType !== "credit-note",
     );
     const sources: MetaSource[] = missing
@@ -159,6 +174,7 @@ export const getAccountantChecklist = defineCatalogueTool({
     const { issued, received } = checklist.counts;
     const noDocuments = issued === 0 && received === 0;
     const caveats: CaveatCode[] = [...(await syncCaveats(ctx))];
+    if (byKind.expense_missing_vat > 0) caveats.push("missing_vat_is_a_guess");
     if (isOpen) caveats.push("month_open");
 
     return {
@@ -177,7 +193,7 @@ export const getAccountantChecklist = defineCatalogueTool({
         ctx,
         REVENUE_BASIS,
         sources,
-        sourced.length,
+        missingWithSource.length,
         caveats,
       ),
     };
