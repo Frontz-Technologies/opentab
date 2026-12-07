@@ -113,6 +113,7 @@ describe("fetchPdf", () => {
     ]);
     expect(opts).not.toHaveProperty("allowPrivate");
     expect(opts.maxRedirects).toBe(3);
+    expect(opts.allowedPorts).toEqual([443]);
     expect(opts.maxBytes).toBe(10 * 1024 * 1024);
   });
 
