@@ -83,6 +83,16 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
             {t("markAsPaid")}
           </Button>
         )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            window.open(`/api/invoices/${invoice.id}/activity.csv`, "_blank")
+          }
+        >
+          <History className="h-4 w-4 mr-1" />
+          {t("downloadActivityCsv")}
+        </Button>
       </div>
     );
   }

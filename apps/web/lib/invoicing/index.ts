@@ -11,3 +11,4 @@ export {
   ExternalInvoiceError,
   isExternalInvoice,
 } from "./assert-not-external";
+export { paidActivityPayload, paidColumns } from "./mark-paid";

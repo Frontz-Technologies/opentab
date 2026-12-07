@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MyDataSettingsForm } from "./mydata-settings-form";
 import { getMyDataCredentialsStatus, getMyDataSyncStatus } from "./actions";
 import { SyncStatusCard } from "./sync-status-card";
+import { MarkPaidPanel } from "./mark-paid-panel";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -20,6 +22,10 @@ export default async function MyDataIntegrationPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const credentials = await getMyDataCredentialsStatus();
   const status = await getMyDataSyncStatus();
+  const canManage = session.role === "owner" || session.role === "admin";
+  const today = canManage
+    ? todayInZone(new Date(), (await getToolContext(session)).timeZone)
+    : "";
 
   return (
     <>
@@ -36,7 +42,15 @@ export default async function MyDataIntegrationPage() {
             <SyncStatusCard
               status={status}
               environment={credentials.environment}
-              canManage={session.role === "owner" || session.role === "admin"}
+              canManage={canManage}
+            />
+          </div>
+        )}
+        {credentials && canManage && (
+          <div className="mb-6">
+            <MarkPaidPanel
+              today={today}
+              currency={session.org.defaultCurrency}
             />
           </div>
         )}

@@ -125,3 +125,44 @@ export async function seedMydataStatus(
     await sql.end();
   }
 }
+
+export interface SeededInvoice {
+  number: string;
+  issueDate: string;
+  total: string;
+  origin: "external" | "opentab";
+}
+
+/**
+ * Adds sent invoices (no items) to the user's organisation, as the sync or
+ * the app would have created them. Nothing here submits anything.
+ */
+export async function seedSentInvoices(
+  email: string,
+  invoices: SeededInvoice[],
+): Promise<void> {
+  const postgres = loadPostgres();
+  const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [membership] = await sql`
+      select m.org_id from org_membership m
+      join "user" u on u.id = m.user_id
+      where u.email = ${email}`;
+    if (!membership) throw new Error("[e2e] user has no organisation");
+    const orgId = membership.org_id as string;
+    const [contact] = await sql`
+      insert into contact (org_id, display_name)
+      values (${orgId}, 'E2E imported client') returning id`;
+    for (const inv of invoices) {
+      await sql`
+        insert into invoice
+          (org_id, contact_id, contact_name, status, invoice_number,
+           issue_date, due_date, subtotal, total, balance, origin)
+        values (${orgId}, ${contact.id}, 'E2E imported client', 2,
+          ${inv.number}, ${inv.issueDate}, ${inv.issueDate}, ${inv.total},
+          ${inv.total}, ${inv.total}, ${inv.origin})`;
+    }
+  } finally {
+    await sql.end();
+  }
+}

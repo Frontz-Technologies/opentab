@@ -1244,6 +1244,26 @@
         "actionNoCredentials": "Connect myDATA first.",
         "actionBusy": "Another change was in progress. Try again.",
         "actionRunning": "A sync is already running. Try again when it has finished."
+      },
+      "markPaid": {
+        "title": "Mark imported invoices as paid",
+        "help": "Invoices imported from myDATA count as unpaid. Choose a date to mark the ones issued before it as paid. Invoices made in OpenTab are never changed. This does not change your revenue or VAT reports.",
+        "dateLabel": "Issued before",
+        "preview": "Preview",
+        "previewResult": "{count, plural, one {# invoice} other {# invoices}} with {total} outstanding would be marked as paid.",
+        "markButton": "{count, plural, one {Mark # invoice as paid} other {Mark # invoices as paid}}",
+        "confirmTitle": "Mark invoices as paid?",
+        "confirmBody": "{count, plural, one {# imported invoice} other {# imported invoices}} issued before {date}, with {total} outstanding, will be marked as paid. This cannot be undone here.",
+        "confirmAction": "Mark as paid",
+        "cancel": "Cancel",
+        "done": "{count, plural, one {# invoice marked as paid.} other {# invoices marked as paid.}}",
+        "failed": "Could not do this. Try again.",
+        "invalidDate": "Pick a date up to today.",
+        "nothing": "Nothing to change: no unpaid imported invoice is left before that date.",
+        "changed": "The invoices changed since the preview. Nothing was marked. Check the new numbers and confirm again.",
+        "actionForbidden": "Only an owner or admin can do this.",
+        "noCredentials": "Connect myDATA first.",
+        "range": "Issued between {from} and {to}."
       }
     },
     "common": {
