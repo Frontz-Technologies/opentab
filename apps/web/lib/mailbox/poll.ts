@@ -11,7 +11,7 @@ import {
   type CursorDecision,
   type MailboxCursor,
 } from "./cursor";
-import { mapImapError, StopRun } from "./errors";
+import { mapImapError, OwnSideFault, StopRun } from "./errors";
 import { limitStructure } from "./structure";
 import { readSyncState, swapCursor, writeSyncState } from "./sync-state";
 import { emptyCounts, mergeCounts, type RunCounts } from "./tally";
@@ -244,12 +244,14 @@ async function handleMessages(
     let failure = false;
     let stopRun = false;
     let lost = false;
+    let ownSide = false;
     try {
       await ctx.onMessage(message);
     } catch (err) {
       if (err instanceof StopRun) stopRun = true;
       else {
         failure = true;
+        ownSide = err instanceof OwnSideFault;
         // A dropped connection is counted against the mail like any failure
         // (a mail that always kills the connection is still given up), but
         // the run reports it as a connection error.
@@ -268,6 +270,10 @@ async function handleMessages(
       ctx.counts.processed = processed;
       await saveCursor(ctx, cursor);
       continue;
+    }
+    // Our own side is down: the mail is not at fault, so no try is counted.
+    if (ownSide) {
+      return { cursor, processed, skipped, failed: true, stopped: false };
     }
     const runs =
       cursor.failedUid === message.uid ? (cursor.failCount ?? 0) + 1 : 1;
