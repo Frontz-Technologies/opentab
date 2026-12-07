@@ -88,6 +88,18 @@ describe("fetchPdf", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it("refuses a download that ended on another port or a bare host after a redirect", async () => {
+    for (const url of [
+      "https://provider.example:8443/x.pdf",
+      "https://intranet/x.pdf",
+    ]) {
+      expect(await fetchPdf(LINK, reply(pdfBytes(), { url }))).toEqual({
+        kind: "blocked",
+        reason: "unsafe_redirect",
+      });
+    }
+  });
+
   it("sends only the allowed headers, no private option, 3 redirects at most", async () => {
     const f = reply(pdfBytes());
     await fetchPdf(LINK, f);

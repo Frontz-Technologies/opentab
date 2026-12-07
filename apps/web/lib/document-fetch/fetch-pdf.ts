@@ -84,6 +84,12 @@ export async function fetchPdf(
     return outcomeForError(err);
   }
 
+  // Redirect hops are checked by `safeFetch` for scheme and address; the
+  // port and host-shape rules of the first link apply to where it ended too.
+  if (!checkPdfUrl(res.url).ok) {
+    return { kind: "blocked", reason: "unsafe_redirect" };
+  }
+
   if (res.status !== 200) {
     return {
       kind: "http",
