@@ -74,7 +74,10 @@ describe("documents: unread mailbox files", () => {
         filePath: `${forOrg}/sources/${n}.pdf`,
         contentSha256: `sha-${n}`.padEnd(64, "0"),
         fetchedAt: hourAgo(),
-        rawPayloadJson: { read: { state: "failed" }, mail: { date: "2026-02-14" } },
+        rawPayloadJson: {
+          read: { state: "failed" },
+          mail: { date: "2026-02-14" },
+        },
         ...over,
       })
       .returning();
@@ -110,9 +113,9 @@ describe("documents: unread mailbox files", () => {
       .where(eq(expenseAttachments.expenseId, result.expenseId));
     expect(files).toHaveLength(1);
     // The amount can be typed, unlike a draft from a read record.
-    expect(
-      await isAmountLocked(orgId, { expenseId: result.expenseId }),
-    ).toBe(false);
+    expect(await isAmountLocked(orgId, { expenseId: result.expenseId })).toBe(
+      false,
+    );
   });
 
   it("uses what was read, the fetch day when the mail has no date, and the base currency when the read one is unknown", async () => {
@@ -192,7 +195,10 @@ describe("documents: unread mailbox files", () => {
 
   it("lists an unread file in the month of its mail, and in no other month", async () => {
     const row = await unread({
-      rawPayloadJson: { read: { state: "failed" }, mail: { date: "2031-07-03" } },
+      rawPayloadJson: {
+        read: { state: "failed" },
+        mail: { date: "2031-07-03" },
+      },
     });
     const ids = async (from: string, to: string) =>
       (await listExceptions(orgId, { period: { from, to } })).map(

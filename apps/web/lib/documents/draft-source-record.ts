@@ -201,13 +201,7 @@ async function draftAndLink(
       ) {
         return tx.rollback();
       }
-      return linkDocumentToExpense(
-        tx,
-        orgId,
-        row,
-        expenseId,
-        method,
-      );
+      return linkDocumentToExpense(tx, orgId, row, expenseId, method);
     })
     .catch(async (err: unknown) => {
       // Any failure leaves no unlinked draft behind.

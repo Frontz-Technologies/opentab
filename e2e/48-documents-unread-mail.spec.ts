@@ -29,9 +29,7 @@ const card = (file: string) =>
 test("an unread file shows up in the month of its mail, and in no other", async () => {
   await page.goto(todo);
   await expect(card(UNREAD_FILES.failed)).toBeVisible();
-  await page.goto(
-    "/documents?tab=todo&from=2031-07-01&to=2031-07-31",
-  );
+  await page.goto("/documents?tab=todo&from=2031-07-01&to=2031-07-31");
   await expect(card(UNREAD_FILES.failed)).toHaveCount(0);
 });
 

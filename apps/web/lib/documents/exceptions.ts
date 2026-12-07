@@ -221,8 +221,7 @@ async function sourceExceptions(
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
   ];
-  if (period?.from)
-    conditions.push(gte(sourceDateSql, period.from));
+  if (period?.from) conditions.push(gte(sourceDateSql, period.from));
   if (period?.to) conditions.push(lte(sourceDateSql, period.to));
   const unprocessed = await db
     .select({ id: inboundDocuments.id, date: sourceDateSql })
