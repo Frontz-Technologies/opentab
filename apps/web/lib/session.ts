@@ -7,6 +7,7 @@ import {
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
+import { parseTaxSettings } from "./reports/tax/settings";
 
 const LOCALES = ["en", "el", "es"];
 
@@ -32,6 +33,8 @@ export type SessionContext = {
     isDemo: boolean;
     /** null = not set; reports detect it. */
     vatRegistered: boolean | null;
+    /** How often the business files VAT; null = not set. */
+    vatPeriod: "monthly" | "quarterly" | null;
   };
   role: "owner" | "admin" | "member" | "accountant";
 };
@@ -91,6 +94,7 @@ export async function getSession(): Promise<SessionContext | null> {
       setupCompletedSteps: (org.setupCompletedSteps as string[]) || [],
       isDemo: org.isDemo,
       vatRegistered: org.vatRegistered ?? null,
+      vatPeriod: parseTaxSettings(org.taxSettings).vatPeriod ?? null,
     },
     role: membership.role as SessionContext["role"],
   };
