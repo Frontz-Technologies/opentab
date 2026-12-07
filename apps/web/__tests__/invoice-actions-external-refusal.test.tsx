@@ -76,6 +76,20 @@ describe("InvoiceActions: refusal of an invoice issued elsewhere", () => {
     expect(m.toastError).not.toHaveBeenCalled();
   });
 
+  it("keeps the activity download on an imported invoice, where the paid mark is logged", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <InvoiceActions
+          invoice={{ id: "i-2", status: 2, origin: "external" } as Invoice}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(
+      screen.getByRole("button", { name: en.invoices.downloadActivityCsv }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^publish$/i })).toBeNull();
+  });
+
   it("has the message in every language", () => {
     for (const messages of [en, el, es]) {
       expect(messages.common.externalInvoiceRefused.length).toBeGreaterThan(10);

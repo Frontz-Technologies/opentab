@@ -220,6 +220,25 @@ describe("myDATA sync actions", () => {
     });
   });
 
+  describe("Check history again after the credentials moved to another environment", () => {
+    it("keeps the saved start date instead of going back to 1 January", async () => {
+      await connect("2024-07-01");
+      await db()
+        .update(connectorSyncStates)
+        .set({
+          cursorJson: {
+            ...(await cursorOf(orgId)),
+            environment: "production",
+          },
+        })
+        .where(eq(connectorSyncStates.orgId, orgId));
+      expect(await syncActions.rescan()).toEqual({ ok: true });
+      const cursor = await cursorOf(orgId);
+      expect(cursor.startDate).toBe("2024-07-01");
+      expect(cursor.baselineMark).toBe("0");
+    });
+  });
+
   describe("Check history again", () => {
     it("sends the baseline back to zero, keeps the start date, then queues", async () => {
       await connect();

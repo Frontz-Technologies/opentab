@@ -106,12 +106,22 @@ interface StateRow {
   updatedAt: Date;
 }
 
+/**
+ * The error to show. A failed run writes its error on every direction, but a
+ * direction that never started a run cannot clear it; once another direction
+ * has run, its stored error is not shown.
+ */
+function currentError(rows: StateRow[]): string | null {
+  const ran = rows.filter((r) => r.lastStartedAt);
+  return (ran.length ? ran : rows).find((r) => r.lastError)?.lastError ?? null;
+}
+
 /** `running` is derived: a run started, none finished since, and it wrote lately. */
 export function deriveSyncPhase(
   rows: StateRow[],
   now: Date = new Date(),
 ): SyncPhase {
-  if (rows.some((r) => r.lastError)) return "error";
+  if (currentError(rows)) return "error";
   const running = rows.some(
     (r) =>
       r.lastStartedAt &&
@@ -220,7 +230,7 @@ export async function getSyncStatus(
     return row ? [{ ...d, row }] : [];
   });
   const plain = rows.map((r) => r.row);
-  const lastError = plain.find((r) => r.lastError)?.lastError ?? null;
+  const lastError = currentError(plain);
   const received = rows.find((r) => r.direction === "received")?.row;
   const cursor = parseCursor(received?.cursorJson);
   const times = plain.flatMap((r) =>
