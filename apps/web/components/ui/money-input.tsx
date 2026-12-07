@@ -57,7 +57,7 @@ function readDraft(
 
 // The characters a money field keeps in its text while the user types.
 function cleanDraft(text: string, allowNegative: boolean): string {
-  const kept = text.replace(/\p{L}+\.?/gu, "").replace(/[^0-9.,-]/g, "");
+  const kept = text.replace(/\p{L}{2,}\.?/gu, "").replace(/[^0-9.,-]/g, "");
   const minus = allowNegative && kept.startsWith("-") ? "-" : "";
   return minus + kept.replace(/-/g, "");
 }

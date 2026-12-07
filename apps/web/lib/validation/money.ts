@@ -104,7 +104,7 @@ export function readMoneyText(
   decimalScale: 2 | 4,
 ): string {
   // A currency word and its dot ("kr. 500", "Fr. 500") is not a decimal sign.
-  const kept = text.replace(/\p{L}+\.?/gu, "").replace(/[^0-9.,-]/g, "");
+  const kept = text.replace(/\p{L}{2,}\.?/gu, "").replace(/[^0-9.,-]/g, "");
   const negative = kept.startsWith("-");
   // A sign with no digit after it ("42,50 kr.", "42.") is not a decimal sign.
   const s = kept.replace(/-/g, "").replace(/[.,]+$/, "");
