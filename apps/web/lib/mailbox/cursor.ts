@@ -26,7 +26,10 @@ function isCount(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0;
 }
 
-/** Reads the stored JSON. Anything malformed counts as "no cursor". */
+/**
+ * Reads the stored JSON. Anything malformed, a broken backlog included, counts
+ * as "no cursor".
+ */
 export function parseCursor(json: unknown): MailboxCursor | null {
   if (typeof json !== "object" || json === null) return null;
   const j = json as Record<string, unknown>;
@@ -43,16 +46,18 @@ export function parseCursor(json: unknown): MailboxCursor | null {
     cursor.failedUid = j.failedUid;
     cursor.failCount = j.failCount;
   }
-  const b = j.backlog as Record<string, unknown> | null | undefined;
+  if (j.backlog === undefined || j.backlog === null) return cursor;
+  // A backlog that cannot be read would lose the age filter: start over.
+  const b = j.backlog as Record<string, unknown>;
   if (
-    typeof b === "object" &&
-    b !== null &&
-    isCount(b.upTo) &&
-    typeof b.since === "string" &&
-    !Number.isNaN(new Date(b.since).getTime())
+    typeof b !== "object" ||
+    !isCount(b.upTo) ||
+    typeof b.since !== "string" ||
+    Number.isNaN(new Date(b.since).getTime())
   ) {
-    cursor.backlog = { upTo: b.upTo, since: b.since };
+    return null;
   }
+  cursor.backlog = { upTo: b.upTo, since: b.since };
   return cursor;
 }
 

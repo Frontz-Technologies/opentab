@@ -1,5 +1,5 @@
 {
-  "id": "897f4614-29ec-4178-8072-0b0b718884bc",
+  "id": "2ff3230e-2ead-4f57-b137-139cf65d63bc",
   "prevId": "69f1e06d-108f-4419-9642-915318d55054",
   "version": "7",
   "dialect": "postgresql",
@@ -284,12 +284,6 @@
         "api_key_last4": {
           "name": "api_key_last4",
           "type": "varchar(4)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "base_url": {
-          "name": "base_url",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -3789,6 +3783,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "vat_registered": {
+          "name": "vat_registered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

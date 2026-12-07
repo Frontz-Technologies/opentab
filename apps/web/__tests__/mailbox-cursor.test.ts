@@ -18,16 +18,16 @@ describe("parseCursor", () => {
     expect(parseCursor(input)).toEqual(input);
   });
 
-  it("round-trips an open backlog and drops a malformed one", () => {
+  it("round-trips an open backlog and rejects a cursor with a malformed one", () => {
     const base = { folder: "INBOX", uidValidity: "5", lastUid: 4 };
     const backlog = { upTo: 40, since: "2026-01-01T00:00:00.000Z" };
     expect(parseCursor({ ...base, backlog })).toEqual({ ...base, backlog });
-    expect(parseCursor({ ...base, backlog: { upTo: -1, since: "x" } })).toEqual(
-      base,
-    );
+    expect(
+      parseCursor({ ...base, backlog: { upTo: -1, since: "x" } }),
+    ).toBeNull();
     expect(
       parseCursor({ ...base, backlog: { upTo: 4, since: "not a date" } }),
-    ).toEqual(base);
+    ).toBeNull();
   });
 
   it.each([
