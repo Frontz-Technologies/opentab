@@ -114,7 +114,8 @@ export async function getPnlReport(
       revenueChange: percentChange(rev.total, prevRev.total),
       expenseChange: percentChange(exp.total, prevExp.total),
       profitChange: percentChange(netProfit, prevNetProfit),
-      periodRunning: endDate > today,
+      // The last day is still running until it is over.
+      periodRunning: endDate >= today,
     },
   };
 }
