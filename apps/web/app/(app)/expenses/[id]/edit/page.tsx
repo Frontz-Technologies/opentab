@@ -16,7 +16,6 @@ import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
 import { ensureCategoriesSeeded } from "@/lib/expenses";
-import { randomUUID } from "@/lib/random-uuid";
 import { expenseVersion } from "../../update-expense";
 import { ExpenseEditForm } from "./expense-edit-form";
 
@@ -124,7 +123,8 @@ export default async function EditExpensePage({
           description: expense.description ?? "",
           notes: expense.notes ?? "",
           items: items.map((item, index) => ({
-            id: randomUUID(),
+            // The stored id: the save matches lines by it.
+            id: item.id,
             productId: "",
             sortOrder: index,
             name: item.name,
