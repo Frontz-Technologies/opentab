@@ -114,13 +114,6 @@ export const getSyncStatus = defineCatalogueTool({
     connectors.sort((a, b) => a.kind.localeCompare(b.kind));
 
     const caveats: CaveatCode[] = await syncCaveats(ctx);
-    // A listed connector that never ran is a gap even when others did run.
-    if (
-      connectors.some((c) => c.state === "never_synced") &&
-      !caveats.includes("never_synced")
-    ) {
-      caveats.push("never_synced");
-    }
 
     const successes = connectors
       .map((c) => c.lastSuccessAt)
