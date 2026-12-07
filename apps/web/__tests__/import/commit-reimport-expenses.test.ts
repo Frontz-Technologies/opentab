@@ -211,4 +211,46 @@ describe("commitImport: re-import, category and exchange rate", () => {
     expect(result).toMatchObject({ created: 0, failed: 1 });
     expect(await expenseByNumber("X-FX-3")).toBeUndefined();
   });
+
+  it("keeps the whole row in the error file when its rate is missing", async () => {
+    const result = await commit("expenses", [
+      expenseRow({
+        expenseNumber: "X-FX-4",
+        currencyCode: "XYZ",
+        taxAmount: "24.00",
+        supplierName: "Supplier SA",
+      }),
+    ]);
+    expect(result).toMatchObject({ failed: 1 });
+    const csv = (result as { errorCsv: string }).errorCsv;
+    expect(csv).toContain("24.00");
+    expect(csv).toContain("Supplier SA");
+  });
+
+  it("uses the organisation's currency and seeded categories for a new org", async () => {
+    const [usdOrg] = await dbHolder.current
+      .insert(organisations)
+      .values({
+        name: "Usd",
+        slug: "t-import-usd",
+        countryCode: "GR",
+        defaultCurrency: "USD",
+      })
+      .returning();
+    getSessionMock.mockResolvedValue({
+      org: { id: usdOrg.id },
+      user: { id: "user-2" },
+      role: "owner",
+    });
+    await commit("expenses", [
+      expenseRow({ expenseNumber: "X-USD-1", categoryCode: "gr_travel" }),
+    ]);
+    const [row] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, usdOrg.id));
+    expect(row.currencyCode).toBe("USD");
+    expect(row.exchangeRate).toBe("1.000000");
+    expect(row.categoryId).not.toBeNull();
+  });
 });
