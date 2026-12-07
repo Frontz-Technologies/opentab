@@ -5,7 +5,7 @@ import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";
 import { pickAttachmentParts } from "./attachments";
-import { OwnSideFault } from "./errors";
+import { isDatabaseDataFault, OwnSideFault } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -117,10 +117,12 @@ export function createMessageHandler(
             mailDate: day,
           })
           .catch((err: unknown) => {
-            // Input the store refuses is the mail's fault and counts against
-            // it. Anything else (storage, database) is ours and counts for
-            // nothing.
-            throw err instanceof ZodError ? err : new OwnSideFault();
+            // Input the store or the database refuses is the mail's fault and
+            // counts against it. Anything else (storage, connection) is ours
+            // and counts for nothing.
+            throw err instanceof ZodError || isDatabaseDataFault(err)
+              ? err
+              : new OwnSideFault();
           });
         if (outcome.kind === "duplicate") {
           local.known = (local.known ?? 0) + 1;
