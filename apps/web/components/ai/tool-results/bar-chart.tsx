@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { useChartTheme } from "@/hooks/use-chart-theme";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 export type BarDatum = { label: string; value: number };
@@ -44,7 +44,7 @@ export function ToolBarChart({
   const theme = useChartTheme();
   const numberFormat = useNumberFormat();
   if (data.length === 0) return null;
-  const money = (v: number) => formatMoney(v, currency, numberFormat, true);
+  const money = (v: number) => formatMoney(v, currency, { numberFormat });
   const height = horizontal
     ? Math.max(ROW_HEIGHT * 2, data.length * ROW_HEIGHT)
     : COLUMN_HEIGHT;
@@ -60,7 +60,7 @@ export function ToolBarChart({
         <BarChart
           data={data}
           layout={horizontal ? "vertical" : "horizontal"}
-          margin={{ top: 4, right: horizontal ? 64 : 4, bottom: 0, left: 0 }}
+          margin={{ top: 4, right: horizontal ? 88 : 4, bottom: 0, left: 0 }}
         >
           {horizontal ? (
             <>

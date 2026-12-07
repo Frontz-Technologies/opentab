@@ -2,6 +2,7 @@
 
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import type { DashboardData, PeriodKey } from "@/lib/reports/types";
 import {
   periodToDateRange,
@@ -16,10 +17,11 @@ import {
   getRevenueByClient,
   getExpensesByCategory,
 } from "@/lib/reports/queries";
+import { resolveReclaimsVat } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 
 function changePercent(
   current: number,
@@ -29,12 +31,6 @@ function changePercent(
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
-function formatEur(n: number): string {
-  // Inline banner uses. Same compact rule as KPI cards so a six-figure
-  // overdue total does not wrap the banner on mobile.
-  return formatCurrencyCompact(n, "EUR");
-}
-
 export async function getDashboardData(
   period: PeriodKey,
 ): Promise<DashboardData & { insights: InsightCard[] }> {
@@ -42,12 +38,21 @@ export async function getDashboardData(
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
   const t = await getTranslations("dashboard");
+  // Same compact rule as the KPI cards so a six-figure overdue total does not
+  // wrap the banner on mobile.
+  const formatEur = (n: number) =>
+    formatMoney(n, session.org.defaultCurrency, { compact: "auto" });
+
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const { start, end } = periodToDateRange(period, today);
+  const startKey = start.toISOString().slice(0, 10);
+  const endKey = end.toISOString().slice(0, 10);
 
   return getCachedOrCompute(
-    `reports:${orgId}:dashboard:${period}`,
+    `reports:${orgId}:dashboard:${period}:${startKey}:${endKey}`,
     async () => {
-      const { start, end } = periodToDateRange(period);
-      const prevRange = previousPeriodRange(period);
+      const prevRange = previousPeriodRange(period, today);
       const bucket = timeBucket(period);
 
       // Use Promise.allSettled to prevent one failed query from crashing the dashboard
@@ -64,6 +69,7 @@ export async function getDashboardData(
         getCashFlowData(orgId, start, end, bucket),
         getRevenueByClient(orgId, start, end),
         getExpensesByCategory(orgId, start, end),
+        resolveReclaimsVat(orgId),
       ]);
 
       const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
@@ -82,6 +88,7 @@ export async function getDashboardData(
       const cashFlow = settled(results[5], { revenue: [], expenses: [] });
       const revenueByClient = settled(results[6], []);
       const expensesByCategory = settled(results[7], []);
+      const expensesExcludeVat = settled(results[8], false);
 
       const netProfit = rev.total - exp.total;
       const prevNetProfit =
@@ -104,13 +111,14 @@ export async function getDashboardData(
           value: outstanding.total,
           previousValue: null,
           changePercent: null,
-          secondary:
+          secondary: `${
             outstanding.overdueCount > 0
               ? t("overdueCount", {
                   count: outstanding.overdueCount,
                   total: formatEur(outstanding.overdueTotal),
                 })
-              : t("pendingCount", { count: outstanding.count }),
+              : t("pendingCount", { count: outstanding.count })
+          } · ${t("outstandingVatHint")}`,
         },
         netProfit: {
           value: netProfit,
@@ -127,6 +135,7 @@ export async function getDashboardData(
         revenueByClient,
         expensesByCategory,
         period,
+        expensesExcludeVat,
       };
 
       const insights = generateInsights({

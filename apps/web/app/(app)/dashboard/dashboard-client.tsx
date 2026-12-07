@@ -13,7 +13,8 @@ import { RevenueByClientBar } from "@/components/reports/charts/revenue-by-clien
 import { InsightCardsRow } from "@/components/reports/insight-cards-row";
 import { getDashboardData } from "./actions";
 import { useTranslations } from "next-intl";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 function mergeChartData(
   revenue: Array<{ bucket: string; total: number }>,
@@ -50,10 +51,15 @@ function mergeChartData(
 export function DashboardClient({
   initialData,
   initialInsights,
+  currency,
 }: {
   initialData: DashboardData;
   initialInsights: InsightCard[];
+  currency: string;
 }) {
+  const numberFormat = useNumberFormat();
+  const money = (n: number) =>
+    formatMoney(n, currency, { compact: "auto", numberFormat });
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -93,10 +99,22 @@ export function DashboardClient({
     data.cashFlow.expenses,
   );
 
+  // The three smaller cards share the size the longest of them needs.
+  const sharedChars = Math.max(
+    money(data.outstanding.value).length,
+    money(data.expenses.value).length,
+    money(data.netProfit.value).length,
+  );
+
   return (
     <div className={isPending ? "opacity-60 transition-opacity" : ""}>
       <div className="mb-6">
         <PeriodSelector selected={period} onChange={handlePeriodChange} />
+        <p className="mt-3 text-xs text-on-surface-variant">
+          {data.expensesExcludeVat
+            ? t("basisNote")
+            : t("basisNoteVatNotReclaimed")}
+        </p>
       </div>
 
       {/* Insights go above the KPIs — actionable call-outs (overdue,
@@ -111,7 +129,7 @@ export function DashboardClient({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KpiCard
           label={t("revenue")}
-          value={formatCurrencyCompact(data.revenue.value, "EUR")}
+          value={money(data.revenue.value)}
           icon={TrendingUp}
           changePercent={data.revenue.changePercent}
           secondary={data.revenue.secondary}
@@ -119,21 +137,24 @@ export function DashboardClient({
         />
         <KpiCard
           label={t("outstanding")}
-          value={formatCurrencyCompact(data.outstanding.value, "EUR")}
+          value={money(data.outstanding.value)}
+          sizeChars={sharedChars}
           icon={Clock}
           changePercent={data.outstanding.changePercent}
           secondary={data.outstanding.secondary}
         />
         <KpiCard
           label={t("expenses")}
-          value={formatCurrencyCompact(data.expenses.value, "EUR")}
+          value={money(data.expenses.value)}
+          sizeChars={sharedChars}
           icon={CreditCard}
           changePercent={data.expenses.changePercent}
           secondary={data.expenses.secondary}
         />
         <KpiCard
           label={t("netProfit")}
-          value={formatCurrencyCompact(data.netProfit.value, "EUR")}
+          value={money(data.netProfit.value)}
+          sizeChars={sharedChars}
           icon={PiggyBank}
           changePercent={data.netProfit.changePercent}
           secondary={data.netProfit.secondary}
