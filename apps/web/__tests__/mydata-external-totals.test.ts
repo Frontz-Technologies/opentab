@@ -74,4 +74,38 @@ describe("computeExternalTotals", () => {
     expect(t.balance).toBe("0.00");
     expect(t.grossMatchesFormula).toBe(false);
   });
+
+  it("adds fees and stamp duty to the total when the formula reproduces the gross", () => {
+    // 1000 + 240 + 5 + 1.50 - 200 = 1046.50
+    const t = computeExternalTotals({
+      totalNetValue: "1000.00",
+      totalVatAmount: "240.00",
+      totalWithheldAmount: "200.00",
+      totalFeesAmount: "5.00",
+      totalStampDutyAmount: "1.50",
+      totalOtherTaxesAmount: "0.00",
+      totalDeductionsAmount: "0.00",
+      totalGrossValue: "1046.50",
+    });
+    expect(t).toMatchObject({
+      extraItem: "6.50",
+      subtotal: "1006.50",
+      taxAmount: "240.00",
+      total: "1246.50",
+      amountPaid: "200.00",
+      balance: "1046.50",
+      grossMatchesFormula: true,
+    });
+  });
+
+  it("adds nothing when the gross does not follow the formula", () => {
+    const t = computeExternalTotals({
+      ...zero,
+      totalFeesAmount: "1.00",
+      totalNetValue: "100.00",
+      totalVatAmount: "24.00",
+      totalGrossValue: "130.00",
+    });
+    expect(t).toMatchObject({ extraItem: null, total: "124.00" });
+  });
 });
