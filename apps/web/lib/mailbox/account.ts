@@ -70,6 +70,7 @@ function toView(
     enabled: row.enabled,
     maxAgeDays: row.maxAgeDays,
     lastTestedAt: row.lastTestedAt,
+    savedAt: row.updatedAt,
     sync,
   };
 }

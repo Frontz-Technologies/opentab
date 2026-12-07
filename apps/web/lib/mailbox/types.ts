@@ -118,6 +118,8 @@ export interface MailboxAccountView {
   enabled: boolean;
   maxAgeDays: number;
   lastTestedAt: Date | null;
+  /** Last change of the settings (also set on creation). */
+  savedAt: Date;
   sync: {
     lastSuccessAt: Date | null;
     lastError: string | null;

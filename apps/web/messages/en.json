@@ -1369,5 +1369,10 @@
   "insecureConnection": {
     "bannerText": "This connection is not encrypted. Passwords and tax-authority keys can be intercepted. Use HTTPS.",
     "dismiss": "Dismiss warning"
+  },
+  "syncNotice": {
+    "error": "{label}: the last read failed. {detail}",
+    "stale": "{label} has read nothing for more than a day. Reading may have stopped.",
+    "open": "Open settings"
   }
 }

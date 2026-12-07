@@ -1369,5 +1369,10 @@
   "insecureConnection": {
     "bannerText": "Esta conexión no está cifrada. Las contraseñas y las claves de la autoridad tributaria pueden ser interceptadas. Usa HTTPS.",
     "dismiss": "Descartar aviso"
+  },
+  "syncNotice": {
+    "error": "{label}: la última lectura falló. {detail}",
+    "stale": "{label} no ha leído nada en más de un día. Puede que la lectura se haya detenido.",
+    "open": "Abrir ajustes"
   }
 }
