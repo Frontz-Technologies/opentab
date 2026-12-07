@@ -22,12 +22,15 @@ import { closeFlag } from "./close-flag";
 import {
   canDraftWithRealRate,
   createExpenseFromRecord,
+  draftKeyFor,
+  findDraftForRow,
   type DraftableRecord,
 } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
 import { savedTotal } from "./incomplete";
 import { isUuid } from "./ids";
 import { linkDocumentToExpense } from "./link";
+import { findCanonicalMatch } from "./match";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -151,11 +154,23 @@ async function createExpenseFromUnreadRecord(
     amount: row.amount ?? savedTotal(row.rawPayloadJson) ?? "0.00",
     issueDate: row.issueDate ?? effectiveSourceDate(row),
   };
+  // Never a second expense for a document the user already has: the saved
+  // supplier, number and total are compared like a read record's.
+  const saved = savedTotal(row.rawPayloadJson);
+  if (row.amount === null && saved && row.counterpartyTaxId) {
+    const match = await findCanonicalMatch(orgId, row.id, saved);
+    if (match.kind !== "none") {
+      return { kind: "unsupported", reason: "flagged" };
+    }
+  }
   const usable = await canDraftWithRealRate(orgId, record);
+  // Without a usable rate the read number would be taken in the wrong
+  // currency: the user types the amount instead.
+  const fallback = row.amount === null ? { amount: "0.00" } : {};
   return draftAndLink(
     orgId,
     row,
-    usable ? record : { ...record, currency: null },
+    usable ? record : { ...record, ...fallback, currency: null },
     INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
   );
 }
@@ -172,11 +187,28 @@ async function draftAndLink(
   method: string,
   closeFlagId?: string,
 ): Promise<CreateFromSourceResult> {
-  const expenseId = await createExpenseFromRecord(orgId, record);
-  const dropDraft = () =>
-    db
+  // A draft left by a try whose link failed is reused, and never deleted here.
+  const earlier = await findDraftForRow(orgId, row.id);
+  const expenseId =
+    earlier ??
+    (await createExpenseFromRecord(orgId, record, draftKeyFor(row.id)));
+  const dropDraft = async () => {
+    if (earlier) return;
+    // Two parallel calls share one keyed draft: the winner's link keeps it.
+    const [taken] = await db
+      .select({ id: inboundDocuments.id })
+      .from(inboundDocuments)
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.matchedExpenseId, expenseId),
+        ),
+      );
+    if (taken) return;
+    await db
       .delete(expenses)
       .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  };
   const linked = await db
     .transaction(async (tx) => {
       const claimed = await tx

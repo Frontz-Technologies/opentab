@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import { organisations } from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
+import { expenses, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { createDraftExpense } from "@/lib/expenses";
 import {
@@ -55,6 +55,26 @@ export async function canDraftWithRealRate(
   } catch {
     return false;
   }
+}
+
+/** The idempotency key of the draft made for one stored row. */
+export const draftKeyFor = (rowId: string) => `doc:${rowId}`;
+
+/** The draft already made for this row (a retry after a failed link), if any. */
+export async function findDraftForRow(
+  orgId: string,
+  rowId: string,
+): Promise<string | null> {
+  const [found] = await db
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.orgId, orgId),
+        eq(expenses.importIdempotencyKey, draftKeyFor(rowId)),
+      ),
+    );
+  return found?.id ?? null;
 }
 
 /**

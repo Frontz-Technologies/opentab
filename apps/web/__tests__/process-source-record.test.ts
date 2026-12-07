@@ -220,13 +220,15 @@ describe("process-source-record", () => {
 
   it("keeps what was usable from an incomplete reading, and Create expense starts from it", async () => {
     const id = await stage();
-    ai.extract.mockResolvedValue(reading({ date: null }));
+    ai.extract.mockResolvedValue(
+      reading({ date: null, documentNumber: "UNIQ-1" }),
+    );
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
     const row = await getStagedSource(orgA, id);
     expect(row).toMatchObject({
       amount: null,
       counterpartyName: "Supplier SA",
-      documentNumber: "TPY 0012",
+      documentNumber: "UNIQ-1",
       currency: "EUR",
     });
     expect(row?.counterpartyTaxId).toBeTruthy();
@@ -241,6 +243,48 @@ describe("process-source-record", () => {
       total: "124.00",
       contactName: "Supplier SA",
     });
+  });
+
+  it("Create expense on a half-read file: no second expense for a document the user has, no credit note, no number in a currency without a rate", async () => {
+    // The same supplier, number and total already is an expense (first test).
+    const dup = await stage();
+    ai.extract.mockResolvedValue(reading({ date: null }));
+    await run(orgA, dup);
+    expect(await createExpenseFromSourceRecord(orgA, dup)).toMatchObject({
+      kind: "unsupported",
+    });
+
+    const credit = await stage();
+    ai.extract.mockResolvedValue(
+      reading({
+        date: null,
+        documentNumber: "CN-1",
+        documentType: "credit_note",
+      }),
+    );
+    await run(orgA, credit);
+    expect(await createExpenseFromSourceRecord(orgA, credit)).toEqual({
+      kind: "unsupported",
+      reason: "credit_note",
+    });
+
+    const rsd = await stage();
+    ai.extract.mockResolvedValue(
+      reading({
+        date: null,
+        documentNumber: "RSD-1",
+        currency: "RSD",
+        totalAmount: "58500",
+      }),
+    );
+    await run(orgA, rsd);
+    const made = await createExpenseFromSourceRecord(orgA, rsd);
+    if (made.kind !== "created") throw new Error("expected created");
+    const [expense] = await db()
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, made.expenseId));
+    expect(expense.total).toBe("0.00");
   });
 
   it("does not keep a total that is ambiguous", async () => {
