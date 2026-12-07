@@ -11,15 +11,23 @@ const A = {
   quantity: "1",
   unitPrice: "10.00",
   taxRate: "24.00",
+  taxAmount: "2.50",
   lineTotal: "12.50",
 };
-const B = { ...A, id: "b", unitPrice: "20.00", lineTotal: "25.00" };
+const B = {
+  ...A,
+  id: "b",
+  unitPrice: "20.00",
+  taxAmount: "5.00",
+  lineTotal: "25.00",
+};
 const stored = [A, B];
 
 describe("savedLineTotal", () => {
   it("keeps B's stored amount when A is deleted", () => {
     expect(savedLineTotal([B], stored, true)).toEqual({
       totalCents: 2500,
+      taxCents: 500,
       edited: true,
     });
   });
@@ -27,6 +35,7 @@ describe("savedLineTotal", () => {
   it("keeps the total and reports no edit when the lines swap", () => {
     expect(savedLineTotal([B, A], stored, true)).toEqual({
       totalCents: 3750,
+      taxCents: 750,
       edited: false,
     });
   });
@@ -35,6 +44,7 @@ describe("savedLineTotal", () => {
     const fresh = { ...A, id: "x", lineTotal: "12.40" };
     expect(savedLineTotal([fresh, B], stored, true)).toEqual({
       totalCents: 3740,
+      taxCents: 750,
       edited: true,
     });
   });
@@ -51,6 +61,7 @@ describe("savedLineTotal", () => {
     const copy = { ...A, lineTotal: "12.40" };
     expect(savedLineTotal([A, copy], stored, true)).toEqual({
       totalCents: 2490,
+      taxCents: 500,
       edited: true,
     });
   });
@@ -62,6 +73,7 @@ describe("savedLineTotal", () => {
     ];
     expect(savedLineTotal(moved, stored, false)).toEqual({
       totalCents: 3000,
+      taxCents: 750,
       edited: true,
     });
   });

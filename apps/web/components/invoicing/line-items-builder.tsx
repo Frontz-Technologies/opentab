@@ -58,6 +58,9 @@ interface LineItemsBuilderProps {
   /** When false, rows keep their saved amounts until the toggle flips or a
    *  row is edited. Saved amounts may not recompute exactly. */
   recalcOnMount?: boolean;
+  /** Footer amounts to show instead of the ones computed from the rows, for a
+   *  caller whose saved total follows another rule (kept saved lines). */
+  footerTotals?: { subtotal: number; tax: number; total: number };
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -112,6 +115,7 @@ export function LineItemsBuilder({
   showDescription = true,
   rowErrors,
   recalcOnMount = true,
+  footerTotals,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
 
@@ -207,7 +211,8 @@ export function LineItemsBuilder({
   }, [usesInclusiveTax]);
 
   // Calculate totals
-  // The same function the server uses, so the footer equals what is saved.
+  // The same function the server uses, so the footer equals what is saved,
+  // unless the caller passes its own footer totals.
   const totals = calculateInvoiceTotals(
     items.map((item) => ({
       quantity: item.quantity || "0",
@@ -216,9 +221,9 @@ export function LineItemsBuilder({
     })),
     usesInclusiveTax,
   );
-  const subtotal = Number(totals.subtotal);
-  const totalTax = Number(totals.taxAmount);
-  const total = Number(totals.total);
+  const subtotal = footerTotals?.subtotal ?? Number(totals.subtotal);
+  const totalTax = footerTotals?.tax ?? Number(totals.taxAmount);
+  const total = footerTotals?.total ?? Number(totals.total);
 
   return (
     <div className="space-y-4">
