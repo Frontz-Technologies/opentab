@@ -4,6 +4,7 @@ import { stageSourceFile } from "@/lib/documents";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { pickAttachmentParts } from "./attachments";
+import { StopRun } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -30,6 +31,21 @@ function isOverflow(err: unknown): boolean {
 }
 
 /**
+ * Ends the run in the middle of a mail when no more files may be stored. The
+ * files this mail already stored count first, so the run's limit holds; they
+ * come back as known when the mail is read again.
+ */
+async function ensureRoom(
+  mayStage: (storedFromThisMail: number) => Promise<boolean>,
+  local: Partial<RunCounts>,
+  tally: Partial<RunCounts>,
+): Promise<void> {
+  if (await mayStage(local.received ?? 0)) return;
+  Object.assign(tally, mergeCounts(tally, local));
+  throw new StopRun();
+}
+
+/**
  * Takes one mail through the checks and into storage. Each attachment goes
  * through size, real file type and duplicate checks, is kept as an unread
  * file, and a read job is queued for it. Nothing is read, opened or trusted
@@ -45,6 +61,11 @@ export function createMessageHandler(
   orgId: string,
   tally: Partial<RunCounts>,
   deps: HandlerDeps = defaultDeps,
+  /**
+   * Asked before each file is stored, with the number stored from this mail so
+   * far. False ends the run in the middle of the mail with `StopRun`.
+   */
+  mayStage: (storedFromThisMail: number) => Promise<boolean> = async () => true,
 ): (message: MailboxMessage) => Promise<void> {
   return async (message) => {
     const day = (message.date ?? deps.now()).toISOString().slice(0, 10);
@@ -103,6 +124,7 @@ export function createMessageHandler(
           skip("too_small", part.name);
           continue;
         }
+        await ensureRoom(mayStage, local, tally);
         const outcome = await deps.stage(orgId, {
           buffer: read.buffer,
           name: safeFileName(part.name, type.ext),

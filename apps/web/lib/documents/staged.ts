@@ -6,6 +6,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  ne,
   notExists,
   sql,
 } from "drizzle-orm";
@@ -17,6 +18,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { READ_STATE, type StoredReadState } from "./read-state";
+import { SOURCE_RECORD_KIND } from "./types";
 
 /** `ignore_reason` of a file the model judged not to be an invoice. */
 export const NOT_INVOICE_REASON = "not_invoice";
@@ -124,6 +126,8 @@ export async function importNotInvoice(
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
         eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
         isNull(inboundDocuments.amount),
+        // A file removed after its retention cannot be imported.
+        isNotNull(inboundDocuments.filePath),
       ),
     )
     .returning({ id: inboundDocuments.id });
@@ -145,6 +149,7 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
         eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
         eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
+        isNotNull(inboundDocuments.filePath),
       ),
     )
     .orderBy(desc(inboundDocuments.fetchedAt))
@@ -198,7 +203,12 @@ const unsettled = (orgId: string, before: Date) =>
     isNotNull(inboundDocuments.amount),
     isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.matchedInvoiceId),
+    // A credit note is kept for review and never drafted: nothing to retry.
+    ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
     lt(inboundDocuments.updatedAt, before),
+    // Settled once (linked, drafted, flagged or ignored): whatever the user
+    // did to the result since, it is not settled again.
+    sql`coalesce(${inboundDocuments.rawPayloadJson} #>> '{read,settled}', '') <> 'true'`,
     sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
     sql`coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
     // A flag of any status means a person has been or is being asked.
@@ -246,4 +256,49 @@ export async function claimUnsettledSources(
     )
     .returning({ id: inboundDocuments.id });
   return rows.map((r) => r.id);
+}
+
+/** Remembers that settling ran to an end, so the sweep never settles it again. */
+export async function markSourceSettled(
+  orgId: string,
+  id: string,
+): Promise<void> {
+  await db
+    .update(inboundDocuments)
+    .set({
+      rawPayloadJson: sql`jsonb_set(coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb), '{read,settled}', 'true'::jsonb)`,
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, id),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        sql`${inboundDocuments.rawPayloadJson} -> 'read' is not null`,
+      ),
+    );
+}
+
+/**
+ * Gives back the try that `claimUnsettledSources` took for ids that were never
+ * queued (the queue was down), so an outage does not use up the tries.
+ */
+export async function releaseUnsettledTries(
+  orgId: string,
+  ids: readonly string[],
+  retryAt: Date,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await db
+    .update(inboundDocuments)
+    .set({
+      rawPayloadJson: sql`jsonb_set(${inboundDocuments.rawPayloadJson}, '{read,tries}', to_jsonb(greatest(coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) - 1, 0)))`,
+      updatedAt: retryAt,
+    })
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        inArray(inboundDocuments.id, [...ids]),
+      ),
+    );
 }

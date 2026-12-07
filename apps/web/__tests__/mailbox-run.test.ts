@@ -223,6 +223,94 @@ describe("mailbox poll job", () => {
     expect(await counts()).not.toHaveProperty("pausedBy");
   });
 
+  const multi = (uid: number, count: number, tag: string): FakeMessage => ({
+    uid,
+    messageId: `<m${uid}@mail.test>`,
+    internalDate: new Date(Date.now() - 2 * 86_400_000),
+    bodyStructure: {
+      type: "multipart/mixed",
+      childNodes: Array.from({ length: count }, (_, i) => ({
+        type: "application/pdf",
+        part: String(i + 1),
+        size: 100,
+        disposition: "attachment",
+        dispositionParameters: { filename: `f${i}.pdf` },
+      })),
+    } as FakeMessage["bodyStructure"],
+    parts: Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        String(i + 1),
+        pdf(`${tag} ${i}`),
+      ]),
+    ),
+  });
+
+  it("counts the limit per new file: 19 stored plus a mail of 10 stores one more, and the rest comes later", async () => {
+    setMessages([
+      ...Array.from({ length: 19 }, (_, i) => msg(i + 1, `single ${i}`)),
+      multi(20, 10, "big"),
+    ]);
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(20);
+    expect(await counts()).toMatchObject({ pausedBy: "run_limit" });
+    // The next run reads the same mail again: nothing lost, nothing twice.
+    await processMailboxPoll({ orgId });
+    const all = await rows();
+    expect(all).toHaveLength(29);
+    expect(new Set(all.map((r) => r.externalRef)).size).toBe(29);
+    // The mail was not given up: a stop is no failure.
+    expect(await counts()).not.toHaveProperty("givenUp");
+  });
+
+  it("counts the day limit per new file too", async () => {
+    await db()
+      .insert(inboundDocuments)
+      .values(
+        Array.from({ length: 99 }, (_, i) => ({
+          orgId,
+          countryCode: "GR",
+          kind: "invoice",
+          source: "mailbox",
+          externalRef: `old-${i}`,
+          fetchedAt: new Date(),
+        })),
+      );
+    setMessages([multi(1, 5, "day")]);
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(100);
+    expect(await counts()).toMatchObject({ pausedBy: "day_limit" });
+  });
+
+  it("stops in the middle of a batch when the mailbox is paused", async () => {
+    setMessages([msg(1, "a"), msg(2, "b"), msg(3, "c")]);
+    const { enqueueSourceRead } = await import("@/lib/jobs");
+    vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
+      queued.push(id);
+      await db()
+        .update(mailboxAccounts)
+        .set({ enabled: false })
+        .where(eq(mailboxAccounts.orgId, orgId));
+      return { id };
+    });
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("stops in the middle of a batch when the mailbox was disconnected and replaced", async () => {
+    setMessages([msg(1, "a"), msg(2, "b"), msg(3, "c")]);
+    const { enqueueSourceRead } = await import("@/lib/jobs");
+    vi.mocked(enqueueSourceRead).mockImplementationOnce(async (_o, id) => {
+      queued.push(id);
+      await db()
+        .delete(mailboxAccounts)
+        .where(eq(mailboxAccounts.orgId, orgId));
+      await saveMailboxAccount(orgId, base);
+      return { id };
+    });
+    await processMailboxPoll({ orgId });
+    expect(await rows()).toHaveLength(1);
+  });
+
   it("stops before the first mail when 100 files came in the last 24 hours", async () => {
     await db()
       .insert(inboundDocuments)
