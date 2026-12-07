@@ -174,6 +174,26 @@ describe("mailbox settings actions", () => {
     expect(server.constructed).toHaveLength(0);
   });
 
+  it("refuses to save a loopback, private or private-resolving host, as Test does", async () => {
+    const orgId = await newOrg();
+    asRole("owner", orgId);
+    const unsafe = { ok: false, code: "unsafe_host" };
+    expect(await saveMailbox({ ...form, host: "127.0.0.1" })).toEqual(unsafe);
+    expect(await saveMailbox({ ...form, host: "192.168.1.20" })).toEqual(
+      unsafe,
+    );
+    lookupMock.mockResolvedValue([{ address: "10.0.0.5", family: 4 }]);
+    expect(
+      await saveMailbox({ ...form, host: "mail.acme-books.test" }),
+    ).toEqual(unsafe);
+    expect(await rows(orgId)).toHaveLength(0);
+    // The same name resolving to a public address saves.
+    lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    expect(
+      await saveMailbox({ ...form, host: "mail.acme-books.test" }),
+    ).toEqual({ ok: true });
+  });
+
   it("lists folders with counts, and an auth failure echoes nothing", async () => {
     const orgId = await newOrg();
     asRole("owner", orgId);
