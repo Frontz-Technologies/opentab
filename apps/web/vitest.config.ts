@@ -21,10 +21,6 @@ export default defineConfig({
     // dev server was also running.
     pool: "threads",
     maxWorkers: "50%",
-    // A test that takes 1 second alone can take over 5 (the default limit) on a
-    // busy CI runner with coverage on.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
   },
   esbuild: {
     jsx: "automatic",
