@@ -16,6 +16,10 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * and, when the row has a stored file the expense does not hold yet, adds it
  * as an `original` attachment. Returns false when the expense is not in the
  * org, and changes nothing then. Records are only linked, never submitted.
+ *
+ * Takes the expense lock, as does `applySourceTotal`. Every path that links a
+ * record (ingest matching, drafting from a record, the flag actions) calls this
+ * function inside its transaction, so none of them needs a lock of its own.
  */
 export async function linkDocumentToExpense(
   tx: Tx,
