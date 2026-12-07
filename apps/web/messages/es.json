@@ -191,7 +191,8 @@
       "card": {
         "reading": "Leyendo",
         "paused": "En pausa",
-        "notConnected": "No conectado"
+        "notConnected": "No conectado",
+        "needsAttention": "Requiere atención"
       },
       "presetLabel": "Proveedor de correo",
       "presetNames": {
@@ -226,6 +227,8 @@
       "save": "Guardar",
       "test": "Probar conexión",
       "testOk": "Conectado. Se {count, plural, one {encontró # carpeta} other {encontraron # carpetas}}.",
+      "testCut": "Conectado. Solo se muestran las primeras {count} carpetas.",
+      "folderListCut": "La lista se cortó: escribe el nombre de la carpeta tal como lo muestra tu proveedor de correo.",
       "saved": "Buzón guardado",
       "disconnect": "Desconectar",
       "disconnected": "Buzón desconectado",
