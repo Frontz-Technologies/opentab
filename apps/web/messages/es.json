@@ -1263,7 +1263,21 @@
         "changed": "Las facturas cambiaron desde la vista previa. No se marcó nada. Revisa las nuevas cifras y confirma de nuevo.",
         "actionForbidden": "Solo un propietario o administrador puede hacerlo.",
         "noCredentials": "Conecta myDATA primero.",
-        "range": "Emitidas entre {from} y {to}."
+        "range": "Emitidas entre {from} y {to}.",
+        "history": {
+          "title": "Cambios masivos recientes",
+          "empty": "Aún no se han marcado facturas como pagadas de forma masiva.",
+          "row": "{date} por {who}: {count, plural, one {# factura} other {# facturas}} emitidas antes de {cutoff}, {total}.",
+          "unknownUser": "un usuario eliminado",
+          "show": "Mostrar facturas",
+          "hide": "Ocultar facturas",
+          "loading": "Cargando...",
+          "failed": "No se pudieron cargar las facturas. Inténtalo de nuevo.",
+          "noNumber": "Sin número",
+          "page": "Página {page} de {pages}",
+          "previous": "Anterior",
+          "next": "Siguiente"
+        }
       }
     },
     "common": {

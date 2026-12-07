@@ -1263,7 +1263,21 @@
         "changed": "The invoices changed since the preview. Nothing was marked. Check the new numbers and confirm again.",
         "actionForbidden": "Only an owner or admin can do this.",
         "noCredentials": "Connect myDATA first.",
-        "range": "Issued between {from} and {to}."
+        "range": "Issued between {from} and {to}.",
+        "history": {
+          "title": "Recent bulk changes",
+          "empty": "No invoices were marked as paid in bulk yet.",
+          "row": "{date} by {who}: {count, plural, one {# invoice} other {# invoices}} issued before {cutoff}, {total}.",
+          "unknownUser": "a removed user",
+          "show": "Show invoices",
+          "hide": "Hide invoices",
+          "loading": "Loading...",
+          "failed": "Could not load the invoices. Try again.",
+          "noNumber": "No number",
+          "page": "Page {page} of {pages}",
+          "previous": "Previous",
+          "next": "Next"
+        }
       }
     },
     "common": {

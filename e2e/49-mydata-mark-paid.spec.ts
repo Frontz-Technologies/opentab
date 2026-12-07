@@ -99,6 +99,14 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
   await expect(dialog).toHaveCount(0);
   await expect(preview).toHaveCount(0);
 
+  // The batch is in the history, with its invoices.
+  const history = shown(page.getByTestId("bulk-history"));
+  await expect(history).toContainText("2 invoices issued before");
+  await history.getByRole("button", { name: "Show invoices" }).click();
+  await expect(history).toContainText("E2E-OLD-1");
+  await expect(history).toContainText("E2E-OLD-2");
+  await expect(history).not.toContainText("E2E-NEW");
+
   // The dashboard Outstanding falls by the previewed 300.50, and the list shows
   // the two as paid and the others as they were.
   await page.goto("/dashboard");

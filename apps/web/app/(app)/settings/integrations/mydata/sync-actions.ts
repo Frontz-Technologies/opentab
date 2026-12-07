@@ -15,10 +15,13 @@ import { enqueueMydataSync } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import {
   confirmMarkPaid,
+  listBatchInvoices,
+  listBulkBatches,
   previewMarkPaid,
   isSyncRunning,
   rescanHistory,
   setStartDate,
+  type BatchInvoice,
   type MarkPaidPreview,
 } from "@/lib/country/providers/gr/integrations/mydata";
 
@@ -180,9 +183,45 @@ export async function confirmMarkImportedPaid(
   if (result.status === "done") {
     revalidatePath("/invoices");
     revalidatePath("/dashboard");
+    revalidatePath("/settings/integrations/mydata");
     return { ok: true, count: result.count };
   }
   return result.status === "nothing"
     ? { ok: false, error: "nothing" }
     : { ok: false, error: "changed", preview: result.preview };
+}
+
+const batchPageSchema = z.object({
+  batchId: z.string().uuid(),
+  page: z.number().int().min(1).max(10_000),
+});
+
+/** One page of the invoices a batch marked as paid. Owner and admin only. */
+export async function getBatchInvoices(
+  input: unknown,
+): Promise<
+  | { ok: true; invoices: BatchInvoice[]; total: number }
+  | { ok: false; error: "forbidden" | "invalidInput" }
+> {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  if (session.role !== "owner" && session.role !== "admin") {
+    return { ok: false, error: "forbidden" };
+  }
+  const parsed = batchPageSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalidInput" };
+  const { batchId, page } = parsed.data;
+  return {
+    ok: true,
+    ...(await listBatchInvoices(session.org.id, batchId, page)),
+  };
+}
+
+/** The latest bulk changes of the organisation. Owner and admin only. */
+export async function getRecentBulkBatches() {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  if (session.role !== "owner" && session.role !== "admin") return [];
+  const batches = await listBulkBatches(session.org.id);
+  return batches.map((b) => ({ ...b, createdAt: b.createdAt.toISOString() }));
 }
