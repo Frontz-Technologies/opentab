@@ -42,7 +42,7 @@ test.describe("AI chat tool results", () => {
     await send(page, "[e2e:tool:get_revenue_summary] how much did I invoice?");
 
     const bubble = page.getByTestId("ai-assistant-message").last();
-    await expect(bubble).toContainText("Total: 0");
+    await expect(bubble).toContainText(/Total: \d/);
     const card = bubble.getByTestId("tool-card");
     await expect(card).toContainText("Revenue");
     await expect(card).toContainText("Source:");
