@@ -2,8 +2,9 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
-import { getUserPreferences } from "@/lib/actions/user-preferences";
-import type { NumberFormat } from "@/lib/validation/money";
+import { eq } from "drizzle-orm";
+import { userPreferences } from "@opentab/db/schema";
+import { db } from "@/lib/db";
 import { CompanyForm } from "./company-form";
 import { efkaOptions, taxProfileFormData } from "./tax-profile";
 
@@ -11,7 +12,10 @@ export default async function OrganisationSettingsPage() {
   const session = (await getSession())!;
   const t = await getTranslations("settings");
   const tNav = await getTranslations("nav");
-  const prefs = await getUserPreferences();
+  const [prefs] = await db
+    .select({ numberFormat: userPreferences.numberFormat })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, session.user.id));
   return (
     <>
       <PageHeader
@@ -25,7 +29,7 @@ export default async function OrganisationSettingsPage() {
           efkaOptions={efkaOptions(
             getCountryProvider(session.org.countryCode),
             (level, amount) => t("efkaCategoryOption", { level, amount }),
-            (prefs?.numberFormat ?? "eu") as NumberFormat,
+            prefs?.numberFormat ?? "eu",
           )}
           initialData={{
             name: session.org.name,
