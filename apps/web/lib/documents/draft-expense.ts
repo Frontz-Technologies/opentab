@@ -60,11 +60,14 @@ export async function canDraftWithRealRate(
 /**
  * Creates the draft expense for one source record and returns its id. The one
  * place that turns a record into an expense, for ingest and for the user's
- * own "create expense" action. It does not link the record.
+ * own "create expense" action. It does not link the record. With an
+ * `idempotencyKey`, a second call with the same key returns the first
+ * expense instead of drafting another.
  */
 export async function createExpenseFromRecord(
   orgId: string,
   record: DraftableRecord,
+  idempotencyKey?: string,
 ): Promise<string> {
   const { expense } = await createDraftExpense(
     orgId,
@@ -90,7 +93,10 @@ export async function createExpenseFromRecord(
         },
       ],
     },
-    { source: expenseSourceFor(record.source) },
+    {
+      source: expenseSourceFor(record.source),
+      ...(idempotencyKey ? { importIdempotencyKey: idempotencyKey } : {}),
+    },
   );
   return expense.id;
 }
