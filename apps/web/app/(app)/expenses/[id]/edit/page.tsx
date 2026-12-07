@@ -14,9 +14,8 @@ import {
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
-import { isAmountLocked } from "@/lib/documents";
+import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
 import { ensureCategoriesSeeded } from "@/lib/expenses";
-import { randomUUID } from "@/lib/random-uuid";
 import { expenseVersion } from "../../update-expense";
 import { ExpenseEditForm } from "./expense-edit-form";
 
@@ -44,35 +43,42 @@ export default async function EditExpensePage({
   // A new organisation has no categories until one is first needed.
   await ensureCategoriesSeeded(orgId, session.org.countryCode);
 
-  const [items, locked, supplierContacts, groups, categories] =
-    await Promise.all([
-      db
-        .select()
-        .from(expenseItems)
-        .where(eq(expenseItems.expenseId, id))
-        .orderBy(asc(expenseItems.sortOrder)),
-      isAmountLocked(orgId, { expenseId: id }),
-      db
-        .select()
-        .from(contacts)
-        .where(eq(contacts.orgId, orgId))
-        .orderBy(contacts.displayName),
-      db
-        .select()
-        .from(expenseGroups)
-        .where(eq(expenseGroups.active, true))
-        .orderBy(asc(expenseGroups.sortOrder)),
-      db
-        .select()
-        .from(expenseCategories)
-        .where(
-          and(
-            eq(expenseCategories.orgId, orgId),
-            eq(expenseCategories.active, true),
-          ),
-        )
-        .orderBy(asc(expenseCategories.sortOrder)),
-    ]);
+  const [
+    items,
+    locked,
+    hasAmountMismatchFlag,
+    supplierContacts,
+    groups,
+    categories,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, id))
+      .orderBy(asc(expenseItems.sortOrder)),
+    isAmountLocked(orgId, { expenseId: id }),
+    hasOpenAmountMismatch(orgId, id),
+    db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId))
+      .orderBy(contacts.displayName),
+    db
+      .select()
+      .from(expenseGroups)
+      .where(eq(expenseGroups.active, true))
+      .orderBy(asc(expenseGroups.sortOrder)),
+    db
+      .select()
+      .from(expenseCategories)
+      .where(
+        and(
+          eq(expenseCategories.orgId, orgId),
+          eq(expenseCategories.active, true),
+        ),
+      )
+      .orderBy(asc(expenseCategories.sortOrder)),
+  ]);
 
   const provider = getCountryProvider(session.org.countryCode ?? null);
 
@@ -94,7 +100,11 @@ export default async function EditExpensePage({
         expenseId={id}
         version={expenseVersion(expense)}
         savedTotal={expense.total}
+        savedSubtotal={expense.subtotal}
+        savedTax={expense.taxAmount}
+        hasItems={items.length > 0}
         locked={locked}
+        hasAmountMismatchFlag={hasAmountMismatchFlag}
         contacts={supplierContacts}
         groups={groups}
         categories={categories}
@@ -113,7 +123,8 @@ export default async function EditExpensePage({
           description: expense.description ?? "",
           notes: expense.notes ?? "",
           items: items.map((item, index) => ({
-            id: randomUUID(),
+            // The stored id: the save matches lines by it.
+            id: item.id,
             productId: "",
             sortOrder: index,
             name: item.name,

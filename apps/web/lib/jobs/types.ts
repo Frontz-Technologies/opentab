@@ -7,6 +7,7 @@ export const QUEUE = {
   FX_PREWARM_RATES: "fx-prewarm-rates",
   FX_PRUNE_CACHE: "fx-prune-cache",
   MYDATA_SYNC: "mydata-sync",
+  DOCUMENT_FETCH: "document-fetch",
   PROCESS_SOURCE_RECORD: "process-source-record",
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
   MAILBOX_POLL: "mailbox-poll",
@@ -26,6 +27,7 @@ export interface JobPayloadMap {
   [QUEUE.BACKUP]: Record<string, never>;
   [QUEUE.FX_PREWARM_RATES]: Record<string, never>;
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
+  [QUEUE.DOCUMENT_FETCH]: Record<string, never>;
   [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: MydataSyncTrigger };
   [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboundDocumentId: string };
   [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;

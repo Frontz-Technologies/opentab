@@ -135,6 +135,12 @@ describe("updateExpense", () => {
       .where(eq(expenseItems.expenseId, id))
       .orderBy(expenseItems.sortOrder);
 
+  /** Sends each line with the id of the stored line at the same position. */
+  const withStoredIds = async (id: string, items: unknown[]) => {
+    const stored = await itemsOf(id);
+    return items.map((it, i) => ({ id: stored[i]?.id, ...(it as object) }));
+  };
+
   it("changes fields and lines, and the header equals the line sums", async () => {
     const e = await seedExpense(dbHolder.current, orgId);
     const result = await updateExpense(
@@ -339,6 +345,261 @@ describe("updateExpense", () => {
     );
     expect(result).toEqual({ success: false, error: { _: ["amountLocked"] } });
     expect((await rowOf(e.id)).total).toBe("124.00");
+  });
+
+  describe("saved amounts that do not recompute", () => {
+    // After "use document amount" the lines are scaled to the document total,
+    // so the stored amounts no longer equal quantity x price x rate.
+    const seedScaled = async () => {
+      const e = await seedExpense(dbHolder.current, orgId, {
+        total: "130.00",
+        subtotal: "104.00",
+        taxAmount: "26.00",
+      });
+      await dbHolder.current
+        .update(expenseItems)
+        .set({ taxAmount: "26.00", lineTotal: "130.00" })
+        .where(eq(expenseItems.expenseId, e.id));
+      return e;
+    };
+    const link = (expenseId: string) =>
+      dbHolder.current.insert(inboundDocuments).values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: `S-${expenseId}`,
+        amount: "130.00",
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: expenseId,
+      });
+
+    it("saves a note on a locked expense and keeps the stored amounts", async () => {
+      const e = await seedScaled();
+      await link(e.id);
+      const result = await updateExpense(
+        e.id,
+        form(await withStoredIds(e.id, [line({ name: "Renamed" })]), {
+          notes: "only a note",
+        }),
+      );
+      expect(result).toEqual({ success: true });
+      const row = await rowOf(e.id);
+      expect(row.notes).toBe("only a note");
+      expect([row.subtotal, row.taxAmount, row.total]).toEqual([
+        "104.00",
+        "26.00",
+        "130.00",
+      ]);
+      const [item] = await itemsOf(e.id);
+      expect(item.name).toBe("Renamed");
+      expect([item.taxAmount, item.lineTotal]).toEqual(["26.00", "130.00"]);
+    });
+
+    it("keeps the stored amounts of an unlocked expense too", async () => {
+      const e = await seedScaled();
+      await updateExpense(
+        e.id,
+        form(await withStoredIds(e.id, [line()]), { notes: "n" }),
+      );
+      expect((await rowOf(e.id)).total).toBe("130.00");
+    });
+
+    it("recomputes when a price changes", async () => {
+      const e = await seedScaled();
+      await updateExpense(e.id, form([line({ unitPrice: "200.00" })]));
+      const row = await rowOf(e.id);
+      expect(row.total).toBe("248.00");
+      expect((await itemsOf(e.id))[0].lineTotal).toBe("248.00");
+    });
+
+    // Two lines whose stored amounts do not recompute: A is 10.00 at 24 %
+    // (recomputes to 12.40, stored 12.50) and B is 20.00 at 24 % (recomputes
+    // to 24.80, stored 25.00). The header is 37.50, the sum of the stored lines.
+    const seedTwoScaled = async () => {
+      const e = await seedExpense(dbHolder.current, orgId, {
+        total: "37.50",
+        subtotal: "30.00",
+        taxAmount: "7.50",
+      });
+      await dbHolder.current
+        .delete(expenseItems)
+        .where(eq(expenseItems.expenseId, e.id));
+      await dbHolder.current.insert(expenseItems).values([
+        {
+          expenseId: e.id,
+          sortOrder: 0,
+          name: "A",
+          unitPrice: "10.00",
+          taxRate: "24.00",
+          taxAmount: "2.50",
+          lineTotal: "12.50",
+        },
+        {
+          expenseId: e.id,
+          sortOrder: 1,
+          name: "B",
+          unitPrice: "20.00",
+          taxRate: "24.00",
+          taxAmount: "5.00",
+          lineTotal: "25.00",
+        },
+      ]);
+      return e;
+    };
+    const lineA = (aPrice = "10.00") => line({ name: "A", unitPrice: aPrice });
+    const lineB = () => line({ name: "B", unitPrice: "20.00" });
+    const twoLines = async (id: string, aPrice: string) =>
+      form(await withStoredIds(id, [lineA(aPrice), lineB()]));
+    const totalsOf = async (id: string) => {
+      const row = await rowOf(id);
+      return [row.subtotal, row.taxAmount, row.total];
+    };
+
+    it("keeps the other line's stored amounts when the first line is deleted", async () => {
+      const e = await seedTwoScaled();
+      const [, b] = await itemsOf(e.id);
+      expect(
+        await updateExpense(e.id, form([{ id: b.id, ...lineB() }])),
+      ).toEqual({ success: true });
+      const [only] = await itemsOf(e.id);
+      expect([only.taxAmount, only.lineTotal]).toEqual(["5.00", "25.00"]);
+      expect(await totalsOf(e.id)).toEqual(["20.00", "5.00", "25.00"]);
+    });
+
+    it("keeps the header and the amounts when two lines swap places", async () => {
+      const e = await seedTwoScaled();
+      const [a, b] = await itemsOf(e.id);
+      const swapped = form([
+        { id: b.id, ...lineB() },
+        { id: a.id, ...lineA() },
+      ]);
+      expect(await updateExpense(e.id, swapped)).toEqual({ success: true });
+      const [first, second] = await itemsOf(e.id);
+      expect([first.name, first.lineTotal]).toEqual(["B", "25.00"]);
+      expect([second.name, second.lineTotal]).toEqual(["A", "12.50"]);
+      expect(await totalsOf(e.id)).toEqual(["30.00", "7.50", "37.50"]);
+    });
+
+    it("saves a swap on an expense linked to a received document", async () => {
+      const e = await seedTwoScaled();
+      await link(e.id);
+      const [a, b] = await itemsOf(e.id);
+      const swapped = form([
+        { id: b.id, ...lineB() },
+        { id: a.id, ...lineA() },
+      ]);
+      expect(await updateExpense(e.id, swapped)).toEqual({ success: true });
+      expect((await rowOf(e.id)).total).toBe("37.50");
+    });
+
+    it("treats a made-up id and another expense's line id as new lines", async () => {
+      const e = await seedTwoScaled();
+      const other = await seedTwoScaled();
+      const [otherA] = await itemsOf(other.id);
+      const result = await updateExpense(
+        e.id,
+        form([
+          { id: "00000000-0000-4000-8000-000000000001", ...lineA() },
+          { id: otherA.id, ...lineB() },
+        ]),
+      );
+      expect(result).toEqual({ success: true });
+      const [a, b] = await itemsOf(e.id);
+      expect([a.lineTotal, b.lineTotal]).toEqual(["12.40", "24.80"]);
+      // The other expense's line is untouched.
+      expect((await itemsOf(other.id))[0].id).toBe(otherA.id);
+    });
+
+    it("tells two identical lines apart by id, and a repeated id counts once", async () => {
+      const e = await seedExpense(dbHolder.current, orgId, {
+        total: "25.10",
+        subtotal: "20.00",
+        taxAmount: "5.10",
+      });
+      await dbHolder.current
+        .delete(expenseItems)
+        .where(eq(expenseItems.expenseId, e.id));
+      const stored = (lineTotal: string, sortOrder: number) => ({
+        expenseId: e.id,
+        sortOrder,
+        name: "Same",
+        unitPrice: "10.00",
+        taxRate: "24.00",
+        taxAmount: "2.50",
+        lineTotal,
+      });
+      await dbHolder.current
+        .insert(expenseItems)
+        .values([stored("12.50", 0), stored("12.60", 1)]);
+      const [, second] = await itemsOf(e.id);
+      const sent = () => line({ name: "Same", unitPrice: "10.00" });
+      // Delete the first: the second keeps its own 12.60, not the first's 12.50.
+      await updateExpense(e.id, form([{ id: second.id, ...sent() }]));
+      const [kept] = await itemsOf(e.id);
+      expect(kept.lineTotal).toBe("12.60");
+      // The same id twice: the first copy keeps it, the second is recomputed.
+      await updateExpense(
+        e.id,
+        form([
+          { id: kept.id, ...sent() },
+          { id: kept.id, ...sent() },
+        ]),
+      );
+      const rows = await itemsOf(e.id);
+      expect(rows.map((r) => r.lineTotal)).toEqual(["12.60", "12.40"]);
+    });
+
+    it("recomputes only the line that changed", async () => {
+      const e = await seedTwoScaled();
+      expect(await updateExpense(e.id, await twoLines(e.id, "10.50"))).toEqual({
+        success: true,
+      });
+      const [a, b] = await itemsOf(e.id);
+      // A: 10.50 + 2.52 = 13.02. B keeps its stored 5.00 / 25.00.
+      expect([a.taxAmount, a.lineTotal]).toEqual(["2.52", "13.02"]);
+      expect([b.taxAmount, b.lineTotal]).toEqual(["5.00", "25.00"]);
+      const row = await rowOf(e.id);
+      expect([row.subtotal, row.taxAmount, row.total]).toEqual([
+        "30.50",
+        "7.52",
+        "38.02",
+      ]);
+    });
+
+    it("lets a locked expense change a line when the total stays", async () => {
+      const e = await seedTwoScaled();
+      await link(e.id);
+      // A at 10.08 gives 10.08 + 2.42 = 12.50, so with B kept the total is 37.50.
+      expect(await updateExpense(e.id, await twoLines(e.id, "10.08"))).toEqual({
+        success: true,
+      });
+      const row = await rowOf(e.id);
+      expect([row.subtotal, row.taxAmount, row.total]).toEqual([
+        "30.08",
+        "7.42",
+        "37.50",
+      ]);
+      expect((await itemsOf(e.id))[1].lineTotal).toBe("25.00");
+    });
+
+    it("refuses a locked change that moves the total", async () => {
+      const e = await seedTwoScaled();
+      await link(e.id);
+      expect(await updateExpense(e.id, await twoLines(e.id, "10.50"))).toEqual({
+        success: false,
+        error: { _: ["amountLocked"] },
+      });
+    });
+
+    it("recomputes when the tax mode changes", async () => {
+      const e = await seedScaled();
+      await updateExpense(
+        e.id,
+        form([line()], { usesInclusiveTax: "true", notes: "n" }),
+      );
+      expect((await rowOf(e.id)).total).toBe("100.00");
+    });
   });
 
   it("gives not found for another org, an unknown id and a bad id", async () => {

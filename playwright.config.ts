@@ -98,6 +98,7 @@ export default defineConfig({
           DEMO_SAMPLE_DATA_ENABLED: "true",
           NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
           NEXT_PUBLIC_FEATURE_AI_CHAT: "on",
+          FEATURE_MCP: "on",
           // Scripted chat model, so the chat works with no real key. The mock
           // is reachable only with OPENTAB_E2E_MOCK_MODEL=1. No deployment key
           // here: it would hide the provider fields on the AI settings page.

@@ -182,9 +182,11 @@ describe("expense files", () => {
       success: false,
       error: "alreadyAttached",
     });
+    // The refusal names the expense that holds the file, in the caller's org.
     expect(await addExpenseFile(b.id, formWith(bytes))).toEqual({
       success: false,
       error: "usedElsewhere",
+      expenseId: a.id,
     });
     expect(deleteMock).toHaveBeenCalledTimes(2);
 

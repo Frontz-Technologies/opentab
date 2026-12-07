@@ -13,6 +13,7 @@ import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -94,9 +95,11 @@ export async function POST(req: Request): Promise<Response> {
     return new Response("Invalid messages", { status: 400 });
   }
 
+  const toolContext = await getToolContext(session);
   const tools = createTools(orgId, {
     role: session.role,
     countryCode: session.org.countryCode,
+    today: todayInZone(toolContext.now(), toolContext.timeZone),
   });
   const messages = await convertToModelMessages(uiMessages, { tools });
   const model = await createChatModel(

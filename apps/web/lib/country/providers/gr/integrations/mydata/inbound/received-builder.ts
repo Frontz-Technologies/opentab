@@ -12,7 +12,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { linkDocumentToExpense } from "@/lib/documents";
+import { linkDocumentToExpense, raiseAmountMismatch } from "@/lib/documents";
 import {
   insertDraftExpense,
   matchSupplier,
@@ -176,6 +176,14 @@ export async function buildReceivedExpense(
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     );
     if (!linked) throw new BuildError("link_failed");
+    if (extras.mismatch) {
+      await raiseAmountMismatch(tx, orgId, {
+        expenseId: expense.id,
+        inboundDocumentId: row.id,
+        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
+        canonicalAmount: expense.total,
+      });
+    }
     return { expenseId: expense.id };
   });
 }
