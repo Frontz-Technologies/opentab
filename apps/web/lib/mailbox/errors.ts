@@ -104,3 +104,25 @@ export class OwnSideFault extends Error {
     this.name = "OwnSideFault";
   }
 }
+
+/** SQLSTATE class 22 is bad data, class 23 a broken constraint. */
+const MAIL_FAULT_STATE = /^2[23][0-9A-Z]{3}$/;
+
+/**
+ * True when the database refused the mail's own data (a value it cannot hold,
+ * a broken constraint). Drizzle wraps the driver error, so the `cause` chain
+ * is read too. Connection, storage and every other error is not the mail's.
+ */
+export function isDatabaseDataFault(err: unknown): boolean {
+  let current: unknown = err;
+  for (
+    let depth = 0;
+    depth < 5 && typeof current === "object" && current !== null;
+    depth++
+  ) {
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (typeof code === "string" && MAIL_FAULT_STATE.test(code)) return true;
+    current = cause;
+  }
+  return false;
+}

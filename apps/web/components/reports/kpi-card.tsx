@@ -1,11 +1,18 @@
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 
+// Safe upper bound for one character of a bold tabular figure, in em.
+const EM_PER_CHAR = 0.7;
+
 interface KpiCardProps {
   label: string;
   value: string;
   icon: LucideIcon;
   changePercent: number | null;
   secondary: string;
+  /** What the percentage compares with, e.g. "vs same dates last year". */
+  comparisonLabel?: string | null;
+  /** Length of the longest value in the row: cards in a row share one size. */
+  sizeChars?: number;
   variant?: "default" | "hero";
 }
 
@@ -15,12 +22,17 @@ export function KpiCard({
   icon: Icon,
   changePercent,
   secondary,
+  comparisonLabel,
+  sizeChars = 0,
   variant = "default",
 }: KpiCardProps) {
-  const valueClass =
+  // Largest size per breakpoint; the inline font-size then shrinks the value
+  // until it fits the card, whatever the amount or currency symbol.
+  const capClass =
     variant === "hero"
-      ? "font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface leading-none tracking-tight tabular-nums truncate"
-      : "font-headline text-2xl sm:text-3xl lg:text-4xl font-bold text-on-surface leading-none tracking-tight tabular-nums truncate";
+      ? "[--cap:1.875rem] sm:[--cap:2.25rem] lg:[--cap:3rem]"
+      : "[--cap:1.5rem] sm:[--cap:1.875rem] lg:[--cap:2.25rem]";
+  const valueClass = `font-headline text-2xl font-bold text-on-surface leading-none tracking-tight tabular-nums whitespace-nowrap ${capClass}`;
 
   return (
     <div className="bg-surface-container-low rounded-2xl p-6 min-w-0">
@@ -30,7 +42,17 @@ export function KpiCard({
           {label}
         </p>
       </div>
-      <p className={valueClass}>{value}</p>
+      <div className="@container min-w-0">
+        <p
+          data-testid="kpi-value"
+          className={valueClass}
+          style={{
+            fontSize: `min(var(--cap), calc(100cqw / ${Math.max(value.length, sizeChars, 1) * EM_PER_CHAR}))`,
+          }}
+        >
+          {value}
+        </p>
+      </div>
       <div className="flex items-center gap-2 mt-3">
         {changePercent !== null && (
           <span
@@ -48,6 +70,14 @@ export function KpiCard({
         )}
         <span className="text-xs text-on-surface-variant">{secondary}</span>
       </div>
+      {changePercent !== null && comparisonLabel && (
+        <p
+          data-testid="kpi-comparison"
+          className="mt-1 text-xs text-on-surface-variant"
+        >
+          {comparisonLabel}
+        </p>
+      )}
     </div>
   );
 }

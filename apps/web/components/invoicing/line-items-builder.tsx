@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Package, Plus, X } from "lucide-react";
 import type { Product } from "@opentab/db/schema";
@@ -45,6 +45,31 @@ interface LineItemsBuilderProps {
   /** When false, the per-row Description <Input> is hidden. The
    *  description column itself stays in the DB; this only affects render. */
   showDescription?: boolean;
+  /** Text shown under a row's name or price input, by row index. */
+  rowErrors?: Array<
+    | {
+        name?: string;
+        quantity?: string;
+        unitPrice?: string;
+        taxRate?: string;
+      }
+    | undefined
+  >;
+  /** When false, rows keep their saved amounts until the toggle flips or a
+   *  row is edited. Saved amounts may not recompute exactly. */
+  recalcOnMount?: boolean;
+  /** Footer amounts to show instead of the ones computed from the rows, for a
+   *  caller whose saved total follows another rule (kept saved lines). */
+  footerTotals?: { subtotal: number; tax: number; total: number };
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-1 text-xs text-error">
+      {message}
+    </p>
+  );
 }
 
 /** The column header row is hidden on a phone, so each cell names itself. */
@@ -88,6 +113,9 @@ export function LineItemsBuilder({
   previewIds,
   onItemEdit,
   showDescription = true,
+  rowErrors,
+  recalcOnMount = true,
+  footerTotals,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
 
@@ -158,7 +186,11 @@ export function LineItemsBuilder({
   // When the inclusive-tax toggle flips, recompute taxAmount/lineTotal for
   // every existing row. Without this, rows added before the flip keep stale
   // values until the user manually edits them.
+  const lastToggle = useRef(usesInclusiveTax);
   useEffect(() => {
+    const flipped = lastToggle.current !== usesInclusiveTax;
+    lastToggle.current = usesInclusiveTax;
+    if (!flipped && !recalcOnMount) return;
     let dirty = false;
     const updated = items.map((item) => {
       const recalced = recalcItem(item, usesInclusiveTax);
@@ -179,7 +211,8 @@ export function LineItemsBuilder({
   }, [usesInclusiveTax]);
 
   // Calculate totals
-  // The same function the server uses, so the footer equals what is saved.
+  // The same function the server uses, so the footer equals what is saved,
+  // unless the caller passes its own footer totals.
   const totals = calculateInvoiceTotals(
     items.map((item) => ({
       quantity: item.quantity || "0",
@@ -188,9 +221,9 @@ export function LineItemsBuilder({
     })),
     usesInclusiveTax,
   );
-  const subtotal = Number(totals.subtotal);
-  const totalTax = Number(totals.taxAmount);
-  const total = Number(totals.total);
+  const subtotal = footerTotals?.subtotal ?? Number(totals.subtotal);
+  const totalTax = footerTotals?.tax ?? Number(totals.taxAmount);
+  const total = footerTotals?.total ?? Number(totals.total);
 
   return (
     <div className="space-y-4">
@@ -268,7 +301,9 @@ export function LineItemsBuilder({
                   onChange={(e) => updateItem(index, "name", e.target.value)}
                   placeholder={t("itemName")}
                   className="h-8 text-sm"
+                  aria-invalid={rowErrors?.[index]?.name ? true : undefined}
                 />
+                <FieldError message={rowErrors?.[index]?.name} />
                 {showDescription && (
                   <Input
                     value={item.description}
@@ -288,6 +323,7 @@ export function LineItemsBuilder({
                   decimalScale={4}
                   aria-label={t("quantity")}
                 />
+                <FieldError message={rowErrors?.[index]?.quantity} />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("unitPrice")}</span>
@@ -297,6 +333,7 @@ export function LineItemsBuilder({
                   decimalScale={2}
                   aria-label={t("unitPrice")}
                 />
+                <FieldError message={rowErrors?.[index]?.unitPrice} />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("taxRate")}</span>
@@ -306,6 +343,7 @@ export function LineItemsBuilder({
                   decimalScale={2}
                   aria-label={t("taxRate")}
                 />
+                <FieldError message={rowErrors?.[index]?.taxRate} />
               </div>
               <div className="min-w-0">
                 <span className={mobileLabel}>{t("taxAmount")}</span>

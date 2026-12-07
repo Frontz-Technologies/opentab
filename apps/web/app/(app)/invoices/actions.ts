@@ -24,6 +24,12 @@ import {
   calculateInvoiceTotals,
 } from "@/lib/invoicing/calculations";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
+import {
+  EXTERNAL_INVOICE_CODE,
+  isExternalInvoice,
+  paidActivityPayload,
+  paidColumns,
+} from "@/lib/invoicing";
 import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
@@ -151,6 +157,9 @@ export async function updateInvoice(id: string, formData: FormData) {
     log.warn("invoice not found for update", { orgId, invoiceId: id });
     return { success: false, error: { _: ["Invoice not found"] } };
   }
+  if (isExternalInvoice(existing)) {
+    return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
+  }
   if (existing.status !== INVOICE_STATUS.DRAFT) {
     log.warn("attempted update on non-draft invoice", {
       orgId,
@@ -161,13 +170,6 @@ export async function updateInvoice(id: string, formData: FormData) {
       success: false,
       error: { _: ["Only draft invoices can be edited"] },
     };
-  }
-
-  // An invoice that came from outside is a record of someone else's
-  // document: its values are not edited here.
-  if (existing.origin === "external") {
-    log.warn("attempted update on external invoice", { orgId, invoiceId: id });
-    return { success: false, error: { _: ["externalInvoiceLocked"] } };
   }
 
   let rawItems: unknown;
@@ -339,6 +341,9 @@ export async function sendInvoice(id: string) {
     log.warn("invoice not found for send", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
   }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
+  }
   if (
     invoice.status !== INVOICE_STATUS.DRAFT &&
     invoice.status !== INVOICE_STATUS.PUBLISHED
@@ -435,6 +440,9 @@ export async function publishInvoice(id: string) {
     log.warn("invoice not found for publish", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
   }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
+  }
   if (invoice.status !== INVOICE_STATUS.DRAFT) {
     log.warn("attempted publish on non-draft invoice", {
       orgId,
@@ -507,13 +515,7 @@ export async function markAsPaid(id: string) {
 
   await db
     .update(invoices)
-    .set({
-      status: INVOICE_STATUS.PAID,
-      amountPaid: invoice.total,
-      balance: "0.00",
-      paidAt: new Date(),
-      updatedAt: new Date(),
-    })
+    .set(paidColumns(new Date()))
     .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
 
   log.info("invoice marked as paid", { orgId, invoiceId: id });
@@ -524,12 +526,7 @@ export async function markAsPaid(id: string) {
     entityId: id,
     userId: session.user.id,
     type: ACTIVITY_TYPE.INVOICE_PAID,
-    payload: {
-      from: invoice.status,
-      to: INVOICE_STATUS.PAID,
-      amount: invoice.total,
-      currency: invoice.currencyCode,
-    },
+    payload: paidActivityPayload(invoice),
   });
 
   revalidatePath("/invoices");
@@ -551,6 +548,9 @@ export async function cancelInvoice(id: string) {
   if (!invoice) {
     log.warn("invoice not found for cancel", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
+  }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
   }
   if (invoice.status === INVOICE_STATUS.PAID) {
     log.warn("attempted cancel on paid invoice", { orgId, invoiceId: id });
@@ -612,6 +612,9 @@ export async function deleteInvoice(id: string) {
   if (!invoice) {
     log.warn("invoice not found for delete", { orgId, invoiceId: id });
     return { success: false, error: "Invoice not found" };
+  }
+  if (isExternalInvoice(invoice)) {
+    return { success: false, error: EXTERNAL_INVOICE_CODE };
   }
   if (invoice.status !== INVOICE_STATUS.DRAFT) {
     log.warn("attempted delete on non-draft invoice", {

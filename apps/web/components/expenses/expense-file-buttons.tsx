@@ -45,7 +45,20 @@ export function AddFileButton({
       try {
         const result = await addExpenseFile(expenseId, formData);
         if (result.success) toast.success(t("fileAdded"));
-        else toast.error(errorText(result.error));
+        else {
+          const otherId = result.expenseId;
+          toast.error(
+            errorText(result.error),
+            otherId
+              ? {
+                  action: {
+                    label: t("duplicateReceiptOpen"),
+                    onClick: () => router.push(`/expenses/${otherId}`),
+                  },
+                }
+              : undefined,
+          );
+        }
       } catch {
         toast.error(errorText("failed"));
       }

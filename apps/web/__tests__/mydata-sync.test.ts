@@ -36,6 +36,7 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
   m: {
     requestPage: vi.fn(),
+    transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
     fx: vi.fn(),
   },
@@ -72,7 +73,10 @@ vi.mock(
     return {
       ...actual,
       REQUEST_LIMITS: { ...actual.REQUEST_LIMITS, defaultMaxPages: 3 },
-      requestPage: m.requestPage,
+      requestPage: (c: unknown, op: string, q: unknown) =>
+        op === "RequestTransmittedDocs"
+          ? m.transmitted(c, op, q)
+          : m.requestPage(c, op, q),
     };
   },
 );
@@ -145,6 +149,8 @@ describe("runMydataSync", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `sync-${++slugCounter}`);
     m.requestPage.mockReset();
+    m.transmitted.mockReset();
+    m.transmitted.mockResolvedValue(page([]));
     m.loadMydataConfig.mockReset();
     m.loadMydataConfig.mockResolvedValue(production);
     m.fx.mockReset();
@@ -523,6 +529,87 @@ describe("runMydataSync", () => {
     expect(await expenseRows()).toHaveLength(1);
   });
 
+  describe("AC-8: a cancellation of a stored row that no expense will be built for", () => {
+    const cancel = (n: number) =>
+      page([], {
+        cancelledInvoices: [
+          {
+            invoiceMark: mark(n),
+            cancellationMark: mark(70),
+            cancellationDate: `${YEAR}-03-12`,
+          },
+        ],
+      });
+    const flagsOf = () =>
+      db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+
+    it("a type that is never drafted gets one cancelled_in_source flag on the source row", async () => {
+      m.requestPage.mockResolvedValueOnce(page([inv(1, { type: "3.1" })]));
+      await sync();
+      expect(await flagsOf()).toHaveLength(0);
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      const flags = await flagsOf();
+      expect(flags).toHaveLength(1);
+      expect(flags[0]).toMatchObject({
+        kind: "cancelled_in_source",
+        expenseId: null,
+      });
+      expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
+    });
+
+    it("a document that arrives already cancelled, of a type never drafted, is flagged at once", async () => {
+      m.requestPage.mockResolvedValueOnce(
+        page([inv(1, { type: "3.1", cancelledByMark: mark(70) })]),
+      );
+      await sync();
+      expect((await flagsOf()).map((f) => f.kind)).toEqual([
+        "cancelled_in_source",
+      ]);
+    });
+
+    it("a row that gave up after five tries gets the flag when its document is cancelled later", async () => {
+      m.requestPage.mockResolvedValueOnce(page([inv(1, { net: "90.00" })]));
+      await sync();
+      for (let i = 0; i < 5; i++) {
+        m.requestPage.mockResolvedValueOnce(page([]));
+        await sync();
+      }
+      expect((await cursor())?.attempts[mark(1)]).toBe(5);
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      const flags = await flagsOf();
+      expect(flags).toHaveLength(1);
+      expect(flags[0]).toMatchObject({
+        kind: "cancelled_in_source",
+        expenseId: null,
+      });
+      expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
+    });
+
+    it("a row already flagged by a person's check gets the cancellation flag too", async () => {
+      await seedExpense(db(), orgId, {
+        contactVatNumber: "123456789",
+        supplierInvoiceNumber: "A 0001",
+        total: "200.00",
+        expenseDate: `${YEAR}-03-10`,
+      });
+      m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+      await sync();
+      expect((await flagsOf()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
+      m.requestPage.mockResolvedValueOnce(cancel(1));
+      await sync();
+      expect((await flagsOf()).map((f) => f.kind).sort()).toEqual([
+        "amount_mismatch",
+        "cancelled_in_source",
+      ]);
+    });
+  });
+
   it("AC-9: an invalid record is counted, never blocks the others, holds the baseline until it gives up after five tries", async () => {
     const bad = inv(1, { gross: "12345678901.00" });
     for (let i = 1; i <= 4; i++) {
@@ -806,6 +893,8 @@ describe("setStartDate", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `start-${++slugCounter}`);
     m.requestPage.mockReset();
+    m.transmitted.mockReset();
+    m.transmitted.mockResolvedValue(page([]));
     m.loadMydataConfig.mockReset();
     m.loadMydataConfig.mockResolvedValue(production);
     m.fx.mockResolvedValue({ rate: 1 });

@@ -13,6 +13,7 @@ import { QUEUE } from "./lib/jobs/types";
 import {
   getRedisConnection,
   getRegisteredQueues,
+  limitDocumentFetchConcurrency,
   limitMydataSyncConcurrency,
   scheduleMailboxTick,
 } from "./lib/jobs/queues";
@@ -20,6 +21,7 @@ import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
+import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
 import { processSourceRecord } from "./lib/jobs/processors/process-source-record";
 import { processMailboxPoll, processMailboxTick } from "./lib/mailbox";
@@ -107,6 +109,22 @@ async function registerRepeatables(
   // One tick for every mailbox: it queues the polls that are due.
   await scheduleMailboxTick();
   log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
+
+  const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
+    connection: getRedisConnection(),
+  });
+  await documentFetch.add(
+    QUEUE.DOCUMENT_FETCH,
+    {},
+    {
+      repeat: { every: 5 * 60 * 1000 },
+      jobId: "document-fetch-sweep",
+      attempts: 1,
+      removeOnComplete: { age: 60 * 60, count: 20 },
+      removeOnFail: { age: 24 * 60 * 60, count: 50 },
+    },
+  );
+  log.info("registered repeatable document-fetch (every 5 minutes)");
 }
 
 async function main() {
@@ -193,6 +211,10 @@ async function main() {
             lockDuration: 120_000,
           },
         ),
+        new Worker(QUEUE.DOCUMENT_FETCH, async () => processDocumentFetch(), {
+          connection: getRedisConnection(),
+          lockDuration: 60_000,
+        }),
       ];
   if (!backupOnly) {
     // One sync at a time across all worker processes, then make the
@@ -200,6 +222,7 @@ async function main() {
     // other queues from starting.
     try {
       await limitMydataSyncConcurrency();
+      await limitDocumentFetchConcurrency();
       const r = await reconcileMydataSchedulers();
       log.info("reconciled mydata schedulers", r);
     } catch (err) {

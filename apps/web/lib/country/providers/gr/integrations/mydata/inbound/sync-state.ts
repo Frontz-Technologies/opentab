@@ -89,7 +89,11 @@ export async function ensureSyncState(
     .onConflictDoNothing();
 }
 
-/** Makes sure the row exists and marks the start of a run. */
+/**
+ * Makes sure the row exists and marks the start of a run. The error of an
+ * earlier run is cleared: a row with an error is a finished run, so a run in
+ * progress is told apart from a failed one.
+ */
 export async function markRunStarted(
   orgId: string,
   connector: MydataConnector,
@@ -100,7 +104,7 @@ export async function markRunStarted(
     .values({ orgId, connector, lastStartedAt: now })
     .onConflictDoUpdate({
       target: [connectorSyncStates.orgId, connectorSyncStates.connector],
-      set: { lastStartedAt: now, updatedAt: now },
+      set: { lastStartedAt: now, lastError: null, updatedAt: now },
     });
 }
 

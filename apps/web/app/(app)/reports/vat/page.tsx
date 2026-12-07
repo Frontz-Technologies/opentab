@@ -3,8 +3,9 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
+import { vatPeriodRange } from "@/lib/reports";
 import { ReportsTabs } from "../reports-tabs";
-import { resolveReportPeriod } from "../actions";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { VatClient } from "./vat-client";
 
 export default async function VatReportPage() {
@@ -18,7 +19,16 @@ export default async function VatReportPage() {
   const t = await getTranslations("reports");
   const tNav = await getTranslations("nav");
 
-  const { start: startDate, end: endDate } = await resolveReportPeriod("month");
+  // The period the business files for, on the user's own calendar date.
+  const ctx = await getToolContext(session);
+  const {
+    start: startDate,
+    end: endDate,
+    period,
+  } = vatPeriodRange(
+    session.org.vatPeriod,
+    todayInZone(ctx.now(), ctx.timeZone),
+  );
 
   return (
     <>
@@ -30,7 +40,12 @@ export default async function VatReportPage() {
       />
       <main className="px-8 py-8 max-w-7xl mx-auto">
         <ReportsTabs active="vat" provider={provider} />
-        <VatClient defaultStart={startDate} defaultEnd={endDate} />
+        <VatClient
+          defaultStart={startDate}
+          defaultEnd={endDate}
+          defaultPreset={period === "monthly" ? "month" : "quarter"}
+          currency={session.org.defaultCurrency}
+        />
       </main>
     </>
   );
