@@ -423,7 +423,18 @@
     "aiDescription": "AI-powered financial insights and chat assistant",
     "connected": "Connected",
     "notConfigured": "Not configured",
-    "noCredentialsDescription": "This integration works automatically. No credentials required."
+    "noCredentialsDescription": "This integration works automatically. No credentials required.",
+    "connectedAppsName": "Connected apps",
+    "connectedAppsDescription": "Outside apps with read-only access to your books"
+  },
+  "settingsConnectedApps": {
+    "title": "Connected apps",
+    "description": "Apps you let read your organisation's books. Disconnecting ends their access at once.",
+    "empty": "No app is connected.",
+    "since": "{host} - connected {date}",
+    "disconnect": "Disconnect",
+    "disconnecting": "Disconnecting...",
+    "error": "Could not disconnect. Try again."
   },
   "notFound": {
     "title": "Looks like you've lost your way…",
@@ -964,6 +975,12 @@
     "lineTotal": "Total",
     "attachments": "Attachments",
     "attachmentDownload": "Download",
+    "pdfFetchPending": "Fetching the PDF from the provider.",
+    "pdfFetchUnavailable": "No PDF available from the provider.",
+    "pdfFetchBlocked": "The provider link was not fetched.",
+    "pdfFetchFailed": "Could not reach the provider after several tries.",
+    "pdfFetchRetry": "Try again",
+    "pdfFetchRetryError": "Could not retry.",
     "save": "Save",
     "saving": "Saving...",
     "delete": "Delete",
@@ -1280,5 +1297,23 @@
   "insecureConnection": {
     "bannerText": "This connection is not encrypted. Passwords and tax-authority keys can be intercepted. Use HTTPS.",
     "dismiss": "Dismiss warning"
+  },
+  "mcpConsent": {
+    "title": "Connect an app to OpenTab",
+    "intro": "This app asks to connect to your organisation.",
+    "appLabel": "App",
+    "hostLabel": "Fetched from",
+    "redirectLabel": "Sends you back to",
+    "permission": "Read-only access to your organisation's books: invoices, clients, expenses, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
+    "disconnectHint": "You can disconnect any time in Settings > Integrations > Connected apps.",
+    "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
+    "allow": "Allow read-only access",
+    "deny": "Deny",
+    "working": "Working...",
+    "error": "Something went wrong. Try again.",
+    "invalidTitle": "This connection request is not valid",
+    "invalidBody": "Go back to the app and start the connection again.",
+    "forbiddenTitle": "Your role cannot connect apps",
+    "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
   }
 }

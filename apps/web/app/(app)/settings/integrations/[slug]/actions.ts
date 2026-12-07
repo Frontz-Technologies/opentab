@@ -123,6 +123,9 @@ export async function saveIntegrationCredentials(
     });
   }
 
+  // Lets an integration react to a save (the myDATA sync schedule).
+  await integration.onCredentialsSaved?.(session.org.id);
+
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };
 }
@@ -230,6 +233,8 @@ export async function deleteIntegrationCredentials(slug: string) {
     countryCode,
     kind: integration.kind,
   });
+
+  await integration.onCredentialsRemoved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };

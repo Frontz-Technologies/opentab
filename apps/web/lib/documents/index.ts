@@ -20,7 +20,17 @@
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
-export { ingestSourceRecord } from "./ingest";
+export {
+  ingestSourceRecord,
+  isLegitimatelyUnmatched,
+  resumeSourceRecord,
+} from "./ingest";
+export type { IngestOptions } from "./ingest";
+export { linkDocumentToExpense } from "./link";
+export { isUuid } from "./ids";
+export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
+export type { AttachResult } from "./attach-file";
+export type { Tx } from "./link";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
@@ -57,7 +67,7 @@ export type {
   NotDraftableReason,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag, confirmNoVat } from "./flags";
+export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { sourceRecordSchema } from "./types";
