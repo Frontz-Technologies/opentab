@@ -8,7 +8,6 @@ import {
   activities,
   invoices,
 } from "@/lib/entities";
-import { paidActivityPayload, paidColumns } from "@/lib/invoicing";
 
 // "Mark imported invoices before a date as paid". It changes local payment
 // state only: no code here submits, cancels or issues an invoice, or calls
@@ -75,12 +74,15 @@ export function previewMarkPaid(
  * first, so a second run waits and then finds nothing. If the set no longer
  * matches what the user saw, nothing is written.
  */
-export function confirmMarkPaid(
+export async function confirmMarkPaid(
   orgId: string,
   userId: string,
   cutoff: string,
   expected: Pick<MarkPaidPreview, "count" | "total">,
 ): Promise<MarkPaidResult> {
+  // Loaded here: the invoicing index pulls in the country providers, which
+  // import this module, so a top-level import is a cycle.
+  const { paidActivityPayload, paidColumns } = await import("@/lib/invoicing");
   return db.transaction(async (tx) => {
     const rows = await tx
       .select({
