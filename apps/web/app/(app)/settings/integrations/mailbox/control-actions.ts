@@ -68,8 +68,8 @@ export async function rereadMailboxFolder(): Promise<ControlResult> {
   if (last !== undefined && Date.now() - last < REREAD_GAP_MS) {
     return { ok: false, code: "too_soon" };
   }
-  lastReread.set(orgId, Date.now());
   const done = await resetMailboxCursor(orgId);
+  if (done) lastReread.set(orgId, Date.now());
   refresh();
   return done ? { ok: true } : { ok: false, code: "not_configured" };
 }

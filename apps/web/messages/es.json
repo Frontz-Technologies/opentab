@@ -307,7 +307,7 @@
         "pausedDone": "La lectura está en pausa. La contraseña guardada se conserva.",
         "resumedDone": "La lectura vuelve a estar activa.",
         "notInvoiceTitle": "Archivos que no parecen facturas",
-        "notInvoiceBody": "La IA no tomó estos archivos por facturas. Importar de todos modos pone un archivo en la lista de pendientes de Documentos, donde puedes crear un gasto a partir de él.",
+        "notInvoiceBody": "La IA no tomó estos archivos por facturas. Importar de todos modos pone un archivo en la lista de pendientes de Documentos, donde puedes crear un gasto a partir de él. Los archivos que quedan aquí se eliminan después de 30 días.",
         "importAnyway": "Importar de todos modos",
         "imported": "Añadido a la lista de pendientes de Documentos.",
         "unnamed": "Archivo sin nombre",

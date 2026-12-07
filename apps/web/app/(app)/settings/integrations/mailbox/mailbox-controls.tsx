@@ -39,7 +39,7 @@ export function MailboxControls({ enabled }: { enabled: boolean }) {
         <Button
           type="button"
           variant="outline"
-          disabled={pending}
+          disabled={pending || !enabled}
           onClick={() => run(rereadMailboxFolder, t("rereadDone"))}
         >
           {t("reread")}
