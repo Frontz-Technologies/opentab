@@ -1,4 +1,4 @@
-import type { CountryProvider } from "@/lib/country/types";
+import type { CountryProvider } from "@/lib/country";
 import { formatCurrencyCompact } from "@/lib/utils";
 import type { SessionContext } from "@/lib/session";
 import type { CompanyFormData } from "./company-form";
