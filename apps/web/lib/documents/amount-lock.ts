@@ -7,6 +7,9 @@ import {
 import { db } from "@/lib/db";
 import { isUuid } from "./ids";
 
+/** The database or a transaction handle: reads inside a transaction must use the latter. */
+type Reader = Pick<typeof db, "select">;
+
 /**
  * Whether the amounts of an expense or invoice come from a source and must
  * not be edited in the app. An expense is locked while a source row that was
@@ -16,17 +19,18 @@ import { isUuid } from "./ids";
 export async function isAmountLocked(
   orgId: string,
   target: { expenseId: string } | { invoiceId: string },
+  reader: Reader = db,
 ): Promise<boolean> {
   if ("invoiceId" in target) {
     if (!isUuid(target.invoiceId)) return false;
-    const [invoice] = await db
+    const [invoice] = await reader
       .select({ origin: invoices.origin })
       .from(invoices)
       .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)));
     return invoice?.origin === "external";
   }
   if (!isUuid(target.expenseId)) return false;
-  const [link] = await db
+  const [link] = await reader
     .select({ id: inboundDocuments.id })
     .from(inboundDocuments)
     .where(
@@ -49,10 +53,11 @@ export async function isAmountEditBlocked(
   expenseId: string,
   existing: { total: string; currencyCode: string },
   next: { total: string; currencyCode: string },
+  reader: Reader = db,
 ): Promise<boolean> {
   return (
     amountsChanged(existing, next) &&
-    (await isAmountLocked(orgId, { expenseId }))
+    (await isAmountLocked(orgId, { expenseId }, reader))
   );
 }
 
