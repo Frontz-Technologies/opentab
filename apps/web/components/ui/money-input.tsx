@@ -1,6 +1,7 @@
 "use client";
 
 import { NumberFormatBase, useNumericFormat } from "react-number-format";
+import { flushSync } from "react-dom";
 import { useState, type ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/utils";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
@@ -61,7 +62,15 @@ export function MoneyInput({
     ),
     ...rest,
     onFocus: (e) => {
-      setFocused(true);
+      const input = e.target as HTMLInputElement;
+      const allSelected =
+        input.value !== "" &&
+        input.selectionStart === 0 &&
+        input.selectionEnd === input.value.length;
+      // Dropping the grouping rewrites the text, which clears a select-all
+      // (tabbing in, then typing would append). Put it back.
+      flushSync(() => setFocused(true));
+      if (allSelected) input.select();
       onFocus?.(e);
     },
     onBlur: (e) => {

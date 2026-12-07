@@ -216,6 +216,17 @@ describe("MoneyInput reads typed and pasted text", () => {
     },
   );
 
+  it("keeps select-all when focus removes the grouping", async () => {
+    render(<Wrap format="eu" initial="1000" />);
+    const input = screen.getByLabelText("amount") as HTMLInputElement;
+    expect(input.value).toBe("1.000");
+    fireEvent.focus(input);
+    input.select();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(input.value).toBe("1000");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4]);
+  });
+
   it("a value set from outside while focused is shown ungrouped", async () => {
     const view = render(
       <NumberFormatProvider value="eu">
