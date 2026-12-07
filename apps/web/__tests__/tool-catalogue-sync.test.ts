@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { and, eq } from "drizzle-orm";
 import {
   connectorSyncStates,
   countryIntegrationCredentials,
@@ -45,6 +46,12 @@ describe("normalizeConnectorRow", () => {
     );
     expect(err("A".repeat(60))).toBe("error");
     expect(err("1bad")).toBe("error");
+    // Stored as `code:detail numbers`: only the code leaves.
+    expect(err("auth:101")).toBe("auth");
+    expect(err("auth:101,102")).toBe("auth");
+    expect(err("credentials_removed")).toBe("credentials_removed");
+    expect(err(":101")).toBe("error");
+    expect(err("Timeout: key=abc")).toBe("error");
   });
 
   it("keeps only top-level numeric counts, at most 12", () => {
@@ -179,13 +186,95 @@ describe("get_sync_status", () => {
     }
   });
 
-  it("shows another org its own failing connector code", async () => {
+  it("does not count a disconnected myDATA connector, and counts it again when connected", async () => {
+    // Org B has a myDATA row but no credential: it is not connected.
+    const off = await run(ORG_B);
+    expect(off.connectors).toEqual([]);
+    expect(off.summary.configured).toBe(0);
+    expect(off.meta.lastSynced).toBeNull();
+    expect(off.meta.caveats.map((c: any) => c.code)).toEqual(["no_connectors"]);
+
+    const [cred] = await db
+      .insert(countryIntegrationCredentials)
+      .values({
+        orgId: ORG_B,
+        countryCode: "GR",
+        kind: "mydata",
+        configJson: {},
+      })
+      .returning();
+    const on = await run(ORG_B);
+    expect(
+      on.connectors.map((c: any) => [c.kind, c.state, c.lastError]),
+    ).toEqual([
+      ["mydata_received", "never_synced", null],
+      ["mydata_transmitted", "error", "auth_failed"],
+    ]);
+    expect(on.meta.lastSynced).toBe("2026-07-15T08:00:00.000Z");
+
+    await db
+      .update(countryIntegrationCredentials)
+      .set({ isActive: false })
+      .where(eq(countryIntegrationCredentials.id, cred.id));
+    const removed = await run(ORG_B);
+    expect(removed.connectors).toEqual([]);
+    expect(removed.meta.caveats.map((c: any) => c.code)).toEqual([
+      "no_connectors",
+    ]);
+  });
+
+  it("keeps the code before the colon of a stored error and gives each state a text", async () => {
+    await db
+      .update(connectorSyncStates)
+      .set({ lastError: "auth:101,102" })
+      .where(
+        and(
+          eq(connectorSyncStates.orgId, ORG_A),
+          eq(connectorSyncStates.connector, "mydata:received"),
+        ),
+      );
+    const out = await run();
+    const byKind = Object.fromEntries(
+      out.connectors.map((c: any) => [c.kind, c]),
+    );
+    expect(byKind.mydata_received.lastError).toBe("auth");
+    expect(byKind.mailbox.note).toMatch(/does not mean every document arrived/);
+    expect(byKind.mydata_received.note).toMatch(/failed/);
+    expect(byKind.mydata_transmitted.note).toMatch(/not completed a run/);
+  });
+
+  it("adds the never_synced caveat when a listed connector never ran", async () => {
+    // Org B: connected, received ran, transmitted has no row.
+    await db
+      .update(countryIntegrationCredentials)
+      .set({ isActive: true })
+      .where(eq(countryIntegrationCredentials.orgId, ORG_B));
+    await db
+      .update(connectorSyncStates)
+      .set({ connector: "mydata:received" })
+      .where(eq(connectorSyncStates.orgId, ORG_B));
     const out = await run(ORG_B);
-    expect(out.connectors).toHaveLength(1);
-    expect(out.connectors[0]).toMatchObject({
-      kind: "mydata_transmitted",
-      state: "error",
-      lastError: "auth_failed",
-    });
+    expect(out.connectors.map((c: any) => [c.kind, c.state])).toEqual([
+      ["mydata_received", "error"],
+      ["mydata_transmitted", "never_synced"],
+    ]);
+    expect(out.meta.caveats.map((c: any) => c.code)).toContain("never_synced");
+  });
+
+  it("caps many mailbox rows at 20 and still fits the 22 the output allows", async () => {
+    await db
+      .delete(connectorSyncStates)
+      .where(eq(connectorSyncStates.orgId, ORG_B));
+    await db.insert(connectorSyncStates).values(
+      Array.from({ length: 25 }, (_, i) => ({
+        orgId: ORG_B,
+        connector: `mailbox:box-${String(i).padStart(2, "0")}`,
+        lastSuccessAt: new Date("2026-07-15T08:00:00Z"),
+      })),
+    );
+    const out = await run(ORG_B);
+    // 20 mailbox rows plus the two myDATA kinds that have no row.
+    expect(out.connectors).toHaveLength(22);
+    expect(out.summary.neverSynced).toBe(2);
   });
 });

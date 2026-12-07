@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { expenses } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { listExceptions } from "@/lib/documents";
-import { expenseBasis, resolveReclaimsVat } from "@/lib/reports";
+import { expenseBasis } from "@/lib/reports";
 import { syncCaveats } from "../connector-status";
 import { metaSchema, buildMeta, type CaveatCode } from "../meta";
 import { PERIOD_PRESETS } from "../period";
@@ -129,7 +129,7 @@ export const listExpenseExceptions = defineCatalogueTool({
   title: "Expenses that need attention",
   description:
     "Expenses with a problem: missing_receipt (no file attached), missing_category, missing_vat, received_missing_pdf (received from a source without its PDF) and open_flag (an unresolved conflict). " +
-    `Optional period (preset or custom from/to); leave it out to check all dates. kinds filters (default all), limit 1 to ${MAX_LIMIT} (default 25), offset for the next page. ` +
+    `Optional period (preset or custom from/to); leave it out to check all dates. kinds filters (default or empty: all), limit 1 to ${MAX_LIMIT} (default 25), offset for the next page. ` +
     "Each expense appears once with all its issues, newest first. counts are exact for the whole result, not only the page. " +
     "missing_vat is a guess (a domestic or unknown supplier with every line at 0% VAT) and may be correct: say 'possibly missing VAT'. " +
     "Documents that no connector has brought in yet cannot be listed: read meta.caveats.",
@@ -142,7 +142,10 @@ export const listExpenseExceptions = defineCatalogueTool({
   },
   handler: async (ctx, input) => {
     const db = ctx.db ?? defaultDb;
-    const kinds: ExpenseIssueKind[] = input.kinds ?? [...EXPENSE_ISSUE_KINDS];
+    // No kinds, or an empty list, means all kinds.
+    const kinds: ExpenseIssueKind[] = input.kinds?.length
+      ? input.kinds
+      : [...EXPENSE_ISSUE_KINDS];
     const window =
       input.period || input.from || input.to
         ? periodFor(ctx, {
@@ -185,7 +188,6 @@ export const listExpenseExceptions = defineCatalogueTool({
     const page = all.slice(input.offset, input.offset + input.limit);
     const caveats: CaveatCode[] = [...(await syncCaveats(ctx))];
     if (byKind.missing_vat > 0) caveats.push("missing_vat_is_a_guess");
-    const reclaimsVat = await resolveReclaimsVat(ctx.orgId, db);
 
     return {
       period: window
@@ -202,7 +204,8 @@ export const listExpenseExceptions = defineCatalogueTool({
       },
       meta: await buildMeta(
         ctx,
-        expenseBasis(reclaimsVat),
+        // Each total is gross (total x exchange rate), whatever the VAT status.
+        expenseBasis(false),
         page.map((e) => ({
           type: "expense" as const,
           id: e.info.id,
