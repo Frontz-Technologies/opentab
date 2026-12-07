@@ -20,6 +20,12 @@ export interface SafeFetchOptions {
   maxBytes?: number;
   /** Total time for the whole call, redirects included. */
   timeoutMs?: number;
+  /**
+   * Ports a URL may use (a URL with no port counts as 443). Checked on the
+   * first URL and on every redirect hop, before any DNS lookup or connection.
+   * Not set: any port is allowed.
+   */
+  allowedPorts?: readonly number[];
 }
 
 export interface SafeFetchResponse {
@@ -148,7 +154,11 @@ interface RequestState {
 }
 
 /** Parses a URL and enforces the https-only, no-credentials rules. */
-function parseSafeUrl(raw: string, base?: URL): URL {
+function parseSafeUrl(
+  raw: string,
+  allowedPorts: readonly number[] | undefined,
+  base?: URL,
+): URL {
   let parsed: URL;
   try {
     parsed = new URL(raw, base);
@@ -160,6 +170,9 @@ function parseSafeUrl(raw: string, base?: URL): URL {
   }
   if (parsed.username || parsed.password) {
     throw new SafeFetchError("URL credentials are not allowed");
+  }
+  if (allowedPorts && !allowedPorts.includes(Number(parsed.port || 443))) {
+    throw new SafeFetchError("URL port is not allowed");
   }
   return parsed;
 }
@@ -215,7 +228,7 @@ export async function safeFetch(
 
   try {
     for (let hop = 0; hop <= maxRedirects; hop++) {
-      const parsed = parseSafeUrl(current);
+      const parsed = parseSafeUrl(current, opts.allowedPorts);
       const hostname = stripBrackets(parsed.hostname);
       const target = await untilAborted(
         assertPublicAddress(hostname),
@@ -242,7 +255,7 @@ export async function safeFetch(
       if (hop === maxRedirects) {
         throw new SafeFetchError("Too many redirects");
       }
-      const next = parseSafeUrl(location, parsed);
+      const next = parseSafeUrl(location, opts.allowedPorts, parsed);
       state = stateAfterRedirect(state, parsed, next, status);
       current = next.toString();
     }
