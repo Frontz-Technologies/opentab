@@ -65,6 +65,24 @@ describe("describeConsent", () => {
     },
   );
 
+  it("accepts another port on a loopback address, and no other change", () => {
+    const client = { ...CLIENT, redirectUris: ["http://localhost/callback"] };
+    const ask = (redirectUri: string) =>
+      describeConsent({ ...PARAMS, redirectUri }, client, "owner").kind;
+    expect(ask("http://localhost:53682/callback")).toBe("ok");
+    expect(ask("http://localhost:53682/other")).toBe("invalid");
+    expect(ask("http://127.0.0.1:53682/callback")).toBe("invalid");
+    expect(ask("https://localhost:53682/callback")).toBe("invalid");
+    const web = { ...CLIENT, redirectUris: ["https://client.example.com/cb"] };
+    expect(
+      describeConsent(
+        { ...PARAMS, redirectUri: "https://client.example.com:8443/cb" },
+        web,
+        "owner",
+      ).kind,
+    ).toBe("invalid");
+  });
+
   it("falls back to the host when the name is empty after cleaning", () => {
     const view = describeConsent(PARAMS, { ...CLIENT, name: "<>" }, "owner");
     expect(view).toMatchObject({ clientName: "client.example.com" });
