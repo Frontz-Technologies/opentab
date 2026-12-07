@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { catalogueTools, runCatalogueTool } from "@/lib/tool-catalogue";
 import { TOOL_CARDS } from "@/components/ai/tool-results";
 import {
@@ -11,6 +11,16 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 
+// Some tools read the global db; point it at the same PGlite database.
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
 // A tool that renames or drops a field fails here, not in a user's chat.
 describe("result card contract", () => {
   let db: TestDb;
@@ -18,6 +28,7 @@ describe("result card contract", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
+    dbHolder.current = db;
     const c = await addContact(db, ORG_A, "Client");
     await addInvoice(db, {
       orgId: ORG_A,
@@ -38,7 +49,14 @@ describe("result card contract", () => {
     for (const name of Object.keys(TOOL_CARDS)) expect(names).toContain(name);
   });
 
-  it.each(Object.keys(TOOL_CARDS))(
+  it("has a card view for every tool in the catalogue", () => {
+    const missing = catalogueTools
+      .map((t) => t.name)
+      .filter((name) => !Object.hasOwn(TOOL_CARDS, name));
+    expect(missing).toEqual([]);
+  });
+
+  it.each(catalogueTools.map((t) => t.name))(
     "%s output parses with its card view",
     async (name) => {
       const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {

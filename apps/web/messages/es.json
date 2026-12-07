@@ -109,7 +109,8 @@
         },
         "dateField": {
           "issue_date": "fecha de emisión",
-          "due_date": "fecha de vencimiento"
+          "due_date": "fecha de vencimiento",
+          "expense_date": "fecha del gasto"
         },
         "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
         "lastSynced": "Última sincronización {time}",
@@ -140,6 +141,78 @@
             "overdue_over_90": "Más de 90 días de retraso",
             "no_due_date": "Sin fecha de vencimiento"
           }
+        },
+        "unnamed": "Sin nombre",
+        "unnamedCategory": "Categoría sin nombre",
+        "estimate": "estimación aproximada",
+        "more": "{count, plural, one {# fila más} other {# filas más}} sin mostrar",
+        "expenses": {
+          "title": "Gastos por categoría",
+          "count": "{count, plural, one {# gasto} other {# gastos}}",
+          "comparison": "Mismas fechas un año antes ({start} a {end}): {total}.",
+          "uncategorised": "Sin categoría",
+          "other": "Otras categorías"
+        },
+        "exceptions": {
+          "title": "Gastos por revisar",
+          "expenses": "Gastos con problemas",
+          "kind": {
+            "missing_receipt": "sin recibo",
+            "missing_category": "sin categoría",
+            "missing_vat": "falta el IVA",
+            "received_missing_pdf": "sin PDF",
+            "open_flag": "aviso abierto"
+          }
+        },
+        "vat": {
+          "title": "Posición de IVA",
+          "output": "IVA de ventas",
+          "input": "IVA de compras",
+          "net": {
+            "payable": "A pagar",
+            "credit": "A favor",
+            "zero": "Saldo"
+          },
+          "status": {
+            "not_vat_registered": "Este negocio no está registrado en el IVA, así que no hay posición de IVA.",
+            "unsupported_country": "El IVA aún no está disponible para este país."
+          },
+          "gapMissingVat": "{count, plural, one {# gasto está marcado} other {# gastos están marcados}} por IVA que falta.",
+          "gapRecords": "{count, plural, one {# registro de la agencia tributaria o del correo aún no está procesado} other {# registros de la agencia tributaria o del correo aún no están procesados}}."
+        },
+        "sync": {
+          "title": "Sincronización de conexiones",
+          "configured": "Conexiones",
+          "errors": "Con error",
+          "never": "Sin sincronizar",
+          "kind": {
+            "mydata_received": "Agencia tributaria, recibidos",
+            "mydata_transmitted": "Agencia tributaria, transmitidos",
+            "mailbox": "Buzón de correo"
+          },
+          "state": {
+            "ok": "La última ejecución terminó",
+            "error": "La última ejecución falló",
+            "never_synced": "Aún no sincronizada"
+          }
+        },
+        "search": {
+          "title": "Documentos encontrados",
+          "type": {
+            "expense": "Gasto",
+            "invoice": "Factura",
+            "source": "Registro sin emparejar"
+          }
+        },
+        "caveat": {
+          "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
+          "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
+          "no_connectors": "No hay ninguna conexión, así que las cifras cubren solo lo escrito o importado aquí.",
+          "never_synced": "Una conexión aún no se ha sincronizado, así que pueden faltar documentos.",
+          "sync_error": "Una conexión falló en su última sincronización, así que pueden faltar documentos.",
+          "period_open": "El periodo de IVA no ha terminado, así que las cifras aún pueden cambiar.",
+          "vat_period_assumed": "No hay periodo de presentación de IVA, así que se suponen trimestres naturales.",
+          "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos."
         }
       },
       "state": {

@@ -17,6 +17,9 @@ const meta = z.object({
   ),
   sourceCount: z.number().int().nonnegative(),
   lastSynced: z.string().nullable(),
+  caveats: z
+    .array(z.object({ code: z.string(), text: z.string() }))
+    .default([]),
 });
 
 const period = z.object({ start: z.iso.date(), end: z.iso.date() });
@@ -76,4 +79,24 @@ export const unpaidView = z.object({
   meta,
 });
 
+export const expenseView = z.object({
+  period,
+  total: z.number(),
+  expenseCount: z.number().int(),
+  comparison: z.object({
+    start: z.iso.date(),
+    end: z.iso.date(),
+    total: z.number(),
+    deltaPercent: z.number().nullable(),
+  }),
+  categories: z.array(
+    z.object({ categoryId: z.string(), name: z.string(), total: z.number() }),
+  ),
+  uncategorised: z.object({ total: z.number() }),
+  otherTotal: z.number(),
+  meta,
+});
+
 export type CardMeta = z.output<typeof meta>;
+
+export { meta as metaView };

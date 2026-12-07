@@ -3,9 +3,12 @@
 import { Component, type ComponentType, type ReactNode } from "react";
 import type { z } from "zod";
 import { ClientsCard } from "./clients-card";
+import { ExpenseCard } from "./expense-card";
+import { GenericToolCard } from "./generic-card";
+import { exceptionsView, searchView, syncView, vatView } from "./generic-views";
 import { RevenueCard } from "./revenue-card";
 import { UnpaidCard } from "./unpaid-card";
-import { clientsView, revenueView, unpaidView } from "./views";
+import { clientsView, expenseView, revenueView, unpaidView } from "./views";
 
 type Entry = {
   view: z.ZodType;
@@ -17,6 +20,14 @@ export const TOOL_CARDS: Record<string, Entry> = {
   get_revenue_summary: { view: revenueView, Card: RevenueCard as never },
   list_top_clients: { view: clientsView, Card: ClientsCard as never },
   list_unpaid_invoices: { view: unpaidView, Card: UnpaidCard as never },
+  get_expense_breakdown: { view: expenseView, Card: ExpenseCard as never },
+  list_expense_exceptions: {
+    view: exceptionsView,
+    Card: GenericToolCard as never,
+  },
+  get_vat_position: { view: vatView, Card: GenericToolCard as never },
+  get_sync_status: { view: syncView, Card: GenericToolCard as never },
+  search_documents: { view: searchView, Card: GenericToolCard as never },
 };
 
 /** One bad card must not take the thread down: it renders `fallback`. */

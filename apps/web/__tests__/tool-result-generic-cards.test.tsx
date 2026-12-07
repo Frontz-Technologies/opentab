@@ -1,0 +1,264 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from "vitest";
+import { render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+import el from "../messages/el.json";
+import es from "../messages/es.json";
+import { ToolResultCard } from "../components/ai/tool-results";
+import { GenericToolCard } from "../components/ai/tool-results/generic-card";
+import type { GenericCard } from "../components/ai/tool-results/generic-views";
+
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const FALLBACK = <p data-testid="fallback">plain</p>;
+const HOSTILE = '<img src=x onerror="alert(1)"> javascript:alert(2)';
+
+const meta = {
+  currency: "EUR",
+  timeZone: "Europe/Athens",
+  basis: { dateField: "expense_date", amounts: "net_excl_vat" },
+  sources: [],
+  sourceCount: 2,
+  lastSynced: "2026-07-14T08:30:00.000Z",
+  caveats: [
+    { code: "missing_vat_is_a_guess", text: "English only" },
+    { code: "a_code_from_a_newer_tool", text: "Shown as sent" },
+  ],
+};
+const period = { start: "2026-01-01", end: "2026-03-31" };
+
+const expenses = {
+  period,
+  total: 12345.67,
+  expenseCount: 4,
+  comparison: {
+    start: "2025-01-01",
+    end: "2025-03-31",
+    total: 100,
+    deltaPercent: null,
+  },
+  categories: [
+    { categoryId: "c1", name: HOSTILE, total: 10000 },
+    { categoryId: "c2", name: "", total: 2000.67 },
+  ],
+  uncategorised: { total: 345 },
+  otherTotal: 0,
+  meta,
+};
+
+const exceptions = {
+  period,
+  counts: { distinctExpenses: 12 },
+  expenses: [
+    {
+      id: ID,
+      number: "E-1",
+      supplier: HOSTILE,
+      total: 50.5,
+      issues: ["missing_receipt", "open_flag"],
+    },
+    { id: "not-a-uuid", number: "", supplier: null, total: 1, issues: [] },
+  ],
+  page: { total: 12 },
+  meta,
+};
+
+const vat = {
+  status: "ok",
+  period,
+  figures: {
+    outputVat: [{ label: "24%", vatAmount: 240 }],
+    inputVat: [{ label: "13%", vatAmount: 130 }],
+    totalOutput: 240,
+    totalInput: 130,
+    netPayable: -110.5,
+    direction: "credit",
+  },
+  dataGaps: { expensesMissingVat: 2, unprocessedSourceRecords: 0 },
+  meta,
+};
+
+const sync = {
+  connectors: [
+    { kind: "mailbox", state: "ok", lastSuccessAt: "2026-07-14T08:30:00.000Z" },
+    { kind: "a_new_kind", state: "never_synced", lastSuccessAt: null },
+  ],
+  summary: { configured: 2, neverSynced: 1, withErrors: 0 },
+  meta,
+};
+
+const search = {
+  documents: [
+    {
+      type: "invoice",
+      id: ID,
+      date: "2026-02-03",
+      number: "A-7",
+      counterparty: HOSTILE,
+      amount: "1234.50",
+      currency: "EUR",
+    },
+    {
+      type: "source",
+      id: ID,
+      date: null,
+      number: null,
+      counterparty: null,
+      amount: "9.00",
+      currency: null,
+    },
+  ],
+  meta,
+};
+
+function show(toolName: string, output: unknown, messages = en, locale = "en") {
+  const errors: string[] = [];
+  const view = render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={messages}
+      onError={(e) => errors.push(e.message)}
+    >
+      <ToolResultCard toolName={toolName} output={output} fallback={FALLBACK} />
+    </NextIntlClientProvider>,
+  );
+  return { ...view, errors };
+}
+
+describe("expense breakdown card", () => {
+  it("shows the exact total, a chart, and plain-text category names", () => {
+    const { container } = show("get_expense_breakdown", expenses);
+    const text = container.textContent ?? "";
+    expect(text).toContain("12.345,67");
+    expect(text).not.toMatch(/\dK\b|\dM\b/);
+    expect(text).toContain("Nothing to compare with.");
+    expect(text).toContain("expense date");
+    expect(
+      container.querySelector('[data-testid="tool-bar-chart"]'),
+    ).not.toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(text).toContain("Unnamed category");
+  });
+});
+
+describe("generic card", () => {
+  it.each([
+    ["list_expense_exceptions", exceptions, "Expenses to check"],
+    ["get_vat_position", vat, "VAT position"],
+    ["get_sync_status", sync, "Connector sync"],
+    ["search_documents", search, "Documents found"],
+  ])(
+    "%s renders in en, el and es without a missing string",
+    (tool, out, title) => {
+      for (const [messages, locale] of [
+        [en, "en"],
+        [el, "el"],
+        [es, "es"],
+      ] as const) {
+        const { container, errors } = show(tool, out, messages, locale);
+        expect(
+          container.querySelector('[data-testid="tool-card"]'),
+        ).not.toBeNull();
+        expect(errors).toEqual([]);
+        if (locale === "en") expect(container.textContent).toContain(title);
+      }
+    },
+  );
+
+  it("shows book text as plain text and links only real record ids", () => {
+    for (const [tool, out] of [
+      ["list_expense_exceptions", exceptions],
+      ["search_documents", search],
+    ] as const) {
+      const { container } = show(tool, out);
+      expect(container.querySelector("img")).toBeNull();
+      expect(container.textContent).toContain(HOSTILE.slice(0, 20));
+      const hrefs = [...container.querySelectorAll("a")].map((a) =>
+        a.getAttribute("href"),
+      );
+      expect(hrefs).toEqual([
+        tool === "search_documents" ? `/invoices/${ID}` : `/expenses/${ID}`,
+      ]);
+    }
+  });
+
+  it("shows exact amounts, the direction of the VAT balance and the data gaps", () => {
+    const { container } = show("get_vat_position", vat);
+    const text = container.textContent ?? "";
+    expect(text).toContain("Credit");
+    expect(text).toContain("110,50");
+    expect(text).not.toContain("-110");
+    expect(text).toContain("2 expenses are flagged for missing VAT.");
+    expect(text).not.toContain("not processed yet");
+  });
+
+  it("translates a known caveat and shows an unknown one as sent", () => {
+    const { container } = show("get_vat_position", vat, el, "el");
+    const text = container.textContent ?? "";
+    expect(text).toContain("εικασία");
+    expect(text).not.toContain("English only");
+    expect(text).toContain("Shown as sent");
+  });
+
+  it("says how many rows are not shown", () => {
+    const { container } = show("list_expense_exceptions", {
+      ...exceptions,
+      expenses: Array.from({ length: 12 }, (_, i) => ({
+        ...exceptions.expenses[1],
+        number: `E-${i}`,
+      })),
+    });
+    expect(container.querySelectorAll("li").length).toBeGreaterThan(0);
+    expect(container.textContent).toContain("2 more rows not shown");
+  });
+
+  it("puts 'rough estimate' beside a figure marked as an estimate", () => {
+    const data: GenericCard = {
+      title: "vat.title",
+      figures: [
+        {
+          label: "vat.output",
+          cell: { kind: "money", amount: 1500, currency: "EUR" },
+          estimate: true,
+        },
+        { label: "vat.input", cell: { kind: "count", value: 3 } },
+      ],
+      rows: [],
+      notes: [],
+      meta: { ...meta, caveats: [] },
+    };
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <GenericToolCard data={data} />
+      </NextIntlClientProvider>,
+    );
+    const [first, second] = [...container.querySelectorAll("dd")];
+    expect(first.textContent).toContain("1.500,00");
+    expect(first.textContent).toContain("rough estimate");
+    expect(second.textContent).not.toContain("rough estimate");
+  });
+
+  it("falls back to the plain card when a stored result no longer matches", () => {
+    for (const [tool, out] of [
+      ["get_vat_position", { ...vat, period: "2026" }],
+      ["list_expense_exceptions", { ...exceptions, expenses: "x" }],
+      ["get_sync_status", null],
+      ["search_documents", { documents: [{ type: "gone" }], meta }],
+      ["get_expense_breakdown", { ...expenses, total: "12" }],
+    ] as const) {
+      const { container } = show(tool, out);
+      expect(
+        container.querySelector('[data-testid="fallback"]'),
+      ).not.toBeNull();
+    }
+  });
+});

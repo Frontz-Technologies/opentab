@@ -109,7 +109,8 @@
         },
         "dateField": {
           "issue_date": "issue date",
-          "due_date": "due date"
+          "due_date": "due date",
+          "expense_date": "expense date"
         },
         "source": "Source: {count, plural, one {# record} other {# records}}",
         "lastSynced": "Last synced {time}",
@@ -140,6 +141,78 @@
             "overdue_over_90": "Over 90 days late",
             "no_due_date": "No due date"
           }
+        },
+        "unnamed": "Unnamed",
+        "unnamedCategory": "Unnamed category",
+        "estimate": "rough estimate",
+        "more": "{count, plural, one {# more row} other {# more rows}} not shown",
+        "expenses": {
+          "title": "Expenses by category",
+          "count": "{count, plural, one {# expense} other {# expenses}}",
+          "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
+          "uncategorised": "No category",
+          "other": "Other categories"
+        },
+        "exceptions": {
+          "title": "Expenses to check",
+          "expenses": "Expenses with a problem",
+          "kind": {
+            "missing_receipt": "no receipt",
+            "missing_category": "no category",
+            "missing_vat": "VAT missing",
+            "received_missing_pdf": "no PDF",
+            "open_flag": "open flag"
+          }
+        },
+        "vat": {
+          "title": "VAT position",
+          "output": "VAT on sales",
+          "input": "VAT on purchases",
+          "net": {
+            "payable": "To pay",
+            "credit": "Credit",
+            "zero": "Balance"
+          },
+          "status": {
+            "not_vat_registered": "This business is not VAT registered, so there is no VAT position.",
+            "unsupported_country": "VAT is not set up for this country yet."
+          },
+          "gapMissingVat": "{count, plural, one {# expense is} other {# expenses are}} flagged for missing VAT.",
+          "gapRecords": "{count, plural, one {# record from the tax office or mailbox is} other {# records from the tax office or mailbox are}} not processed yet."
+        },
+        "sync": {
+          "title": "Connector sync",
+          "configured": "Connectors",
+          "errors": "With errors",
+          "never": "Never synced",
+          "kind": {
+            "mydata_received": "Tax office, received",
+            "mydata_transmitted": "Tax office, transmitted",
+            "mailbox": "Mailbox"
+          },
+          "state": {
+            "ok": "Last run finished",
+            "error": "Last run failed",
+            "never_synced": "Not synced yet"
+          }
+        },
+        "search": {
+          "title": "Documents found",
+          "type": {
+            "expense": "Expense",
+            "invoice": "Invoice",
+            "source": "Unmatched record"
+          }
+        },
+        "caveat": {
+          "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
+          "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
+          "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
+          "never_synced": "A connector has not synced yet, so some documents may be missing.",
+          "sync_error": "A connector failed its last sync, so some documents may be missing.",
+          "period_open": "The VAT period has not ended, so these figures can still change.",
+          "vat_period_assumed": "No VAT filing period is set, so calendar quarters are assumed.",
+          "carry_forward_not_modelled": "VAT credit carried forward and VAT already paid are not included."
         }
       },
       "state": {

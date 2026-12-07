@@ -77,6 +77,26 @@ test.describe("AI chat tool results", () => {
     await expect(card).toContainText("Unpaid invoices");
   });
 
+  for (const [tool, title] of [
+    ["get_expense_breakdown", "Expenses by category"],
+    ["get_vat_position", "VAT position"],
+    ["get_sync_status", "Connector sync"],
+  ]) {
+    test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 700 });
+      await openChat(page);
+      await send(page, `[e2e:tool:${tool}] show me`);
+
+      const bubble = page.getByTestId("ai-assistant-message").last();
+      const card = bubble.getByTestId("tool-card");
+      await expect(card).toContainText(title);
+      await expect(card).toContainText("Source:");
+      await expect(bubble).not.toContainText(tool);
+      const box = await card.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    });
+  }
+
   test("a failing tool shows one neutral line and no error text", async ({
     page,
   }) => {
