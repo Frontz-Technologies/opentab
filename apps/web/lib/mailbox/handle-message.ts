@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { stageSourceFile } from "@/lib/documents";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
+import { ZodError } from "zod";
 import { pickAttachmentParts } from "./attachments";
+import { OwnSideFault } from "./errors";
 import { MAX_FILE_BYTES, MIN_IMAGE_BYTES } from "./limits";
 import { readCapped } from "./read-part";
 import { safeFileName, sniffFile } from "./sniff";
@@ -103,13 +105,23 @@ export function createMessageHandler(
           skip("too_small", part.name);
           continue;
         }
-        const outcome = await deps.stage(orgId, {
-          buffer: read.buffer,
-          name: safeFileName(part.name, type.ext),
-          mimeType: type.mime as "application/pdf" | "image/jpeg" | "image/png",
-          externalRef: `${mailKey}#${read.sha256}`,
-          mailDate: day,
-        });
+        const outcome = await deps
+          .stage(orgId, {
+            buffer: read.buffer,
+            name: safeFileName(part.name, type.ext),
+            mimeType: type.mime as
+              | "application/pdf"
+              | "image/jpeg"
+              | "image/png",
+            externalRef: `${mailKey}#${read.sha256}`,
+            mailDate: day,
+          })
+          .catch((err: unknown) => {
+            // Input the store refuses is the mail's fault and counts against
+            // it. Anything else (storage, database) is ours and counts for
+            // nothing.
+            throw err instanceof ZodError ? err : new OwnSideFault();
+          });
         if (outcome.kind === "duplicate") {
           local.known = (local.known ?? 0) + 1;
           continue;
