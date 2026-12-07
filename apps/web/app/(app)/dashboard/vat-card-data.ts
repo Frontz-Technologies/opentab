@@ -8,27 +8,36 @@ import type { VatCardData } from "@/lib/reports";
 
 /** The fields of the `get_vat_position` answer the card reads. */
 type VatPosition = {
-  status: string;
   currency: string;
   period: { kind: "monthly" | "quarterly"; start: string; daysLeft: number };
   figures: { netPayable: number } | null;
 };
 
-/** "December" in the user's language, or "Q4 2026" for a quarter. */
-function periodName(
-  kind: "monthly" | "quarterly",
-  start: string,
-  locale: string,
-): string {
-  if (kind === "quarterly") {
-    const quarter = Math.floor((Number(start.slice(5, 7)) - 1) / 3) + 1;
-    return `Q${quarter} ${start.slice(0, 4)}`;
-  }
-  const month = new Intl.DateTimeFormat(locale, {
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${start}T00:00:00Z`));
-  return month.charAt(0).toLocaleUpperCase(locale) + month.slice(1);
+/**
+ * The parts of a period the card texts choose from. The month is named in the
+ * user's language: inside a sentence ("de diciembre", Greek genitive) and at
+ * the start of one (capitalised).
+ */
+function periodParts(start: string, net: number, locale: string) {
+  const date = new Date(`${start}T00:00:00Z`);
+  const month = Number(start.slice(5, 7));
+  // The month name alone can come out in the sentence form (Greek genitive),
+  // so the nominative is read from a month-and-year date and the sentence form
+  // from a day-and-month one.
+  const monthOf = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
+      .formatToParts(date)
+      .find((p) => p.type === "month")?.value ?? "";
+  const standalone = monthOf({ month: "long", year: "numeric" });
+  const inSentence = monthOf({ month: "long", day: "numeric" });
+  return {
+    net,
+    year: Number(start.slice(0, 4)),
+    quarter: Math.floor((month - 1) / 3) + 1,
+    month: inSentence,
+    monthHead:
+      standalone.charAt(0).toLocaleUpperCase(locale) + standalone.slice(1),
+  };
 }
 
 /**
@@ -53,19 +62,18 @@ export async function loadVatCardData(
     ])) as VatPosition[];
     if (!current.figures || !previous.figures) return null;
     return {
+      kind: current.period.kind,
       currency: current.currency,
-      current: {
-        name: periodName(current.period.kind, current.period.start, ctx.locale),
-        net: current.figures.netPayable,
-      },
-      previous: {
-        name: periodName(
-          previous.period.kind,
-          previous.period.start,
-          ctx.locale,
-        ),
-        net: previous.figures.netPayable,
-      },
+      current: periodParts(
+        current.period.start,
+        current.figures.netPayable,
+        ctx.locale,
+      ),
+      previous: periodParts(
+        previous.period.start,
+        previous.figures.netPayable,
+        ctx.locale,
+      ),
       daysLeft: current.period.daysLeft,
     };
   } catch {

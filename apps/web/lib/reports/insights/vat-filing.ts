@@ -18,8 +18,13 @@ export function vatFilingInsight(ctx: InsightContext): InsightCard | null {
     descriptionKey:
       vat.previous.net < 0 ? "vatPreviousCredit" : "vatPreviousPayable",
     values: {
-      period: vat.current.name,
-      previous: vat.previous.name,
+      kind: vat.kind === "quarterly" ? "quarter" : "month",
+      month: vat.current.month,
+      quarter: vat.current.quarter,
+      year: vat.current.year,
+      previousMonth: vat.previous.monthHead,
+      previousQuarter: vat.previous.quarter,
+      previousYear: vat.previous.year,
       days: vat.daysLeft,
     },
     money: {

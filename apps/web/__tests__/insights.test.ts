@@ -348,14 +348,26 @@ describe("generateInsights", () => {
 });
 
 describe("vatFilingInsight", () => {
+  const period = (
+    net: number,
+    month: string,
+    quarter: number,
+  ): NonNullable<InsightContext["vat"]>["current"] => ({
+    net,
+    year: 2026,
+    quarter,
+    month,
+    monthHead: month,
+  });
   const vat = (
     current: number,
     previous: number,
     extra: Partial<NonNullable<InsightContext["vat"]>> = {},
   ): NonNullable<InsightContext["vat"]> => ({
+    kind: "monthly",
     currency: "EUR",
-    current: { name: "December", net: current },
-    previous: { name: "November", net: previous },
+    current: period(current, "December", 4),
+    previous: period(previous, "November", 4),
     daysLeft: 10,
     ...extra,
   });
@@ -367,8 +379,13 @@ describe("vatFilingInsight", () => {
     expect(card.titleKey).toBe("vatPayableTitle");
     expect(card.descriptionKey).toBe("vatPreviousPayable");
     expect(card.values).toEqual({
-      period: "December",
-      previous: "November",
+      kind: "month",
+      month: "December",
+      quarter: 4,
+      year: 2026,
+      previousMonth: "November",
+      previousQuarter: 4,
+      previousYear: 2026,
       days: 10,
     });
     expect(card.money).toEqual({
@@ -409,15 +426,18 @@ describe("vatFilingInsight", () => {
     const card = vatFilingInsight(
       gr(
         vat(100, 200, {
-          current: { name: "Q4 2026", net: 100 },
-          previous: { name: "Q3 2026", net: 200 },
+          kind: "quarterly",
+          current: period(100, "October", 4),
+          previous: period(200, "July", 3),
           daysLeft: 0,
         }),
       ),
     )!;
-    expect(card.values).toEqual({
-      period: "Q4 2026",
-      previous: "Q3 2026",
+    expect(card.values).toMatchObject({
+      kind: "quarter",
+      quarter: 4,
+      previousQuarter: 3,
+      year: 2026,
       days: 0,
     });
   });
@@ -446,9 +466,22 @@ describe("the insights that stay", () => {
         countryCode: "GR",
         today: "2026-12-30",
         vat: {
+          kind: "monthly",
           currency: "EUR",
-          current: { name: "December", net: 10 },
-          previous: { name: "November", net: 5 },
+          current: {
+            net: 10,
+            year: 2026,
+            quarter: 4,
+            month: "December",
+            monthHead: "December",
+          },
+          previous: {
+            net: 5,
+            year: 2026,
+            quarter: 4,
+            month: "November",
+            monthHead: "November",
+          },
           daysLeft: 1,
         },
         revenue: { total: 50000, previousTotal: 10000 },

@@ -19,6 +19,7 @@ import {
 import {
   setupToolDb,
   addContact,
+  ctxFor,
   INVOICE_STATUS as S,
   ORG_A,
   type TestDb,
@@ -61,6 +62,7 @@ vi.mock("@/lib/tool-catalogue", async (importOriginal) => {
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 import { getVatReport } from "@/app/(app)/reports/actions";
 import { executeTool } from "@/lib/tool-catalogue";
+import { loadVatCardData } from "@/app/(app)/dashboard/vat-card-data";
 
 // VAT by month (net = output minus input):
 //   December 2026: sales 12            -> 12
@@ -164,7 +166,12 @@ describe("the dashboard's VAT card", () => {
     at("2026-07-15");
     const c = await card();
     expect(c?.titleKey).toBe("vatPayableTitle");
-    expect(c?.values).toEqual({ period: "July", previous: "June", days: 16 });
+    expect(c?.values).toMatchObject({
+      kind: "month",
+      month: "July",
+      previousMonth: "June",
+      days: 16,
+    });
     expect(c?.money?.amount.amount).toBe(
       await vatNet("2026-07-01", "2026-07-31"),
     );
@@ -179,7 +186,12 @@ describe("the dashboard's VAT card", () => {
     await setOrg({ taxSettings: { vatPeriod: "quarterly" } });
     at("2026-07-15");
     const c = await card();
-    expect(c?.values).toMatchObject({ period: "Q3 2026", previous: "Q2 2026" });
+    expect(c?.values).toMatchObject({
+      kind: "quarter",
+      quarter: 3,
+      year: 2026,
+      previousQuarter: 2,
+    });
     expect(c?.money?.amount.amount).toBe(
       await vatNet("2026-07-01", "2026-09-30"),
     );
@@ -199,8 +211,10 @@ describe("the dashboard's VAT card", () => {
     at("2027-01-05");
     const c = await card();
     expect(c?.values).toMatchObject({
-      period: "January",
-      previous: "December",
+      month: "January",
+      year: 2027,
+      previousMonth: "December",
+      previousYear: 2026,
     });
     expect(c?.money?.amount.amount).toBe(0);
     expect(c?.money?.previousAmount.amount).toBe(12);
@@ -221,15 +235,15 @@ describe("the dashboard's VAT card", () => {
       now: new Date("2026-07-31T23:30:00Z"),
     });
     expect((await card())?.values).toMatchObject({
-      period: "August",
-      previous: "July",
+      month: "August",
+      previousMonth: "July",
     });
     vi.setSystemTime(new Date("2026-07-31T23:30:00Z"));
     await db
       .update(users)
       .set({ timezone: "America/Los_Angeles" })
       .where(eq(users.id, "u1"));
-    expect((await card())?.values).toMatchObject({ period: "July", days: 0 });
+    expect((await card())?.values).toMatchObject({ month: "July", days: 0 });
   });
 
   it("runs nothing for an organisation that is not registered", async () => {
@@ -254,4 +268,21 @@ describe("the dashboard's VAT card", () => {
     expect(data.insights.find((i) => i.id === "vat-filing")).toBeUndefined();
     expect(data.revenue).toBeDefined();
   });
+
+  it.each([
+    ["en", "July", "June"],
+    ["el", "Ιουλίου", "Ιούνιος"],
+    ["es", "julio", "Junio"],
+  ])(
+    "names the months in %s: inside a sentence and at the start of one",
+    async (locale, inSentence, atStart) => {
+      const ctx = { ...ctxFor(db, ORG_A), locale };
+      const data = await loadVatCardData(ctx, {
+        vatRegistered: true,
+        countryCode: "GR",
+      });
+      expect(data?.current.month).toBe(inSentence);
+      expect(data?.previous.monthHead).toBe(atStart);
+    },
+  );
 });

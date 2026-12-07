@@ -30,11 +30,29 @@ export interface InsightCard {
  * `get_vat_position` tool reports it. `net` is output minus input VAT:
  * negative is a credit.
  */
+/** One VAT period of the card; the texts pick the part they need. */
+export interface VatCardPeriod {
+  /** Output minus input VAT: negative is a credit. */
+  net: number;
+  year: number;
+  /** 1 to 4: the calendar quarter holding the period's first day. */
+  quarter: number;
+  /** Month name in the user's language as read inside a sentence. */
+  month: string;
+  /** Month name as read at the start of a sentence (capitalised). */
+  monthHead: string;
+}
+
+/**
+ * The VAT position of the current and the previous VAT period, as the
+ * `get_vat_position` tool reports it. The texts name a month or a quarter
+ * according to `kind`.
+ */
 export interface VatCardData {
+  kind: "monthly" | "quarterly";
   currency: string;
-  /** `name` is the month in the user's language, or the quarter ("Q4 2026"). */
-  current: { name: string; net: number };
-  previous: { name: string; net: number };
+  current: VatCardPeriod;
+  previous: VatCardPeriod;
   /** Days left in the current period; 0 on its last day. */
   daysLeft: number;
 }
