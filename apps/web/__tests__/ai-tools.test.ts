@@ -240,3 +240,13 @@ describe("AI tools", () => {
     expect(result).toMatchObject({ created: true, expenseId: "expense-1" });
   });
 });
+
+describe("resolvePeriodRange with the user's date", () => {
+  it("defaults to the user's month, not the UTC month", async () => {
+    const { resolvePeriodRange } = await import("@/lib/ai/tools/shared");
+    // 01:00 on 1 Dec in Athens is still 30 Nov in UTC.
+    const range = resolvePeriodRange({ period: "month", today: "2026-12-01" });
+    expect(range.start.toISOString().slice(0, 10)).toBe("2026-12-01");
+    expect(range.end.toISOString().slice(0, 10)).toBe("2026-12-31");
+  });
+});

@@ -100,7 +100,17 @@ export async function POST(req: Request): Promise<Response> {
   );
   const system = await getSystemPrompt(session, today);
 
-  const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
+  let turn: Awaited<ReturnType<typeof prepareTurn>>;
+  try {
+    turn = await prepareTurn(orgId, session.user.id, await readBody(req));
+  } catch (error) {
+    // The message of a database error can quote the conversation.
+    log.error("AI chat turn could not be prepared", {
+      orgId,
+      error: describeError(error),
+    });
+    return new Response("Internal Server Error", { status: 500 });
+  }
   if (!turn.ok) {
     log.warn("AI chat request refused", { orgId, status: turn.status });
     return new Response(turn.message, { status: turn.status });
@@ -116,7 +126,15 @@ export async function POST(req: Request): Promise<Response> {
     ignoreIncompleteToolCalls: true,
   });
 
-  const answersApproval = turn.messages.at(-1)?.role === "assistant";
+  // Only an approved call has a tool to finish. A refusal can be stopped.
+  const answersApproval = turn.messages
+    .at(-1)
+    ?.parts.some(
+      (part) =>
+        "approval" in part &&
+        part.state === "approval-responded" &&
+        part.approval.approved === true,
+    );
 
   const result = streamText({
     model,
@@ -133,6 +151,9 @@ export async function POST(req: Request): Promise<Response> {
       createDraftInvoice: "user-approval",
     },
     experimental_toolApprovalSecret: getToolApprovalSecret(),
+    // The stream's own `onError` below logs; the SDK default would print the
+    // full error, whose message can quote the conversation.
+    onError: () => undefined,
   });
 
   done("AI chat stream initiated", {

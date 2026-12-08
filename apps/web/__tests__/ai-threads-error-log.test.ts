@@ -30,6 +30,9 @@ describe("describeError", () => {
     expect(describeError(withCode)).toBe("40001");
     expect(describeError(new TypeError(SECRET))).toBe("TypeError");
     expect(describeError(SECRET)).toBe("unknown");
+    // Drizzle keeps the driver's code on `cause`.
+    const wrapped = new Error(SECRET, { cause: { code: "23505" } });
+    expect(describeError(wrapped)).toBe("23505");
   });
 });
 

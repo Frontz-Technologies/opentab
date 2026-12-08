@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getInputVat, getOutputVat } from "@/lib/reports/queries";
 import { resolvePeriodRange } from "./shared";
 
-export function createGetVatSummaryTool(orgId: string) {
+export function createGetVatSummaryTool(orgId: string, today?: string) {
   const parameters = z.object({
     period: z.enum(["month", "quarter", "year"]),
     year: z.number().int().optional(),
@@ -22,6 +22,7 @@ export function createGetVatSummaryTool(orgId: string) {
         year,
         quarter,
         month,
+        today,
       });
       const [outputVatRows, inputVatRows] = await Promise.all([
         getOutputVat(orgId, start, end),

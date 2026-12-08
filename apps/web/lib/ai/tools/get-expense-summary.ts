@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getExpenseTotal, getExpensesByCategory } from "@/lib/reports/queries";
 import { resolvePeriodRange } from "./shared";
 
-export function createGetExpenseSummaryTool(orgId: string) {
+export function createGetExpenseSummaryTool(orgId: string, today?: string) {
   const parameters = z.object({
     period: z.enum(["month", "quarter", "year"]),
     year: z.number().int().optional(),
@@ -22,6 +22,7 @@ export function createGetExpenseSummaryTool(orgId: string) {
         year,
         quarter,
         month,
+        today,
       });
       const [summary, categories] = await Promise.all([
         getExpenseTotal(orgId, start, end),
