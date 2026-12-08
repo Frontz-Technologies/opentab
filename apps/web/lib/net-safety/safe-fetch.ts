@@ -302,7 +302,7 @@ async function openResponse(
       return { res, url: current };
     }
 
-    res.resume();
+    res.destroy();
     if (hop === maxRedirects) {
       throw new SafeFetchError(
         maxRedirects === 0 ? "Redirects are not allowed" : "Too many redirects",
