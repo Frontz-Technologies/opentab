@@ -72,7 +72,7 @@ export default async function IntegrationsPage() {
       />
       <main>
         <p className="text-sm text-on-surface/60 mb-8">{t("description")}</p>
-        <div className="space-y-3">
+        <div className="@container space-y-3">
           {configurableIntegrations.map((integration) => (
             <IntegrationCard
               key={integration.kind}
