@@ -2,6 +2,9 @@ name: E2E
 
 on:
   pull_request:
+  # Two pull requests can each pass alone and break together, so main is tested too.
+  push:
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -10,6 +13,8 @@ concurrency:
 jobs:
   changes:
     name: Detect code changes
+    # On main everything runs: a skipped result counts as code below.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
