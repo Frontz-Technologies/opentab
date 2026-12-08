@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -318,6 +319,108 @@ describe("AI chat client", () => {
     await vi.waitFor(() => expect(input.value).toBe("a very long question"));
     expect(screen.getByRole("alert").textContent).toMatch(/too long/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not bring a refused text back when the panel is opened again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(new Response("message_too_long", { status: 413 })),
+    );
+    function Toggle() {
+      const [shown, setShown] = useState(true);
+      return (
+        <>
+          <button onClick={() => setShown((v) => !v)}>toggle input</button>
+          {shown ? <AiChatInput /> : null}
+        </>
+      );
+    }
+    act(() => useAiChatStore.setState({ isOpen: true }));
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <AiChatProvider>
+          <Toggle />
+        </AiChatProvider>
+      </NextIntlClientProvider>,
+    );
+    const field = () =>
+      screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement;
+    await vi.waitFor(() => expect(field().disabled).toBe(false));
+    await sendQuestion("a very long question");
+    await vi.waitFor(() => expect(field().value).toBe("a very long question"));
+
+    fireEvent.click(screen.getByText("toggle input"));
+    fireEvent.click(screen.getByText("toggle input"));
+
+    expect(field().value).toBe("");
+  });
+
+  it("shows the card as unanswered again when the approval cannot be sent and the thread cannot be read", async () => {
+    const first = controlledResponse();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(first.response)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(controlledResponse().response);
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    await sendQuestion("add an expense");
+    await act(async () => {
+      first.push({ type: "start" });
+      first.push({ type: "start-step" });
+      first.push({
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "createDraftExpense",
+        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+      });
+      first.push({
+        type: "tool-approval-request",
+        approvalId: "approval-1",
+        toolCallId: "call-1",
+      });
+      first.push({ type: "finish-step" });
+      first.push({ type: "finish" });
+      first.push("[DONE]");
+      first.close();
+    });
+    await screen.findByText("Create draft expense");
+    loadMock.mockRejectedValue(new Error("offline"));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    await vi.waitFor(() =>
+      expect(screen.queryByText("Answer sent")).toBeNull(),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+
+  it("opens the picked thread at its newest message", async () => {
+    loadMock.mockImplementation(async ({ id }: { id: string }) =>
+      savedThread(id, `text of ${id}`),
+    );
+    await renderChat();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick t-1"));
+    });
+    await screen.findByText("text of t-1");
+    scrollIntoView.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick t-2"));
+    });
+    await screen.findByText("text of t-2");
+
+    expect(scrollIntoView).toHaveBeenCalled();
+    const end = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
+    expect(end.parentElement?.lastElementChild).toBe(end);
   });
 
   it("opens a restored chat at its newest message", async () => {
