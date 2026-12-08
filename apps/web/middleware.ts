@@ -9,12 +9,31 @@ const publicPaths = [
   "/api/auth",
   "/api/healthz",
   "/legal",
+  "/api/mcp",
+  "/.well-known",
 ];
+
+/** The path itself or anything under it, never a longer name with that start. */
+function isPublicPath(pathname: string): boolean {
+  return publicPaths.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
+}
+
+/** The consent page must not be shown inside another site's frame. */
+function frameBlocked(pathname: string): NextResponse {
+  const res = NextResponse.next();
+  if (pathname === "/consent") {
+    res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    res.headers.set("X-Frame-Options", "DENY");
+  }
+  return res;
+}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (publicPaths.some((path) => pathname.startsWith(path))) {
+  if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
@@ -35,7 +54,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  return frameBlocked(pathname);
 }
 
 export const config = {
