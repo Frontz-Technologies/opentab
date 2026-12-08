@@ -18,7 +18,8 @@
  *
  *   const turn = await prepareTurn(orgId, userId, await req.json());
  *   if (!turn.ok) return new Response(turn.message, { status: turn.status });
- *   // ...stream with onEnd: saveOnEnd(orgId, userId, turn.threadId)
+ *   // ...stream with onEnd: saveOnEnd(orgId, userId, turn.threadId, afterId)
+ *   // where afterId is the id of the last message in turn.messages
  */
 
 /** Per-user thread storage. Every call takes the org and the user. */
@@ -33,6 +34,7 @@ export {
 /** Request handling for the chat route. */
 export { prepareTurn } from "./prepare-turn";
 export { saveOnEnd } from "./save-on-end";
+export { describeError } from "./describe-error";
 
 /** Pure helpers on the stored history. */
 export {

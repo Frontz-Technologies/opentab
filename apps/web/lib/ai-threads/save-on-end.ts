@@ -2,6 +2,7 @@
 import type { UIMessage } from "ai";
 import { createLogger } from "@/lib/logging";
 import { AI_THREAD_LIMITS } from "./limits";
+import { describeError } from "./describe-error";
 import {
   placeReply,
   replyNote,
@@ -54,7 +55,7 @@ export function saveOnEnd(
     } catch (error) {
       log.error("AI chat thread save failed", {
         orgId,
-        error: error instanceof Error ? error.message : String(error),
+        error: describeError(error),
       });
     }
   };

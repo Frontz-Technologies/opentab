@@ -59,7 +59,9 @@ describe("session user locale", () => {
     const session = await as("u-el");
     expect(session?.user.locale).toBe("el");
     expect((await getToolContext(session!)).locale).toBe("el");
-    expect(await getSystemPrompt(session!)).toContain("- User language: el");
+    expect(await getSystemPrompt(session!, "2026-03-09")).toContain(
+      "- User language: el",
+    );
   });
 
   it("falls back to en without a preference or with an unknown one", async () => {

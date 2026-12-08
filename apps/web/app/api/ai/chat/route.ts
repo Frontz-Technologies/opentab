@@ -13,7 +13,7 @@ import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
-import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
+import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
@@ -23,9 +23,9 @@ const log = createLogger("ai-chat");
 const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
- * Chat history comes from the browser, so a client could forge an approved
- * tool part. The SDK signs each approval request with this secret and checks
- * the signature when the approval comes back.
+ * The SDK signs each approval request with this secret and checks the
+ * signature when the approval comes back. The history is stored on our side
+ * (`prepareTurn`); the signature is a second guard on an approved tool part.
  */
 function getToolApprovalSecret(): string {
   const authSecret = process.env.BETTER_AUTH_SECRET;
@@ -91,12 +91,14 @@ export async function POST(req: Request): Promise<Response> {
 
   // Set up before the turn is saved: a failure here must leave the thread
   // as it was, so the user's retry (or approval) still works.
+  const toolContext = await getToolContext(session);
+  const today = todayInZone(toolContext.now(), toolContext.timeZone);
   const model = await createChatModel(
     settings.apiKey,
     settings.model,
     settings.baseUrl,
   );
-  const system = await getSystemPrompt(session);
+  const system = await getSystemPrompt(session, today);
 
   const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
   if (!turn.ok) {
@@ -104,16 +106,17 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const toolContext = await getToolContext(session);
   const tools = createTools(orgId, {
     role: session.role,
     countryCode: session.org.countryCode,
-    today: todayInZone(toolContext.now(), toolContext.timeZone),
+    today,
   });
   const messages = await convertToModelMessages(turn.messages, {
     tools,
     ignoreIncompleteToolCalls: true,
   });
+
+  const answersApproval = turn.messages.at(-1)?.role === "assistant";
 
   const result = streamText({
     model,
@@ -121,8 +124,10 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     tools,
     stopWhen: isStepCount(5),
-    // A client disconnect cancels the upstream call.
-    abortSignal: req.signal,
+    // A client disconnect cancels the upstream call, except when this turn
+    // answers an approval: the approved tool must finish and its result be
+    // saved, or the thread would say the draft was not made.
+    abortSignal: answersApproval ? undefined : req.signal,
     toolApproval: {
       createDraftExpense: "user-approval",
       createDraftInvoice: "user-approval",
@@ -147,13 +152,14 @@ export async function POST(req: Request): Promise<Response> {
     onError: (error) => {
       log.error("AI chat stream error", {
         orgId,
-        error: error instanceof Error ? error.message : String(error),
+        error: describeError(error),
       });
       return AI_STREAM_FAILURE_TEXT;
     },
   });
-  // The server reads its own copy to the end, so the reply is saved even
-  // when the browser goes away half-way.
+  // The server reads its own copy to the end, so the saved thread gets the
+  // reply even when the browser stops reading. A disconnect still cancels the
+  // model call (see `abortSignal`); what was streamed by then is saved.
   const [toBrowser, toServer] = uiStream.tee();
   void toServer.pipeTo(new WritableStream()).catch(() => undefined);
 
