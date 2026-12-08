@@ -65,7 +65,10 @@ export async function ChecklistSection({
   );
   const shownRows = reviewRows.slice(0, MAX_REVIEW_ROWS);
   const hiddenCount = reviewRows.length - shownRows.length;
+  const shownUnmatched = unmatched.slice(0, MAX_REVIEW_ROWS);
+  const hiddenUnmatched = unmatched.length - shownUnmatched.length;
   const { from, to } = monthRange(checklist.period);
+  const todoHref = `/documents?tab=todo&from=${from}&to=${to}`;
 
   return (
     <Card className="min-w-0">
@@ -113,7 +116,7 @@ export async function ChecklistSection({
               {t("checklist.unmatchedTitle")}
             </h2>
             <ul className="flex flex-col gap-1">
-              {unmatched.map((row) => (
+              {shownUnmatched.map((row) => (
                 <li
                   key={row.documentId}
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-container px-3 py-2 text-sm text-on-surface"
@@ -132,6 +135,15 @@ export async function ChecklistSection({
                 </li>
               ))}
             </ul>
+            {hiddenUnmatched > 0 && (
+              <Link
+                href={todoHref}
+                className="mt-2 inline-block text-sm text-primary hover:underline"
+                data-testid="accountant-unmatched-more"
+              >
+                {t("checklist.andMore", { count: hiddenUnmatched })}
+              </Link>
+            )}
           </section>
         )}
 
@@ -200,7 +212,7 @@ export async function ChecklistSection({
             </ul>
             {hiddenCount > 0 && (
               <Link
-                href={`/documents?tab=todo&from=${from}&to=${to}`}
+                href={todoHref}
                 className="mt-2 inline-block text-sm text-primary hover:underline"
                 data-testid="accountant-exceptions-more"
               >

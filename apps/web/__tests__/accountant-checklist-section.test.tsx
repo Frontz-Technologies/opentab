@@ -121,4 +121,23 @@ describe("ChecklistSection", () => {
     );
     expect(screen.queryByTestId("accountant-missing")).toBeNull();
   });
+
+  it("lists 20 documents to check and links to the rest", async () => {
+    await show(
+      checklist(0, {
+        unmatched: Array.from({ length: 25 }, (_, i) => ({
+          documentType: "source-record",
+          documentId: `d-${i}`,
+          date: "2026-03-10",
+          counterparty: null,
+          number: null,
+        })) as unknown as MonthChecklist["unmatched"],
+      }),
+    );
+    const list = screen.getByTestId("accountant-unmatched");
+    expect(list.querySelectorAll("li")).toHaveLength(20);
+    const more = screen.getByTestId("accountant-unmatched-more");
+    expect(more.textContent).toBe("checklist.andMore:5");
+    expect(more.getAttribute("href")).toMatch(/^\/documents\?tab=todo&/);
+  });
 });
