@@ -1,8 +1,9 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 interface SavedAmountsProps {
   subtotal: string;
@@ -18,7 +19,7 @@ interface SavedAmountsProps {
  */
 export function SavedAmounts(props: SavedAmountsProps) {
   const t = useTranslations("expenses");
-  const locale = useLocale();
+  const numberFormat = useNumberFormat();
   const rows = [
     ["subtotal", props.subtotal],
     ["taxAmount", props.tax],
@@ -39,7 +40,9 @@ export function SavedAmounts(props: SavedAmountsProps) {
           <div key={key} className="contents">
             <dt className="text-on-surface-variant">{t(key)}</dt>
             <dd className="text-right tabular-nums text-on-surface">
-              {formatMoney(amount, props.currencyCode, locale)}
+              {formatMoney(Number(amount), props.currencyCode, {
+                numberFormat,
+              })}
             </dd>
           </div>
         ))}

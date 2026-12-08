@@ -97,8 +97,8 @@ test("an imported expense without line items saves without retyping the money", 
   // The amounts show read-only, with a way to enter line items instead.
   const amounts = page.getByTestId("saved-amounts");
   await expect(amounts).toContainText(/100[.,]00/);
-  await expect(amounts).toContainText("80.65");
-  await expect(amounts).toContainText("19.35");
+  await expect(amounts).toContainText(/80[.,]65/);
+  await expect(amounts).toContainText(/19[.,]35/);
   await expect(
     page.getByRole("button", { name: "Enter line items" }),
   ).toBeVisible();
