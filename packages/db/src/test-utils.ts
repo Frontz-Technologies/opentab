@@ -854,6 +854,28 @@ async function pushSchema(pglite: PGlite) {
     `CREATE INDEX "activities_entity_idx" ON "activities" ("entity_type", "entity_id", "created_at")`,
     `CREATE INDEX "activities_org_idx" ON "activities" ("org_id", "created_at")`,
 
+    `CREATE TABLE IF NOT EXISTS "accountant_package" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "period" varchar(7) NOT NULL,
+      "status" varchar(20) NOT NULL DEFAULT 'building',
+      "file_path" text,
+      "file_size" bigint,
+      "entry_count" integer,
+      "missing_count" integer,
+      "share_token_hash" varchar(64),
+      "share_expires_at" timestamp,
+      "share_revoked_at" timestamp,
+      "share_access_count" integer NOT NULL DEFAULT 0,
+      "created_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "expires_at" timestamp
+    )`,
+
+    `CREATE INDEX "accountant_package_org_period_idx" ON "accountant_package" ("org_id", "period")`,
+    `CREATE UNIQUE INDEX "accountant_package_share_token_hash_idx" ON "accountant_package" ("share_token_hash") WHERE "share_token_hash" IS NOT NULL`,
+    `CREATE UNIQUE INDEX "accountant_package_building_idx" ON "accountant_package" ("org_id", "period") WHERE "status" = 'building'`,
+
     `CREATE TABLE IF NOT EXISTS "fx_rate_cache" (
       "date" date NOT NULL,
       "from_currency" varchar(3) NOT NULL,
