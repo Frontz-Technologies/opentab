@@ -39,12 +39,13 @@ function scrub(text) {
       decodeURIComponent(u.password),
       u.hostname,
     ]) {
-      if (secret) out = out.split(secret).join("***");
+      if (secret && secret.length >= 4) out = out.split(secret).join("***");
     }
   } catch {
     // unparsable URL: nothing to redact
   }
-  return out;
+  // Connection errors name the address ("connect ECONNREFUSED 10.0.0.5:5432").
+  return out.replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, "***");
 }
 
 async function takeLock() {
