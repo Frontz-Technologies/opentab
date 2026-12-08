@@ -18,7 +18,12 @@ export type {
   PreparedDraftExpense,
 } from "./draft-expenses";
 export { matchSupplier } from "./supplier-matching";
-export { storeSourceFile, getFile, deleteSourceFile } from "./file-storage";
+export {
+  storeSourceFile,
+  getFile,
+  deleteSourceFile,
+  isMissingFileError,
+} from "./file-storage";
 export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
 export type {
   ExtractedExpenseData,
