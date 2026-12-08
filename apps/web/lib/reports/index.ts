@@ -44,3 +44,4 @@ export type {
   RevenueByCientRow,
   TimeBucketRow,
 } from "./types";
+export type { VatCardData } from "./insights/types";
