@@ -38,6 +38,7 @@ export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { taxIdSql } from "./tax-id-sql";
 export { listExceptions } from "./exceptions";
+export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
 export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";

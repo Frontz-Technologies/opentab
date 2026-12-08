@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
+import { documentFlags } from "@opentab/db/schema";
 import {
   attachToExpense,
   seedCreditNote,
@@ -81,5 +82,28 @@ describe("getMonthChecklist", () => {
     const checklist = await getMonthChecklist(other.orgId, "2026-06");
     expect(checklist.counts).toEqual({ issued: 0, received: 0, missing: 0 });
     expect(checklist.missing).toEqual([]);
+  });
+
+  it("lists only open flags of documents in the month", async () => {
+    const flagOrg = await seedOrgWithUser(db, "check-flags");
+    const inMonth = await seedReceived(db, flagOrg.orgId);
+    const otherMonth = await seedReceived(db, flagOrg.orgId, {
+      expenseDate: "2026-05-02",
+    });
+    await db.insert(documentFlags).values([
+      {
+        orgId: flagOrg.orgId,
+        kind: "possible_duplicate",
+        expenseId: inMonth.id,
+      },
+      {
+        orgId: flagOrg.orgId,
+        kind: "possible_duplicate",
+        expenseId: otherMonth.id,
+      },
+    ]);
+    const checklist = await getMonthChecklist(flagOrg.orgId, PERIOD);
+    const flags = checklist.exceptions.filter((e) => e.kind === "open_flag");
+    expect(flags.map((f) => f.expenseId)).toEqual([inMonth.id]);
   });
 });

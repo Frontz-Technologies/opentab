@@ -48,9 +48,11 @@ export const accountantPackages = pgTable(
     shareExpiresAt: timestamp("share_expires_at"),
     shareRevokedAt: timestamp("share_revoked_at"),
     shareAccessCount: integer("share_access_count").notNull().default(0),
-    createdBy: text("created_by")
-      .notNull()
-      .references(() => users.id),
+    // Kept when the user is deleted, like activities.user_id: the package
+    // belongs to the organisation, not to its creator.
+    createdBy: text("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     expiresAt: timestamp("expires_at"),
   },

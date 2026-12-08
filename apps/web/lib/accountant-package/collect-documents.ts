@@ -84,11 +84,11 @@ async function issuedInvoiceEntries(
       ),
     );
 
-  const externalIds = rows
-    .filter((r) => r.origin === "external")
-    .map((r) => r.id);
+  // Any stored original goes into the package, whatever the invoice's
+  // origin. Our own layout is only the fallback for invoices made here.
+  const invoiceIds = rows.map((r) => r.id);
   const files =
-    externalIds.length === 0
+    invoiceIds.length === 0
       ? []
       : await db
           .select({
@@ -102,7 +102,7 @@ async function issuedInvoiceEntries(
           .where(
             and(
               eq(invoices.orgId, orgId),
-              inArray(invoiceAttachments.invoiceId, externalIds),
+              inArray(invoiceAttachments.invoiceId, invoiceIds),
             ),
           )
           .orderBy(asc(invoiceAttachments.uploadedAt));
@@ -123,14 +123,17 @@ async function issuedInvoiceEntries(
       counterparty: r.counterparty,
       number: r.number,
     };
-    if (r.origin !== "external") {
-      return [
-        { ...base, source: { kind: "invoice-render" as const, id: r.id } },
-      ];
-    }
     const attached = filesByInvoice.get(r.id) ?? [];
     if (attached.length === 0) {
-      return [{ ...base, source: { kind: "missing" as const } }];
+      return [
+        {
+          ...base,
+          source:
+            r.origin === "external"
+              ? { kind: "missing" as const }
+              : { kind: "invoice-render" as const, id: r.id },
+        },
+      ];
     }
     return attached.map((file) => ({
       ...base,

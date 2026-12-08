@@ -855,7 +855,7 @@ async function pushSchema(pglite: PGlite) {
       "share_expires_at" timestamp,
       "share_revoked_at" timestamp,
       "share_access_count" integer NOT NULL DEFAULT 0,
-      "created_by" text NOT NULL REFERENCES "user"("id"),
+      "created_by" text REFERENCES "user"("id") ON DELETE SET NULL,
       "created_at" timestamp NOT NULL DEFAULT now(),
       "expires_at" timestamp
     )`,
