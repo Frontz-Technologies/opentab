@@ -38,6 +38,8 @@ export interface ExceptionActionsProps {
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
+  /** Where the record behind the row came from. Only the tax office may overwrite amounts. */
+  recordSource?: string | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
@@ -88,16 +90,16 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      buttons.push(
-        {
+      if (props.recordSource === "mydata_received") {
+        buttons.push({
           label: t("action.useSource"),
           onClick: () => run(() => applySourceValues(flagId), t("result.done")),
-        },
-        {
-          label: t("action.keepMine"),
-          onClick: () => run(() => keepMine(flagId), t("result.done")),
-        },
-      );
+        });
+      }
+      buttons.push({
+        label: t("action.keepMine"),
+        onClick: () => run(() => keepMine(flagId), t("result.done")),
+      });
     } else if (props.flagKind === "possible_duplicate") {
       buttons.push(
         {
