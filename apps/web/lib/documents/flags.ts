@@ -197,7 +197,8 @@ async function overwriteWithSourceTotal(
           INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
         );
       }
-      await afterLink?.(tx, doc, expenseId);
+      // The total is the record's now, so the lines can follow it.
+      await afterLink?.(tx, doc, expenseId, { allowEdited: true });
       return "applied";
     })
     .catch((err: unknown) => {
