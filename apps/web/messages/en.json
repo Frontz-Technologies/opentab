@@ -26,6 +26,7 @@
     "hidePassword": "Hide password"
   },
   "nav": {
+    "accountant": "Accountant",
     "ai": "AI",
     "collapse": "Collapse",
     "contacts": "Contacts",
@@ -1568,6 +1569,44 @@
     "dismiss": "Dismiss warning"
   },
   "accountant": {
+    "title": "Accountant package",
+    "period": {
+      "label": "Month"
+    },
+    "checklist": {
+      "title": "Month checklist",
+      "issued": "Issued documents",
+      "received": "Received documents",
+      "missing": "Missing files",
+      "allGood": "Every document in this month has a file.",
+      "missingTitle": "Documents without a file",
+      "exceptionsTitle": "Other items to review",
+      "empty": "No documents in this month.",
+      "view": "View",
+      "leftOut": "Cancelled and draft documents are left out on purpose.",
+      "andMore": "and {count} more",
+      "unmatched": "To check",
+      "unmatchedTitle": "Documents to check",
+      "unavailable": "{count, plural, one {# issued document from the tax office has no file available. There is nothing to add for it.} other {# issued documents from the tax office have no file available. There is nothing to add for them.}}",
+      "unnamed": "Unnamed document"
+    },
+    "section": {
+      "issued": "Issued",
+      "received": "Received",
+      "unmatched": "To check"
+    },
+    "documentType": {
+      "invoice": "Invoice",
+      "creditNote": "Credit note",
+      "expense": "Expense",
+      "sourceRecord": "Source document"
+    },
+    "exception": {
+      "expense_missing_category": "Expense without a category",
+      "expense_missing_vat": "Expense without VAT",
+      "unprocessed_source_record": "Source record not processed yet",
+      "open_flag": "Open flag to resolve"
+    },
     "missingFile": {
       "title": "Documents to look at",
       "intro": "Lines marked To check are documents not matched to an invoice or an expense; their files are in the to-check folder. For any other line, add the files and build the package again.",
