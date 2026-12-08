@@ -145,11 +145,9 @@ describe("AI chat client", () => {
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
-    const part = body.messages
-      .at(-1)
-      .parts.find(
-        (p: { type: string }) => p.type === "tool-createDraftExpense",
-      );
+    const part = body.message.parts.find(
+      (p: { type: string }) => p.type === "tool-createDraftExpense",
+    );
     expect(part.state).toBe("approval-responded");
     expect(part.approval).toMatchObject({ id: "approval-1", approved });
     second.close();

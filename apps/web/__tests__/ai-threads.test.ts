@@ -12,12 +12,13 @@ import type { UIMessage } from "ai";
 import { createTestDb } from "@opentab/db/test-utils";
 import { aiChatThreads, organisations, users } from "@opentab/db/schema";
 
-const { dbHolder } = vi.hoisted(() => ({
+const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
+  getSessionMock: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -26,15 +27,28 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+vi.mock("@/lib/session", () => ({
+  getSession: getSessionMock,
+}));
+
 import { loadThreadVersioned } from "@/lib/ai-threads/store";
 import {
   AI_THREAD_LIMITS,
   createThread,
+  deriveTitle,
   deleteThread,
   listThreads,
   loadThread,
+  placeReply,
+  prepareTurn,
   saveThread,
+  shortenReply,
 } from "@/lib/ai-threads";
+import {
+  deleteAiThread,
+  listAiThreads,
+  loadAiThread,
+} from "@/lib/actions/ai-threads";
 import { clearOrgData } from "@/lib/demo/populate";
 
 function msg(id: string, text: string): UIMessage {
@@ -46,6 +60,7 @@ const ID = {
   a2: "00000000-0000-4000-8000-0000000000a2",
   mate: "00000000-0000-4000-8000-0000000000b1",
   other: "00000000-0000-4000-8000-0000000000c1",
+  missing: "00000000-0000-4000-8000-0000000000ff",
 };
 
 describe("ai threads store", () => {
@@ -57,6 +72,10 @@ describe("ai threads store", () => {
   const alice = { org: () => orgA, user: "user-alice" };
   const mate = { org: () => orgA, user: "user-mate" };
   const mallory = { org: () => orgB, user: "user-mallory" };
+
+  function session(who: typeof alice) {
+    return { org: { id: who.org() }, user: { id: who.user }, role: "owner" };
+  }
 
   beforeAll(async () => {
     const ctx = await createTestDb();
@@ -88,6 +107,7 @@ describe("ai threads store", () => {
   });
 
   beforeEach(async () => {
+    getSessionMock.mockReset();
     await db.delete(aiChatThreads);
   });
 
@@ -225,6 +245,117 @@ describe("ai threads store", () => {
     );
   });
 
+  it("places a reply by id, after the message it answers", () => {
+    const a1 = { ...msg("a1", "reply 1"), role: "assistant" as const };
+    const a2 = { ...msg("a2", "reply 2"), role: "assistant" as const };
+    const current = [msg("u1", "q1"), msg("u2", "q2")];
+
+    expect(placeReply(current, a1, "u1").map((m) => m.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+    ]);
+    const edited = { ...a1, parts: [{ type: "text" as const, text: "new" }] };
+    expect(placeReply([msg("u1", "q1"), a1, a2], edited, "u1")).toEqual([
+      msg("u1", "q1"),
+      edited,
+      a2,
+    ]);
+    expect(placeReply(current, a1, "gone").map((m) => m.id)).toEqual([
+      "u1",
+      "u2",
+      "a1",
+    ]);
+  });
+
+  it("keeps a reply with a pending approval card as the last message", () => {
+    const card: UIMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-createDraftExpense",
+          toolCallId: "c1",
+          state: "approval-requested",
+          input: {},
+          approval: { id: "ap", signature: "sig" },
+        } as never,
+      ],
+    };
+
+    expect(
+      placeReply([msg("u1", "q1"), msg("u2", "q2")], card, "u1").map(
+        (m) => m.id,
+      ),
+    ).toEqual(["u1", "u2", "a1"]);
+  });
+
+  it("moves an already stored reply with a pending card to the end", () => {
+    const card: UIMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-createDraftExpense",
+          toolCallId: "c1",
+          state: "approval-requested",
+          input: {},
+          approval: { id: "ap", signature: "sig" },
+        } as never,
+      ],
+    };
+
+    expect(
+      placeReply([msg("u1", "q1"), card, msg("u2", "q2")], card, "u1").map(
+        (m) => m.id,
+      ),
+    ).toEqual(["u1", "u2", "a1"]);
+  });
+
+  it("shortens a runaway reply but keeps its approval card", () => {
+    const reply: UIMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "z".repeat(50_000) },
+        {
+          type: "tool-getRevenueSummary",
+          toolCallId: "c1",
+          state: "output-available",
+          input: {},
+          output: { rows: "r".repeat(50_000) },
+        } as never,
+        {
+          type: "tool-createDraftExpense",
+          toolCallId: "c2",
+          state: "approval-requested",
+          input: { a: 1 },
+          approval: { id: "ap", signature: "sig" },
+        } as never,
+      ],
+    };
+
+    const short = shortenReply(reply);
+
+    expect(JSON.stringify(short).length).toBeLessThan(6000);
+    expect(JSON.stringify(short)).toContain("Reply shortened");
+    // The chat shows the note translated, from this code.
+    expect(short.parts.at(-1)).toMatchObject({
+      type: "text",
+      providerMetadata: { opentab: { note: "shortened" } },
+    });
+    expect(short.parts[2]).toEqual(reply.parts[2]);
+  });
+
+  it("cuts a title without splitting an emoji and drops NUL", () => {
+    const family = "\u{1F468}‍\u{1F469}‍\u{1F467}";
+    expect(deriveTitle(family.repeat(70))).toBe(family.repeat(60));
+    expect(deriveTitle("a".repeat(59) + family + "zz")).toBe(
+      "a".repeat(59) + family,
+    );
+    expect(deriveTitle("a\u0000b")).toBe("ab");
+  });
+
   it("keeps the newest 50 threads per user and organisation", async () => {
     for (let i = 0; i < AI_THREAD_LIMITS.maxThreads; i++) {
       await db.insert(aiChatThreads).values({
@@ -281,5 +412,158 @@ describe("ai threads store", () => {
     expect(await listThreads(orgA, alice.user)).toEqual([]);
     expect(await listThreads(orgA, mate.user)).toEqual([]);
     expect(await listThreads(orgB, mallory.user)).toHaveLength(1);
+  });
+
+  describe("server actions", () => {
+    beforeEach(async () => {
+      await createThread(orgA, alice.user, ID.a1, "private");
+    });
+
+    it("answer nothing without a session", async () => {
+      getSessionMock.mockResolvedValue(null);
+      expect(await listAiThreads()).toEqual([]);
+      expect(await loadAiThread({ id: ID.a1 })).toBeNull();
+      expect(await deleteAiThread({ id: ID.a1 })).toEqual({ ok: false });
+    });
+
+    it("let the owner list, load and delete", async () => {
+      getSessionMock.mockResolvedValue(session(alice));
+      expect((await listAiThreads()).map((t) => t.id)).toEqual([ID.a1]);
+      expect((await loadAiThread({ id: ID.a1 }))?.title).toBe("private");
+      expect(await deleteAiThread({ id: ID.a1 })).toEqual({ ok: true });
+      expect(await listAiThreads()).toEqual([]);
+    });
+
+    it.each([
+      ["same org, other user", () => session(mate)],
+      ["other org", () => session(mallory)],
+    ])("%s cannot load or delete by id", async (_n, make) => {
+      getSessionMock.mockResolvedValue(make());
+      expect(await listAiThreads()).toEqual([]);
+      expect(await loadAiThread({ id: ID.a1 })).toBeNull();
+      expect(await deleteAiThread({ id: ID.a1 })).toEqual({ ok: false });
+      expect(await loadThread(orgA, alice.user, ID.a1)).not.toBeNull();
+    });
+
+    it("treat unknown, non-UUID and malformed ids alike", async () => {
+      getSessionMock.mockResolvedValue(session(alice));
+      for (const input of [
+        { id: ID.missing },
+        { id: "not-a-uuid" },
+        { id: ID.a1, extra: 1 },
+        null,
+        "x",
+        undefined,
+      ]) {
+        expect(await loadAiThread(input)).toBeNull();
+        expect(await deleteAiThread(input)).toEqual({ ok: false });
+      }
+      expect(await loadThread(orgA, alice.user, ID.a1)).not.toBeNull();
+    });
+  });
+
+  describe("prepareTurn", () => {
+    it("creates the thread on the first message and titles it", async () => {
+      const turn = await prepareTurn(orgA, alice.user, {
+        id: ID.a1,
+        message: msg("u1", "  What did I  earn?  "),
+      });
+
+      expect(turn).toMatchObject({ ok: true, threadId: ID.a1 });
+      const stored = await loadThread(orgA, alice.user, ID.a1);
+      expect(stored?.title).toBe("What did I earn?");
+      expect(stored?.messages).toHaveLength(1);
+    });
+
+    it("answers 404 for a thread of another user or organisation and creates nothing", async () => {
+      await createThread(orgA, alice.user, ID.a1, "private");
+      for (const [org, user] of [
+        [orgA, mate.user],
+        [orgB, mallory.user],
+      ] as const) {
+        const turn = await prepareTurn(org, user, {
+          id: ID.a1,
+          message: msg("u1", "let me in"),
+        });
+        expect(turn).toMatchObject({ ok: false, status: 404 });
+        expect(await listThreads(org, user)).toEqual([]);
+      }
+      expect((await loadThread(orgA, alice.user, ID.a1))?.messages).toEqual([]);
+    });
+
+    it("rejects a body that carries a messages history", async () => {
+      const turn = await prepareTurn(orgA, alice.user, {
+        id: ID.a1,
+        messages: [msg("u1", "hi")],
+      });
+      expect(turn).toMatchObject({ ok: false, status: 400 });
+      expect(await listThreads(orgA, alice.user)).toEqual([]);
+
+      const both = await prepareTurn(orgA, alice.user, {
+        id: ID.a1,
+        message: msg("u1", "hi"),
+        messages: [],
+      });
+      expect(both).toMatchObject({ ok: false, status: 400 });
+    });
+
+    it("creates no thread when the first message is not a valid user message", async () => {
+      for (const message of [
+        { id: "a1", role: "assistant", parts: [] },
+        msg("u1", "   "),
+        undefined,
+      ]) {
+        const turn = await prepareTurn(orgA, alice.user, {
+          id: ID.a1,
+          message,
+        });
+        expect(turn.ok).toBe(false);
+      }
+      expect(await listThreads(orgA, alice.user)).toEqual([]);
+    });
+
+    it("saves the new user message before the model runs and builds on it", async () => {
+      await prepareTurn(orgA, alice.user, {
+        id: ID.a1,
+        message: msg("u1", "a"),
+      });
+      await saveThread(orgA, alice.user, ID.a1, [
+        msg("u1", "a"),
+        { id: "a1", role: "assistant", parts: [{ type: "text", text: "b" }] },
+      ]);
+
+      const turn = await prepareTurn(orgA, alice.user, {
+        id: ID.a1,
+        message: msg("u2", "c"),
+      });
+
+      expect(turn.ok && turn.messages.map((m) => m.id)).toEqual([
+        "u1",
+        "a1",
+        "u2",
+      ]);
+      expect(
+        (await loadThread(orgA, alice.user, ID.a1))?.messages.map((m) => m.id),
+      ).toEqual(["u1", "a1", "u2"]);
+    });
+
+    it("answers 413 when the thread is full", async () => {
+      await createThread(orgA, alice.user, ID.a1, "full");
+      await saveThread(
+        orgA,
+        alice.user,
+        ID.a1,
+        Array.from({ length: 99 }, (_, i) => msg(`m${i}`, "x")),
+      );
+      const turn = await prepareTurn(orgA, alice.user, {
+        id: ID.a1,
+        message: msg("new", "x"),
+      });
+      expect(turn).toEqual({
+        ok: false,
+        status: 413,
+        message: "thread_full",
+      });
+    });
   });
 });

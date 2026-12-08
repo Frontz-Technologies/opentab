@@ -17,10 +17,20 @@ const AiChatContext = createContext<AiChat | null>(null);
  * sheet, so closing the sheet keeps the conversation and any running stream.
  */
 export function AiChatProvider({ children }: { children: ReactNode }) {
+  // The server keeps the history: it gets the thread id and the newest
+  // message only.
   const [transport] = useState(
-    () => new DefaultChatTransport({ api: "/api/ai/chat" }),
+    () =>
+      new DefaultChatTransport({
+        api: "/api/ai/chat",
+        prepareSendMessagesRequest: ({ id, messages }) => ({
+          body: { id, message: messages.at(-1) },
+        }),
+      }),
   );
+  const [threadId] = useState(() => crypto.randomUUID());
   const chat = useChat({
+    id: threadId,
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
