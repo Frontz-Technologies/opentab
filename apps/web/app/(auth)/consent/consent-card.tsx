@@ -89,7 +89,10 @@ export function ConsentCard({
         <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
         <p className="text-sm text-on-surface">{t("permission")}</p>
       </div>
-      <p className="text-sm text-on-surface-variant mb-8">{t("caution")}</p>
+      <p className="text-sm text-on-surface-variant mb-3">{t("caution")}</p>
+      <p className="text-sm text-on-surface-variant mb-8">
+        {t("disconnectHint")}
+      </p>
 
       <div className="flex flex-col-reverse sm:flex-row gap-3">
         <Button
