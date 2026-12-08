@@ -8,8 +8,12 @@ export function overdueInvoicesInsight(
     id: "overdue-invoices",
     type: "risk",
     icon: "AlertTriangle",
-    title: `${ctx.outstanding.overdueCount} overdue invoice${ctx.outstanding.overdueCount > 1 ? "s" : ""}`,
-    description: `\u20AC${ctx.outstanding.overdueTotal.toLocaleString("en", { minimumFractionDigits: 2 })} is past due.`,
-    action: { label: "View overdue", href: "/invoices?filter=overdue" },
+    titleKey: "overdueTitle",
+    descriptionKey: "overdueDescription",
+    values: { count: ctx.outstanding.overdueCount },
+    money: {
+      amount: { amount: ctx.outstanding.overdueTotal, currency: ctx.currency },
+    },
+    action: { labelKey: "overdueAction", href: "/invoices?filter=overdue" },
   };
 }

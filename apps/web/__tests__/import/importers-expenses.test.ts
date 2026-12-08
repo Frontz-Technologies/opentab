@@ -14,7 +14,9 @@ describe("expenses importer descriptor", () => {
     });
     expect(r.success).toBe(true);
     if (r.success) {
-      expect((r.data as { currencyCode: string }).currencyCode).toBe("EUR");
+      expect(
+        (r.data as { currencyCode?: string }).currencyCode,
+      ).toBeUndefined();
     }
   });
 

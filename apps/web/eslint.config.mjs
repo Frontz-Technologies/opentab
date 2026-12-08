@@ -23,6 +23,9 @@ const STRICT_LIB_MODULES = [
   "tool-catalogue",
   "documents",
   "accountant-package",
+  "mailbox",
+  "mcp",
+  "document-fetch",
 ];
 
 const eslintConfig = [

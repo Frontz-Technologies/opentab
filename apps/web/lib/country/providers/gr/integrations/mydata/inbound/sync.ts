@@ -1,0 +1,300 @@
+// The inbound myDATA sync for one organisation. Per page: fetch (no database),
+// process every record (each step is idempotent), then save the cursor in one
+// revision-checked write. A crash before the save refetches the page and finds
+// every record already stored; a crash after it moves on. Either way each
+// MARK ends up once. Nothing here submits, cancels or issues anything: the
+// requests are GET reads of the two RequestDocs operations.
+
+import { createLogger } from "@/lib/logging";
+import type { MyDataConfig } from "../types";
+import { emptyCounts, type SyncCounts } from "./counts";
+import {
+  accountKeyFor,
+  cursorForIdentity,
+  dropContinuation,
+  usableContinuation,
+  type MydataCursor,
+} from "./cursor";
+import { nextCursorAfterPage, restartFromGivenUp } from "./cursor-advance";
+import { loadMydataConfig } from "./credentials";
+import { MydataInboundError } from "./errors";
+import { processPage } from "./page-processor";
+import type { RecordContext } from "./record-dispatch";
+import { completeUnfinished } from "./repair";
+import { REQUEST_LIMITS, requestPage } from "./request-docs";
+import {
+  finishRun,
+  isAuthBlocked,
+  markRunStarted,
+  MYDATA_CONNECTOR,
+  readSyncState,
+  saveCursor,
+  type MydataConnector,
+} from "./sync-state";
+import type { MydataReadOperation } from "./request-query";
+import type { RequestedDocPage } from "./types";
+
+export { setStartDate } from "./start-date";
+
+const log = createLogger("mydata-sync");
+
+/** Why a run started; the same values as the job payload. */
+export type MydataSyncTrigger = "schedule" | "manual" | "continue";
+
+export type MydataSyncStatus =
+  | "completed"
+  | "partial"
+  | "rate_limited"
+  | "credentials_removed"
+  | "auth_blocked"
+  | "superseded";
+
+export interface MydataSyncResult {
+  status: MydataSyncStatus;
+  /** The run stopped at its page cap and a follow-up run is needed. */
+  more: boolean;
+}
+
+interface Direction {
+  direction: RecordContext["direction"];
+  connector: MydataConnector;
+  operation: MydataReadOperation;
+}
+
+// Two chains per organisation, each with its own cursor and state row. Both
+// operations are GET reads.
+const DIRECTIONS: Direction[] = [
+  {
+    direction: "received",
+    connector: MYDATA_CONNECTOR.received,
+    operation: "RequestDocs",
+  },
+  {
+    direction: "transmitted",
+    connector: MYDATA_CONNECTOR.transmitted,
+    operation: "RequestTransmittedDocs",
+  },
+];
+
+/** Sandbox runs only read and count, unless an operator turns writes on. */
+function sandboxWritesEnabled(): boolean {
+  const v = process.env.MYDATA_SANDBOX_WRITE;
+  return v === "1" || v === "true";
+}
+
+const defaultStartDate = (now: Date) => `${now.getUTCFullYear()}-01-01`;
+
+async function configOrNull(orgId: string): Promise<MyDataConfig | null> {
+  try {
+    return await loadMydataConfig(orgId);
+  } catch (err) {
+    if (err instanceof MydataInboundError && err.code === "no_credentials") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+interface RunState {
+  orgId: string;
+  dir: Direction;
+  ctx: RecordContext;
+  cursor: MydataCursor;
+  /** Revision the next save must find. */
+  expectedRev: number | null;
+}
+
+const tokenKey = (c: { nextPartitionKey: string; nextRowKey: string }) =>
+  JSON.stringify([c.nextPartitionKey, c.nextRowKey]);
+
+interface PageLoop {
+  /** Continuation tokens met in this chain, to catch a paging loop. */
+  seen: Set<string>;
+  /** The saved token was already dropped once in this run. */
+  restarted: boolean;
+}
+
+/**
+ * Fetches the next page with the saved token, if it is still usable. When
+ * AADE refuses the saved token, it is dropped once per run and null is
+ * returned: the caller asks again from the same baseline.
+ */
+async function fetchPage(
+  run: RunState,
+  config: MyDataConfig,
+  loop: PageLoop,
+): Promise<RequestedDocPage | null> {
+  const token = usableContinuation(run.cursor, Date.now());
+  if (run.cursor.continuation && !token) {
+    run.cursor = dropContinuation(run.cursor);
+  }
+  if (token) loop.seen.add(tokenKey(token));
+  try {
+    return await requestPage(config, run.dir.operation, {
+      mark: run.cursor.baselineMark,
+      ...(token ? { continuation: token } : {}),
+    });
+  } catch (err) {
+    const refused =
+      err instanceof MydataInboundError &&
+      (err.code === "bad_request" || err.code === "aade_error");
+    if (!token || !refused || loop.restarted) throw err;
+    loop.restarted = true;
+    run.cursor = dropContinuation(run.cursor);
+    loop.seen.clear();
+    return null;
+  }
+}
+
+/** The credentials of the run are still the ones its cursor belongs to. */
+function sameAccount(config: MyDataConfig, cursor: MydataCursor): boolean {
+  return (
+    config.environment === cursor.environment &&
+    accountKeyFor(config.aadeUserId, config.environment) === cursor.accountKey
+  );
+}
+
+/**
+ * Fetches and stores pages until the chain ends or the page cap is reached.
+ * The saved token is dropped once per run when AADE refuses it, and the chain
+ * restarts from the same baseline.
+ */
+async function runPages(run: RunState): Promise<MydataSyncResult> {
+  const loop: PageLoop = { seen: new Set(), restarted: false };
+  let pages = 0;
+
+  while (pages < REQUEST_LIMITS.defaultMaxPages) {
+    const config = await configOrNull(run.orgId);
+    if (!config) return { status: "credentials_removed", more: false };
+    // The credentials were replaced while this run was going.
+    if (!sameAccount(config, run.cursor)) {
+      return { status: "superseded", more: false };
+    }
+
+    const page = await fetchPage(run, config, loop);
+    if (!page) continue;
+    pages++;
+    if (page.continuation && loop.seen.has(tokenKey(page.continuation))) {
+      throw new MydataInboundError("pagination_loop");
+    }
+
+    const outcome = await processPage(run.ctx, page, run.cursor);
+    const next = nextCursorAfterPage(outcome.cursor, {
+      continuation: page.continuation,
+      marks: outcome.marks,
+      partial: outcome.partial,
+      nowMs: Date.now(),
+    });
+    const saved = await saveCursor(
+      run.orgId,
+      run.dir.connector,
+      next.cursor,
+      run.expectedRev,
+    );
+    // Another run moved the cursor: write nothing more.
+    if (!saved) return { status: "superseded", more: false };
+    run.cursor = next.cursor;
+    run.expectedRev = next.cursor.rev;
+    if (next.chainEnded) {
+      return {
+        status: next.partialChain ? "partial" : "completed",
+        more: false,
+      };
+    }
+  }
+  return { status: "completed", more: true };
+}
+
+/** Code stored as the run's error: the error code, never a message. */
+function errorCodeOf(err: unknown): string {
+  return err instanceof MydataInboundError ? err.code : "sync_failed";
+}
+
+async function runDirection(
+  orgId: string,
+  dir: Direction,
+  trigger: MydataSyncTrigger,
+): Promise<MydataSyncResult> {
+  const state = await readSyncState(orgId, dir.connector);
+  if (isAuthBlocked(state, trigger, new Date())) {
+    return { status: "auth_blocked", more: false };
+  }
+  const config = await configOrNull(orgId);
+  if (!config) return { status: "credentials_removed", more: false };
+
+  const { cursor: stored } = cursorForIdentity(state?.rawCursor, {
+    startDate: state?.cursor?.startDate ?? defaultStartDate(new Date()),
+    environment: config.environment,
+    accountKey: accountKeyFor(config.aadeUserId, config.environment),
+  });
+  await markRunStarted(orgId, dir.connector);
+
+  const counts: SyncCounts = emptyCounts();
+  const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
+  // Sync now gives every record that gave up a fresh set of attempts, and
+  // reads again from just below the smallest of them.
+  let cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
+  const ctx: RecordContext = {
+    orgId,
+    direction: dir.direction,
+    startDate: cursor.startDate,
+    dryRun,
+    counts,
+  };
+
+  try {
+    if (!dryRun) {
+      cursor = await completeUnfinished(orgId, cursor, counts, dir.direction);
+    }
+    const result = await runPages({
+      orgId,
+      dir,
+      ctx,
+      cursor,
+      expectedRev: state?.rev ?? null,
+    });
+    if (result.status === "completed" || result.status === "partial") {
+      await finishRun(orgId, dir.connector, counts, null);
+    }
+    return result;
+  } catch (err) {
+    // Keep what this run did visible; the cursor stays where it was saved.
+    await finishRun(orgId, dir.connector, counts, errorCodeOf(err)).catch(
+      () => undefined,
+    );
+    throw err;
+  }
+}
+
+/**
+ * Runs the inbound sync for one organisation. Everything is scoped to the
+ * organisation and its own active credentials. Errors from AADE are thrown as
+ * `MydataInboundError` for the job to classify; nothing from a response body
+ * is kept.
+ */
+export async function runMydataSync(
+  orgId: string,
+  opts: { trigger: MydataSyncTrigger },
+): Promise<MydataSyncResult> {
+  let result: MydataSyncResult = { status: "completed", more: false };
+  let more = false;
+  let partial = false;
+  for (const dir of DIRECTIONS) {
+    result = await runDirection(orgId, dir, opts.trigger);
+    // Either chain stopped at its page cap: a follow-up run is needed.
+    more = more || result.more;
+    partial = partial || result.status === "partial";
+    if (result.status !== "completed" && result.status !== "partial") break;
+  }
+  // A gap in the first chain is not hidden by a clean second one.
+  const status =
+    partial && result.status === "completed" ? "partial" : result.status;
+  result = { status, more };
+  log.info("mydata sync run", {
+    orgId,
+    trigger: opts.trigger,
+    status: result.status,
+    more: result.more,
+  });
+  return result;
+}
