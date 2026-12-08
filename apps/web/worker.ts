@@ -10,7 +10,13 @@ config(); // .env
 
 import { Worker, Queue } from "bullmq";
 import { QUEUE } from "./lib/jobs/types";
-import { getRedisConnection, getRegisteredQueues } from "./lib/jobs/queues";
+import {
+  getRedisConnection,
+  getRegisteredQueues,
+  limitMydataSyncConcurrency,
+} from "./lib/jobs/queues";
+import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
+import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processBackup } from "./lib/jobs/processors/backup";
@@ -149,7 +155,26 @@ async function main() {
           async (job) => processFxPruneCache(job.data),
           { connection: getRedisConnection() },
         ),
+        new Worker(
+          QUEUE.MYDATA_SYNC,
+          async (job) => processMydataSync(job.data),
+          { connection: getRedisConnection(), lockDuration: 60_000 },
+        ),
       ];
+  if (!backupOnly) {
+    // One sync at a time across all worker processes, then make the
+    // schedulers match the credentials. Redis trouble here must not keep the
+    // other queues from starting.
+    try {
+      await limitMydataSyncConcurrency();
+      const r = await reconcileMydataSchedulers();
+      log.info("reconciled mydata schedulers", r);
+    } catch (err) {
+      log.error("mydata scheduler setup failed", {
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   if (backupEnabled) {
     workers.push(
       new Worker(QUEUE.BACKUP, processBackup, {
