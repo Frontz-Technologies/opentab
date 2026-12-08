@@ -101,8 +101,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Push schema
-        run: pnpm --filter @opentab/db db:push
+      - name: Apply migrations
+        run: pnpm --filter @opentab/db db:migrate
 
       - name: Build app
         run: pnpm --filter @opentab/web build

@@ -120,21 +120,16 @@ services:
         condition: service_completed_successfully
 
   db-sync:
-    # One-shot init that syncs the live DB schema with the Drizzle schema-
-    # as-code via `db:push` before web/worker start. Push is the v1 strategy
-    # (no migration history): on every `compose up` it diffs schema vs. DB
-    # and emits the necessary CREATE/ALTER statements. Without `--force`
-    # it refuses any destructive operation (column drops, type changes that
-    # lose data) and exits non-zero, gating the deploy. When you knowingly
-    # ship a destructive schema change, append `--force` for that one
-    # deploy then revert (see #248 for the chat/extraction model cutover
-    # precedent), or generate a versioned SQL migration via
-    # `drizzle-kit generate` and switch this command to `db:migrate`.
+    # One-shot init that applies the committed migrations in
+    # packages/db/migrations before web/worker start (`db:migrate`). They
+    # run in one transaction: a failing one rolls back, and the deploy stops
+    # with the schema as it was. Needs a database made by migrations; one made
+    # by `db:push` has no history and is refused ("already exists").
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
     pull_policy: always
     restart: "no"
     working_dir: /app/packages/db
-    command: ["pnpm", "db:push"]
+    command: ["pnpm", "db:migrate"]
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
     depends_on:
