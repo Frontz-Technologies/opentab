@@ -7,6 +7,7 @@ export const QUEUE = {
   FX_PREWARM_RATES: "fx-prewarm-rates",
   FX_PRUNE_CACHE: "fx-prune-cache",
   MYDATA_SYNC: "mydata-sync",
+  DOCUMENT_FETCH: "document-fetch",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -23,6 +24,7 @@ export interface JobPayloadMap {
   [QUEUE.BACKUP]: Record<string, never>;
   [QUEUE.FX_PREWARM_RATES]: Record<string, never>;
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
+  [QUEUE.DOCUMENT_FETCH]: Record<string, never>;
   [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: MydataSyncTrigger };
 }
 
