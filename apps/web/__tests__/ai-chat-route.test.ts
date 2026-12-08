@@ -1119,7 +1119,7 @@ describe("POST /api/ai/chat", () => {
       expect(createDraftExpenseMock).not.toHaveBeenCalled();
       const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
       expect(prompt).toContain("outcome of this call is not known");
-      expect(prompt).toContain("ask the user before making it again");
+      expect(prompt).toContain("check their drafts before making it again");
       expect(prompt).not.toMatch(/denied|not made|was not/i);
     });
 

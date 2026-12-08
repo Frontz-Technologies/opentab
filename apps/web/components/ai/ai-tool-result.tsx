@@ -1,5 +1,6 @@
 "use client";
 
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-threads/unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
@@ -36,7 +37,10 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
     toolName === "createDraftExpense" || toolName === "createDraftInvoice";
   let body: string | null = null;
   if (part.state === "output-denied") body = t("denied");
-  else if (part.state === "output-error") body = t("failed");
+  else if (part.state === "output-error")
+    body = t(
+      part.errorText === UNKNOWN_OUTCOME_TEXT ? "unknownOutcome" : "failed",
+    );
   else if (part.state === "output-available" && isWriteTool) {
     body = t("created");
   }

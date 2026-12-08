@@ -1,5 +1,6 @@
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-threads/unknown-outcome";
 import { describe, expect, it } from "vitest";
-import type { UIMessage } from "ai";
+import { validateUIMessages, type UIMessage } from "ai";
 import {
   deriveTitle,
   mergeIncomingMessage,
@@ -97,7 +98,7 @@ describe("mergeIncomingMessage: user messages", () => {
     expect(result).toEqual({ ok: false, code: "approval_pending" });
   });
 
-  it("turns an answered approval that never ran into a refusal", () => {
+  it("closes an approved call that never ran as an unknown outcome, not a refusal", () => {
     const result = mergeIncomingMessage(
       [user("u1", "go"), assistantWithApproval("approval-responded")],
       user("u2", "next"),
@@ -106,8 +107,32 @@ describe("mergeIncomingMessage: user messages", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const part = toolPart(result.messages[1]);
-    expect(part.approval).toMatchObject({ approved: false });
+    expect(part).toMatchObject({
+      state: "output-error",
+      errorText: UNKNOWN_OUTCOME_TEXT,
+      approval: { approved: true },
+    });
     expect(result.messages).toHaveLength(3);
+  });
+
+  it("leaves a refused call as it is, so the thread stays valid", async () => {
+    const refused = assistantWithApproval("approval-responded");
+    (toolPart(refused).approval as { approved: boolean }).approved = false;
+
+    const result = mergeIncomingMessage(
+      [user("u1", "go"), refused],
+      user("u2", "next"),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(toolPart(result.messages[1])).toMatchObject({
+      state: "approval-responded",
+      approval: { approved: false },
+    });
+    await expect(
+      validateUIMessages({ messages: result.messages }),
+    ).resolves.toBeDefined();
   });
 
   it("stops at the message cap and leaves room for the reply", () => {
