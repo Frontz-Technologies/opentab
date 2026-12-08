@@ -320,6 +320,32 @@
           "handler_failed": "could not be processed",
           "other": "skipped"
         }
+      },
+      "controls": {
+        "title": "Controls",
+        "readNow": "Read now",
+        "readNowDone": "Reading started. New files show up in a few minutes.",
+        "reread": "Re-read the folder",
+        "rereadHelp": "Read now starts a run right away, at most once a minute. Re-read the folder starts again from the first-read window and gives failed mails another try. Files already received are not created twice.",
+        "rereadDone": "The folder will be read again at the next run.",
+        "pause": "Pause",
+        "resume": "Resume",
+        "pausedDone": "Reading is paused. The saved password is kept.",
+        "resumedDone": "Reading is on again.",
+        "notInvoiceTitle": "Files judged not to be invoices",
+        "notInvoiceBody": "The AI did not take these files for invoices. Import anyway puts a file on the to-do list on Documents, where you can create an expense from it. Files left here are removed after 30 days.",
+        "importAnyway": "Import anyway",
+        "imported": "Added to the to-do list on Documents.",
+        "unnamed": "Unnamed file",
+        "errors": {
+          "forbidden": "Only an owner or admin can do this.",
+          "invalid": "That did not work. Reload the page and try again.",
+          "not_configured": "Connect a mailbox first, and make sure it is switched on.",
+          "too_soon": "Please wait a minute before reading again.",
+          "not_found": "That file is no longer in the list.",
+          "unavailable": "Reading could not be started because the background service is not answering. Try again in a minute.",
+          "unknown": "Something went wrong. Try again in a minute."
+        }
       }
     },
     "company": "Company",

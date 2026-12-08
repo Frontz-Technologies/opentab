@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { countOpenMailFiles } from "@/lib/documents";
+import { countOpenMailFiles, listNotInvoiceSources } from "@/lib/documents";
 import {
   getMailboxAccountView,
   MAILBOX_PRESETS,
@@ -13,7 +13,9 @@ import {
 import { getSession } from "@/lib/session";
 import { getToolContext } from "@/lib/tool-catalogue";
 import { getMailboxAiState } from "./ai-state";
+import { MailboxControls } from "./mailbox-controls";
 import { MailboxForm, type PresetOption } from "./mailbox-form";
+import { NotInvoiceList } from "./not-invoice-list";
 import { PrivacyNotice } from "./privacy-notice";
 import { StatusCard } from "./status-card";
 
@@ -30,11 +32,12 @@ export default async function MailboxSettingsPage() {
   const tInt = await getTranslations("settingsIntegrations");
   const orgId = session.org.id;
   const view = await getMailboxAccountView(orgId);
-  const [ai, reads, toolContext] = await Promise.all([
+  const [ai, reads, notInvoice, toolContext] = await Promise.all([
     getMailboxAiState(orgId),
     view
       ? countOpenMailFiles(orgId)
       : Promise.resolve({ waiting: 0, needsAttention: 0 }),
+    view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
     // The user's own time zone, like the dashboard and the reports use.
     getToolContext(session),
   ]);
@@ -88,6 +91,8 @@ export default async function MailboxSettingsPage() {
             timeZone={toolContext.timeZone}
           />
         )}
+        {view && <MailboxControls enabled={view.enabled} />}
+        {view && <NotInvoiceList files={notInvoice} />}
       </main>
     </>
   );

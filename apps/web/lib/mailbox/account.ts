@@ -29,6 +29,22 @@ export async function isMailboxEnabled(orgId: string): Promise<boolean> {
 }
 
 /**
+ * Pauses or resumes the org's mailbox and nothing else. False when it has
+ * none. This is the only way `enabled` changes after the mailbox exists.
+ */
+export async function setMailboxAccountEnabled(
+  orgId: string,
+  enabled: boolean,
+): Promise<boolean> {
+  const updated = await db
+    .update(mailboxAccounts)
+    .set({ enabled, updatedAt: new Date() })
+    .where(eq(mailboxAccounts.orgId, orgId))
+    .returning({ id: mailboxAccounts.id });
+  return updated.length > 0;
+}
+
+/**
  * True when the fields that decide where the stored password is sent are all
  * unchanged. Only then may a blank password mean "keep the stored one".
  */
@@ -119,10 +135,13 @@ export async function getMailboxAccountView(
 }
 
 /**
- * Creates or updates the org's one mailbox. A blank password keeps the stored
- * one only when host, port, security and user name are all unchanged;
- * otherwise the password is required again, so a stored password can never be
- * sent to a different server.
+ * Creates or updates the org's one mailbox. `enabled` only applies to a new
+ * mailbox: pausing and resuming has its own action, so a form loaded before a
+ * pause cannot undo it.
+ *
+ * A blank password keeps the stored one only when host, port, security and
+ * user name are all unchanged; otherwise the password is required again, so a
+ * stored password can never be sent to a different server.
  */
 export async function saveMailboxAccount(
   orgId: string,
@@ -157,7 +176,6 @@ export async function saveMailboxAccount(
     security: data.security,
     username: data.username,
     folder: data.folder,
-    enabled: data.enabled,
     maxAgeDays: data.maxAgeDays,
     updatedAt: new Date(),
   };
@@ -187,7 +205,7 @@ export async function saveMailboxAccount(
     const passwordEncrypted = encryptField(data.password);
     [saved] = await db
       .insert(mailboxAccounts)
-      .values({ orgId, ...fields, passwordEncrypted })
+      .values({ orgId, ...fields, enabled: data.enabled, passwordEncrypted })
       .onConflictDoUpdate({
         target: mailboxAccounts.orgId,
         set: { ...fields, passwordEncrypted },

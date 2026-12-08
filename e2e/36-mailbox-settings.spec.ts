@@ -104,11 +104,21 @@ test("saved paused: the password never comes back", async () => {
   await page.reload();
   await expect(field("Server")).toHaveValue(PUBLIC_HOST);
   await expect(field("Password")).toHaveValue("");
-  await expect(
-    page.getByRole("switch", { name: "Read this mailbox" }),
-  ).not.toBeChecked();
+  // A saved mailbox has no switch: Pause and Resume own the flag.
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByText(/Reading is paused/).first()).toBeVisible();
   expect(await page.content()).not.toContain(PASSWORD);
   expect(bodies.some((b) => b.includes(PASSWORD))).toBe(false);
+});
+
+test("a paused mailbox offers Resume and cannot be read now", async () => {
+  await page.goto("/settings/integrations/mailbox");
+  await expect(page.getByText(/Reading is paused/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read now" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Re-read the folder" }),
+  ).toBeDisabled();
 });
 
 test("the list card shows the account as paused", async () => {
