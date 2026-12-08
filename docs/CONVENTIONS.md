@@ -306,7 +306,7 @@ Breaking changes: append `!` after the type and explain in the body:
 feat!: change org membership to support multiple roles
 
 BREAKING CHANGE: org_memberships.role is now an enum.
-The docker entrypoints run `pnpm db:push` automatically on start — no manual migration step.
+The production entrypoint runs `pnpm db:deploy` (the committed migrations) on start, the dev entrypoint runs `pnpm db:push`. Run `pnpm db:generate` after a schema change and commit the migration.
 ```
 
 ---

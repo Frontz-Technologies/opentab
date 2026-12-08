@@ -21,8 +21,8 @@ else
   echo "Database '$DB_NAME' exists."
 fi
 
-echo "Running database migrations..."
-pnpm --filter @opentab/db db:push
+echo "Applying database migrations..."
+pnpm --filter @opentab/db db:deploy
 
 echo "Starting OpenTab..."
 exec "$@"
