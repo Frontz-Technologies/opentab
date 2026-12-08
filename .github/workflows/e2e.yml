@@ -102,7 +102,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Apply migrations
-        run: pnpm --filter @opentab/db db:deploy
+        run: pnpm --filter @opentab/db db:migrate
 
       - name: Build app
         run: pnpm --filter @opentab/web build

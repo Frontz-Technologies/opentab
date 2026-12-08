@@ -189,7 +189,7 @@ Tests use `@electric-sql/pglite` — an in-process WebAssembly PostgreSQL build.
 
 - No external database needed for tests
 - Tests run in CI without Docker
-- Schema is applied fresh per test suite via the hardcoded DDL in `packages/db/src/test-utils.ts` (the live DB gets the committed migrations via `db:deploy` at deploy time)
+- Schema is applied fresh per test suite via the hardcoded DDL in `packages/db/src/test-utils.ts` (the live DB gets the committed migrations via `db:migrate` at deploy time)
 - `packages/db/src/test-utils.ts` exports helpers for setting up and tearing down PGlite instances
 
 ---
@@ -273,7 +273,7 @@ No feature flags, no separate branches. The same `apps/web` build runs both vari
 - **PostgreSQL 16** — primary database with persistent volume
 - **Redis 7** — backs the BullMQ job queue (`REDIS_URL` is required to enqueue jobs; the worker process consumes it)
 - **Caddy** — reverse proxy with automatic HTTPS (production only)
-- **Next.js app** — built from the monorepo, runs `db:deploy` (the committed migrations) against the DB on start
+- **Next.js app** — built from the monorepo, runs `db:migrate` (the committed migrations) against the DB on start
 
 Two compose files are provided:
 

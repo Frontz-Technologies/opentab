@@ -22,7 +22,7 @@ else
 fi
 
 echo "Applying database migrations..."
-pnpm --filter @opentab/db db:deploy
+pnpm --filter @opentab/db db:migrate
 
 echo "Starting OpenTab..."
 exec "$@"

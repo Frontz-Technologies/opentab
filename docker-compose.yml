@@ -121,16 +121,15 @@ services:
 
   db-sync:
     # One-shot init that applies the committed migrations in
-    # packages/db/migrations before web/worker start (`db:deploy`). A database
-    # made by `db:push` (no migration history) gets one last push, then every
-    # migration is recorded as applied. A failing migration runs in one
-    # transaction and rolls back, so the deploy stops with the schema as it was.
-    # A schema change without a generated migration never reaches this DB.
+    # packages/db/migrations before web/worker start (`db:migrate`). They
+    # run in one transaction: a failing one rolls back, and the deploy stops
+    # with the schema as it was. Needs a database made by migrations; one made
+    # by `db:push` has no history and is refused ("already exists").
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
     pull_policy: always
     restart: "no"
     working_dir: /app/packages/db
-    command: ["pnpm", "db:deploy"]
+    command: ["pnpm", "db:migrate"]
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
     depends_on:

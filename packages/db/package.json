@@ -10,7 +10,6 @@
   },
   "scripts": {
     "db:push": "drizzle-kit push",
-    "db:deploy": "node scripts/deploy-schema.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
