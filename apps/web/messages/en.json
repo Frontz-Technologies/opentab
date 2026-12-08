@@ -1585,16 +1585,22 @@
       "empty": "No documents in this month.",
       "view": "View",
       "leftOut": "Cancelled and draft documents are left out on purpose.",
-      "andMore": "and {count} more"
+      "andMore": "and {count} more",
+      "unmatched": "To check",
+      "unmatchedTitle": "Documents to check",
+      "unavailable": "{count} issued documents from the tax office have no file available. There is nothing to add for them.",
+      "unnamed": "Unnamed document"
     },
     "section": {
       "issued": "Issued",
-      "received": "Received"
+      "received": "Received",
+      "unmatched": "To check"
     },
     "documentType": {
       "invoice": "Invoice",
       "creditNote": "Credit note",
-      "expense": "Expense"
+      "expense": "Expense",
+      "sourceRecord": "Source document"
     },
     "exception": {
       "expense_missing_category": "Expense without a category",

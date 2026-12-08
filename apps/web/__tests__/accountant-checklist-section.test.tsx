@@ -17,11 +17,21 @@ vi.mock("next/link", () => ({
 
 import { ChecklistSection } from "@/app/(app)/accountant/checklist-section";
 
-function checklist(exceptionCount: number): MonthChecklist {
+function checklist(
+  exceptionCount: number,
+  extra: Partial<MonthChecklist> = {},
+): MonthChecklist {
   return {
     period: "2026-03",
-    counts: { issued: 1, received: 1, missing: 0 },
+    counts: {
+      issued: 1,
+      received: 1,
+      missing: 0,
+      unavailable: 0,
+      unmatched: 0,
+    },
     missing: [],
+    unmatched: [],
     exceptions: Array.from({ length: exceptionCount }, (_, i) => ({
       kind: "expense_missing_category",
       expenseId: `e-${i}`,
@@ -30,6 +40,7 @@ function checklist(exceptionCount: number): MonthChecklist {
       flagId: null,
       date: "2026-03-10",
     })) as unknown as MonthChecklist["exceptions"],
+    ...extra,
   };
 }
 
@@ -62,5 +73,52 @@ describe("ChecklistSection", () => {
       screen.getByTestId("accountant-exceptions").querySelectorAll("li"),
     ).toHaveLength(20);
     expect(screen.queryByTestId("accountant-exceptions-more")).toBeNull();
+  });
+
+  const record = {
+    section: "unmatched",
+    documentType: "source-record",
+    documentId: "r-1",
+    date: "2026-03-05",
+    counterparty: "Supplier X",
+    number: "CN-77",
+  } as const;
+
+  it("lists unmatched records with a name and a link, never 'all good'", async () => {
+    await show(
+      checklist(0, {
+        counts: {
+          issued: 0,
+          received: 0,
+          missing: 0,
+          unavailable: 0,
+          unmatched: 1,
+        },
+        unmatched: [record],
+      }),
+    );
+    const list = screen.getByTestId("accountant-unmatched");
+    expect(list.textContent).toContain("Supplier X CN-77");
+    expect(list.querySelector("a")?.getAttribute("href")).toBe("/documents");
+    expect(screen.queryByText("checklist.allGood")).toBeNull();
+    expect(screen.queryByText("checklist.empty")).toBeNull();
+  });
+
+  it("shows invoices without an available file as one count", async () => {
+    await show(
+      checklist(0, {
+        counts: {
+          issued: 300,
+          received: 0,
+          missing: 0,
+          unavailable: 300,
+          unmatched: 0,
+        },
+      }),
+    );
+    expect(screen.getByTestId("accountant-unavailable").textContent).toBe(
+      "checklist.unavailable:300",
+    );
+    expect(screen.queryByTestId("accountant-missing")).toBeNull();
   });
 });

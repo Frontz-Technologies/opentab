@@ -1585,16 +1585,22 @@
       "empty": "No hay documentos en este mes.",
       "view": "Ver",
       "leftOut": "Los documentos cancelados y los borradores se dejan fuera a propósito.",
-      "andMore": "y {count} más"
+      "andMore": "y {count} más",
+      "unmatched": "Por revisar",
+      "unmatchedTitle": "Documentos por revisar",
+      "unavailable": "{count} documentos emitidos de la agencia tributaria no tienen archivo disponible. No hay nada que añadir.",
+      "unnamed": "Documento sin nombre"
     },
     "section": {
       "issued": "Emitidos",
-      "received": "Recibidos"
+      "received": "Recibidos",
+      "unmatched": "Por revisar"
     },
     "documentType": {
       "invoice": "Factura",
       "creditNote": "Nota de crédito",
-      "expense": "Gasto"
+      "expense": "Gasto",
+      "sourceRecord": "Documento de origen"
     },
     "exception": {
       "expense_missing_category": "Gasto sin categoría",
