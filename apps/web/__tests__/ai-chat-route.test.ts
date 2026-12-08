@@ -44,7 +44,8 @@ vi.mock("@/lib/ai/settings", () => ({
   isAiChatEnabled: isAiChatEnabledMock,
 }));
 
-vi.mock("@/lib/ai/provider", () => ({
+vi.mock("@/lib/ai/provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/provider")>()),
   createChatModel: createChatModelMock,
 }));
 
@@ -388,6 +389,26 @@ describe("POST /api/ai/chat", () => {
     expect(
       chunks.filter((c) => c.type === "text-delta").map((c) => c.delta),
     ).toEqual(["Hi"]);
+  });
+
+  it("sends earlier replies in full: store is off for the default provider only", async () => {
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+    await (await send(userMessage("hi"))).text();
+    expect(model.doStreamCalls[0].providerOptions).toEqual({
+      openai: { store: false },
+    });
+
+    getAiSettingsSecretMock.mockResolvedValue({
+      enabled: true,
+      apiKey: "sk-test",
+      model: "m",
+      baseUrl: "https://llm.example.com/v1",
+    });
+    const custom = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(custom);
+    await (await send(userMessage("hi"))).text();
+    expect(custom.doStreamCalls[0].providerOptions).toBeUndefined();
   });
 
   it("passes the configured base URL to the chat model", async () => {
