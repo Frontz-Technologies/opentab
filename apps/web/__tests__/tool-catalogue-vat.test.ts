@@ -306,7 +306,7 @@ describe("get_vat_position", () => {
     expect(out.figures.totalOutput).toBe(50);
   });
 
-  it("follows the monthly setting, and assumes quarterly when it is not set", async () => {
+  it("follows the monthly setting, and assumes monthly when it is not set", async () => {
     await setOrg(ORG_A, { taxSettings: { vatPeriod: "monthly" } });
     const monthly = await run({}, ORG_A, "2026-05-10T12:00:00Z");
     expect(monthly.period).toMatchObject({
@@ -321,10 +321,10 @@ describe("get_vat_position", () => {
       await setOrg(ORG_A, { taxSettings: unset });
       const out = await run({}, ORG_A, "2026-05-10T12:00:00Z");
       expect(out.period).toMatchObject({
-        kind: "quarterly",
+        kind: "monthly",
         source: "default_assumed",
-        start: "2026-04-01",
-        end: "2026-06-30",
+        start: "2026-05-01",
+        end: "2026-05-31",
       });
       expect(out.meta.caveats.map((c: any) => c.code)).toContain(
         "vat_period_assumed",
@@ -444,7 +444,11 @@ describe("get_vat_position", () => {
   });
 
   it("registered with only 0% invoices still returns amounts; more input than output is a credit", async () => {
-    await setOrg(ORG_B, { countryCode: "GR", vatRegistered: true });
+    await setOrg(ORG_B, {
+      countryCode: "GR",
+      vatRegistered: true,
+      taxSettings: { vatPeriod: "quarterly" },
+    });
     const out = await run({ which: "previous" }, ORG_B);
     expect(out.status).toBe("ok");
     expect(out.figures.totalOutput).toBe(0);
