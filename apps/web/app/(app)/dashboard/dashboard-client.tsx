@@ -13,7 +13,8 @@ import { RevenueByClientBar } from "@/components/reports/charts/revenue-by-clien
 import { InsightCardsRow } from "@/components/reports/insight-cards-row";
 import { getDashboardData } from "./actions";
 import { useTranslations } from "next-intl";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney, formatPercent } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 function mergeChartData(
   revenue: Array<{ bucket: string; total: number }>,
@@ -50,10 +51,15 @@ function mergeChartData(
 export function DashboardClient({
   initialData,
   initialInsights,
+  currency,
 }: {
   initialData: DashboardData;
   initialInsights: InsightCard[];
+  currency: string;
 }) {
+  const numberFormat = useNumberFormat();
+  const money = (n: number) =>
+    formatMoney(n, currency, { compact: "auto", numberFormat });
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -93,6 +99,29 @@ export function DashboardClient({
     data.cashFlow.expenses,
   );
 
+  const { outstanding, netProfit } = data;
+  const outstandingSecondary = `${
+    outstanding.overdueCount > 0
+      ? t("overdueCount", {
+          count: outstanding.overdueCount,
+          total: money(outstanding.overdueTotal),
+        })
+      : t("pendingCount", { count: outstanding.count })
+  } · ${t("outstandingVatHint")}`;
+  const marginSecondary =
+    netProfit.marginPercent === null
+      ? ""
+      : t("marginLabel", {
+          value: formatPercent(netProfit.marginPercent, numberFormat),
+        });
+
+  // The three smaller cards share the size the longest of them needs.
+  const sharedChars = Math.max(
+    money(data.outstanding.value).length,
+    money(data.expenses.value).length,
+    money(data.netProfit.value).length,
+  );
+
   return (
     <div className={isPending ? "opacity-60 transition-opacity" : ""}>
       <div className="mb-6">
@@ -116,32 +145,38 @@ export function DashboardClient({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KpiCard
           label={t("revenue")}
-          value={formatCurrencyCompact(data.revenue.value, "EUR")}
+          value={money(data.revenue.value)}
           icon={TrendingUp}
           changePercent={data.revenue.changePercent}
           secondary={data.revenue.secondary}
+          comparisonLabel={data.comparisonLabel}
           variant="hero"
         />
         <KpiCard
           label={t("outstanding")}
-          value={formatCurrencyCompact(data.outstanding.value, "EUR")}
+          value={money(data.outstanding.value)}
+          sizeChars={sharedChars}
           icon={Clock}
           changePercent={data.outstanding.changePercent}
-          secondary={data.outstanding.secondary}
+          secondary={outstandingSecondary}
         />
         <KpiCard
           label={t("expenses")}
-          value={formatCurrencyCompact(data.expenses.value, "EUR")}
+          value={money(data.expenses.value)}
+          sizeChars={sharedChars}
           icon={CreditCard}
           changePercent={data.expenses.changePercent}
           secondary={data.expenses.secondary}
+          comparisonLabel={data.comparisonLabel}
         />
         <KpiCard
           label={t("netProfit")}
-          value={formatCurrencyCompact(data.netProfit.value, "EUR")}
+          value={money(data.netProfit.value)}
+          sizeChars={sharedChars}
           icon={PiggyBank}
           changePercent={data.netProfit.changePercent}
-          secondary={data.netProfit.secondary}
+          secondary={marginSecondary}
+          comparisonLabel={data.comparisonLabel}
         />
       </div>
 
@@ -150,7 +185,7 @@ export function DashboardClient({
           {t("revenue")} vs {t("expenses")}
         </h3>
         {chartData.length > 0 ? (
-          <RevenueExpensesChart data={chartData} />
+          <RevenueExpensesChart data={chartData} currency={currency} />
         ) : (
           <div className="flex items-center justify-center h-[300px]">
             <p className="text-on-surface-variant text-sm">{t("noData")}</p>
@@ -167,6 +202,7 @@ export function DashboardClient({
             <ExpenseCategoryDonut
               data={data.expensesByCategory}
               totalExpenses={data.expenses.value}
+              currency={currency}
             />
           ) : (
             <div className="flex items-center justify-center h-[200px]">
@@ -179,7 +215,10 @@ export function DashboardClient({
             {t("revenue")}
           </h3>
           {data.revenueByClient.length > 0 ? (
-            <RevenueByClientBar data={data.revenueByClient} />
+            <RevenueByClientBar
+              data={data.revenueByClient}
+              currency={currency}
+            />
           ) : (
             <div className="flex items-center justify-center h-[200px]">
               <p className="text-on-surface-variant text-sm">{t("noData")}</p>

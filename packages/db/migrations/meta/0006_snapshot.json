@@ -1,5 +1,5 @@
 {
-  "id": "3fd6f10c-7800-4f3c-b397-5ef679c285c5",
+  "id": "d03f8047-395a-4f06-a546-502c85aef426",
   "prevId": "2ff3230e-2ead-4f57-b137-139cf65d63bc",
   "version": "7",
   "dialect": "postgresql",
@@ -245,111 +245,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.ai_chat_thread": {
-      "name": "ai_chat_thread",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "messages_json": {
-          "name": "messages_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_chat_thread_org_user_updated_idx": {
-          "name": "ai_chat_thread_org_user_updated_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_chat_thread_org_id_organisation_id_fk": {
-          "name": "ai_chat_thread_org_id_organisation_id_fk",
-          "tableFrom": "ai_chat_thread",
-          "tableTo": "organisation",
-          "columnsFrom": ["org_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ai_chat_thread_user_id_user_id_fk": {
-          "name": "ai_chat_thread_user_id_user_id_fk",
-          "tableFrom": "ai_chat_thread",
-          "tableTo": "user",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.ai_settings": {
       "name": "ai_settings",
       "schema": "",
@@ -389,6 +284,12 @@
         "api_key_last4": {
           "name": "api_key_last4",
           "type": "varchar(4)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "base_url": {
+          "name": "base_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

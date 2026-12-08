@@ -23,6 +23,9 @@ const STRICT_LIB_MODULES = [
   "ai-threads",
   "tool-catalogue",
   "documents",
+  "mailbox",
+  "mcp",
+  "document-fetch",
 ];
 
 const eslintConfig = [

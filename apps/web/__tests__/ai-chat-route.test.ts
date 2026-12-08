@@ -38,7 +38,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: getAiSettingsSecretMock,
   isAiChatEnabled: isAiChatEnabledMock,
 }));
@@ -71,6 +71,14 @@ vi.mock("@/lib/ai-threads/limits", async (importOriginal) => {
 });
 
 vi.mock("@/lib/reports/queries", () => ({}));
+
+vi.mock("@/lib/tool-catalogue", () => ({
+  getToolContext: async () => ({
+    now: () => new Date("2026-12-10T12:00:00Z"),
+    timeZone: "UTC",
+  }),
+  todayInZone: () => "2026-12-10",
+}));
 
 vi.mock("@/lib/expenses/draft-expenses", () => ({
   createDraftExpense: createDraftExpenseMock,
@@ -367,6 +375,42 @@ describe("POST /api/ai/chat", () => {
     expect(
       chunks.filter((c) => c.type === "text-delta").map((c) => c.delta),
     ).toEqual(["Hi"]);
+  });
+
+  it("passes the configured base URL to the chat model", async () => {
+    getAiSettingsSecretMock.mockResolvedValue({
+      enabled: true,
+      apiKey: "sk-test",
+      model: "m",
+      baseUrl: "https://llm.example.com/v1",
+    });
+    await post([userMessage("hi")]);
+
+    expect(createChatModelMock).toHaveBeenCalledWith(
+      "sk-test",
+      "m",
+      "https://llm.example.com/v1",
+    );
+  });
+
+  it("cancels the upstream call when the client disconnects", async () => {
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ id: threadId, message: userMessage("hi") }),
+        signal: controller.signal,
+      }),
+    );
+    await parseUiStreamChunks(response);
+
+    const upstream = model.doStreamCalls[0].abortSignal;
+    expect(upstream?.aborted).toBe(false);
+    controller.abort();
+    expect(upstream?.aborted).toBe(true);
   });
 
   it("gives accountants no write tools", async () => {

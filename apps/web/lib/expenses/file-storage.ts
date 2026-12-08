@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from "crypto";
 import { createLogger } from "@/lib/logging";
-import { isOrgTempKey, resolveLocalPath, safeExtension } from "@/lib/storage";
+import {
+  isOrgStorageKey,
+  isOrgTempKey,
+  resolveLocalPath,
+  safeExtension,
+} from "@/lib/storage";
 
 const log = createLogger("file-storage");
 
@@ -303,6 +308,41 @@ export function isMissingFileError(err: unknown): boolean {
   );
 }
 
+/**
+ * Stores a file a user added to an expense at
+ * `<orgId>/expenses/<expenseId>/<attachmentId>.<ext>`. The attachment id is in
+ * the key, so a second file never overwrites the first. `ext` comes from the
+ * detected file type, never from the file name.
+ */
+export async function storeExpenseFile(
+  orgId: string,
+  expenseId: string,
+  attachmentId: string,
+  buffer: Buffer,
+  ext: string,
+): Promise<string> {
+  const key = `${orgId}/expenses/${expenseId}/${attachmentId}.${ext}`;
+  if (!isOrgStorageKey(orgId, key)) throw new Error("Invalid file key");
+
+  if (useS3) {
+    const { s3Client, BUCKET, PutObjectCommand } = await s3();
+    await s3Client.send(
+      new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: buffer }),
+    );
+  } else {
+    const { mkdir, writeFile, dirname } = await fs();
+    const target = resolveLocalPath(key);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+  }
+  return key;
+}
+
+/** Deletes one stored file by key. A file that is already gone is not an error. */
+export async function deleteStoredFile(key: string): Promise<void> {
+  await deleteTempFile(key);
+}
+
 export async function deleteTempFile(key: string): Promise<void> {
   const backend = useS3 ? "s3" : "local";
 
@@ -321,4 +361,21 @@ export async function deleteTempFile(key: string): Promise<void> {
     if (isMissingFileError(err)) return;
     throw err;
   }
+}
+
+/**
+ * Removes one source file. Only a key under the organisation's own
+ * `sources/` folder is accepted; anything else throws. A file that is already
+ * gone is not an error.
+ */
+export async function deleteSourceFile(
+  orgId: string,
+  key: string,
+): Promise<void> {
+  if (!key.startsWith(`${orgId}/sources/`) || key.includes("..")) {
+    throw new Error(
+      "deleteSourceFile: key is not in the organisation's folder",
+    );
+  }
+  await deleteTempFile(key);
 }

@@ -6,16 +6,15 @@ import {
   isStepCount,
   streamText,
 } from "ai";
-import {
-  getAiSettingsSecret,
-  isAiChatEnabled,
-} from "@/lib/actions/ai-settings";
-import { AI_STREAM_FAILURE_TEXT, isFeatureEnabled } from "@/lib/ai";
+import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
+import { isFeatureEnabled } from "@/lib/ai";
+import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 import { createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
 import { prepareTurn, saveOnEnd } from "@/lib/ai-threads";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -92,7 +91,11 @@ export async function POST(req: Request): Promise<Response> {
 
   // Set up before the turn is saved: a failure here must leave the thread
   // as it was, so the user's retry (or approval) still works.
-  const model = await createChatModel(settings.apiKey, settings.model);
+  const model = await createChatModel(
+    settings.apiKey,
+    settings.model,
+    settings.baseUrl,
+  );
   const system = await getSystemPrompt(session);
 
   const turn = await prepareTurn(orgId, session.user.id, await readBody(req));
@@ -101,9 +104,11 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
+  const toolContext = await getToolContext(session);
   const tools = createTools(orgId, {
     role: session.role,
     countryCode: session.org.countryCode,
+    today: todayInZone(toolContext.now(), toolContext.timeZone),
   });
   const messages = await convertToModelMessages(turn.messages, {
     tools,
@@ -116,6 +121,8 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     tools,
     stopWhen: isStepCount(5),
+    // A client disconnect cancels the upstream call.
+    abortSignal: req.signal,
     toolApproval: {
       createDraftExpense: "user-approval",
       createDraftInvoice: "user-approval",

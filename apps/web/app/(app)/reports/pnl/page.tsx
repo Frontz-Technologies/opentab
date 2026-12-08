@@ -25,7 +25,11 @@ export default async function PnlPage() {
       />
       <main className="px-8 py-8 max-w-7xl mx-auto">
         <ReportsTabs active="pnl" provider={provider} />
-        <PnlClient defaultStart={startDate} defaultEnd={endDate} />
+        <PnlClient
+          defaultStart={startDate}
+          defaultEnd={endDate}
+          currency={session.org.defaultCurrency}
+        />
       </main>
     </>
   );

@@ -902,6 +902,9 @@ export async function clearOrgData(
   await db
     .delete(schema.connectorSyncStates)
     .where(eq(schema.connectorSyncStates.orgId, orgId));
+  await db
+    .delete(schema.mailboxAccounts)
+    .where(eq(schema.mailboxAccounts.orgId, orgId));
 
   // expenses + line items + attachments
   await db.execute(sql`

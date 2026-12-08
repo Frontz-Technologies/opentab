@@ -6,7 +6,8 @@ import { UserCircle2 } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Field, inputClass } from "@/components/forms/form-field";
-import { updateProfile, changePassword } from "./actions";
+import { authClient } from "@/lib/auth-client";
+import { updateProfile } from "./actions";
 
 interface AccountFormProps {
   initialData: {
@@ -42,16 +43,33 @@ export function AccountForm({ initialData }: AccountFormProps) {
     });
   }
 
+  // Goes through the auth route, not a server action: the response carries the
+  // new session cookie, and no page renders with the old one in between.
   function handlePasswordSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const currentPassword = String(formData.get("currentPassword") ?? "");
+    const newPassword = String(formData.get("newPassword") ?? "");
+    if (newPassword !== formData.get("confirmPassword")) {
+      showToast("error", t("passwordMismatch"));
+      return;
+    }
     startTransition(async () => {
-      const result = await changePassword(formData);
-      if (result.success) {
+      const { error } = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+      if (!error) {
         showToast("success", t("passwordChanged"));
-        (e.target as HTMLFormElement).reset();
+        form.reset();
+      } else if (error.code === "PASSWORD_TOO_SHORT") {
+        showToast("error", t("passwordTooShort"));
+      } else if (error.code === "INVALID_PASSWORD") {
+        showToast("error", t("wrongPassword"));
       } else {
-        showToast("error", t(result.error ?? "wrongPassword"));
+        showToast("error", t("passwordChangeFailed"));
       }
     });
   }
