@@ -70,6 +70,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     n: number;
   } | null>(null);
   const chatRef = useRef<UseChatHelpers<UIMessage> | null>(null);
+  // Counts restores, so the input can tell a new one from one it has seen.
+  const restoreCount = useRef(0);
 
   // The server refused the last message or approval. Show the stored thread
   // again and give typed text back; nothing is resent by itself.
@@ -87,7 +89,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     else if (current && last?.role === "assistant")
       // Offline too: show the card as unanswered, so it can be answered again.
       current.setMessages([...current.messages.slice(0, -1), reopened(last)]);
-    if (text) setRestoredText((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
+    if (text) setRestoredText({ text, n: ++restoreCount.current });
   }
 
   const chat = useChat({
