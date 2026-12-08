@@ -50,11 +50,10 @@ export async function createChatModel(
 }
 
 /**
- * Provider options for the chat route. The Responses API of the default
- * provider otherwise sends earlier replies as `item_reference` ids, which a
- * stateless gateway cannot resolve: the model would lose its own replies.
- * `store: false` sends them in full. A custom base URL uses the chat model,
- * which never sends references, so it gets no extra field.
+ * Makes the SDK send the chat's earlier replies in full. On the default
+ * provider it would send them as `item_reference` ids, which a stateless
+ * gateway cannot resolve, so the model would lose its own replies. A custom
+ * base URL uses the chat-completions model, which has no references.
  */
 export function chatProviderOptions(baseUrl?: string) {
   return baseUrl ? undefined : { openai: { store: false } };
