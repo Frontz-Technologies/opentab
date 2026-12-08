@@ -21,6 +21,7 @@ import { percentChange, resolveReclaimsVat } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
+import { loadVatCardData } from "./vat-card-data";
 
 export async function getDashboardData(
   period: PeriodKey,
@@ -144,6 +145,7 @@ export async function getDashboardData(
         countryCode: session.org.countryCode,
         currency: session.org.defaultCurrency,
         vatRegistered: session.org.vatRegistered !== false,
+        vat: await loadVatCardData(ctx, session.org),
         period,
         today,
         periodUnfinished: unfinished,
