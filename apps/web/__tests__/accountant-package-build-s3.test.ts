@@ -118,7 +118,9 @@ describe("accountant package build on S3 storage", () => {
     s3.send.mockRejectedValue(new Error("storage down"));
     const pkg = await newPackage();
 
-    await expect(buildPackage(org.orgId, pkg.id)).rejects.toThrow();
+    await expect(buildPackage(org.orgId, pkg.id)).rejects.toThrow(
+      "storage down",
+    );
 
     const [row] = await db
       .select()

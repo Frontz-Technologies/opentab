@@ -1630,8 +1630,8 @@
       "failedHint": "The build failed. Check that the PDF service is running, then build again."
     },
     "missingFile": {
-      "title": "Documents without a file",
-      "intro": "These documents have no file attached. Add the files and build the package again.",
+      "title": "Documents to look at",
+      "intro": "Lines marked To check are documents not matched to an invoice or an expense; their files are in the to-check folder. For any other line, add the files and build the package again.",
       "leftOut": "Cancelled and draft documents are left out on purpose.",
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Issued",

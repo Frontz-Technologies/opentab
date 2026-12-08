@@ -210,7 +210,7 @@ describe("accountant package build", () => {
       "external 0",
     );
     const missing = zip.get("MISSING.txt")!.toString("utf8");
-    expect(missing).toContain("Documents without a file");
+    expect(missing).toContain("Documents to look at");
     expect(missing).toContain("Received | 2026-03-15 | No File Ltd | S-4");
     expect(missing).not.toContain("Alpha");
   });
@@ -246,7 +246,7 @@ describe("accountant package build", () => {
       .where(eq(accountantPackages.id, pkg.id));
     const zip = await zipOf(row.filePath!);
     const text = zip.get("MISSING.txt")!.toString("utf8");
-    expect(text).toContain("Έγγραφα χωρίς αρχείο");
+    expect(text).toContain("Έγγραφα προς εξέταση");
     expect(text).toContain("Ληφθέντα | 2026-03-15 | Χωρίς αρχείο | G-1");
   });
 

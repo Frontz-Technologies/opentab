@@ -1,15 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  notExists,
-  notInArray,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
 import {
   creditNotes,
   expenseAttachments,
@@ -276,7 +265,7 @@ const stem = (name: string | null) =>
 /**
  * Source records of the month that never became an invoice or expense and
  * were not ignored. The day is the document date, else the day the mail
- * came. A record linked to an expense or invoice (by id or by its file) is
+ * came. A record linked to an expense or invoice (by id or through an attachment) is
  * not listed: it is already in the package as that document.
  */
 async function unmatchedEntries(
@@ -284,14 +273,6 @@ async function unmatchedEntries(
   period: string,
 ): Promise<PackageEntry[]> {
   const { from, to } = monthRange(period);
-  const onExpense = db
-    .select({ one: sql`1` })
-    .from(expenseAttachments)
-    .where(eq(expenseAttachments.inboundDocumentId, inboundDocuments.id));
-  const onInvoice = db
-    .select({ one: sql`1` })
-    .from(invoiceAttachments)
-    .where(eq(invoiceAttachments.inboundDocumentId, inboundDocuments.id));
   const rows = await db
     .select({
       id: inboundDocuments.id,
@@ -307,12 +288,8 @@ async function unmatchedEntries(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        isNull(inboundDocuments.matchedExpenseId),
-        isNull(inboundDocuments.matchedInvoiceId),
         gte(sourceDateSql, from),
         lte(sourceDateSql, to),
-        notExists(onExpense),
-        notExists(onInvoice),
       ),
     )
     .orderBy(asc(sourceDateSql), asc(inboundDocuments.id));
