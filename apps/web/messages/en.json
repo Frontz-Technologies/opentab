@@ -1381,7 +1381,7 @@
     "appLabel": "App",
     "hostLabel": "Fetched from",
     "redirectLabel": "Sends you back to",
-    "permission": "Read-only access to your organisation's books: invoices, clients and revenue. The app cannot create, change or delete anything.",
+    "permission": "Read-only access to your organisation's books: invoices, clients, expenses, VAT, tax estimate, sync status and documents. The app cannot create, change or delete anything.",
     "caution": "Anyone can publish an app under any name. Continue only if you started this connection and recognise the address above.",
     "allow": "Allow read-only access",
     "deny": "Deny",
