@@ -108,7 +108,8 @@
         "approval-responded": "Η απάντηση στάλθηκε",
         "output-available": "Ολοκληρώθηκε",
         "output-error": "Απέτυχε",
-        "output-denied": "Απορρίφθηκε"
+        "output-denied": "Απορρίφθηκε",
+        "unknown-outcome": "Δεν επιβεβαιώθηκε"
       }
     }
   },
