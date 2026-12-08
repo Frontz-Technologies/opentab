@@ -241,12 +241,34 @@ describe("AI tools", () => {
   });
 });
 
-describe("resolvePeriodRange with the user's date", () => {
-  it("defaults to the user's month, not the UTC month", async () => {
-    const { resolvePeriodRange } = await import("@/lib/ai/tools/shared");
-    // 01:00 on 1 Dec in Athens is still 30 Nov in UTC.
-    const range = resolvePeriodRange({ period: "month", today: "2026-12-01" });
-    expect(range.start.toISOString().slice(0, 10)).toBe("2026-12-01");
-    expect(range.end.toISOString().slice(0, 10)).toBe("2026-12-31");
+describe("summary tools with the user's date", () => {
+  it("default to the user's month, not the UTC month", async () => {
+    vi.resetAllMocks();
+    getRevenueMock.mockResolvedValue({ total: 0, count: 0 });
+    getRevenueByClientMock.mockResolvedValue([]);
+    getExpenseTotalMock.mockResolvedValue({ total: 0, count: 0 });
+    getExpensesByCategoryMock.mockResolvedValue([]);
+    getOutputVatMock.mockResolvedValue([]);
+    getInputVatMock.mockResolvedValue([]);
+    const { createTools } = await import("@/lib/ai/tools");
+    // 01:00 on 1 April in Athens is still 31 March in UTC; the user's day is 31 March.
+    const tools = createTools("org-1", { role: "owner", today: "2025-03-31" });
+    const options = { toolCallId: "tool-d", messages: [] };
+
+    await tools.getRevenueSummary.execute({ period: "month" }, options);
+    await tools.getExpenseSummary.execute({ period: "month" }, options);
+    await tools.getVatSummary.execute({ period: "month" }, options);
+
+    const days = (mock: typeof getRevenueMock) =>
+      mock.mock.calls[0]
+        .slice(1, 3)
+        .map((d: Date) => d.toISOString().slice(0, 10));
+    for (const mock of [
+      getRevenueMock,
+      getExpenseTotalMock,
+      getOutputVatMock,
+    ]) {
+      expect(days(mock)).toEqual(["2025-03-01", "2025-03-31"]);
+    }
   });
 });

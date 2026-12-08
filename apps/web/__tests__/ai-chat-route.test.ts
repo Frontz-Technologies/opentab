@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import {
   afterAll,
   beforeAll,
@@ -494,10 +495,12 @@ describe("POST /api/ai/chat", () => {
             }).pipeThrough(
               new TransformStream({
                 flush: async (controller) => {
-                  // Hold the stream open until the client has gone.
+                  // Hold the stream open until the client has gone, then
+                  // send the rest: it must not reach the saved reply.
                   await new Promise<void>((resolve) =>
                     abortSignal?.addEventListener("abort", () => resolve()),
                   );
+                  controller.enqueue(chunks[2] as never);
                   controller.error(new DOMException("aborted", "AbortError"));
                 },
               }),
@@ -516,7 +519,6 @@ describe("POST /api/ai/chat", () => {
     );
     const reader = response.body!.getReader();
     await reader.read();
-    await vi.waitFor(() => expect(response.body).toBeTruthy());
     await new Promise((resolve) => setTimeout(resolve, 100));
     controller.abort();
     await reader.cancel().catch(() => undefined);
@@ -622,6 +624,31 @@ describe("POST /api/ai/chat", () => {
 
     expect(error).toBeDefined();
     expect(JSON.stringify(error)).not.toContain("sk-secret");
+  });
+
+  it("logs a stream error without the message text", async () => {
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new Error("Acme invoice 4711 rejected sk-secret");
+        },
+      }),
+    );
+
+    await parseUiStreamChunks(await send(userMessage("hi")));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const logged = spies
+      .flatMap((spy) => spy.mock.calls)
+      .map((call) => inspect(call, { depth: 8 }))
+      .join("\n");
+    spies.forEach((spy) => spy.mockRestore());
+    expect(logged).toContain("AI chat stream error");
+    expect(logged).not.toContain("Acme");
+    expect(logged).not.toContain("sk-secret");
   });
 
   describe("saved threads", () => {
@@ -1052,6 +1079,48 @@ describe("POST /api/ai/chat", () => {
       const stored = await storedMessages();
       expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
       expect(JSON.stringify(stored[1])).toContain("Created.");
+    });
+
+    it("keeps the signal when the user refuses", async () => {
+      const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
+      const model = scriptedModel({ text: "Ok." });
+      createChatModelMock.mockReturnValue(model);
+
+      await (await send(approvalAnswer(chunks, { approved: false }))).text();
+
+      expect(model.doStreamCalls[0].abortSignal).toBeDefined();
+    });
+
+    it("never tells the model that an approved call without a result was denied or not made", async () => {
+      const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
+      // The state the thread is in when the user answered, then stopped and
+      // wrote again before the tool's result was saved.
+      const stored = await storedMessages();
+      const answered = approvalAnswer(chunks, { approved: true });
+      const part = answered.parts[1] as unknown as { approval: object };
+      stored[1].parts = stored[1].parts.map((p) =>
+        p.type === "tool-createDraftExpense"
+          ? ({
+              ...p,
+              state: "approval-responded",
+              approval: part.approval,
+            } as never)
+          : p,
+      );
+      await dbHolder.current
+        .update(aiChatThreads)
+        .set({ messagesJson: JSON.stringify(stored) })
+        .where(eq(aiChatThreads.id, threadId));
+      const model = scriptedModel({ text: "Let me check." });
+      createChatModelMock.mockReturnValue(model);
+
+      await (await send(userMessage("what happened?"))).text();
+
+      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+      expect(prompt).toContain("outcome of this call is not known");
+      expect(prompt).toContain("ask the user before making it again");
+      expect(prompt).not.toMatch(/denied|not made|was not/i);
     });
 
     it("does not run the tool again when the same approval is replayed", async () => {

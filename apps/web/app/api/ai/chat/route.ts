@@ -127,7 +127,7 @@ export async function POST(req: Request): Promise<Response> {
   });
 
   // Only an approved call has a tool to finish. A refusal can be stopped.
-  const answersApproval = turn.messages
+  const runsApprovedTool = turn.messages
     .at(-1)
     ?.parts.some(
       (part) =>
@@ -144,8 +144,8 @@ export async function POST(req: Request): Promise<Response> {
     stopWhen: isStepCount(5),
     // A client disconnect cancels the upstream call, except when this turn
     // answers an approval: the approved tool must finish and its result be
-    // saved, or the thread would say the draft was not made.
-    abortSignal: answersApproval ? undefined : req.signal,
+    // saved, or the thread would not know the draft was made.
+    abortSignal: runsApprovedTool ? undefined : req.signal,
     toolApproval: {
       createDraftExpense: "user-approval",
       createDraftInvoice: "user-approval",
@@ -161,15 +161,16 @@ export async function POST(req: Request): Promise<Response> {
     messageCount: messages.length,
   });
 
+  const save = saveOnEnd(
+    orgId,
+    session.user.id,
+    turn.threadId,
+    turn.messages.at(-1)!.id,
+  );
   const uiStream = result.toUIMessageStream({
     originalMessages: turn.messages,
     generateMessageId,
-    onEnd: saveOnEnd(
-      orgId,
-      session.user.id,
-      turn.threadId,
-      turn.messages.at(-1)!.id,
-    ),
+    onEnd: save,
     onError: (error) => {
       log.error("AI chat stream error", {
         orgId,
