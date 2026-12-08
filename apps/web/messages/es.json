@@ -1588,7 +1588,7 @@
       "andMore": "y {count} más",
       "unmatched": "Por revisar",
       "unmatchedTitle": "Documentos por revisar",
-      "unavailable": "{count} documentos emitidos de la agencia tributaria no tienen archivo disponible. No hay nada que añadir.",
+      "unavailable": "{count, plural, one {# documento emitido de la agencia tributaria no tiene archivo disponible.} other {# documentos emitidos de la agencia tributaria no tienen archivo disponible.}} No hay nada que añadir.",
       "unnamed": "Documento sin nombre"
     },
     "section": {

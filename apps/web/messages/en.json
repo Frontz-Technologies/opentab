@@ -1588,7 +1588,7 @@
       "andMore": "and {count} more",
       "unmatched": "To check",
       "unmatchedTitle": "Documents to check",
-      "unavailable": "{count} issued documents from the tax office have no file available. There is nothing to add for them.",
+      "unavailable": "{count, plural, one {# issued document from the tax office has no file available. There is nothing to add for it.} other {# issued documents from the tax office have no file available. There is nothing to add for them.}}",
       "unnamed": "Unnamed document"
     },
     "section": {
