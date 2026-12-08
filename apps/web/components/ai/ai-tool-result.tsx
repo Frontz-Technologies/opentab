@@ -1,6 +1,6 @@
 "use client";
 
-import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-threads/unknown-outcome";
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";

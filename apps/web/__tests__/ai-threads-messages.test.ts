@@ -1,4 +1,4 @@
-import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-threads/unknown-outcome";
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { describe, expect, it } from "vitest";
 import { validateUIMessages, type UIMessage } from "ai";
 import {

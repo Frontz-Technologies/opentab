@@ -1,4 +1,4 @@
-import { UNKNOWN_OUTCOME_TEXT } from "./unknown-outcome";
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import type { UIMessage } from "ai";
 import { hasVisibleText } from "@/lib/visible-text";
 import { AI_THREAD_LIMITS } from "./limits";
