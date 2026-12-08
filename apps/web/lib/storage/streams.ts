@@ -51,6 +51,8 @@ export async function putFileStream(
     await new Upload({
       client: s3Client,
       params: { Bucket: BUCKET, Key: key, Body: stream },
+      // One 5 MB part at a time. The default of four holds 20 MB in memory.
+      queueSize: 1,
     }).done();
     return;
   }
