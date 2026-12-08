@@ -22,6 +22,15 @@ export {
   saveThread,
 } from "./store";
 
+/** Pure helpers on the stored history. */
+export {
+  deriveTitle,
+  mergeIncomingMessage,
+  placeReply,
+  sanitizeForSave,
+  shortenReply,
+} from "./messages";
+
 export { AI_THREAD_LIMITS } from "./limits";
 export type {
   LoadedThread,
