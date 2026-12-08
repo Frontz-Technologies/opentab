@@ -20,6 +20,7 @@ const STRICT_LIB_MODULES = [
   "storage",
   "fx",
   "net-safety",
+  "ai-threads",
   "tool-catalogue",
   "documents",
   "accountant-package",

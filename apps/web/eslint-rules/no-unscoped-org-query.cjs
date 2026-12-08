@@ -9,6 +9,7 @@
 const ORG_OWNED_TABLES = new Set([
   "accountantPackages",
   "activities",
+  "aiChatThreads",
   "aiSettings",
   "connectorSyncStates",
   "contacts",
