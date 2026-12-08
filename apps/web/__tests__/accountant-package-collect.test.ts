@@ -61,11 +61,11 @@ describe("collectPackageDocuments invoice files", () => {
     });
   });
 
-  it("uses the stored file of an external invoice, else reports it missing", async () => {
+  it("uses the stored file of an external invoice, else marks it unavailable", async () => {
     const withFile = await seedInvoice(db, org, { origin: "external" });
     await attachToInvoice(db, withFile.id, `${org.orgId}/invoices/b.pdf`);
     const without = await seedInvoice(db, org, { origin: "external" });
     expect(await sourceOf(withFile.id)).toMatchObject({ kind: "stored" });
-    expect(await sourceOf(without.id)).toEqual({ kind: "missing" });
+    expect(await sourceOf(without.id)).toEqual({ kind: "unavailable" });
   });
 });

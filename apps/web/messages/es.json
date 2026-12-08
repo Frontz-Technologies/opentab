@@ -1575,7 +1575,10 @@
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Emitidos",
       "received": "Recibidos",
-      "none": "-"
+      "none": "-",
+      "unmatched": "Por revisar",
+      "unmatchedFolder": "por-revisar",
+      "noFileAvailable": "{count} documentos emitidos de la agencia tributaria no tienen archivo disponible. No hay nada que añadir."
     }
   },
   "syncNotice": {

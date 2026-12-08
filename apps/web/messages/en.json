@@ -1575,7 +1575,10 @@
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Issued",
       "received": "Received",
-      "none": "-"
+      "none": "-",
+      "unmatched": "To check",
+      "unmatchedFolder": "to-check",
+      "noFileAvailable": "{count} issued documents from the tax office have no file available. There is nothing to add for them."
     }
   },
   "syncNotice": {
