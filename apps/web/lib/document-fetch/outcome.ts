@@ -31,6 +31,10 @@ export function classifyOutcome(
       return { state: "unavailable", reason: "too_large" };
     case "not_a_pdf":
       return { state: "unavailable", reason: "not_a_pdf" };
+    case "login_required":
+      return { state: "unavailable", reason: "login_required" };
+    case "ambiguous_links":
+      return { state: "unavailable", reason: "ambiguous_links" };
     case "html":
       return notThereYet("html_no_pdf_link", attempts);
     case "http":

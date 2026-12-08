@@ -21,6 +21,14 @@ describe("classifyOutcome", () => {
         reason: "login_required",
       });
     }
+    expect(classifyOutcome({ kind: "login_required" }, 1)).toEqual({
+      state: "unavailable",
+      reason: "login_required",
+    });
+    expect(classifyOutcome({ kind: "ambiguous_links" }, 1)).toEqual({
+      state: "unavailable",
+      reason: "ambiguous_links",
+    });
     expect(classifyOutcome({ kind: "http", status: 400 }, 1)).toMatchObject({
       state: "unavailable",
     });
