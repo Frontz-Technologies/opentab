@@ -22,7 +22,19 @@ const PUSH_TIMEOUT_MS = 2 * 60_000;
 const url = process.env.DATABASE_URL;
 if (!url) fail("DATABASE_URL is not set");
 
-const sql = postgres(url, { max: 1, onnotice: () => {}, connect_timeout: 30 });
+// lock_timeout: a migration that waits on a table lock (a running backup)
+// fails and rolls back instead of blocking the deploy for good.
+const sql = postgres(url, {
+  max: 1,
+  onnotice: () => {},
+  connect_timeout: 30,
+  connection: { lock_timeout: 60_000 },
+});
+
+// Newest migration a push-made database can be baselined at. Push brings the
+// schema to the current code, so recording later migrations as applied would
+// skip any data SQL they hold.
+const BASELINE_WHEN = 1796722752543;
 
 function fail(message) {
   console.error(`db:deploy failed: ${message}`);
@@ -112,6 +124,14 @@ try {
     ? (await sql`select 1 from drizzle.__drizzle_migrations limit 1`).length > 0
     : false;
   if (has_tables && !has_history) {
+    if (
+      readMigrationFiles({ migrationsFolder }).at(-1).folderMillis >
+      BASELINE_WHEN
+    ) {
+      throw new Error(
+        "tables but no migration history, and newer migrations exist: deploy the release that introduced db:deploy first",
+      );
+    }
     console.log(
       "db:deploy: tables but no migration history, running the last push",
     );
@@ -121,8 +141,25 @@ try {
     await migrate(drizzle(sql), { migrationsFolder });
     console.log("db:deploy: migrations applied");
   }
+  // The migrator silently skips a migration whose `when` is not later than the
+  // newest applied one: fail instead of reporting success.
+  const done = new Set(
+    (await sql`select created_at from drizzle.__drizzle_migrations`).map((r) =>
+      String(r.created_at),
+    ),
+  );
+  const skipped = readMigrationFiles({ migrationsFolder }).filter(
+    (f) => !done.has(String(f.folderMillis)),
+  );
+  if (skipped.length) {
+    throw new Error(
+      `${skipped.length} migration(s) skipped: \`when\` is not later than the newest applied one`,
+    );
+  }
 } catch (err) {
   await sql.end({ timeout: 5 }).catch(() => {});
-  fail(scrub(err?.message ?? err));
+  // drizzle wraps the Postgres error: its message is only the failed query.
+  const cause = err?.cause?.message ? `: ${err.cause.message}` : "";
+  fail(scrub(`${err?.message ?? err}${cause}`));
 }
 await sql.end({ timeout: 5 });

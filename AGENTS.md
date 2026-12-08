@@ -92,17 +92,17 @@ e2e/                    # Playwright end-to-end tests (specs + helpers.ts shared
 
 ## Commands
 
-| Task             | Command                                                                                                                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start everything | `docker compose -f docker/docker-compose.dev.yml up`                                                                                                                                                                |
-| Dev server only  | `pnpm dev` (turbo: web + job worker; needs Postgres and Redis running separately)                                                                                                                                   |
-| Build            | `pnpm build`                                                                                                                                                                                                        |
-| Unit tests       | `pnpm test`                                                                                                                                                                                                         |
-| E2E tests        | `pnpm e2e` (locally Playwright builds and starts the app itself; needs Postgres + Redis)                                                                                                                            |
-| Format           | `pnpm format`                                                                                                                                                                                                       |
-| Lint             | `pnpm lint`                                                                                                                                                                                                         |
-| DB schema sync   | `pnpm db:push` — applies the Drizzle schema to your local dev DB only (dev entrypoint, e2e setup). Never run it against a shared or production DB.                                                                  |
-| DB migration     | `pnpm db:generate` after a schema change — commit the generated SQL in `packages/db/migrations/`. Deploys (`docker/entrypoint.sh`, compose `db-sync`, e2e CI) run `pnpm db:deploy`, which applies those migrations. |
+| Task             | Command                                                                                                                                                                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start everything | `docker compose -f docker/docker-compose.dev.yml up`                                                                                                                                                                                     |
+| Dev server only  | `pnpm dev` (turbo: web + job worker; needs Postgres and Redis running separately)                                                                                                                                                        |
+| Build            | `pnpm build`                                                                                                                                                                                                                             |
+| Unit tests       | `pnpm test`                                                                                                                                                                                                                              |
+| E2E tests        | `pnpm e2e` (locally Playwright builds and starts the app itself; needs Postgres + Redis)                                                                                                                                                 |
+| Format           | `pnpm format`                                                                                                                                                                                                                            |
+| Lint             | `pnpm lint`                                                                                                                                                                                                                              |
+| DB schema sync   | `pnpm db:push` — applies the Drizzle schema to your local dev DB only (dev entrypoint, e2e setup). Never run it against a shared or production DB.                                                                                       |
+| DB migration     | `pnpm db:generate` after a schema change — commit the generated SQL in `packages/db/migrations/`. Deploys (`docker/entrypoint.sh`, compose `db-sync`, e2e CI) run `pnpm --filter @opentab/db db:deploy`, which applies those migrations. |
 
 ---
 
