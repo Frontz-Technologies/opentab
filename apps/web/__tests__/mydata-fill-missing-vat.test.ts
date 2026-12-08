@@ -240,4 +240,42 @@ describe("filling in the VAT of an expense that a mail made", () => {
       ["24.00", "24.00"],
     ]);
   });
+
+  it("Use myDATA values on an amount flag also gives the VAT; a VAT already entered stays, scaled", async () => {
+    for (const hasVat of [false, true]) {
+      const orgId = await seedOrg(db(), `fill-${++slug}`);
+      await mail(orgId, { ...read, amount: "130.00" });
+      if (hasVat) {
+        const { expense: e } = await expense(orgId);
+        await db()
+          .update(expenseItems)
+          .set({ taxRate: "13.00", taxAmount: "14.96" })
+          .where(eq(expenseItems.expenseId, e.id));
+      }
+      await dispatchInvoice(ctx(orgId), taxOffice());
+      const [flag] = await db()
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId));
+      expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+
+      const out = await resolveFlag(
+        orgId,
+        flag.id,
+        "use_source",
+        fillMissingVat,
+      );
+      expect(out).toEqual({ kind: "resolved" });
+      const { expense: e, items } = await expense(orgId);
+      expect(e.total).toBe("124.00");
+      if (hasVat) {
+        expect(items.map((i) => i.taxRate)).toEqual(["13.00"]);
+      } else {
+        expect(e.taxAmount).toBe("24.00");
+        expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
+          ["24.00", "24.00"],
+        ]);
+      }
+    }
+  });
 });

@@ -20,9 +20,19 @@ import {
  * add up to the expense's own total. Safe to repeat: once filled, the VAT is
  * no longer missing.
  */
-export const fillMissingVat: AfterLink = async (tx, row, expenseId) => {
+export const fillMissingVat: AfterLink = async (
+  tx,
+  row,
+  expenseId,
+  options,
+) => {
   if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED) return;
-  const expense = await lockExpenseWithMissingVat(tx, row.orgId, expenseId);
+  const expense = await lockExpenseWithMissingVat(
+    tx,
+    row.orgId,
+    expenseId,
+    options?.allowEdited,
+  );
   if (!expense) return;
   if (
     row.currency &&
