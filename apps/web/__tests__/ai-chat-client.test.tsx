@@ -281,6 +281,7 @@ describe("AI chat client", () => {
           id: "a1",
           role: "assistant",
           parts: [
+            { type: "text", text: "Server copy" },
             {
               type: "tool-createDraftExpense",
               toolCallId: "call-1",
@@ -297,6 +298,7 @@ describe("AI chat client", () => {
     });
 
     await vi.waitFor(() => expect(loadMock).toHaveBeenCalled());
+    expect(await screen.findByText("Server copy")).toBeTruthy();
     await vi.waitFor(() =>
       expect(screen.queryByText("Answer sent")).toBeNull(),
     );
@@ -400,6 +402,110 @@ describe("AI chat client", () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     });
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+
+  /** Shows a pending approval card, then answers the next request with `next`. */
+  async function approvalCardThenFail(next: Response) {
+    const first = controlledResponse();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(first.response)
+      .mockResolvedValueOnce(next);
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    await sendQuestion("add an expense");
+    await act(async () => {
+      first.push({ type: "start" });
+      first.push({ type: "start-step" });
+      first.push({
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "createDraftExpense",
+        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+      });
+      first.push({
+        type: "tool-approval-request",
+        approvalId: "approval-1",
+        toolCallId: "call-1",
+      });
+      first.push({ type: "finish-step" });
+      first.push({ type: "finish" });
+      first.push("[DONE]");
+      first.close();
+    });
+    await screen.findByText("Create draft expense");
+    return fetchMock;
+  }
+
+  it("shows the result when another tab already answered the approval", async () => {
+    const fetchMock = await approvalCardThenFail(
+      new Response("No matching approval", { status: 400 }),
+    );
+    loadMock.mockResolvedValue({
+      id: "any",
+      title: "t",
+      messages: [
+        { id: "u1", role: "user", parts: [{ type: "text", text: "add" }] },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-createDraftExpense",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+              output: { created: true },
+              approval: { id: "approval-1", approved: true },
+            },
+            { type: "text", text: "Done in the other tab." },
+          ],
+        },
+      ],
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    expect(await screen.findByText("Done in the other tab.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not open the card again when the thread was deleted", async () => {
+    const fetchMock = await approvalCardThenFail(
+      new Response("Not Found", { status: 404 }),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(loadMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the text back each time a message is refused", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () => new Response("message_too_long", { status: 413 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    const input = () =>
+      screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement;
+
+    await sendQuestion("first long text");
+    await vi.waitFor(() => expect(input().value).toBe("first long text"));
+    await sendQuestion("second long text");
+
+    await vi.waitFor(() => expect(input().value).toBe("second long text"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("opens the picked thread at its newest message", async () => {

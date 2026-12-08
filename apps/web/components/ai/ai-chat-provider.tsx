@@ -39,7 +39,7 @@ const transport = new DefaultChatTransport({
 });
 
 /** The message with every answered approval card open again. */
-function reopened(message: UIMessage): UIMessage {
+function reopenApprovals(message: UIMessage): UIMessage {
   return {
     ...message,
     parts: message.parts.map((part) =>
@@ -82,14 +82,18 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       last?.role === "user"
         ? last.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
         : "";
+    // The text is back in the input before the thread has been read.
+    if (text) setRestoredText({ text, n: ++restoreCount.current });
     const saved = await controls.loadMessages(threadId);
     if (current && saved) current.setMessages(saved);
     else if (current && last?.role === "user")
       current.setMessages(current.messages.slice(0, -1));
     else if (current && last?.role === "assistant")
       // Offline too: show the card as unanswered, so it can be answered again.
-      current.setMessages([...current.messages.slice(0, -1), reopened(last)]);
-    if (text) setRestoredText({ text, n: ++restoreCount.current });
+      current.setMessages([
+        ...current.messages.slice(0, -1),
+        reopenApprovals(last),
+      ]);
   }
 
   const chat = useChat({
@@ -107,6 +111,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
         last.parts.some(
           (part) => isToolUIPart(part) && part.state === "approval-responded",
         );
+      // The thread was deleted: there is no card left to answer.
+      if (error.message === "Not Found") return;
       if (
         error.message === "Conflict" ||
         error.message === "message_too_long" ||
