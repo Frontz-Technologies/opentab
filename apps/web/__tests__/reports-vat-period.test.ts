@@ -1,17 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { vatPeriodRange } from "@/lib/reports/vat-period";
 
-const q = (start: string, end: string, assumed = false) => ({
+const q = (start: string, end: string) => ({
   start,
   end,
   period: "quarterly",
-  assumed,
+  assumed: false,
 });
-const m = (start: string, end: string) => ({
+const m = (start: string, end: string, assumed = false) => ({
   start,
   end,
   period: "monthly",
-  assumed: false,
+  assumed,
 });
 
 describe("vatPeriodRange", () => {
@@ -35,10 +35,13 @@ describe("vatPeriodRange", () => {
   });
 
   it.each([null, undefined])(
-    "assumes quarterly and says so when the setting is %s",
+    "assumes monthly and says so when the setting is %s",
     (setting) => {
       expect(vatPeriodRange(setting, "2026-05-10")).toEqual(
-        q("2026-04-01", "2026-06-30", true),
+        m("2026-05-01", "2026-05-31", true),
+      );
+      expect(vatPeriodRange(setting, "2026-01-10", "previous")).toEqual(
+        m("2025-12-01", "2025-12-31", true),
       );
     },
   );

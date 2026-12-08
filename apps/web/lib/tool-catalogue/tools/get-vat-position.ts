@@ -70,7 +70,7 @@ export const getVatPositionTool = defineCatalogueTool({
   description:
     "VAT collected on sales (output), VAT paid on purchases (input) and the difference for the business's VAT filing period: which = current (default) or previous. " +
     "netPayable is output minus input; a negative value means a credit (direction says which). " +
-    "The period follows the business's own setting; period.source default_assumed means it was not set and quarterly is assumed. " +
+    "The period follows the business's own setting; period.source default_assumed means it was not set and monthly is assumed. " +
     "Read period.complete and meta.caveats before stating a figure as final: an open period can still change, and VAT credit carried forward is not included. " +
     "dataGaps counts documents that may be missing or in conflict (missing VAT, unprocessed source records, open flags).status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
     describeBasis(REVENUE_BASIS) +
