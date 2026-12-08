@@ -90,14 +90,23 @@ function userTextOf(incoming: Record<string, unknown>): string | null {
   return hasVisibleText(text) ? text : null;
 }
 
-/** Any approved call still waiting to run becomes a refusal, never a late run. */
-function denyUnresolvedApprovals(message: UIMessage): UIMessage {
+/** What the model is told about an approved call whose result was not saved. */
+export const UNKNOWN_OUTCOME_TEXT =
+  "The outcome of this call is not known. It may have been made. Look it up and ask the user before making it again.";
+
+/**
+ * An approved call still waiting for its result must never run late. It is
+ * closed with an error that says the outcome is unknown, not that the user
+ * said no or that nothing was done.
+ */
+function closeUnresolvedApprovals(message: UIMessage): UIMessage {
   const parts = message.parts.map((part) => {
     const approval = approvalOf(part);
     if (!approval || stateOf(part) !== "approval-responded") return part;
     return {
       ...part,
-      approval: { ...approval, approved: false, reason: "not completed" },
+      state: "output-error",
+      errorText: UNKNOWN_OUTCOME_TEXT,
     } as Part;
   });
   return { ...message, parts };
@@ -153,7 +162,7 @@ function mergeUserMessage(
     return { ok: false, code: "approval_pending" };
 
   const base =
-    last?.role === "assistant" ? denyUnresolvedApprovals(last) : last;
+    last?.role === "assistant" ? closeUnresolvedApprovals(last) : last;
   return {
     ok: true,
     messages: [
