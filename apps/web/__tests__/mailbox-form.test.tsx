@@ -131,6 +131,62 @@ describe("MailboxForm", () => {
     expect(screen.getByText(/Enter the password again/)).toBeTruthy();
   });
 
+  it("offers only the saved folder before a test, and the Inbox with a warning", () => {
+    show({ ...saved, folder: "INBOX" });
+    expect(
+      screen.getByText(/may hold mail that is not about invoices/),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "INBOX" })).toHaveLength(1);
+  });
+
+  it("fills the folder list with counts after a test and keeps the saved folder", async () => {
+    testMailbox.mockResolvedValue({
+      ok: true,
+      folders: [
+        { path: "INBOX", messages: 3 },
+        { path: "Receipts", messages: 600 },
+      ],
+    });
+    show(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Receipts (600 messages)" }),
+      ).toBeTruthy(),
+    );
+    expect(
+      screen.getByRole("button", { name: "INBOX (3 messages)" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Invoices" })).toBeTruthy();
+    expect(
+      screen.queryByText(/may hold mail that is not about invoices/),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Receipts (600 messages)" }),
+    );
+    expect(
+      screen.getByText(/may hold mail that is not about invoices/),
+    ).toBeTruthy();
+  });
+
+  it("offers a text field for the folder when the list was cut", async () => {
+    testMailbox.mockResolvedValue({
+      ok: true,
+      truncated: true,
+      folders: [{ path: "INBOX", messages: 3 }],
+    });
+    show(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Only the first 1 folders/)).toBeTruthy(),
+    );
+    expect(screen.getByText(/The list was cut/)).toBeTruthy();
+    const input = field("Folder to read");
+    expect(input.value).toBe("Invoices");
+    fireEvent.change(input, { target: { value: "Archive/2031" } });
+    expect(field("Folder to read").value).toBe("Archive/2031");
+  });
+
   it("words an error code and never echoes the typed password", async () => {
     testMailbox.mockResolvedValue({ ok: false, code: "auth_failed" });
     const { container } = show(saved);

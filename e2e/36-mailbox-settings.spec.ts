@@ -32,6 +32,8 @@ test.afterAll(async () => {
 });
 
 const field = (name: string) => page.getByLabel(name, { exact: true });
+// The settings layout renders the page twice (desktop and phone), one hidden.
+// Text that does not change with the form exists in both copies.
 const provider = () => page.getByRole("combobox", { name: "Mail provider" });
 
 test("a preset fills the server, port and security", async () => {
@@ -75,6 +77,9 @@ test("saved paused: the password never comes back", async () => {
   await field("Server").fill(PUBLIC_HOST);
   await field("User name").fill(USER);
   await field("Password").fill(PASSWORD);
+  await expect(
+    page.getByText(/may hold mail that is not about invoices/).first(),
+  ).toBeVisible();
   const reading = page.getByRole("switch", { name: "Read this mailbox" });
   await reading.click();
   await expect(reading).not.toBeChecked();
@@ -91,6 +96,13 @@ test("saved paused: the password never comes back", async () => {
   expect(bodies.some((b) => b.includes(PASSWORD))).toBe(false);
 });
 
+test("the list card shows the account as paused", async () => {
+  await page.goto("/settings/integrations");
+  await expect(
+    page.getByRole("link", { name: /Invoice mailbox/ }),
+  ).toContainText("Paused");
+});
+
 test("a changed server needs the password again, and nothing changes", async () => {
   await page.goto("/settings/integrations/mailbox");
   await field("Server").fill("1.1.1.1");
@@ -101,4 +113,18 @@ test("a changed server needs the password again, and nothing changes", async () 
   ).toBeVisible();
   await page.reload();
   await expect(field("Server")).toHaveValue(PUBLIC_HOST);
+});
+
+test("disconnect asks first, then returns to the empty state", async () => {
+  await page.goto("/settings/integrations/mailbox");
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByText("Disconnect this mailbox?")).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Disconnect" })
+    .click();
+  await expect(page.getByText("Mailbox disconnected")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
+  await expect(provider()).toContainText("Gmail");
 });

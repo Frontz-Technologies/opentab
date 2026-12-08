@@ -214,7 +214,8 @@
       "card": {
         "reading": "Reading",
         "paused": "Paused",
-        "notConnected": "Not connected"
+        "notConnected": "Not connected",
+        "needsAttention": "Needs attention"
       },
       "presetLabel": "Mail provider",
       "presetNames": {
@@ -249,6 +250,8 @@
       "save": "Save",
       "test": "Test connection",
       "testOk": "Connected. {count, plural, one {# folder} other {# folders}} found.",
+      "testCut": "Connected. Only the first {count} folders are listed.",
+      "folderListCut": "The list was cut, so type the folder name exactly as your mail provider shows it.",
       "saved": "Mailbox saved",
       "disconnect": "Disconnect",
       "disconnected": "Mailbox disconnected",

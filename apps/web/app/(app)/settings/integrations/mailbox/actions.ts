@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  deleteMailboxAccount,
   saveMailboxAccount,
   testMailboxConnection,
   type MailboxFolder,
@@ -16,7 +17,7 @@ import type { MailboxActionCode } from "./error-message";
  */
 export type SaveResult = { ok: true } | { ok: false; code: MailboxActionCode };
 export type TestResult =
-  | { ok: true; folders: MailboxFolder[] }
+  | { ok: true; folders: MailboxFolder[]; truncated: boolean }
   | { ok: false; code: MailboxActionCode };
 
 const SETTINGS_PATH = "/settings/integrations/mailbox";
@@ -56,5 +57,18 @@ export async function testMailbox(input: unknown): Promise<TestResult> {
 
   const outcome = await testMailboxConnection(orgId, parsed.data);
   if (outcome.kind === "error") return { ok: false, code: outcome.code };
-  return { ok: true, folders: outcome.folders };
+  return { ok: true, folders: outcome.folders, truncated: outcome.truncated };
+}
+
+/**
+ * Deletes the saved password and stops reading. Documents already created and
+ * files already received stay.
+ */
+export async function disconnectMailbox(): Promise<SaveResult> {
+  const orgId = await adminOrgId();
+  if (!orgId) return { ok: false, code: "forbidden" };
+
+  await deleteMailboxAccount(orgId);
+  refresh();
+  return { ok: true };
 }
