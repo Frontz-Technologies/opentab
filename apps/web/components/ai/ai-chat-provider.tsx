@@ -82,8 +82,6 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       last?.role === "user"
         ? last.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
         : "";
-    // The text is back in the input before the thread has been read.
-    if (text) setRestoredText({ text, n: ++restoreCount.current });
     const saved = await controls.loadMessages(threadId);
     if (current && saved) current.setMessages(saved);
     else if (current && last?.role === "user")
@@ -94,6 +92,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
         ...current.messages.slice(0, -1),
         reopenApprovals(last),
       ]);
+    if (text) setRestoredText({ text, n: ++restoreCount.current });
   }
 
   const chat = useChat({
