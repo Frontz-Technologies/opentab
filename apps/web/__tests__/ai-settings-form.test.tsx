@@ -79,9 +79,14 @@ describe("AiSettingsForm after saving", () => {
     expect(field("extractionModel").value).toBe("extract-model");
     expect(field("apiKey").value).toBe("sk-typed");
 
-    // The next save sends the same values again.
+    // The next save sends the same values again. The button is off until the
+    // first save has ended, which can be after its message shows.
     updateAiSettings.mockResolvedValue({ success: true });
-    fireEvent.click(screen.getByRole("button", { name: "Save AI settings" }));
+    const save = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Save AI settings",
+    });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
     await waitFor(() => expect(updateAiSettings).toHaveBeenCalledTimes(2));
     expect(updateAiSettings.mock.calls[1][0]).toMatchObject({
       chatModel: "chat-model",
