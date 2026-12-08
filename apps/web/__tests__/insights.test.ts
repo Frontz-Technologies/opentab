@@ -18,6 +18,7 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     revenueByClient: [],
     countryCode: null,
     period: "month",
+    periodUnfinished: false,
     ...overrides,
   };
 }
@@ -43,6 +44,16 @@ describe("revenueTrendInsight", () => {
   it("returns null when change < 10%", () => {
     const card = revenueTrendInsight(
       makeCtx({ revenue: { total: 10500, previousTotal: 10000 } }),
+    );
+    expect(card).toBeNull();
+  });
+
+  it("returns null while the period is unfinished, whatever the change", () => {
+    const card = revenueTrendInsight(
+      makeCtx({
+        revenue: { total: 1000, previousTotal: 10000 },
+        periodUnfinished: true,
+      }),
     );
     expect(card).toBeNull();
   });
@@ -272,6 +283,7 @@ describe("InsightCard.icon shape", () => {
       ],
       countryCode: "GR",
       period: "month",
+      periodUnfinished: false,
     };
     const cards = generateInsights(trippyCtx);
     expect(cards.length).toBeGreaterThan(0);

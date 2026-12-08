@@ -39,6 +39,7 @@ export {
   invoiceItems,
   INVOICE_STATUS,
   UNPAID_INVOICE_STATUSES,
+  isInvoiceOverdue,
   type Invoice,
   type NewInvoice,
   type InvoiceItem,
