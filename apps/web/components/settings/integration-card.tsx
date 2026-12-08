@@ -30,9 +30,7 @@ export function IntegrationCard({
         <p className="font-label text-sm font-semibold text-on-surface">
           {name}
         </p>
-        <p className="text-xs text-on-surface-variant truncate">
-          {description}
-        </p>
+        <p className="text-xs text-on-surface-variant">{description}</p>
       </div>
       <span
         className={`flex-shrink-0 font-label text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full ${
