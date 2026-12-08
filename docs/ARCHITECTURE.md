@@ -489,9 +489,11 @@ Tools are role-scoped: accountants see different capabilities than owners. Tool 
 
 ### Tool Catalogue
 
+The same tools are served to outside AI apps over MCP, read-only; see [mcp.md](mcp.md).
+
 `lib/tool-catalogue/` holds read-only tools that answer business questions with the same queries as the report pages (`lib/reports`). The chat route does not use it yet; it is the shared base for chat, MCP and dashboard widgets.
 
-- **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, MCP later) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.
+- **One entry point.** `executeTool(tool, ctx, rawInput)` parses the input, runs the handler, validates the output against the tool's `outputSchema`, caps it at 32 KB and logs name, org, duration and size (never arguments or output). Adapters (`adapters/ai-sdk.ts`, `adapters/mcp.ts`) and server code (`runCatalogueTool(name, ctx, input)`) call only this, so every caller gets identical numbers.
 - **Context is never model input.** `ToolContext` (org, user, role, locale, base currency, time zone, clock) is built on the server and closed over by the adapter. The schema the model sees has no org, user or role field.
 - **Basis on every output.** `meta` carries `currency`, `asOf`, `asOfDate` (in the user's time zone), `sources`, `lastSynced` and `basis` (date field, amounts with or without VAT, counted statuses, credit-note treatment). The basis and the tool descriptions read the constants in `lib/reports/basis.ts`, which the SQL in `lib/reports/queries.ts` also uses. To change what "revenue" or "unpaid" counts, change `basis.ts`.
 - **Caveats.** `meta.caveats` lists known limits of a figure (an estimate, an assumption, data that is not modelled) as a fixed `code` plus English text. Add a code to `CAVEAT_TEXT` in `meta.ts` instead of writing the limit into prose.

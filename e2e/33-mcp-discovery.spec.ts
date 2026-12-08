@@ -1,8 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 // The MCP endpoint is on in the e2e server (FEATURE_MCP=on). A full
-// sign-in and consent run needs a public https client document, so it is
-// covered by the unit tests and the manual client run; this spec checks what
+// sign-in and consent run is in 50-mcp-flow.spec.ts; this spec checks what
 // an outside program sees before it has a token.
 
 const RESOURCE_PATH = "/.well-known/oauth-protected-resource/api/mcp";

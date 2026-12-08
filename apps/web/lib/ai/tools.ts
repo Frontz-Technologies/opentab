@@ -11,6 +11,8 @@ import type { AiTool } from "@/lib/country/types";
 type CreateToolsOptions = {
   role: SessionContext["role"];
   countryCode?: string | null;
+  /** The user's calendar date (YYYY-MM-DD): the day "overdue" is measured on. */
+  today?: string;
 };
 
 function wrapCountryTool(tool: AiTool, orgId: string) {
@@ -29,7 +31,10 @@ export function createTools(
     getRevenueSummary: createGetRevenueSummaryTool(orgId),
     getExpenseSummary: createGetExpenseSummaryTool(orgId),
     getVatSummary: createGetVatSummaryTool(orgId),
-    getOutstandingInvoices: createGetOutstandingInvoicesTool(orgId),
+    getOutstandingInvoices: createGetOutstandingInvoicesTool(
+      orgId,
+      _options.today,
+    ),
   };
 
   const base =
