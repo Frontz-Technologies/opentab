@@ -1,0 +1,28 @@
+/**
+ * Accountant package module — the month checklist (which documents have a
+ * file and which do not) and the ZIP build that collects a month of issued
+ * and received documents for an accountant.
+ *
+ * It only collects documents that already exist. Nothing here issues an
+ * invoice or contacts a tax system.
+ *
+ * @example
+ *   import { getMonthChecklist, buildPackage } from "@/lib/accountant-package";
+ *
+ *   const checklist = await getMonthChecklist(orgId, "2026-03");
+ *   await buildPackage(orgId, packageId); // from the background job
+ */
+export {
+  createBuildingPackage,
+  getPackageForDownload,
+  listPackages,
+  markPackageFailed,
+} from "./packages";
+export {
+  defaultPeriod,
+  isFuturePeriod,
+  isValidPeriod,
+  monthRange,
+  periodSchema,
+} from "./period";
+export { packageStorageKey } from "./storage-key";
