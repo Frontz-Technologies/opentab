@@ -1567,6 +1567,17 @@
     "bannerText": "This connection is not encrypted. Passwords and tax-authority keys can be intercepted. Use HTTPS.",
     "dismiss": "Dismiss warning"
   },
+  "accountant": {
+    "missingFile": {
+      "title": "Documents without a file",
+      "intro": "These documents have no file attached. Add the files and build the package again.",
+      "leftOut": "Cancelled and draft documents are left out on purpose.",
+      "line": "{section} | {date} | {counterparty} | {number}",
+      "issued": "Issued",
+      "received": "Received",
+      "none": "-"
+    }
+  },
   "syncNotice": {
     "error": "{label}: the last read failed. {detail}",
     "stale": "{label} has read nothing for more than a day. Reading may have stopped.",

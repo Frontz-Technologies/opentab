@@ -12,6 +12,8 @@
  *   const checklist = await getMonthChecklist(orgId, "2026-03");
  *   await buildPackage(orgId, packageId); // from the background job
  */
+export { getMonthChecklist } from "./checklist";
+export type { MissingFileRow, MonthChecklist } from "./checklist";
 export {
   createBuildingPackage,
   getPackageForDownload,
