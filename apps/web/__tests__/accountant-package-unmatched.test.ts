@@ -108,6 +108,7 @@ describe("accountant package: unmatched source records", () => {
       record(org.orgId, "4", { issueDate: "2026-04-02" }),
       record(org.orgId, "5", {
         issueDate: "2026-03-07",
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
         matchedExpenseId: expense.id,
       }),
       record(other.orgId, "6", { issueDate: "2026-03-08" }),

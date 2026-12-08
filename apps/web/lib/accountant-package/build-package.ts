@@ -200,7 +200,8 @@ export async function buildPackage(
     for (const entry of withFile) {
       const source = await openSource(orgId, entry);
       if (source === null) {
-        missing.add(entry);
+        // An unmatched record is listed as "to check" either way.
+        if (entry.section !== "unmatched") missing.add(entry);
         continue;
       }
       await appendAndWait(archive, failure, source, nameOf.get(entry)!);

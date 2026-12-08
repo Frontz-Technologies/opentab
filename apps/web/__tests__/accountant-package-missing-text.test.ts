@@ -38,9 +38,9 @@ describe("renderMissingText", () => {
     const { t } = await loadMissingTranslator("en");
     expect(renderMissingText(t, lines)).toBe(
       [
-        "Documents without a file",
+        "Documents to look at",
         "",
-        "These documents have no file attached. Add the files and build the package again.",
+        "Lines marked To check are documents not matched to an invoice or an expense; their files are in the to-check folder. For any other line, add the files and build the package again.",
         "Cancelled and draft documents are left out on purpose.",
         "",
         "Received | 2026-03-15 | Supplier | S-4",
@@ -64,6 +64,6 @@ describe("renderMissingText", () => {
   it("uses English for an unknown locale", async () => {
     const { t, locale } = await loadMissingTranslator("de");
     expect(locale).toBe("en");
-    expect(renderMissingText(t, lines)).toContain("Documents without a file");
+    expect(renderMissingText(t, lines)).toContain("Documents to look at");
   });
 });
