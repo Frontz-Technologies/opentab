@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useChat, type UseChatHelpers } from "@ai-sdk/react";
+import { randomUUID } from "@/lib/random-uuid";
 import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
