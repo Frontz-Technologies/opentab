@@ -66,10 +66,14 @@ describe("getMonthChecklist", () => {
   it("counts documents, lists missing files and filters duplicate kinds", async () => {
     const checklist = await getMonthChecklist(org.orgId, PERIOD);
 
-    expect(checklist.counts).toEqual({ issued: 3, received: 2, missing: 2 });
-    expect(checklist.missing.map((m) => m.counterparty).sort()).toEqual([
+    expect(checklist.counts).toMatchObject({
+      issued: 3,
+      received: 2,
+      missing: 1,
+      unavailable: 1,
+    });
+    expect(checklist.missing.map((m) => m.counterparty)).toEqual([
       "No receipt",
-      "NoFile",
     ]);
     const kinds = checklist.exceptions.map((e) => e.kind);
     expect(kinds).not.toContain("issued_missing_pdf");
@@ -80,7 +84,13 @@ describe("getMonthChecklist", () => {
 
   it("returns nothing from another org", async () => {
     const checklist = await getMonthChecklist(other.orgId, "2026-06");
-    expect(checklist.counts).toEqual({ issued: 0, received: 0, missing: 0 });
+    expect(checklist.counts).toMatchObject({
+      issued: 0,
+      received: 0,
+      missing: 0,
+      unavailable: 0,
+      unmatched: 0,
+    });
     expect(checklist.missing).toEqual([]);
   });
 

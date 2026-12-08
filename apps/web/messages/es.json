@@ -1569,13 +1569,16 @@
   },
   "accountant": {
     "missingFile": {
-      "title": "Documentos sin archivo",
-      "intro": "Estos documentos no tienen archivo adjunto. Añada los archivos y cree el paquete de nuevo.",
+      "title": "Documentos a revisar",
+      "intro": "Las líneas «Por revisar» son documentos sin asociar a una factura o un gasto; sus archivos están en la carpeta por-revisar. En las demás líneas, añada los archivos y cree el paquete de nuevo.",
       "leftOut": "Los documentos cancelados y los borradores se dejan fuera a propósito.",
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Emitidos",
       "received": "Recibidos",
-      "none": "-"
+      "none": "-",
+      "unmatched": "Por revisar",
+      "unmatchedFolder": "por-revisar",
+      "noFileAvailable": "{count} documentos emitidos de la agencia tributaria no tienen archivo disponible. No hay nada que añadir."
     }
   },
   "syncNotice": {

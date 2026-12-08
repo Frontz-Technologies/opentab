@@ -4,22 +4,33 @@ import {
   expenseAttachments,
   expenses,
   invoiceAttachments,
+  inboundDocuments,
   invoices,
   CREDIT_NOTE_STATUS,
+  INBOUND_DOCUMENT_STATUS,
   INVOICE_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { sourceDateSql } from "@/lib/documents";
 import { monthRange } from "./period";
 
-export type PackageSection = "issued" | "received";
+/** `unmatched` holds source records that never became an invoice or expense. */
+export type PackageSection = "issued" | "received" | "unmatched";
 
 export type PackageSource =
   | { kind: "invoice-render"; id: string }
   | { kind: "credit-note-render"; id: string }
   | { kind: "stored"; key: string; mimeType: string; fileName: string }
-  | { kind: "missing" };
+  | { kind: "missing" }
+  // An invoice read from the tax office without a file: read-only here, so
+  // there is nothing to add.
+  | { kind: "unavailable" };
 
-export type DocumentType = "invoice" | "credit-note" | "expense";
+export type DocumentType =
+  | "invoice"
+  | "credit-note"
+  | "expense"
+  | "source-record";
 
 export type PackageEntry = {
   section: PackageSection;
@@ -130,7 +141,7 @@ async function issuedInvoiceEntries(
           ...base,
           source:
             r.origin === "external"
-              ? { kind: "missing" as const }
+              ? { kind: "unavailable" as const }
               : { kind: "invoice-render" as const, id: r.id },
         },
       ];
@@ -247,9 +258,65 @@ async function receivedEntries(
   });
 }
 
+/** File name without its extension, to name a record that has no supplier or number. */
+const stem = (name: string | null) =>
+  name ? name.replace(/\.[^./\\]{1,8}$/, "") : null;
+
+/**
+ * Source records of the month that never became an invoice or expense and
+ * were not ignored. The day is the document date, else the day the mail
+ * came. A record linked to an expense or invoice (by id or through an attachment) is
+ * not listed: it is already in the package as that document.
+ */
+async function unmatchedEntries(
+  orgId: string,
+  period: string,
+): Promise<PackageEntry[]> {
+  const { from, to } = monthRange(period);
+  const rows = await db
+    .select({
+      id: inboundDocuments.id,
+      date: sourceDateSql,
+      counterparty: inboundDocuments.counterpartyName,
+      number: inboundDocuments.documentNumber,
+      filePath: inboundDocuments.filePath,
+      fileName: inboundDocuments.fileName,
+      mimeType: inboundDocuments.mimeType,
+    })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        gte(sourceDateSql, from),
+        lte(sourceDateSql, to),
+      ),
+    )
+    .orderBy(asc(sourceDateSql), asc(inboundDocuments.id));
+  return rows.map((r) => ({
+    section: "unmatched" as const,
+    documentType: "source-record" as const,
+    documentId: r.id,
+    date: r.date,
+    counterparty: r.counterparty ?? (r.number ? null : stem(r.fileName)),
+    number: r.number,
+    source: storedSource(
+      orgId,
+      r.filePath
+        ? {
+            filePath: r.filePath,
+            mimeType: r.mimeType ?? "application/octet-stream",
+            fileName: r.fileName ?? "file",
+          }
+        : undefined,
+    ),
+  }));
+}
+
 /**
  * Everything that belongs in the package for one month: issued invoices
- * and credit notes (drafts and cancelled excluded) and received expenses.
+ * and credit notes (drafts and cancelled excluded), received expenses and
+ * the month's unmatched source records.
  * Each entry says where its file comes from, or that it has none. Every
  * query is scoped by `orgId`; attachment tables are joined through their
  * org-scoped parent.
@@ -258,14 +325,13 @@ export async function collectPackageDocuments(
   orgId: string,
   period: string,
 ): Promise<PackageEntry[]> {
-  const [invoiceEntries, creditNoteEntries, expenseEntries] = await Promise.all(
-    [
-      issuedInvoiceEntries(orgId, period),
-      issuedCreditNoteEntries(orgId, period),
-      receivedEntries(orgId, period),
-    ],
-  );
-  const entries = [...invoiceEntries, ...creditNoteEntries, ...expenseEntries];
+  const parts = await Promise.all([
+    issuedInvoiceEntries(orgId, period),
+    issuedCreditNoteEntries(orgId, period),
+    receivedEntries(orgId, period),
+    unmatchedEntries(orgId, period),
+  ]);
+  const entries = parts.flat();
   return entries.sort(
     (a, b) =>
       a.section.localeCompare(b.section) ||

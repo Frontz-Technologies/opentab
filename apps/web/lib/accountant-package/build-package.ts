@@ -148,11 +148,22 @@ export async function buildPackage(
   }
 
   const entries = await collectPackageDocuments(orgId, pkg.period);
-  const withFile = entries.filter((e) => e.source.kind !== "missing");
+  // The folder of the unmatched records is named in the creator's language.
+  const { t } = await loadMissingTranslator(
+    await creatorLocale(orgId, packageId),
+  );
+  const folderOf = (e: PackageEntry) =>
+    e.section === "unmatched" ? t("unmatchedFolder") : e.section;
+  const withFile = entries.filter(
+    (e) => e.source.kind !== "missing" && e.source.kind !== "unavailable",
+  );
+  const unavailable = entries.filter(
+    (e) => e.source.kind === "unavailable",
+  ).length;
   const names = uniqueNames(
     withFile.map(
       (e) =>
-        `${e.section}/${buildEntryName({
+        `${folderOf(e)}/${buildEntryName({
           date: e.date,
           counterparty: e.counterparty,
           number: e.number,
@@ -161,7 +172,12 @@ export async function buildPackage(
     ),
   );
   const nameOf = new Map(withFile.map((e, i) => [e, names[i]]));
-  const missing = new Set(entries.filter((e) => e.source.kind === "missing"));
+  // Unmatched records without a file are listed as "to check", not counted here.
+  const missing = new Set(
+    entries.filter(
+      (e) => e.source.kind === "missing" && e.section !== "unmatched",
+    ),
+  );
 
   const key = packageStorageKey(orgId, packageId);
   const archive = new ZipArchive({ zlib: { level: 6 } });
@@ -184,7 +200,8 @@ export async function buildPackage(
     for (const entry of withFile) {
       const source = await openSource(orgId, entry);
       if (source === null) {
-        missing.add(entry);
+        // An unmatched record is listed as "to check" either way.
+        if (entry.section !== "unmatched") missing.add(entry);
         continue;
       }
       await appendAndWait(archive, failure, source, nameOf.get(entry)!);
@@ -197,14 +214,12 @@ export async function buildPackage(
         });
       }
     }
-    if (missing.size > 0) {
-      const { t } = await loadMissingTranslator(
-        await creatorLocale(orgId, packageId),
-      );
-      const text = renderMissingText(
-        t,
-        entries.filter((e) => missing.has(e)),
-      );
+    // Unmatched records are always listed: they need a look even with a file.
+    const listed = entries.filter(
+      (e) => missing.has(e) || e.section === "unmatched",
+    );
+    if (listed.length > 0 || unavailable > 0) {
+      const text = renderMissingText(t, listed, unavailable);
       await appendAndWait(
         archive,
         failure,

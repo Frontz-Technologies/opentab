@@ -10,11 +10,12 @@ import {
 } from "./collect-documents";
 import { monthRange } from "./period";
 
-/** Exception kinds already shown as missing-file rows. */
+/** Exception kinds already shown as missing-file or to-check rows. */
 const MISSING_FILE_KINDS = new Set([
   "expense_missing_receipt",
   "issued_missing_pdf",
   "received_missing_pdf",
+  "unprocessed_source_record",
 ]);
 
 export type MissingFileRow = {
@@ -28,8 +29,18 @@ export type MissingFileRow = {
 
 export type MonthChecklist = {
   period: string;
-  counts: { issued: number; received: number; missing: number };
+  counts: {
+    issued: number;
+    received: number;
+    missing: number;
+    /** Invoices from the tax office without a file: nothing to add. */
+    unavailable: number;
+    /** Source records that never became an invoice or expense. */
+    unmatched: number;
+  };
   missing: MissingFileRow[];
+  /** Unmatched source records of the month, with or without a file. */
+  unmatched: MissingFileRow[];
   exceptions: ExceptionRow[];
 };
 
@@ -117,18 +128,26 @@ export async function getMonthChecklist(
       entries.filter((e) => e.section === section).map((e) => e.documentId),
     ).size;
 
+  const row = ({
+    section,
+    documentType,
+    documentId,
+    date,
+    counterparty,
+    number,
+  }: MissingFileRow): MissingFileRow => ({
+    section,
+    documentType,
+    documentId,
+    date,
+    counterparty,
+    number,
+  });
   const missing = entries
-    .filter((e) => e.source.kind === "missing")
-    .map(
-      ({ section, documentType, documentId, date, counterparty, number }) => ({
-        section,
-        documentType,
-        documentId,
-        date,
-        counterparty,
-        number,
-      }),
-    );
+    .filter((e) => e.source.kind === "missing" && e.section !== "unmatched")
+    .map(row);
+  const unmatched = entries.filter((e) => e.section === "unmatched").map(row);
+  const unmatchedIds = new Set(unmatched.map((u) => u.documentId));
 
   return {
     period,
@@ -136,13 +155,22 @@ export async function getMonthChecklist(
       issued: documents("issued"),
       received: documents("received"),
       missing: missing.length,
+      unavailable: entries.filter((e) => e.source.kind === "unavailable")
+        .length,
+      unmatched: unmatched.length,
     },
     missing,
+    unmatched,
     exceptions: [
       ...others.filter((e) => e.kind !== "open_flag"),
       ...(await flagsInMonth(
         orgId,
-        others.filter((e) => e.kind === "open_flag"),
+        // A flag on a record listed under "to check" would show it twice.
+        others.filter(
+          (e) =>
+            e.kind === "open_flag" &&
+            !(e.inboundDocumentId && unmatchedIds.has(e.inboundDocumentId)),
+        ),
         from,
         to,
       )),
