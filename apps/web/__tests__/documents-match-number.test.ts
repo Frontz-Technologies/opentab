@@ -5,6 +5,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   expenses,
+  inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -51,6 +52,7 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   completeSourceRecord,
+  createExpenseFromSourceRecord,
   ingestSourceRecord,
   resolveFlag,
   stageSourceFile,
@@ -167,6 +169,47 @@ describe("one bill that is read twice", () => {
     await seedExpense(db(), orgId, { supplierInvoiceNumber: "112" });
     const out = await mail(orgId, { documentNumber: "12" });
     expect(out.kind).toBe("created");
+  });
+
+  it("Create expense on a read file that was never settled finds the duplicate, not a second expense", async () => {
+    const orgId = await seedOrg(db(), "mn-create");
+    await seedExpense(db(), orgId);
+    n++;
+    const buffer = Buffer.from(`%PDF-1.7 bill ${n}`);
+    const staged = await stageSourceFile(orgId, {
+      buffer,
+      name: "bill.pdf",
+      mimeType: "application/pdf",
+      externalRef: `mail-${n}#x`,
+      mailDate: "2026-03-11",
+    });
+    if (staged.kind !== "staged") throw new Error("expected staged");
+    // Read and saved, but the settling step was lost.
+    await db()
+      .update(inboundDocuments)
+      .set({
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        documentNumber: "TPY 12",
+        documentNumberNormalized: "TPY12",
+        counterpartyName: "Supplier SA",
+        rawPayloadJson: { read: { state: "done" } },
+      })
+      .where(eq(inboundDocuments.id, staged.inboundDocumentId));
+
+    const out = await createExpenseFromSourceRecord(
+      orgId,
+      staged.inboundDocumentId,
+    );
+    expect(out).toEqual({ kind: "unsupported", reason: "flagged" });
+    expect(await count(orgId)).toBe(1);
+    const [flag] = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
+    expect(flag.inboundDocumentId).toBe(staged.inboundDocumentId);
   });
 
   it("does not flag a monthly bill of the same amount with consecutive numbers", async () => {

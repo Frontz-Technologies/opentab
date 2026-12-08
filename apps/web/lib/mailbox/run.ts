@@ -43,7 +43,7 @@ function storedGivenUp(counts: unknown): SkippedItem[] {
         ? [
             {
               reason: "handler_failed",
-              name: "",
+              name: typeof i.name === "string" ? i.name : "",
               date: typeof i.date === "string" ? i.date.slice(0, 10) : null,
               uid: i.uid,
             },
@@ -83,13 +83,13 @@ function storedRecentSkipped(counts: unknown): SkippedItem[] {
 async function recordGivenUp(
   orgId: string,
   accountId: string,
-  info: { uid: number; date: Date | null },
+  info: { uid: number; date: Date | null; name?: string },
 ): Promise<void> {
   const state = await readSyncState(orgId, accountId);
   const stored = state?.lastCountsJson;
   const item: SkippedItem = {
     reason: "handler_failed",
-    name: "",
+    name: info.name ?? "",
     date: info.date ? info.date.toISOString().slice(0, 10) : null,
     uid: info.uid,
   };

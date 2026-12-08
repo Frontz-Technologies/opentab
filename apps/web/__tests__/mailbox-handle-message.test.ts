@@ -10,7 +10,7 @@ import {
   type HandlerDeps,
 } from "@/lib/mailbox/handle-message";
 import { ZodError } from "zod";
-import { OwnSideFault } from "@/lib/mailbox/errors";
+import { OwnSideFault, refusedFileName } from "@/lib/mailbox/errors";
 import { MAX_FILE_BYTES } from "@/lib/mailbox/limits";
 import { emptyCounts, type RunCounts } from "@/lib/mailbox/tally";
 import type { MailboxMessage } from "@/lib/mailbox/types";
@@ -308,6 +308,18 @@ describe("createMessageHandler", () => {
       }
     },
   );
+
+  it("remembers the safe name of a file the database refused", async () => {
+    const { handler, deps } = setup();
+    vi.mocked(deps.stage).mockRejectedValueOnce(
+      Object.assign(new Error("db refused"), { code: "22021" }),
+    );
+    const { message } = mail([node("2", "application/pdf", "../b:ill.pdf")], {
+      "2": PDF,
+    });
+    const err = await handler(message).catch((e: unknown) => e);
+    expect(refusedFileName(err)).toBe("_b_ill.pdf");
+  });
 
   it("repairs a lone surrogate in a name before it is stored or tallied", async () => {
     const { handler, deps, staged, tally } = setup();

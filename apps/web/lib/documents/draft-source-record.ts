@@ -221,7 +221,8 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       ? { kind: "exists", expenseId: linked }
       : { kind: "not_found" };
   }
-  if (d.unread && match.kind !== "none") {
+  // A person who says "not a duplicate" about a read file has settled it.
+  if (match.kind !== "none" && (d.unread || !d.claim.closeFlagId)) {
     // Not sure enough to link, and a second expense would be a copy.
     await createFlag(
       orgId,
