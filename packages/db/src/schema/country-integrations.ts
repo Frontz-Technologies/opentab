@@ -54,6 +54,8 @@ export const INBOUND_DOCUMENT_LINK_METHOD = {
   VAT_NUMBER_AMOUNT: "vat_number_amount",
   NEW: "new",
   MANUAL: "manual",
+  /** A draft made by hand from an unread file: its amount is typed, so it stays editable. */
+  ENTERED: "entered",
 } as const;
 
 export const countryIntegrationCredentials = pgTable(

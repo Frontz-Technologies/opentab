@@ -15,6 +15,7 @@ import {
   getRegisteredQueues,
   limitDocumentFetchConcurrency,
   limitMydataSyncConcurrency,
+  scheduleMailboxTick,
 } from "./lib/jobs/queues";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
@@ -22,6 +23,8 @@ import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-file
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
+import { processSourceRecord } from "./lib/jobs/processors/process-source-record";
+import { processMailboxPoll, processMailboxTick } from "./lib/mailbox";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { createLogger } from "./lib/logging/logger";
@@ -103,6 +106,10 @@ async function registerRepeatables(
   );
   log.info("registered repeatable fx-prune-cache (Sundays 03:00 UTC)");
 
+  // One tick for every mailbox: it queues the polls that are due.
+  await scheduleMailboxTick();
+  log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
+
   const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
     connection: getRedisConnection(),
   });
@@ -177,6 +184,32 @@ async function main() {
           QUEUE.MYDATA_SYNC,
           async (job) => processMydataSync(job.data),
           { connection: getRedisConnection(), lockDuration: 60_000 },
+        ),
+        new Worker(QUEUE.MAILBOX_POLL_TICK, async () => processMailboxTick(), {
+          connection: getRedisConnection(),
+        }),
+        // Three mailboxes at once, so one slow or broken mailbox does not
+        // hold up the others. A mailbox is never polled twice at once: the
+        // queue drops a second add, and the cursor save refuses a rival run.
+        new Worker(
+          QUEUE.MAILBOX_POLL,
+          async (job) => processMailboxPoll(job.data),
+          { connection: getRedisConnection(), concurrency: 3 },
+        ),
+        // Reads mail files with AI: two at a time and ten a minute, so a mail
+        // flood cannot run up the provider bill.
+        new Worker(
+          QUEUE.PROCESS_SOURCE_RECORD,
+          async (job) =>
+            processSourceRecord(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
+          {
+            connection: getRedisConnection(),
+            concurrency: 2,
+            limiter: { max: 10, duration: 60_000 },
+            lockDuration: 120_000,
+          },
         ),
         new Worker(QUEUE.DOCUMENT_FETCH, async () => processDocumentFetch(), {
           connection: getRedisConnection(),

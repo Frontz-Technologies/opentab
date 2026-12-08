@@ -207,6 +207,59 @@ export async function seedDocuments(): Promise<void> {
   }
 }
 
+/** Day range of the unread mail files: a month no other seeded row uses. */
+export const UNREAD_PERIOD = { from: "2031-06-01", to: "2031-06-30" };
+
+/** File names of the seeded mail files nobody has read, unique per run. */
+export const UNREAD_FILES = {
+  failed: `scan-${tag}-failed.pdf`,
+  reading: `scan-${tag}-reading.pdf`,
+  waitingAi: `scan-${tag}-ai.pdf`,
+};
+
+/**
+ * Three stored mail files with no amount: one that could not be read, one
+ * still being read and one waiting for AI. They carry no document date, only
+ * the mail date, so the page must place them by that day.
+ */
+export async function seedUnreadMail(): Promise<void> {
+  const postgres = loadPostgres();
+  const sql = postgres(resolveSeedDatabaseUrl(), {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    const [member] = await sql`
+      SELECT m.org_id AS "orgId"
+      FROM "user" u JOIN org_membership m ON m.user_id = u.id
+      WHERE u.email = ${TEST_USER.email}`;
+    if (!member) throw new Error("[e2e seed] test user has no organisation");
+    const orgId: string = member.orgId;
+
+    await sql`
+      DELETE FROM inbound_document WHERE org_id = ${orgId}
+        AND external_ref LIKE ${`SEED-MAIL-${tag}-%`}`;
+    await sql`
+      DELETE FROM expense WHERE org_id = ${orgId}
+        AND expense_date BETWEEN ${UNREAD_PERIOD.from} AND ${UNREAD_PERIOD.to}`;
+
+    for (const [key, state] of [
+      ["failed", "failed"],
+      ["reading", "pending"],
+      ["waitingAi", "no_ai"],
+    ] as const) {
+      await sql`
+        INSERT INTO inbound_document (org_id, country_code, kind, source,
+          external_ref, file_name, mime_type, status, fetched_at, raw_payload_json)
+        VALUES (${orgId}, 'GR', 'invoice', 'mailbox',
+          ${`SEED-MAIL-${tag}-${key}`}, ${UNREAD_FILES[key]}, 'application/pdf',
+          1, now(), ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;
+    }
+  } finally {
+    await sql.end();
+  }
+}
+
 /**
  * Changes the role of the e2e user in its organisation, so a spec can see a
  * page as an accountant. Put the role back when the spec is done.

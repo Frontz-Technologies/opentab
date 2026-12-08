@@ -196,6 +196,158 @@
     "complete": "completado"
   },
   "settings": {
+    "mailbox": {
+      "presets": {
+        "gmail": "Use una contraseña de aplicación, no su contraseña de Google. Google ofrece contraseñas de aplicación solo con la verificación en 2 pasos activada, y un administrador de Workspace puede desactivar IMAP o las contraseñas de aplicación. Si su cuenta no tiene contraseña de aplicación, reenvíe las facturas a un buzón de otro proveedor.",
+        "fastmail": "Cree una contraseña de aplicación para esta conexión en la configuración de Fastmail. Algunos planes no incluyen acceso IMAP.",
+        "icloud": "Use una contraseña específica de aplicación de su cuenta de Apple. El nombre de usuario suele ser su dirección sin el dominio; si eso no funciona, use la dirección completa.",
+        "yahoo": "Use una contraseña de aplicación de la página de seguridad de su cuenta de Yahoo. El nombre de usuario es su dirección completa.",
+        "proton-bridge": "Se conecta a Proton Mail Bridge, que se ejecuta en el mismo equipo que este servidor. Use la contraseña que genera Bridge, no su contraseña de Proton. El propietario del servidor debe permitir hosts de correo privados y confiar en el certificado de Bridge.",
+        "self-hosted": "Su propio servidor de correo. El propietario del servidor debe permitir hosts de correo privados si el servidor está en una red privada.",
+        "custom": "Cualquier servidor de correo que admita IMAP sobre TLS. Introduzca el host, el puerto y el modo de seguridad que le indique su proveedor.",
+        "passwordNotAccepted": "Las cuentas de Microsoft (Microsoft 365 y la mayoría de Outlook.com) ya no aceptan una contraseña a través de IMAP, por lo que no se pueden conectar aquí.",
+        "useForwardingOrUpload": "Reenvíe las facturas a un buzón de otro proveedor, o súbalas."
+      },
+      "title": "Buzón de facturas",
+      "cardDescription": "Lee las facturas y recibos que llegan a una carpeta de correo",
+      "description": "Conecta una carpeta de correo. OpenTab lee los adjuntos PDF e imágenes que contiene y los convierte en documentos para revisar. Usa una cuenta o carpeta de correo que hayas creado para facturas.",
+      "card": {
+        "reading": "Leyendo",
+        "paused": "En pausa",
+        "notConnected": "No conectado",
+        "needsAttention": "Requiere atención"
+      },
+      "presetLabel": "Proveedor de correo",
+      "presetNames": {
+        "gmail": "Gmail",
+        "fastmail": "Fastmail",
+        "icloud": "iCloud Mail",
+        "yahoo": "Yahoo Mail",
+        "proton-bridge": "Proton Mail Bridge",
+        "self-hosted": "Tu propio servidor",
+        "custom": "Otro (IMAP)"
+      },
+      "hostLabel": "Servidor",
+      "portLabel": "Puerto",
+      "securityLabel": "Seguridad",
+      "security": {
+        "tls": "SSL/TLS",
+        "starttls": "STARTTLS"
+      },
+      "usernameLabel": "Nombre de usuario",
+      "passwordLabel": "Contraseña",
+      "passwordKept": "Hay una contraseña guardada",
+      "passwordHelp": "Usa una contraseña de aplicación. Déjala vacía para mantener la guardada. Se almacena cifrada y no se vuelve a mostrar.",
+      "passwordAgain": "Has cambiado el servidor, el puerto, la seguridad o el nombre de usuario. Vuelve a escribir la contraseña.",
+      "folderLabel": "Carpeta a leer",
+      "folderOption": "{path} ({count, plural, one {# mensaje} other {# mensajes}})",
+      "folderHint": "Solo se lee esta carpeta.",
+      "folderHintBeforeTest": "Pulsa Probar conexión para elegir entre las carpetas del servidor.",
+      "folderWarning": "Esta carpeta puede contener correos que no son facturas. Una carpeta creada solo para facturas es más segura.",
+      "maxAgeLabel": "Primera lectura: correos de los últimos (días)",
+      "maxAgeHelp": "Se aplica solo a la primera lectura. Después, solo se leen los correos nuevos. Para volver a leer la carpeta, usa Volver a leer la carpeta.",
+      "enabledLabel": "Leer este buzón",
+      "save": "Guardar",
+      "test": "Probar conexión",
+      "testOk": "Conectado. Se {count, plural, one {encontró # carpeta} other {encontraron # carpetas}}.",
+      "testCut": "Conectado. Solo se muestran las primeras {count} carpetas.",
+      "folderListCut": "La lista se cortó: escribe el nombre de la carpeta tal como lo muestra tu proveedor de correo.",
+      "saved": "Buzón guardado",
+      "disconnect": "Desconectar",
+      "disconnected": "Buzón desconectado",
+      "disconnectTitle": "¿Desconectar este buzón?",
+      "disconnectBody": "Se elimina la contraseña guardada y no se lee nada más. Los documentos y gastos ya creados se quedan en tu cuenta. Los archivos recibidos pero aún no leídos también se quedan, en Requiere atención. Elimina también la contraseña de aplicación en tu proveedor de correo.",
+      "disconnectConfirm": "Desconectar",
+      "cancel": "Cancelar",
+      "errors": {
+        "auth_failed": "El servidor de correo no aceptó este nombre de usuario y contraseña. La mayoría de los proveedores necesitan una contraseña de aplicación, una contraseña aparte creada para esta conexión, en lugar de la normal.",
+        "password_required": "Escribe la contraseña. La guardada se reutiliza solo mientras el servidor, el puerto, la seguridad y el nombre de usuario sigan igual.",
+        "folder_not_found": "Esa carpeta no existe en el servidor. Pulsa Probar conexión y elige una de la lista.",
+        "connect_failed": "No se pudo conectar con el servidor de correo. Revisa el nombre del servidor y el puerto (normalmente 993).",
+        "tls_failed": "No se pudo verificar el certificado de seguridad del servidor, así que no se envió nada. Revisa el nombre del servidor. Si es tu propio servidor, su administrador puede confiar en su certificado.",
+        "timeout": "El servidor no respondió a tiempo. Inténtalo de nuevo en un minuto.",
+        "invalid_port": "Usa el puerto 993 con SSL/TLS o el puerto 143 con STARTTLS.",
+        "unsafe_host": "Esta dirección está en una red privada y este servidor no lo permite. Usa la dirección pública de tu proveedor o pregunta al administrador del servidor.",
+        "throttled": "Espera unos segundos antes de probar de nuevo.",
+        "invalid_input": "Algunos valores no son válidos. Revisa el servidor, el puerto, el nombre de usuario y la carpeta.",
+        "not_configured": "Todavía no hay ningún buzón conectado.",
+        "handler_failed": "No se pudo procesar un archivo. Se volverá a intentar más tarde.",
+        "concurrent_run": "El buzón se leyó dos veces a la vez. Se volverá a intentar.",
+        "forbidden": "Solo un propietario o un administrador puede cambiar el buzón.",
+        "unknown": "Algo salió mal. Inténtalo de nuevo en un minuto."
+      },
+      "privacy": {
+        "title": "Lo que se lee, se guarda y se envía",
+        "readTitle": "Lo que se lee",
+        "readFolder": "Solo se lee la carpeta que elijas ({folder}). En la primera lectura, solo el correo de los últimos {days, plural, one {# día} other {# días}}. Solo se toman adjuntos PDF, JPEG y PNG de hasta {size} MB, como máximo {count} por correo.",
+        "readOnly": "El buzón se abre solo de lectura. No se mueve, borra ni marca como leído nada.",
+        "keptTitle": "Lo que se guarda",
+        "kept": "Los archivos adjuntos y lo que se lee de ellos (proveedor, número, fecha, total) se guardan en tu cuenta de OpenTab, como los recibos. Se guarda un código irreversible del ID de cada correo para no leer el mismo correo dos veces. El texto de los correos, los asuntos y los remitentes no se guardan. Tu contraseña de correo se guarda cifrada.",
+        "aiTitle": "Lo que se envía al proveedor de IA",
+        "aiOn": "Solo el archivo adjunto, para leer los datos de la factura. Se envía a {provider}, configurado en los ajustes de IA. Se aplican los términos del propio proveedor.",
+        "aiOff": "La IA está desactivada para tu organización, así que no se envía nada. Los archivos esperan en Requiere atención hasta que se active la IA.",
+        "aiDefaultProvider": "el proveedor de IA predeterminado",
+        "disconnectTitle": "Cómo desconectar",
+        "disconnect": "Al desconectar se borra la contraseña guardada y se deja de leer de inmediato. Después no se envía nada más al proveedor de IA. Los documentos y gastos ya creados se quedan en tu cuenta. Los archivos recibidos pero aún no leídos también se quedan, en Requiere atención. Elimina también la contraseña de aplicación en tu proveedor de correo.",
+        "folderNone": "aún sin elegir"
+      },
+      "status": {
+        "title": "Estado",
+        "never": "Aún no se ha leído. La primera lectura empieza unos minutos después de guardar.",
+        "lastRead": "Última lectura: {when}",
+        "lastRun": "Última ejecución: {received, plural, =0 {sin archivos nuevos} one {# archivo nuevo} other {# archivos nuevos}}, {known} ya conocidos, {skipped} omitidos.",
+        "waiting": "{count, plural, =0 {Ningún archivo espera ser leído.} one {# archivo espera ser leído.} other {# archivos esperan ser leídos.}}",
+        "attention": "{count, plural, =0 {Ningún archivo necesita tu atención.} one {# archivo necesita tu atención.} other {# archivos necesitan tu atención.}}",
+        "todoLink": "Abrir la lista de pendientes",
+        "paused": "La lectura está en pausa. No se lee nada hasta que la actives.",
+        "runLimit": "La lectura se detuvo tras {count} archivos en una ejecución. Continúa en la siguiente.",
+        "dayLimit": "Se leyeron {count} archivos en las últimas 24 horas. La lectura continuará más tarde.",
+        "skippedTitle": "Omitidos recientemente",
+        "skippedItem": "{name}: {reason}, {date}",
+        "skippedMail": "Un correo: {reason}, {date}",
+        "noDate": "fecha desconocida",
+        "givenUpTitle": "Correos que fallaron tres veces",
+        "givenUpBody": "Estos correos no se pudieron leer tras tres intentos. Usa Volver a leer la carpeta para intentarlo de nuevo.",
+        "givenUpItem": "Correo del {date}",
+        "reasons": {
+          "nested_mail": "un correo adjunto",
+          "inline_image": "una imagen incrustada",
+          "too_small": "demasiado pequeño",
+          "too_large": "demasiado grande",
+          "too_many": "demasiados archivos en un correo",
+          "bad_type": "no es PDF, JPEG ni PNG",
+          "too_complex": "estructura del correo demasiado compleja",
+          "handler_failed": "no se pudo procesar",
+          "other": "omitido"
+        }
+      },
+      "controls": {
+        "title": "Controles",
+        "readNow": "Leer ahora",
+        "readNowDone": "La lectura ha empezado. Los archivos nuevos aparecen en unos minutos.",
+        "reread": "Volver a leer la carpeta",
+        "rereadHelp": "Leer ahora inicia una ejecución al instante, como máximo una vez por minuto. Volver a leer la carpeta empieza de nuevo desde la ventana de la primera lectura y da otra oportunidad a los correos que fallaron. Los archivos ya recibidos no se crean dos veces.",
+        "rereadDone": "La carpeta se leerá de nuevo en la siguiente ejecución.",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "pausedDone": "La lectura está en pausa. La contraseña guardada se conserva.",
+        "resumedDone": "La lectura vuelve a estar activa.",
+        "notInvoiceTitle": "Archivos que no parecen facturas",
+        "notInvoiceBody": "La IA no tomó estos archivos por facturas. Importar de todos modos pone un archivo en la lista de pendientes de Documentos, donde puedes crear un gasto a partir de él. Los archivos que quedan aquí se eliminan después de 30 días.",
+        "importAnyway": "Importar de todos modos",
+        "imported": "Añadido a la lista de pendientes de Documentos.",
+        "unnamed": "Archivo sin nombre",
+        "errors": {
+          "forbidden": "Solo un propietario o un administrador puede hacerlo.",
+          "invalid": "No funcionó. Recarga la página e inténtalo de nuevo.",
+          "not_configured": "Conecta primero un buzón y comprueba que esté activado.",
+          "too_soon": "Espera un minuto antes de volver a leer.",
+          "not_found": "Ese archivo ya no está en la lista.",
+          "unavailable": "No se pudo iniciar la lectura porque el servicio en segundo plano no responde. Inténtalo de nuevo en un minuto.",
+          "unknown": "Algo salió mal. Inténtalo de nuevo en un minuto."
+        }
+      }
+    },
     "company": "Empresa",
     "companyInfo": "Información de la empresa",
     "organisationHeading": "Configuración de la organización",
@@ -898,17 +1050,25 @@
       "credit_note": "Las notas de crédito no se convierten en gastos.",
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
-      "flagged": "Resuelve primero la alerta abierta de este registro."
+      "flagged": "Resuelve primero la alerta abierta de este registro.",
+      "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
     "result": {
       "done": "Hecho.",
       "created": "Gasto creado.",
+      "alreadyExists": "Esta factura ya tiene un gasto. El archivo quedó vinculado a él.",
       "ignored": "Registro ignorado.",
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "unsupported": "Esta acción no está disponible para este elemento.",
       "forbidden": "Tu rol no puede modificar documentos.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada."
+    },
+    "readState": {
+      "waiting_ai": "El archivo espera a que la IA lo lea. Aún puedes crear el gasto a mano.",
+      "aiSettings": "Ajustes de IA",
+      "stopped": "La lectura del buzón está en pausa. Aún puedes crear el gasto a mano.",
+      "unreadable": "No se pudo leer este archivo. Crea el gasto y escribe el importe, o ignóralo."
     }
   },
   "expenses": {
@@ -1406,6 +1566,11 @@
   "insecureConnection": {
     "bannerText": "Esta conexión no está cifrada. Las contraseñas y las claves de la autoridad tributaria pueden ser interceptadas. Usa HTTPS.",
     "dismiss": "Descartar aviso"
+  },
+  "syncNotice": {
+    "error": "{label}: la última lectura falló. {detail}",
+    "stale": "{label} no ha leído nada en más de un día. Puede que la lectura se haya detenido.",
+    "open": "Abrir ajustes"
   },
   "mcpConsent": {
     "title": "Conectar una aplicación a OpenTab",

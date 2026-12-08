@@ -36,6 +36,10 @@ export interface ExceptionActionsProps {
   inboundDocumentId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
   draftBlockedBy: string | null;
+  /** A mail file nobody read: after "Create expense" the user types the amount. */
+  readState?: string | null;
+  /** Where the record behind the row came from. Only the tax office may overwrite amounts. */
+  recordSource?: string | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
@@ -53,7 +57,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     setConfirmOpen(true);
   };
 
-  function run(call: () => Promise<Outcome>, done: string) {
+  function run(call: () => Promise<Outcome>, done: string, edit = false) {
     startTransition(async () => {
       let outcome: Outcome;
       try {
@@ -63,7 +67,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         return;
       }
       if (outcome.success) {
-        toast.success(done);
+        toast.success(outcome.existing ? t("result.alreadyExists") : done);
+        if (edit && !outcome.existing && outcome.expenseId) {
+          router.push(`/expenses/${outcome.expenseId}/edit`);
+        }
       } else if (outcome.error === "unsupported" && outcome.reason) {
         toast.error(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
@@ -83,21 +90,27 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      buttons.push(
-        {
+      if (props.recordSource === "mydata_received") {
+        buttons.push({
           label: t("action.useSource"),
           onClick: () => run(() => applySourceValues(flagId), t("result.done")),
-        },
-        {
-          label: t("action.keepMine"),
-          onClick: () => run(() => keepMine(flagId), t("result.done")),
-        },
-      );
+        });
+      }
+      buttons.push({
+        label: t("action.keepMine"),
+        onClick: () => run(() => keepMine(flagId), t("result.done")),
+      });
     } else if (props.flagKind === "possible_duplicate") {
       buttons.push(
         {
           label: t("action.notDuplicate"),
-          onClick: () => run(() => notDuplicate(flagId), t("result.created")),
+          onClick: () =>
+            run(
+              () => notDuplicate(flagId),
+              t("result.created"),
+              // An unread file is drafted with no amount: the user types it.
+              Boolean(props.readState),
+            ),
         },
         {
           label: t("action.itIsDuplicate"),
@@ -125,13 +138,17 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           run(
             () => createExpenseFromRecord(inboundDocumentId),
             t("result.created"),
+            Boolean(props.readState),
           ),
       });
     }
-    buttons.push({
-      label: t("action.ignore"),
-      onClick: () => askConfirm("ignore"),
-    });
+    // A file being read needs nothing from the user yet.
+    if (props.draftBlockedBy !== "reading") {
+      buttons.push({
+        label: t("action.ignore"),
+        onClick: () => askConfirm("ignore"),
+      });
+    }
   }
 
   function confirmAction() {

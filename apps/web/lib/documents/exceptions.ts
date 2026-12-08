@@ -27,6 +27,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSourceRecordExpense } from "./expense-source";
+import { sourceDateSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -60,7 +61,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
 }
 
 /** A fixed order for a to-do group: newest first, then id for ties. */
-const newestFirst = (date: AnyColumn, id: AnyColumn) => [
+const newestFirst = (date: AnyColumn | SQL, id: AnyColumn) => [
   sql`${date} desc nulls last`,
   asc(id),
 ];
@@ -220,14 +221,13 @@ async function sourceExceptions(
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
   ];
-  if (period?.from)
-    conditions.push(gte(inboundDocuments.issueDate, period.from));
-  if (period?.to) conditions.push(lte(inboundDocuments.issueDate, period.to));
+  if (period?.from) conditions.push(gte(sourceDateSql, period.from));
+  if (period?.to) conditions.push(lte(sourceDateSql, period.to));
   const unprocessed = await db
-    .select({ id: inboundDocuments.id, date: inboundDocuments.issueDate })
+    .select({ id: inboundDocuments.id, date: sourceDateSql })
     .from(inboundDocuments)
     .where(and(...conditions, notExists(openFlag)))
-    .orderBy(...newestFirst(inboundDocuments.issueDate, inboundDocuments.id));
+    .orderBy(...newestFirst(sourceDateSql, inboundDocuments.id));
 
   const flags = await db
     .select({

@@ -32,3 +32,6 @@ core.*
 
 # Playwright specs write screenshots here
 e2e/screenshots/
+
+# Throwaway IMAP test certificate (see __tests__/integration/dovecot/README.txt)
+apps/web/__tests__/integration/dovecot/*.pem

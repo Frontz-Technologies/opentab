@@ -15,8 +15,15 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import { canDraftWithRealRate, createExpenseFromRecord } from "./draft-expense";
-import { linkDocumentToExpense, linkDocumentToInvoice } from "./link";
+import { claimAndLink, claimDraftAndLink, inOneTransaction } from "./claim";
+import type { AfterLink } from "./missing-vat";
+import {
+  canDraftWithRealRate,
+  findDraftForRow,
+  isDraftFor,
+  prepareExpenseFromRecord,
+} from "./draft-expense";
+import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
 import {
   findCanonicalMatch,
@@ -64,7 +71,7 @@ async function storeFile(orgId: string, record: SourceRecord) {
   };
 }
 
-async function createFlag(
+export async function createFlag(
   orgId: string,
   kind: string,
   target: MatchTarget,
@@ -145,19 +152,27 @@ const FLAG_KIND_BY_MATCH = {
   number_conflict: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
 } as const;
 
-type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
+export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
 async function applyLink(
   orgId: string,
   row: StoredRow,
   match: Extract<CanonicalMatch, { kind: "linked" }>,
+  afterLink?: AfterLink,
 ): Promise<IngestOutcome | null> {
   const { target, method } = match;
-  const linked = await db.transaction((tx) =>
+  const linked =
     target.type === "expense"
-      ? linkDocumentToExpense(tx, orgId, row, target.id, method)
-      : linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
-  );
+      ? await inOneTransaction(async (tx) => {
+          if (!(await claimAndLink(tx, orgId, row, target.id, method))) {
+            return null;
+          }
+          await afterLink?.(tx, row, target.id);
+          return true;
+        })
+      : await db.transaction((tx) =>
+          linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
+        );
   if (!linked) return null;
   return {
     kind: "linked",
@@ -177,20 +192,23 @@ async function draftFromRecord(
     const { expenseId } = await build(row);
     return { kind: "created", inboundDocumentId: row.id, expenseId };
   }
-  const expenseId = await createExpenseFromRecord(orgId, {
+  // The claim, the draft and the link are one transaction: a failure leaves
+  // no draft, and a row someone else settled in the meantime is not drafted.
+  const prepared = await prepareExpenseFromRecord(orgId, {
     ...row,
     issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
     amount: row.amount ?? "0",
   });
-  await db.transaction((tx) =>
-    linkDocumentToExpense(
+  const expenseId = await inOneTransaction((tx) =>
+    claimDraftAndLink(
       tx,
       orgId,
       row,
-      expenseId,
+      prepared,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ),
   );
+  if (!expenseId) return { kind: "unmatched", inboundDocumentId: row.id };
   return { kind: "created", inboundDocumentId: row.id, expenseId };
 }
 
@@ -206,6 +224,11 @@ export interface IngestOptions {
    * row, and it must never number, send or submit the invoice.
    */
   buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
+  /**
+   * Runs in the transaction of an automatic link to an expense, with the
+   * expense locked, so a source can fill in what the expense lacks.
+   */
+  afterLink?: AfterLink;
   /** Match and link as usual, but never draft: the row stays unmatched. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason; nothing else happens. */
@@ -286,10 +309,10 @@ export async function isLegitimatelyUnmatched(
  * user deleted the linked document. Nothing here issues or submits an
  * invoice: transmitted records are only linked to existing invoices.
  *
- * The draft expense is created through `createDraftExpense`, which uses its
- * own connection for the FX lookup and number, so the steps are sequential
- * rather than one transaction. A crash between them leaves an UNMATCHED row,
- * which `listExceptions` reports.
+ * The draft expense is prepared first (FX rate and number use their own
+ * connections), then the claim of the row, the expense insert and the link are
+ * one transaction: a crash leaves the row UNMATCHED and no draft, which
+ * `listExceptions` reports.
  *
  * Ingests of one organisation take turns (`withOrgLock`), so two sources
  * cannot both draft an expense for the same document. The record is checked
@@ -334,19 +357,21 @@ async function ingestLocked(
     return { kind: "ignored", inboundDocumentId: inserted.id };
   }
 
-  return matchAndBuild(orgId, inserted, options);
+  return settleStoredRow(orgId, inserted, options);
 }
 
 /**
- * The steps after a source row exists: match against what the user already
- * has (link, or raise a flag), then draft. Shared by a fresh ingest and by the
- * repair of a row that a crash left half-finished, so a repaired row is
- * matched and flagged exactly like a new one before anything is drafted.
+ * Everything after the row is stored: match against what the user already
+ * has (link, or raise a flag), then draft. Shared by a fresh ingest, a stored
+ * file that is read later (`completeSourceRecord`) and the repair of a row
+ * that a crash left half-finished, so each is matched and flagged exactly like
+ * a new one before anything is drafted. The caller holds the organisation's
+ * lock. The row must hold the amount and date.
  */
-async function matchAndBuild(
+export async function settleStoredRow(
   orgId: string,
   row: StoredRow,
-  options: IngestOptions,
+  options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   // A credit note reverses an invoice: it is kept for review and never
   // compared with, linked to, or drafted as an expense.
@@ -354,10 +379,36 @@ async function matchAndBuild(
     return { kind: "unmatched", inboundDocumentId: row.id };
   }
 
+  // A draft made for this row by an earlier try whose link failed: link it,
+  // so the row is not matched against (and flagged as a copy of) its own draft.
+  // Only when it is the expense this row would make: a draft of a row that
+  // was not read yet has another total.
+  const earlier = await findDraftForRow(db, orgId, row.id);
+  if (earlier && isDraftFor(earlier, row)) {
+    const linked = await inOneTransaction(async (tx) =>
+      (await claimAndLink(
+        tx,
+        orgId,
+        row,
+        earlier.id,
+        INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      ))
+        ? true
+        : null,
+    );
+    if (linked) {
+      return {
+        kind: "created",
+        inboundDocumentId: row.id,
+        expenseId: earlier.id,
+      };
+    }
+  }
+
   const match = await findCanonicalMatch(orgId, row.id);
 
   if (match.kind === "linked") {
-    const outcome = await applyLink(orgId, row, match);
+    const outcome = await applyLink(orgId, row, match, options.afterLink);
     if (outcome) return outcome;
     // The target vanished between match and link: treat the record as unmatched.
   }
@@ -466,5 +517,5 @@ async function resumeLocked(
   }
   // A flag of any status means a person has been or is being asked.
   if (await hasOpenFlag(orgId, row.id, true)) return null;
-  return matchAndBuild(orgId, row, options);
+  return settleStoredRow(orgId, row, options);
 }

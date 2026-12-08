@@ -137,6 +137,62 @@ export function enqueueMydataSync(
   );
 }
 
+/**
+ * Queues the reading of one stored mail file. A second add for the same row is
+ * dropped while a read is waiting or running, and accepted again once it has
+ * ended, so a file that was waiting for AI can be read later. A failed read is
+ * tried 3 times, a minute apart.
+ */
+export function enqueueSourceRead(
+  orgId: string,
+  inboundDocumentId: string,
+): Promise<{ id: string }> {
+  return enqueue(
+    QUEUE.PROCESS_SOURCE_RECORD,
+    { orgId, inboundDocumentId },
+    {
+      deduplication: { id: `process-source-${inboundDocumentId}` },
+      backoff: { type: "exponential", delay: 60_000 },
+    },
+  );
+}
+
+export const MAILBOX_TICK_INTERVAL_MS = 10 * 60 * 1000;
+
+/** One repeating tick for all mailboxes; it queues a poll per mailbox that is due. */
+export async function scheduleMailboxTick(): Promise<void> {
+  await getQueue(QUEUE.MAILBOX_POLL_TICK).upsertJobScheduler(
+    "mailbox-poll-tick",
+    { every: MAILBOX_TICK_INTERVAL_MS },
+    {
+      name: QUEUE.MAILBOX_POLL_TICK,
+      data: {},
+      opts: {
+        attempts: 1,
+        removeOnComplete: { age: 60 * 60, count: 20 },
+        removeOnFail: { age: 60 * 60 * 24, count: 100 },
+      },
+    },
+  );
+}
+
+/**
+ * Queues one poll of a mailbox. While a poll of the same mailbox is waiting
+ * or running, a second add is dropped; once it has ended (also when it
+ * failed) the next add is accepted. One try only: the next tick is the retry,
+ * so a refused login is not hammered.
+ */
+export function enqueueMailboxPoll(
+  orgId: string,
+  accountId: string,
+): Promise<{ id: string }> {
+  return enqueue(
+    QUEUE.MAILBOX_POLL,
+    { orgId },
+    { attempts: 1, deduplication: { id: `mailbox-poll-${accountId}` } },
+  );
+}
+
 /** At most one myDATA sync runs at a time across all worker processes. */
 export async function limitMydataSyncConcurrency(): Promise<void> {
   await getQueue(QUEUE.MYDATA_SYNC).setGlobalConcurrency(1);

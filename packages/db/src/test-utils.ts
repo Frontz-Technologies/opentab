@@ -792,6 +792,25 @@ async function pushSchema(pglite: PGlite) {
 
     `CREATE UNIQUE INDEX "ai_settings_org_id_idx" ON "ai_settings" ("org_id")`,
 
+    `CREATE TABLE IF NOT EXISTS "mailbox_account" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "preset" varchar(30) NOT NULL,
+      "host" varchar(255) NOT NULL,
+      "port" integer NOT NULL,
+      "security" varchar(10) NOT NULL DEFAULT 'tls',
+      "username" varchar(255) NOT NULL,
+      "password_encrypted" text NOT NULL,
+      "folder" varchar(255) NOT NULL DEFAULT 'INBOX',
+      "enabled" boolean NOT NULL DEFAULT true,
+      "max_age_days" integer NOT NULL DEFAULT 60,
+      "last_tested_at" timestamp,
+      "created_at" timestamp NOT NULL DEFAULT now(),
+      "updated_at" timestamp NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE UNIQUE INDEX IF NOT EXISTS "mailbox_account_org_idx" ON "mailbox_account" ("org_id")`,
+
     `CREATE TABLE IF NOT EXISTS "user_preferences" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       "user_id" text NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,

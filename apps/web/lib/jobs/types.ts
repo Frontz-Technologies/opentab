@@ -8,6 +8,9 @@ export const QUEUE = {
   FX_PRUNE_CACHE: "fx-prune-cache",
   MYDATA_SYNC: "mydata-sync",
   DOCUMENT_FETCH: "document-fetch",
+  PROCESS_SOURCE_RECORD: "process-source-record",
+  MAILBOX_POLL_TICK: "mailbox-poll-tick",
+  MAILBOX_POLL: "mailbox-poll",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -26,6 +29,9 @@ export interface JobPayloadMap {
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
   [QUEUE.DOCUMENT_FETCH]: Record<string, never>;
   [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: MydataSyncTrigger };
+  [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboundDocumentId: string };
+  [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;
+  [QUEUE.MAILBOX_POLL]: { orgId: string };
 }
 
 // "continue" is the follow-up of a run that stopped at its page cap.

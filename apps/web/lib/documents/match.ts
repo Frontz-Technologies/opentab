@@ -16,6 +16,8 @@ import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
+/** A bare number against one with a series: same supplier, same total, this close. */
+const SERIES_WINDOW_DAYS = 90;
 /**
  * A supplier may restart its numbers each year, so a number only matches
  * documents dated within 90 days of each other. That covers a late or
@@ -102,6 +104,85 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 
 const cents = (value: string) => Number(value).toFixed(2);
 
+/** The total a record is compared by; null when it is unknown. */
+function totalToCompare(
+  amount: string | null,
+  options: { amount?: string | null; amountUnknown?: boolean },
+): string | null {
+  if (options.amountUnknown) return null;
+  return cents(options.amount ?? amount ?? "0");
+}
+
+/**
+ * Rule 4: same total within a week, the number missing on either side. The
+ * expense may also hold the total after withholding (`afterWithholding`).
+ * Without a known total (`null`) there is nothing to compare.
+ */
+function findNearDuplicate<
+  T extends {
+    id: string;
+    expenseDate: string;
+    total: string;
+    currencyCode: string;
+    number: string;
+  },
+>(
+  candidates: T[],
+  number: string,
+  total: string | null,
+  afterWithholding: string | null,
+  record: { currency: string | null; issueDate: string | null },
+): T | undefined {
+  const { currency, issueDate } = record;
+  if (total === null || issueDate === null) return undefined;
+  return candidates.find(
+    (c) =>
+      (number === "" || c.number === "") &&
+      (cents(c.total) === total || cents(c.total) === afterWithholding) &&
+      (!currency || c.currencyCode === currency) &&
+      withinDays(c.expenseDate, issueDate, DUPLICATE_WINDOW_DAYS),
+  );
+}
+
+/**
+ * A bare number ("12") and the same number with a series ("TPY12"): the longer
+ * one ends with the shorter, and the character before it is not a digit
+ * ("112" is another bill than "12"). Both are normalised.
+ */
+function isSeriesOf(bare: string, other: string): boolean {
+  if (bare === "" || other === "" || bare === other) return false;
+  const [short, long] =
+    bare.length < other.length ? [bare, other] : [other, bare];
+  if (!/^\d+$/.test(short) || !long.endsWith(short)) return false;
+  return !/\d/.test(long[long.length - short.length - 1] ?? "");
+}
+
+/** Rule: a bare number against one with a series, same total and a close date. */
+function findSeriesMatch<
+  T extends {
+    id: string;
+    expenseDate: string;
+    total: string;
+    currencyCode: string;
+    number: string;
+  },
+>(
+  candidates: T[],
+  number: string,
+  total: string | null,
+  record: { currency: string | null; issueDate: string | null },
+): T | undefined {
+  const { currency, issueDate } = record;
+  if (total === null || issueDate === null) return undefined;
+  return candidates.find(
+    (c) =>
+      isSeriesOf(number, c.number) &&
+      cents(c.total) === total &&
+      (!currency || c.currencyCode === currency) &&
+      withinDays(c.expenseDate, issueDate, SERIES_WINDOW_DAYS),
+  );
+}
+
 /** The record's amount minus its withheld part (as `cents` text), or null when nothing was withheld. */
 function amountAfterWithholding(record: {
   amount: string | null;
@@ -120,6 +201,50 @@ function amountAfterWithholding(record: {
   }
   const rest = Number(record.amount ?? "0") - Number(withheld);
   return Number(withheld) > 0 && rest >= 0 ? rest.toFixed(2) : null;
+}
+
+/**
+ * The same number, total and date as an expense whose supplier VAT number is
+ * missing on one side: the tax ID cannot tell them apart, the number can. A
+ * record without a VAT number looks at every expense of that total; one with
+ * a VAT number looks only at expenses that have none. Needs a number, a total
+ * and a date, and only ever raises a flag.
+ */
+async function findSameBillWithoutVatNumber(
+  orgId: string,
+  record: { issueDate: string | null; currency: string | null },
+  taxId: string,
+  number: string,
+  total: string | null,
+): Promise<string | undefined> {
+  if (number === "" || total === null || record.issueDate === null) {
+    return undefined;
+  }
+  const rows = await db
+    .select({
+      id: expenses.id,
+      expenseDate: expenses.expenseDate,
+      currencyCode: expenses.currencyCode,
+      supplierInvoiceNumber: expenses.supplierInvoiceNumber,
+    })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.orgId, orgId),
+        sql`${expenses.total}::numeric = ${total}::numeric`,
+        taxId
+          ? sql`btrim(coalesce(${expenses.contactVatNumber}, '')) = ''`
+          : undefined,
+      ),
+    )
+    .limit(200);
+  const issueDate = record.issueDate;
+  return rows.find(
+    (c) =>
+      normalizeDocumentNumber(c.supplierInvoiceNumber ?? "") === number &&
+      (!record.currency || c.currencyCode === record.currency) &&
+      withinDays(c.expenseDate, issueDate, DUPLICATE_WINDOW_DAYS),
+  )?.id;
 }
 
 /**
@@ -142,6 +267,16 @@ function amountAfterWithholding(record: {
 export async function findCanonicalMatch(
   orgId: string,
   inboundDocumentId: string,
+  options: {
+    /** A total to compare instead of the row's, for a row that is not read yet. */
+    amount?: string | null;
+    /**
+     * No total is known (a file nobody could read): the supplier's tax ID and
+     * the document number decide, and the total is not compared. Without a
+     * number nothing can match.
+     */
+    amountUnknown?: boolean;
+  } = {},
 ): Promise<CanonicalMatch> {
   if (!isUuid(inboundDocumentId)) return { kind: "none" };
   const [record] = await db
@@ -184,25 +319,28 @@ export async function findCanonicalMatch(
   if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
     return matchIssuedInvoice(orgId, record, org?.countryCode);
   }
-  if (!record.counterpartyTaxId) return { kind: "none" };
-  const taxId = normalizeTaxId(record.counterpartyTaxId, org?.countryCode);
-  if (!taxId) return { kind: "none" };
+  // A file with no supplier VAT number can still be told by number and total.
+  const taxId = record.counterpartyTaxId
+    ? normalizeTaxId(record.counterpartyTaxId, org?.countryCode)
+    : "";
   const expenseTaxId = taxIdSql(expenses.contactVatNumber, org?.countryCode);
 
-  const candidates = await db
-    .select({
-      id: expenses.id,
-      expenseDate: expenses.expenseDate,
-      total: expenses.total,
-      currencyCode: expenses.currencyCode,
-      supplierInvoiceNumber: expenses.supplierInvoiceNumber,
-    })
-    .from(expenses)
-    .where(and(eq(expenses.orgId, orgId), sql`${expenseTaxId} = ${taxId}`))
-    .orderBy(asc(expenses.createdAt));
+  const candidates = taxId
+    ? await db
+        .select({
+          id: expenses.id,
+          expenseDate: expenses.expenseDate,
+          total: expenses.total,
+          currencyCode: expenses.currencyCode,
+          supplierInvoiceNumber: expenses.supplierInvoiceNumber,
+        })
+        .from(expenses)
+        .where(and(eq(expenses.orgId, orgId), sql`${expenseTaxId} = ${taxId}`))
+        .orderBy(asc(expenses.createdAt))
+    : [];
 
   const number = record.documentNumberNormalized ?? "";
-  const total = cents(record.amount ?? "0");
+  const total = totalToCompare(record.amount, options);
   const withNumbers = candidates.map((c) => ({
     ...c,
     number: normalizeDocumentNumber(c.supplierInvoiceNumber ?? ""),
@@ -214,7 +352,7 @@ export async function findCanonicalMatch(
   const byNumber = matchByNumber(
     sameNumber,
     (c) =>
-      cents(c.total) === total &&
+      (total === null || cents(c.total) === total) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );
@@ -223,13 +361,26 @@ export async function findCanonicalMatch(
   // The record's amount is what the document cost; a typed-in expense may hold
   // what was paid after withholding.
   const afterWithholding = amountAfterWithholding(record);
-  const nearDuplicate = withNumbers.find(
-    (c) =>
-      (number === "" || c.number === "") &&
-      (cents(c.total) === total || cents(c.total) === afterWithholding) &&
-      (!record.currency || c.currencyCode === record.currency) &&
-      record.issueDate !== null &&
-      withinDays(c.expenseDate, record.issueDate, DUPLICATE_WINDOW_DAYS),
+  const sameBill = await findSameBillWithoutVatNumber(
+    orgId,
+    record,
+    taxId,
+    number,
+    total,
+  );
+  if (sameBill) {
+    return { kind: "possible_duplicate", target: target(sameBill) };
+  }
+  const series = findSeriesMatch(withNumbers, number, total, record);
+  if (series) {
+    return { kind: "possible_duplicate", target: target(series.id) };
+  }
+  const nearDuplicate = findNearDuplicate(
+    withNumbers,
+    number,
+    total,
+    afterWithholding,
+    record,
   );
   if (nearDuplicate) {
     return { kind: "possible_duplicate", target: target(nearDuplicate.id) };

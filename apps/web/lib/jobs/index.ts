@@ -8,6 +8,8 @@ export type { QueueName, JobPayload, MydataSyncTrigger } from "./types";
 export {
   enqueue,
   enqueueMydataSync,
+  enqueueSourceRead,
+  enqueueMailboxPoll,
   scheduleMydataSync,
   unscheduleMydataSync,
 } from "./queues";

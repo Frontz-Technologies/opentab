@@ -10,13 +10,20 @@ export {
   createDraftExpenseInputSchema,
   insertDraftExpense,
   prepareDraftExpense,
+  replaceExpenseLines,
 } from "./draft-expenses";
 export type {
   CreateDraftExpenseInput,
+  DraftExpenseOptions,
   PreparedDraftExpense,
 } from "./draft-expenses";
 export { matchSupplier } from "./supplier-matching";
-export { storeSourceFile, getFile } from "./file-storage";
+export { storeSourceFile, getFile, deleteSourceFile } from "./file-storage";
+export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
+export type {
+  ExtractedExpenseData,
+  ExtractedDocumentType,
+} from "./ai-extraction";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
 export {

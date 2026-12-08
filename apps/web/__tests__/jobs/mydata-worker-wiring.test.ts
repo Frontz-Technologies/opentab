@@ -14,6 +14,10 @@ const h = vi.hoisted(() => ({
   limitFetch: vi.fn(),
   sweep: vi.fn(),
   reconcile: vi.fn(),
+  tick: vi.fn(),
+  poll: vi.fn(),
+  tickJob: vi.fn(),
+  read: vi.fn(),
   process: vi.fn(),
   errors: [] as string[],
 }));
@@ -40,6 +44,7 @@ vi.mock("../../lib/jobs/queues", () => ({
   getRedisConnection: vi.fn(() => ({})),
   getRegisteredQueues: vi.fn(() => []),
   limitMydataSyncConcurrency: h.limit,
+  scheduleMailboxTick: h.tick,
   limitDocumentFetchConcurrency: h.limitFetch,
 }));
 vi.mock("../../lib/jobs/mydata-schedulers", () => ({
@@ -59,6 +64,13 @@ vi.mock("../../lib/jobs/processors/document-fetch", () => ({
   processDocumentFetch: h.sweep,
 }));
 vi.mock("../../lib/jobs/processors/backup", () => ({ processBackup: vi.fn() }));
+vi.mock("../../lib/jobs/processors/process-source-record", () => ({
+  processSourceRecord: h.read,
+}));
+vi.mock("../../lib/mailbox", () => ({
+  processMailboxPoll: h.poll,
+  processMailboxTick: h.tickJob,
+}));
 vi.mock("../../lib/jobs/processors/fx-prewarm-rates", () => ({
   processFxPrewarmRates: vi.fn(),
 }));
@@ -90,6 +102,10 @@ beforeEach(() => {
   h.sweep.mockReset().mockResolvedValue({});
   h.reconcile.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
   h.process.mockReset().mockResolvedValue({ status: "completed" });
+  h.tick.mockReset().mockResolvedValue(undefined);
+  h.poll.mockReset().mockResolvedValue({ status: "ok" });
+  h.tickJob.mockReset().mockResolvedValue({ due: 0, queued: 0 });
+  h.read.mockReset().mockResolvedValue({ status: "done" });
   delete process.env.BACKUP_MODE;
   delete process.env.BACKUP_AGE_PUBLIC_KEY;
 });
@@ -115,6 +131,53 @@ describe("worker wiring for the myDATA sync", () => {
     await boot();
     expect(h.errors).toContain("mydata scheduler setup failed");
     expect(h.workers.map((x) => x.name)).toContain("mydata-sync");
+  });
+});
+
+describe("worker wiring for the mailbox jobs", () => {
+  it("registers the tick and starts the tick, poll and read workers", async () => {
+    await boot();
+    expect(h.tick).toHaveBeenCalledTimes(1);
+    expect(h.workers.map((x) => x.name)).toEqual(
+      expect.arrayContaining([
+        "mailbox-poll-tick",
+        "mailbox-poll",
+        "process-source-record",
+      ]),
+    );
+  });
+
+  it("polls three mailboxes at once and reads two files at once, ten a minute", async () => {
+    await boot();
+    const poll = h.workers.find((x) => x.name === "mailbox-poll")!;
+    expect(poll.opts).toMatchObject({ concurrency: 3 });
+    await poll.handler({ data: { orgId: "o" } });
+    expect(h.poll).toHaveBeenCalledWith({ orgId: "o" });
+    const read = h.workers.find((x) => x.name === "process-source-record")!;
+    expect(read.opts).toMatchObject({
+      concurrency: 2,
+      limiter: { max: 10, duration: 60_000 },
+    });
+  });
+
+  it("marks only the last try of a read job as final", async () => {
+    await boot();
+    const read = h.workers.find((x) => x.name === "process-source-record")!;
+    const data = { orgId: "o", inboundDocumentId: "i" };
+    await read.handler({ data, attemptsMade: 0, opts: { attempts: 3 } });
+    await read.handler({ data, attemptsMade: 2, opts: { attempts: 3 } });
+    expect(h.read.mock.calls.map((c) => c[1])).toEqual([
+      { finalAttempt: false },
+      { finalAttempt: true },
+    ]);
+  });
+
+  it("starts none of them in the backup-only worker", async () => {
+    process.env.BACKUP_MODE = "combined";
+    process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
+    await boot();
+    expect(h.tick).not.toHaveBeenCalled();
+    expect(h.workers.map((x) => x.name)).not.toContain("mailbox-poll");
   });
 });
 

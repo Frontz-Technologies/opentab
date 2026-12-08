@@ -6,6 +6,7 @@ import {
   inboundDocuments,
   invoiceAttachments,
   invoices,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -17,6 +18,7 @@ import {
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
+import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -108,9 +110,7 @@ function documentKeys(orgId: string, filters: BranchFilters) {
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
         id: sql<string>`${inboundDocuments.id}`.as("id"),
-        sort_date: sql<string | null>`${inboundDocuments.issueDate}`.as(
-          "sort_date",
-        ),
+        sort_date: sql<string | null>`${sourceDateSql}`.as("sort_date"),
       })
       .from(inboundDocuments)
       .where(
@@ -310,7 +310,10 @@ export async function documentsForKeys(
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,
-      date: d.issueDate,
+      date:
+        d.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+          ? effectiveSourceDate(d)
+          : d.issueDate,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
       amount: d.amount,

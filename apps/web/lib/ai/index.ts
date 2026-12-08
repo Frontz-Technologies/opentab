@@ -41,4 +41,4 @@ export {
   isStoredBaseUrlRejected,
   isReceiptExtractionEnabled,
 } from "./settings";
-export type { AiSettingsPublic, ModelCapabilities } from "./settings";
+export type { AiSecret, AiSettingsPublic, ModelCapabilities } from "./settings";
