@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { todayInZone } from "@/lib/tool-catalogue/period";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import type { SessionContext } from "@/lib/session";
 
 describe("AI system prompt", () => {
-  it("includes greek tax context for greek organisations", async () => {
-    const session: SessionContext = {
+  function makeSession(): SessionContext {
+    return {
       user: {
         id: "user-1",
         name: "Alex",
@@ -35,11 +36,42 @@ describe("AI system prompt", () => {
       },
       role: "owner",
     };
+  }
 
-    const prompt = await getSystemPrompt(session);
+  it("includes greek tax context for greek organisations", async () => {
+    const prompt = await getSystemPrompt(makeSession(), "2026-03-09");
 
     expect(prompt).toContain("Organisation: OpenTab");
     expect(prompt).toContain("Greek Tax Context");
     expect(prompt).toContain("VAT rates");
+  });
+
+  it("says it is an AI assistant, forbids own arithmetic and gives today's date", async () => {
+    const prompt = await getSystemPrompt(makeSession(), "2026-03-09");
+
+    expect(prompt).toContain("You are an AI assistant");
+    expect(prompt).toContain("Never compute, add up or estimate numbers");
+    expect(prompt).toContain("Today's date: 2026-03-09");
+  });
+
+  it("gives the user's date, not the UTC date", async () => {
+    const cases = [
+      // 20:00 on 30 Nov in New York is already 1 Dec in UTC.
+      ["2026-12-01T01:00:00Z", "America/New_York", "2026-11-30"],
+      // 01:00 on 1 Dec in Athens is still 30 Nov in UTC.
+      ["2026-11-30T23:00:00Z", "Europe/Athens", "2026-12-01"],
+    ] as const;
+    for (const [now, zone, expected] of cases) {
+      const today = todayInZone(new Date(now), zone);
+      const prompt = await getSystemPrompt(makeSession(), today);
+      expect(prompt).toContain(`Today's date: ${expected}`);
+    }
+  });
+
+  it("warns that figures from earlier days may be out of date", async () => {
+    const prompt = await getSystemPrompt(makeSession(), "2026-12-01");
+
+    expect(prompt).toContain("may be before today");
+    expect(prompt).toContain("call the tool again");
   });
 });

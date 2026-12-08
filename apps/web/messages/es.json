@@ -82,6 +82,7 @@
       "created": "Borrador creado. Puede encontrarlo en la lista.",
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
+      "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",
@@ -89,7 +90,8 @@
         "approval-responded": "Respuesta enviada",
         "output-available": "Completado",
         "output-error": "Fallido",
-        "output-denied": "Rechazado"
+        "output-denied": "Rechazado",
+        "unknown-outcome": "Sin confirmar"
       }
     }
   },
