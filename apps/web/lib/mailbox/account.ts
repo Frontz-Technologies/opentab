@@ -6,7 +6,7 @@ import { encryptField, decryptField } from "@/lib/country";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 import { buildEndpoint, isPrivateMailboxAllowed } from "./endpoint";
-import { deleteSyncState, readSyncState } from "./sync-state";
+import { clearSyncError, deleteSyncState, readSyncState } from "./sync-state";
 import type {
   MailboxAccountView,
   MailboxConnection,
@@ -26,6 +26,22 @@ export async function getAccountRow(
 /** True when the organisation has a mailbox and it is switched on. */
 export async function isMailboxEnabled(orgId: string): Promise<boolean> {
   return (await getAccountRow(orgId))?.enabled === true;
+}
+
+/**
+ * Pauses or resumes the org's mailbox and nothing else. False when it has
+ * none. This is the only way `enabled` changes after the mailbox exists.
+ */
+export async function setMailboxAccountEnabled(
+  orgId: string,
+  enabled: boolean,
+): Promise<boolean> {
+  const updated = await db
+    .update(mailboxAccounts)
+    .set({ enabled, updatedAt: new Date() })
+    .where(eq(mailboxAccounts.orgId, orgId))
+    .returning({ id: mailboxAccounts.id });
+  return updated.length > 0;
 }
 
 /**
@@ -119,10 +135,13 @@ export async function getMailboxAccountView(
 }
 
 /**
- * Creates or updates the org's one mailbox. A blank password keeps the stored
- * one only when host, port, security and user name are all unchanged;
- * otherwise the password is required again, so a stored password can never be
- * sent to a different server.
+ * Creates or updates the org's one mailbox. `enabled` only applies to a new
+ * mailbox: pausing and resuming has its own action, so a form loaded before a
+ * pause cannot undo it.
+ *
+ * A blank password keeps the stored one only when host, port, security and
+ * user name are all unchanged; otherwise the password is required again, so a
+ * stored password can never be sent to a different server.
  */
 export async function saveMailboxAccount(
   orgId: string,
@@ -157,7 +176,6 @@ export async function saveMailboxAccount(
     security: data.security,
     username: data.username,
     folder: data.folder,
-    enabled: data.enabled,
     maxAgeDays: data.maxAgeDays,
     updatedAt: new Date(),
   };
@@ -187,7 +205,7 @@ export async function saveMailboxAccount(
     const passwordEncrypted = encryptField(data.password);
     [saved] = await db
       .insert(mailboxAccounts)
-      .values({ orgId, ...fields, passwordEncrypted })
+      .values({ orgId, ...fields, enabled: data.enabled, passwordEncrypted })
       .onConflictDoUpdate({
         target: mailboxAccounts.orgId,
         set: { ...fields, passwordEncrypted },
@@ -198,6 +216,10 @@ export async function saveMailboxAccount(
   // A different server or user has its own folder numbering: start clean.
   if (existing && !sameDestination(existing, data)) {
     await deleteSyncState(orgId, existing.id);
+  } else {
+    // A save is the answer to an error: the next run shows a new one if the
+    // login is still wrong.
+    await clearSyncError(orgId, saved.id);
   }
 
   const view = await getMailboxAccountView(orgId);

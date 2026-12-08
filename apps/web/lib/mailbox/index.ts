@@ -29,6 +29,7 @@ export {
   getMailboxAccountView,
   deleteMailboxAccount,
   isMailboxEnabled,
+  setMailboxAccountEnabled,
 } from "./account";
 export { testMailboxConnection } from "./test-connection";
 export { pollMailbox, resetMailboxCursor } from "./poll";

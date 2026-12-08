@@ -153,12 +153,35 @@ describe("mailbox settings actions", () => {
     asRole("owner", orgId);
     await saveMailbox(form);
     const before = (await rows(orgId))[0].passwordEncrypted;
-    expect(await saveMailbox({ ...form, password: "", enabled: true })).toEqual(
-      { ok: true },
-    );
+    expect(
+      await saveMailbox({ ...form, password: "", folder: "Bills" }),
+    ).toEqual({ ok: true });
     const [row] = await rows(orgId);
     expect(row.passwordEncrypted).toBe(before);
-    expect(row.enabled).toBe(true);
+    expect(row.folder).toBe("Bills");
+  });
+
+  it("never changes paused or running when an existing mailbox is saved", async () => {
+    const orgId = await newOrg();
+    asRole("owner", orgId);
+    await saveMailbox({ ...form, enabled: true });
+    const pause = (enabled: boolean) =>
+      dbHolder.current
+        .update(mailboxAccounts)
+        .set({ enabled })
+        .where(eq(mailboxAccounts.orgId, orgId));
+
+    // A stale form, or a second tab, still says enabled: true.
+    await pause(false);
+    await saveMailbox({ ...form, password: "", enabled: true, maxAgeDays: 30 });
+    expect((await rows(orgId))[0].enabled).toBe(false);
+    await saveMailbox({ ...form, enabled: true, maxAgeDays: 20 });
+    expect((await rows(orgId))[0].enabled).toBe(false);
+    expect((await rows(orgId))[0].maxAgeDays).toBe(20);
+
+    await pause(true);
+    await saveMailbox({ ...form, password: "", enabled: false });
+    expect((await rows(orgId))[0].enabled).toBe(true);
   });
 
   it("rejects bad input and unsafe hosts before any connection", async () => {

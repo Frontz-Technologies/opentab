@@ -75,6 +75,7 @@ export function MailboxForm({
         preset: v.preset,
         folder: v.folder,
         maxAgeDays: Number(v.maxAgeDays),
+        // Only a new mailbox takes this; Pause and Resume own it afterwards.
         enabled: v.enabled,
       });
       if (!result.ok) return setErrorCode(result.code);
@@ -129,14 +130,16 @@ export function MailboxForm({
         <p className="text-xs text-on-surface-variant">{t("maxAgeHelp")}</p>
       </div>
 
-      <div className="flex items-center gap-3">
-        <Switch
-          id="mailbox-enabled"
-          checked={v.enabled}
-          onCheckedChange={(enabled) => set({ enabled })}
-        />
-        <Label htmlFor="mailbox-enabled">{t("enabledLabel")}</Label>
-      </div>
+      {!account && (
+        <div className="flex items-center gap-3">
+          <Switch
+            id="mailbox-enabled"
+            checked={v.enabled}
+            onCheckedChange={(enabled) => set({ enabled })}
+          />
+          <Label htmlFor="mailbox-enabled">{t("enabledLabel")}</Label>
+        </div>
+      )}
 
       {errorCode && (
         <MailboxError code={errorCode} host={v.host} preset={v.preset} />

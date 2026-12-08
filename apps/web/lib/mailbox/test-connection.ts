@@ -7,6 +7,7 @@ import { testMailboxSchema, type TestMailboxInput } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getAccountRow, sameDestination } from "./account";
 import { withMailboxClient } from "./connect";
+import { clearSyncError } from "./sync-state";
 import type {
   MailboxConnection,
   MailboxErrorCode,
@@ -103,6 +104,11 @@ export async function testMailboxConnection(
   if (outcome.kind === "error") {
     log.info("mailbox test failed", { code: outcome.code });
     return outcome;
+  }
+  // The saved login works: the old error is gone. A typed password is not
+  // saved yet, so it says nothing about the saved one.
+  if (row && parsed.data.password === "" && sameDestination(row, parsed.data)) {
+    await clearSyncError(orgId, row.id);
   }
   log.info("mailbox test ok", { folders: outcome.value.length });
   return {

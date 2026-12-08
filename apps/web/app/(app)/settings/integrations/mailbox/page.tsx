@@ -1,9 +1,23 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { getMailboxAccountView, MAILBOX_PRESETS } from "@/lib/mailbox";
+import { countOpenMailFiles, listNotInvoiceSources } from "@/lib/documents";
+import {
+  getMailboxAccountView,
+  MAILBOX_PRESETS,
+  MAX_FILE_BYTES,
+  MAX_FILES_PER_DAY,
+  MAX_FILES_PER_RUN,
+  MAX_PARTS_PER_MESSAGE,
+} from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
+import { getToolContext } from "@/lib/tool-catalogue";
+import { getMailboxAiState } from "./ai-state";
+import { MailboxControls } from "./mailbox-controls";
 import { MailboxForm, type PresetOption } from "./mailbox-form";
+import { NotInvoiceList } from "./not-invoice-list";
+import { PrivacyNotice } from "./privacy-notice";
+import { StatusCard } from "./status-card";
 
 export default async function MailboxSettingsPage() {
   const session = await getSession();
@@ -16,7 +30,17 @@ export default async function MailboxSettingsPage() {
 
   const t = await getTranslations("settings.mailbox");
   const tInt = await getTranslations("settingsIntegrations");
-  const view = await getMailboxAccountView(session.org.id);
+  const orgId = session.org.id;
+  const view = await getMailboxAccountView(orgId);
+  const [ai, reads, notInvoice, toolContext] = await Promise.all([
+    getMailboxAiState(orgId),
+    view
+      ? countOpenMailFiles(orgId)
+      : Promise.resolve({ waiting: 0, needsAttention: 0 }),
+    view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
+    // The user's own time zone, like the dashboard and the reports use.
+    getToolContext(session),
+  ]);
 
   // Only fields the form needs: no password, no counts.
   const account = view && {
@@ -46,11 +70,29 @@ export default async function MailboxSettingsPage() {
       />
       <main className="space-y-6">
         <p className="text-sm text-on-surface/60">{t("description")}</p>
+        <PrivacyNotice
+          folder={view?.folder ?? null}
+          maxAgeDays={view?.maxAgeDays ?? 60}
+          ai={ai}
+          maxFileMb={MAX_FILE_BYTES / (1024 * 1024)}
+          maxPerMail={MAX_PARTS_PER_MESSAGE}
+        />
         <MailboxForm
           key={view?.id ?? "new"}
           account={account}
           presets={presets}
         />
+        {view && (
+          <StatusCard
+            account={view}
+            sync={view.sync}
+            reads={reads}
+            limits={{ perRun: MAX_FILES_PER_RUN, perDay: MAX_FILES_PER_DAY }}
+            timeZone={toolContext.timeZone}
+          />
+        )}
+        {view && <MailboxControls enabled={view.enabled} />}
+        {view && <NotInvoiceList files={notInvoice} />}
       </main>
     </>
   );
