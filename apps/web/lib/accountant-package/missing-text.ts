@@ -11,7 +11,7 @@ const loaders: Record<PackageLocale, () => Promise<{ default: object }>> = {
 };
 
 export type MissingLine = {
-  section: "issued" | "received";
+  section: "issued" | "received" | "unmatched";
   date: string;
   counterparty: string | null;
   number: string | null;
@@ -45,9 +45,14 @@ export async function loadMissingTranslator(
 
 /**
  * The text of `MISSING.txt`: a title, an intro, a note on what is left out on
- * purpose and one line per document.
+ * purpose and one line per document. Invoices from the tax office without a
+ * file are one line with their count, not one line each.
  */
-export function renderMissingText(t: Translate, lines: MissingLine[]): string {
+export function renderMissingText(
+  t: Translate,
+  lines: MissingLine[],
+  unavailable = 0,
+): string {
   const dash = t("none");
   const body = lines.map((line) =>
     t("line", {
@@ -57,5 +62,18 @@ export function renderMissingText(t: Translate, lines: MissingLine[]): string {
       number: line.number?.trim() || dash,
     }),
   );
-  return [t("title"), "", t("intro"), t("leftOut"), "", ...body, ""].join("\n");
+  const noFile =
+    unavailable > 0
+      ? [t("noFileAvailable", { count: String(unavailable) })]
+      : [];
+  return [
+    t("title"),
+    "",
+    t("intro"),
+    t("leftOut"),
+    "",
+    ...body,
+    ...noFile,
+    "",
+  ].join("\n");
 }

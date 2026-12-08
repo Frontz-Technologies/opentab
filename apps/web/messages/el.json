@@ -1630,7 +1630,10 @@
       "line": "{section} | {date} | {counterparty} | {number}",
       "issued": "Εκδοθέντα",
       "received": "Ληφθέντα",
-      "none": "-"
+      "none": "-",
+      "unmatched": "Προς έλεγχο",
+      "unmatchedFolder": "προς-έλεγχο",
+      "noFileAvailable": "{count} εκδοθέντα παραστατικά από την εφορία δεν έχουν διαθέσιμο αρχείο. Δεν υπάρχει κάτι να προστεθεί."
     }
   },
   "syncNotice": {

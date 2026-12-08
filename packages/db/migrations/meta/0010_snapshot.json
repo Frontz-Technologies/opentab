@@ -1,5 +1,5 @@
 {
-  "id": "3ebb05da-1a69-4573-a60d-53967c0a77c5",
+  "id": "7ab37584-a5a8-45ad-846b-9003e6e12c44",
   "prevId": "d13b893d-da68-4ad7-abb8-593485ea372f",
   "version": "7",
   "dialect": "postgresql",
@@ -190,7 +190,7 @@
           "name": "created_by",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -283,7 +283,7 @@
           "tableTo": "user",
           "columnsFrom": ["created_by"],
           "columnsTo": ["id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

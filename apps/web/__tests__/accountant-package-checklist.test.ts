@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
+import { documentFlags } from "@opentab/db/schema";
 import {
   attachToExpense,
   seedCreditNote,
@@ -65,10 +66,14 @@ describe("getMonthChecklist", () => {
   it("counts documents, lists missing files and filters duplicate kinds", async () => {
     const checklist = await getMonthChecklist(org.orgId, PERIOD);
 
-    expect(checklist.counts).toEqual({ issued: 3, received: 2, missing: 2 });
-    expect(checklist.missing.map((m) => m.counterparty).sort()).toEqual([
+    expect(checklist.counts).toMatchObject({
+      issued: 3,
+      received: 2,
+      missing: 1,
+      unavailable: 1,
+    });
+    expect(checklist.missing.map((m) => m.counterparty)).toEqual([
       "No receipt",
-      "NoFile",
     ]);
     const kinds = checklist.exceptions.map((e) => e.kind);
     expect(kinds).not.toContain("issued_missing_pdf");
@@ -79,7 +84,36 @@ describe("getMonthChecklist", () => {
 
   it("returns nothing from another org", async () => {
     const checklist = await getMonthChecklist(other.orgId, "2026-06");
-    expect(checklist.counts).toEqual({ issued: 0, received: 0, missing: 0 });
+    expect(checklist.counts).toMatchObject({
+      issued: 0,
+      received: 0,
+      missing: 0,
+      unavailable: 0,
+      unmatched: 0,
+    });
     expect(checklist.missing).toEqual([]);
+  });
+
+  it("lists only open flags of documents in the month", async () => {
+    const flagOrg = await seedOrgWithUser(db, "check-flags");
+    const inMonth = await seedReceived(db, flagOrg.orgId);
+    const otherMonth = await seedReceived(db, flagOrg.orgId, {
+      expenseDate: "2026-05-02",
+    });
+    await db.insert(documentFlags).values([
+      {
+        orgId: flagOrg.orgId,
+        kind: "possible_duplicate",
+        expenseId: inMonth.id,
+      },
+      {
+        orgId: flagOrg.orgId,
+        kind: "possible_duplicate",
+        expenseId: otherMonth.id,
+      },
+    ]);
+    const checklist = await getMonthChecklist(flagOrg.orgId, PERIOD);
+    const flags = checklist.exceptions.filter((e) => e.kind === "open_flag");
+    expect(flags.map((f) => f.expenseId)).toEqual([inMonth.id]);
   });
 });
