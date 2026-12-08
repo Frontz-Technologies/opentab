@@ -5,8 +5,10 @@ export function resolvePeriodRange(input: {
   year?: number;
   quarter?: number;
   month?: number;
+  /** The user's calendar date (YYYY-MM-DD); defaults to the UTC date. */
+  today?: string;
 }): { start: Date; end: Date } {
-  const now = new Date();
+  const now = input.today ? new Date(`${input.today}T00:00:00Z`) : new Date();
   const year = input.year ?? now.getUTCFullYear();
 
   if (input.period === "month") {

@@ -472,6 +472,75 @@ describe("POST /api/ai/chat", () => {
     expect(JSON.stringify(stored.at(-1))).toContain("Back");
   });
 
+  it("saves the text streamed before the request was stopped", async () => {
+    const chunks = [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Before" },
+      { type: "text-delta", id: "t1", delta: " and after" },
+      { type: "text-end", id: "t1" },
+      {
+        type: "finish",
+        finishReason: { unified: "stop", raw: undefined },
+        usage: USAGE,
+      },
+    ];
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async ({ abortSignal }) =>
+          ({
+            stream: simulateReadableStream({
+              chunks: chunks.slice(0, 2),
+              chunkDelayInMs: 5,
+            }).pipeThrough(
+              new TransformStream({
+                flush: async (controller) => {
+                  // Hold the stream open until the client has gone.
+                  await new Promise<void>((resolve) =>
+                    abortSignal?.addEventListener("abort", () => resolve()),
+                  );
+                  controller.error(new DOMException("aborted", "AbortError"));
+                },
+              }),
+            ),
+          }) as never,
+      }),
+    );
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ id: threadId, message: userMessage("go on") }),
+        signal: controller.signal,
+      }),
+    );
+    const reader = response.body!.getReader();
+    await reader.read();
+    await vi.waitFor(() => expect(response.body).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    controller.abort();
+    await reader.cancel().catch(() => undefined);
+
+    const stored = await savedAssistantCount(1);
+    expect(JSON.stringify(stored[1])).toContain("Before");
+    expect(JSON.stringify(stored[1])).not.toContain("and after");
+  });
+
+  it("answers 500 without the error text when the turn cannot be saved", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const prepare = await import("@/lib/ai-threads");
+    vi.spyOn(prepare, "prepareTurn").mockRejectedValue(
+      new Error("Failed query: insert ... params: Acme secret total"),
+    );
+
+    const response = await send(userMessage("hi"));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("Acme");
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("Acme");
+    spy.mockRestore();
+  });
+
   it("finishes an approved tool and saves its result when the request is stopped", async () => {
     createChatModelMock.mockReturnValue(
       scriptedModel(

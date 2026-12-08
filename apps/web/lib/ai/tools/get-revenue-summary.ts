@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getRevenue, getRevenueByClient } from "@/lib/reports/queries";
 import { resolvePeriodRange } from "./shared";
 
-export function createGetRevenueSummaryTool(orgId: string) {
+export function createGetRevenueSummaryTool(orgId: string, today?: string) {
   const parameters = z.object({
     period: z.enum(["month", "quarter", "year"]),
     year: z.number().int().optional(),
@@ -22,6 +22,7 @@ export function createGetRevenueSummaryTool(orgId: string) {
         year,
         quarter,
         month,
+        today,
       });
       const [summary, topClients] = await Promise.all([
         getRevenue(orgId, start, end),

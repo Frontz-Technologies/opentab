@@ -28,9 +28,9 @@ export function createTools(
   _options: CreateToolsOptions = { role: "owner" },
 ) {
   const readTools = {
-    getRevenueSummary: createGetRevenueSummaryTool(orgId),
-    getExpenseSummary: createGetExpenseSummaryTool(orgId),
-    getVatSummary: createGetVatSummaryTool(orgId),
+    getRevenueSummary: createGetRevenueSummaryTool(orgId, _options.today),
+    getExpenseSummary: createGetExpenseSummaryTool(orgId, _options.today),
+    getVatSummary: createGetVatSummaryTool(orgId, _options.today),
     getOutstandingInvoices: createGetOutstandingInvoicesTool(
       orgId,
       _options.today,
