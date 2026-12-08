@@ -28,6 +28,22 @@ describe("mapImapError", () => {
     );
   });
 
+  it.each([
+    "LineTooLarge",
+    "LiteralTooLarge",
+    "ParserError12",
+    "TooManyTokens",
+  ])(
+    "maps a server that does not speak IMAP (%s) to connect_failed, even inside a TLS upgrade",
+    (code) => {
+      expect(mapImapError(withCode(code))).toBe("connect_failed");
+      // imapflow marks every error raised during an upgrade as a TLS failure.
+      expect(mapImapError(withCode(code, { tlsFailed: true }))).toBe(
+        "connect_failed",
+      );
+    },
+  );
+
   it("maps a failed TLS upgrade to tls_failed", () => {
     expect(mapImapError(withCode("X", { tlsFailed: true }))).toBe("tls_failed");
   });
@@ -42,6 +58,12 @@ describe("mapImapError", () => {
     expect(mapImapError(new UnsafeAddressError("10.0.0.1 is private"))).toBe(
       "unsafe_host",
     );
+  });
+
+  it("maps a name that did not resolve to connect_failed", () => {
+    expect(
+      mapImapError(new UnsafeAddressError("no address", "unresolved")),
+    ).toBe("connect_failed");
   });
 
   it.each([null, undefined, "boom", 42])("maps %p to unknown", (value) => {

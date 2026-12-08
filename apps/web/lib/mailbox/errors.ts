@@ -22,6 +22,14 @@ const CONNECT_CODES = new Set([
   "ClosedAfterConnectText",
 ]);
 
+/** imapflow's own limits on what a server may send. */
+const PROTOCOL_CODES = new Set([
+  "LineTooLarge",
+  "LiteralTooLarge",
+  "TooManyTokens",
+  "MAX_IMAP_NESTING_REACHED",
+]);
+
 const TLS_CODES = new Set([
   "ClosedAfterConnectTLS",
   "STARTTLS_INJECTION",
@@ -39,7 +47,9 @@ const TLS_CODES = new Set([
  * `responseText`, so server text cannot leak through it.
  */
 export function mapImapError(err: unknown): MailboxErrorCode {
-  if (err instanceof UnsafeAddressError) return "unsafe_host";
+  if (err instanceof UnsafeAddressError) {
+    return err.reason === "unresolved" ? "connect_failed" : "unsafe_host";
+  }
   if (typeof err !== "object" || err === null) return "unknown";
   const e = err as {
     code?: unknown;
@@ -51,6 +61,12 @@ export function mapImapError(err: unknown): MailboxErrorCode {
   if (e.mailboxMissing === true) return "folder_not_found";
   const code = typeof e.code === "string" ? e.code : "";
   if (TIMEOUT_CODES.has(code)) return "timeout";
+  // A server that sends an endless line or garbage is not a certificate
+  // problem, even when the error came up during a STARTTLS upgrade (imapflow
+  // marks every error of an upgrade as `tlsFailed`).
+  if (PROTOCOL_CODES.has(code) || code.startsWith("ParserError")) {
+    return "connect_failed";
+  }
   if (
     e.tlsFailed === true ||
     TLS_CODES.has(code) ||
