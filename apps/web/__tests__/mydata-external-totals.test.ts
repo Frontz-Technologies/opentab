@@ -58,6 +58,7 @@ describe("computeExternalTotals", () => {
       stampDuty: "0.50",
       deductions: "2.00",
     });
+    expect(t.subtotal).toBe("100.00");
     expect(t.total).toBe("124.00");
     expect(t.grossMatchesFormula).toBe(true);
   });
@@ -73,5 +74,27 @@ describe("computeExternalTotals", () => {
     expect(t.amountPaid).toBe("10.00");
     expect(t.balance).toBe("0.00");
     expect(t.grossMatchesFormula).toBe(false);
+  });
+
+  it("never adds fees to the subtotal or total, whatever the gross", () => {
+    // 1000 + 240 + 5 + 1.50 - 200 = 1046.50: the full formula holds.
+    const t = computeExternalTotals({
+      totalNetValue: "1000.00",
+      totalVatAmount: "240.00",
+      totalWithheldAmount: "200.00",
+      totalFeesAmount: "5.00",
+      totalStampDutyAmount: "1.50",
+      totalOtherTaxesAmount: "0.00",
+      totalDeductionsAmount: "0.00",
+      totalGrossValue: "1046.50",
+    });
+    expect(t).toMatchObject({
+      subtotal: "1000.00",
+      taxAmount: "240.00",
+      total: "1240.00",
+      amountPaid: "200.00",
+      balance: "1040.00",
+      grossMatchesFormula: true,
+    });
   });
 });
