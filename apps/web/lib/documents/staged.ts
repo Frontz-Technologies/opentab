@@ -84,7 +84,11 @@ export async function setReadState(
   return rows.length === 1;
 }
 
-/** Closes an unread row without an expense. The file stays. */
+/**
+ * Closes an unread row without an expense. The file stays. Only a row still
+ * waiting to be read: a file the user imported anyway (state `incomplete`)
+ * is never closed again by a read that began before the import.
+ */
 export async function ignoreStagedSource(
   orgId: string,
   id: string,
@@ -97,7 +101,12 @@ export async function ignoreStagedSource(
       ignoreReason: reason,
       updatedAt: new Date(),
     })
-    .where(unread(orgId, id))
+    .where(
+      and(
+        unread(orgId, id),
+        sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${READ_STATE.PENDING}, ${READ_STATE.NO_AI}, ${READ_STATE.STOPPED})`,
+      ),
+    )
     .returning({ id: inboundDocuments.id });
   return rows.length === 1;
 }
