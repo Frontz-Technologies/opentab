@@ -563,6 +563,12 @@ async function pushSchema(pglite: PGlite) {
       "mime_type" varchar(100),
       "file_size" integer,
       "fetched_at" timestamp,
+      "pdf_state" varchar(20),
+      "pdf_reason" varchar(40),
+      "pdf_attempts" integer NOT NULL DEFAULT 0,
+      "pdf_next_attempt_at" timestamp,
+      "pdf_url_hash" varchar(64),
+      "pdf_host" varchar(255),
       "link_method" varchar(30),
       "ignore_reason" text,
       "status" integer NOT NULL DEFAULT 1,
@@ -573,6 +579,7 @@ async function pushSchema(pglite: PGlite) {
     )`,
 
     `CREATE UNIQUE INDEX IF NOT EXISTS "inbound_document_org_source_ref_idx" ON "inbound_document" ("org_id", "source", "external_ref")`,
+    `CREATE INDEX IF NOT EXISTS "inbound_document_pdf_state_idx" ON "inbound_document" ("pdf_state", "pdf_next_attempt_at")`,
     `CREATE INDEX IF NOT EXISTS "inbound_document_org_sha256_idx" ON "inbound_document" ("org_id", "content_sha256")`,
 
     // expense_attachment is created before inbound_document, so its

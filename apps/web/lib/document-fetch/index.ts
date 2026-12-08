@@ -17,3 +17,7 @@ export type { FetchOutcome } from "./fetch-pdf";
 export { checkPdfUrl } from "./url-policy";
 export type { UrlCheck, UrlBlockReason } from "./url-policy";
 export { looksLikePdf, looksLikeHtml, MAX_PDF_BYTES } from "./pdf-check";
+export { fetchDocumentPdf } from "./fetch-document";
+export type { FetchDocumentResult } from "./fetch-document";
+export { classifyOutcome } from "./outcome";
+export type { PdfDecision } from "./outcome";
