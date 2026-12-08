@@ -141,6 +141,11 @@ export {
 } from "./connector-sync-state";
 export { aiSettings, type AiSettings, type NewAiSettings } from "./ai-settings";
 export {
+  aiChatThreads,
+  type AiChatThread,
+  type NewAiChatThread,
+} from "./ai-chat-threads";
+export {
   mailboxAccounts,
   MAILBOX_SECURITY,
   type MailboxAccount,

@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: devOrigins,
   transpilePackages: ["@opentab/db"],
+  // The package build runs in the worker; keep archiver out of the bundle.
+  serverExternalPackages: ["archiver"],
   experimental: {
     // The default body limit is 1 MB, too small for a phone photo of a
     // receipt. The upload action itself refuses files over 10 MiB.

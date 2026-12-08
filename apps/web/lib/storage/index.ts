@@ -4,6 +4,6 @@
  * for upload/download/presign operations against `BUCKET`.
  */
 export { s3Client, BUCKET, S3_PUBLIC_ENDPOINT } from "./s3-client";
-export { getFileStream, putFileStream } from "./streams";
+export { deleteStoredFile, getFileStream, putFileStream } from "./streams";
 export { isOrgStorageKey, isOrgTempKey, safeExtension } from "./keys";
 export { resolveLocalPath } from "./local-path";

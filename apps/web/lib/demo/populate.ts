@@ -882,6 +882,10 @@ export async function clearOrgData(
   // empty of business records.
   const counts: Record<string, number> = {};
 
+  // assistant chat threads quote the records below, so they go with them
+  await db
+    .delete(schema.aiChatThreads)
+    .where(eq(schema.aiChatThreads.orgId, orgId));
   await db
     .delete(schema.accountantPackages)
     .where(eq(schema.accountantPackages.orgId, orgId));
