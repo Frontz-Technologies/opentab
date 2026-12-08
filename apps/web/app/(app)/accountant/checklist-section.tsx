@@ -98,11 +98,14 @@ export async function ChecklistSection({
             {t("checklist.empty")}
           </p>
         )}
-        {total > 0 && missing.length === 0 && unmatched.length === 0 && (
-          <p className="text-sm text-on-surface-variant">
-            {t("checklist.allGood")}
-          </p>
-        )}
+        {total > 0 &&
+          missing.length === 0 &&
+          unmatched.length === 0 &&
+          counts.unavailable === 0 && (
+            <p className="text-sm text-on-surface-variant">
+              {t("checklist.allGood")}
+            </p>
+          )}
 
         {unmatched.length > 0 && (
           <section data-testid="accountant-unmatched">
