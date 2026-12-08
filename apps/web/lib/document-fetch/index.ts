@@ -1,0 +1,19 @@
+/**
+ * Document-fetch module — downloads the PDF behind a provider link on a
+ * myDATA document. The link was written by another company, so it is hostile
+ * input: it goes only through the guarded client (`@/lib/net-safety`), with
+ * no credential, and only real PDF bytes are kept.
+ *
+ * Nothing here issues, numbers, emails or submits an invoice.
+ *
+ * @example
+ *   import { fetchPdf } from "@/lib/document-fetch";
+ *
+ *   const out = await fetchPdf(link);
+ *   if (out.kind === "pdf") store(out.bytes);
+ */
+export { fetchPdf, PROVIDER_REQUEST_HEADERS } from "./fetch-pdf";
+export type { FetchOutcome } from "./fetch-pdf";
+export { checkPdfUrl } from "./url-policy";
+export type { UrlCheck, UrlBlockReason } from "./url-policy";
+export { looksLikePdf, looksLikeHtml, MAX_PDF_BYTES } from "./pdf-check";
