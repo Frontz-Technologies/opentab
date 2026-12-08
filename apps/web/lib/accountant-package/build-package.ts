@@ -1,4 +1,4 @@
-import type { Readable } from "stream";
+import { PassThrough, pipeline, type Readable } from "stream";
 import { ZipArchive } from "archiver";
 import { and, eq } from "drizzle-orm";
 import {
@@ -174,7 +174,12 @@ export async function buildPackage(
   failure.catch(() => undefined);
 
   let added = 0;
-  const upload = putFileStream(key, archive);
+  // The archive's stream comes from `readable-stream`, which the AWS upload
+  // refuses. A Node PassThrough carries it; `pipeline` ends both sides when
+  // either one fails, so the temp file or the upload is cleaned up.
+  const body = new PassThrough();
+  pipeline(archive, body, () => undefined);
+  const upload = putFileStream(key, body);
   const feed = (async () => {
     for (const entry of withFile) {
       const source = await openSource(orgId, entry);
