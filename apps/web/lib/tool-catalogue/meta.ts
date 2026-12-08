@@ -28,7 +28,7 @@ export const CAVEAT_TEXT = {
   sync_error:
     "At least one connector failed its last sync, so documents from the source may be missing.",
   vat_period_assumed:
-    "No VAT filing period is set for this business, so quarterly (calendar quarters) is assumed.",
+    "No VAT filing period is set for this business, so monthly is assumed.",
   carry_forward_not_modelled:
     "VAT credit carried forward from earlier periods and VAT already paid are not included.",
   tax_freelancer_only: "The estimate is for a freelancer (sole trader) only.",
