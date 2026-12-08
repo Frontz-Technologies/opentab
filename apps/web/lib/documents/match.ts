@@ -11,11 +11,9 @@ import { db } from "@/lib/db";
 import { daysApart, withinDays } from "./date-window";
 import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
-import {
-  normalizeDocumentNumber,
-  normalizeTaxId,
-  ownTaxIdPrefixes,
-} from "./normalize-number";
+import { matchIssuedInvoice } from "./match-invoice";
+import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
 /**
@@ -56,7 +54,8 @@ export type CanonicalMatch =
       method: (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
     }
   | { kind: "possible_duplicate"; target: MatchTarget }
-  | { kind: "amount_mismatch"; target: MatchTarget };
+  | { kind: "amount_mismatch"; target: MatchTarget }
+  | { kind: "number_conflict"; target: MatchTarget };
 
 /**
  * Decides on candidates that carry the record's number. Without a record
@@ -136,6 +135,8 @@ function amountAfterWithholding(record: {
  *    `amount_mismatch`, no link.
  * 4. Same tax ID and total, dates within 7 days, number missing on either
  *    side: `possible_duplicate`, no link.
+ * 5. An issued (transmitted) record is compared with invoices instead, see
+ *    `matchIssuedInvoice`.
  * Anything weaker is `none`. Every query is scoped to `orgId`.
  */
 export async function findCanonicalMatch(
@@ -175,24 +176,18 @@ export async function findCanonicalMatch(
     };
   }
 
-  // Only received documents are compared with expenses.
-  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
-    return { kind: "none" };
-  }
-  if (!record.counterpartyTaxId) return { kind: "none" };
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
+  // Issued documents are compared with invoices, received ones with expenses.
+  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+    return matchIssuedInvoice(orgId, record, org?.countryCode);
+  }
+  if (!record.counterpartyTaxId) return { kind: "none" };
   const taxId = normalizeTaxId(record.counterpartyTaxId, org?.countryCode);
   if (!taxId) return { kind: "none" };
-  const prefixes = ownTaxIdPrefixes(org?.countryCode);
-  // Same steps as normalizeTaxId, in SQL: keep these two in step.
-  const cleaned = sql`upper(regexp_replace(${expenses.contactVatNumber}, '[^A-Za-z0-9]', '', 'g'))`;
-  const expenseTaxId =
-    prefixes.length === 0
-      ? cleaned
-      : sql`regexp_replace(${cleaned}, ${`^(${prefixes.join("|")})(?=[0-9])`}, '')`;
+  const expenseTaxId = taxIdSql(expenses.contactVatNumber, org?.countryCode);
 
   const candidates = await db
     .select({
