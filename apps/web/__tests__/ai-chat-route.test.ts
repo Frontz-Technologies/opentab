@@ -72,13 +72,23 @@ vi.mock("@/lib/ai-threads/limits", async (importOriginal) => {
 
 vi.mock("@/lib/reports/queries", () => ({}));
 
-vi.mock("@/lib/tool-catalogue", () => ({
-  getToolContext: async () => ({
-    now: () => new Date("2026-12-10T12:00:00Z"),
-    timeZone: "UTC",
-  }),
-  todayInZone: () => "2026-12-10",
+const clock = vi.hoisted(() => ({
+  now: new Date("2026-12-10T12:00:00Z"),
+  timeZone: "UTC",
 }));
+
+vi.mock("@/lib/tool-catalogue", async () => {
+  const { todayInZone } = await vi.importActual<
+    typeof import("@/lib/tool-catalogue/period")
+  >("@/lib/tool-catalogue/period");
+  return {
+    getToolContext: async () => ({
+      now: () => clock.now,
+      timeZone: clock.timeZone,
+    }),
+    todayInZone,
+  };
+});
 
 vi.mock("@/lib/expenses/draft-expenses", () => ({
   createDraftExpense: createDraftExpenseMock,
@@ -303,6 +313,8 @@ describe("POST /api/ai/chat", () => {
 
   beforeEach(() => {
     threadId = crypto.randomUUID();
+    clock.now = new Date("2026-12-10T12:00:00Z");
+    clock.timeZone = "UTC";
     process.env.NEXT_PUBLIC_FEATURE_AI_CHAT = "on";
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters!!");
     vi.resetAllMocks();
@@ -411,6 +423,98 @@ describe("POST /api/ai/chat", () => {
     expect(upstream?.aborted).toBe(false);
     controller.abort();
     expect(upstream?.aborted).toBe(true);
+  });
+
+  it("gives the model the user's date, not the UTC date", async () => {
+    const cases = [
+      // 20:00 on 30 Nov in New York is already 1 Dec in UTC.
+      ["2026-12-01T01:00:00Z", "America/New_York", "2026-11-30"],
+      // 01:00 on 1 Dec in Athens is still 30 Nov in UTC.
+      ["2026-11-30T23:00:00Z", "Europe/Athens", "2026-12-01"],
+    ] as const;
+    for (const [now, timeZone, today] of cases) {
+      clock.now = new Date(now);
+      clock.timeZone = timeZone;
+      getSystemPromptMock.mockClear();
+      threadId = crypto.randomUUID();
+
+      await (await send(userMessage("hi"))).text();
+
+      expect(getSystemPromptMock).toHaveBeenCalledWith(
+        expect.anything(),
+        today,
+      );
+    }
+  });
+
+  it("keeps the user message and takes the next turn after a stopped request", async () => {
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ id: threadId, message: userMessage("stop me") }),
+        signal: controller.signal,
+      }),
+    );
+    controller.abort();
+    await response.text().catch(() => undefined);
+
+    await vi.waitFor(async () => {
+      expect(JSON.stringify(await storedMessages())).toContain("stop me");
+    });
+
+    createChatModelMock.mockReturnValue(scriptedModel({ text: "Back" }));
+    const next = await send(userMessage("again"));
+    expect(next.status).toBe(200);
+    await next.text();
+    const stored = await savedAssistantCount(1);
+    expect(JSON.stringify(stored.at(-1))).toContain("Back");
+  });
+
+  it("finishes an approved tool and saves its result when the request is stopped", async () => {
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: EXPENSE_INPUT,
+            id: "call-1",
+          },
+        },
+        { text: "Created." },
+      ),
+    );
+    const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
+    await savedAssistantCount(1);
+
+    // The user approves, then stops or reloads: the request is already aborted.
+    const controller = new AbortController();
+    controller.abort();
+    const model = scriptedModel({ text: "Created." });
+    createChatModelMock.mockReturnValue(model);
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          id: threadId,
+          message: approvalAnswer(chunks, { approved: true }),
+        }),
+        signal: controller.signal,
+      }),
+    );
+    await response.text().catch(() => undefined);
+
+    await vi.waitFor(() => {
+      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+    });
+    expect(model.doStreamCalls[0].abortSignal).toBeUndefined();
+    await vi.waitFor(async () => {
+      expect(JSON.stringify(await storedMessages())).toContain(
+        "output-available",
+      );
+    });
   });
 
   it("gives accountants no write tools", async () => {
