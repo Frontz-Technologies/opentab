@@ -1,0 +1,77 @@
+import { UnsafeAddressError } from "@/lib/net-safety";
+import type { MailboxErrorCode } from "./types";
+
+const TIMEOUT_CODES = new Set([
+  "ETIMEDOUT",
+  "ETIMEOUT",
+  "CONNECT_TIMEOUT",
+  "GREETING_TIMEOUT",
+  "UPGRADE_TIMEOUT",
+]);
+
+const CONNECT_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EPIPE",
+  "NoConnection",
+  "EConnectionClosed",
+  "ClosedAfterConnectText",
+]);
+
+const TLS_CODES = new Set([
+  "ClosedAfterConnectTLS",
+  "STARTTLS_INJECTION",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "CERT_HAS_EXPIRED",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "HOSTNAME_MISMATCH",
+]);
+
+/**
+ * Maps any thrown value to one of our own codes. It reads only `code` and the
+ * `authenticationFailed` / `tlsFailed` flags, never `message` or
+ * `responseText`, so server text cannot leak through it.
+ */
+export function mapImapError(err: unknown): MailboxErrorCode {
+  if (err instanceof UnsafeAddressError) return "unsafe_host";
+  if (typeof err !== "object" || err === null) return "unknown";
+  const e = err as {
+    code?: unknown;
+    authenticationFailed?: unknown;
+    tlsFailed?: unknown;
+    mailboxMissing?: unknown;
+  };
+  if (e.authenticationFailed === true) return "auth_failed";
+  if (e.mailboxMissing === true) return "folder_not_found";
+  const code = typeof e.code === "string" ? e.code : "";
+  if (TIMEOUT_CODES.has(code)) return "timeout";
+  if (
+    e.tlsFailed === true ||
+    TLS_CODES.has(code) ||
+    code.startsWith("CERT_") ||
+    code.startsWith("ERR_TLS_") ||
+    code.startsWith("ERR_SSL_")
+  ) {
+    return "tls_failed";
+  }
+  if (CONNECT_CODES.has(code)) return "connect_failed";
+  return "unknown";
+}
+
+/**
+ * Thrown by a message handler when our own side failed (storage or the
+ * database is down), not the mail. The run ends with an error, and nothing is
+ * counted against the mail, so an outage never gives up a good one.
+ */
+export class OwnSideFault extends Error {
+  constructor() {
+    super("own_side_fault");
+    this.name = "OwnSideFault";
+  }
+}

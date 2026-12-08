@@ -196,6 +196,19 @@
     "complete": "complete"
   },
   "settings": {
+    "mailbox": {
+      "presets": {
+        "gmail": "Use an app password, not your Google password. Google offers app passwords only with 2-Step Verification turned on, and a Workspace admin can turn IMAP or app passwords off. If your account has no app password, forward invoices to a mailbox from another provider instead.",
+        "fastmail": "Create an app password for this connection in your Fastmail settings. Some plans do not include IMAP access.",
+        "icloud": "Use an app-specific password from your Apple account. The user name is usually your address without the domain; if that fails, use the full address.",
+        "yahoo": "Use an app password from your Yahoo account security page. The user name is your full address.",
+        "proton-bridge": "Connects to Proton Mail Bridge running on the same machine as this server. Use the password Bridge generates, not your Proton password. The server owner must allow private mail hosts and trust the Bridge certificate.",
+        "self-hosted": "Your own mail server. The server owner must allow private mail hosts if the server is on a private network.",
+        "custom": "Any mail server that supports IMAP over TLS. Enter the host, port and security mode your provider gives you.",
+        "passwordNotAccepted": "Microsoft accounts (Microsoft 365 and most Outlook.com) no longer accept a password over IMAP, so they cannot be connected here.",
+        "useForwardingOrUpload": "Forward the invoices to a mailbox from another provider, or upload them."
+      }
+    },
     "company": "Company",
     "companyInfo": "Company Information",
     "organisationHeading": "Organisation Settings",
