@@ -9,7 +9,7 @@ import {
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 import { isFeatureEnabled } from "@/lib/ai";
 import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
-import { createChatModel } from "@/lib/ai/provider";
+import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
@@ -115,6 +115,7 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     tools,
     stopWhen: isStepCount(5),
+    providerOptions: chatProviderOptions(settings.baseUrl),
     // A client disconnect cancels the upstream call.
     abortSignal: req.signal,
     toolApproval: {
