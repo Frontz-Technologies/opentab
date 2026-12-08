@@ -52,9 +52,10 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const chatRef = useRef<UseChatHelpers<UIMessage> | null>(null);
 
-  // Another tab changed the thread first (409): show the stored thread and
-  // give the typed text back. Nothing is sent again by itself.
-  async function handleConflict(threadId: string) {
+  // The server did not take the last message: another tab changed the thread
+  // first (409), or the text was too long. Show the stored thread and give
+  // the typed text back. Nothing is sent again by itself.
+  async function restoreFromServer(threadId: string) {
     const current = chatRef.current;
     const last = current?.messages.at(-1);
     const text =
@@ -75,7 +76,20 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: () => void controls.refreshThreads(),
     onError: (error) => {
-      if (error.message === "Conflict") void handleConflict(active.id);
+      const last = chatRef.current?.messages.at(-1);
+      // A failed approval (429, 409, no network, answered in another tab)
+      // leaves the card marked as answered while the server still waits.
+      const approvalFailed =
+        last?.role === "assistant" &&
+        last.parts.some(
+          (part) => "state" in part && part.state === "approval-responded",
+        );
+      if (
+        error.message === "Conflict" ||
+        error.message === "message_too_long" ||
+        approvalFailed
+      )
+        void restoreFromServer(active.id);
     },
   });
   useEffect(() => {
