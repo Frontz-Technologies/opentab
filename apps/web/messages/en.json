@@ -89,7 +89,8 @@
         "approval-responded": "Answer sent",
         "output-available": "Done",
         "output-error": "Failed",
-        "output-denied": "Rejected"
+        "output-denied": "Rejected",
+        "unknown-outcome": "Not confirmed"
       }
     }
   },
