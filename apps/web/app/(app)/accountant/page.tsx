@@ -9,7 +9,11 @@ import {
   getMonthChecklist,
   isFuturePeriod,
   isValidPeriod,
+  listPackages,
 } from "@/lib/accountant-package";
+import { AutoRefresh } from "./auto-refresh";
+import { BuildButton } from "./build-button";
+import { BuildsList } from "./builds-list";
 import { ChecklistSection } from "./checklist-section";
 import { PeriodPicker } from "./period-picker";
 
@@ -33,12 +37,14 @@ export default async function AccountantPage({
       : defaultPeriod(now);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, mailbox] = await Promise.all([
+  const [checklist, packages, mailbox] = await Promise.all([
     getMonthChecklist(session.org.id, period),
+    listPackages(session.org.id, period),
     session.role === "owner" || session.role === "admin"
       ? getMailboxAccountView(session.org.id)
       : null,
   ]);
+  const building = packages.some((p) => p.status === "building");
 
   return (
     <>
@@ -66,8 +72,14 @@ export default async function AccountantPage({
             }
           />
         )}
-        <PeriodPicker period={period} max={now.toISOString().slice(0, 7)} />
+        <p className="text-sm text-on-surface-variant">{t("subtitle")}</p>
+        <div className="flex flex-wrap items-end gap-4">
+          <PeriodPicker period={period} max={now.toISOString().slice(0, 7)} />
+          <BuildButton period={period} building={building} />
+        </div>
         <ChecklistSection checklist={checklist} />
+        <BuildsList packages={packages} />
+        <AutoRefresh active={building} />
       </main>
     </>
   );

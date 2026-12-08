@@ -1572,6 +1572,7 @@
   },
   "accountant": {
     "title": "Paquete del contador",
+    "subtitle": "Reúna un mes de documentos emitidos y recibidos en un ZIP para su contador",
     "period": {
       "label": "Mes"
     },
@@ -1608,6 +1609,27 @@
       "expense_missing_vat": "Gasto sin IVA",
       "unprocessed_source_record": "Registro de origen sin procesar",
       "open_flag": "Aviso abierto por resolver"
+    },
+    "build": {
+      "button": "Crear ZIP",
+      "building": "Creando...",
+      "futurePeriod": "Seleccione un mes que ya haya comenzado.",
+      "failedToStart": "No se pudo iniciar la creación. Inténtelo de nuevo."
+    },
+    "builds": {
+      "title": "Paquetes",
+      "empty": "Aún no se han creado paquetes.",
+      "status": "Estado",
+      "documents": "Documentos",
+      "missing": "Faltantes",
+      "size": "Tamaño",
+      "created": "Creado",
+      "download": "Descargar",
+      "retry": "Crear de nuevo",
+      "statusBuilding": "En curso",
+      "statusReady": "Listo",
+      "statusFailed": "Fallido",
+      "failedHint": "La creación falló. Compruebe que el servicio PDF esté en funcionamiento y vuelva a crear el paquete."
     },
     "missingFile": {
       "title": "Documentos a revisar",

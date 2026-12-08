@@ -1572,6 +1572,7 @@
   },
   "accountant": {
     "title": "Accountant package",
+    "subtitle": "Collect a month of issued and received documents into one ZIP for your accountant",
     "period": {
       "label": "Month"
     },
@@ -1608,6 +1609,27 @@
       "expense_missing_vat": "Expense without VAT",
       "unprocessed_source_record": "Source record not processed yet",
       "open_flag": "Open flag to resolve"
+    },
+    "build": {
+      "button": "Build ZIP",
+      "building": "Building...",
+      "futurePeriod": "Choose a month that has already started.",
+      "failedToStart": "Could not start the build. Try again."
+    },
+    "builds": {
+      "title": "Packages",
+      "empty": "No packages built yet.",
+      "status": "Status",
+      "documents": "Documents",
+      "missing": "Missing",
+      "size": "Size",
+      "created": "Created",
+      "download": "Download",
+      "retry": "Build again",
+      "statusBuilding": "Building",
+      "statusReady": "Ready",
+      "statusFailed": "Failed",
+      "failedHint": "The build failed. Check that the PDF service is running, then build again."
     },
     "missingFile": {
       "title": "Documents to look at",
