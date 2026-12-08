@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useChat, type UseChatHelpers } from "@ai-sdk/react";
+import { randomUUID } from "@/lib/random-uuid";
 import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
@@ -28,7 +29,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
         }),
       }),
   );
-  const [threadId] = useState(() => crypto.randomUUID());
+  const [threadId] = useState(() => randomUUID());
   const chat = useChat({
     id: threadId,
     transport,
