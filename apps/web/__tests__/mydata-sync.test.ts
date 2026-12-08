@@ -36,6 +36,7 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
   m: {
     requestPage: vi.fn(),
+    transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
     fx: vi.fn(),
   },
@@ -72,7 +73,10 @@ vi.mock(
     return {
       ...actual,
       REQUEST_LIMITS: { ...actual.REQUEST_LIMITS, defaultMaxPages: 3 },
-      requestPage: m.requestPage,
+      requestPage: (c: unknown, op: string, q: unknown) =>
+        op === "RequestTransmittedDocs"
+          ? m.transmitted(c, op, q)
+          : m.requestPage(c, op, q),
     };
   },
 );
@@ -145,6 +149,8 @@ describe("runMydataSync", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `sync-${++slugCounter}`);
     m.requestPage.mockReset();
+    m.transmitted.mockReset();
+    m.transmitted.mockResolvedValue(page([]));
     m.loadMydataConfig.mockReset();
     m.loadMydataConfig.mockResolvedValue(production);
     m.fx.mockReset();
@@ -887,6 +893,8 @@ describe("setStartDate", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `start-${++slugCounter}`);
     m.requestPage.mockReset();
+    m.transmitted.mockReset();
+    m.transmitted.mockResolvedValue(page([]));
     m.loadMydataConfig.mockReset();
     m.loadMydataConfig.mockResolvedValue(production);
     m.fx.mockResolvedValue({ rate: 1 });
