@@ -1,3 +1,4 @@
+import { UNKNOWN_OUTCOME_TEXT } from "./unknown-outcome";
 import type { UIMessage } from "ai";
 import { hasVisibleText } from "@/lib/visible-text";
 import { AI_THREAD_LIMITS } from "./limits";
@@ -90,10 +91,6 @@ function userTextOf(incoming: Record<string, unknown>): string | null {
   return hasVisibleText(text) ? text : null;
 }
 
-/** What the model is told about an approved call whose result was not saved. */
-export const UNKNOWN_OUTCOME_TEXT =
-  "The outcome of this call is not known. It may have been made. Look it up and ask the user before making it again.";
-
 /**
  * An approved call still waiting for its result must never run late. It is
  * closed with an error that says the outcome is unknown, not that the user
@@ -103,6 +100,8 @@ function closeUnresolvedApprovals(message: UIMessage): UIMessage {
   const parts = message.parts.map((part) => {
     const approval = approvalOf(part);
     if (!approval || stateOf(part) !== "approval-responded") return part;
+    // A refusal has no tool to finish and stays as it is.
+    if (approval.approved !== true) return part;
     return {
       ...part,
       state: "output-error",
