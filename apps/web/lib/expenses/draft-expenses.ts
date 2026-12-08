@@ -335,3 +335,53 @@ export async function createDraftExpense(
   const { expense } = await insertDraftExpense(db, orgId, prepared, options);
   return { expense };
 }
+
+/**
+ * Replaces the lines of an existing expense with `items`, computed as for a
+ * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
+ * never changes: when the lines do not add up to `expectedTotal` it returns
+ * false and changes nothing. The caller holds the expense lock.
+ */
+export async function replaceExpenseLines(
+  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  orgId: string,
+  expenseId: string,
+  items: z.input<typeof draftExpenseItemSchema>[],
+  expectedTotal: string,
+): Promise<boolean> {
+  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
+  const lines = parsed.map((item) => draftLine(item, false));
+  const subtotal = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
+  );
+  const taxAmount = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
+  );
+  const total = round2(subtotal + taxAmount).toFixed(2);
+  if (total !== round2(Number(expectedTotal)).toFixed(2)) return false;
+
+  await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
+  for (const [index, item] of parsed.entries()) {
+    await tx.insert(expenseItems).values({
+      expenseId,
+      sortOrder: item.sortOrder,
+      name: item.name,
+      description: item.description || null,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
+      taxAmount: lines[index].taxAmount,
+      lineTotal: lines[index].lineTotal,
+    });
+  }
+  await tx
+    .update(expenses)
+    .set({
+      subtotal: subtotal.toFixed(2),
+      taxAmount: taxAmount.toFixed(2),
+      usesInclusiveTax: false,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  return true;
+}

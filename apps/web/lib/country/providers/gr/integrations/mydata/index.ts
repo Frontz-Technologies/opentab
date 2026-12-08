@@ -38,6 +38,7 @@ export { getSyncStatus, isSyncRunning } from "./inbound/status";
 export type { DirectionStatus, SyncStatus } from "./inbound/status";
 export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
 export type { MarkPaidPreview, MarkPaidResult } from "./inbound/mark-paid";
+export { fillMissingVat } from "./inbound/fill-vat";
 export {
   BATCH_PAGE_SIZE,
   listBatchInvoices,

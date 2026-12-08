@@ -14,6 +14,7 @@ import {
   markNoVatSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
+import { fillMissingVat } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
 type ActionResult =
@@ -49,7 +50,12 @@ async function settleFlag(
   if (!parsed.success) return { success: false, error: "invalid" };
   if (!orgId) return { success: false, error: "forbidden" };
 
-  const result = await resolveFlag(orgId, parsed.data.flagId, action);
+  const result = await resolveFlag(
+    orgId,
+    parsed.data.flagId,
+    action,
+    fillMissingVat,
+  );
   refresh();
   switch (result.kind) {
     case "created":

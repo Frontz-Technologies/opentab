@@ -10,6 +10,7 @@ export {
   createDraftExpenseInputSchema,
   insertDraftExpense,
   prepareDraftExpense,
+  replaceExpenseLines,
 } from "./draft-expenses";
 export type {
   CreateDraftExpenseInput,
