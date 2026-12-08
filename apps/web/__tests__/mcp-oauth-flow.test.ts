@@ -157,6 +157,8 @@ describe("MCP OAuth server (plugins on)", () => {
     const doc = (await meta.json()) as Record<string, unknown>;
     expect(doc.registration_endpoint).toBeUndefined();
     expect(doc.client_id_metadata_document_supported).toBe(true);
+    expect(doc.code_challenge_methods_supported).toEqual(["S256"]);
+    expect(doc.issuer).toBe(`${h.config.origin}/api/auth`);
   });
 
   it("publishes the resource and its authorization server", async () => {
