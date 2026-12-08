@@ -12,7 +12,8 @@ export function revenueTrendInsight(ctx: InsightContext): InsightCard | null {
     id: "revenue-trend",
     type: up ? "success" : "risk",
     icon: up ? "TrendingUp" : "TrendingDown",
-    title: up ? "Revenue is up" : "Revenue is down",
-    description: `Revenue changed by ${change > 0 ? "+" : ""}${change.toFixed(1)}% compared with the same dates last year.`,
+    titleKey: up ? "revenueUpTitle" : "revenueDownTitle",
+    descriptionKey: "revenueChange",
+    percent: { change },
   };
 }

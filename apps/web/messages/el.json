@@ -166,7 +166,24 @@
     "outstandingVatHint": "με ΦΠΑ",
     "marginLabel": "{value}% περιθώριο",
     "comparedWith": "έναντι των ίδιων ημερομηνιών πέρυσι",
-    "comparedWithSoFar": "έναντι των ίδιων ημερομηνιών πέρυσι, η περίοδος δεν έχει τελειώσει"
+    "comparedWithSoFar": "έναντι των ίδιων ημερομηνιών πέρυσι, η περίοδος δεν έχει τελειώσει",
+    "insights": {
+      "overdueTitle": "{count, plural, one {# εκπρόθεσμο τιμολόγιο} other {# εκπρόθεσμα τιμολόγια}}",
+      "overdueDescription": "Το ποσό {amount} είναι εκπρόθεσμο.",
+      "overdueAction": "Προβολή εκπρόθεσμων",
+      "revenueUpTitle": "Τα έσοδα αυξήθηκαν",
+      "revenueDownTitle": "Τα έσοδα μειώθηκαν",
+      "revenueChange": "Τα έσοδα άλλαξαν κατά {change}% σε σχέση με τις ίδιες ημερομηνίες πέρυσι.",
+      "vatPayableTitle": "ΦΠΑ προς πληρωμή {kind, select, quarter {{quarter, select, 1 {Α΄} 2 {Β΄} 3 {Γ΄} other {Δ΄}} τριμήνου {year}} other {{month}}} μέχρι τώρα: {amount}",
+      "vatCreditTitle": "Πιστωτικό ΦΠΑ {kind, select, quarter {{quarter, select, 1 {Α΄} 2 {Β΄} 3 {Γ΄} other {Δ΄}} τριμήνου {year}} other {{month}}} μέχρι τώρα: {amount}",
+      "vatPreviousPayable": "{kind, select, quarter {{previousQuarter, select, 1 {Α΄} 2 {Β΄} 3 {Γ΄} other {Δ΄}} τρίμηνο {previousYear}} other {{previousMonth}}}: {previousAmount} προς πληρωμή. {days, plural, =0 {Η περίοδος λήγει σήμερα.} one {Η περίοδος λήγει σε # ημέρα.} other {Η περίοδος λήγει σε # ημέρες.}}",
+      "vatPreviousCredit": "{kind, select, quarter {{previousQuarter, select, 1 {Α΄} 2 {Β΄} 3 {Γ΄} other {Δ΄}} τρίμηνο {previousYear}} other {{previousMonth}}}: πιστωτικό {previousAmount}. {days, plural, =0 {Η περίοδος λήγει σήμερα.} one {Η περίοδος λήγει σε # ημέρα.} other {Η περίοδος λήγει σε # ημέρες.}}",
+      "vatAction": "Προβολή αναφοράς ΦΠΑ",
+      "expenseSpikeTitle": "Απότομη αύξηση εξόδων: {category}",
+      "expenseSpikeDescription": "Η κατηγορία {category} είναι {multiple} φορές πάνω από τον μέσο όρο δαπανών κατηγορίας.",
+      "topClientTitle": "Μεγάλη συγκέντρωση πελατών",
+      "topClientDescription": "Ο πελάτης {client} αντιπροσωπεύει το {percent}% των εσόδων σας."
+    }
   },
   "quickSetup": {
     "title": "Ξεκινήστε",

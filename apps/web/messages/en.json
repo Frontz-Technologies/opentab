@@ -166,7 +166,24 @@
     "outstandingVatHint": "incl. VAT",
     "marginLabel": "{value}% margin",
     "comparedWith": "vs same dates last year",
-    "comparedWithSoFar": "vs same dates last year, period not over yet"
+    "comparedWithSoFar": "vs same dates last year, period not over yet",
+    "insights": {
+      "overdueTitle": "{count, plural, one {# overdue invoice} other {# overdue invoices}}",
+      "overdueDescription": "{amount} is past due.",
+      "overdueAction": "View overdue",
+      "revenueUpTitle": "Revenue is up",
+      "revenueDownTitle": "Revenue is down",
+      "revenueChange": "Revenue changed by {change}% compared with the same dates last year.",
+      "vatPayableTitle": "VAT to pay for {kind, select, quarter {Q{quarter} {year}} other {{month}}} so far: {amount}",
+      "vatCreditTitle": "VAT credit for {kind, select, quarter {Q{quarter} {year}} other {{month}}} so far: {amount}",
+      "vatPreviousPayable": "{kind, select, quarter {Q{previousQuarter} {previousYear}} other {{previousMonth}}}: {previousAmount} to pay. {days, plural, =0 {This period ends today.} one {This period ends in # day.} other {This period ends in # days.}}",
+      "vatPreviousCredit": "{kind, select, quarter {Q{previousQuarter} {previousYear}} other {{previousMonth}}}: {previousAmount} credit. {days, plural, =0 {This period ends today.} one {This period ends in # day.} other {This period ends in # days.}}",
+      "vatAction": "View VAT report",
+      "expenseSpikeTitle": "Expense spike: {category}",
+      "expenseSpikeDescription": "{category} is {multiple}x the average category spend.",
+      "topClientTitle": "High client concentration",
+      "topClientDescription": "{client} accounts for {percent}% of your revenue."
+    }
   },
   "quickSetup": {
     "title": "Get Started",
