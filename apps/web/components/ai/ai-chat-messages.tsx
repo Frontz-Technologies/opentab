@@ -11,13 +11,12 @@ export function AiChatMessages() {
   const t = useTranslations("ai");
   const { messages, status, error, failed, activeThreadId } = useAiChat();
   const endRef = useRef<HTMLDivElement>(null);
-  const hasMessages = messages.length > 0;
 
   // A restored or picked thread opens at its newest message, where a card
-  // that waits for an answer is.
+  // that waits for an answer is. A new message or an error comes into view.
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [activeThreadId, hasMessages]);
+  }, [activeThreadId, messages.length, error, failed]);
 
   if (messages.length === 0 && !error && !failed) {
     return (

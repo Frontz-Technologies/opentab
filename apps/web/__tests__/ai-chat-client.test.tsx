@@ -711,9 +711,17 @@ describe("AI chat client", () => {
   });
 
   it("shows a message when the thread is full", async () => {
+    let scrolledBefore = 0;
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(new Response("thread_full", { status: 413 })),
+      vi.fn().mockImplementation(async () => {
+        // The question itself is on screen by now; only the error is left.
+        await vi.waitFor(() =>
+          expect(screen.getByText("one more")).toBeTruthy(),
+        );
+        scrolledBefore = scrollIntoView.mock.calls.length;
+        return new Response("thread_full", { status: 413 });
+      }),
     );
     await renderChat();
 
@@ -724,5 +732,9 @@ describe("AI chat client", () => {
         "This chat is full. Start a new chat to continue.",
       ),
     ).toBeTruthy();
+    // The text at the end of a long chat is scrolled into view.
+    const end = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
+    expect(end.previousElementSibling?.getAttribute("role")).toBe("alert");
+    expect(scrollIntoView.mock.calls.length).toBeGreaterThan(scrolledBefore);
   });
 });
