@@ -155,7 +155,7 @@ Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Sou
 - A right password sets a 5 minute HttpOnly cookie, signed with a key derived from `BETTER_AUTH_SECRET` and scoped to the link's path. Every download is a single UPDATE that checks revoke, expiry, package status and the download limit.
 - All share timestamps are written and compared with the database clock in UTC (`share-clock.ts`), because the columns have no time zone.
 - Audit rows go to `activities` (`accountant_package.share_*`), without IP addresses or user agents (an emailed recipient is kept). Reverse proxy access logs contain the token path: the password is the second factor, and the token alone opens nothing.
-- The link base comes from `NEXT_PUBLIC_APP_URL`, never from the request's Host header. If the app URL changes, links already sent stop working and must be created again.
+- The link base comes from `NEXT_PUBLIC_APP_URL`, or `APP_URL` when that is unset, never from the request's Host header. If the app URL changes, links already sent stop working and must be created again.
 
 ### Outbound requests to untrusted URLs
 
@@ -278,17 +278,16 @@ No feature flags, no separate branches. The same `apps/web` build runs both vari
 
 ## Docker Compose
 
-`docker/` contains the Docker Compose configuration. This is the **source of truth for production and self-hosting** topology:
+The root `docker-compose.yml` is the production self-hosting stack.
+`web`, `worker` and `db-sync` use the same image, built from `apps/web/Dockerfile`.
+The one-shot `db-sync` service applies the committed migrations (`db:migrate`) before the web and worker services
+start. PostgreSQL 16 and Redis 7 use named volumes; receipt attachments use an
+external S3-compatible bucket. Gotenberg renders PDFs. The web port binds to
+loopback, with HTTPS terminated by a reverse proxy on the same host. See the
+[self-hosting guide](self-hosting.md) for setup and operations.
 
-- **PostgreSQL 16** — primary database with persistent volume
-- **Redis 7** — backs the BullMQ job queue (`REDIS_URL` is required to enqueue jobs; the worker process consumes it)
-- **Caddy** — reverse proxy with automatic HTTPS (production only)
-- **Next.js app** — built from the monorepo, runs `db:migrate` (the committed migrations) against the DB on start
-
-Two compose files are provided:
-
-- `docker-compose.dev.yml` — development mode with source mounting and hot reload
-- `docker-compose.yml` — production mode with Caddy, built image, and persistent volumes
+`docker/docker-compose.dev.yml` is the development stack, with bind mounts and
+hot reload. It uses `docker/Dockerfile.dev`.
 
 Root `pnpm dev` runs through Turbo, which only passes env vars allowlisted in `turbo.json`'s `globalPassThroughEnv` to the Next.js dev process. The docker dev entrypoint bypasses Turbo and runs `next dev` directly (Turbo's env passthrough stripped server-only vars for persistent tasks), so the full container env reaches the app there.
 
