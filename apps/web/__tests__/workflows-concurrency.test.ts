@@ -2,11 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// A cancelled run on a main commit shows as a red check there, and a cancelled
-// merge-queue run removes a pull request from the queue. Only pull request
-// runs may be cancelled by a newer push, and runs on main and in the queue
-// must not share a concurrency group: a group keeps one pending run and
-// cancels the older pending ones.
+// Only pull request runs may be cancelled by a newer push: a cancelled run
+// shows red on main and drops a pull request from the merge queue. Runs on main
+// and in the queue also need a group each, since a shared group keeps only the
+// newest pending run and cancels the rest.
 const root = path.resolve(__dirname, "../../..");
 const workflowsDir = path.join(root, ".github/workflows");
 
@@ -17,30 +16,56 @@ const files = fs
 const read = (file: string) =>
   fs.readFileSync(path.join(workflowsDir, file), "utf8");
 
-const hasTrigger = (source: string, name: string) =>
-  new RegExp(`^ {2}${name}:`, "m").test(source);
+// Deploys and releases run one at a time and never cancel the running one.
+// Their shared fixed group only drops a queued run that a newer one replaces,
+// and each deploys the latest main.
+const FIXED_GROUP_ON_MAIN = new Set(["deploy.yml", "release.yml"]);
+
+const CANCEL_ONLY_FOR_PULL_REQUESTS =
+  "${{ github.event_name == 'pull_request' }}";
+
+const cancelOf = (source: string) =>
+  source.match(/^ {2}cancel-in-progress: (.+)$/m)?.[1].trim();
+const groupOf = (source: string) => source.match(/^ {2}group: (.+)$/m)?.[1];
+
+const triggersOf = (source: string) => {
+  const block = source.match(/^on:\n((?: {2}.*\n|\n)+)/m)?.[1] ?? "";
+  return [...block.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+};
 
 describe("workflow concurrency", () => {
-  it.each(files)("%s never cancels main or merge-queue runs", (file) => {
-    const source = read(file);
-    const cancel = source.match(/^ {2}cancel-in-progress: (.+)$/m)?.[1].trim();
-    if (cancel === undefined || cancel === "false") return;
+  it.each(["pr-check.yml", "e2e.yml"])(
+    "%s has the concurrency block the guards read",
+    (file) => {
+      const source = read(file);
+      expect(cancelOf(source)).toBe(CANCEL_ONLY_FOR_PULL_REQUESTS);
+      expect(groupOf(source)).toBeDefined();
+    },
+  );
 
-    const pullRequestOnly =
-      cancel === "true" &&
-      !["push", "merge_group", "schedule", "workflow_dispatch"].some((t) =>
-        hasTrigger(source, t),
-      );
-    const onlyForPullRequests =
-      cancel === "${{ github.event_name == 'pull_request' }}";
-    expect(
-      pullRequestOnly || onlyForPullRequests,
-      `cancel-in-progress: ${cancel}`,
-    ).toBe(true);
-  });
+  it.each(files)(
+    "%s cancels in-progress runs only for pull requests",
+    (file) => {
+      const source = read(file);
+      const cancel = cancelOf(source);
+      if (cancel === undefined || cancel === "false") return;
 
-  it.each(files)("%s does not group main or queue runs by ref", (file) => {
-    const group = read(file).match(/^ {2}group: (.+)$/m)?.[1] ?? "";
-    expect(group, "concurrency group").not.toContain("github.ref");
-  });
+      const triggersOnlyOnPullRequests =
+        cancel === "true" && triggersOf(source).join() === "pull_request";
+      const cancelLimitedToPullRequests =
+        cancel === CANCEL_ONLY_FOR_PULL_REQUESTS;
+      expect(
+        triggersOnlyOnPullRequests || cancelLimitedToPullRequests,
+        `cancel-in-progress: ${cancel}`,
+      ).toBe(true);
+    },
+  );
+
+  it.each(files.filter((file) => !FIXED_GROUP_ON_MAIN.has(file)))(
+    "%s does not key its concurrency group on github.ref",
+    (file) => {
+      const group = groupOf(read(file)) ?? "";
+      expect(group, "concurrency group").not.toContain("github.ref");
+    },
+  );
 });
