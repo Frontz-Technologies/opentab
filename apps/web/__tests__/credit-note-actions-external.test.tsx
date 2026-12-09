@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { CreditNote } from "@opentab/db/schema";
 import en from "../messages/en.json";
@@ -37,6 +37,14 @@ describe("CreditNoteActions", () => {
   it("shows only the activity download for an external sent note", () => {
     renderActions("external", 3);
     expect(names()).toEqual([en.creditNotes.downloadActivityCsv]);
+  });
+
+  it("says an external note is read-only, and an own note does not", () => {
+    renderActions("external", 3);
+    expect(screen.getByText(en.creditNotes.importedReadOnly)).toBeTruthy();
+    cleanup();
+    renderActions("opentab", 3);
+    expect(screen.queryByText(en.creditNotes.importedReadOnly)).toBeNull();
   });
 
   it("shows cancel and the PDF for a sent note issued here", () => {

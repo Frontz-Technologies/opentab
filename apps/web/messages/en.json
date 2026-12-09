@@ -1026,7 +1026,8 @@
     "cancelConfirm": "Cancel this credit note?",
     "deleteConfirm": "Delete this draft credit note?",
     "downloadPdf": "Download PDF",
-    "downloadActivityCsv": "Download activity (CSV)"
+    "downloadActivityCsv": "Download activity (CSV)",
+    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
   },
   "quotes": {
     "title": "Quotes",
@@ -1228,7 +1229,9 @@
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
-      "credit_note": "Credit notes are not turned into expenses.",
+      "credit_note": "OpenTab cannot turn this credit note into a record by itself.",
+      "credit_currency": "This credit note is not in euro, so OpenTab cannot save it.",
+      "credit_totals": "The lines of this credit note do not add up to its totals, so OpenTab cannot save it.",
       "currency": "This currency cannot be converted, so no expense can be created.",
       "incomplete": "The record has no amount or date, so no expense can be created.",
       "flagged": "Settle the open flag on this record first.",
@@ -1566,6 +1569,7 @@
         "nothingNew": "Nothing new.",
         "createdReceived": "{count, plural, one {# new expense} other {# new expenses}}",
         "createdTransmitted": "{count, plural, one {# new invoice} other {# new invoices}}",
+        "createdCredit": "{count, plural, one {# new credit note} other {# new credit notes}}",
         "wouldCreateReceived": "{count, plural, one {# expense would be added} other {# expenses would be added}}",
         "wouldCreateTransmitted": "{count, plural, one {# invoice would be added} other {# invoices would be added}}",
         "linked": "{count, plural, one {# matched to one you already had} other {# matched to ones you already had}}",
