@@ -752,7 +752,7 @@
     "description": "Connect external services to your organisation.",
     "backToIntegrations": "Integrations",
     "mydataName": "myDATA (AADE)",
-    "mydataDescription": "Greek e-invoicing. Transmits invoices to AADE automatically.",
+    "mydataDescription": "Greek e-invoicing (myDATA). Syncs the invoices and expenses recorded there.",
     "aiName": "AI Assistant",
     "aiDescription": "AI-powered financial insights and chat assistant",
     "connected": "Connected",
@@ -1482,6 +1482,7 @@
     "invoiceCount": "Invoices",
     "client": "Client",
     "category": "Category",
+    "uncategorized": "Uncategorized",
     "amount": "Amount",
     "percentage": "%"
   },
