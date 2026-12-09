@@ -511,7 +511,8 @@ async function resumeLocked(
     !row ||
     row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
     row.matchedExpenseId ||
-    row.matchedInvoiceId
+    row.matchedInvoiceId ||
+    row.matchedCreditNoteId
   ) {
     return null;
   }
