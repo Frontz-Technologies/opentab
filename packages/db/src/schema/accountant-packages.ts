@@ -8,6 +8,7 @@ import {
   timestamp,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
@@ -25,7 +26,8 @@ export type AccountantPackageStatus =
 /**
  * A ZIP of one month's issued and received documents for the accountant.
  * The share columns are filled by the share-link feature; building a
- * package leaves them null.
+ * package leaves them null. All share timestamps are written and compared
+ * with the database clock in UTC (see `lib/accountant-package/share-clock`).
  */
 export const accountantPackages = pgTable(
   "accountant_package",
@@ -45,9 +47,15 @@ export const accountantPackages = pgTable(
     entryCount: integer("entry_count"),
     missingCount: integer("missing_count"),
     shareTokenHash: varchar("share_token_hash", { length: 64 }),
+    // scrypt hash of the generated share password, set with the token hash.
+    sharePasswordHash: text("share_password_hash"),
+    shareMaxDownloads: integer("share_max_downloads"),
     shareExpiresAt: timestamp("share_expires_at"),
     shareRevokedAt: timestamp("share_revoked_at"),
     shareAccessCount: integer("share_access_count").notNull().default(0),
+    // Wrong passwords since the last right one; five lock the link.
+    shareFailedAttempts: integer("share_failed_attempts").notNull().default(0),
+    shareLockedUntil: timestamp("share_locked_until"),
     // Kept when the user is deleted, like activities.user_id: the package
     // belongs to the organisation, not to its creator.
     createdBy: text("created_by").references(() => users.id, {
@@ -65,6 +73,11 @@ export const accountantPackages = pgTable(
     uniqueIndex("accountant_package_building_idx")
       .on(table.orgId, table.period)
       .where(sql`${table.status} = 'building'`),
+    // A share has both a token hash and a password hash, or neither.
+    check(
+      "accountant_package_share_secrets_check",
+      sql`(${table.shareTokenHash} IS NULL) = (${table.sharePasswordHash} IS NULL)`,
+    ),
   ],
 );
 
