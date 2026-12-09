@@ -7,7 +7,9 @@
  * this list — they have no `orgId` of their own.
  */
 const ORG_OWNED_TABLES = new Set([
+  "accountantPackages",
   "activities",
+  "aiChatThreads",
   "aiSettings",
   "connectorSyncStates",
   "contacts",
@@ -20,6 +22,7 @@ const ORG_OWNED_TABLES = new Set([
   "inboundDocuments",
   "invoiceSequences",
   "invoices",
+  "mailboxAccounts",
   "products",
   "quotes",
   "recurringExpenses",

@@ -99,7 +99,7 @@ export default async function InvoiceDetailPage({
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/invoices"
@@ -121,14 +121,14 @@ export default async function InvoiceDetailPage({
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
             <h3 className="font-label text-sm text-on-surface/60 mb-1">
               {t("client")}
             </h3>
             <p className="text-on-surface font-medium">{invoice.contactName}</p>
             {invoice.contactEmail && (
-              <p className="text-on-surface/60 text-sm">
+              <p className="text-on-surface/60 text-sm break-all">
                 {invoice.contactEmail}
               </p>
             )}
@@ -148,7 +148,8 @@ export default async function InvoiceDetailPage({
               <span className="font-label text-sm text-on-surface/60">
                 {t("issueDate")}:
               </span>{" "}
-              <span className="text-on-surface text-sm">
+              {/* Browsers can break an ISO date after a hyphen. */}
+              <span className="text-on-surface text-sm whitespace-nowrap">
                 {invoice.issueDate}
               </span>
             </div>
@@ -157,7 +158,7 @@ export default async function InvoiceDetailPage({
                 <span className="font-label text-sm text-on-surface/60">
                   {t("dueDate")}:
                 </span>{" "}
-                <span className="text-on-surface text-sm">
+                <span className="text-on-surface text-sm whitespace-nowrap">
                   {invoice.dueDate}
                 </span>
               </div>
@@ -174,7 +175,7 @@ export default async function InvoiceDetailPage({
         </div>
       </div>
 
-      <div className="bg-surface-container rounded-xl p-6">
+      <div className="bg-surface-container rounded-xl p-6 overflow-x-auto">
         <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
           {t("lineItems")}
         </h3>

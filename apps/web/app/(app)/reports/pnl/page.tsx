@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
 import { ReportsTabs } from "../reports-tabs";
+import { resolveReportPeriod } from "../actions";
 import { PnlClient } from "./pnl-client";
 
 export default async function PnlPage() {
@@ -11,14 +12,8 @@ export default async function PnlPage() {
   const tNav = await getTranslations("nav");
   const provider = getCountryProvider(session.org.countryCode);
 
-  // Default to current month
-  const now = new Date();
-  const startDate = new Date(now.getFullYear(), now.getMonth(), 1)
-    .toISOString()
-    .slice(0, 10);
-  const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-    .toISOString()
-    .slice(0, 10);
+  // Default to the current month in the user's time zone
+  const { start: startDate, end: endDate } = await resolveReportPeriod("month");
 
   return (
     <>
@@ -28,9 +23,13 @@ export default async function PnlPage() {
         userName={session.user.name}
         userEmail={session.user.email}
       />
-      <main className="px-8 py-8 max-w-7xl mx-auto">
+      <main className="w-full px-8 py-8 max-w-7xl mx-auto">
         <ReportsTabs active="pnl" provider={provider} />
-        <PnlClient defaultStart={startDate} defaultEnd={endDate} />
+        <PnlClient
+          defaultStart={startDate}
+          defaultEnd={endDate}
+          currency={session.org.defaultCurrency}
+        />
       </main>
     </>
   );

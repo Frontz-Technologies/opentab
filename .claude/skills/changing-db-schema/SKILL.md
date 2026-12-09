@@ -20,10 +20,11 @@ Unit tests run on PGlite, which is built from raw SQL in `pushSchema()` in `pack
 
 ## 3. Apply to real databases
 
-- `pnpm db:push` (root, runs turbo into `packages/db`: `drizzle-kit push`) diffs the schema against the live DB and applies it. Both `docker/entrypoint.sh` (production image) and `docker/entrypoint.dev.sh` (dev) run `pnpm --filter @opentab/db db:push` on container start, so deploys sync the schema automatically. Run it against your local dev DB only; never against a shared or production DB.
-- Migration tooling also exists: `pnpm db:generate` writes SQL plus meta snapshots to `packages/db/migrations/`, and `pnpm db:migrate` applies them. Entrypoints, CI and deploy do not call these: deploys apply the schema with `db:push`, and the migration files are a reviewable record of each change. Recent column additions were committed with a generated migration, so run `pnpm db:generate` after a schema change and commit the new files under `packages/db/migrations/` (including `meta/`). Review the generated SQL before committing; if generation fails or looks wrong, tell the user rather than hand-editing snapshots.
-- Destructive changes (drop/rename column, narrowing a type) are applied by `db:push` on deploy. Flag them to the user explicitly.
-- Avoid column type changes (for example widening `varchar(100)` to `varchar(255)`) on tables that may hold rows. `drizzle-kit push` stops at an interactive data-loss prompt for them, and without a TTY the container entrypoint hangs on `db:push`, so the deploy never finishes. If one is unavoidable, say so in the PR and use a safe rollout: add a new column, copy the data, switch the code over, then drop the old column in a later PR.
+- Deploys run the committed migrations: `docker/entrypoint.sh`, the compose `db-sync` service and the e2e workflow call `pnpm --filter @opentab/db db:migrate`. A schema change without its generated migration never reaches production.
+- After every schema change run `pnpm db:generate` and commit the new SQL and `meta/` files in `packages/db/migrations/`. Read the generated SQL before committing.
+- On a conflict in `packages/db/migrations/meta/` (another branch merged a migration first): take main's files, delete your migration, and run `pnpm db:generate` again. The migrator skips a migration whose `when` in `_journal.json` is not later than the newest applied one; `migrations.test.ts` checks this.
+- A change that loses data (drop or rename column, narrowing a type) is written by hand in the generated SQL, for example copy the data before the drop, and flagged in the pull request. Migrations run in one transaction, so a failing one leaves the schema as it was.
+- `pnpm db:push` (root, `drizzle-kit push`) is for your local dev DB only (`docker/entrypoint.dev.sh`, e2e's own setup). Never run it against a shared or production DB.
 
 ## 4. Cross-org safety (org-owned tables only)
 

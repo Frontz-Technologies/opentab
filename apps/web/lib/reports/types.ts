@@ -54,6 +54,8 @@ export interface ExpenseByCategoryRow {
   categoryId: string;
   category: string;
   total: number;
+  /** Number of expenses in the category. */
+  count: number;
   percentage: number;
 }
 
@@ -67,12 +69,22 @@ export interface VatLineRow {
 export interface DashboardData {
   revenue: KpiData;
   expenses: KpiData;
-  outstanding: KpiData;
-  netProfit: KpiData;
+  // The second line of these two cards holds numbers; the client words it with
+  // the user's number format.
+  outstanding: Omit<KpiData, "secondary"> & {
+    count: number;
+    overdueCount: number;
+    overdueTotal: number;
+  };
+  netProfit: Omit<KpiData, "secondary"> & { marginPercent: number | null };
   cashFlow: { revenue: TimeBucketRow[]; expenses: TimeBucketRow[] };
   revenueByClient: RevenueByCientRow[];
   expensesByCategory: ExpenseByCategoryRow[];
   period: PeriodKey;
+  /** Expenses are shown without VAT (the business reclaims it). */
+  expensesExcludeVat: boolean;
+  /** What the change percentages compare with; null when there are none. */
+  comparisonLabel: string | null;
 }
 
 export interface PnlReportData {
@@ -87,10 +99,14 @@ export interface PnlReportData {
   };
   netProfit: number;
   profitMargin: number;
+  /** Expenses are shown without VAT (the business reclaims it). */
+  expensesExcludeVat: boolean;
   comparison: {
     revenueChange: number | null;
     expenseChange: number | null;
     profitChange: number | null;
+    /** The period has not ended yet, so the figures are the part so far. */
+    periodRunning: boolean;
   };
 }
 

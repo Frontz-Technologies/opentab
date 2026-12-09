@@ -1,13 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
-import { encrypt } from "@/lib/country/providers/gr/integrations/mydata/encryption";
-import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
+import {
+  MydataIntegration,
+  encrypt,
+  getSyncStatus,
+  isValidStartDate,
+  setStartDate,
+  onMydataCredentialsRemoved,
+  onMydataCredentialsSaved,
+} from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
@@ -26,6 +34,8 @@ const credentialsSchema = z.object({
   aadeUserId: z.string().min(1).max(100),
   subscriptionKey: z.string().min(1),
   environment: z.enum(["sandbox", "production"]),
+  // Only used by the first save: later changes go through saveStartDate.
+  startDate: z.string().optional(),
 });
 
 function grMydataFilter(orgId: string) {
@@ -48,13 +58,21 @@ export async function saveMyDataCredentials(formData: FormData) {
     aadeUserId: formData.get("aadeUserId"),
     subscriptionKey: formData.get("subscriptionKey"),
     environment: formData.get("environment"),
+    startDate: formData.get("startDate") ?? undefined,
   });
 
   if (!parsed.success) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
-  const { aadeUserId, subscriptionKey, environment } = parsed.data;
+  const { aadeUserId, subscriptionKey, environment, startDate } = parsed.data;
+  if (
+    startDate &&
+    !isValidStartDate(startDate, new Date().toISOString().slice(0, 10))
+  ) {
+    const t = await getTranslations("integrations.mydata.sync");
+    return { success: false, error: { startDate: [t("startDateInvalid")] } };
+  }
   const encryptedKey = encrypt(subscriptionKey);
 
   const [existing] = await db
@@ -101,6 +119,19 @@ export async function saveMyDataCredentials(formData: FormData) {
       environment,
     });
   }
+
+  // The first run uses the chosen date, so it is written before scheduling.
+  if (!existing && startDate) {
+    await setStartDate(session.org.id, startDate).catch((err) =>
+      log.warn("could not set the start date", {
+        orgId: session.org.id,
+        errorMessage: err instanceof Error ? err.message : String(err),
+      }),
+    );
+  }
+
+  // Never throws: Redis down must not fail the save.
+  await onMydataCredentialsSaved(session.org.id);
 
   revalidatePath("/settings/mydata");
   return { success: true };
@@ -176,6 +207,8 @@ export async function deleteMyDataCredentials() {
 
   log.info("credentials deleted", { orgId: session.org.id, kind: MYDATA });
 
+  await onMydataCredentialsRemoved(session.org.id);
+
   revalidatePath("/settings/mydata");
   return { success: true };
 }
@@ -200,4 +233,11 @@ export async function getMyDataCredentialsStatus() {
     isActive: cred.isActive,
     lastValidatedAt: cred.lastValidatedAt,
   };
+}
+
+/** Everyone in the organisation may see the sync status; it is read only. */
+export async function getMyDataSyncStatus() {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+  return getSyncStatus(session.org.id);
 }

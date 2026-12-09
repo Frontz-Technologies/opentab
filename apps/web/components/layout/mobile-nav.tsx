@@ -42,7 +42,7 @@ export function MobileNav({
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-(--mobile-nav-height) pb-[env(safe-area-inset-bottom)] bg-surface-container/70 backdrop-blur-[24px] border-t border-outline-variant/15">
       {/* The row stays 4rem; the nav adds the safe-area inset below it. */}
-      <div className="flex h-16 items-stretch gap-2 px-2">
+      <div className="flex h-16 items-stretch gap-2 px-2 max-[359px]:gap-1">
         {navItems.map((item) => {
           const isActive =
             pathname === item.href ||
@@ -60,7 +60,7 @@ export function MobileNav({
             >
               <Icon className="h-[22px] w-[22px]" />
               <span
-                className={`font-label text-[10px] uppercase tracking-wider leading-none ${
+                className={`font-label text-[10px] max-[359px]:text-[9px] max-[359px]:tracking-tight uppercase tracking-wider leading-none ${
                   isActive ? "font-bold" : ""
                 }`}
               >

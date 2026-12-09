@@ -6,6 +6,7 @@ import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
+import { mcpAuthOptions } from "./mcp";
 
 const log = createLogger("auth");
 
@@ -39,6 +40,9 @@ function readTrustedProxies(value: string | undefined): string[] {
 
 const trustedProxies = readTrustedProxies(process.env.TRUSTED_PROXIES);
 
+// Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
+const mcpOptions = mcpAuthOptions();
+
 export const auth = betterAuth({
   // When unset, Better Auth derives the base URL from the incoming request
   // (apps/.../utils/url.mjs:getBaseURL → request origin). That is what we
@@ -48,6 +52,8 @@ export const auth = betterAuth({
   // here means a misconfigured env still produces correct, request-based
   // URLs.
   baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // Last, so that with MCP on its pinned base URL wins.
+  ...mcpOptions,
   trustedOrigins: deriveTrustedOrigins,
   advanced: {
     ipAddress: {
@@ -63,6 +69,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
@@ -94,10 +101,6 @@ If you didn't request this, you can safely ignore this email.`,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 30,
-    cookieCache: {
-      enabled: true,
-      maxAge: 60 * 5,
-    },
   },
   databaseHooks: {
     user: {

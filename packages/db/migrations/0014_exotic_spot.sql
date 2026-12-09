@@ -1,0 +1,2 @@
+DROP INDEX "credit_note_org_number_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "credit_note_org_number_idx" ON "credit_note" USING btree ("org_id","credit_note_number") WHERE NOT ("credit_note"."origin" = 'external' AND "credit_note"."status" = 4);

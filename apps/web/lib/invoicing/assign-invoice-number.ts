@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { invoices, invoiceSequences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
+import { assertNotExternal } from "./assert-not-external";
 import { formatInvoiceNumber } from "./numbering";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -49,6 +50,7 @@ export async function assignInvoiceNumberIfMissing(
     const [invoiceRow] = await tx
       .select({
         invoiceNumber: invoices.invoiceNumber,
+        origin: invoices.origin,
       })
       .from(invoices)
       .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
@@ -59,6 +61,9 @@ export async function assignInvoiceNumberIfMissing(
         `assignInvoiceNumberIfMissing: invoice ${invoiceId} not found in org ${orgId}`,
       );
     }
+    // An external invoice keeps the number of the system that issued it,
+    // even when that number is missing: it never takes one from here.
+    assertNotExternal(invoiceRow);
     if (invoiceRow.invoiceNumber !== null) {
       return invoiceRow.invoiceNumber;
     }

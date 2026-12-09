@@ -2,10 +2,11 @@
 
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import type { DashboardData, PeriodKey } from "@/lib/reports/types";
 import {
   periodToDateRange,
-  previousPeriodRange,
+  comparisonRange,
   timeBucket,
 } from "@/lib/reports/periods";
 import {
@@ -16,24 +17,11 @@ import {
   getRevenueByClient,
   getExpensesByCategory,
 } from "@/lib/reports/queries";
+import { percentChange, resolveReclaimsVat } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
-import { formatCurrencyCompact } from "@/lib/utils";
-
-function changePercent(
-  current: number,
-  previous: number | null,
-): number | null {
-  if (previous === null || previous === 0) return null;
-  return Math.round(((current - previous) / previous) * 1000) / 10;
-}
-
-function formatEur(n: number): string {
-  // Inline banner uses. Same compact rule as KPI cards so a six-figure
-  // overdue total does not wrap the banner on mobile.
-  return formatCurrencyCompact(n, "EUR");
-}
+import { loadVatCardData } from "./vat-card-data";
 
 export async function getDashboardData(
   period: PeriodKey,
@@ -43,18 +31,32 @@ export async function getDashboardData(
   const orgId = session.org.id;
   const t = await getTranslations("dashboard");
 
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const { start, end } = periodToDateRange(period, today);
+  const startKey = start.toISOString().slice(0, 10);
+  const endKey = end.toISOString().slice(0, 10);
+
+  const prevRange = period === "all" ? null : comparisonRange({ start, end });
+  // A month, quarter or year still running is compared whole with the same
+  // dates last year, so the figure so far is the smaller one.
+  // The last day counts as running until it is over; the last 30 days end
+  // today by definition and are compared whole.
+  const unfinished = period !== "30days" && endKey >= today;
+  const comparisonLabel = prevRange
+    ? t(unfinished ? "comparedWithSoFar" : "comparedWith")
+    : null;
+
   return getCachedOrCompute(
-    `reports:${orgId}:dashboard:${period}`,
+    `reports:${orgId}:dashboard:${period}:${startKey}:${endKey}:${today}`,
     async () => {
-      const { start, end } = periodToDateRange(period);
-      const prevRange = previousPeriodRange(period);
       const bucket = timeBucket(period);
 
       // Use Promise.allSettled to prevent one failed query from crashing the dashboard
       const results = await Promise.allSettled([
         getRevenue(orgId, start, end),
         getExpenseTotal(orgId, start, end),
-        getOutstanding(orgId),
+        getOutstanding(orgId, undefined, { today }),
         prevRange
           ? getRevenue(orgId, prevRange.start, prevRange.end)
           : Promise.resolve(null),
@@ -64,6 +66,7 @@ export async function getDashboardData(
         getCashFlowData(orgId, start, end, bucket),
         getRevenueByClient(orgId, start, end),
         getExpensesByCategory(orgId, start, end),
+        resolveReclaimsVat(orgId),
       ]);
 
       const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
@@ -82,6 +85,7 @@ export async function getDashboardData(
       const cashFlow = settled(results[5], { revenue: [], expenses: [] });
       const revenueByClient = settled(results[6], []);
       const expensesByCategory = settled(results[7], []);
+      const expensesExcludeVat = settled(results[8], false);
 
       const netProfit = rev.total - exp.total;
       const prevNetProfit =
@@ -91,42 +95,35 @@ export async function getDashboardData(
         revenue: {
           value: rev.total,
           previousValue: prevRev?.total ?? null,
-          changePercent: changePercent(rev.total, prevRev?.total ?? null),
+          changePercent: percentChange(rev.total, prevRev?.total ?? null),
           secondary: t("invoicesCount", { count: rev.count }),
         },
         expenses: {
           value: exp.total,
           previousValue: prevExp?.total ?? null,
-          changePercent: changePercent(exp.total, prevExp?.total ?? null),
+          changePercent: percentChange(exp.total, prevExp?.total ?? null),
           secondary: t("expensesCount", { count: exp.count }),
         },
         outstanding: {
           value: outstanding.total,
           previousValue: null,
           changePercent: null,
-          secondary:
-            outstanding.overdueCount > 0
-              ? t("overdueCount", {
-                  count: outstanding.overdueCount,
-                  total: formatEur(outstanding.overdueTotal),
-                })
-              : t("pendingCount", { count: outstanding.count }),
+          count: outstanding.count,
+          overdueCount: outstanding.overdueCount,
+          overdueTotal: outstanding.overdueTotal,
         },
         netProfit: {
           value: netProfit,
           previousValue: prevNetProfit,
-          changePercent: changePercent(netProfit, prevNetProfit),
-          secondary:
-            rev.total > 0
-              ? t("marginLabel", {
-                  value: ((netProfit / rev.total) * 100).toFixed(1),
-                })
-              : "",
+          changePercent: percentChange(netProfit, prevNetProfit),
+          marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
         },
         cashFlow,
         revenueByClient,
         expensesByCategory,
         period,
+        expensesExcludeVat,
+        comparisonLabel,
       };
 
       const insights = generateInsights({
@@ -146,7 +143,12 @@ export async function getDashboardData(
         },
         revenueByClient,
         countryCode: session.org.countryCode,
+        currency: session.org.defaultCurrency,
+        vatRegistered: session.org.vatRegistered !== false,
+        vat: await loadVatCardData(ctx, session.org),
         period,
+        today,
+        periodUnfinished: unfinished,
       });
 
       return { ...data, insights };

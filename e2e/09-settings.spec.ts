@@ -83,7 +83,8 @@ test.describe("Settings", () => {
     const url = page.url();
     if (url.includes("/settings/integrations/mydata")) {
       // GR org — myDATA settings page renders
-      await expect(page.locator("main")).toBeVisible();
+      // A settings page can nest a second <main>: take the first.
+      await expect(page.locator("main").first()).toBeVisible();
     } else {
       // Non-GR org — redirects to integrations list
       expect(url).toMatch(/\/settings\/integrations/);
@@ -144,5 +145,23 @@ test.describe("Settings", () => {
     await expect(page.locator("html")).toHaveClass(/(^| )dark( |$)/, {
       timeout: 3000,
     });
+  });
+
+  test("settings forms are rendered once at desktop and mobile widths", async () => {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+
+      await page.goto("/settings/organisation");
+      await expect(page.locator("main form")).toHaveCount(1);
+      await expect(page.locator('form input[name="taxId"]')).toHaveCount(1);
+      await expect(page.locator('form input[name="email"]')).toHaveCount(1);
+
+      await page.goto("/settings/account");
+      await expect(page.locator("main form")).toHaveCount(2);
+      await expect(page.locator('form input[name="name"]')).toHaveCount(1);
+      await expect(
+        page.locator('form input[name="currentPassword"]'),
+      ).toHaveCount(1);
+    }
   });
 });

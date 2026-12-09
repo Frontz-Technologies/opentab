@@ -1,8 +1,10 @@
 "use client";
 
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
+import { ToolResultCard } from "@/components/ai/tool-results";
 
 type AiToolResultProps = {
   part: ToolUIPart | DynamicToolUIPart;
@@ -34,31 +36,50 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
 
   const isWriteTool =
     toolName === "createDraftExpense" || toolName === "createDraftInvoice";
+  const unknownOutcome =
+    part.state === "output-error" && part.errorText === UNKNOWN_OUTCOME_TEXT;
   let body: string | null = null;
   if (part.state === "output-denied") body = t("denied");
-  else if (part.state === "output-error") body = t("failed");
-  else if (part.state === "output-available" && isWriteTool) {
-    body = t("created");
+  else if (part.state === "output-error")
+    body = t(unknownOutcome ? "unknownOutcome" : "failed");
+  else if (part.state === "output-available") {
+    body = isWriteTool ? t("created") : t("resultLoaded");
   }
 
-  return (
+  // A failed or read-only lookup shows no tool name and none of its output:
+  // the answer text carries the figures, and error text stays off the screen.
+  const showName =
+    isWriteTool && (part.state !== "output-error" || unknownOutcome);
+
+  const plain = (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-on-surface/50">
           {t("label")}
         </p>
-        <p className="text-xs text-on-surface/50">{t(`state.${part.state}`)}</p>
+        <p className="text-xs text-on-surface/50">
+          {t(`state.${unknownOutcome ? "unknown-outcome" : part.state}`)}
+        </p>
       </div>
-      <p className="mt-1 text-sm font-medium text-on-surface">
-        {formatToolName(toolName)}
-      </p>
-      {body ? (
-        <p className="mt-3 text-sm text-on-surface/80">{body}</p>
-      ) : part.state === "output-available" ? (
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-background/40 p-3 text-xs text-on-surface/80">
-          {JSON.stringify(part.output, null, 2)}
-        </pre>
+      {showName ? (
+        <p className="mt-1 text-sm font-medium text-on-surface">
+          {t.has(`names.${toolName}`)
+            ? t(`names.${toolName}`)
+            : formatToolName(toolName)}
+        </p>
       ) : null}
+      {body ? <p className="mt-3 text-sm text-on-surface/80">{body}</p> : null}
     </div>
   );
+
+  if (part.state === "output-available" && !isWriteTool) {
+    return (
+      <ToolResultCard
+        toolName={toolName}
+        output={part.output}
+        fallback={plain}
+      />
+    );
+  }
+  return plain;
 }

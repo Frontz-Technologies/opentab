@@ -8,7 +8,8 @@ import {
   paymentMethodDocSchema,
 } from "./schema-events";
 import { invoiceSchema } from "./schema-invoice";
-import { isBlank, markString } from "./schema-common";
+import { isBlank, isoDate, markString } from "./schema-common";
+import { AMOUNT_REASONS, type AmountReason } from "./xsd-numbers";
 import { treeToObject, type ObjectValue } from "./tree-to-object";
 import type {
   Continuation,
@@ -35,6 +36,19 @@ function pathOf(issuePath: PropertyKey[]): string {
     .map((p) => (typeof p === "number" ? `[${p}]` : String(p)))
     .join(".")
     .replace(/\.\[/g, "[");
+}
+
+/** The issue date of a raw invoice, when it is a valid date. */
+function issueDateOf(raw: unknown): string | null {
+  if (!isObjectMap(raw) || !isObjectMap(raw.invoiceHeader)) return null;
+  const parsed = isoDate.safeParse(raw.invoiceHeader.issueDate);
+  return parsed.success ? parsed.data : null;
+}
+
+/** The amount reason code an issue carries, or null for any other failure. */
+function amountReasonOf(issue: z.core.$ZodIssue): AmountReason | null {
+  if (issue.code !== "custom") return null;
+  return AMOUNT_REASONS.find((r) => r === issue.message) ?? null;
 }
 
 /** Turns a `ResponseDoc` (operational error) into an `aade_error` with codes only. */
@@ -96,16 +110,31 @@ function readList<S extends z.ZodType>(
         ? (raw.mark ?? raw.invoiceMark)
         : undefined;
       const mark = markString.safeParse(markCandidate);
+      const issueDate = issueDateOf(raw);
+      const byPath = new Map<string, AmountReason | null>();
+      for (const issue of parsed.error.issues) {
+        const path = pathOf(issue.path);
+        // One entry per path; a reason code replaces a null from an earlier issue.
+        if (!byPath.get(path)) byPath.set(path, amountReasonOf(issue));
+      }
       rejected.push({
         list: spec.list,
         index,
         mark: mark.success ? mark.data : null,
-        paths: [...new Set(parsed.error.issues.map((i) => pathOf(i.path)))],
+        paths: [...byPath.keys()],
+        reasons: [...byPath.values()],
+        ...(issueDate ? { issueDate } : {}),
       });
     } catch {
       // Safety net: whatever went wrong, only this record is set aside. The
       // exception is dropped, since its message can hold text from the body.
-      rejected.push({ list: spec.list, index, mark: null, paths: [] });
+      rejected.push({
+        list: spec.list,
+        index,
+        mark: null,
+        paths: [],
+        reasons: [],
+      });
     }
   });
   return good;
