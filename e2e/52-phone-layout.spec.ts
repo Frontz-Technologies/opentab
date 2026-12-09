@@ -20,10 +20,13 @@ const USER = {
   email: `e2e-phone-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}@opentab.dev`,
 };
 const CLIENT = "Phone Layout Client";
+// invoices.addItem in each locale.
 const ADD_ITEM: Record<string, string> = {
   el: "Προσθήκη είδους",
   es: "Agregar partida",
 };
+const LONG_EMAIL =
+  "accounts.payable.department@a-very-long-company-name.example";
 const LONG_ITEM =
   "A very long line item name that must wrap or shrink and never push the page sideways";
 
@@ -67,7 +70,7 @@ test.describe("Phone and tablet layout", () => {
     page = await browser.newPage();
     await registerTestUser(page, USER);
     await setLocale(page, "en");
-    await createContact(page, { company: CLIENT });
+    await createContact(page, { company: CLIENT, email: LONG_EMAIL });
     await page.goto("/invoices/new");
     await pickClient(page, CLIENT);
     await page.getByRole("button", { name: "Add item" }).click();
@@ -126,7 +129,7 @@ test.describe("Phone and tablet layout", () => {
   }
 
   for (const locale of ["el", "es"]) {
-    for (const width of [320, 375]) {
+    for (const width of [320, 360, 375]) {
       for (const path of ["/expenses/new", "/invoices/new"]) {
         test(`no sideways scroll on ${path} at ${width} px in ${locale}`, async () => {
           await setLocale(page, locale);
@@ -135,6 +138,12 @@ test.describe("Phone and tablet layout", () => {
           await expect(page).toHaveURL(path);
           await expect(page.locator("main").first()).toBeVisible();
           if (path === "/invoices/new") {
+            // A client and one line row: the form as a user fills it.
+            await expect(
+              page.getByRole("heading", {
+                name: locale === "el" ? "Λεπτομέρειες" : "Detalles",
+              }),
+            ).toBeVisible();
             await chooseSelectOption(
               page,
               page.getByRole("combobox").first(),
@@ -149,6 +158,20 @@ test.describe("Phone and tablet layout", () => {
       }
     }
   }
+
+  test("a long customer email stays inside its column on the invoice page", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(invoiceUrl);
+    const email = page.getByText(LONG_EMAIL);
+    await expect(email).toBeVisible();
+    const fits = await email.evaluate(
+      (el) =>
+        el.getBoundingClientRect().right <=
+        el.parentElement!.getBoundingClientRect().right + 1,
+    );
+    expect(fits, "email sticks out of its column").toBe(true);
+  });
 
   test("no sideways scroll on the documents page at 768 px", async () => {
     await setLocale(page, "en");

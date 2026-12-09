@@ -121,14 +121,14 @@ export default async function InvoiceDetailPage({
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
             <h3 className="font-label text-sm text-on-surface/60 mb-1">
               {t("client")}
             </h3>
             <p className="text-on-surface font-medium">{invoice.contactName}</p>
             {invoice.contactEmail && (
-              <p className="text-on-surface/60 text-sm">
+              <p className="text-on-surface/60 text-sm break-all">
                 {invoice.contactEmail}
               </p>
             )}
