@@ -40,14 +40,14 @@ describe("AiPrivacyNotice", () => {
 
   it("says nothing is sent while off when no deployment key is set", () => {
     wrap(<AiPrivacyNotice keyFromEnv={false} showEuHint />);
-    expect(screen.getByText(/Nothing is sent while/)).toBeTruthy();
+    expect(screen.getByText(/None of your data is sent while/)).toBeTruthy();
     expect(screen.queryByText(/sets its own AI key/)).toBeNull();
   });
 
   it("says some features can run while off when the deployment sets a key", () => {
     wrap(<AiPrivacyNotice keyFromEnv showEuHint={false} />);
     expect(screen.getByText(/sets its own AI key/)).toBeTruthy();
-    expect(screen.queryByText(/Nothing is sent while/)).toBeNull();
+    expect(screen.queryByText(/None of your data is sent while/)).toBeNull();
   });
 
   it("shows the EU hint only when asked", () => {

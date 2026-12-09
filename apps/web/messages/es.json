@@ -644,7 +644,7 @@
       "csvTitle": "Importación CSV",
       "csv": "Los nombres de las columnas y el tipo de importación, con hasta 3 valores de muestra por columna, cada uno recortado a 32 caracteres, para hasta 25 columnas que no se pudieron emparejar. Las muestras pueden contener nombres, correos electrónicos o números de IVA. Esto empieza solo, justo después de subir un archivo.",
       "offTitle": "Cuando el interruptor está desactivado",
-      "offNoKey": "No se envía nada mientras «Habilitar asistente de IA» esté desactivado.",
+      "offNoKey": "No se envía ningún dato tuyo mientras «Habilitar asistente de IA» esté desactivado.",
       "offEnvKey": "Esta instalación define su propia clave de IA, así que algunas funciones de IA pueden funcionar con el interruptor desactivado. Las sugerencias de columnas y la lectura del correo siguen el interruptor una vez guardados los ajustes de IA.",
       "euTitle": "Procesamiento dentro de la UE",
       "eu": "Elige el proveedor «Requesty EU» y usa IDs de modelo que terminen en @eu."
