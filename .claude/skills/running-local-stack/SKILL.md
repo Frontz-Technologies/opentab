@@ -11,16 +11,16 @@ This skill is about the stack itself. To check that a change passes, use the che
 
 For manual QA and E2E testing, see the debugging-opentab skill.
 
-Sign-in in development works from any `http://localhost:<port>` or `http://127.0.0.1:<port>`, so a fallback port is fine. Production builds trust only `NEXT_PUBLIC_APP_URL` (plus `APP_URL`, `BETTER_AUTH_URL` and the request's own origin).
+Sign-in in development works from any `http://localhost:<port>` or `http://127.0.0.1:<port>`, so a fallback port is fine. Auth requests use the browser's origin; production uses runtime `APP_URL` for password-reset links and session cookie security.
 
 ## A. Docker dev stack (preferred, full stack)
 
 1. First time only: `cp docker/.env.dev.sample docker/.env`. Defaults work as-is. The compose file reads `docker/.env`, so compose fails without it.
-2. From repo root: `make dev` (runs `docker compose -f docker/docker-compose.dev.yml up --build`, foreground).
+2. From repo root: `make dev` (runs the dev Compose stack with `--env-file docker/.env`, foreground).
 3. Other targets (see `Makefile`): `make dev-down`, `make dev-build`, `make dev-logs` (app only), `make dev-ps`.
 4. Optional MinIO/S3: add `--profile s3` to the compose command and set the `S3_*` vars from `docker/.env.dev.sample`.
 5. Services and host ports are defined in `docker/docker-compose.dev.yml`; check there if a port is already in use.
-6. `make clean` runs `down -v` on dev and prod compose: it deletes volumes (DB data). Use only when a reset is intended.
+6. `make clean` runs `down -v` on the dev stack: it deletes the dev volumes (DB data). Use only when a reset is intended.
 
 What the app container does on start (`docker/entrypoint.dev.sh`): waits for postgres, creates the DB if missing, runs `db:push`, then starts Next via `pnpm --filter @opentab/web dev`. It deliberately bypasses turbo (see the comment in that script). The worker is a separate container (`pnpm --filter @opentab/web worker`). Source is bind-mounted, so code edits hot-reload; dependency or Dockerfile changes need `make dev-build`.
 
@@ -58,7 +58,7 @@ Turbo runs in strict env mode: a server-side env var that is not in `turbo.json`
 - Always add it to `turbo.json` `globalPassThroughEnv`. `pnpm lint` fails if you don't (`opentab-env/env-in-turbo-passthrough`).
 - Add it to the sample env files that apply: `.env.example` (host), `docker/.env.dev.sample` (Docker dev), `docker/.env.sample` (production compose). The samples are not complete today, so do not treat a var's absence there as proof it is unused.
 
-`NEXT_PUBLIC_*` values are inlined at build time by `next build`. For production images, add an `ARG`/`ENV` pair in `apps/web/Dockerfile` (see the existing `NEXT_PUBLIC_APP_URL`) and pass it from CI via `--build-arg`; setting it only at runtime has no effect on the client bundle. In dev (`next dev`) they are read from the environment at start, so restart after changing them.
+`NEXT_PUBLIC_*` values are inlined at build time by `next build`. Setting them only at container runtime has no effect on the client bundle. In dev (`next dev`) they are read from the environment at start, so restart after changing them.
 
 If a var is undefined at runtime: confirm it is in `docker/.env` (Docker) or your host env file (host), restart the stack (env is read at start), then check the turbo allowlist.
 

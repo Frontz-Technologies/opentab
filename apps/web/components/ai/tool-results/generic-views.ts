@@ -281,3 +281,59 @@ export const taxView = z
       meta: d.meta,
     };
   });
+
+/** "2026-06" as its first and last day. */
+function monthBounds(period: string) {
+  const [y, m] = period.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    start: `${period}-01`,
+    end: `${period}-${String(last).padStart(2, "0")}`,
+  };
+}
+
+export const checklistView = z
+  .object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    counts: z.object({
+      issued: z.number().int(),
+      received: z.number().int(),
+      missing: z.number().int(),
+      unmatched: z.number().int(),
+    }),
+    noDocuments: z.boolean(),
+    missing: z.array(
+      z.object({
+        section: z.enum(["issued", "received", "unmatched"]),
+        documentType: z.string(),
+        documentId: z.string(),
+        date,
+        counterparty: z.string().nullable(),
+        number: z.string().nullable(),
+      }),
+    ),
+    meta: metaView,
+  })
+  .transform(
+    (d): GenericCard => ({
+      title: "checklist.title",
+      period: monthBounds(d.period),
+      showBasis: false,
+      figures: [
+        { label: "checklist.issued", cell: count(d.counts.issued) },
+        { label: "checklist.received", cell: count(d.counts.received) },
+        { label: "checklist.missing", cell: count(d.counts.missing) },
+        ...(d.counts.unmatched > 0
+          ? [{ label: "checklist.unmatched", cell: count(d.counts.unmatched) }]
+          : []),
+      ],
+      rows: d.missing.map((m) => ({
+        label: book(labelOrFallback(m.counterparty, m.number ?? ""), "unnamed"),
+        detail: [{ t: `checklist.section.${m.section}` }, { date: m.date }],
+        href: safeHref({ type: m.documentType, id: m.documentId }),
+      })),
+      totalRows: d.counts.missing,
+      notes: d.noDocuments ? [{ key: "checklist.noDocuments" }] : [],
+      meta: d.meta,
+    }),
+  );
