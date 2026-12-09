@@ -2,6 +2,8 @@ name: PR Check
 
 on:
   pull_request:
+  # The merge queue tests each pull request combined with the latest main.
+  merge_group:
   # Two pull requests can each pass alone and break together, so main is tested too.
   push:
     branches: [main]
@@ -166,6 +168,14 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/quality-gate.mjs --base "origin/$BASE_REF"
+
+      - name: Migration history is consistent
+        # Fails when two migrations share one parent snapshot, which happens
+        # when two branches each add a migration. generate below only prints
+        # that error and exits 0, so this step is the guard.
+        run: pnpm --filter @opentab/db db:check
+        env:
+          DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
 
       - name: Migrations match the schema
         # A schema change must ship with its generated migration. If

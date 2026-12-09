@@ -1,0 +1,19 @@
+{
+  "tool": "get_revenue_summary",
+  "fixture": "greek-freelancer",
+  "input": { "period": "last_month" },
+  "now": "2026-06-30T21:30:00Z",
+  "timeZone": "UTC",
+  "expect": {
+    "period": { "start": "2026-05-01", "end": "2026-05-31" },
+    "total": 1500,
+    "invoiceCount": 1,
+    "comparison": {
+      "total": 0,
+      "invoiceCount": 0,
+      "deltaAmount": 1500,
+      "deltaPercent": null
+    },
+    "series": [{ "month": "2026-05", "total": 1500 }]
+  }
+}

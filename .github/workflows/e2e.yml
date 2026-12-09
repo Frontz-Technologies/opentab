@@ -2,6 +2,8 @@ name: E2E
 
 on:
   pull_request:
+  # The merge queue tests each pull request combined with the latest main.
+  merge_group:
   # Two pull requests can each pass alone and break together, so main is tested too.
   push:
     branches: [main]

@@ -1,0 +1,31 @@
+{
+  "tool": "list_unpaid_invoices",
+  "fixture": "partial-payments",
+  "input": { "filter": "overdue" },
+  "now": "2026-07-15T22:30:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "totals": {
+      "outstanding": 3070,
+      "overdue": 2350,
+      "count": 7,
+      "overdueCount": 5
+    },
+    "ageing": [
+      { "bucket": "not_due", "total": 600, "count": 1 },
+      { "bucket": "overdue_1_30", "total": 750, "count": 2 },
+      { "bucket": "overdue_31_60", "total": 300, "count": 1 },
+      { "bucket": "overdue_61_90", "total": 400, "count": 1 },
+      { "bucket": "overdue_over_90", "total": 900, "count": 1 },
+      { "bucket": "no_due_date", "total": 120, "count": 1 }
+    ],
+    "invoices": [
+      { "dueDate": "2026-03-01", "balance": 900 },
+      { "dueDate": "2026-04-20", "balance": 400 },
+      { "dueDate": "2026-05-30", "balance": 300 },
+      { "dueDate": "2026-06-20", "balance": 500 },
+      { "dueDate": "2026-07-15", "balance": 250, "daysOverdue": 1 }
+    ],
+    "page": { "total": 5 }
+  }
+}
