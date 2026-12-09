@@ -150,30 +150,19 @@ export async function applyCancelledTarget(
     }
   }
   if (target.creditNoteId) {
-    const [cn] = await db
-      .select({ origin: creditNotes.origin, status: creditNotes.status })
-      .from(creditNotes)
+    // Only a copy from the tax authority is ours to cancel.
+    const done = await db
+      .update(creditNotes)
+      .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
       .where(
         and(
           eq(creditNotes.id, target.creditNoteId),
           eq(creditNotes.orgId, orgId),
+          eq(creditNotes.origin, "external"),
         ),
-      );
-    if (cn?.origin === "external") {
-      if (cn.status !== CREDIT_NOTE_STATUS.CANCELLED) {
-        await db
-          .update(creditNotes)
-          .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
-          .where(
-            and(
-              eq(creditNotes.id, target.creditNoteId),
-              eq(creditNotes.orgId, orgId),
-              eq(creditNotes.origin, "external"),
-            ),
-          );
-      }
-      return;
-    }
+      )
+      .returning({ id: creditNotes.id });
+    if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
 }

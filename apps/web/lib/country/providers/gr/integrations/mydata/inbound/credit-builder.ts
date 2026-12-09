@@ -3,7 +3,7 @@
 // item per VAT rate. Nothing here submits, numbers, sends or cancels anything.
 
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   CREDIT_NOTE_REASON,
   CREDIT_NOTE_STATUS,
@@ -45,23 +45,23 @@ async function correlatedInvoiceId(
   source: string,
   invoice: ParsedInvoice,
 ): Promise<string | null> {
-  for (const mark of invoice.invoiceHeader.correlatedInvoices) {
-    const [hit] = await db
-      .select({ id: invoices.id })
-      .from(inboundDocuments)
-      .innerJoin(invoices, eq(invoices.id, inboundDocuments.matchedInvoiceId))
-      .where(
-        and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.source, source),
-          eq(inboundDocuments.externalRef, mark),
-          eq(invoices.orgId, orgId),
-          eq(invoices.origin, "external"),
-        ),
-      );
-    if (hit) return hit.id;
-  }
-  return null;
+  const marks = invoice.invoiceHeader.correlatedInvoices;
+  if (marks.length === 0) return null;
+  const [hit] = await db
+    .select({ id: invoices.id })
+    .from(inboundDocuments)
+    .innerJoin(invoices, eq(invoices.id, inboundDocuments.matchedInvoiceId))
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.source, source),
+        inArray(inboundDocuments.externalRef, marks),
+        eq(invoices.orgId, orgId),
+        eq(invoices.origin, "external"),
+      ),
+    )
+    .limit(1);
+  return hit?.id ?? null;
 }
 
 /**
