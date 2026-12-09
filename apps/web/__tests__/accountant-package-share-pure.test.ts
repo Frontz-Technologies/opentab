@@ -241,4 +241,23 @@ describe("sentry share scrubbing", () => {
     expect(JSON.stringify(out)).not.toContain(token);
     expect(out.request?.url).toContain("[token]");
   });
+
+  it("drops the body, cookies and cookie header of a share request only", () => {
+    const share = {
+      request: {
+        url: `https://x.test/share/package/${token}/unlock`,
+        data: "password=ABCD",
+        cookies: { ap_share: "x" },
+        headers: { cookie: "ap_share=x", accept: "*/*" },
+      },
+    } as unknown as ErrorEvent;
+    const other = {
+      request: { url: "https://x.test/invoices", data: "a=1" },
+    } as unknown as ErrorEvent;
+    const out = beforeSend(share, {})!;
+    expect(out.request?.data).toBeUndefined();
+    expect(out.request?.cookies).toBeUndefined();
+    expect(out.request?.headers).toEqual({ accept: "*/*" });
+    expect(beforeSend(other, {})!.request?.data).toBe("a=1");
+  });
 });
