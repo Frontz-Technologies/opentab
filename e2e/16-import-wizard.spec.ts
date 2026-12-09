@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import { invoicesByNumber, seedUsdRate } from "./import-rows";
 
 test.describe.configure({ mode: "serial" });
@@ -9,7 +9,7 @@ test.describe("Import wizard happy path", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await registerTestUser(page);
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -17,7 +17,7 @@ test.describe("Import wizard happy path", () => {
   });
 
   test("contacts: upload CSV → review → continue → done", async () => {
-    await page.goto("/contacts");
+    await goReady(page, "/contacts");
     await page.getByRole("link", { name: "Import", exact: true }).click();
     await expect(page).toHaveURL(/\/import\/contacts/);
 
@@ -62,7 +62,7 @@ test.describe("Import wizard happy path", () => {
   });
 
   test("invoices: 1234,5 shows as 1.234,50 and an unreadable amount is not saved as 0", async () => {
-    await page.goto("/import/invoices");
+    await goReady(page, "/import/invoices");
     const csv = [
       "date,customer,total,item,quantity,unit price,tax rate,number",
       '2026-04-01,Amount Test Client,"1234,5",Consulting,1,"1234,5",0,AMT-0001',
@@ -89,14 +89,14 @@ test.describe("Import wizard happy path", () => {
       page.getByRole("button", { name: /download error csv/i }),
     ).toBeVisible();
 
-    await page.goto("/invoices");
+    await goReady(page, "/invoices");
     await expect(page.getByText(/1\.234,50/).first()).toBeVisible();
     await expect(page.getByText("AMT-0002")).toHaveCount(0);
   });
 
   test("invoices: a USD invoice keeps its currency and rate, and an unticked document is not imported", async () => {
     await seedUsdRate("2026-04-10", "0.900000000");
-    await page.goto("/import/invoices");
+    await goReady(page, "/import/invoices");
     const csv = [
       "date,customer,total,item,quantity,unit price,tax rate,number,currency",
       "2026-04-10,Currency Client,100,Consulting,1,100,0,CUR-0001,USD",
@@ -151,7 +151,7 @@ test.describe("Import wizard happy path", () => {
     }
     const csv = lines.join("\n");
 
-    await page.goto("/import/contacts");
+    await goReady(page, "/import/contacts");
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({
       name: "big-import.csv",

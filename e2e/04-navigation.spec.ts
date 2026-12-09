@@ -1,22 +1,14 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
-// retries:1 mitigates a dev-server instability class (socket hang-up
-// / page-closed mid-navigation on the auth redirect chain).
-// Short-term — the real fix is a separate investigation into HMR
-// recompile / shared apiRequestContext keep-alive.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Navigation", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
     // Expand the sidebar so nav-link labels are in the accessible name
     // tree. The sidebar defaults to icon-collapsed, which strips label
     // spans (`group-data-[collapsible=icon]:hidden`) and breaks
@@ -33,7 +25,7 @@ test.describe("Navigation", () => {
   });
 
   test("sidebar shows all nav items", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const sidebar = page.locator('[data-slot="sidebar"]');
     await expect(
       sidebar.getByRole("link", { name: /Dashboard/ }),
@@ -87,7 +79,7 @@ test.describe("Navigation", () => {
   });
 
   test("collapsed sidebar shows tooltip for nav icon on hover", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const sidebar = page.locator('[data-slot="sidebar"][data-state]');
     // Ensure the rail is collapsed (the default).
     const state = await sidebar.getAttribute("data-state");
@@ -122,11 +114,11 @@ test.describe("Navigation", () => {
       },
     ]);
 
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const sidebar = page.locator('[data-slot="sidebar"][data-state]');
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
 
-    await page.goto("/contacts");
+    await goReady(page, "/contacts");
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
 
     await page.reload();
@@ -137,7 +129,7 @@ test.describe("Navigation", () => {
   // user renders the root not-found (no sidebar, "Go to sign in" link) instead of
   // the in-shell 404 with "Back to Dashboard" that this spec expects.
   test.fixme("unknown route renders styled 404 inside the app shell", async () => {
-    await page.goto("/totally-fake-route");
+    await goReady(page, "/totally-fake-route");
     // App shell still present
     await expect(page.locator('[data-slot="sidebar"]')).toBeVisible();
     // Headline visible (in current locale — asserts on EN copy)
@@ -157,11 +149,7 @@ test.describe("Sidebar / nav i18n + IA (PR-B)", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
     // Expand the sidebar so group labels and the footer Settings label
     // are in the accessible name tree.
     await page
@@ -174,7 +162,7 @@ test.describe("Sidebar / nav i18n + IA (PR-B)", () => {
   });
 
   test("desktop sidebar shows Sales / Records / Insights labels", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const sidebar = page.locator("aside, [data-slot='sidebar']").first();
     await expect(sidebar.getByText(/^SALES$/i)).toBeVisible();
     await expect(sidebar.getByText(/^RECORDS$/i)).toBeVisible();
@@ -182,7 +170,7 @@ test.describe("Sidebar / nav i18n + IA (PR-B)", () => {
   });
 
   test("settings link lives in the sidebar footer area", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const sidebar = page.locator("aside, [data-slot='sidebar']").first();
     const settingsLink = sidebar.getByRole("link", { name: /^Settings$/i });
     await expect(settingsLink).toBeVisible();

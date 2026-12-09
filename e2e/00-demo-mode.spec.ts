@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, goReady } from "./fixtures";
 
 // minRows asserts the page is POPULATED, not that every seeded row is
 // rendered. /invoices and /expenses paginate at ~25 per page despite the
@@ -38,7 +39,7 @@ test.describe("Demo mode happy path", () => {
   test("Try-Demo signs in and every list page is populated without overflow", async ({
     page,
   }) => {
-    await page.goto("/login");
+    await goReady(page, "/login");
 
     // Demo card is gated on NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED — injected
     // via the webServer command in playwright.config.ts.
@@ -57,7 +58,7 @@ test.describe("Demo mode happy path", () => {
     await assertNoHorizontalOverflow(page, "/dashboard");
 
     for (const { path, heading, minRows } of POPULATED_PAGES) {
-      await page.goto(path);
+      await goReady(page, path);
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
 
       // Populated list: rows can be <tbody tr>, data-testid*="row",

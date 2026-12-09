@@ -1,11 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  createContact,
-  pickClient,
-  fillLineItem,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact, pickClient, fillLineItem } from "./helpers";
 
 // Happy-path coverage for credit notes.
 //
@@ -18,7 +13,7 @@ import {
 //   5. Send → status flips again.
 //   6. Hit the activity CSV endpoint and confirm the lifecycle rows
 //      were written.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Credit notes happy path", () => {
   let page: Page;
@@ -27,18 +22,14 @@ test.describe("Credit notes happy path", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     await createContact(page, {
       company: "Credit Note Client",
       email: "cn-client@test.com",
     });
 
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, "Credit Note Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {
@@ -70,7 +61,7 @@ test.describe("Credit notes happy path", () => {
   });
 
   test("Issue Credit Note button navigates to /credit-notes/new with invoiceId pre-filled", async () => {
-    await page.goto(`/invoices/${invoiceId}`);
+    await goReady(page, `/invoices/${invoiceId}`);
     await page.getByRole("button", { name: /Issue Credit Note/i }).click();
     await page.waitForURL(
       new RegExp(`/credit-notes/new\\?invoiceId=${invoiceId}`),
@@ -80,7 +71,7 @@ test.describe("Credit notes happy path", () => {
   });
 
   test("creates a draft credit note with a single line", async () => {
-    await page.goto(`/credit-notes/new?invoiceId=${invoiceId}`);
+    await goReady(page, `/credit-notes/new?invoiceId=${invoiceId}`);
     // The credit-note form starts with one empty line item.
     await fillLineItem(page, { name: "Refunded line", qty: "1", price: "100" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
@@ -100,7 +91,7 @@ test.describe("Credit notes happy path", () => {
   });
 
   test("publish flips status and assigns CN-NNNN number", async () => {
-    await page.goto(`/credit-notes/${creditNoteId}`);
+    await goReady(page, `/credit-notes/${creditNoteId}`);
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Publish$/i }).click();
     await page.waitForLoadState("networkidle");
@@ -108,7 +99,7 @@ test.describe("Credit notes happy path", () => {
   });
 
   test("send flips status to SENT", async () => {
-    await page.goto(`/credit-notes/${creditNoteId}`);
+    await goReady(page, `/credit-notes/${creditNoteId}`);
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Send$/i }).click();
     await page.waitForLoadState("networkidle");
