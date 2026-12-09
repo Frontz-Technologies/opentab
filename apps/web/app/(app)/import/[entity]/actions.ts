@@ -22,12 +22,11 @@ import {
   creditNoteItems,
 } from "@opentab/db/schema";
 import { recordActivity } from "@/lib/activities/record";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
-  ACTIVITY_TYPE,
-  ENTITY_TYPE,
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
-} from "@/lib/entities";
+} from "@/lib/entities/import-ai-suggestions";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
@@ -848,14 +847,13 @@ export async function getAiSuggestions(
   if (!session) return [];
   if (session.role !== "owner" && session.role !== "admin") return [];
 
-  const parsed = aiSuggestionsInputSchema.safeParse(input);
+  const parsed = aiSuggestionsInputSchema.safeParse({ ...input, entityKey });
   if (!parsed.success) {
     const t = await getTranslations("import");
     throw new Error(t("errorInvalidAiInput"));
   }
 
-  const importer = getImporter(entityKey);
-  if (!importer) return [];
+  const importer = getImporter(parsed.data.entityKey);
 
   // The organisation's AI switch overrides a deployment key, as in mail
   // reading: off means no suggestions. No settings row: the key applies.
@@ -869,7 +867,7 @@ export async function getAiSuggestions(
     apiKey: aiSecrets.apiKey,
     baseUrl: aiSecrets.baseUrl,
     model: aiSecrets.model,
-    entityKey,
+    entityKey: parsed.data.entityKey,
     fields: importer.fields.map((f) => ({
       name: f.name,
       required: f.required,

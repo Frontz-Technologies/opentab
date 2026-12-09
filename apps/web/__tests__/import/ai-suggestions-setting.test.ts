@@ -91,6 +91,16 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
     },
   );
 
+  it.each(["nope", "constructor", "__proto__", ""])(
+    "rejects the unknown import type %j with the same translated error",
+    async (key) => {
+      await expect(getAiSuggestions(key, input)).rejects.toThrow(
+        "import.errorInvalidAiInput",
+      );
+      expect(mocks.getAiColumnMatches).not.toHaveBeenCalled();
+    },
+  );
+
   it("passes valid input to the provider as given", async () => {
     await getAiSuggestions("contacts", input);
     expect(mocks.getAiColumnMatches.mock.calls[0][0]).toMatchObject({

@@ -2,3 +2,5 @@
 export { resolveExpenseRows } from "./resolve-expense-rows";
 export { resolveRates } from "./resolve-rates";
 export { documentSettler } from "./core/documents";
+export { IMPORTERS } from "./importers";
+export { MAX_SAMPLE_CHARS, MAX_SAMPLES_PER_COLUMN } from "./core/samples";

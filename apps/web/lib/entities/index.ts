@@ -11,4 +11,3 @@ export * from "./mailbox";
 export * from "./document-flag";
 export * from "./user-preferences";
 export * from "./accountant-share";
-export * from "./import-ai-suggestions";
