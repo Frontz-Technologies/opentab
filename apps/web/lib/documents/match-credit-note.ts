@@ -39,12 +39,10 @@ export type CreditNoteMatch =
   | { kind: "possible_duplicate" | "number_conflict"; creditNoteId: string };
 
 /**
- * Compares an issued credit note record with the org's credit notes, as
- * `matchIssuedInvoice` does for invoices, except that a cancelled copy from
- * the tax authority is skipped: same number, tax ID and total is
- * `linked` (never a cancelled note); same number otherwise is
- * `number_conflict`; same tax ID and total within 7 days with a number missing
- * is `possible_duplicate`. Changes nothing; no fuzzy matching.
+ * As `matchIssuedInvoice`, for credit notes (a cancelled tax-office copy is
+ * skipped): same number, tax ID and total is `linked`; same number otherwise
+ * is `number_conflict`; same tax ID and total within 7 days, number missing,
+ * is `possible_duplicate`. Changes nothing.
  */
 export async function matchIssuedCreditNote(
   orgId: string,
@@ -59,8 +57,7 @@ export async function matchIssuedCreditNote(
       sql`${taxIdSql(creditNotes.contactVatNumber, orgCountryCode)} = ${taxId}`,
     );
   }
-  // Same number however it is written ("A-0001", "A 0001"): compare the digit
-  // runs here and the full normalised number below.
+  // Same number however written ("A-0001", "A 0001"): digit runs here.
   const digits = [
     ...new Set(
       numbers.map((n) => n.replace(/\D/g, "")).filter((d) => d !== ""),
