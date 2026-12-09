@@ -8,7 +8,6 @@ import { getCountryProvider } from "@/lib/country";
 import { PageHeader } from "@/components/layout/page-header";
 import { decryptConfig } from "@/lib/country/crypto";
 import { GenericIntegrationSettingsForm } from "@/components/settings/generic-integration-settings-form";
-import { integrationDescription } from "../integration-description";
 import { introspectZodSchema } from "@/lib/country/schema-introspect";
 
 interface Props {
@@ -28,7 +27,6 @@ export default async function IntegrationSettingsPage({ params }: Props) {
 
   const tNav = await getTranslations("nav");
   const tInt = await getTranslations("settingsIntegrations");
-  const description = integrationDescription(tInt, integration);
 
   const [cred] = await db
     .select()
@@ -56,7 +54,7 @@ export default async function IntegrationSettingsPage({ params }: Props) {
               {integration.label}
             </h3>
             <p className="text-on-surface/60 text-sm">
-              {description ?? tInt("noCredentialsDescription")}
+              {integration.description ?? tInt("noCredentialsDescription")}
             </p>
           </div>
         </main>
@@ -93,8 +91,10 @@ export default async function IntegrationSettingsPage({ params }: Props) {
         userEmail={session.user.email}
       />
       <main className="px-6 py-6">
-        {description && (
-          <p className="text-on-surface/60 text-sm mb-8">{description}</p>
+        {integration.description && (
+          <p className="text-on-surface/60 text-sm mb-8">
+            {integration.description}
+          </p>
         )}
         <GenericIntegrationSettingsForm
           slug={slug}

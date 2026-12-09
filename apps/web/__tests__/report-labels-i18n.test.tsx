@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, renderHook, screen } from "@testing-library/react";
 import { NextIntlClientProvider, createTranslator } from "next-intl";
 import en from "../messages/en.json";
@@ -8,7 +8,9 @@ import el from "../messages/el.json";
 import es from "../messages/es.json";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { ExpenseCategoryDonut } from "../components/reports/charts/expense-category-donut";
-import { useCategoryLabel } from "../components/reports/category-label";
+import { PnlClient } from "../app/(app)/reports/pnl/pnl-client";
+import { useCategoryLabel } from "../components/reports/use-category-label";
+import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
 import { integrationDescription } from "../app/(app)/settings/integrations/integration-description";
 
 globalThis.ResizeObserver = class {
@@ -16,6 +18,35 @@ globalThis.ResizeObserver = class {
   unobserve() {}
   disconnect() {}
 };
+
+vi.mock("../app/(app)/reports/actions", () => ({
+  getPnlReport: vi.fn(async () => ({
+    revenue: { total: 0, byClient: [], byPeriod: [] },
+    expenses: {
+      total: 100,
+      byCategory: [
+        {
+          categoryId: "",
+          category: "Uncategorized",
+          total: 100,
+          count: 1,
+          percentage: 100,
+        },
+      ],
+    },
+    netProfit: -100,
+    profitMargin: 0,
+    expensesExcludeVat: true,
+    comparison: {
+      revenueChange: null,
+      expenseChange: null,
+      profitChange: null,
+      periodRunning: false,
+    },
+  })),
+  exportPnlCsv: vi.fn(),
+  resolveReportPeriod: vi.fn(),
+}));
 
 const catalogs = { en, el, es } as const;
 
@@ -51,7 +82,7 @@ describe.each([
     expect(screen.getByText(/Rent/)).toBeTruthy();
   });
 
-  it("category label hook translates only the empty categoryId", () => {
+  it("shows the translated label only for the row with no category", () => {
     const { result } = renderHook(() => useCategoryLabel(), {
       wrapper: wrap(locale),
     });
@@ -64,8 +95,29 @@ describe.each([
   });
 });
 
+describe("P&L expense table in el", () => {
+  it("shows the translated Uncategorized row", async () => {
+    const Wrapper = wrap("el");
+    const { container } = render(
+      <Wrapper>
+        <PnlClient
+          defaultStart="2026-01-01"
+          defaultEnd="2026-01-31"
+          currency="EUR"
+        />
+      </Wrapper>,
+    );
+    await screen.findAllByText(/Χωρίς κατηγορία/);
+    const cell = Array.from(container.querySelectorAll("td")).find(
+      (td) => td.textContent === "Χωρίς κατηγορία",
+    );
+    expect(cell).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Uncategorized");
+  });
+});
+
 describe("integration description", () => {
-  const mydata = { kind: "mydata", description: "Submits Greek invoices" };
+  const mydata = MydataIntegration;
   const tFor = (locale: keyof typeof catalogs) =>
     createTranslator({
       locale,
@@ -73,11 +125,16 @@ describe("integration description", () => {
       namespace: "settingsIntegrations",
     }) as unknown as Parameters<typeof integrationDescription>[0];
 
-  it.each(["el", "es"] as const)("myDATA description is %s text", (locale) => {
-    const text = integrationDescription(tFor(locale), mydata);
-    expect(text).toBe(catalogs[locale].settingsIntegrations.mydataDescription);
-    expect(text).not.toContain("Submits");
-  });
+  it.each(["el", "es"] as const)(
+    "shows the myDATA card description in %s",
+    (locale) => {
+      const text = integrationDescription(tFor(locale), mydata);
+      expect(text).toBe(
+        catalogs[locale].settingsIntegrations.mydataDescription,
+      );
+      expect(text).not.toBe(mydata.description);
+    },
+  );
 
   it("falls back to the provider text without a translation", () => {
     expect(

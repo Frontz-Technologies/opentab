@@ -4,7 +4,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
 import { useTranslations } from "next-intl";
 import { useChartTheme } from "@/hooks/use-chart-theme";
 import { useChartMoney } from "./use-chart-money";
-import { useCategoryLabel } from "../category-label";
+import { useCategoryLabel } from "../use-category-label";
 
 interface CategoryData {
   categoryId: string;
@@ -93,7 +93,7 @@ export function ExpenseCategoryDonut({
         {data
           .sort((a, b) => b.total - a.total)
           .map((d, i) => (
-            <div key={d.category} className="flex items-center gap-1.5">
+            <div key={d.categoryId} className="flex items-center gap-1.5">
               <span
                 className="size-2.5 rounded-full"
                 style={{

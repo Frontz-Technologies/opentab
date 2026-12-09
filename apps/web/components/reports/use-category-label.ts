@@ -1,9 +1,10 @@
 import { useTranslations } from "next-intl";
 
 /**
- * The report queries name a row with no category "Uncategorized" in SQL and
- * give it an empty `categoryId`. Show the translated label for that row only,
- * so a real category with that name is left alone.
+ * Label for an expense-by-category row. `getExpensesByCategory` names the row
+ * with no category "Uncategorized" in English and gives it an empty
+ * `categoryId`. Only that row is translated, so a real category with the same
+ * name keeps it.
  */
 export function useCategoryLabel() {
   const t = useTranslations("reports");

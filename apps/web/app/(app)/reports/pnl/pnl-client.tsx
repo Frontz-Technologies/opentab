@@ -11,7 +11,7 @@ import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";
-import { useCategoryLabel } from "@/components/reports/category-label";
+import { useCategoryLabel } from "@/components/reports/use-category-label";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
 
 type Preset = "month" | "quarter" | "year" | "lastYear";
