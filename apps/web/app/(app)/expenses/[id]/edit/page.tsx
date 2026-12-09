@@ -102,7 +102,8 @@ export default async function EditExpensePage({
         savedTotal={expense.total}
         savedSubtotal={expense.subtotal}
         savedTax={expense.taxAmount}
-        hasItems={items.length > 0}
+        // A supplier credit note shows its saved amounts: its lines stay as stored.
+        hasItems={items.length > 0 && Number(expense.total) >= 0}
         locked={locked}
         hasAmountMismatchFlag={hasAmountMismatchFlag}
         contacts={supplierContacts}

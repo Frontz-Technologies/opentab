@@ -15,8 +15,8 @@ const MAX_CAVEATS = 16;
  * data. The text is fixed English per code; a UI translates by code.
  */
 export const CAVEAT_TEXT = {
-  supplier_credit_notes_not_modelled:
-    "Credit notes received from suppliers are not recorded in OpenTab, so they are not subtracted.",
+  supplier_credit_notes_partial:
+    "Supplier credit notes are subtracted only when they were synced from the tax office; one that was not transmitted there is not recorded.",
   period_open:
     "The period has not ended yet, so these figures can still change: more documents dated inside it may still be added.",
   missing_vat_is_a_guess:
@@ -67,7 +67,7 @@ export const metaSchema = z.object({
     dateField: z.enum(["issue_date", "due_date", "expense_date"]),
     amounts: z.enum(["gross_incl_vat", "net_excl_vat"]),
     statuses: z.array(z.string()),
-    creditNotes: z.enum(["netted", "not_applied"]),
+    creditNotes: z.enum(["netted", "not_applied", "negative_expenses"]),
     creditNoteStatuses: z.array(z.string()),
     conversion: z.literal("exchange_rate_stored_on_each_document"),
   }),

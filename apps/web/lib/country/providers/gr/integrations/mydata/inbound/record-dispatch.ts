@@ -256,16 +256,14 @@ function hasCancellableTarget(
   return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
 }
 
-/** The policy action that becomes a record: the direction's, or `credit` for a buildable issued one. */
+/** The policy action that becomes a record: the direction's, or `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4), in either direction. */
 function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
   invoiceType: string,
 ): PolicyResult["action"] {
   const buildsCredit =
-    direction === "transmitted" &&
-    policy.action === "credit" &&
-    buildableCreditTypes().includes(invoiceType);
+    policy.action === "credit" && buildableCreditTypes().includes(invoiceType);
   return buildsCredit ? "credit" : createsAction(direction);
 }
 

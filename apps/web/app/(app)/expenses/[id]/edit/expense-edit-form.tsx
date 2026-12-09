@@ -216,6 +216,7 @@ export function ExpenseEditForm(props: ExpenseEditFormProps) {
           subtotal={props.savedSubtotal}
           tax={props.savedTax}
           total={savedTotal}
+          readOnly={Number(savedTotal) < 0}
           currencyCode={values.currencyCode}
           onEnterItems={() => setEnteringItems(true)}
         />
