@@ -1,7 +1,28 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getOutstanding, getRevenue } from "@/lib/reports";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+
+// The VAT page action and the exception lookup read the global db and the
+// session: both point at the PGlite database and at the golden's own org.
+const { dbHolder, sessionOrg } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+  sessionOrg: { current: "" },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({
+  getSession: async () => ({
+    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    org: { id: sessionOrg.current, countryCode: "GR" },
+    role: "owner",
+  }),
+}));
+
+import { getVatReport } from "@/app/(app)/reports/actions";
+import { getExpenseTotal, getOutstanding, getRevenue } from "@/lib/reports";
 import { runCatalogueTool, todayInZone } from "@/lib/tool-catalogue";
 import {
   setupToolDb,
@@ -10,8 +31,11 @@ import {
   ORG_B,
   type TestDb,
 } from "../helpers/tool-catalogue-db";
+import { ORG_AGEING, seedAgeingEdges } from "./fixtures/ageing-edges";
+import { ORG_FOREIGN, seedForeignClients } from "./fixtures/foreign-clients";
 import { seedGreekFreelancer } from "./fixtures/greek-freelancer";
 import { seedPartialPayments } from "./fixtures/partial-payments";
+import { ORG_REVERSE, seedReverseCharge } from "./fixtures/reverse-charge";
 
 type Golden = {
   tool: string;
@@ -25,6 +49,9 @@ type Golden = {
 const ORG_OF_FIXTURE: Record<string, string> = {
   "greek-freelancer": ORG_A,
   "partial-payments": ORG_B,
+  "foreign-clients": ORG_FOREIGN,
+  "reverse-charge": ORG_REVERSE,
+  "ageing-edges": ORG_AGEING,
 };
 
 // Keys every golden of a tool must carry, so a golden cannot be emptied to
@@ -33,6 +60,18 @@ const HEADLINE_FIELDS: Record<string, string[]> = {
   get_revenue_summary: ["total", "invoiceCount", "comparison.total"],
   list_top_clients: ["total", "clients", "top1Share"],
   list_unpaid_invoices: ["totals.outstanding", "totals.overdue", "ageing"],
+  get_expense_breakdown: [
+    "total",
+    "expenseCount",
+    "comparison.total",
+    "categories",
+  ],
+  get_vat_position: [
+    "status",
+    "figures.totalOutput",
+    "figures.totalInput",
+    "figures.netPayable",
+  ],
 };
 
 const GOLDEN_DIR = join(__dirname, "golden");
@@ -69,7 +108,11 @@ describe("assistant evaluation: golden numbers", () => {
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
     await seedGreekFreelancer(db);
+    dbHolder.current = db;
     await seedPartialPayments(db);
+    await seedForeignClients(db);
+    await seedReverseCharge(db);
+    await seedAgeingEdges(db);
   }, 60_000);
 
   afterAll(async () => {
@@ -128,13 +171,19 @@ describe("assistant evaluation: golden numbers", () => {
       });
       expect(page.total).toBe(e.totals.outstanding);
       expect(page.overdueTotal).toBe(e.totals.overdue);
+    } else if (g.tool === "get_vat_position") {
+      sessionOrg.current = org;
+      const page = await getVatReport(out.period.start, out.period.end);
+      expect(page.totalOutput).toBe(e.figures.totalOutput);
+      expect(page.totalInput).toBe(e.figures.totalInput);
+      expect(page.netPayable).toBe(e.figures.netPayable);
     } else {
-      const page = await getRevenue(
-        org,
-        new Date(`${out.period.start}T00:00:00Z`),
-        new Date(`${out.period.end}T00:00:00Z`),
-        db as never,
-      );
+      const from = new Date(`${out.period.start}T00:00:00Z`);
+      const to = new Date(`${out.period.end}T00:00:00Z`);
+      const page =
+        g.tool === "get_expense_breakdown"
+          ? await getExpenseTotal(org, from, to, db as never)
+          : await getRevenue(org, from, to, db as never);
       expect(page.total).toBe(e.total);
     }
   });

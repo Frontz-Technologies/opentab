@@ -1,0 +1,31 @@
+{
+  "tool": "get_vat_position",
+  "fixture": "reverse-charge",
+  "input": { "which": "previous" },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "status": "ok",
+    "registeredSource": "setting",
+    "period": {
+      "kind": "quarterly",
+      "start": "2026-04-01",
+      "end": "2026-06-30",
+      "complete": true
+    },
+    "figures": {
+      "outputVat": [
+        { "rate": 24, "taxableBase": 1000, "vatAmount": 240 },
+        { "rate": 0, "taxableBase": 3500, "vatAmount": 0 }
+      ],
+      "inputVat": [
+        { "rate": 24, "taxableBase": 350, "vatAmount": 84 },
+        { "rate": 0, "taxableBase": 400, "vatAmount": 0 }
+      ],
+      "totalOutput": 240,
+      "totalInput": 84,
+      "netPayable": 156,
+      "direction": "payable"
+    }
+  }
+}
