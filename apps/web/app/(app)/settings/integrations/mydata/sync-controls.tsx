@@ -63,6 +63,7 @@ export function SyncControls({ startDate, today }: Props) {
         <Button
           type="button"
           disabled={pending}
+          className="h-auto max-w-full whitespace-normal"
           onClick={() => run(syncNow, t("syncNowQueued"))}
         >
           {t("syncNow")}
@@ -71,6 +72,7 @@ export function SyncControls({ startDate, today }: Props) {
           type="button"
           variant="outline"
           disabled={pending}
+          className="h-auto max-w-full whitespace-normal"
           onClick={() => setConfirmRescan(true)}
         >
           {t("rescan")}
