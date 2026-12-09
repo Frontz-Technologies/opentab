@@ -1,7 +1,6 @@
 import { test, expect, type Page, type CDPSession } from "@playwright/test";
 import { registerTestUser, loginTestUser } from "./helpers";
 
-// CDP is chromium only.
 test.describe.configure({ mode: "serial" });
 test.skip(
   ({ browserName }) => browserName !== "chromium",
@@ -10,7 +9,7 @@ test.skip(
 
 const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 const GREEK = "Επισκόπηση Τιμολόγια";
-const LATIN = "Overview Invoices 0123456789";
+const LATIN = "Overview Facturación año ¿ 0123456789";
 
 // The classes the app puts on labels, badges, table headers, titles and money.
 const SAMPLES = [
@@ -19,6 +18,8 @@ const SAMPLES = [
   { id: "header", cls: "font-label uppercase" },
   { id: "title", cls: "font-heading" },
   { id: "mono", cls: "font-mono" },
+  { id: "digits", cls: "font-mono" },
+  { id: "sans", cls: "font-sans" },
 ] as const;
 
 async function setLocale(page: Page, locale: string) {
@@ -50,7 +51,6 @@ async function addSamples(page: Page, text: string) {
 /** Names of the fonts the browser really drew for a node. */
 async function drawnFonts(
   cdp: CDPSession,
-  page: Page,
   selector: string,
 ): Promise<string[]> {
   const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
@@ -60,6 +60,21 @@ async function drawnFonts(
   });
   const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
   return fonts.map((f) => f.familyName);
+}
+
+/** Waits for the web font to swap in, then returns the fonts drawn. */
+async function expectDrawn(
+  cdp: CDPSession,
+  selector: string,
+  want: RegExp,
+  label: string,
+) {
+  await expect
+    .poll(async () => (await drawnFonts(cdp, selector)).join(", "), {
+      message: label,
+    })
+    .toMatch(want);
+  return drawnFonts(cdp, selector);
 }
 
 async function openCdp(page: Page) {
@@ -89,8 +104,12 @@ test.describe("Label fonts draw Greek with Inter", () => {
     await addSamples(page, GREEK);
     const cdp = await openCdp(page);
     for (const s of SAMPLES) {
-      const fonts = await drawnFonts(cdp, page, `#sample-${s.id}`);
-      expect(fonts.join(", "), `${s.cls} in Greek`).toMatch(/Inter/);
+      const fonts = await expectDrawn(
+        cdp,
+        `#sample-${s.id}`,
+        /Inter/,
+        `${s.cls} in Greek`,
+      );
       expect(fonts.join(", "), `${s.cls} in Greek`).not.toMatch(
         /Arial|Times|Liberation|DejaVu/i,
       );
@@ -110,15 +129,22 @@ test.describe("Label fonts draw Greek with Inter", () => {
       mono: /JetBrains Mono/,
     };
     for (const s of SAMPLES) {
-      const fonts = await drawnFonts(cdp, page, `#sample-${s.id}`);
-      expect(fonts.join(", "), `${s.cls} in English`).toMatch(expected[s.id]);
+      // font-sans has no Latin check: no element on a page takes it yet.
+      if (!expected[s.id]) continue;
+      await expectDrawn(cdp, `#sample-${s.id}`, expected[s.id], s.cls);
     }
+    // Digits alone must be JetBrains Mono and nothing else.
+    await page.evaluate(() => {
+      document.getElementById("sample-digits")!.textContent = "0123456789";
+    });
+    await expect
+      .poll(() => drawnFonts(cdp, "#sample-digits"))
+      .toEqual(["JetBrains Mono"]);
   });
 
-  test("the label stack has no Fallback face before Inter", async ({
-    page,
-  }) => {
-    // CI has no Arial, so the drawn font alone would pass there with the bug.
+  test("no font stack has a Fallback face before Inter", async ({ page }) => {
+    // CI has no Arial: if a Fallback face sat before Inter, CI would still draw
+    // Inter, so check the stack itself.
     await setLocale(page, "el");
     await page.goto("/dashboard");
     await addSamples(page, GREEK);
@@ -130,12 +156,12 @@ test.describe("Label fonts draw Greek with Inter", () => {
             .map((f) => f.trim()),
         s.id,
       );
-      const inter = families.findIndex(
+      const interIndex = families.findIndex(
         (f) => /Inter/.test(f) && !/Fallback/.test(f),
       );
-      expect(inter, `${s.cls}: ${families.join(", ")}`).toBeGreaterThan(0);
+      expect(interIndex, `${s.cls}: ${families.join(", ")}`).toBeGreaterThan(0);
       expect(
-        families.slice(0, inter).filter((f) => /Fallback/.test(f)),
+        families.slice(0, interIndex).filter((f) => /Fallback/.test(f)),
         `${s.cls}: ${families.join(", ")}`,
       ).toEqual([]);
     }
@@ -149,8 +175,7 @@ test.describe("Label fonts draw Greek with Inter", () => {
     await expect(label).toBeVisible();
     await label.evaluate((el) => el.setAttribute("id", "menu-label"));
     const cdp = await openCdp(page);
-    const fonts = await drawnFonts(cdp, page, "#menu-label");
-    expect(fonts.join(", ")).toMatch(/Inter/);
+    await expectDrawn(cdp, "#menu-label", /Inter/, "phone menu label");
   });
 
   test("no sideways scroll in Greek at 320 px", async ({ page }) => {
@@ -158,7 +183,7 @@ test.describe("Label fonts draw Greek with Inter", () => {
     await page.setViewportSize({ width: 320, height: 640 });
     for (const path of ["/dashboard", "/invoices"]) {
       await page.goto(path);
-      await expect(page.locator("main")).toBeVisible();
+      await expect(page.locator("main").first()).toBeVisible();
       const { scrollWidth, clientWidth } = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
@@ -167,16 +192,5 @@ test.describe("Label fonts draw Greek with Inter", () => {
         clientWidth + 1,
       );
     }
-  });
-
-  test("the status badge still has the label font", async ({ page }) => {
-    await setLocale(page, "en");
-    await page.goto("/dashboard");
-    await addSamples(page, LATIN);
-    const family = await page.evaluate(
-      () =>
-        getComputedStyle(document.getElementById("sample-badge")!).fontFamily,
-    );
-    expect(family).toMatch(/Space_Grotesk|Space Grotesk/);
   });
 });

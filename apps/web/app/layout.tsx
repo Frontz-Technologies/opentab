@@ -21,9 +21,11 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-// Geist, Space Grotesk and JetBrains Mono have no Greek file here. Their
-// generated "Fallback" face is a local Arial copy without a letter range, so it
-// would win over Inter for Greek. It is off; globals.css puts Inter next.
+// Geist, Space Grotesk and JetBrains Mono load no Greek letters. next/font's
+// "Fallback" face for each is a local Arial copy with no unicode-range, so Greek
+// would draw in Arial before Inter. adjustFontFallback: false drops that face and
+// globals.css puts Inter next. Cost: Latin text may shift a little when these
+// fonts swap in.
 const geist = Geist({
   subsets: ["latin"],
   variable: "--font-geist",
