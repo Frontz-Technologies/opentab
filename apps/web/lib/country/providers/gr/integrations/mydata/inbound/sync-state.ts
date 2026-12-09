@@ -131,7 +131,7 @@ export async function saveCursor(
   return updated.length === 1;
 }
 
-/** The counts of the last finished run, or null when none is stored or the value is not usable. */
+/** The stored counts of the current chain, or null when none are stored or they do not have the SyncCounts shape. */
 export async function readLastCounts(
   orgId: string,
   connector: MydataConnector,

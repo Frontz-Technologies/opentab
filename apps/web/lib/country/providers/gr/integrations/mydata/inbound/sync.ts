@@ -232,13 +232,6 @@ async function runDirection(
     environment: config.environment,
     accountKey: accountKeyFor(config.aadeUserId, config.environment),
   });
-  // A follow-up run goes on with the chain of the run before it, so its
-  // counts add to that run's: a record set aside must stay visible after the
-  // run that ends the chain.
-  const prior =
-    trigger === "continue" ? await readLastCounts(orgId, dir.connector) : null;
-  await markRunStarted(orgId, dir.connector);
-  const chainCounts = () => (prior ? mergeCounts(prior, counts) : counts);
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
@@ -251,6 +244,15 @@ async function runDirection(
       : trigger === "manual"
         ? restartFromGivenUp(stored)
         : stored;
+  // A run that resumes a saved continuation adds its counts to the chain's
+  // stored counts. Otherwise the run that ends the chain hides a record an
+  // earlier run set aside. A run that starts a new chain starts from zero.
+  const earlierInChain = usableContinuation(cursor, Date.now())
+    ? await readLastCounts(orgId, dir.connector)
+    : null;
+  await markRunStarted(orgId, dir.connector);
+  const chainCounts = () =>
+    earlierInChain ? mergeCounts(earlierInChain, counts) : counts;
   const ctx: RecordContext = {
     orgId,
     direction: dir.direction,

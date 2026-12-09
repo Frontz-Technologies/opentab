@@ -90,15 +90,39 @@ beforeEach(async () => {
   });
 });
 
-describe("needs a re-read after a chain of several runs", () => {
-  it("still reports it when the run that ends the chain is clean", async () => {
-    const noMark = {
-      list: "invoices" as const,
-      index: 0,
-      mark: null,
-      paths: ["invoiceDetails[0].vatAmount"],
-      reasons: ["decimals" as const],
-    };
+const noMark = {
+  list: "invoices" as const,
+  index: 0,
+  mark: null,
+  paths: ["invoiceDetails[0].vatAmount"],
+  reasons: ["decimals" as const],
+};
+
+describe("myDATA sync counts across a chain of runs", () => {
+  it("a direction whose chain ended starts from zero in a follow-up run", async () => {
+    m.received.mockResolvedValue(page([], { rejected: [noMark] }));
+    m.transmitted.mockResolvedValueOnce(page([], { continuation: token(1) }));
+    const first = await runMydataSync(orgId, { trigger: "schedule" });
+    expect(first.more).toBe(true);
+    await runMydataSync(orgId, { trigger: "continue" });
+    const received = (await getSyncStatus(orgId)).directions.find(
+      (d: { direction: string }) => d.direction === "received",
+    );
+    expect(received!.unreadable).toBe(1);
+  });
+
+  it("a scheduled run that resumes a saved chain keeps the earlier count", async () => {
+    m.received.mockResolvedValueOnce(
+      page([], { continuation: token(1), rejected: [noMark] }),
+    );
+    await runMydataSync(orgId, { trigger: "schedule" });
+    await runMydataSync(orgId, { trigger: "schedule" });
+    const status = await getSyncStatus(orgId);
+    expect(status.needsReread).toBe(true);
+    expect(status.directions[0]!.unreadable).toBe(1);
+  });
+
+  it("keeps needsReread and the unreadable count when the follow-up run that ends the chain finds nothing", async () => {
     m.received.mockResolvedValueOnce(
       page([], { continuation: token(1), rejected: [noMark] }),
     );
