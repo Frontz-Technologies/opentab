@@ -30,9 +30,11 @@ function stripNoise(text: string): string {
  * Reads an amount from a CSV cell in the user's own number format and returns
  * it with "." as the decimal sign ("1.234,56" in "eu" gives "1234.56"), or
  * `null` when it is not a number that fits `decimals` places. Never guesses:
- * "1.234" is 1234 in "eu" and not an amount in "us" (three decimals). The
- * separator rule is the one for money in every column, so a quantity of
- * "1.500" in "eu" is 1500, not 1.5.
+ * "1.234" is 1234 in "eu" and not an amount in "us" (three decimals).
+ *
+ * In a quantity or rate column (4 decimals) a lone separator that is not the
+ * format's decimal sign, with exactly three digits after it ("1.500" in "eu"),
+ * could be a thousands mark or a decimal part: it is refused, not guessed.
  */
 export function readImportAmount(
   text: string,
@@ -42,7 +44,9 @@ export function readImportAmount(
   const cleaned = stripNoise(text);
   if (!SHAPE.test(cleaned)) return null;
   const decimalSign = SEPARATORS[format].decimal;
-  const dotDecimal = readMoneyText(cleaned, format, 2).replace(
+  const lone = /^\d+([.,])\d{3}$/.exec(cleaned);
+  if (decimals === 4 && lone && lone[1] !== decimalSign) return null;
+  const dotDecimal = readMoneyText(cleaned, format, decimals).replace(
     decimalSign,
     ".",
   );

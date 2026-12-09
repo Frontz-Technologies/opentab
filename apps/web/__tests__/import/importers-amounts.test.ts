@@ -142,28 +142,23 @@ describe.each(amountColumns)(
       expect(fields).toEqual([...expectedFields]);
     });
 
-    it.each(fields.filter((f) => f !== "taxRate" && f !== "quantity"))(
-      "reads %s in eu and us format",
-      (field) => {
-        const eu = run(
-          importer as never,
-          { ...base, [field]: "1.234,56" },
-          "eu",
-        );
-        const us = run(
-          importer as never,
-          { ...base, [field]: "1,234.56" },
-          "us",
-        );
-        expect(eu.kind).toBe("ok");
-        if (eu.kind === "ok" && us.kind === "ok") {
-          expect((eu.data as Record<string, string>)[field]).toBe("1234.56");
-          expect(us.data).toEqual(eu.data);
-        } else {
-          throw new Error("both rows should pass");
-        }
-      },
-    );
+    it.each(fields)("reads %s in eu and us format", (field) => {
+      const [euText, usText, saved] =
+        field === "taxRate"
+          ? ["5,5", "5.5", "5.5"]
+          : field === "quantity"
+            ? ["1.234,5", "1,234.5", "1234.5"]
+            : ["1.234,56", "1,234.56", "1234.56"];
+      const eu = run(importer as never, { ...base, [field]: euText }, "eu");
+      const us = run(importer as never, { ...base, [field]: usText }, "us");
+      expect(eu.kind).toBe("ok");
+      if (eu.kind === "ok" && us.kind === "ok") {
+        expect((eu.data as Record<string, string>)[field]).toBe(saved);
+        expect(us.data).toEqual(eu.data);
+      } else {
+        throw new Error("both rows should pass");
+      }
+    });
 
     it.each(fields)("blocks an unreadable %s", (field) => {
       expect(run(importer as never, { ...base, [field]: "12a" }).kind).toBe(
@@ -174,22 +169,35 @@ describe.each(amountColumns)(
 );
 
 describe("quantity and tax rate", () => {
-  it("reads a quantity separator the way money is read, never as 1.5", () => {
-    const r = run(
-      invoicesImporter,
-      { ...invoiceBase, quantity: "1.500" },
-      "eu",
+  it.each([
+    ["1.000", "eu"],
+    ["2.500", "eu"],
+    ["1,000", "us"],
+    ["2,500", "us"],
+  ] as const)("asks instead of guessing a quantity of %s (%s)", (q, f) => {
+    expect(run(invoicesImporter, { ...invoiceBase, quantity: q }, f).kind).toBe(
+      "blocked",
     );
-    expect(r.kind === "ok" && r.data.quantity).toBe("1500");
+    expect(
+      run(creditNotesImporter, { ...creditBase, quantity: q }, f).kind,
+    ).toBe("blocked");
+  });
+
+  it("reads a quantity of 1.5 in us format", () => {
     const us = run(invoicesImporter, { ...invoiceBase, quantity: "1.5" });
     expect(us.kind === "ok" && us.data.quantity).toBe("1.5");
   });
 
-  it("accepts 24% as 24 and blocks a rate over 100", () => {
+  it("accepts 24% as 24 and blocks a rate over 100 with its own message", () => {
     const ok = run(invoicesImporter, { ...invoiceBase, taxRate: "24%" });
     expect(ok.kind === "ok" && ok.data.taxRate).toBe("24");
-    expect(
-      run(invoicesImporter, { ...invoiceBase, taxRate: "1.234" }, "eu").kind,
-    ).toBe("blocked");
+    const high = run(
+      invoicesImporter,
+      { ...invoiceBase, taxRate: "1.234,5" },
+      "eu",
+    );
+    expect(high.kind === "blocked" && high.messages).toEqual([
+      texts.tooHigh("taxRate", "1.234,5", 100),
+    ]);
   });
 });
