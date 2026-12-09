@@ -116,6 +116,42 @@ describe("checkPrEvidence", () => {
     expect(check(table("| 1 | ran it | Pass | |").join("\r\n"))).toEqual([]);
   });
 
+  it("accepts Evidence: none with a reason and no table", () => {
+    expect(check("Fixes a typo.\n\nEvidence: none (docs only)")).toEqual([]);
+  });
+
+  it("fails Evidence: none without a reason", () => {
+    for (const line of [
+      "Evidence: none",
+      "Evidence: none ()",
+      "Evidence: none (  )",
+    ]) {
+      expect(check(line)).toEqual([
+        expect.stringContaining("needs a reason"),
+        expect.stringContaining("no evidence table"),
+      ]);
+    }
+  });
+
+  it("applies the table rules when Evidence: none comes with a criterion", () => {
+    const body = "Evidence: none (docs only)\n\nAC-2 is done.";
+    expect(check(body)).toEqual([expect.stringContaining("AC-2")]);
+    const covered = [...table("| 2 | read it | Pass | |"), "", body].join("\n");
+    expect(check(covered)).toEqual([]);
+  });
+
+  it("still checks the base and images with Evidence: none", () => {
+    expect(check("Evidence: none (ci only)\n![a](./b.png)", "develop")).toEqual(
+      [expect.stringContaining("develop"), expect.stringContaining("relative")],
+    );
+  });
+
+  it("does not take Evidence: none from a code fence", () => {
+    expect(check("```\nEvidence: none (x)\n```")).toEqual([
+      expect.stringContaining("no evidence table"),
+    ]);
+  });
+
   it("fails a base other than the default branch", () => {
     expect(check(table("| 1 | x | Pass | |").join("\n"), "develop")).toEqual([
       expect.stringContaining("develop"),

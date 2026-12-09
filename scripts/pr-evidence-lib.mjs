@@ -102,6 +102,27 @@ function relativeImages(source) {
   return urls.filter((url) => !/^https?:\/\//i.test(url));
 }
 
+// "Evidence: none (docs only)" is the one way to skip the table. Returns "ok",
+// "no reason" (the line is there without text in brackets) or null.
+function findOptOut(lines) {
+  for (const line of lines) {
+    const rest = line.trim().toLowerCase();
+    if (!rest.startsWith("evidence:")) continue;
+    const value = rest.slice("evidence:".length).trim();
+    if (!value.startsWith("none")) continue;
+    const reason = value.slice("none".length).trim();
+    if (
+      reason.startsWith("(") &&
+      reason.endsWith(")") &&
+      reason.slice(1, -1).trim()
+    ) {
+      return "ok";
+    }
+    return "no reason";
+  }
+  return null;
+}
+
 /**
  * Problems that keep a pull request from being ready: [] means fine.
  * `body` may be null or undefined (an empty description).
@@ -112,7 +133,13 @@ export function checkPrEvidence({ body, base, defaultBranch }) {
     problems.push(`The base branch is "${base}", not "${defaultBranch}".`);
   }
   const { tables, covered, empty, lines, text } = parseEvidenceRows(body);
-  if (tables === 0 || covered.size === 0) {
+  const optOut = findOptOut(text);
+  if (optOut === "no reason") {
+    problems.push(
+      "The line Evidence: none needs a reason in brackets, for example Evidence: none (docs only).",
+    );
+  }
+  if ((tables === 0 || covered.size === 0) && optOut !== "ok") {
     problems.push(
       "The description has no evidence table with a filled row. Use the columns AC | Check | Result | Evidence, one row per criterion.",
     );
