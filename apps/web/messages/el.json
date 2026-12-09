@@ -136,7 +136,8 @@
           "invoices": "{count, plural, one {# τιμολόγιο} other {# τιμολόγια}}",
           "comparison": "Ίδιες ημερομηνίες έναν χρόνο πριν ({start} έως {end}): {total}.",
           "delta": "Μεταβολή {percent}%.",
-          "noComparison": "Δεν υπάρχει βάση σύγκρισης."
+          "noComparison": "Δεν υπάρχει βάση σύγκρισης.",
+          "lastMonths": "Το γράφημα δείχνει τους τελευταίους {count} μήνες."
         }
       },
       "state": {

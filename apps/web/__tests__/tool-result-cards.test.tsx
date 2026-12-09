@@ -8,6 +8,7 @@ import es from "../messages/es.json";
 import { ToolResultCard } from "../components/ai/tool-results";
 import {
   labelOrFallback,
+  monthLabel,
   safeHref,
 } from "../components/ai/tool-results/labels";
 
@@ -122,6 +123,30 @@ describe("tool result cards", () => {
       comparison: { ...revenue.comparison, deltaPercent: null },
     });
     expect(container.textContent).toContain("Nothing to compare with.");
+  });
+
+  it("labels months with the year and notes the cap on a 30-month range", () => {
+    const series = Array.from({ length: 30 }, (_, i) => {
+      const m = i % 12;
+      return {
+        month: `${2024 + Math.floor(i / 12)}-${String(m + 1).padStart(2, "0")}`,
+        total: 100,
+      };
+    });
+    const { container } = show("get_revenue_summary", {
+      ...revenue,
+      series,
+    });
+    expect(container.textContent).toContain(
+      "The chart shows the last 24 months.",
+    );
+    expect(monthLabel("2025-03", "en", true)).toBe("Mar 25");
+    expect(monthLabel("2025-03", "en")).toBe("Mar");
+  });
+
+  it("shows no last-months note for a short series", () => {
+    const { container } = show("get_revenue_summary", revenue);
+    expect(container.textContent).not.toContain("The chart shows the last");
   });
 
   it("says no source has synced when lastSynced is null", () => {
