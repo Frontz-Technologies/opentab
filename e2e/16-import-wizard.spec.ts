@@ -60,6 +60,39 @@ test.describe("Import wizard happy path", () => {
     await expect(page.getByText(/Import complete/i)).toBeVisible();
   });
 
+  test("invoices: 1234,5 shows as 1.234,50 and an unreadable amount is not saved as 0", async () => {
+    await page.goto("/import/invoices");
+    const csv = [
+      "date,customer,total,item,quantity,unit price,tax rate,number",
+      '2026-04-01,Amount Test Client,"1234,5",Consulting,1,"1234,5",0,AMT-0001',
+      "2026-04-02,Amount Test Client,12a,Consulting,1,10,0,AMT-0002",
+    ].join("\n");
+
+    const fileChooserPromise = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /drop your csv/i }).click();
+    const chooser = await fileChooserPromise;
+    await chooser.setFiles({
+      name: "invoices.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf-8"),
+    });
+
+    // The review card shows the number that will be saved, in the user's
+    // number format (the default is eu).
+    await expect(page.getByText(/1\.234,50/).first()).toBeVisible();
+
+    await page.getByRole("button", { name: /continue/i }).click();
+    await expect(page.getByText(/Import complete/i)).toBeVisible();
+    // The unreadable row failed and has an error file; it was not saved as 0.
+    await expect(
+      page.getByRole("button", { name: /download error csv/i }),
+    ).toBeVisible();
+
+    await page.goto("/invoices");
+    await expect(page.getByText(/1\.234,50/).first()).toBeVisible();
+    await expect(page.getByText("AMT-0002")).toHaveCount(0);
+  });
+
   // CSV storage round-trip happy-path. Uploads a CSV beyond the
   // Server Action 1MB body limit and asserts the wizard reaches Done.
   // Skipped in this branch — needs `pnpm e2e` against a built dev
