@@ -53,7 +53,7 @@ export function CardShell({
 
   return (
     <section
-      className="space-y-3 rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3"
+      className="@container space-y-3 rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3 [overflow-wrap:normal]"
       data-testid="tool-card"
     >
       <header>

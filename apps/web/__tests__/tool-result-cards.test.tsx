@@ -93,6 +93,13 @@ describe("tool result cards", () => {
     expect(container.querySelector("a")).toBeNull();
   });
 
+  it("the card follows the chat panel width and never breaks inside a word", () => {
+    const { container } = show("get_revenue_summary", revenue);
+    const card = container.querySelector('[data-testid="tool-card"]');
+    expect(card?.className).toContain("@container");
+    expect(card?.className).toContain("[overflow-wrap:normal]");
+  });
+
   it("links single sources by id, with fallback labels and hostile labels as text", () => {
     const ID2 = "22222222-2222-4222-8222-222222222222";
     const { container } = show("get_revenue_summary", {
