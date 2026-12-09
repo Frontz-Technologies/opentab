@@ -101,6 +101,7 @@
       "created": "Borrador creado. Puede encontrarlo en la lista.",
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
+      "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
       "state": {
         "input-streaming": "Preparando",
@@ -594,7 +595,7 @@
     "description": "Conecte servicios externos a su organización.",
     "backToIntegrations": "Integraciones",
     "mydataName": "myDATA (AADE)",
-    "mydataDescription": "Facturación electrónica griega. Transmite facturas a AADE automáticamente.",
+    "mydataDescription": "Facturación electrónica griega (myDATA). Sincroniza las facturas y los gastos registrados allí.",
     "aiName": "Asistente de IA",
     "aiDescription": "Información financiera e historial de chat con IA",
     "connected": "Conectado",
@@ -1324,6 +1325,7 @@
     "invoiceCount": "Facturas",
     "client": "Cliente",
     "category": "Categoría",
+    "uncategorized": "Sin categoría",
     "amount": "Monto",
     "percentage": "%"
   },
