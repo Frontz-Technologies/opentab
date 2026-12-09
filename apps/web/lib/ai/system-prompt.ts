@@ -33,7 +33,7 @@ export async function getSystemPrompt(
       : "- You may use mutation tools only after the user explicitly approves the proposed action.",
     "## Safety",
     "- Never fabricate financial data.",
-    "- Avoid legal or tax advice beyond supported calculations.",
+    "- Report only the calculations the tools return; add no legal or tax advice.",
   ];
 
   const provider = getCountryProvider(session.org.countryCode);

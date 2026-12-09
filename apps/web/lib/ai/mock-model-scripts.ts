@@ -45,7 +45,7 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
  * Text after a tool ran: the headline number of the last tool result, so a
  * test can compare the text with the card, or a neutral line after a failure.
  */
-export function afterToolText(prompt: Prompt): string {
+function afterToolText(prompt: Prompt): string {
   const last = prompt[prompt.length - 1];
   const result =
     last?.role === "tool"

@@ -30,7 +30,7 @@ describe("AI tools", () => {
     vi.resetAllMocks();
   });
 
-  it("offers exactly the catalogue tools as read tools", async () => {
+  it("offers every catalogue tool as a read tool", async () => {
     const { createTools } = await import("@/lib/ai/tools");
     const names = Object.keys(createTools(ctx, { role: "owner" }));
     const read = names.filter((n) => !n.startsWith("createDraft"));
