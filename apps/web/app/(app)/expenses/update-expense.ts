@@ -285,16 +285,23 @@ export async function runUpdateExpense(
 ): Promise<UpdateExpenseResult> {
   if (!z.string().uuid().safeParse(id).success) return fail("notFound");
 
-  const form = parseForm(formData);
-  if (!form.ok) return form.result;
-  const { data } = form;
-  const sentVersion = formData.get("version");
-
   const [existing] = await db
     .select()
     .from(expenses)
     .where(and(eq(expenses.id, id), eq(expenses.orgId, org.id)));
   if (!existing) return fail("notFound");
+
+  // A supplier credit note has negative lines and amounts that come from the
+  // tax office: only its other fields can change, its lines stay as stored.
+  const isCredit = Number(existing.total) < 0;
+  const sentLines = String(formData.get("items") ?? "[]").trim();
+  if (isCredit && sentLines !== "" && sentLines !== "[]") {
+    return fail("amountLocked");
+  }
+  const form = parseForm(formData);
+  if (!form.ok) return form.result;
+  const { data } = form;
+  const sentVersion = formData.get("version");
 
   // Contact and category are client input: they must belong to the org.
   try {
@@ -313,8 +320,8 @@ export async function runUpdateExpense(
   const exchangeRate = await nextRate(existing, data, org.defaultCurrency);
   if (exchangeRate === null) return fail("rateUnavailable");
 
-  // No lines sent: valid only when the stored expense has none (checked in the
-  // transaction). The stored amounts then stay.
+  // No lines sent: valid only when the stored expense has none or is a
+  // supplier credit note (checked in the transaction). The stored amounts then stay.
   const hasLines = data.items.length > 0;
 
   try {
@@ -332,7 +339,9 @@ export async function runUpdateExpense(
       if (stale) return fail("changedElsewhere", expenseVersion(locked));
 
       const stored = await storedLines(tx, id);
-      if (!hasLines && stored.length > 0) return fail("itemsRequired");
+      if (!hasLines && stored.length > 0 && !isCredit) {
+        return fail("itemsRequired");
+      }
 
       // Lines that did not change keep their stored amounts.
       const amounts = hasLines

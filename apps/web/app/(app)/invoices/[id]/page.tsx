@@ -148,7 +148,8 @@ export default async function InvoiceDetailPage({
               <span className="font-label text-sm text-on-surface/60">
                 {t("issueDate")}:
               </span>{" "}
-              <span className="text-on-surface text-sm">
+              {/* Browsers can break an ISO date after a hyphen. */}
+              <span className="text-on-surface text-sm whitespace-nowrap">
                 {invoice.issueDate}
               </span>
             </div>
@@ -157,7 +158,7 @@ export default async function InvoiceDetailPage({
                 <span className="font-label text-sm text-on-surface/60">
                   {t("dueDate")}:
                 </span>{" "}
-                <span className="text-on-surface text-sm">
+                <span className="text-on-surface text-sm whitespace-nowrap">
                   {invoice.dueDate}
                 </span>
               </div>

@@ -85,7 +85,7 @@ export default async function CreditNotesPage() {
             </Link>
           </div>
         ) : (
-          <div className="bg-surface-container rounded-xl overflow-hidden">
+          <div className="bg-surface-container rounded-xl overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-on-surface/10">

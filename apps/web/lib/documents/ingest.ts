@@ -23,6 +23,7 @@ import {
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
+import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
 import {
@@ -380,8 +381,8 @@ export async function settleStoredRow(
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
-  // A credit note never links to or becomes an expense: it is matched with
-  // credit notes, or built as one.
+  // A credit note is never matched with expenses: an issued one is matched with
+  // credit notes or built as one, a received one becomes a negative expense.
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options);
   }
@@ -442,20 +443,7 @@ export async function settleStoredRow(
   }
 
   if (options.ignoreIfUnmatched) {
-    await db
-      .update(inboundDocuments)
-      .set({
-        status: INBOUND_DOCUMENT_STATUS.IGNORED,
-        ignoreReason: options.ignoreIfUnmatched,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(inboundDocuments.id, row.id),
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        ),
-      );
+    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 

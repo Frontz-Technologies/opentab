@@ -1,25 +1,54 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   documentFlags,
-  inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
   organisations,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { canDraftWithRealRate } from "./draft-expense";
+import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToCreditNote } from "./link";
 import { matchIssuedCreditNote } from "./match-credit-note";
 import type { IngestOptions } from "./ingest";
 import type { IngestOutcome } from "./types";
 
-/** Link, flag, ignore or build one issued credit note row; only an issued row is built. */
+/**
+ * A received credit note becomes an expense with negative amounts. It is never
+ * compared with the org's expenses: it must not link to a positive one. The
+ * source row is the only duplicate check (one build per MARK).
+ */
+async function settleReceivedCreditNote(
+  orgId: string,
+  row: InboundDocument,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
+  if (options.manualOnly || !options.build) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
+  }
+  if (options.ignoreIfUnmatched) {
+    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
+    return { kind: "ignored", inboundDocumentId: row.id };
+  }
+  const usable = await canDraftWithRealRate(orgId, {
+    currency: row.currency,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+  });
+  if (!usable) return { kind: "unmatched", inboundDocumentId: row.id };
+  const { expenseId } = await options.build(row);
+  return { kind: "created", inboundDocumentId: row.id, expenseId };
+}
+
+/** Settles one credit note row: a received one becomes a negative expense; an issued one is linked, flagged, ignored or built as a credit note. */
 export async function settleCreditNote(
   orgId: string,
   row: InboundDocument,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
   const { buildCreditNote } = options;
+  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED) {
+    return settleReceivedCreditNote(orgId, row, options);
+  }
   if (
     options.manualOnly ||
     !buildCreditNote ||
@@ -69,20 +98,7 @@ export async function settleCreditNote(
   }
 
   if (options.ignoreIfUnmatched) {
-    await db
-      .update(inboundDocuments)
-      .set({
-        status: INBOUND_DOCUMENT_STATUS.IGNORED,
-        ignoreReason: options.ignoreIfUnmatched,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(inboundDocuments.id, row.id),
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        ),
-      );
+    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 

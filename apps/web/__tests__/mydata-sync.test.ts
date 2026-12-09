@@ -269,12 +269,12 @@ describe("runMydataSync", () => {
     expect(row.matchedExpenseId).toBe((await expenseRows())[0].id);
   });
 
-  it("AC-6: credit notes are parked, never an expense, and the repair step leaves them alone", async () => {
+  it("AC-6: credit notes of types we do not build are parked, never an expense, and the repair step leaves them alone", async () => {
     m.requestPage.mockResolvedValueOnce(
       page([
-        inv(1, { type: "5.1" }),
+        inv(1, { type: "14.31" }),
         inv(2, { type: "13.31" }),
-        inv(3, { type: "11.4" }),
+        inv(3, { type: "8.5" }),
       ]),
     );
     await sync();
@@ -867,7 +867,7 @@ describe("runMydataSync", () => {
     expect(await rows()).toHaveLength(0);
     expect(await expenseRows()).toHaveLength(0);
     const c = await counts();
-    expect(c.wouldCreate).toBe(1);
+    expect(c.wouldCreate).toBe(2);
     expect(c.ignored.type_not_used).toBe(1);
     expect((await cursor())?.environment).toBe("sandbox");
 
