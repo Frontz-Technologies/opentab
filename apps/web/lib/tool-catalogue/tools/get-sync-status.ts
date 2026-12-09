@@ -117,7 +117,7 @@ export const getSyncStatus = defineCatalogueTool({
         }
       }
     }
-    // A mailbox that is connected but has not synced yet has no row either.
+    // A mailbox that has not started a run yet has no row either.
     if (mailbox && !rows.some((r) => r.connector === `mailbox:${mailbox.id}`)) {
       connectors.push(neverSyncedConnector("mailbox"));
     }

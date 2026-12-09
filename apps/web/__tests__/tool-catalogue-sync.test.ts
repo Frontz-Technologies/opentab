@@ -401,6 +401,7 @@ describe("get_sync_status", () => {
         ["mailbox", "ok"],
       ]);
       expect(caveatCodes(own)).toEqual([]);
+      expect(own.meta.lastSynced).toBe("2026-07-15T10:00:00.000Z");
 
       await db.delete(mailboxAccounts).where(eq(mailboxAccounts.orgId, ORG_B));
       const gone = await run(ORG_B);
