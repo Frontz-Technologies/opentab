@@ -161,8 +161,11 @@ describe("share links", () => {
 
   it("regenerating kills the old link and resets count, lock, revoke and expiry", async () => {
     const pkg = await seedReadyPackage(db, a);
-    const first = (await createShare(input(a, pkg.id, { maxDownloads: 1 })))!;
-    await claimDownload(hashShareToken(first.token));
+    const first = (await createShare(
+      input(a, pkg.id, { maxDownloads: 1, expiryDays: 1 }),
+    ))!;
+    expect(await claimDownload(hashShareToken(first.token))).not.toBeNull();
+    expect((await rowOf(pkg.id)).shareAccessCount).toBe(1);
     for (let i = 0; i < 5; i++) await attemptUnlock(first.token, "nope");
     await revokeShare({ orgId: a.orgId, userId: a.userId, packageId: pkg.id });
 
