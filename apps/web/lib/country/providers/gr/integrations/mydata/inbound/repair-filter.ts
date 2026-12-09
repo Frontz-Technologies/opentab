@@ -58,6 +58,7 @@ export function repairableRows(
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
     isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.matchedInvoiceId),
+    isNull(inboundDocuments.matchedCreditNoteId),
     ne(inboundDocuments.kind, "credit_note"),
     inArray(
       sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
