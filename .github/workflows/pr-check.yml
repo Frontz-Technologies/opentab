@@ -123,11 +123,13 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Lint ceiling ratchet
-        # Fails when warnings are below the --max-warnings ceiling: lower the
-        # ceiling in apps/web/package.json to the printed number. Reuses the
-        # ESLint cache of the Lint step.
-        run: pnpm lint:count --exact
+      - name: Lint ceiling
+        # Fails when warnings are above the --max-warnings ceiling. A PR that
+        # removes warnings does not lower the ceiling: open PRs would then all
+        # edit the same line and conflict after every merge. Lower it in a
+        # separate chore PR with `pnpm lint:count --exact`. Reuses the ESLint
+        # cache of the Lint step.
+        run: pnpm lint:count
 
       - name: Unused code report (knip)
         # Report-only: findings go to the job summary. Flip to blocking once

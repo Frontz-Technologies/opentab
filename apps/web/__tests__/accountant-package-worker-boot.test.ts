@@ -20,7 +20,7 @@ describe("accountant package worker boot", () => {
         tsxCli,
         "--conditions=react-server",
         "-e",
-        "import('./lib/accountant-package/missing-text.ts').then(() => console.log('missing-text-ok'))",
+        "Promise.all([import('./lib/accountant-package/missing-text.ts'), import('./lib/accountant-package/share-i18n.ts')]).then(() => console.log('missing-text-ok'))",
       ],
       { cwd: webRoot, encoding: "utf8", timeout: 90_000 },
     );
