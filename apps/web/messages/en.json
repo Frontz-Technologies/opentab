@@ -103,6 +103,19 @@
       "failed": "This action failed.",
       "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
+      "names": {
+        "createDraftExpense": "Create draft expense",
+        "createDraftInvoice": "Create draft invoice",
+        "get_revenue_summary": "Revenue summary",
+        "list_top_clients": "Top clients by revenue",
+        "list_unpaid_invoices": "Unpaid invoices",
+        "get_expense_breakdown": "Expense breakdown by category",
+        "list_expense_exceptions": "Expenses that need attention",
+        "get_vat_position": "VAT position",
+        "get_sync_status": "Connector sync status",
+        "search_documents": "Search documents",
+        "get_tax_set_aside": "Tax set-aside estimate"
+      },
       "card": {
         "unnamedClient": "Unnamed client",
         "noNumber": "No number",

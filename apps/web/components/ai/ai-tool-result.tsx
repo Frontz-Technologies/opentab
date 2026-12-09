@@ -63,7 +63,9 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
       </div>
       {showName ? (
         <p className="mt-1 text-sm font-medium text-on-surface">
-          {formatToolName(toolName)}
+          {t.has(`names.${toolName}`)
+            ? t(`names.${toolName}`)
+            : formatToolName(toolName)}
         </p>
       ) : null}
       {body ? <p className="mt-3 text-sm text-on-surface/80">{body}</p> : null}

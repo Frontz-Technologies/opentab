@@ -103,6 +103,19 @@
       "failed": "Esta acción ha fallado.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
+      "names": {
+        "createDraftExpense": "Crear borrador de gasto",
+        "createDraftInvoice": "Crear borrador de factura",
+        "get_revenue_summary": "Resumen de ingresos",
+        "list_top_clients": "Principales clientes por ingresos",
+        "list_unpaid_invoices": "Facturas sin pagar",
+        "get_expense_breakdown": "Desglose de gastos por categoría",
+        "list_expense_exceptions": "Gastos que requieren atención",
+        "get_vat_position": "Posición de IVA",
+        "get_sync_status": "Estado de sincronización de conexiones",
+        "search_documents": "Buscar documentos",
+        "get_tax_set_aside": "Estimación de impuestos a reservar"
+      },
       "card": {
         "unnamedClient": "Cliente sin nombre",
         "noNumber": "Sin número",
