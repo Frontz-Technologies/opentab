@@ -40,7 +40,7 @@ export async function attemptUnlock(
   const ok = await verifyPassword({
     hash: claim.passwordHash,
     // The alphabet has no lower case, so a hand-typed password still matches.
-    password: password.slice(0, MAX_PASSWORD_LENGTH).toUpperCase(),
+    password: password.trim().slice(0, MAX_PASSWORD_LENGTH).toUpperCase(),
   });
 
   if (!ok) {

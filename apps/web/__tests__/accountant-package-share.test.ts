@@ -209,9 +209,19 @@ describe("share links", () => {
       "unlocked",
     );
     expect(
+      (
+        await attemptUnlock(
+          share.token,
+          `  ${share.password}
+`,
+        )
+      ).kind,
+    ).toBe("unlocked");
+    expect(
       (await listShareEvents(a.orgId, pkg.id)).map((e) => e.type).sort(),
     ).toEqual([
       "accountant_package.share_created",
+      "accountant_package.share_opened",
       "accountant_package.share_opened",
     ]);
     await setShareColumns(db, pkg.id, { share_revoked_at: DB_UTC_NOW });
@@ -222,7 +232,7 @@ describe("share links", () => {
       (await listShareEvents(a.orgId, pkg.id)).filter(
         (e) => e.type === "accountant_package.share_opened",
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 
   it("labels live shares by the database clock", async () => {
