@@ -7,5 +7,5 @@ export {
   isSupportedCurrency,
 } from "./supported";
 export type { SupportedCurrency, SupportedCurrencyCode } from "./supported";
-export { formatMoney } from "./format";
+export { formatMoney, formatPercent } from "./format";
 export type { FormatMoneyOptions } from "./format";

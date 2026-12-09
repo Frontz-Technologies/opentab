@@ -25,6 +25,7 @@ export {
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
 export { resolveReclaimsVat } from "./vat-status";
+export { percentChange } from "./percent-change";
 export { getVatPosition } from "./vat";
 export { vatPeriodRange } from "./vat-period";
 export type { VatPeriod, VatPeriodRange } from "./vat-period";
@@ -34,6 +35,7 @@ export {
   taxSettingsSchema,
 } from "./tax/settings";
 export type { ReportBasis } from "./basis";
+export type { TaxProjectionResult } from "./tax/types";
 export type {
   AgeingBucketName,
   AgeingBucketRow,
@@ -42,3 +44,4 @@ export type {
   RevenueByCientRow,
   TimeBucketRow,
 } from "./types";
+export type { VatCardData } from "./insights/types";

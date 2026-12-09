@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   connectorSyncStates,
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { REVENUE_BASIS } from "@/lib/reports";
-import { syncCaveats } from "../connector-status";
-import { metaSchema, buildMeta } from "../meta";
+import { connectedStates, syncCaveats } from "../connector-status";
+import { metaSchema, buildMeta, type CaveatCode } from "../meta";
 import { defineCatalogueTool } from "../types";
 import {
   SYNC_KINDS,
@@ -16,7 +16,10 @@ import {
   type SyncConnector,
 } from "./sync-status-rows";
 
-const MAX_CONNECTORS = 20;
+/** Rows read from the table. */
+const MAX_ROWS = 20;
+/** The rows plus the two myDATA kinds that can have no row yet. */
+const MAX_CONNECTORS = MAX_ROWS + 2;
 
 const outputSchema = z.object({
   connectors: z
@@ -24,6 +27,8 @@ const outputSchema = z.object({
       z.object({
         kind: z.enum(SYNC_KINDS),
         state: z.enum(["ok", "error", "never_synced"]),
+        /** What the state does and does not say. */
+        note: z.string(),
         lastSuccessAt: z.iso.datetime().nullable(),
         lastStartedAt: z.iso.datetime().nullable(),
         hoursSinceSuccess: z.number().nullable(),
@@ -69,9 +74,18 @@ export const getSyncStatus = defineCatalogueTool({
         lastCountsJson: connectorSyncStates.lastCountsJson,
       })
       .from(connectorSyncStates)
-      .where(eq(connectorSyncStates.orgId, ctx.orgId))
-      .orderBy(asc(connectorSyncStates.connector))
-      .limit(MAX_CONNECTORS);
+      .where(
+        and(
+          eq(connectorSyncStates.orgId, ctx.orgId),
+          connectedStates(ctx.orgId),
+        ),
+      )
+      // myDATA first, so a long mailbox list never pushes it out of the cap.
+      .orderBy(
+        sql`${connectorSyncStates.connector} like 'mydata:%' desc`,
+        asc(connectorSyncStates.connector),
+      )
+      .limit(MAX_ROWS);
     const [mydata] = await db
       .select({ id: countryIntegrationCredentials.id })
       .from(countryIntegrationCredentials)
@@ -99,6 +113,8 @@ export const getSyncStatus = defineCatalogueTool({
     }
     connectors.sort((a, b) => a.kind.localeCompare(b.kind));
 
+    const caveats: CaveatCode[] = await syncCaveats(ctx);
+
     const successes = connectors
       .map((c) => c.lastSuccessAt)
       .filter((s): s is string => s !== null)
@@ -112,7 +128,7 @@ export const getSyncStatus = defineCatalogueTool({
         withErrors: connectors.filter((c) => c.state === "error").length,
         oldestSuccess: successes[0] ?? null,
       },
-      meta: await buildMeta(ctx, REVENUE_BASIS, [], 0, await syncCaveats(ctx)),
+      meta: await buildMeta(ctx, REVENUE_BASIS, [], 0, caveats),
     };
   },
 });

@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { eq, min } from "drizzle-orm";
+import { and, eq, min } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import type { ReportBasis } from "@/lib/reports";
+import { connectedStates } from "./connector-status";
 import type { ToolContext } from "./types";
 import { todayInZone } from "./period";
 
@@ -16,6 +17,8 @@ const MAX_CAVEATS = 16;
 export const CAVEAT_TEXT = {
   supplier_credit_notes_not_modelled:
     "Credit notes received from suppliers are not recorded in OpenTab, so they are not subtracted.",
+  period_open:
+    "The period has not ended yet, so these figures can still change: more documents dated inside it may still be added.",
   missing_vat_is_a_guess:
     "Expenses flagged for missing VAT are a guess: a domestic or unknown supplier and every line at 0% VAT. Some may be correct (exempt or zero-rated).",
   no_connectors:
@@ -24,12 +27,33 @@ export const CAVEAT_TEXT = {
     "A connector is configured but has not completed a sync yet, so documents from the source may be missing.",
   sync_error:
     "At least one connector failed its last sync, so documents from the source may be missing.",
-  period_open:
-    "The VAT period has not ended yet, so these figures can still change.",
   vat_period_assumed:
-    "No VAT filing period is set for this business, so quarterly (calendar quarters) is assumed.",
+    "No VAT filing period is set for this business, so monthly is assumed.",
   carry_forward_not_modelled:
     "VAT credit carried forward from earlier periods and VAT already paid are not included.",
+  tax_freelancer_only: "The estimate is for a freelancer (sole trader) only.",
+  tax_rules_unreviewed:
+    "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
+  tax_income_basis:
+    "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
+  tax_expenses_all:
+    "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
+  tax_efka_not_deducted:
+    "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",
+  tax_youth_relief_not_applied:
+    "Reduced rates for young freelancers are not applied, so the income tax is overstated for them.",
+  tax_no_allowances:
+    "Allowances, tax credits, other income, losses carried forward, and trade or municipal fees are not included.",
+  tax_withheld_not_offset:
+    "Tax already withheld and advance payments already made are not subtracted, so the amount still to set aside may be lower.",
+  tax_annualised_straight_line:
+    "The full-year scenario scales the year to date in a straight line by days, with no seasonality.",
+  tax_set_aside_not_tracked:
+    "OpenTab does not know how much money has already been set aside.",
+  tax_minimum_income_not_modelled:
+    "The minimum income the tax office presumes for the self-employed is not modelled, so with a low profit the real tax can be higher.",
+  tax_contributions_double_counted:
+    "Social security contributions that were also entered as expenses are counted twice.",
 } as const;
 
 export type CaveatCode = keyof typeof CAVEAT_TEXT;
@@ -78,7 +102,9 @@ async function oldestSync(ctx: ToolContext): Promise<string | null> {
   const [row] = await (ctx.db ?? defaultDb)
     .select({ oldest: min(connectorSyncStates.lastSuccessAt) })
     .from(connectorSyncStates)
-    .where(eq(connectorSyncStates.orgId, ctx.orgId));
+    .where(
+      and(eq(connectorSyncStates.orgId, ctx.orgId), connectedStates(ctx.orgId)),
+    );
   return row?.oldest ? new Date(row.oldest).toISOString() : null;
 }
 

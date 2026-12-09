@@ -104,6 +104,8 @@ export type SourceRecord = z.output<typeof sourceRecordSchema>;
 
 export type IngestOutcome =
   | { kind: "created"; inboundDocumentId: string; expenseId: string }
+  // An external invoice made from an issued record. Never numbered or sent.
+  | { kind: "created_invoice"; inboundDocumentId: string; invoiceId: string }
   | {
       kind: "linked";
       inboundDocumentId: string;

@@ -4,6 +4,7 @@ import {
   contacts,
   creditNoteItems,
   creditNotes,
+  documentFlags,
   expenseItems,
   expenses,
   inboundDocuments,
@@ -59,6 +60,7 @@ describe("get_vat_position", () => {
   let teardown: () => Promise<void>;
   let contactId: string;
   let seq = 0;
+  const ids: Record<string, string> = {};
   const run = (input: unknown = {}, org = ORG_A, now?: string) =>
     runCatalogueTool(
       "get_vat_position",
@@ -113,6 +115,7 @@ describe("get_vat_position", () => {
         lineTotal: l.total,
       })),
     );
+    return inv.id;
   }
   async function expense(date: string, lines: Line[], orgId = ORG_A) {
     const total = lines.reduce((s, l) => s + Number(l.total), 0);
@@ -138,6 +141,7 @@ describe("get_vat_position", () => {
         lineTotal: l.total,
       })),
     );
+    return e.id;
   }
 
   beforeAll(async () => {
@@ -158,7 +162,7 @@ describe("get_vat_position", () => {
       .values({ orgId: ORG_B, displayName: "B" })
       .returning();
 
-    await invoice(ORG_A, S.SENT, "2026-04-10", [
+    ids.q2Invoice = await invoice(ORG_A, S.SENT, "2026-04-10", [
       line("24.00", "240.00", "1000.00"),
     ]);
     await invoice(ORG_A, S.PAID, "2026-05-02", [
@@ -180,7 +184,7 @@ describe("get_vat_position", () => {
     await invoice(ORG_A, S.SENT, "2026-03-31", [
       line("24.00", "777.00", "1.00"),
     ]);
-    await invoice(ORG_A, S.SENT, "2026-07-01", [
+    ids.q3Invoice = await invoice(ORG_A, S.SENT, "2026-07-01", [
       line("24.00", "50.00", "200.00"),
     ]);
     const [cn] = await db
@@ -208,10 +212,14 @@ describe("get_vat_position", () => {
       taxAmount: "24.00",
       lineTotal: "124.00",
     });
-    await expense("2026-04-15", [line("24.00", "24.00", "100.00")]);
+    ids.q2Expense = await expense("2026-04-15", [
+      line("24.00", "24.00", "100.00"),
+    ]);
     await expense("2026-06-30", [line("13.00", "6.50", "50.00")]);
     await expense("2026-04-20", [line("0.00", "0.00", "100.00")]);
-    await expense("2026-03-30", [line("24.00", "500.00", "1.00")]);
+    ids.q1Expense = await expense("2026-03-30", [
+      line("24.00", "500.00", "1.00"),
+    ]);
     await db.insert(inboundDocuments).values({
       orgId: ORG_A,
       countryCode: "GR",
@@ -262,7 +270,7 @@ describe("get_vat_position", () => {
   it("the previous period steps back one filing period", async () => {
     const out = await run({ which: "previous" }, ORG_A, "2026-07-15T12:00:00Z");
     expect(out.figures.direction).toBe("payable");
-    // Q1 has only a large purchase: more input than output VAT.
+    // Q1 is the quarter before the one that holds 15 April.
     const q1 = await run({ which: "previous" }, ORG_A, "2026-04-15T12:00:00Z");
     expect(q1.period.start).toBe("2026-01-01");
     expect(q1.figures.totalOutput).toBe(777);
@@ -298,7 +306,7 @@ describe("get_vat_position", () => {
     expect(out.figures.totalOutput).toBe(50);
   });
 
-  it("follows the monthly setting, and assumes quarterly when it is not set", async () => {
+  it("follows the monthly setting, and assumes monthly when it is not set", async () => {
     await setOrg(ORG_A, { taxSettings: { vatPeriod: "monthly" } });
     const monthly = await run({}, ORG_A, "2026-05-10T12:00:00Z");
     expect(monthly.period).toMatchObject({
@@ -313,10 +321,10 @@ describe("get_vat_position", () => {
       await setOrg(ORG_A, { taxSettings: unset });
       const out = await run({}, ORG_A, "2026-05-10T12:00:00Z");
       expect(out.period).toMatchObject({
-        kind: "quarterly",
+        kind: "monthly",
         source: "default_assumed",
-        start: "2026-04-01",
-        end: "2026-06-30",
+        start: "2026-05-01",
+        end: "2026-05-31",
       });
       expect(out.meta.caveats.map((c: any) => c.code)).toContain(
         "vat_period_assumed",
@@ -332,10 +340,57 @@ describe("get_vat_position", () => {
     expect(out.dataGaps).toEqual({
       expensesMissingVat: 1,
       unprocessedSourceRecords: 1,
+      openFlags: 0,
     });
     const codes = out.meta.caveats.map((c: any) => c.code);
     expect(codes).toContain("missing_vat_is_a_guess");
     expect(codes).toContain("no_connectors");
+  });
+
+  it("counts open flags on records dated in the period, once each", async () => {
+    const [inbound] = await db
+      .insert(inboundDocuments)
+      .values({
+        orgId: ORG_A,
+        countryCode: "GR",
+        kind: "invoice",
+        externalRef: "FLAGGED-1",
+        issueDate: "2026-05-06",
+      })
+      .returning();
+    const open = (v: Partial<typeof documentFlags.$inferInsert>) => ({
+      orgId: ORG_A,
+      kind: "possible_duplicate",
+      ...v,
+    });
+    await db.insert(documentFlags).values([
+      open({ expenseId: ids.q2Expense }),
+      open({ kind: "amount_mismatch", expenseId: ids.q2Expense }),
+      open({ invoiceId: ids.q2Invoice }),
+      open({ inboundDocumentId: inbound.id }),
+      // Dated outside the quarter, or no longer open: not counted.
+      open({ expenseId: ids.q1Expense }),
+      open({ invoiceId: ids.q3Invoice }),
+      open({ expenseId: ids.q2Expense, status: "resolved" }),
+    ]);
+    try {
+      const q2 = await run({ which: "previous" });
+      expect(q2.dataGaps.openFlags).toBe(4);
+      const q3 = await run();
+      expect(q3.dataGaps.openFlags).toBe(1);
+    } finally {
+      await db.delete(documentFlags).where(eq(documentFlags.orgId, ORG_A));
+      await db
+        .delete(inboundDocuments)
+        .where(eq(inboundDocuments.id, inbound.id));
+    }
+  });
+
+  it("states that supplier credit notes are not modelled", async () => {
+    const out = await run({ which: "previous" });
+    expect(out.meta.caveats.map((c: any) => c.code)).toContain(
+      "supplier_credit_notes_not_modelled",
+    );
   });
 
   it("never states a filing deadline", async () => {
@@ -389,7 +444,11 @@ describe("get_vat_position", () => {
   });
 
   it("registered with only 0% invoices still returns amounts; more input than output is a credit", async () => {
-    await setOrg(ORG_B, { countryCode: "GR", vatRegistered: true });
+    await setOrg(ORG_B, {
+      countryCode: "GR",
+      vatRegistered: true,
+      taxSettings: { vatPeriod: "quarterly" },
+    });
     const out = await run({ which: "previous" }, ORG_B);
     expect(out.status).toBe("ok");
     expect(out.figures.totalOutput).toBe(0);

@@ -6,6 +6,7 @@ import {
   inboundDocuments,
   invoiceAttachments,
   invoices,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -17,6 +18,7 @@ import {
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
+import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -69,19 +71,24 @@ const wholeNumber = (value: number | undefined, fallback: number) =>
 
 export type DocumentKey = { type: DocumentRow["type"]; id: string };
 
-/** Extra conditions for one branch of the UNION, ANDed with its filters. */
+/** Extra conditions for one branch of the UNION, ANDed with its org scope. */
 export type BranchFilters = Partial<Record<DocumentKey["type"], SQL>>;
+
+/** The list filters as extra conditions for each branch of the UNION. */
+function branchFilters(orgId: string, filters: DocumentFilters): BranchFilters {
+  return {
+    expense: expenseConditions(orgId, filters),
+    invoice: invoiceConditions(orgId, filters),
+    source: sourceConditions(orgId, filters),
+  };
+}
 
 /**
  * The keys of every document that passes the filters: one UNION of the three
- * tables, so a page and the total count read the same rows. `extra` adds
- * conditions to one branch; every branch keeps its own organisation check.
+ * tables, so a page and the total count read the same rows. `filters` adds
+ * conditions to a branch, and every branch keeps its own organisation check.
  */
-function documentKeys(
-  orgId: string,
-  filters: DocumentFilters,
-  extra: BranchFilters = {},
-) {
+function documentKeys(orgId: string, filters: BranchFilters) {
   return unionAll(
     db
       .select({
@@ -90,7 +97,7 @@ function documentKeys(
         sort_date: sql<string | null>`${expenses.expenseDate}`.as("sort_date"),
       })
       .from(expenses)
-      .where(and(expenseConditions(orgId, filters), extra.expense)),
+      .where(and(eq(expenses.orgId, orgId), filters.expense)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'invoice'::text`.as("type"),
@@ -98,17 +105,21 @@ function documentKeys(
         sort_date: sql<string | null>`${invoices.issueDate}`.as("sort_date"),
       })
       .from(invoices)
-      .where(and(invoiceConditions(orgId, filters), extra.invoice)),
+      .where(and(eq(invoices.orgId, orgId), filters.invoice)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
         id: sql<string>`${inboundDocuments.id}`.as("id"),
-        sort_date: sql<string | null>`${inboundDocuments.issueDate}`.as(
-          "sort_date",
-        ),
+        sort_date: sql<string | null>`${sourceDateSql}`.as("sort_date"),
       })
       .from(inboundDocuments)
-      .where(and(sourceConditions(orgId, filters), extra.source)),
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+          filters.source,
+        ),
+      ),
   );
 }
 
@@ -119,12 +130,11 @@ function documentKeys(
  */
 export async function pageKeys(
   orgId: string,
-  filters: DocumentFilters,
   limit: number,
   offset: number,
-  extra: BranchFilters = {},
+  filters: BranchFilters = {},
 ): Promise<DocumentKey[]> {
-  const rows = await documentKeys(orgId, filters, extra)
+  const rows = await documentKeys(orgId, filters)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
     .limit(limit)
     .offset(offset);
@@ -138,7 +148,9 @@ export async function countDocuments(
 ): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`count(*)::int` })
-    .from(documentKeys(orgId, filters).as("document_keys"));
+    .from(
+      documentKeys(orgId, branchFilters(orgId, filters)).as("document_keys"),
+    );
   return row?.total ?? 0;
 }
 
@@ -195,9 +207,12 @@ export async function listDocuments(
       ? []
       : await pageKeys(
           orgId,
-          { direction: options.direction, period: options.period },
           limit,
           offset,
+          branchFilters(orgId, {
+            direction: options.direction,
+            period: options.period,
+          }),
         );
   return documentsForKeys(orgId, keys);
 }
@@ -295,7 +310,10 @@ export async function documentsForKeys(
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,
-      date: d.issueDate,
+      date:
+        d.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+          ? effectiveSourceDate(d)
+          : d.issueDate,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
       amount: d.amount,

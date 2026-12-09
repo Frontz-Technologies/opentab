@@ -44,6 +44,7 @@ export default async function VatReportPage() {
           defaultStart={startDate}
           defaultEnd={endDate}
           defaultPreset={period === "monthly" ? "month" : "quarter"}
+          currency={session.org.defaultCurrency}
         />
       </main>
     </>

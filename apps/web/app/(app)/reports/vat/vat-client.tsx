@@ -3,6 +3,8 @@
 import { useState, useTransition, useEffect } from "react";
 import { format, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { type DateRange } from "react-day-picker";
 import type { VatReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
@@ -10,22 +12,22 @@ import { getVatReport, resolveReportPeriod } from "../actions";
 
 type Preset = "month" | "lastMonth" | "quarter" | "year" | "lastYear";
 
-function formatEur(n: number): string {
-  return `€${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 interface VatClientProps {
   defaultStart: string;
   defaultEnd: string;
   defaultPreset: Preset;
+  currency: string;
 }
 
 export function VatClient({
   defaultStart,
   defaultEnd,
   defaultPreset,
+  currency,
 }: VatClientProps) {
   const t = useTranslations("reports");
+  const numberFormat = useNumberFormat();
+  const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<VatReportData | null>(null);
@@ -105,11 +107,11 @@ export function VatClient({
       {data && (
         <div className={isPending ? "opacity-60 transition-opacity" : ""}>
           {/* Output VAT */}
-          <div className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 mb-6">
+          <div className="bg-surface-container-low rounded-2xl p-4 sm:p-6 border border-outline-variant/10 mb-6">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("outputVat")}
             </h3>
-            <table className="w-full text-sm">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
                 <tr className="text-on-surface-variant text-xs uppercase tracking-widest border-b border-outline-variant/10">
                   <th className="text-left py-2">{t("rate")}</th>
@@ -124,19 +126,19 @@ export function VatClient({
                     className="border-b border-outline-variant/5"
                   >
                     <td className="py-2 text-on-surface">{row.label}</td>
-                    <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.taxableBase)}
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
+                      {formatTotal(row.taxableBase)}
                     </td>
-                    <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.vatAmount)}
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
+                      {formatTotal(row.vatAmount)}
                     </td>
                   </tr>
                 ))}
                 <tr className="font-bold">
                   <td className="py-2 text-on-surface">{t("total")}</td>
                   <td />
-                  <td className="py-2 text-right font-mono text-on-surface">
-                    {formatEur(data.totalOutput)}
+                  <td className="py-2 pl-2 text-right font-mono text-on-surface">
+                    {formatTotal(data.totalOutput)}
                   </td>
                 </tr>
               </tbody>
@@ -144,11 +146,11 @@ export function VatClient({
           </div>
 
           {/* Input VAT */}
-          <div className="bg-surface-container-low rounded-2xl p-6 border border-outline-variant/10 mb-6">
+          <div className="bg-surface-container-low rounded-2xl p-4 sm:p-6 border border-outline-variant/10 mb-6">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("inputVat")}
             </h3>
-            <table className="w-full text-sm">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
                 <tr className="text-on-surface-variant text-xs uppercase tracking-widest border-b border-outline-variant/10">
                   <th className="text-left py-2">{t("rate")}</th>
@@ -163,19 +165,19 @@ export function VatClient({
                     className="border-b border-outline-variant/5"
                   >
                     <td className="py-2 text-on-surface">{row.label}</td>
-                    <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.taxableBase)}
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
+                      {formatTotal(row.taxableBase)}
                     </td>
-                    <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(row.vatAmount)}
+                    <td className="py-2 pl-2 text-right font-mono text-on-surface">
+                      {formatTotal(row.vatAmount)}
                     </td>
                   </tr>
                 ))}
                 <tr className="font-bold">
                   <td className="py-2 text-on-surface">{t("total")}</td>
                   <td />
-                  <td className="py-2 text-right font-mono text-on-surface">
-                    {formatEur(data.totalInput)}
+                  <td className="py-2 pl-2 text-right font-mono text-on-surface">
+                    {formatTotal(data.totalInput)}
                   </td>
                 </tr>
               </tbody>
@@ -194,7 +196,7 @@ export function VatClient({
               {data.netPayable > 0 ? t("netPayable") : t("vatRefund")}
             </p>
             <p className="text-3xl font-bold text-on-surface">
-              {formatEur(Math.abs(data.netPayable))}
+              {formatTotal(Math.abs(data.netPayable))}
             </p>
           </div>
         </div>

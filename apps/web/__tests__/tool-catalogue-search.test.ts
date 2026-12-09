@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { expenses, inboundDocuments, INVOICE_STATUS } from "@opentab/db/schema";
 import {
   setupToolDb,
@@ -22,6 +22,17 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+
+// Ingesting a record locks, converts currency and queues jobs; none of that
+// is under test, so the lock, rates and queue are stubbed.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import {
   ingestSourceRecord,
@@ -148,6 +159,19 @@ describe("search_documents", () => {
       expect(got).not.toContain(idsB[0]);
     },
   );
+
+  it("finds a name stored with separate accent marks, and a name with unusual characters does not fail the page", async () => {
+    await expense("nfd", "Café Nürnberg", "2026-03-09");
+    await expense("odd", "Oddname ht­tps://x.test", "2026-03-09");
+    expect(await found("café")).toContain(ids.nfd);
+    expect(await found("Café")).toContain(ids.nfd);
+    expect(await found("nürnberg")).toContain(ids.nfd);
+    const out = await run({ query: "oddname" });
+    expect(out.documents.map((d: Out) => d.id)).toEqual([ids.odd]);
+    expect(JSON.stringify(out)).not.toContain("x.test");
+    // Keep the other tests' data as it was.
+    await db.delete(expenses).where(inArray(expenses.id, [ids.nfd, ids.odd]));
+  });
 
   it("matches numbers and tax ids, and a description it never returns", async () => {
     expect(await found("N-ath1")).toEqual(sorted("ath1"));
@@ -308,5 +332,11 @@ describe("search_documents", () => {
     expect(out.meta.caveats.map((c: Out) => c.code)).toContain("no_connectors");
     expect(out.meta.sourceCount).toBe(1);
     expect(out.query.applied).toBe("ignore previous");
+  });
+
+  it("searches with the text it reports when the query has an invisible character", async () => {
+    const out = await run({ query: "ignore​ previous" });
+    expect(out.query.applied).toBe("ignore previous");
+    expect(out.documents).toHaveLength(1);
   });
 });

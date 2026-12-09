@@ -253,6 +253,31 @@ describe("list_expense_exceptions", () => {
     }
   });
 
+  it("treats an empty kinds list as all kinds", async () => {
+    const all = await run();
+    const empty = await run({ kinds: [] });
+    expect(listed(empty)).toEqual(listed(all));
+    expect(empty.counts).toEqual(all.counts);
+  });
+
+  it("states gross amounts as gross for a VAT-registered organisation too", async () => {
+    await db
+      .update(organisations)
+      .set({ vatRegistered: true })
+      .where(eq(organisations.id, ORG_A));
+    try {
+      const out = await run();
+      const e7 = out.expenses.find((e: any) => e.id === ids.E7);
+      expect(e7.total).toBe(90);
+      expect(out.meta.basis.amounts).toBe("gross_incl_vat");
+    } finally {
+      await db
+        .update(organisations)
+        .set({ vatRegistered: null })
+        .where(eq(organisations.id, ORG_A));
+    }
+  });
+
   it("shows one plain line for hostile text and never another organisation", async () => {
     const out = await run();
     const e3 = out.expenses.find((e: any) => e.id === ids.E3);
@@ -289,7 +314,8 @@ describe("list_expense_exceptions", () => {
     });
     const after = await codes();
     expect(after).toContain("sync_error");
-    expect(after).not.toContain("never_synced");
+    // The transmitted kind of the connected myDATA still has no row.
+    expect(after).toContain("never_synced");
     expect(after).not.toContain("no_connectors");
     // The error text itself is never sent on.
     expect(JSON.stringify(await run())).not.toContain('"failed"');
@@ -299,7 +325,9 @@ describe("list_expense_exceptions", () => {
     const start = await run();
     expect(listed(start)).toContain(ids.E3);
 
-    expect(await confirmNoVat(ORG_A, ids.E3)).toBe(true);
+    expect(await confirmNoVat(ORG_A, ids.E3)).toEqual({
+      kind: "confirmed",
+    });
     expect(listed(await run())).not.toContain(ids.E3);
 
     await db

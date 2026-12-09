@@ -72,8 +72,8 @@ export default async function AppLayout({
               // it is shown. Tokens: --mobile-content-clearance and
               // --ai-fab-clearance in globals.css.
               isFeatureEnabled("chat")
-                ? "min-h-screen pb-(--ai-fab-clearance) md:pb-0"
-                : "min-h-screen pb-(--mobile-content-clearance) md:pb-0"
+                ? "min-h-screen min-w-0 pb-(--ai-fab-clearance) md:pb-0"
+                : "min-h-screen min-w-0 pb-(--mobile-content-clearance) md:pb-0"
             }
           >
             {session.org.isDemo && <DemoBanner />}

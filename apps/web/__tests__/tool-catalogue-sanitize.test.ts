@@ -70,6 +70,23 @@ describe("sanitizeUntrusted", () => {
       expect(sanitizeUntrusted(once)).toBe(once);
     }
   });
+
+  it("stays stable when removing one thing exposes another", () => {
+    const odd = [
+      "Acme ht­tps://x.test",
+      "Acme ht​tp‍s://x.test/a",
+      "ww­w.x.test and ht⁠tps://y.test",
+      "a ht(tps://x.test",
+      "ht­".repeat(40) + "tps://x.test",
+      "x".repeat(75) + " ht­tps://x.test",
+    ];
+    for (const s of odd) {
+      const once = sanitizeUntrusted(s);
+      expect(once).not.toMatch(/https?:|www\./i);
+      expect(sanitizeUntrusted(once)).toBe(once);
+      expect(untrustedText(80).safeParse(once).success).toBe(true);
+    }
+  });
 });
 
 describe("untrustedText", () => {

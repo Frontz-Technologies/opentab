@@ -14,10 +14,11 @@ import {
   markNoVatSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
+import { fillMissingVat } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
 type ActionResult =
-  | { success: true; expenseId?: string }
+  | { success: true; expenseId?: string; existing?: true }
   | {
       success: false;
       error: "invalid" | "forbidden" | "not_found" | "unsupported";
@@ -49,7 +50,12 @@ async function settleFlag(
   if (!parsed.success) return { success: false, error: "invalid" };
   if (!orgId) return { success: false, error: "forbidden" };
 
-  const result = await resolveFlag(orgId, parsed.data.flagId, action);
+  const result = await resolveFlag(
+    orgId,
+    parsed.data.flagId,
+    action,
+    fillMissingVat,
+  );
   refresh();
   switch (result.kind) {
     case "created":
@@ -134,6 +140,9 @@ export async function createExpenseFromRecord(
   refresh();
   if (result.kind === "created") {
     return { success: true, expenseId: result.expenseId };
+  }
+  if (result.kind === "exists") {
+    return { success: true, expenseId: result.expenseId, existing: true };
   }
   return result.kind === "unsupported"
     ? { success: false, error: "unsupported", reason: result.reason }

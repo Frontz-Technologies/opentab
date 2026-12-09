@@ -10,12 +10,24 @@ config(); // .env
 
 import { Worker, Queue } from "bullmq";
 import { QUEUE } from "./lib/jobs/types";
-import { getRedisConnection, getRegisteredQueues } from "./lib/jobs/queues";
+import {
+  getRedisConnection,
+  getRegisteredQueues,
+  limitDocumentFetchConcurrency,
+  limitMydataSyncConcurrency,
+  scheduleMailboxTick,
+} from "./lib/jobs/queues";
+import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
+import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
+import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
+import { processSourceRecord } from "./lib/jobs/processors/process-source-record";
+import { processMailboxPoll, processMailboxTick } from "./lib/mailbox";
 import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
+import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { beforeSend } from "./lib/sentry/before-send";
 
@@ -94,6 +106,26 @@ async function registerRepeatables(
     },
   );
   log.info("registered repeatable fx-prune-cache (Sundays 03:00 UTC)");
+
+  // One tick for every mailbox: it queues the polls that are due.
+  await scheduleMailboxTick();
+  log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
+
+  const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
+    connection: getRedisConnection(),
+  });
+  await documentFetch.add(
+    QUEUE.DOCUMENT_FETCH,
+    {},
+    {
+      repeat: { every: 5 * 60 * 1000 },
+      jobId: "document-fetch-sweep",
+      attempts: 1,
+      removeOnComplete: { age: 60 * 60, count: 20 },
+      removeOnFail: { age: 24 * 60 * 60, count: 50 },
+    },
+  );
+  log.info("registered repeatable document-fetch (every 5 minutes)");
 }
 
 async function main() {
@@ -149,7 +181,65 @@ async function main() {
           async (job) => processFxPruneCache(job.data),
           { connection: getRedisConnection() },
         ),
+        new Worker(
+          QUEUE.MYDATA_SYNC,
+          async (job) => processMydataSync(job.data),
+          { connection: getRedisConnection(), lockDuration: 60_000 },
+        ),
+        new Worker(QUEUE.MAILBOX_POLL_TICK, async () => processMailboxTick(), {
+          connection: getRedisConnection(),
+        }),
+        // Three mailboxes at once, so one slow or broken mailbox does not
+        // hold up the others. A mailbox is never polled twice at once: the
+        // queue drops a second add, and the cursor save refuses a rival run.
+        new Worker(
+          QUEUE.MAILBOX_POLL,
+          async (job) => processMailboxPoll(job.data),
+          { connection: getRedisConnection(), concurrency: 3 },
+        ),
+        // Reads mail files with AI: two at a time and ten a minute, so a mail
+        // flood cannot run up the provider bill.
+        new Worker(
+          QUEUE.PROCESS_SOURCE_RECORD,
+          async (job) =>
+            processSourceRecord(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
+          {
+            connection: getRedisConnection(),
+            concurrency: 2,
+            limiter: { max: 10, duration: 60_000 },
+            lockDuration: 120_000,
+          },
+        ),
+        new Worker(QUEUE.DOCUMENT_FETCH, async () => processDocumentFetch(), {
+          connection: getRedisConnection(),
+          lockDuration: 60_000,
+        }),
+        new Worker(
+          QUEUE.BUILD_ACCOUNTANT_PACKAGE,
+          async (job) =>
+            processBuildAccountantPackage(job.data, {
+              finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+            }),
+          { connection: getRedisConnection(), concurrency: 1 },
+        ),
       ];
+  if (!backupOnly) {
+    // One sync at a time across all worker processes, then make the
+    // schedulers match the credentials. Redis trouble here must not keep the
+    // other queues from starting.
+    try {
+      await limitMydataSyncConcurrency();
+      await limitDocumentFetchConcurrency();
+      const r = await reconcileMydataSchedulers();
+      log.info("reconciled mydata schedulers", r);
+    } catch (err) {
+      log.error("mydata scheduler setup failed", {
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   if (backupEnabled) {
     workers.push(
       new Worker(QUEUE.BACKUP, processBackup, {

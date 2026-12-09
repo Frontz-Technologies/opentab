@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { getSession } from "@/lib/session";
 import type { PnlReportData, VatReportData } from "@/lib/reports/types";
-import { timeBucket } from "@/lib/reports/periods";
+import { comparisonRange, timeBucket } from "@/lib/reports/periods";
 import {
   getRevenue,
   getRevenueByClient,
@@ -11,7 +11,11 @@ import {
   getExpenseTotal,
   getExpensesByCategory,
 } from "@/lib/reports/queries";
-import { getVatPosition, resolveReclaimsVat } from "@/lib/reports";
+import {
+  getVatPosition,
+  percentChange,
+  resolveReclaimsVat,
+} from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import {
   getToolContext,
@@ -67,12 +71,12 @@ export async function getPnlReport(
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   const orgId = session.org.id;
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
 
   const start = new Date(startDate);
   const end = new Date(endDate);
-  const durationMs = end.getTime() - start.getTime();
-  const prevEnd = new Date(start.getTime() - 1);
-  const prevStart = new Date(prevEnd.getTime() - durationMs);
+  const { start: prevStart, end: prevEnd } = comparisonRange({ start, end });
 
   const bucket = timeBucket("month");
 
@@ -109,22 +113,11 @@ export async function getPnlReport(
     profitMargin,
     expensesExcludeVat,
     comparison: {
-      revenueChange:
-        prevRev.total > 0
-          ? Math.round(((rev.total - prevRev.total) / prevRev.total) * 1000) /
-            10
-          : null,
-      expenseChange:
-        prevExp.total > 0
-          ? Math.round(((exp.total - prevExp.total) / prevExp.total) * 1000) /
-            10
-          : null,
-      profitChange:
-        prevNetProfit !== 0
-          ? Math.round(
-              ((netProfit - prevNetProfit) / Math.abs(prevNetProfit)) * 1000,
-            ) / 10
-          : null,
+      revenueChange: percentChange(rev.total, prevRev.total),
+      expenseChange: percentChange(exp.total, prevExp.total),
+      profitChange: percentChange(netProfit, prevNetProfit),
+      // The last day is still running until it is over.
+      periodRunning: endDate >= today,
     },
   };
 }
