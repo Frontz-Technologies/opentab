@@ -20,7 +20,7 @@ Unit tests run on PGlite, which is built from raw SQL in `pushSchema()` in `pack
 
 ## 3. Apply to real databases
 
-- Deploys run the committed migrations: `docker/entrypoint.sh`, the compose `db-sync` service and the e2e workflow call `pnpm --filter @opentab/db db:migrate`. A schema change without its generated migration never reaches production.
+- Deploys run the committed migrations: the compose `db-sync` service and the e2e workflow call `pnpm --filter @opentab/db db:migrate`. A schema change without its generated migration never reaches production.
 - After every schema change run `pnpm db:generate` and commit the new SQL and `meta/` files in `packages/db/migrations/`. Read the generated SQL before committing.
 - New migrations are named `<timestamp>_<name>.sql` with `meta/<timestamp>_snapshot.json`. CI runs `pnpm --filter @opentab/db db:check`, which fails when two migrations share one parent snapshot.
 - On a conflict in `packages/db/migrations/meta/` (another branch merged a migration first): take main's files, delete your migration (both the `.sql` and `meta/<timestamp>_snapshot.json`), and run `pnpm db:generate` again. Deleting only the `.sql` leaves a clash that `db:generate` reports but does not fail on (`db:check` catches it); deleting only the snapshot leaves an orphan `.sql` that nothing reports. The migrator skips a migration whose `when` in `_journal.json` is not later than the newest applied one; `migrations.test.ts` checks this.

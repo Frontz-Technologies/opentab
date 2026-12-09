@@ -57,7 +57,7 @@ export function parseAllowedClientHosts(raw: string | undefined): string[] {
  * or is plain http on a host other than loopback.
  */
 export function getMcpConfig(env: Env = process.env): McpConfig {
-  const raw = env.NEXT_PUBLIC_APP_URL;
+  const raw = env.NEXT_PUBLIC_APP_URL || env.APP_URL;
   if (!raw) {
     throw new Error(
       "FEATURE_MCP is on but NEXT_PUBLIC_APP_URL is not set. Set it to the public https address of this app.",
