@@ -130,6 +130,17 @@ describe("get_sync_status", () => {
   });
 
   it("shows the safe subset of the rows and nothing from another org", async () => {
+    const [account] = await db
+      .insert(mailboxAccounts)
+      .values({
+        orgId: ORG_A,
+        preset: "custom",
+        host: "imap.example.test",
+        port: 993,
+        username: "box-user",
+        passwordEncrypted: "encrypted-secret",
+      })
+      .returning({ id: mailboxAccounts.id });
     await db.insert(connectorSyncStates).values([
       {
         orgId: ORG_A,
@@ -142,7 +153,7 @@ describe("get_sync_status", () => {
       },
       {
         orgId: ORG_A,
-        connector: "mailbox:box-1",
+        connector: `mailbox:${account.id}`,
         lastSuccessAt: new Date("2026-07-15T10:00:00Z"),
         lastCountsJson: { messages: 3 },
       },
@@ -182,7 +193,7 @@ describe("get_sync_status", () => {
     expect(out.meta.lastSynced).toBe("2026-07-14T12:00:00.000Z");
     expect(out.meta.caveats.map((c: any) => c.code)).toContain("sync_error");
     const text = JSON.stringify(out);
-    for (const s of ["CURSOR-SECRET", "host.test", "box-1", "auth_failed"]) {
+    for (const s of ["CURSOR-SECRET", "host.test", account.id, "auth_failed"]) {
       expect(text).not.toContain(s);
     }
   });
@@ -260,31 +271,6 @@ describe("get_sync_status", () => {
       ["mydata_transmitted", "never_synced"],
     ]);
     expect(out.meta.caveats.map((c: any) => c.code)).toContain("never_synced");
-  });
-
-  it("caps many mailbox rows at 20 and still fits the 23 the output allows", async () => {
-    await db
-      .delete(connectorSyncStates)
-      .where(eq(connectorSyncStates.orgId, ORG_B));
-    await db.insert(connectorSyncStates).values(
-      Array.from({ length: 25 }, (_, i) => ({
-        orgId: ORG_B,
-        connector: `mailbox:box-${String(i).padStart(2, "0")}`,
-        lastSuccessAt: new Date("2026-07-15T08:00:00Z"),
-      })),
-    );
-    await db.insert(mailboxAccounts).values({
-      orgId: ORG_B,
-      preset: "custom",
-      host: "imap.example.test",
-      port: 993,
-      username: "box-user",
-      passwordEncrypted: "encrypted-secret",
-    });
-    const out = await run(ORG_B);
-    // 20 mailbox rows, the two myDATA kinds and the account, none with a row.
-    expect(out.connectors).toHaveLength(23);
-    expect(out.summary.neverSynced).toBe(3);
   });
 
   describe("a mailbox account", () => {
@@ -390,8 +376,41 @@ describe("get_sync_status", () => {
       expect(caveatCodes(out)).toEqual(["never_synced"]);
     });
 
+    it("never lists a leftover row of a deleted mailbox as a second line", async () => {
+      const id = await resetOrgB(true);
+      const orphans = Array.from({ length: 25 }, (_, i) => ({
+        orgId: ORG_B,
+        connector: `mailbox:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        lastSuccessAt: new Date("2026-07-15T08:00:00Z"),
+        lastError: "auth_failed",
+      }));
+      await db.insert(connectorSyncStates).values(orphans);
+      const none = await run(ORG_B);
+      expect(none.connectors.map((c: any) => [c.kind, c.state])).toEqual([
+        ["mailbox", "never_synced"],
+      ]);
+      expect(caveatCodes(none)).toEqual(["never_synced"]);
+
+      await db.insert(connectorSyncStates).values({
+        orgId: ORG_B,
+        connector: `mailbox:${id}`,
+        lastSuccessAt: new Date("2026-07-15T10:00:00Z"),
+      });
+      const own = await run(ORG_B);
+      expect(own.connectors.map((c: any) => [c.kind, c.state])).toEqual([
+        ["mailbox", "ok"],
+      ]);
+      expect(caveatCodes(own)).toEqual([]);
+
+      await db.delete(mailboxAccounts).where(eq(mailboxAccounts.orgId, ORG_B));
+      const gone = await run(ORG_B);
+      expect(gone.connectors).toEqual([]);
+      expect(caveatCodes(gone)).toEqual(["no_connectors"]);
+    });
+
     it("is not shown to another organisation", async () => {
       await resetOrgB(true);
+      await db.delete(mailboxAccounts).where(eq(mailboxAccounts.orgId, ORG_A));
       await db
         .delete(connectorSyncStates)
         .where(eq(connectorSyncStates.orgId, ORG_A));

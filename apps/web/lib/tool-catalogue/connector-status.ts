@@ -12,12 +12,19 @@ import type { ToolContext } from "./types";
 /**
  * Condition on `connector_sync_state` rows that still count. A myDATA row is
  * left behind when the credentials are removed, so it counts only while an
- * active myDATA credential exists. Other connectors always count.
+ * active myDATA credential exists. A mailbox row counts only while its own
+ * mailbox account exists, so a leftover row of a deleted mailbox never shows.
  */
 export function connectedStates(orgId: string): SQL {
-  return or(
-    notLike(connectorSyncStates.connector, "mydata:%"),
-    sql`exists (select 1 from ${countryIntegrationCredentials} where ${countryIntegrationCredentials.orgId} = ${orgId} and ${countryIntegrationCredentials.kind} = 'mydata' and ${countryIntegrationCredentials.isActive} = true)`,
+  return and(
+    or(
+      notLike(connectorSyncStates.connector, "mydata:%"),
+      sql`exists (select 1 from ${countryIntegrationCredentials} where ${countryIntegrationCredentials.orgId} = ${orgId} and ${countryIntegrationCredentials.kind} = 'mydata' and ${countryIntegrationCredentials.isActive} = true)`,
+    ),
+    or(
+      notLike(connectorSyncStates.connector, "mailbox:%"),
+      sql`exists (select 1 from ${mailboxAccounts} where ${mailboxAccounts.orgId} = ${orgId} and 'mailbox:' || ${mailboxAccounts.id}::text = ${connectorSyncStates.connector})`,
+    ),
   ) as SQL;
 }
 
