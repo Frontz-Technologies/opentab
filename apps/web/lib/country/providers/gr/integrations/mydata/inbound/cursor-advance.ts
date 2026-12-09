@@ -113,9 +113,7 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   // now goes below it. A new chain from the baseline reads it for sure, so the
   // point is dropped; a record that is still unreadable sets it again.
   if (compareMark(below, cursor.baselineMark) >= 0) {
-    return cursor.continuation
-      ? { ...cleared, replayFrom: cursor.replayFrom ?? null }
-      : cleared;
+    return cursor.continuation ? { ...cleared, replayFrom: smallest } : cleared;
   }
   return { ...cleared, baselineMark: below, continuation: null };
 }
