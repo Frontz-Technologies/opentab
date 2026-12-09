@@ -111,6 +111,7 @@ describe("accountant_package schema", () => {
           period: "2026-07",
           status: "ready",
           shareTokenHash: hash,
+          sharePasswordHash: "scrypt-hash",
         }),
       );
       await expect(
@@ -119,6 +120,26 @@ describe("accountant_package schema", () => {
             period: "2026-07",
             status: "ready",
             shareTokenHash: hash,
+            sharePasswordHash: "scrypt-hash",
+          }),
+        ),
+      ).rejects.toThrow();
+    });
+
+    it("needs a token hash and a password hash together or neither", async () => {
+      await expect(
+        db.insert(accountantPackages).values(
+          values(orgA, {
+            period: "2026-08",
+            shareTokenHash: "b".repeat(64),
+          }),
+        ),
+      ).rejects.toThrow();
+      await expect(
+        db.insert(accountantPackages).values(
+          values(orgA, {
+            period: "2026-08",
+            sharePasswordHash: "scrypt-hash",
           }),
         ),
       ).rejects.toThrow();
