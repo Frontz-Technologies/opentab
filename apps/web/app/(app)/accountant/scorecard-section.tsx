@@ -68,6 +68,7 @@ export async function ScorecardSection({
             <ul className="flex flex-col gap-1 text-xs text-on-surface-variant">
               <li>{t("arrivedHelp")}</li>
               <li>{t("enteredHelp")}</li>
+              <li>{t("shareHelp")}</li>
               <li>{t("openHelp")}</li>
               <li>{t("inProgressHelp")}</li>
             </ul>

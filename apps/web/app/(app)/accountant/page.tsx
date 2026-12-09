@@ -4,7 +4,7 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/documents";
 import { getSession } from "@/lib/session";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
+import { todayInZone } from "@/lib/tool-catalogue";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
   defaultPeriod,
@@ -42,17 +42,16 @@ export default async function AccountantPage({
       : defaultPeriod(now);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const ctx = await getToolContext(session);
-  const [checklist, scorecard, packages, liveShares, mailbox, format] =
+  const format = await getUserFormatPrefs(session);
+  const [checklist, scorecard, packages, liveShares, mailbox] =
     await Promise.all([
       getMonthChecklist(session.org.id, period),
-      getScorecard(session.org.id, todayInZone(ctx.now(), ctx.timeZone)),
+      getScorecard(session.org.id, todayInZone(now, format.timeZone)),
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
       session.role === "owner" || session.role === "admin"
         ? getMailboxAccountView(session.org.id)
         : null,
-      getUserFormatPrefs(session),
     ]);
   const building = packages.some((p) => p.status === "building");
 

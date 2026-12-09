@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenseAttachments, expenses } from "@opentab/db/schema";
+import {
+  documentFlags,
+  expenseAttachments,
+  expenses,
+} from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -145,6 +149,23 @@ describe("getScorecard", () => {
     // First day of the window, and the day before it.
     await add(orgA, "email", "2026-07-01");
     await add(orgA, "mydata", "2026-06-30");
+    // One open flag each: no month, shown once, and not shared across orgs.
+    const flagged = await add(orgA, "manual", "2026-09-05");
+    await ctx.db
+      .insert(documentFlags)
+      .values({
+        orgId: orgA,
+        kind: "possible_duplicate",
+        expenseId: flagged.id,
+      });
+    const flaggedB = await add(orgB, "manual", "2026-09-06");
+    await ctx.db
+      .insert(documentFlags)
+      .values({
+        orgId: orgB,
+        kind: "possible_duplicate",
+        expenseId: flaggedB.id,
+      });
     // Another organisation must change nothing.
     await add(orgB, "mydata", "2026-12-05", false);
     await add(orgB, "mydata", "2026-11-05", false);
@@ -232,9 +253,8 @@ describe("getScorecard", () => {
       );
     }
     expect(card.months[5].open).toBeGreaterThan(0);
-    expect(card.openFlagsWithoutMonth).toBe(
-      rows.filter((r) => r.date === null).length,
-    );
+    expect(card.openFlagsWithoutMonth).toBe(1);
+    expect(rows.filter((r) => r.date === null).length).toBe(1);
   });
 
   it("streak counts completed months and ignores the month in progress", async () => {

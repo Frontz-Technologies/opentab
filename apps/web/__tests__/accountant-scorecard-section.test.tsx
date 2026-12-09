@@ -53,7 +53,9 @@ describe("ScorecardSection", () => {
     expect(rows[0].textContent).toContain("2026-12 *");
     expect(rows[0].textContent).toContain("67%");
     expect(rows[1].textContent).toContain("90%");
-    expect(rows[2].textContent).toContain("-");
+    const cells = rows[2].querySelectorAll("td");
+    expect(cells[3].textContent).toBe("-");
+    expect(rows[2].textContent).not.toContain("%");
     expect(screen.getByTestId("scorecard-streak").textContent).toBe("streak:1");
     expect(screen.getByText("openFlags:3")).toBeTruthy();
     expect(screen.getByText("openHelp")).toBeTruthy();

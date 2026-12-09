@@ -1813,10 +1813,11 @@
       "share": "Porcentaje",
       "open": "Aún abiertos",
       "arrivedOf": "{arrived} de {total}",
-      "streak": "{count, plural, one {# mes} other {# meses}} seguidos sin ningún documento recibido al que le falte el archivo.",
+      "streak": "{count, plural, one {# mes} other {# meses}} seguidos con al menos un documento llegado solo y ninguno sin su archivo (se revisan los últimos 5 meses completos).",
       "openFlags": "{count, plural, one {# alerta abierta} other {# alertas abiertas}} sin relación con un mes. Vea Documentos.",
       "arrivedHelp": "Llegaron solos: gastos creados a partir de un documento de la administración tributaria o del buzón. Los gastos recurrentes no se cuentan.",
       "enteredHelp": "Introducidos por usted: gastos que escribió, subió o reenvió.",
+      "shareHelp": "Porcentaje: documentos llegados solos entre todos los gastos del mes. Un guion significa que no hay gastos.",
       "openHelp": "Aún abiertos: tareas pendientes a día de hoy, la misma lista que la página Documentos.",
       "inProgressHelp": "* El mes en curso. No cuenta para la racha."
     },
