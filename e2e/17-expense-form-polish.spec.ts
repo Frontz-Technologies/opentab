@@ -1,22 +1,21 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import {
-  mockReceiptExtraction,
-  RECEIPT_PNG,
-  registerTestUser,
-} from "./helpers";
-
-test.describe.configure({ mode: "serial", retries: 1 });
+import type { Locator, Page } from "@playwright/test";
+import { test, expect } from "./fixtures";
+import { mockReceiptExtraction, RECEIPT_PNG } from "./helpers";
 
 test.describe("Expense form polish", () => {
+  // Set for each test from the fixtures, so the helpers below can use them.
   let page: Page;
+  let ready: (path: string) => Promise<void>;
 
-  test.beforeAll(async ({ browser }) => {
-    page = await browser.newPage();
-    await registerTestUser(page);
+  test.beforeEach(async ({ page: fixturePage, account, gotoReady }) => {
+    void account;
+    page = fixturePage;
+    ready = gotoReady;
   });
 
-  test.afterAll(async () => {
-    await page.close();
+  // Ends route handlers that are still running before the page closes.
+  test.afterEach(async () => {
+    await page.unrouteAll({ behavior: "wait" });
   });
 
   // The supplier invoice # input has no name or placeholder; find it by its label.
@@ -24,13 +23,14 @@ test.describe("Expense form polish", () => {
     page.getByText("Supplier invoice #").locator("..").locator("input");
 
   test("clear-all button is disabled while the form is pristine", async () => {
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     const clearAll = page.getByRole("button", { name: "Clear all" });
     await expect(clearAll).toBeVisible();
     await expect(clearAll).toBeDisabled();
   });
 
   test("clear-all opens an in-app confirm dialog and resets fields on Discard", async () => {
+    await ready("/expenses/new");
     // Fill the supplier-name + supplier invoice number to mark the form dirty.
     await page.getByPlaceholder("Select or type a supplier").fill("Acme Test");
     await supplierInvoiceInput().fill("INV-2026-001");
@@ -53,6 +53,7 @@ test.describe("Expense form polish", () => {
   });
 
   test("unsaved-changes navigation guard renders the in-app modal, not a native confirm", async () => {
+    await ready("/expenses/new");
     // Make the form dirty again.
     await page
       .getByPlaceholder("Select or type a supplier")
@@ -116,26 +117,9 @@ test.describe("Expense form polish", () => {
     await expect(page.getByText(/we found data/i)).toBeVisible();
   }
 
-  test.afterEach(async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    // Leave a clean form so the next goto meets no unsaved-changes guard.
-    // The button's enabled state follows the form state a render later, so a
-    // single isEnabled() check can be stale by the time click() runs; the old
-    // code then waited on a disabled button until the 60 s test timeout. Retry
-    // the whole read-then-click step instead, with a short click timeout.
-    const clearAll = page.getByRole("button", { name: "Clear all" });
-    await expect(async () => {
-      if ((await clearAll.count()) === 0 || (await clearAll.isDisabled())) {
-        return;
-      }
-      await clearAll.click({ timeout: 1_000 });
-      await page.getByRole("button", { name: "Discard" }).click();
-    }).toPass({ timeout: 10_000 });
-  });
-
   test("Apply commits the receipt-extraction preview", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
 
     await expect(previewWrapper(supplierInput())).toHaveCount(1);
@@ -148,7 +132,7 @@ test.describe("Expense form polish", () => {
 
   test("Ignore reverts the receipt-extraction preview", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
 
     await page.getByRole("button", { name: "Ignore", exact: true }).click();
@@ -159,7 +143,7 @@ test.describe("Expense form polish", () => {
 
   test("single-field edit exits one preview without committing the rest", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
 
     await expect(previewWrapper(supplierInput())).toHaveCount(1);
@@ -176,7 +160,7 @@ test.describe("Expense form polish", () => {
 
   test("reading a receipt keeps the name, date and currency the user set", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
 
     await supplierInput().fill("Typed Shop");
     const day = String(new Date().getDate() === 15 ? 16 : 15);
@@ -203,7 +187,7 @@ test.describe("Expense form polish", () => {
   });
 
   test("a failed read leaves the file input empty, so the same file reads again", async () => {
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     let aborted = false;
     await page.route("**/expenses/new", async (route) => {
       const request = route.request();
@@ -228,7 +212,7 @@ test.describe("Expense form polish", () => {
       await input.evaluate((el: HTMLInputElement) => el.files?.length),
     ).toBe(0);
 
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.unrouteAll({ behavior: "wait" });
     await mockReceiptExtraction(page, readData);
     await input.setInputFiles(receiptFile);
     await expect(page.getByText(/we found data/i)).toBeVisible();
@@ -237,7 +221,7 @@ test.describe("Expense form polish", () => {
 
   test("removing the attachment drops the values read from it", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
     await expect(supplierInput()).toHaveValue("Receipt Shop");
 
@@ -250,7 +234,7 @@ test.describe("Expense form polish", () => {
 
   test("a name typed while the preview is open leaves the receipt's VAT out", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
     await expect(vatInput()).toHaveValue("EL123456789");
 
@@ -267,7 +251,7 @@ test.describe("Expense form polish", () => {
   test("a second receipt after removing the first does not mix with it", async () => {
     const unitPrice = () => page.getByLabel("Unit price").first();
     await mockReceiptExtraction(page, { ...readData, totalAmount: "12.40" });
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(supplierInput()).toHaveValue("Receipt Shop");
@@ -280,7 +264,7 @@ test.describe("Expense form polish", () => {
     await expect(vatInput()).toHaveValue("");
     await expect(page.locator("textarea").first()).toHaveValue("");
 
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.unrouteAll({ behavior: "wait" });
     await mockReceiptExtraction(page, {
       ...readData,
       vendorName: "Second Shop",
@@ -303,7 +287,7 @@ test.describe("Expense form polish", () => {
 
   test("removing the attachment keeps a description the user edited", async () => {
     await mockReceiptExtraction(page, readData);
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
     await readReceipt();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await page.locator("textarea").first().fill("Mine");
@@ -317,7 +301,7 @@ test.describe("Expense form polish", () => {
 
   test("values typed while the receipt is being read are kept", async () => {
     await mockReceiptExtraction(page, readData, { delayMs: 1500 });
-    await page.goto("/expenses/new");
+    await ready("/expenses/new");
 
     await page.locator('input[type="file"]').setInputFiles(receiptFile);
     await supplierInput().fill("Typed During Read");
