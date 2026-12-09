@@ -55,4 +55,16 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
     mocks.getAiSettings.mockResolvedValue(null);
     expect(await getAiSuggestions("contacts", input)).toHaveLength(1);
   });
+
+  it("passes the provider at most 3 samples of 32 characters per column", async () => {
+    await getAiSuggestions("contacts", {
+      unmappedHeaders: ["x"],
+      samplesByHeader: {
+        x: ["a".repeat(100), "b", "c", "d", "e"],
+        other: ["not asked for"],
+      },
+    });
+    const sent = mocks.getAiColumnMatches.mock.calls[0][0].samplesByHeader;
+    expect(sent).toEqual({ x: ["a".repeat(32), "b", "c"] });
+  });
 });

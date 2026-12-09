@@ -33,6 +33,7 @@ import {
   getAiColumnMatches,
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
+import { limitSamplesForHeaders } from "@/lib/import/core/samples";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
@@ -872,6 +873,9 @@ export async function getAiSuggestions(
       required: f.required,
     })),
     unmappedHeaders: input.unmappedHeaders,
-    samplesByHeader: input.samplesByHeader,
+    samplesByHeader: limitSamplesForHeaders(
+      input.samplesByHeader,
+      input.unmappedHeaders,
+    ),
   });
 }

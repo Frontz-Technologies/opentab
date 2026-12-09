@@ -9,6 +9,25 @@ const MAX_SAMPLES_PER_COLUMN = 3;
 // 95% empty, we'll still find ≥3 non-empty samples in expectation.
 const MAX_ROWS_SCANNED_FOR_SAMPLES = 200;
 
+// The server applies the same limits to whatever the browser sends, so the
+// provider never gets more than the AI settings page states.
+export function limitSamplesForHeaders(
+  samplesByHeader: Record<string, string[]>,
+  headers: string[],
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const header of headers) {
+    const raw = Object.hasOwn(samplesByHeader, header)
+      ? samplesByHeader[header]
+      : [];
+    out[header] = (Array.isArray(raw) ? raw : [])
+      .filter((v): v is string => typeof v === "string")
+      .slice(0, MAX_SAMPLES_PER_COLUMN)
+      .map((v) => v.slice(0, MAX_SAMPLE_CHARS));
+  }
+  return out;
+}
+
 // Used by the wizard before invoking the server action so the action only
 // ever receives a few KB of samples instead of the full CSV.
 export function buildSamplesByHeader(
