@@ -267,7 +267,7 @@
           "tax_rules_prior_year": "The tax rules for this year are not in OpenTab yet, so the latest earlier rules are used.",
           "tax_income_basis": "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
           "tax_expenses_all": "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
-          "tax_efka_not_deducted": "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",
+          "tax_efka_not_deducted": "EFKA is the chosen category's monthly amount times the months counted: the months begun so far for the year to date, 12 for the full-year scenario. It is not subtracted from taxable income, so the income tax is overstated.",
           "tax_youth_relief_not_applied": "Reduced rates for young freelancers are not applied, so the income tax is overstated for them.",
           "tax_no_allowances": "Allowances, tax credits, other income, losses carried forward, and trade or municipal fees are not included.",
           "tax_withheld_not_offset": "Tax already withheld and advance payments already made are not subtracted, so the amount still to set aside may be lower.",

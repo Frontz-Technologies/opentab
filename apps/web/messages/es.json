@@ -267,7 +267,7 @@
           "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
           "tax_expenses_all": "Todos los gastos registrados en OpenTab cuentan como deducibles, por fecha de gasto, sin límites por categoría. Los gastos van sin IVA solo cuando el negocio recupera el IVA.",
-          "tax_efka_not_deducted": "EFKA es el importe mensual de la categoría elegida por 12. No se resta de la renta imponible, por lo que el impuesto sobre la renta está sobrestimado.",
+          "tax_efka_not_deducted": "El EFKA es el importe mensual de la categoría elegida por los meses contados: los meses ya iniciados para el año hasta hoy, 12 para el escenario del año completo. No se resta de la renta imponible, por lo que el impuesto sobre la renta está sobrestimado.",
           "tax_youth_relief_not_applied": "No se aplican los tipos reducidos para autónomos jóvenes, por lo que el impuesto sobre la renta está sobrestimado para ellos.",
           "tax_no_allowances": "No se incluyen deducciones, créditos fiscales, otros ingresos, pérdidas compensables ni tasas comerciales o municipales.",
           "tax_withheld_not_offset": "No se restan los impuestos ya retenidos ni los pagos a cuenta ya realizados, por lo que lo que queda por reservar puede ser menor.",
