@@ -67,6 +67,27 @@ export function describeOverrides(env: Env = process.env): string[] {
   return out;
 }
 
+/**
+ * Boot check for the web server: logs the active settings, or prints the
+ * error and exits with code 1. Next keeps serving (every page a 500) when an
+ * instrumentation hook only throws, so the process must end here.
+ */
+export function checkOutboundConfigOrExit(
+  env: Env = process.env,
+  exit: (code: number) => never = process.exit,
+): void {
+  try {
+    for (const line of assertOutboundConfig(env)) {
+      console.info(`[outbound] ${line}`);
+    }
+  } catch (err) {
+    console.error(
+      `[outbound] ${err instanceof Error ? err.message : "invalid configuration"}`,
+    );
+    exit(1);
+  }
+}
+
 /** Throws unless the named override is unset or an exact allowlist entry. */
 export function assertOverrideListed(
   name: string,

@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertOutboundConfig,
+  checkOutboundConfigOrExit,
   AllowlistError,
   describeOverrides,
   OutboundConfigError,
@@ -121,11 +122,27 @@ describe("assertOutboundConfig", () => {
 
   it("runs at startup in the web app and the worker", () => {
     const root = path.resolve(__dirname, "..");
-    for (const file of ["instrumentation.ts", "worker.ts"]) {
-      expect(fs.readFileSync(path.join(root, file), "utf-8")).toContain(
-        "assertOutboundConfig()",
-      );
+    const call = {
+      "instrumentation.ts": "checkOutboundConfigOrExit()",
+      "worker.ts": "assertOutboundConfig()",
+    };
+    for (const [file, text] of Object.entries(call)) {
+      expect(fs.readFileSync(path.join(root, file), "utf-8")).toContain(text);
     }
+  });
+
+  it("exits with code 1 on a bad web boot and not on a good one", () => {
+    const exit = vi.fn() as unknown as (code: number) => never;
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    checkOutboundConfigOrExit({}, exit);
+    expect(exit).not.toHaveBeenCalled();
+    checkOutboundConfigOrExit({ [NAME]: "http://fake.test:8081" }, exit);
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(error.mock.calls[0][0]).toContain("fake.test:8081");
+    vi.restoreAllMocks();
   });
 
   it("does not depend on NODE_ENV", () => {
