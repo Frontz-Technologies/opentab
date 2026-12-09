@@ -78,10 +78,8 @@ export interface DashboardData {
   };
   netProfit: Omit<KpiData, "secondary"> & { marginPercent: number | null };
   cashFlow: { revenue: TimeBucketRow[]; expenses: TimeBucketRow[] };
-  /** The largest clients, for the chart. */
-  revenueByClient: RevenueByCientRow[];
-  /** Revenue of all clients with positive net revenue: the base of the chart's shares. */
-  clientShareBase: number;
+  /** The largest clients, for the chart, with their share of all clients. */
+  revenueByClient: (RevenueByCientRow & { share: number | null })[];
   expensesByCategory: ExpenseByCategoryRow[];
   period: PeriodKey;
   /** Expenses are shown without VAT (the business reclaims it). */

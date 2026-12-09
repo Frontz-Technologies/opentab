@@ -8,13 +8,14 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { clientShare } from "@/lib/reports/client-share";
 import { useChartTheme } from "@/hooks/use-chart-theme";
 import { useChartMoney } from "./use-chart-money";
 
 interface ClientData {
   displayName: string;
   total: number;
+  /** Percent of the revenue of the clients with positive net revenue; null when none. */
+  share: number | null;
 }
 
 function truncate(s: string, max: number): string {
@@ -45,12 +46,9 @@ function CustomTooltip({
 export function RevenueByClientBar({
   data,
   currency,
-  positiveTotal,
 }: {
   data: ClientData[];
   currency: string;
-  /** Revenue of all clients with positive net revenue: the base of each share. */
-  positiveTotal: number;
 }) {
   const theme = useChartTheme();
   const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
@@ -89,7 +87,7 @@ export function RevenueByClientBar({
         {[...data]
           .sort((a, b) => b.total - a.total)
           .map((d) => {
-            const pct = clientShare(d.total, positiveTotal);
+            const pct = d.share;
             return (
               <div key={d.displayName} className="flex items-center gap-1.5">
                 <span

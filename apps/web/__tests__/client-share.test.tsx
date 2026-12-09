@@ -8,6 +8,7 @@ import {
   clientShare,
   getRevenueByClient,
   positiveTotalOf,
+  withClientShares,
 } from "@/lib/reports";
 import { topClientInsight } from "@/lib/reports/insights/top-client";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
@@ -108,7 +109,10 @@ describe("client share: dashboard insight, chart and chat tool agree", () => {
     // The chart legend.
     const { container } = render(
       <NumberFormatProvider value="eu">
-        <RevenueByClientBar data={rows} currency="EUR" positiveTotal={base} />
+        <RevenueByClientBar
+          data={withClientShares(rows, rows)}
+          currency="EUR"
+        />
       </NumberFormatProvider>,
     );
     const legend = container.textContent ?? "";

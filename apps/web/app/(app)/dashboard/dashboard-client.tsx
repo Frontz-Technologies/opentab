@@ -217,7 +217,6 @@ export function DashboardClient({
           {data.revenueByClient.length > 0 ? (
             <RevenueByClientBar
               data={data.revenueByClient}
-              positiveTotal={data.clientShareBase}
               currency={currency}
             />
           ) : (

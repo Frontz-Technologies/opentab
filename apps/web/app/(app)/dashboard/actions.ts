@@ -19,7 +19,7 @@ import {
 } from "@/lib/reports/queries";
 import {
   percentChange,
-  positiveTotalOf,
+  withClientShares,
   resolveReclaimsVat,
 } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
@@ -129,8 +129,10 @@ export async function getDashboardData(
           marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
         },
         cashFlow,
-        revenueByClient: allClients.slice(0, CHART_CLIENTS),
-        clientShareBase: positiveTotalOf(allClients.map((c) => c.total)),
+        revenueByClient: withClientShares(
+          allClients.slice(0, CHART_CLIENTS),
+          allClients,
+        ),
         expensesByCategory,
         period,
         expensesExcludeVat,

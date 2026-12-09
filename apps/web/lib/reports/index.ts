@@ -26,7 +26,12 @@ export {
 } from "./basis";
 export { resolveReclaimsVat } from "./vat-status";
 export { percentChange } from "./percent-change";
-export { clientShare, isPositiveTotal, positiveTotalOf } from "./client-share";
+export {
+  clientShare,
+  isPositiveTotal,
+  positiveTotalOf,
+  withClientShares,
+} from "./client-share";
 export { getVatPosition } from "./vat";
 export { vatPeriodRange } from "./vat-period";
 export type { VatPeriod, VatPeriodRange } from "./vat-period";

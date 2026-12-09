@@ -28,3 +28,12 @@ export function clientShare(
   if (!isPositiveTotal(total) || positiveTotal <= 0) return null;
   return Math.round(((total / positiveTotal) * 100 + Number.EPSILON) * 10) / 10;
 }
+
+/** The rows with their share, measured against every client of the period. */
+export function withClientShares<T extends { total: number }>(
+  rows: T[],
+  allClients: { total: number }[],
+): (T & { share: number | null })[] {
+  const base = positiveTotalOf(allClients.map((c) => c.total));
+  return rows.map((r) => ({ ...r, share: clientShare(r.total, base) }));
+}
