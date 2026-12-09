@@ -150,7 +150,6 @@ export async function applyCancelledTarget(
     }
   }
   if (target.creditNoteId) {
-    // Only a copy from the tax authority is ours to cancel.
     const done = await db
       .update(creditNotes)
       .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })

@@ -132,7 +132,6 @@ export async function buildExternalCreditNote(
         })),
       );
     } else {
-      // Either this MARK was built before, or another credit note has the number.
       const [existing] = await tx
         .select({ id: creditNotes.id })
         .from(creditNotes)

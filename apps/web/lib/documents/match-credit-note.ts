@@ -84,7 +84,6 @@ export async function matchIssuedCreditNote(
     .where(
       and(
         eq(creditNotes.orgId, orgId),
-        // A cancelled copy from the tax authority is neither a match nor a conflict.
         or(
           ne(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
           ne(creditNotes.origin, "external"),

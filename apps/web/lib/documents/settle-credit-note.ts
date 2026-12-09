@@ -50,7 +50,6 @@ export async function settleCreditNote(
         creditNoteId: match.creditNoteId,
       };
     }
-    // The target vanished between match and link: treat the record as unmatched.
   } else if (match.kind !== "none") {
     // A person decides in Documents; building now could count the credit twice.
     const [flag] = await db
