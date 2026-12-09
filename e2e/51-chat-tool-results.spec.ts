@@ -3,11 +3,31 @@
 // a marker in the prompt and quotes its headline number.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import {
+  createContact,
   ensureLoggedIn,
+  fillLineItem,
   loginTestUser,
+  pickClient,
   registerTestUser,
   saveDummyAiKey,
 } from "./helpers";
+
+const CLIENT = "Chat Cards Client";
+
+// One large published invoice dated today (large so it stays in the top 10 of
+// a shared e2e user), so the clients and unpaid cards have a
+// row. The database outlives a run: a second run keeps the first seed.
+async function seedInvoice(page: Page) {
+  await page.goto("/invoices");
+  if ((await page.getByText(CLIENT).count()) > 0) return;
+  await createContact(page, { company: CLIENT });
+  await page.goto("/invoices/new");
+  await pickClient(page, CLIENT);
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await fillLineItem(page, { name: "Consulting", qty: "1", price: "1000000" });
+  await page.getByRole("button", { name: /^Publish$/ }).click();
+  await page.waitForURL("**/invoices", { timeout: 15000 });
+}
 
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
 
@@ -32,6 +52,7 @@ test.describe("AI chat tool results", () => {
       await loginTestUser(page);
     }
     await saveDummyAiKey(page);
+    await seedInvoice(page);
     session = await page.context().cookies();
     await page.close();
   });
@@ -63,22 +84,57 @@ test.describe("AI chat tool results", () => {
     await expect(bubble.locator("pre")).toHaveCount(0);
   });
 
-  test("the card fits a phone screen", async ({ page }) => {
+  test("every card fits a phone screen", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 700 });
     await openChat(page);
-    await send(page, "[e2e:tool:get_revenue_summary] how much?");
+    const cases = [
+      ["get_revenue_summary", "Revenue"],
+      ["list_top_clients", "Top clients"],
+      ["list_unpaid_invoices", "Unpaid invoices"],
+    ] as const;
+    for (const [tool, title] of cases) {
+      await send(page, `[e2e:tool:${tool}] show me`);
+      const card = page
+        .getByTestId("ai-assistant-message")
+        .last()
+        .getByTestId("tool-card");
+      await expect(card).toContainText(title);
+      const box = await card.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(375);
+    }
+  });
+
+  test("the clients card lists the seeded client as a row", async ({
+    page,
+  }) => {
+    await openChat(page);
+    await send(page, "[e2e:tool:list_top_clients] who pays me?");
 
     const card = page
       .getByTestId("ai-assistant-message")
       .last()
       .getByTestId("tool-card");
-    await expect(card).toContainText("Revenue");
-    const box = await card.boundingBox();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(375);
+    await expect(card).toContainText("Top clients");
+    await expect(card.getByTestId("tool-bar-rows")).toContainText(CLIENT);
+  });
+
+  test("the unpaid card shows rows and links to the invoice", async ({
+    page,
+  }) => {
+    await openChat(page);
+    await send(page, "[e2e:tool:list_unpaid_invoices] who owes me?");
+
+    const card = page
+      .getByTestId("ai-assistant-message")
+      .last()
+      .getByTestId("tool-card");
+    await expect(card).toContainText("Unpaid invoices");
+    await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
+    await expect(card.locator("a[href^='/invoices/']").first()).toBeVisible();
   });
 
   test("a failing tool shows one neutral line and no error text", async ({
