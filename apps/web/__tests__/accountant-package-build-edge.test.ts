@@ -145,6 +145,8 @@ describe("accountant package build, edge cases", () => {
       issued: 2,
       received: BIG_MONTH,
       missing: 0,
+      unavailable: 0,
+      unmatched: 0,
     });
 
     const pkg = await build(org);

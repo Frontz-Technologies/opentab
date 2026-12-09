@@ -83,6 +83,27 @@ describe("accountant_package schema", () => {
         .values(values(orgA, { status: "ready" }));
     });
 
+    it("keeps the package when its creator is deleted", async () => {
+      await db
+        .insert(users)
+        .values({ id: "u-gone", email: "gone@example.test", name: "G" });
+      const [row] = await db
+        .insert(accountantPackages)
+        .values({
+          orgId: orgA,
+          createdBy: "u-gone",
+          period: "2026-09",
+          status: "ready",
+        })
+        .returning();
+      await db.delete(users).where(eq(users.id, "u-gone"));
+      const [after] = await db
+        .select()
+        .from(accountantPackages)
+        .where(eq(accountantPackages.id, row.id));
+      expect(after.createdBy).toBeNull();
+    });
+
     it("keeps share tokens unique when set", async () => {
       const hash = "a".repeat(64);
       await db.insert(accountantPackages).values(

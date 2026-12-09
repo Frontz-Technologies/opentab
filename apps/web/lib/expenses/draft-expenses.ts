@@ -10,10 +10,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
-import {
-  calculateInvoiceTotals,
-  calculateLineTotal,
-} from "@/lib/invoicing/calculations";
+import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -34,6 +31,9 @@ const draftExpenseItemSchema = z.object({
   quantity: quantityString,
   unitPrice: moneyString,
   taxRate: taxRateString,
+  // The tax authority's own VAT for the line, kept as sent so that cents match
+  // the source. Only used on exclusive-tax drafts; otherwise it is derived.
+  taxAmount: moneyString.optional(),
 });
 
 // Derived from the action-layer `createExpenseSchema` so a future field
@@ -116,11 +116,77 @@ async function generateExpenseNumber(orgId: string) {
   });
 }
 
-export async function createDraftExpense(
+export interface DraftExpenseOptions {
+  source?: string;
+  /**
+   * Makes the insert idempotent per organisation: a second insert with the
+   * same key creates nothing and returns the existing expense.
+   */
+  importIdempotencyKey?: string;
+}
+
+type DraftData = z.output<typeof createDraftExpenseInputSchema>;
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function draftLine(item: DraftData["items"][number], inclusive: boolean) {
+  if (item.taxAmount !== undefined && !inclusive) {
+    const net = round2(parseFloat(item.quantity) * parseFloat(item.unitPrice));
+    const tax = parseFloat(item.taxAmount);
+    return {
+      netAmount: net.toFixed(2),
+      taxAmount: tax.toFixed(2),
+      lineTotal: round2(net + tax).toFixed(2),
+    };
+  }
+  return calculateLineTotal({
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    taxRate: item.taxRate,
+    usesInclusiveTax: inclusive,
+  });
+}
+
+function draftTotals(data: DraftData) {
+  let subtotal = 0;
+  let taxAmount = 0;
+  for (const item of data.items) {
+    const line = draftLine(item, data.usesInclusiveTax);
+    subtotal += parseFloat(line.netAmount);
+    taxAmount += parseFloat(line.taxAmount);
+  }
+  subtotal = round2(subtotal);
+  taxAmount = round2(taxAmount);
+  return {
+    subtotal: subtotal.toFixed(2),
+    taxAmount: taxAmount.toFixed(2),
+    total: round2(subtotal + taxAmount).toFixed(2),
+  };
+}
+
+/** Everything `insertDraftExpense` needs, read or computed before any write. */
+export interface PreparedDraftExpense {
+  data: DraftData;
+  contactId: string | null;
+  contactDisplayName: string | null;
+  contactVatNumber: string | null;
+  totals: ReturnType<typeof draftTotals>;
+  currencyCode: string;
+  exchangeRate: string;
+  expenseNumber: string;
+}
+
+/**
+ * The reads and lookups of a draft: contact, category check, totals, FX rate
+ * and the next expense number. These use their own connections, so call this
+ * before opening a transaction for `insertDraftExpense`.
+ */
+export async function prepareDraftExpense(
   orgId: string,
   input: CreateDraftExpenseInput,
-  options: { source?: string } = {},
-) {
+): Promise<PreparedDraftExpense> {
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
@@ -142,14 +208,7 @@ export async function createDraftExpense(
     await assertExpenseCategoryInOrg(db, data.categoryId, orgId);
   }
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((item) => ({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-    })),
-    data.usesInclusiveTax,
-  );
+  const totals = draftTotals(data);
 
   const resolvedCurrency =
     data.currencyCode || contact?.defaultCurrency || "EUR";
@@ -179,18 +238,44 @@ export async function createDraftExpense(
     exchangeRate = fx.rate.toFixed(6);
   }
 
-  const expenseNumber = await generateExpenseNumber(orgId);
-  const [expense] = await db
+  return {
+    data,
+    contactId: contact?.id ?? null,
+    contactDisplayName: contact?.displayName ?? null,
+    contactVatNumber: contact?.vatNumber ?? null,
+    totals,
+    currencyCode: resolvedCurrency,
+    exchangeRate,
+    expenseNumber: await generateExpenseNumber(orgId),
+  };
+}
+
+type Executor = Pick<typeof db, "insert" | "select">;
+
+/**
+ * Inserts the expense and its items on `exec` (the shared connection, or a
+ * transaction so that both land together). With an idempotency key, a repeat
+ * returns the existing expense and adds no items; `created` says which.
+ */
+export async function insertDraftExpense(
+  exec: Executor,
+  orgId: string,
+  prepared: PreparedDraftExpense,
+  options: DraftExpenseOptions = {},
+) {
+  const { data, totals } = prepared;
+  const key = options.importIdempotencyKey;
+  const [inserted] = await exec
     .insert(expenses)
     .values({
       orgId,
-      contactId: contact?.id || null,
+      contactId: prepared.contactId,
       categoryId: data.categoryId || null,
-      expenseNumber,
+      expenseNumber: prepared.expenseNumber,
       expenseDate: data.expenseDate,
       paymentDate: data.paymentDate || null,
-      currencyCode: resolvedCurrency,
-      exchangeRate,
+      currencyCode: prepared.currencyCode,
+      exchangeRate: prepared.exchangeRate,
       usesInclusiveTax: data.usesInclusiveTax,
       subtotal: totals.subtotal,
       taxAmount: totals.taxAmount,
@@ -199,24 +284,34 @@ export async function createDraftExpense(
       // Empty string is treated as "fall through to contact lookup",
       // not "force NULL". Callers that want to clear a contact-derived
       // name explicitly should pass " " or call updateExpense.
-      contactName: data.contactName || contact?.displayName || null,
-      contactVatNumber: data.contactVatNumber || contact?.vatNumber || null,
+      contactName: data.contactName || prepared.contactDisplayName || null,
+      contactVatNumber:
+        data.contactVatNumber || prepared.contactVatNumber || null,
       description: data.description || null,
       notes: data.notes || null,
       source: options.source ?? EXPENSE_SOURCE.MANUAL,
+      ...(key ? { importIdempotencyKey: key } : {}),
     })
+    .onConflictDoNothing()
     .returning();
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
+  if (!inserted) {
+    if (!key) throw new Error("Expense insert returned no row");
+    const [existing] = await exec
+      .select()
+      .from(expenses)
+      .where(
+        and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+      );
+    if (!existing) throw new Error("Expense insert returned no row");
+    return { expense: existing, created: false };
+  }
 
-    await db.insert(expenseItems).values({
-      expenseId: expense.id,
+  for (const item of data.items) {
+    const lineTotals = draftLine(item, data.usesInclusiveTax);
+
+    await exec.insert(expenseItems).values({
+      expenseId: inserted.id,
       sortOrder: item.sortOrder,
       name: item.name,
       description: item.description || null,
@@ -228,5 +323,65 @@ export async function createDraftExpense(
     });
   }
 
+  return { expense: inserted, created: true };
+}
+
+export async function createDraftExpense(
+  orgId: string,
+  input: CreateDraftExpenseInput,
+  options: DraftExpenseOptions = {},
+) {
+  const prepared = await prepareDraftExpense(orgId, input);
+  const { expense } = await insertDraftExpense(db, orgId, prepared, options);
   return { expense };
+}
+
+/**
+ * Replaces the lines of an existing expense with `items`, computed as for a
+ * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
+ * never changes: when the lines do not add up to `expectedTotal` it returns
+ * false and changes nothing. The caller holds the expense lock.
+ */
+export async function replaceExpenseLines(
+  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  orgId: string,
+  expenseId: string,
+  items: z.input<typeof draftExpenseItemSchema>[],
+  expectedTotal: string,
+): Promise<boolean> {
+  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
+  const lines = parsed.map((item) => draftLine(item, false));
+  const subtotal = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
+  );
+  const taxAmount = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
+  );
+  const total = round2(subtotal + taxAmount).toFixed(2);
+  if (total !== round2(Number(expectedTotal)).toFixed(2)) return false;
+
+  await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
+  for (const [index, item] of parsed.entries()) {
+    await tx.insert(expenseItems).values({
+      expenseId,
+      sortOrder: item.sortOrder,
+      name: item.name,
+      description: item.description || null,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
+      taxAmount: lines[index].taxAmount,
+      lineTotal: lines[index].lineTotal,
+    });
+  }
+  await tx
+    .update(expenses)
+    .set({
+      subtotal: subtotal.toFixed(2),
+      taxAmount: taxAmount.toFixed(2),
+      usesInclusiveTax: false,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  return true;
 }

@@ -1,6 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
+import { SyncStatusNotice } from "@/components/sync-status-notice";
+import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
+import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
   defaultPeriod,
   getMonthChecklist,
@@ -23,6 +26,7 @@ export default async function AccountantPage({
   const session = (await getSession())!;
   const t = await getTranslations("accountant");
   const tNav = await getTranslations("nav");
+  const tMailbox = await getTranslations("settings.mailbox");
 
   const now = new Date();
   const requested = (await searchParams).period;
@@ -33,10 +37,14 @@ export default async function AccountantPage({
       ? requested
       : defaultPeriod(now);
 
-  const [checklist, packages, liveShares] = await Promise.all([
+  // Only an owner or admin can open the mailbox settings and fix it.
+  const [checklist, packages, liveShares, mailbox] = await Promise.all([
     getMonthChecklist(session.org.id, period),
     listPackages(session.org.id, period),
     listLiveShares(session.org.id, period),
+    session.role === "owner" || session.role === "admin"
+      ? getMailboxAccountView(session.org.id)
+      : null,
   ]);
   const building = packages.some((p) => p.status === "building");
 
@@ -49,6 +57,23 @@ export default async function AccountantPage({
         userEmail={session.user.email}
       />
       <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+        {mailbox && (
+          <SyncStatusNotice
+            label={tMailbox("title")}
+            href="/settings/integrations/mailbox"
+            row={{
+              enabled: mailbox.enabled,
+              lastError: mailbox.sync?.lastError ?? null,
+              lastSuccessAt: mailbox.sync?.lastSuccessAt ?? null,
+              since: mailbox.savedAt,
+            }}
+            errorText={
+              mailbox.sync?.lastError
+                ? tMailbox(mailboxErrorKey(mailbox.sync.lastError))
+                : undefined
+            }
+          />
+        )}
         <p className="text-sm text-on-surface-variant">{t("subtitle")}</p>
         <div className="flex flex-wrap items-end gap-4">
           <PeriodPicker period={period} max={now.toISOString().slice(0, 7)} />

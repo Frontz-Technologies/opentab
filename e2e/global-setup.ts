@@ -17,7 +17,7 @@ function loadPostgres(rootDir: string) {
 /**
  * Creates the local e2e database if missing and pushes the schema to it.
  * `E2E_DATABASE_URL` is set by playwright.config.ts for local runs only, so
- * CI (which has its own pushed service DB) skips this. Only touches the
+ * CI (which has its own service DB) skips this. Only touches the
  * `opentab_e2e` database: it refuses any other name.
  */
 async function prepareLocalDatabase(
@@ -84,6 +84,7 @@ const WARMUP_ROUTES: Array<{
   { method: "GET", path: "/contacts" },
   { method: "GET", path: "/invoices" },
   { method: "GET", path: "/expenses" },
+  { method: "GET", path: "/settings/integrations/ai" },
   {
     method: "POST",
     path: "/api/auth/sign-up/email",

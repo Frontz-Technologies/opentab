@@ -56,9 +56,11 @@ export const accountantPackages = pgTable(
     // Wrong passwords since the last right one; five lock the link.
     shareFailedAttempts: integer("share_failed_attempts").notNull().default(0),
     shareLockedUntil: timestamp("share_locked_until"),
-    createdBy: text("created_by")
-      .notNull()
-      .references(() => users.id),
+    // Kept when the user is deleted, like activities.user_id: the package
+    // belongs to the organisation, not to its creator.
+    createdBy: text("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     expiresAt: timestamp("expires_at"),
   },
