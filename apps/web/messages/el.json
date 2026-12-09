@@ -1546,6 +1546,7 @@
     "errorAmountMissing": "{field}: λείπει το ποσό",
     "errorAmountUnreadable": "{field}: το «{value}» δεν είναι ποσό στη μορφή αριθμών σας (έως {decimals} δεκαδικά, χωρίς αρνητικούς)",
     "errorAmountTooHigh": "{field}: το «{value}» είναι μεγαλύτερο από {max}",
+    "errorDocumentRefused": "{number}: δεν εισήχθη, επειδή η γραμμή {row} έχει σφάλμα",
     "downloadErrorCsv": "Λήψη CSV σφαλμάτων",
     "import": "Εισαγωγή",
     "autoCreateContactToggle": "Αυτόματη δημιουργία επαφών που λείπουν (προτείνεται για μετάβαση)",

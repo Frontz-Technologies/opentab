@@ -1546,6 +1546,7 @@
     "errorAmountMissing": "{field}: falta el importe",
     "errorAmountUnreadable": "{field}: \"{value}\" no es un importe en su formato de números (hasta {decimals} decimales, sin negativos)",
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
+    "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",

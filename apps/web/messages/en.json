@@ -1546,6 +1546,7 @@
     "errorAmountMissing": "{field}: the amount is missing",
     "errorAmountUnreadable": "{field}: \"{value}\" is not an amount in your number format (up to {decimals} decimals, no negative numbers)",
     "errorAmountTooHigh": "{field}: \"{value}\" is more than {max}",
+    "errorDocumentRefused": "{number}: not imported because row {row} has an error",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",
     "autoCreateContactToggle": "Create missing contacts automatically (recommended for migrations)",

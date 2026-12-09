@@ -1,0 +1,143 @@
+import { describe, it, expect } from "vitest";
+import {
+  blockIncompleteGroups,
+  documentNumbers,
+} from "@/lib/import/core/documents";
+
+const refused = (n: string, r: number) => `${n} refused by row ${r}`;
+const ok = (rowNumber: number) => ({
+  kind: "ok" as const,
+  rowNumber,
+  data: {},
+  idempotencyKey: "k",
+});
+const blocked = (rowNumber: number) => ({
+  kind: "blocked" as const,
+  rowNumber,
+  raw: {},
+  messages: ["bad"],
+});
+
+describe("documentNumbers", () => {
+  it("maps row numbers via the header mapped to the field", () => {
+    const fileRows = [
+      { colA: "1", colB: "x" },
+      { colA: "2", colB: "y" },
+    ];
+    const m = documentNumbers(
+      fileRows,
+      { colA: "number", colB: "other" },
+      "number",
+    );
+    expect(m.get(2)).toBe("1");
+    expect(m.get(3)).toBe("2");
+  });
+
+  it("gives undefined for an empty cell", () => {
+    const m = documentNumbers([{ colA: "" }], { colA: "number" }, "number");
+    expect(m.get(2)).toBeUndefined();
+  });
+
+  it("gives undefined everywhere when the field is not mapped", () => {
+    const m = documentNumbers([{ colA: "1" }], { colA: "other" }, "number");
+    expect(m.get(2)).toBeUndefined();
+  });
+});
+
+describe("blockIncompleteGroups", () => {
+  const fileRows = [{ a: "1" }, { a: "2" }, { a: "3" }];
+
+  it("refuses every row of a document with a blocked row, naming it", () => {
+    const numbers = new Map([
+      [2, "A"],
+      [3, "A"],
+      [4, "B"],
+    ]);
+    const { rows } = blockIncompleteGroups(
+      [ok(2), blocked(3), ok(4)],
+      numbers,
+      new Set(),
+      fileRows,
+      refused,
+    );
+    expect(rows[0]).toEqual({
+      kind: "blocked",
+      rowNumber: 2,
+      raw: { a: "1" },
+      messages: [refused("A", 3)],
+    });
+    expect(rows[1]).toEqual(blocked(3));
+    expect(rows[2]).toEqual(ok(4));
+  });
+
+  it("skips the whole document when one row is unticked", () => {
+    const numbers = new Map([
+      [2, "A"],
+      [3, "A"],
+    ]);
+    const out = blockIncompleteGroups(
+      [ok(2), ok(3)],
+      numbers,
+      new Set([2]),
+      [],
+      refused,
+    );
+    expect(out.rows).toEqual([]);
+    expect(out.skipped).toEqual(new Set([2, 3]));
+  });
+
+  it("drops an unticked blocked row instead of returning it as blocked", () => {
+    const numbers = new Map([
+      [2, "A"],
+      [3, "A"],
+    ]);
+    const out = blockIncompleteGroups(
+      [blocked(2), ok(3)],
+      numbers,
+      new Set([2]),
+      [],
+      refused,
+    );
+    expect(out.rows).toEqual([]);
+    expect(out.skipped).toEqual(new Set([2, 3]));
+  });
+
+  it("leaves rows without a number alone", () => {
+    const numbers = new Map<number, string | undefined>([
+      [2, undefined],
+      [3, undefined],
+    ]);
+    const { rows } = blockIncompleteGroups(
+      [ok(2), blocked(3)],
+      numbers,
+      new Set(),
+      [],
+      refused,
+    );
+    expect(rows).toEqual([ok(2), blocked(3)]);
+  });
+
+  it("gives the same result when run again on its own output", () => {
+    const numbers = new Map([
+      [2, "A"],
+      [3, "A"],
+      [4, "B"],
+    ]);
+    const first = blockIncompleteGroups(
+      [ok(2), blocked(3), ok(4)],
+      numbers,
+      new Set(),
+      fileRows,
+      refused,
+    );
+    const second = blockIncompleteGroups(
+      first.rows,
+      numbers,
+      first.skipped,
+      fileRows,
+      refused,
+    );
+    expect(second.rows).toEqual(first.rows);
+    expect(second.skipped).toEqual(first.skipped);
+  });
+});
