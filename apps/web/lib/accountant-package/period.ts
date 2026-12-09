@@ -39,22 +39,17 @@ export function monthRange(period: string): {
   };
 }
 
-/** The previous calendar month of `now` in UTC, as YYYY-MM. */
-export function defaultPeriod(now: Date): string {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
-  const prevMonth = month === 0 ? 12 : month;
-  const prevYear = month === 0 ? year - 1 : year;
+/** The month before `today` (a YYYY-MM-DD date), as YYYY-MM. */
+export function defaultPeriod(today: string): string {
+  const year = parseInt(today.slice(0, 4), 10);
+  const month = parseInt(today.slice(5, 7), 10);
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
   return `${String(prevYear).padStart(4, "0")}-${String(prevMonth).padStart(2, "0")}`;
 }
 
-/** True when the period is after the current UTC month of `now`. */
-export function isFuturePeriod(period: string, now: Date): boolean {
+/** True when the period is after the month of `today` (a YYYY-MM-DD date). */
+export function isFuturePeriod(period: string, today: string): boolean {
   if (!isValidPeriod(period)) throw new Error("Invalid period");
-  const [yearStr, monthStr] = period.split("-");
-  const pYear = parseInt(yearStr, 10);
-  const pMonth = parseInt(monthStr, 10);
-  const cYear = now.getUTCFullYear();
-  const cMonth = now.getUTCMonth() + 1;
-  return pYear > cYear || (pYear === cYear && pMonth > cMonth);
+  return period > today.slice(0, 7);
 }
