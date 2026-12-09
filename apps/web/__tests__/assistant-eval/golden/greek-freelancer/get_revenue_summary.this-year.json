@@ -1,0 +1,31 @@
+{
+  "tool": "get_revenue_summary",
+  "fixture": "greek-freelancer",
+  "input": { "period": "this_year" },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "total": 7900,
+    "invoiceCount": 8,
+    "comparison": {
+      "total": 3000,
+      "invoiceCount": 3,
+      "deltaAmount": 4900,
+      "deltaPercent": 163.3
+    },
+    "series": [
+      { "month": "2026-01", "total": 1000 },
+      { "month": "2026-02", "total": 500 },
+      { "month": "2026-03", "total": 2000 },
+      { "month": "2026-04", "total": 800 },
+      { "month": "2026-05", "total": 1500 },
+      { "month": "2026-06", "total": 1400 },
+      { "month": "2026-07", "total": 700 },
+      { "month": "2026-08", "total": 0 },
+      { "month": "2026-09", "total": 0 },
+      { "month": "2026-10", "total": 0 },
+      { "month": "2026-11", "total": 0 },
+      { "month": "2026-12", "total": 0 }
+    ]
+  }
+}

@@ -19,12 +19,13 @@ const DEMO_ENABLED =
   process.env.NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED === "true";
 
 interface LoginFormProps {
+  publicRegistration: boolean;
   // Server-rendered legal footer slot. Renders only when at least one
   // of LEGAL_TERMS_URL / LEGAL_PRIVACY_URL is set on the server.
   legalFooter?: ReactNode;
 }
 
-export function LoginForm({ legalFooter }: LoginFormProps) {
+export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
   const router = useRouter();
   const oauth = useOAuthContinue();
   const t = useTranslations("auth");
@@ -190,15 +191,17 @@ export function LoginForm({ legalFooter }: LoginFormProps) {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-on-surface-variant text-sm">
-        {t("noAccount")}{" "}
-        <Link
-          href={`/register${oauth.search}`}
-          className="text-primary hover:text-primary-container transition-colors font-medium"
-        >
-          {t("register")}
-        </Link>
-      </p>
+      {publicRegistration && (
+        <p className="mt-6 text-center text-on-surface-variant text-sm">
+          {t("noAccount")}{" "}
+          <Link
+            href={`/register${oauth.search}`}
+            className="text-primary hover:text-primary-container transition-colors font-medium"
+          >
+            {t("register")}
+          </Link>
+        </p>
+      )}
 
       {legalFooter}
     </div>

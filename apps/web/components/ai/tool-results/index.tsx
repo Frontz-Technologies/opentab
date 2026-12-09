@@ -6,6 +6,7 @@ import { ClientsCard } from "./clients-card";
 import { ExpenseCard } from "./expense-card";
 import { GenericToolCard } from "./generic-card";
 import {
+  checklistView,
   exceptionsView,
   searchView,
   syncView,
@@ -35,6 +36,10 @@ export const TOOL_CARDS: Record<string, Entry> = {
   get_sync_status: { view: syncView, Card: GenericToolCard as never },
   search_documents: { view: searchView, Card: GenericToolCard as never },
   get_tax_set_aside: { view: taxView, Card: GenericToolCard as never },
+  get_accountant_checklist: {
+    view: checklistView,
+    Card: GenericToolCard as never,
+  },
 };
 
 /** One bad card must not take the thread down: it renders `fallback`. */
