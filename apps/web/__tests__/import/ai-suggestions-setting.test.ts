@@ -1,0 +1,58 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  getAiSettings: vi.fn(),
+  getAiSettingsSecret: vi.fn(),
+  getAiColumnMatches: vi.fn(),
+}));
+
+vi.mock("@/lib/session", () => ({ getSession: mocks.getSession }));
+vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
+vi.mock("@/lib/ai/settings", () => ({
+  getAiSettings: mocks.getAiSettings,
+  getAiSettingsSecret: mocks.getAiSettingsSecret,
+}));
+vi.mock("@/lib/import/core/ai-match", async (orig) => ({
+  ...(await orig<object>()),
+  getAiColumnMatches: mocks.getAiColumnMatches,
+}));
+
+import { getAiSuggestions } from "../../app/(app)/import/[entity]/actions";
+
+const input = { unmappedHeaders: ["x"], samplesByHeader: { x: ["1"] } };
+
+describe("getAiSuggestions follows the organisation's AI setting", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getSession.mockResolvedValue({
+      org: { id: "o" },
+      user: { id: "u" },
+      role: "owner",
+    });
+    mocks.getAiSettings.mockResolvedValue({ enabled: true });
+    mocks.getAiSettingsSecret.mockResolvedValue({ apiKey: "k", model: "m" });
+    mocks.getAiColumnMatches.mockResolvedValue([
+      { ourField: "name", theirHeader: "x", confidence: 0.9, autoApply: true },
+    ]);
+  });
+
+  it("returns nothing and calls no provider when the setting is off, even with a key saved", async () => {
+    mocks.getAiSettings.mockResolvedValue({ enabled: false });
+    expect(await getAiSuggestions("contacts", input)).toEqual([]);
+    expect(mocks.getAiSettingsSecret).not.toHaveBeenCalled();
+    expect(mocks.getAiColumnMatches).not.toHaveBeenCalled();
+  });
+
+  it("still suggests when the setting is on", async () => {
+    expect(await getAiSuggestions("contacts", input)).toHaveLength(1);
+    expect(mocks.getAiColumnMatches).toHaveBeenCalledTimes(1);
+  });
+
+  it("still suggests with no settings row (deployment key)", async () => {
+    mocks.getAiSettings.mockResolvedValue(null);
+    expect(await getAiSuggestions("contacts", input)).toHaveLength(1);
+  });
+});
