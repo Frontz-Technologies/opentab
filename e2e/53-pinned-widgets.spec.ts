@@ -4,6 +4,7 @@
 import type { Account } from "./fixtures";
 import { expect, test } from "./fixtures";
 import {
+  chooseSelectOption,
   createContact,
   fillLineItem,
   pickClient,
@@ -75,6 +76,38 @@ test("a new account sees no tax or VAT figure, only why", async ({
   const vat = page.getByTestId("widget-vat");
   await expect(vat).toContainText("Not available for your country");
   await expect(vat.getByTestId("kpi-value")).toHaveCount(0);
+});
+
+test("a Greek freelancer with a tax profile sees a tax and a VAT figure", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  await setUp(page, account);
+  await gotoReady("/settings/organisation");
+  // A Greek tax number sets the country; the tax profile then unlocks.
+  const taxId = page.locator('input[name="taxId"]:visible');
+  await taxId.fill("EL123456789");
+  await taxId.blur();
+  const trigger = (id: string) => page.locator(`[data-testid="${id}"]:visible`);
+  await chooseSelectOption(
+    page,
+    trigger("entity-type"),
+    "Freelancer (sole trader)",
+  );
+  await chooseSelectOption(page, trigger("efka-category"), /^Category 3:/);
+  await chooseSelectOption(page, trigger("first-year"), "Yes");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Changes saved successfully")).toBeVisible();
+
+  await gotoReady("/dashboard?period=year");
+  const tax = page.getByTestId("widget-tax");
+  await expect(tax.getByTestId("kpi-value")).toBeVisible({ timeout: 15000 });
+  await expect(tax).toContainText("Estimate, year to date");
+  await expect(tax).toContainText("not tax advice");
+  const vat = page.getByTestId("widget-vat");
+  await expect(vat.getByTestId("kpi-value")).toBeVisible();
+  await expect(vat).toContainText("Current period");
 });
 
 test("no sideways scroll at 375 px", async ({ page, account, gotoReady }) => {

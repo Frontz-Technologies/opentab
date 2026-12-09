@@ -7,6 +7,7 @@
  *   const widgets = await loadPinnedWidgets(session);
  */
 export { loadPinnedWidgets } from "./load";
+export { getVatPositionOnce } from "./vat-position";
 export {
   buildRevenueWidget,
   buildTaxWidget,
