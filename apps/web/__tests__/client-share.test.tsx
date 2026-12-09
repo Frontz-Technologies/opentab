@@ -109,10 +109,7 @@ describe("client share: dashboard insight, chart and chat tool agree", () => {
     // The chart legend.
     const { container } = render(
       <NumberFormatProvider value="eu">
-        <RevenueByClientBar
-          data={withClientShares(rows, rows)}
-          currency="EUR"
-        />
+        <RevenueByClientBar data={withClientShares(rows, 10)} currency="EUR" />
       </NumberFormatProvider>,
     );
     const legend = container.textContent ?? "";

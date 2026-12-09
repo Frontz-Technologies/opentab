@@ -29,11 +29,13 @@ export function clientShare(
   return Math.round(((total / positiveTotal) * 100 + Number.EPSILON) * 10) / 10;
 }
 
-/** The rows with their share, measured against every client of the period. */
+/** The first `limit` clients with their share, measured against every client. */
 export function withClientShares<T extends { total: number }>(
-  rows: T[],
-  allClients: { total: number }[],
+  allClients: T[],
+  limit: number,
 ): (T & { share: number | null })[] {
   const base = positiveTotalOf(allClients.map((c) => c.total));
-  return rows.map((r) => ({ ...r, share: clientShare(r.total, base) }));
+  return allClients
+    .slice(0, limit)
+    .map((r) => ({ ...r, share: clientShare(r.total, base) }));
 }
