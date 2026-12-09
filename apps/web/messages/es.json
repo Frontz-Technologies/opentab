@@ -126,7 +126,8 @@
         },
         "dateField": {
           "issue_date": "fecha de emisión",
-          "due_date": "fecha de vencimiento"
+          "due_date": "fecha de vencimiento",
+          "expense_date": "fecha del gasto"
         },
         "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
         "lastSynced": "Última sincronización {time}",
@@ -159,6 +160,73 @@
             "overdue_over_90": "Más de 90 días de retraso",
             "no_due_date": "Sin fecha de vencimiento"
           }
+        },
+        "unnamed": "Sin nombre",
+        "unnamedCategory": "Categoría sin nombre",
+        "estimate": "estimación aproximada",
+        "more": "{count, plural, one {# fila más} other {# filas más}} sin mostrar",
+        "expenses": {
+          "title": "Gastos por categoría",
+          "count": "{count, plural, one {# gasto} other {# gastos}}",
+          "uncategorised": "Sin categoría",
+          "other": "Otras categorías"
+        },
+        "exceptions": {
+          "title": "Gastos por revisar",
+          "expenses": "Gastos con problemas",
+          "kind": {
+            "missing_receipt": "sin recibo",
+            "missing_category": "sin categoría",
+            "missing_vat": "falta el IVA",
+            "received_missing_pdf": "sin PDF",
+            "open_flag": "aviso abierto"
+          }
+        },
+        "sync": {
+          "title": "Sincronización de conexiones",
+          "configured": "Conexiones",
+          "errors": "Con error",
+          "never": "Sin sincronizar",
+          "kind": {
+            "mydata_received": "Agencia tributaria, recibidos",
+            "mydata_transmitted": "Agencia tributaria, transmitidos",
+            "mailbox": "Buzón de correo"
+          },
+          "state": {
+            "ok": "La última ejecución terminó",
+            "error": "La última ejecución falló",
+            "never_synced": "Aún no sincronizada"
+          }
+        },
+        "search": {
+          "title": "Documentos encontrados",
+          "type": {
+            "expense": "Gasto",
+            "invoice": "Factura",
+            "source": "Registro sin emparejar"
+          }
+        },
+        "caveat": {
+          "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
+          "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
+          "no_connectors": "No hay ninguna conexión, así que las cifras cubren solo lo escrito o importado aquí.",
+          "never_synced": "Una conexión aún no se ha sincronizado, así que pueden faltar documentos.",
+          "sync_error": "Una conexión falló en su última sincronización, así que pueden faltar documentos.",
+          "period_open": "El periodo no ha terminado todavía, así que las cifras aún pueden cambiar.",
+          "vat_period_assumed": "No hay periodo de presentación de IVA, así que se supone mensual.",
+          "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
+          "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
+          "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
+          "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
+          "tax_expenses_all": "Todos los gastos registrados en OpenTab cuentan como deducibles, por fecha de gasto, sin límites por categoría. Los gastos van sin IVA solo cuando el negocio recupera el IVA.",
+          "tax_efka_not_deducted": "EFKA es el importe mensual de la categoría elegida por 12. No se resta de la renta imponible, por lo que el impuesto sobre la renta está sobrestimado.",
+          "tax_youth_relief_not_applied": "No se aplican los tipos reducidos para autónomos jóvenes, por lo que el impuesto sobre la renta está sobrestimado para ellos.",
+          "tax_no_allowances": "No se incluyen deducciones, créditos fiscales, otros ingresos, pérdidas compensables ni tasas comerciales o municipales.",
+          "tax_withheld_not_offset": "No se restan los impuestos ya retenidos ni los pagos a cuenta ya realizados, por lo que lo que queda por reservar puede ser menor.",
+          "tax_annualised_straight_line": "El escenario del año completo escala el año hasta hoy de forma lineal por días, sin estacionalidad.",
+          "tax_set_aside_not_tracked": "OpenTab no sabe cuánto dinero se ha reservado ya.",
+          "tax_minimum_income_not_modelled": "No se modela el ingreso mínimo que la administración presume para los autónomos, por lo que con un beneficio bajo el impuesto real puede ser mayor.",
+          "tax_contributions_double_counted": "Las cotizaciones a la seguridad social que también se registraron como gastos se cuentan dos veces."
         }
       },
       "state": {
