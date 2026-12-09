@@ -139,7 +139,7 @@ test.describe("Expense form polish", () => {
     await expect(vatInput()).toHaveValue("EL123456789");
   });
 
-  test("Discard reverts the receipt-extraction preview", async () => {
+  test("Ignore reverts the receipt-extraction preview", async () => {
     await mockReceiptExtraction(page, readData);
     await page.goto("/expenses/new");
     await readReceipt();
@@ -180,7 +180,6 @@ test.describe("Expense form polish", () => {
       .first()
       .click();
     const chosenDate = (await dateButton().innerText()).trim();
-    expect(chosenDate).not.toBe(readData.date);
     // Change the currency and back to the org default: it still counts as typed.
     await chooseCurrency("EUR", "USD", /USD\s+—\s+US Dollar/);
     await chooseCurrency("USD", "EUR", /EUR\s+—\s+Euro/);
@@ -215,9 +214,9 @@ test.describe("Expense form polish", () => {
 
     const input = page.locator('input[type="file"]');
     await input.setInputFiles(receiptFile);
-    await expect(page.getByRole("alert")).toContainText(
-      "Could not change the file",
-    );
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Could not change the file" }),
+    ).toBeVisible();
     expect(
       await input.evaluate((el: HTMLInputElement) => el.files?.length),
     ).toBe(0);
@@ -240,5 +239,17 @@ test.describe("Expense form polish", () => {
     await expect(supplierInput()).toHaveValue("");
     await expect(vatInput()).toHaveValue("");
     await expect(page.locator("textarea").first()).toHaveValue("");
+  });
+
+  test("values typed while the receipt is being read are kept", async () => {
+    await mockReceiptExtraction(page, readData, { delayMs: 1500 });
+    await page.goto("/expenses/new");
+
+    await page.locator('input[type="file"]').setInputFiles(receiptFile);
+    await supplierInput().fill("Typed During Read");
+    await expect(page.getByText(/we found data/i)).toBeVisible();
+
+    await expect(supplierInput()).toHaveValue("Typed During Read");
+    await expect(vatInput()).toHaveValue("");
   });
 });

@@ -50,7 +50,7 @@ interface AcceptInput {
   supplierMatch: { contactId: string } | null;
   data: ExtractedData;
   builtItems: LineItem[];
-  /** Fields the user changed themselves; both start with a value, so emptiness cannot tell. */
+  /** Date and currency the user changed. Both start with a value, so an empty check cannot tell whether the user set them. */
   userSet?: { date?: boolean; currency?: boolean };
 }
 
@@ -94,7 +94,7 @@ export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
     }
   }
 
-  if (data.date && !userSet.date) {
+  if (data.date && (!userSet.date || !state.expenseDate)) {
     snapshot.expenseDate = state.expenseDate;
     next.expenseDate = data.date;
     previewFields.add("expenseDate");

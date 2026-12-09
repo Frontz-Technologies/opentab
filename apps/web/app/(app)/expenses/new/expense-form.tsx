@@ -249,12 +249,42 @@ export function ExpenseForm({
     };
   }, [currencyCode, expenseDate, defaultCurrency]);
 
+  // The read takes seconds; applyAutofill runs after it from the render in
+  // which the file was picked. Read the form as it is now, not as it was.
+  const latestForm = useRef({
+    contactId,
+    supplierName,
+    supplierVat,
+    expenseDate,
+    currencyCode,
+    description,
+    categoryId,
+    items,
+    dateTouched,
+    currencyTouched,
+  });
+  useEffect(() => {
+    latestForm.current = {
+      contactId,
+      supplierName,
+      supplierVat,
+      expenseDate,
+      currencyCode,
+      description,
+      categoryId,
+      items,
+      dateTouched,
+      currencyTouched,
+    };
+  });
+
   function applyAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
     if (!data) return;
+    const cur = latestForm.current;
 
     const builtItems =
-      items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
+      cur.items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
         ? buildAutofilledLineItems({
             lineItems: data.lineItems,
             totalAmount: data.totalAmount,
@@ -266,14 +296,14 @@ export function ExpenseForm({
 
     const accepted = acceptExtractionPreview({
       state: {
-        contactId,
-        supplierName,
-        supplierVat,
-        expenseDate,
-        currencyCode,
-        description,
-        categoryId,
-        items,
+        contactId: cur.contactId,
+        supplierName: cur.supplierName,
+        supplierVat: cur.supplierVat,
+        expenseDate: cur.expenseDate,
+        currencyCode: cur.currencyCode,
+        description: cur.description,
+        categoryId: cur.categoryId,
+        items: cur.items,
       },
       defaultCurrency,
       defaultTaxRate,
@@ -281,7 +311,7 @@ export function ExpenseForm({
       supplierMatch: result.supplierMatch ?? null,
       data,
       builtItems,
-      userSet: { date: dateTouched, currency: currencyTouched },
+      userSet: { date: cur.dateTouched, currency: cur.currencyTouched },
     });
 
     setContactId(accepted.nextState.contactId);

@@ -222,12 +222,12 @@ export const RECEIPT_PNG = Buffer.from(
  * so no AI provider is called. The real upload still runs (attachment
  * metadata stays real); only `"extractedData":null` is swapped. The e2e
  * stack has no AI key, which is why the real response carries `null`.
- * Returns a function that removes the mock.
  */
 export async function mockReceiptExtraction(
   page: Page,
   data: Record<string, unknown>,
-): Promise<() => Promise<void>> {
+  options: { delayMs?: number } = {},
+): Promise<void> {
   const handler = async (route: Route) => {
     const request = route.request();
     if (
@@ -243,6 +243,9 @@ export async function mockReceiptExtraction(
     expect(body, "receipt upload should return an empty extraction").toContain(
       '"extractedData":null',
     );
+    expect(body).toContain(`"fileSize":${RECEIPT_PNG.length}`);
+    if (options.delayMs)
+      await new Promise((r) => setTimeout(r, options.delayMs));
     const headers = response.headers();
     delete headers["content-length"];
     delete headers["content-encoding"];
@@ -256,5 +259,4 @@ export async function mockReceiptExtraction(
     });
   };
   await page.route("**/expenses/new", handler);
-  return () => page.unroute("**/expenses/new", handler);
 }

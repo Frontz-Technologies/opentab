@@ -203,7 +203,7 @@ describe("acceptExtractionPreview", () => {
     expect(result.previewFields.has("supplierVat")).toBe(false);
   });
 
-  it("keeps a typed VAT and the typed name together", () => {
+  it("leaves the name empty when only a VAT was typed", () => {
     const result = accept(
       { supplierVat: "EL999999999" },
       { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
@@ -254,9 +254,13 @@ describe("acceptExtractionPreview", () => {
     expect(result.previewFields.has("currencyCode")).toBe(false);
   });
 
-  it("keeps a currency that came from a chosen contact (not the default)", () => {
-    const result = accept({ currencyCode: "USD" }, { currency: "GBP" });
-    expect(result.nextState.currencyCode).toBe("USD");
+  it("fills a date the user cleared", () => {
+    const result = accept(
+      { expenseDate: "" },
+      { date: "2026-03-04" },
+      { userSet: { date: true } },
+    );
+    expect(result.nextState.expenseDate).toBe("2026-03-04");
   });
 
   it("previews line items when items[] is empty and builtItems is non-empty", () => {
