@@ -220,6 +220,20 @@
             "source": "Registro sin emparejar"
           }
         },
+        "tax": {
+          "title": "Estimación de impuestos a reservar",
+          "profit": "Beneficio del año hasta hoy",
+          "setAsideToDate": "A reservar, hasta hoy",
+          "setAsideYear": "A reservar, escenario del año completo",
+          "status": {
+            "needs_settings": "Rellene su perfil fiscal en los ajustes para obtener una estimación.",
+            "entity_not_supported": "La estimación cubre solo a autónomos.",
+            "rules_not_available": "Todavía no hay normas fiscales disponibles para este año.",
+            "currency_not_supported": "La estimación requiere que la moneda del negocio sea el euro.",
+            "unsupported_country": "Las estimaciones de impuestos aún no están disponibles para este país."
+          },
+          "estimateNote": "Una estimación aproximada, no asesoramiento fiscal. Compruébela con su contable."
+        },
         "caveat": {
           "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
           "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
@@ -228,7 +242,19 @@
           "sync_error": "Una conexión falló en su última sincronización, así que pueden faltar documentos.",
           "period_open": "El periodo de IVA no ha terminado, así que las cifras aún pueden cambiar.",
           "vat_period_assumed": "No hay periodo de presentación de IVA, así que se suponen trimestres naturales.",
-          "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos."
+          "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
+          "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
+          "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
+          "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
+          "tax_expenses_all": "Todos los gastos registrados en OpenTab cuentan como deducibles, por fecha de gasto, sin límites por categoría. Los gastos van sin IVA solo cuando el negocio recupera el IVA.",
+          "tax_efka_not_deducted": "EFKA es el importe mensual de la categoría elegida por 12. No se resta de la renta imponible, por lo que el impuesto sobre la renta está sobrestimado.",
+          "tax_youth_relief_not_applied": "No se aplican los tipos reducidos para autónomos jóvenes, por lo que el impuesto sobre la renta está sobrestimado para ellos.",
+          "tax_no_allowances": "No se incluyen deducciones, créditos fiscales, otros ingresos, pérdidas compensables ni tasas comerciales o municipales.",
+          "tax_withheld_not_offset": "No se restan los impuestos ya retenidos ni los pagos a cuenta ya realizados, por lo que lo que queda por reservar puede ser menor.",
+          "tax_annualised_straight_line": "El escenario del año completo escala el año hasta hoy de forma lineal por días, sin estacionalidad.",
+          "tax_set_aside_not_tracked": "OpenTab no sabe cuánto dinero se ha reservado ya.",
+          "tax_minimum_income_not_modelled": "No se modela el ingreso mínimo que la administración presume para los autónomos, por lo que con un beneficio bajo el impuesto real puede ser mayor.",
+          "tax_contributions_double_counted": "Las cotizaciones a la seguridad social que también se registraron como gastos se cuentan dos veces."
         }
       },
       "state": {

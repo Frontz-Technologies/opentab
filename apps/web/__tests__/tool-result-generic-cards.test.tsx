@@ -120,6 +120,19 @@ const search = {
   meta,
 };
 
+const tax = {
+  status: "ok",
+  yearToDate: { from: "2026-01-01", to: "2026-07-14", profit: 20000 },
+  scenarios: {
+    yearToDate: { setAsideNow: 4200.5 },
+    annualised: { setAsideNow: 8100 },
+  },
+  meta: {
+    ...meta,
+    caveats: [{ code: "tax_rules_unreviewed", text: "English only" }],
+  },
+};
+
 function show(toolName: string, output: unknown, messages = en, locale = "en") {
   const errors: string[] = [];
   const view = render(
@@ -155,6 +168,7 @@ describe("generic card", () => {
     ["get_vat_position", vat, "VAT position"],
     ["get_sync_status", sync, "Connector sync"],
     ["search_documents", search, "Documents found"],
+    ["get_tax_set_aside", tax, "Tax set-aside estimate"],
   ])(
     "%s renders in en, el and es without a missing string",
     (tool, out, title) => {
@@ -172,6 +186,14 @@ describe("generic card", () => {
       }
     },
   );
+
+  it("shows the tax estimate as an estimate with its caveat in the user's language", () => {
+    const { container } = show("get_tax_set_aside", tax, el, "el");
+    const text = container.textContent ?? "";
+    expect(text).toContain("πρόχειρη εκτίμηση");
+    expect(text).toContain("δεν έχουν ελεγχθεί από λογιστή");
+    expect(text).not.toContain("English only");
+  });
 
   it("shows the amounts basis only on cards about amounts", () => {
     const basis = /by (expense|issue) date/;

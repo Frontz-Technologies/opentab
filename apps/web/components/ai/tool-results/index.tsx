@@ -5,7 +5,13 @@ import type { z } from "zod";
 import { ClientsCard } from "./clients-card";
 import { ExpenseCard } from "./expense-card";
 import { GenericToolCard } from "./generic-card";
-import { exceptionsView, searchView, syncView, vatView } from "./generic-views";
+import {
+  exceptionsView,
+  searchView,
+  syncView,
+  taxView,
+  vatView,
+} from "./generic-views";
 import { RevenueCard } from "./revenue-card";
 import { UnpaidCard } from "./unpaid-card";
 import { clientsView, expenseView, revenueView, unpaidView } from "./views";
@@ -28,6 +34,7 @@ export const TOOL_CARDS: Record<string, Entry> = {
   get_vat_position: { view: vatView, Card: GenericToolCard as never },
   get_sync_status: { view: syncView, Card: GenericToolCard as never },
   search_documents: { view: searchView, Card: GenericToolCard as never },
+  get_tax_set_aside: { view: taxView, Card: GenericToolCard as never },
 };
 
 /** One bad card must not take the thread down: it renders `fallback`. */

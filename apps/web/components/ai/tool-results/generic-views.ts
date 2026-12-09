@@ -215,3 +215,61 @@ export const searchView = z
       meta: d.meta,
     }),
   );
+
+const taxScenario = z.object({ setAsideNow: z.number() });
+
+export const taxView = z
+  .object({
+    status: z.enum([
+      "ok",
+      "needs_settings",
+      "entity_not_supported",
+      "rules_not_available",
+      "currency_not_supported",
+      "unsupported_country",
+    ]),
+    yearToDate: z.object({ from: date, to: date, profit: z.number() }),
+    scenarios: z
+      .object({
+        yearToDate: taxScenario,
+        annualised: taxScenario.nullable(),
+      })
+      .nullable(),
+    meta: metaView,
+  })
+  .transform((d): GenericCard => {
+    const { currency } = d.meta;
+    const s = d.scenarios;
+    return {
+      title: "tax.title",
+      period: { start: d.yearToDate.from, end: d.yearToDate.to },
+      showBasis: false,
+      figures: [
+        { label: "tax.profit", cell: money(d.yearToDate.profit, currency) },
+        ...(s
+          ? [
+              {
+                label: "tax.setAsideToDate",
+                cell: money(s.yearToDate.setAsideNow, currency),
+                estimate: true,
+              },
+            ]
+          : []),
+        ...(s?.annualised
+          ? [
+              {
+                label: "tax.setAsideYear",
+                cell: money(s.annualised.setAsideNow, currency),
+                estimate: true,
+              },
+            ]
+          : []),
+      ],
+      rows: [],
+      notes: [
+        ...(d.status === "ok" ? [] : [{ key: `tax.status.${d.status}` }]),
+        { key: "tax.estimateNote" },
+      ],
+      meta: d.meta,
+    };
+  });
