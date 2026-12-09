@@ -309,7 +309,7 @@ export function CreditNoteForm({
         {items.map((item, idx) => (
           <div
             key={idx}
-            className="grid grid-cols-3 sm:grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
+            className="grid grid-cols-[3rem_1fr_3.5rem] sm:grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
           >
             <Input
               className="col-span-3 sm:col-span-1"

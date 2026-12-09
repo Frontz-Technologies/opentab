@@ -178,6 +178,17 @@ test.describe("Phone and tablet layout", () => {
     }
   }
 
+  test("a credit note price is fully visible at 320 px in Greek", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/credit-notes/new");
+    const price = page.locator("#cn-item-price-0");
+    await price.fill("1250.50");
+    await price.blur();
+    const cut = await price.evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(cut, "the price is cut off inside its input").toBe(false);
+  });
+
   test("the issue date does not break across lines at 320 px in Greek", async () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
