@@ -3,35 +3,31 @@ name: opentab
 services:
   web:
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
-    pull_policy: always
+    pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: always
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${OPENTAB_PORT:-3000}:3000"
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
       REDIS_URL: redis://redis:6379
-      APP_URL: ${APP_URL}
-      NEXT_PUBLIC_APP_URL: ${APP_URL}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
-      BETTER_AUTH_URL: ${APP_URL}
+      APP_URL: ${APP_URL:?Set APP_URL to the origin users will open}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       PUBLIC_REGISTRATION: ${PUBLIC_REGISTRATION:-off}
-      EINVOICING_DIRECT_SUBMISSION: ${EINVOICING_DIRECT_SUBMISSION:-on}
-      EMAIL_DRIVER: smtp
-      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST}
-      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT}
-      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER}
-      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD}
-      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-OpenTab}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
-      AI_ENCRYPTION_KEY: ${AI_ENCRYPTION_KEY}
-      S3_REGION: ${S3_REGION}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ENDPOINT: ${S3_ENDPOINT}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+      AI_ENCRYPTION_KEY: ${AI_ENCRYPTION_KEY:?Set AI_ENCRYPTION_KEY}
+      S3_REGION: ${S3_REGION:?Set the uploads bucket region}
+      S3_BUCKET: ${S3_BUCKET:?Set the uploads bucket name}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set the uploads bucket S3 endpoint}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set the uploads bucket access key}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set the uploads bucket secret key}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       GOTENBERG_URL: http://gotenberg:3000
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
@@ -52,6 +48,7 @@ services:
       LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
       LEGAL_COOKIES_URL: ${LEGAL_COOKIES_URL:-}
       LEGAL_DPA_URL: ${LEGAL_DPA_URL:-}
+      EINVOICING_DIRECT_SUBMISSION: ${EINVOICING_DIRECT_SUBMISSION:-on}
     depends_on:
       db:
         condition: service_healthy
@@ -70,36 +67,37 @@ services:
 
   worker:
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
-    pull_policy: always
+    pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: always
     command: ["pnpm", "worker"]
+    # The image's healthcheck probes the web server, which this service never runs.
+    healthcheck:
+      disable: true
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
       REDIS_URL: redis://redis:6379
-      APP_URL: ${APP_URL}
-      NEXT_PUBLIC_APP_URL: ${APP_URL}
-      EMAIL_DRIVER: smtp
-      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST}
-      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT}
-      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER}
-      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD}
-      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS}
+      APP_URL: ${APP_URL:?Set APP_URL to the origin users will open}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-OpenTab}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
-      AI_ENCRYPTION_KEY: ${AI_ENCRYPTION_KEY}
-      S3_REGION: ${S3_REGION}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ENDPOINT: ${S3_ENDPOINT}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+      AI_ENCRYPTION_KEY: ${AI_ENCRYPTION_KEY:?Set AI_ENCRYPTION_KEY}
+      S3_REGION: ${S3_REGION:?Set the uploads bucket region}
+      S3_BUCKET: ${S3_BUCKET:?Set the uploads bucket name}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set the uploads bucket S3 endpoint}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set the uploads bucket access key}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set the uploads bucket secret key}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
-      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET}
-      BACKUP_S3_REGION: ${BACKUP_S3_REGION}
-      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT}
-      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY}
-      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY}
-      BACKUP_AGE_PUBLIC_KEY: ${BACKUP_AGE_PUBLIC_KEY}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      BACKUP_AGE_PUBLIC_KEY: ${BACKUP_AGE_PUBLIC_KEY:-}
       BACKUP_MODE: ${BACKUP_MODE:-database}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       AI_API_KEY: ${AI_API_KEY:-}
@@ -127,10 +125,12 @@ services:
     # with the schema as it was. Needs a database made by migrations; one made
     # by `db:push` has no history and is refused ("already exists").
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
-    pull_policy: always
+    pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: "no"
     working_dir: /app/packages/db
     command: ["pnpm", "db:migrate"]
+    healthcheck:
+      disable: true
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-opentab}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opentab}
     depends_on:
@@ -143,12 +143,17 @@ services:
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-opentab}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-opentab}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      # Use TCP so the temporary socket-only initialization server does not pass.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -186,11 +191,12 @@ services:
       - "--api-timeout=60s"
 
   glitchtip:
+    profiles: [monitoring]
     image: glitchtip/glitchtip:6
     pull_policy: always
     restart: always
-    expose:
-      - "8000"
+    ports:
+      - "127.0.0.1:${GLITCHTIP_PORT:-8000}:8000"
     environment:
       # Default boot mode is "Web only" — accepts /api/1/store/ events but
       # never processes them (task_id: null, issues never created). Setting
@@ -201,11 +207,11 @@ services:
       # GlitchTip 6 expects VALKEY_URL (Valkey is the Redis fork upstream uses).
       # Redis 7 is wire-compatible, so we point at the existing redis service.
       VALKEY_URL: redis://redis:6379
-      SECRET_KEY: ${GLITCHTIP_SECRET_KEY}
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-}
       PORT: "8000"
-      EMAIL_URL: smtp://${EMAIL_SMTP_USER}:${EMAIL_SMTP_PASSWORD}@${EMAIL_SMTP_HOST}:${EMAIL_SMTP_PORT}
-      DEFAULT_FROM_EMAIL: ${EMAIL_FROM_ADDRESS}
-      GLITCHTIP_DOMAIN: ${GLITCHTIP_URL}
+      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-smtp://${EMAIL_SMTP_USER:-}:${EMAIL_SMTP_PASSWORD:-}@${EMAIL_SMTP_HOST:-}:${EMAIL_SMTP_PORT:-587}}
+      DEFAULT_FROM_EMAIL: ${EMAIL_FROM_ADDRESS:-}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_URL:-}
       ENABLE_USER_REGISTRATION: "false"
     # GlitchTip's image ships no curl/wget but Python is always present
     # (it's a Django app). We probe localhost:8000 with stdlib urllib so

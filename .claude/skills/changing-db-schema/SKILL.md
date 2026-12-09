@@ -20,7 +20,7 @@ Unit tests run on PGlite, which is built from raw SQL in `pushSchema()` in `pack
 
 ## 3. Apply to real databases
 
-- Deploys run the committed migrations: `docker/entrypoint.sh`, the compose `db-sync` service and the e2e workflow call `pnpm --filter @opentab/db db:migrate`. A schema change without its generated migration never reaches production.
+- Deploys run the committed migrations: the compose `db-sync` service and the e2e workflow call `pnpm --filter @opentab/db db:migrate`. A schema change without its generated migration never reaches production.
 - After every schema change run `pnpm db:generate` and commit the new SQL and `meta/` files in `packages/db/migrations/`. Read the generated SQL before committing.
 - On a conflict in `packages/db/migrations/meta/` (another branch merged a migration first): take main's files, delete your migration, and run `pnpm db:generate` again. The migrator skips a migration whose `when` in `_journal.json` is not later than the newest applied one; `migrations.test.ts` checks this.
 - A change that loses data (drop or rename column, narrowing a type) is written by hand in the generated SQL, for example copy the data before the drop, and flagged in the pull request. Migrations run in one transaction, so a failing one leaves the schema as it was.

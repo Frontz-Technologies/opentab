@@ -2,6 +2,8 @@ name: E2E
 
 on:
   pull_request:
+  # The merge queue tests each pull request combined with the latest main.
+  merge_group:
   # Two pull requests can each pass alone and break together, so main is tested too.
   push:
     branches: [main]
@@ -75,6 +77,8 @@ jobs:
       REDIS_URL: redis://localhost:6379
       GOTENBERG_URL: http://localhost:3100
       BETTER_AUTH_SECRET: e2e-test-secret-at-least-32-chars!
+      # Each test account signs up from its own address (see e2e/fixtures.ts).
+      TRUSTED_PROXIES: 127.0.0.1
       ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
       AI_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -90,6 +94,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Two commits: on a pull request HEAD is the merge of the base and the
+          # branch, and its first parent is the base. The repeat step compares to it.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
 
@@ -116,6 +124,15 @@ jobs:
             sleep 2
           done
           echo "app did not become healthy"; cat app.log; exit 1
+
+      - name: Repeat changed specs
+        # A spec that passes only on a retry is flaky. Run the specs this pull
+        # request changes (and the specs that import a changed file) three times
+        # with no retries, so one bad run fails the check. HEAD^1 is the base as
+        # it was when the merge commit was made, so a later merge to main, or a
+        # re-run, does not add specs this pull request never touched.
+        if: github.event_name == 'pull_request'
+        run: pnpm e2e --only-changed=HEAD^1 --repeat-each=3 --retries=0 --pass-with-no-tests
 
       - name: Run Playwright
         run: pnpm e2e
