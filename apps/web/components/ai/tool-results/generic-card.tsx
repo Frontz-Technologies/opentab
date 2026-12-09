@@ -45,15 +45,9 @@ export function GenericToolCard({ data }: { data: GenericData }) {
 
   const rows = data.rows.slice(0, SHOWN_ROWS);
   const hidden = (data.totalRows ?? data.rows.length) - rows.length;
-  const caveats = data.meta.caveats.map((c) =>
-    t.has(`caveat.${c.code}`) ? t(`caveat.${c.code}`) : c.text,
-  );
-  const notes = [
-    ...data.notes.map((n) =>
-      t.has(n.key) ? t(n.key, { count: n.count ?? 0 }) : "",
-    ),
-    ...caveats,
-  ].filter(Boolean);
+  const notes = data.notes
+    .map((n) => (t.has(n.key) ? t(n.key, { count: n.count ?? 0 }) : ""))
+    .filter(Boolean);
 
   return (
     <CardShell

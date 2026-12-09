@@ -43,6 +43,14 @@ const count = (value: number): Cell => ({ kind: "count", value });
 const book = (v: string | null | undefined, fallback: string): Text =>
   v ? { text: v } : { t: fallback };
 
+/** A stored decimal string as a money cell; text when it is not a number; none when empty. */
+function amountCell(amount: string | null, currency: string | null) {
+  if (amount === null || amount.trim() === "") return undefined;
+  return currency && Number.isFinite(Number(amount))
+    ? money(Number(amount), currency)
+    : ({ kind: "text", value: amount } as const);
+}
+
 const ISSUE_KINDS = [
   "missing_receipt",
   "missing_category",
@@ -116,6 +124,7 @@ export const vatView = z
     return {
       title: "vat.title",
       period: d.period,
+      showBasis: false,
       figures: f
         ? [
             { label: "vat.output", cell: money(f.totalOutput, currency) },
@@ -186,7 +195,7 @@ export const searchView = z
         date: date.nullable(),
         number: z.string().nullable(),
         counterparty: z.string().nullable(),
-        amount: z.string(),
+        amount: z.string().nullable(),
         currency: z.string().nullable(),
       }),
     ),
@@ -203,12 +212,7 @@ export const searchView = z
           { t: `search.type.${x.type}` },
           ...(x.date ? [{ text: x.date }] : []),
         ],
-        cell:
-          x.currency &&
-          x.amount.trim() !== "" &&
-          Number.isFinite(Number(x.amount))
-            ? money(Number(x.amount), x.currency)
-            : { kind: "text", value: x.amount },
+        cell: amountCell(x.amount, x.currency),
         href: safeHref(x),
       })),
       notes: [],

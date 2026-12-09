@@ -136,8 +136,11 @@ test.describe("AI chat tool results", () => {
 
   for (const [tool, title] of [
     ["get_expense_breakdown", "Expenses by category"],
+    ["list_expense_exceptions", "Expenses to check"],
     ["get_vat_position", "VAT position"],
     ["get_sync_status", "Connector sync"],
+    ["search_documents", "Documents found"],
+    ["get_tax_set_aside", "Tax set-aside estimate"],
   ]) {
     test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 700 });
@@ -151,6 +154,9 @@ test.describe("AI chat tool results", () => {
       await expect(bubble).not.toContainText(tool);
       const box = await card.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(375);
     });
   }
 

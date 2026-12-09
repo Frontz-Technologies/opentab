@@ -25,6 +25,7 @@ const HOSTILE = '<img src=x onerror="alert(1)"> javascript:alert(2)';
 const meta = {
   currency: "EUR",
   timeZone: "Europe/Athens",
+  asOfDate: "2026-07-15",
   basis: { dateField: "expense_date", amounts: "net_excl_vat" },
   sources: [],
   sourceCount: 2,
@@ -116,6 +117,15 @@ const search = {
       amount: "9.00",
       currency: null,
     },
+    {
+      type: "source",
+      id: ID,
+      date: null,
+      number: "N-1",
+      counterparty: null,
+      amount: null,
+      currency: null,
+    },
   ],
   meta,
 };
@@ -205,10 +215,12 @@ describe("generic card", () => {
     }
     for (const [tool, out] of [
       ["list_expense_exceptions", exceptions],
-      ["get_vat_position", vat],
     ] as const) {
       expect(show(tool, out).container.textContent).toMatch(basis);
     }
+    expect(show("get_vat_position", vat).container.textContent).not.toMatch(
+      basis,
+    );
   });
 
   it("shows book text as plain text and links only real record ids", () => {
@@ -244,6 +256,29 @@ describe("generic card", () => {
     expect(text).toContain("εικασία");
     expect(text).not.toContain("English only");
     expect(text).toContain("Shown as sent");
+  });
+
+  it("shows a document without an amount as a row with no figure", () => {
+    const { container, errors } = show("search_documents", search);
+    expect(errors).toEqual([]);
+    expect(container.querySelector('[data-testid="fallback"]')).toBeNull();
+    const rows = [...container.querySelectorAll("ul li")].filter((li) =>
+      (li.textContent ?? "").includes("N-1"),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).not.toMatch(/\d,\d\d|null|undefined/);
+  });
+
+  it("shows each caveat once, translated, on every card", () => {
+    for (const [tool, out] of [
+      ["get_expense_breakdown", expenses],
+      ["list_expense_exceptions", exceptions],
+      ["get_vat_position", vat],
+    ] as const) {
+      const text = show(tool, out).container.textContent ?? "";
+      expect(text.split("are a guess").length - 1).toBe(1);
+      expect(text).toContain("Shown as sent");
+    }
   });
 
   it("says how many rows are not shown", () => {
