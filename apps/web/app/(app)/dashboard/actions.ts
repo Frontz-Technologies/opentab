@@ -26,6 +26,12 @@ import { loadVatCardData } from "./vat-card-data";
 const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
   r.status === "fulfilled" ? r.value : fallback;
 
+/** Last year's total, unless the current one didn't load: nothing to compare. */
+const lastYearTotal = (
+  currentFailed: boolean,
+  prev: { total: number } | null,
+) => (currentFailed ? null : (prev?.total ?? null));
+
 export async function getDashboardData(
   period: PeriodKey,
 ): Promise<DashboardData & { insights: InsightCard[] }> {
@@ -134,11 +140,11 @@ export async function getDashboardData(
       const insights = generateInsights({
         revenue: {
           total: rev.total,
-          previousTotal: prevRev?.total ?? null,
+          previousTotal: lastYearTotal(failed[0], prevRev),
         },
         expenses: {
           total: exp.total,
-          previousTotal: prevExp?.total ?? null,
+          previousTotal: lastYearTotal(failed[1], prevExp),
           byCategory: expensesByCategory,
         },
         outstanding: {

@@ -215,7 +215,11 @@ export function DashboardClient({
           {data.expensesByCategory.length > 0 ? (
             <ExpenseCategoryDonut
               data={data.expensesByCategory}
-              totalExpenses={data.expenses.value}
+              totalExpenses={
+                expenses.unavailable
+                  ? data.expensesByCategory.reduce((n, r) => n + r.total, 0)
+                  : expenses.value
+              }
               currency={currency}
             />
           ) : (

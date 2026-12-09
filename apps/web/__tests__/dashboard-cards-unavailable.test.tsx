@@ -46,13 +46,14 @@ const WORKING: Cards = {
   },
 };
 
-const FAILED = { value: 0, unavailable: true };
+// The numbers a failed query's zero would produce downstream must stay hidden.
+const FAILED = { value: 0, unavailable: true, changePercent: -100 };
 
 function renderCards(overrides: Partial<Cards>) {
   const data: DashboardData = {
     period: "month",
     expensesExcludeVat: true,
-    comparisonLabel: null,
+    comparisonLabel: "vs same dates last year",
     cashFlow: { revenue: [], expenses: [] },
     revenueByClient: [],
     expensesByCategory: [],
@@ -80,7 +81,7 @@ describe("a dashboard card whose query failed", () => {
     ["outstanding", { outstanding: { ...WORKING.outstanding, ...FAILED } }],
     [
       "netProfit",
-      { netProfit: { ...WORKING.netProfit, ...FAILED, marginPercent: null } },
+      { netProfit: { ...WORKING.netProfit, ...FAILED, marginPercent: 100 } },
     ],
   ] as const)("%s shows a dash and the error line, no amount", (name, bad) => {
     const cards = renderCards(bad as Partial<Cards>);
@@ -88,6 +89,8 @@ describe("a dashboard card whose query failed", () => {
     expect(failed.getByText(ERROR)).toBeTruthy();
     expect(failed.getByTestId("kpi-value").textContent).toBe("–");
     expect(failed.queryByText(/0[,.]00/)).toBeNull();
+    expect(failed.queryByText(/100\.0%|margin/)).toBeNull();
+    expect(failed.queryByText(/same dates/)).toBeNull();
     expect(failed.queryByText(/nothing pending|incl\. VAT/)).toBeNull();
     // The other cards still show their figures.
     for (const other of Object.keys(cards).filter((k) => k !== name)) {

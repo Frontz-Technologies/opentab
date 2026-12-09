@@ -16,7 +16,8 @@ import {
   INVOICE_STATUS as S,
 } from "@opentab/db/schema";
 
-const { dbHolder, failing } = vi.hoisted(() => ({
+const { dbHolder, failing, revenueCalls } = vi.hoisted(() => ({
+  revenueCalls: { n: 0 },
   dbHolder: { current: null as unknown },
   failing: new Set<string>(),
 }));
@@ -50,7 +51,12 @@ vi.mock("@/lib/reports/queries", async (importOriginal) => {
       failing.has(name) ? Promise.reject(new Error("db down")) : fn(...args);
   return {
     ...actual,
-    getRevenue: maybeFail("revenue", actual.getRevenue),
+    // "revenue-current" fails only the first call: the current period, not
+    // the comparison with last year.
+    getRevenue: (...args: Parameters<typeof actual.getRevenue>) =>
+      failing.has("revenue-current") && revenueCalls.n++ === 0
+        ? Promise.reject(new Error("db down"))
+        : maybeFail("revenue", actual.getRevenue)(...args),
     getExpenseTotal: maybeFail("expenses", actual.getExpenseTotal),
     getOutstanding: maybeFail("outstanding", actual.getOutstanding),
   };
@@ -58,10 +64,12 @@ vi.mock("@/lib/reports/queries", async (importOriginal) => {
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 
+type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 const ORG = "11111111-1111-4111-8111-111111111111";
 
 describe("dashboard data when a card's query fails", () => {
   let teardown: () => Promise<void>;
+  let contactId: string;
 
   beforeAll(async () => {
     const created = await createTestDb();
@@ -80,6 +88,7 @@ describe("dashboard data when a card's query fails", () => {
       .insert(contacts)
       .values({ orgId: ORG, displayName: "Client" })
       .returning();
+    contactId = c.id;
     const today = new Date().toISOString().slice(0, 10);
     await created.db.insert(invoices).values({
       orgId: ORG,
@@ -97,7 +106,10 @@ describe("dashboard data when a card's query fails", () => {
       dueDate: today,
     });
   }, 60_000);
-  afterEach(() => failing.clear());
+  afterEach(() => {
+    failing.clear();
+    revenueCalls.n = 0;
+  });
   afterAll(async () => {
     await teardown();
   });
@@ -142,5 +154,29 @@ describe("dashboard data when a card's query fails", () => {
     expect(data.netProfit.unavailable).toBe(true);
     expect(data.revenue.unavailable).toBe(false);
     expect(data.revenue.value).toBe(100);
+  });
+
+  it("shows no revenue-trend insight when revenue failed", async () => {
+    // Last year's same dates had revenue; the current figure did not load.
+    const lastYear = new Date();
+    lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 1);
+    await (dbHolder.current as TestDb).insert(invoices).values({
+      orgId: ORG,
+      contactId,
+      contactName: "Client",
+      invoiceNumber: "INV-OLD",
+      currencyCode: "EUR",
+      exchangeRate: "1.000000",
+      subtotal: "100.00",
+      taxAmount: "0.00",
+      total: "100.00",
+      balance: "0.00",
+      status: S.PAID,
+      issueDate: lastYear.toISOString().slice(0, 10),
+    });
+    failing.add("revenue-current");
+    const data = await getDashboardData("30days");
+    expect(data.revenue.unavailable).toBe(true);
+    expect(data.insights.map((i) => i.id)).not.toContain("revenue-trend");
   });
 });
