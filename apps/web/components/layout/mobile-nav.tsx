@@ -60,7 +60,7 @@ export function MobileNav({
             >
               <Icon className="h-[22px] w-[22px]" />
               <span
-                className={`font-label text-[10px] uppercase tracking-wider leading-none ${
+                className={`font-label text-[10px] max-[359px]:text-[9px] max-[359px]:tracking-tight uppercase tracking-wider leading-none ${
                   isActive ? "font-bold" : ""
                 }`}
               >

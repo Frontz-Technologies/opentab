@@ -174,7 +174,7 @@ export default async function InvoiceDetailPage({
         </div>
       </div>
 
-      <div className="bg-surface-container rounded-xl p-6">
+      <div className="bg-surface-container rounded-xl p-6 overflow-x-auto">
         <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
           {t("lineItems")}
         </h3>
