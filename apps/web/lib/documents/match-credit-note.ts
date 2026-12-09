@@ -7,12 +7,12 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { withinDays } from "./date-window";
+import { acceptedNumbers, acceptedTotals, cents } from "./match-invoice";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
 const CANDIDATE_LIMIT = 1000;
-const AMOUNT = /^\d{1,13}(\.\d{1,2})?$/;
 
 /** What an issued credit note record is compared with: the org's credit notes. */
 export type CreditNoteMatch =
@@ -23,37 +23,6 @@ export type CreditNoteMatch =
       method: (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
     }
   | { kind: "possible_duplicate" | "number_conflict"; creditNoteId: string };
-
-const cents = (value: string | null | undefined) =>
-  Math.round(Number(value ?? "0") * 100);
-
-/**
- * The totals a credit note may carry for this record: the amount of the
- * document, or that amount less the withheld part (as for invoices).
- */
-function acceptedTotals(row: InboundDocument): number[] {
-  const own = cents(row.amount);
-  const summary = (
-    row.rawPayloadJson as { invoiceSummary?: { totalWithheldAmount?: unknown } }
-  )?.invoiceSummary;
-  const withheld = summary?.totalWithheldAmount;
-  return typeof withheld === "string" &&
-    AMOUNT.test(withheld) &&
-    cents(withheld) > 0 &&
-    cents(withheld) <= own
-    ? [own, own - cents(withheld)]
-    : [own];
-}
-
-/** The printed number, and the bare number (the series is not always part of it). */
-function acceptedNumbers(row: InboundDocument): string[] {
-  const aa = (row.rawPayloadJson as { invoiceHeader?: { aa?: unknown } })
-    ?.invoiceHeader?.aa;
-  return [
-    row.documentNumberNormalized ?? "",
-    typeof aa === "string" ? normalizeDocumentNumber(aa) : "",
-  ].filter((n, i, all) => n !== "" && all.indexOf(n) === i);
-}
 
 /**
  * Compares an issued credit note record with the credit notes of the same
