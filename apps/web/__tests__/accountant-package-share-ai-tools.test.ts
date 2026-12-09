@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { buildToolContext } from "@/lib/tool-catalogue";
 
 vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({}));
@@ -9,10 +10,20 @@ describe("AI tools and the accountant share link", () => {
     const { createTools } = await import("@/lib/ai/tools");
     for (const role of ["owner", "admin", "member", "accountant"] as const) {
       const names = Object.keys(
-        createTools("org-1", { role, countryCode: "GR" }),
+        createTools(
+          buildToolContext({
+            orgId: "org-1",
+            userId: "user-1",
+            locale: "en",
+            countryCode: "GR",
+            baseCurrency: "EUR",
+            role,
+          }),
+          { role, countryCode: "GR" },
+        ),
       );
       // Control: the registry is not empty and the filter can see names.
-      expect(names).toContain("getRevenueSummary");
+      expect(names).toContain("get_revenue_summary");
       expect(
         names.filter((n) => /share|package|email|revoke/i.test(n)),
       ).toEqual([]);
