@@ -25,6 +25,24 @@ const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
 
+// Scope the parent-invoice lookup by orgId. cn.invoiceId is a
+// foreign-key field that the create/update flow does not validate
+// as same-org (the schema accepts any UUID). Without the orgId
+// clause, an attacker who set cn.invoiceId to another org's invoice
+// would see that org's invoice number rendered in the credit-note
+// detail page.
+async function getLinkedInvoiceNumber(
+  invoiceId: string | null,
+  orgId: string,
+): Promise<string | null> {
+  if (!invoiceId) return null;
+  const [inv] = await db
+    .select({ invoiceNumber: invoices.invoiceNumber })
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
+  return inv?.invoiceNumber ?? null;
+}
+
 export default async function CreditNoteDetailPage({
   params,
 }: {
@@ -48,22 +66,10 @@ export default async function CreditNoteDetailPage({
     .where(eq(creditNoteItems.creditNoteId, id))
     .orderBy(asc(creditNoteItems.sortOrder));
 
-  // Scope the parent-invoice lookup by orgId. cn.invoiceId is a
-  // foreign-key field that the create/update flow does not validate
-  // as same-org (the schema accepts any UUID). Without the orgId
-  // clause, an attacker who set cn.invoiceId to another org's invoice
-  // would see that org's invoice number rendered in the credit-note
-  // detail page.
-  let linkedInvoiceNumber: string | null = null;
-  if (cn.invoiceId) {
-    const [inv] = await db
-      .select({ invoiceNumber: invoices.invoiceNumber })
-      .from(invoices)
-      .where(
-        and(eq(invoices.id, cn.invoiceId), eq(invoices.orgId, session.org.id)),
-      );
-    linkedInvoiceNumber = inv?.invoiceNumber ?? null;
-  }
+  const linkedInvoiceNumber = await getLinkedInvoiceNumber(
+    cn.invoiceId,
+    session.org.id,
+  );
 
   const statusLabels: Record<number, string> = {
     [CREDIT_NOTE_STATUS.DRAFT]: t("statusDraft"),
