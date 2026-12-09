@@ -633,6 +633,22 @@
     "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
     "modelHintRequestyEu": "Use identificadores de modelo que terminen en @eu para mantener el procesamiento en la UE.",
     "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso.",
+    "privacy": {
+      "title": "Qué se envía al proveedor de IA",
+      "chatTitle": "Chat",
+      "chat": "Cada mensaje envía toda la conversación guardada al proveedor, con el nombre de tu organización, el país, la moneda, el mes de inicio del ejercicio fiscal, tu idioma y la fecha de hoy. También envía lo que el asistente consulta para responder, como nombres de clientes con totales, totales por categoría, totales de IVA y de importes impagados, y datos de borradores.",
+      "receiptsTitle": "Recibos",
+      "receipts": "El archivo del recibo y los nombres de tus categorías de gastos.",
+      "mailTitle": "Documentos de correo",
+      "mail": "Solo el archivo adjunto. El texto del correo, los asuntos y los remitentes nunca se envían.",
+      "csvTitle": "Importación CSV",
+      "csv": "Los nombres de las columnas y el tipo de importación, con hasta 3 valores de muestra por columna, cada uno recortado a 32 caracteres, para hasta 25 columnas que no se pudieron emparejar. Las muestras pueden contener nombres, correos electrónicos o números de IVA. Esto empieza solo, justo después de subir un archivo.",
+      "offTitle": "Cuando el interruptor está desactivado",
+      "offNoKey": "No se envía nada mientras «Habilitar asistente de IA» esté desactivado.",
+      "offEnvKey": "Esta instalación define su propia clave de IA, así que algunas funciones de IA pueden funcionar con el interruptor desactivado. Las sugerencias de columnas y la lectura del correo siguen el interruptor una vez guardados los ajustes de IA.",
+      "euTitle": "Procesamiento dentro de la UE",
+      "eu": "Elige el proveedor «Requesty EU» y usa IDs de modelo que terminen en @eu."
+    },
     "testError": {
       "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
       "auth_failed": "El punto de acceso rechazó la clave API.",

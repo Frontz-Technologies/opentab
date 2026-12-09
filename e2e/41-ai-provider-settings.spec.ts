@@ -70,4 +70,15 @@ test.describe("AI provider settings", () => {
       page.getByRole("combobox", { name: "Provider" }),
     ).toContainText("OpenRouter");
   });
+
+  test("the page says what goes to the AI provider", async () => {
+    await page.goto("/settings/integrations/ai");
+    await expect(
+      page.getByRole("heading", { name: "What goes to the AI provider" }),
+    ).toBeVisible();
+    for (const name of ["Chat", "Receipts", "Mail documents", "CSV import"]) {
+      await expect(page.getByRole("heading", { name })).toBeVisible();
+    }
+    await expect(page.getByText(/Requesty EU/).first()).toBeVisible();
+  });
 });
