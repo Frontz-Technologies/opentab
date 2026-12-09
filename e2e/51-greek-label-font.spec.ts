@@ -98,7 +98,9 @@ test.describe("Label fonts draw Greek with Inter", () => {
     await loginTestUser(page);
   });
 
-  test("Greek letters use Inter, whatever the class", async ({ page }) => {
+  test("Greek letters use Inter or JetBrains Mono, never Arial or a serif", async ({
+    page,
+  }) => {
     await setLocale(page, "el");
     await page.goto("/dashboard");
     await addSamples(page, GREEK);
@@ -107,7 +109,8 @@ test.describe("Label fonts draw Greek with Inter", () => {
       const fonts = await expectDrawn(
         cdp,
         `#sample-${s.id}`,
-        /Inter/,
+        // The mono font ships Greek itself, so it keeps drawing its own Greek.
+        s.cls === "font-mono" ? /Inter|JetBrains Mono/ : /Inter/,
         `${s.cls} in Greek`,
       );
       expect(fonts.join(", "), `${s.cls} in Greek`).not.toMatch(
