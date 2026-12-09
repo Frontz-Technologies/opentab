@@ -40,6 +40,7 @@ vi.mock("@/lib/session", () => ({
 
 import { getPnlReport } from "@/app/(app)/reports/actions";
 import { getCountryProvider } from "@/lib/country";
+import { getTaxSetAside } from "@/lib/tool-catalogue/tools/get-tax-set-aside";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import {
   annualise,
@@ -449,6 +450,14 @@ describe("get_tax_set_aside", () => {
       expect(out.scenarios.yearToDate.efkaForYear).toBe(4126.56);
       const codes = out.meta.caveats.map((c: { code: string }) => c.code);
       expect(codes).toContain("tax_rules_prior_year");
+    });
+
+    it("tells the model to name the rules year, after the status rules", () => {
+      const d = getTaxSetAside.description;
+      expect(d).toContain("If rules.fallback is true");
+      expect(d.indexOf("If rules.fallback")).toBeGreaterThan(
+        d.indexOf("Only status ok has tax amounts"),
+      );
     });
 
     it("does not flag the fallback in the rules year", async () => {
