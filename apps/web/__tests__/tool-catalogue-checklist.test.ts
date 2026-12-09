@@ -202,7 +202,13 @@ describe("get_accountant_checklist", () => {
     expect(text).not.toContain(ORG_B);
     const b = await run(ctxFor(db, ORG_B), { month: "2026-06" });
     expect(JSON.stringify(b)).not.toContain("No File Client");
-    expect(b.counts).toEqual({ issued: 1, received: 1, missing: 2 });
+    expect(b.counts).toEqual({
+      issued: 1,
+      received: 1,
+      missing: 1,
+      unavailable: 1,
+      unmatched: 0,
+    });
   });
 
   it("returns no share link, token or password", async () => {

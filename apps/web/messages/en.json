@@ -237,7 +237,21 @@
           },
           "estimateNote": "A rough estimate, not tax advice. Check it with your accountant."
         },
+        "checklist": {
+          "title": "Accountant checklist",
+          "issued": "Issued documents",
+          "received": "Received documents",
+          "missing": "Without a file",
+          "unmatched": "Records to check",
+          "noDocuments": "There are no issued or received documents this month.",
+          "section": {
+            "issued": "Issued",
+            "received": "Received",
+            "unmatched": "To check"
+          }
+        },
         "caveat": {
+          "month_open": "The month has not ended yet, so the checklist can still change.",
           "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
           "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
           "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
