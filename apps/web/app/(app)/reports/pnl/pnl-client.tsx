@@ -11,6 +11,7 @@ import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";
+import { useCategoryLabel } from "@/components/reports/use-category-label";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
 
 type Preset = "month" | "quarter" | "year" | "lastYear";
@@ -51,6 +52,7 @@ export function PnlClient({
   currency: string;
 }) {
   const t = useTranslations("reports");
+  const categoryLabel = useCategoryLabel();
   const numberFormat = useNumberFormat();
   const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
   const [startDate, setStartDate] = useState(defaultStart);
@@ -289,7 +291,9 @@ export function PnlClient({
                       key={c.categoryId}
                       className="border-b border-outline-variant/5"
                     >
-                      <td className="py-2 text-on-surface">{c.category}</td>
+                      <td className="py-2 text-on-surface">
+                        {categoryLabel(c)}
+                      </td>
                       <td className="py-2 text-right font-mono text-on-surface">
                         {formatTotal(c.total)}
                       </td>

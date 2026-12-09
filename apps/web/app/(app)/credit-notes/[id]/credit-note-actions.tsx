@@ -30,6 +30,26 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
     });
   }
 
+  // A copy of a document issued elsewhere: nothing here changes or prints it.
+  if (creditNote.origin === "external") {
+    return (
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            window.open(
+              `/api/credit-notes/${creditNote.id}/activity.csv`,
+              "_blank",
+            )
+          }
+        >
+          {t("downloadActivityCsv")}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex gap-2">
       {creditNote.status === CREDIT_NOTE_STATUS.DRAFT && (

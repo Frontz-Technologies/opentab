@@ -101,7 +101,66 @@
       "created": "Draft created. You can find it in the list.",
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
+      "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
+      "names": {
+        "createDraftExpense": "Create draft expense",
+        "createDraftInvoice": "Create draft invoice",
+        "get_revenue_summary": "Revenue summary",
+        "list_top_clients": "Top clients by revenue",
+        "list_unpaid_invoices": "Unpaid invoices",
+        "get_expense_breakdown": "Expense breakdown by category",
+        "list_expense_exceptions": "Expenses that need attention",
+        "get_vat_position": "VAT position",
+        "get_sync_status": "Connector sync status",
+        "search_documents": "Search documents",
+        "get_tax_set_aside": "Tax set-aside estimate"
+      },
+      "card": {
+        "unnamedClient": "Unnamed client",
+        "noNumber": "No number",
+        "basis": "{amounts}, by {field}",
+        "amounts": {
+          "gross_incl_vat": "amounts include VAT",
+          "net_excl_vat": "amounts exclude VAT"
+        },
+        "dateField": {
+          "issue_date": "issue date",
+          "due_date": "due date"
+        },
+        "source": "Source: {count, plural, one {# record} other {# records}}",
+        "lastSynced": "Last synced {time}",
+        "noSync": "No connected source has synced yet",
+        "revenue": {
+          "title": "Revenue",
+          "invoices": "{count, plural, one {# invoice} other {# invoices}}",
+          "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
+          "delta": "{percent}% change.",
+          "noComparison": "Nothing to compare with.",
+          "lastMonths": "The chart shows the last {count} months."
+        },
+        "clients": {
+          "title": "Top clients",
+          "other": "Other clients",
+          "shares": "Largest client: {top1}% of revenue. Top 3: {top3}%."
+        },
+        "unpaid": {
+          "title": "Unpaid invoices",
+          "asOf": "As of {date}",
+          "summary": "{count, plural, one {# invoice} other {# invoices}}, {overdueCount} overdue ({overdue})",
+          "due": "due {date}",
+          "noDue": "no due date",
+          "more": "{count, plural, one {# more invoice} other {# more invoices}} not shown",
+          "bucket": {
+            "not_due": "Not due",
+            "overdue_1_30": "1-30 days late",
+            "overdue_31_60": "31-60 days late",
+            "overdue_61_90": "61-90 days late",
+            "overdue_over_90": "Over 90 days late",
+            "no_due_date": "No due date"
+          }
+        }
+      },
       "state": {
         "input-streaming": "Preparing",
         "input-available": "Running",
@@ -594,7 +653,7 @@
     "description": "Connect external services to your organisation.",
     "backToIntegrations": "Integrations",
     "mydataName": "myDATA (AADE)",
-    "mydataDescription": "Greek e-invoicing. Transmits invoices to AADE automatically.",
+    "mydataDescription": "Greek e-invoicing (myDATA). Syncs the invoices and expenses recorded there.",
     "aiName": "AI Assistant",
     "aiDescription": "AI-powered financial insights and chat assistant",
     "connected": "Connected",
@@ -1325,6 +1384,7 @@
     "invoiceCount": "Invoices",
     "client": "Client",
     "category": "Category",
+    "uncategorized": "Uncategorized",
     "amount": "Amount",
     "percentage": "%"
   },
@@ -1544,6 +1604,13 @@
     "skippedDup": "Skipped (duplicate)",
     "skippedByUser": "Skipped (by user)",
     "failed": "Failed",
+    "errorAmountMissing": "{field}: the amount is missing",
+    "errorAmountUnreadable": "{field}: \"{value}\" is not an amount in your number format (up to {decimals} decimals, no negative numbers)",
+    "errorAmountAmbiguous": "{field}: \"{value}\" could be a decimal or a thousands group. Write it with decimals or without a separator",
+    "errorAmountTooHigh": "{field}: \"{value}\" is more than {max}",
+    "errorDocumentRefused": "{number}: not imported because row {row} has an error",
+    "errorMixedCurrencies": "{number}: not imported because rows {rows} use different currencies",
+    "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",
     "autoCreateContactToggle": "Create missing contacts automatically (recommended for migrations)",
@@ -1686,5 +1753,30 @@
     "invalidBody": "Go back to the app and start the connection again.",
     "forbiddenTitle": "Your role cannot connect apps",
     "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
+  },
+  "accountantShare": {
+    "email": {
+      "subject": "Documents shared by {company} for {period}",
+      "intro": "{company} shared the documents for {period} with you.",
+      "validUntil": "The link works until {date}.",
+      "passwordNote": "The password was sent to you separately."
+    },
+    "public": {
+      "title": "Documents shared with you",
+      "intro": "Enter the password you received separately to open them.",
+      "passwordLabel": "Password",
+      "submit": "Open",
+      "wrong": "That didn't work. Check the password. After five wrong tries the link is locked for 15 minutes.",
+      "gone": "This link is no longer available. Ask the sender for a new one.",
+      "goneTitle": "Link no longer available",
+      "accessEndedTitle": "Access ended",
+      "accessEndedText": "Your access has ended. Enter the password again to download.",
+      "backToPassword": "Back to the password form",
+      "month": "Month",
+      "documents": "Documents",
+      "size": "Size",
+      "validUntil": "Link valid until",
+      "download": "Download"
+    }
   }
 }

@@ -12,6 +12,7 @@ import { getCountryProvider } from "@/lib/country";
 import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
 import { getMailboxAccountView } from "@/lib/mailbox";
+import { integrationDescription } from "./integration-description";
 import { mailboxCardState } from "./mailbox/card-state";
 
 export default async function IntegrationsPage() {
@@ -87,7 +88,7 @@ export default async function IntegrationsPage() {
               key={integration.kind}
               icon={RefreshCw}
               name={integration.label}
-              description={integration.description ?? ""}
+              description={integrationDescription(t, integration) ?? ""}
               href={`/settings/integrations/${integration.settingsPage!.slug}`}
               status={
                 configuredByKind.has(integration.kind)
