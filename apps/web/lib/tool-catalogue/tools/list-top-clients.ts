@@ -18,6 +18,7 @@ import {
 } from "./shared";
 
 const MAX_LIMIT = 25;
+const TOP_N = 3;
 
 const inputSchema = z.object({
   ...periodInputShape,
@@ -50,7 +51,7 @@ export const listTopClients = defineCatalogueTool({
   name: "list_top_clients",
   title: "Top clients by revenue",
   description:
-    `Clients ranked by revenue for a period, with each client's share of total revenue, plus top-1 and top-3 share (limit 1 to ${MAX_LIMIT}, default 10). ` +
+    `Clients ranked by revenue for a period, with each client's share of total revenue, plus top-1 and top-3 share (limit 1 to ${MAX_LIMIT}, default 10). top3Share is the three largest clients whatever the limit (all of them when there are fewer than three). ` +
     "Shares are percentages of the revenue total and are null when that total is not positive. otherTotal is the revenue of clients cut off by the limit (it can be negative). " +
     describeBasis(REVENUE_BASIS),
   inputSchema,
@@ -67,20 +68,22 @@ export const listTopClients = defineCatalogueTool({
     const [revenue, rows] = await Promise.all([
       getRevenue(ctx.orgId, start, end, ctx.db),
       getRevenueByClient(ctx.orgId, start, end, ctx.db, {
-        limit: input.limit,
+        // At least three rows, so top3Share does not depend on the limit.
+        limit: Math.max(input.limit, TOP_N),
       }),
     ]);
 
     const total = roundMoney(revenue.total);
-    const clients = rows.map((c) => ({
+    const ranked = rows.map((c) => ({
       contactId: c.contactId,
       name: sanitizeUntrusted(c.displayName),
       invoiceCount: c.invoiceCount,
       total: roundMoney(c.total),
       share: percentOf(c.total, total),
     }));
+    const clients = ranked.slice(0, input.limit);
     const listedTotal = clients.reduce((s, c) => s + c.total, 0);
-    const top3 = clients.slice(0, 3).reduce((s, c) => s + c.total, 0);
+    const top3 = ranked.slice(0, TOP_N).reduce((s, c) => s + c.total, 0);
     const otherTotal = roundMoney(total - listedTotal);
 
     return {

@@ -135,6 +135,23 @@ describe("list_top_clients", () => {
     expect(out.otherShare).toBe(-5.4);
   });
 
+  // Top three by hand: 570 + 300 + 100 = 970; 970 / 920 = 1.0543, so 105.4.
+  it.each([1, 2, 10])(
+    "gives the same top3Share whatever the limit (%i)",
+    async (limit) => {
+      const out = await run({ ...APRIL, limit });
+      expect(out.top3Share).toBe(105.4);
+      expect(out.top1Share).toBe(62);
+      expect(out.clients).toHaveLength(Math.min(limit, 4));
+    },
+  );
+
+  it("covers all clients in top3Share when there are fewer than three", async () => {
+    const out = await run(APRIL, ORG_B);
+    expect(out.clients).toHaveLength(1);
+    expect(out.top3Share).toBe(100);
+  });
+
   it("counts the invoices behind the figures in meta.sourceCount", async () => {
     const out = await run({ ...APRIL, limit: 1 });
     expect(out.meta.sourceCount).toBe(4);
