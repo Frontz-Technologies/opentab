@@ -165,6 +165,22 @@ describe("safeFetch with an allowlist", () => {
     expect(pinnedAddress(calls()[0])).toBe("10.0.0.5");
   });
 
+  it("refuses a redirect from a listed https host to http", async () => {
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "private.test:443,private.test:80");
+    answerWith(response(302, { location: "http://private.test/y" }));
+    await expect(
+      safeFetch("https://private.test/x", { ...OPTS, maxRedirects: 2 }),
+    ).rejects.toThrow("https to http");
+    expect(m.http).not.toHaveBeenCalled();
+  });
+
+  it("counts a URL with no port as 80 for http in the allowedPorts check", async () => {
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:80");
+    await expect(
+      safeFetch("http://fake.test/", { ...OPTS, allowedPorts: [443] }),
+    ).rejects.toThrow("URL port is not allowed");
+  });
+
   it("follows a redirect between two listed hosts", async () => {
     answerWith(
       response(302, { location: "http://fake2.test:8082/y" }),

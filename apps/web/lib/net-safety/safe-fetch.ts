@@ -281,6 +281,9 @@ function parseSafeUrl(
     rules.allowlist !== undefined &&
     rules.chainListed &&
     isListed(rules.allowlist, parsed);
+  if (listed && base?.protocol === "https:" && parsed.protocol === "http:") {
+    throw new SafeFetchError("Redirect from https to http is not allowed");
+  }
   const httpAllowed =
     (rules.allowPrivate || listed) && parsed.protocol === "http:";
   if (parsed.protocol !== "https:" && !httpAllowed) {
