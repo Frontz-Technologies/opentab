@@ -80,7 +80,12 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error("Failed:", err);
-  process.exit(1);
-});
+// The auth module keeps the database pool (and Redis) open, which would keep
+// this process alive after success, so exit explicitly.
+main().then(
+  () => process.exit(0),
+  (err) => {
+    console.error("Failed:", err);
+    process.exit(1);
+  },
+);
