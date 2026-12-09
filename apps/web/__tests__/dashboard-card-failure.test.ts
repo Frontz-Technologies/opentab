@@ -16,7 +16,8 @@ import {
   INVOICE_STATUS as S,
 } from "@opentab/db/schema";
 
-const { dbHolder, failing, revenueCalls } = vi.hoisted(() => ({
+const { dbHolder, failing, revenueCalls, logError } = vi.hoisted(() => ({
+  logError: vi.fn(),
   revenueCalls: { n: 0 },
   dbHolder: { current: null as unknown },
   failing: new Set<string>(),
@@ -26,6 +27,9 @@ vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
   },
+}));
+vi.mock("@/lib/logging", () => ({
+  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: logError }),
 }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
@@ -54,9 +58,11 @@ vi.mock("@/lib/reports/queries", async (importOriginal) => {
     // "revenue-current" fails only the first call: the current period, not
     // the comparison with last year.
     getRevenue: (...args: Parameters<typeof actual.getRevenue>) =>
-      failing.has("revenue-current") && revenueCalls.n++ === 0
-        ? Promise.reject(new Error("db down"))
-        : maybeFail("revenue", actual.getRevenue)(...args),
+      failing.has("revenue-empty")
+        ? Promise.resolve({ total: 0, count: 0 })
+        : failing.has("revenue-current") && revenueCalls.n++ === 0
+          ? Promise.reject(new Error("db down"))
+          : maybeFail("revenue", actual.getRevenue)(...args),
     getExpenseTotal: maybeFail("expenses", actual.getExpenseTotal),
     getOutstanding: maybeFail("outstanding", actual.getOutstanding),
   };
@@ -108,6 +114,7 @@ describe("dashboard data when a card's query fails", () => {
   }, 60_000);
   afterEach(() => {
     failing.clear();
+    logError.mockClear();
     revenueCalls.n = 0;
   });
   afterAll(async () => {
@@ -186,7 +193,20 @@ describe("dashboard data when a card's query fails", () => {
   });
 
   it("still says there is data when expenses keep failing", async () => {
+    // No revenue either, so only the failed expenses can say "has data".
     failing.add("expenses");
+    failing.add("revenue-empty");
     await expect(hasAnyData()).resolves.toBe(true);
+  });
+
+  it("logs a failed query once, with its name and no figures", async () => {
+    failing.add("outstanding");
+    await getDashboardData("all");
+    expect(logError).toHaveBeenCalledTimes(1);
+    expect(logError).toHaveBeenCalledWith("dashboard query failed", {
+      orgId: ORG,
+      query: "outstanding",
+      errorName: "Error",
+    });
   });
 });

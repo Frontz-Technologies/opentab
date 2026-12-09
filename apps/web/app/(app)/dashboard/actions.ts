@@ -21,7 +21,38 @@ import { percentChange, resolveReclaimsVat } from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
+import { createLogger } from "@/lib/logging";
 import { loadVatCardData } from "./vat-card-data";
+
+const log = createLogger("dashboard");
+
+const QUERY_NAMES = [
+  "revenue",
+  "expenses",
+  "outstanding",
+  "previousRevenue",
+  "previousExpenses",
+  "cashFlow",
+  "revenueByClient",
+  "expensesByCategory",
+  "reclaimsVat",
+];
+
+/**
+ * Says which queries failed, and reports each once: its name and error class,
+ * never figures.
+ */
+function logFailures(orgId: string, results: PromiseSettledResult<unknown>[]) {
+  return results.map((r, i) => {
+    if (r.status !== "rejected") return false;
+    log.error("dashboard query failed", {
+      orgId,
+      query: QUERY_NAMES[i] ?? `query${i}`,
+      errorName: r.reason instanceof Error ? r.reason.name : "Unknown",
+    });
+    return true;
+  });
+}
 
 const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
   r.status === "fulfilled" ? r.value : fallback;
@@ -78,7 +109,7 @@ export async function getDashboardData(
         resolveReclaimsVat(orgId),
       ]);
 
-      const failed = results.map((r) => r.status === "rejected");
+      const failed = logFailures(orgId, results);
       const rev = settled(results[0], { total: 0, count: 0 });
       const exp = settled(results[1], { total: 0, count: 0 });
       const outstanding = settled(results[2], {
@@ -179,5 +210,6 @@ export async function hasAnyData(): Promise<boolean> {
     getRevenue(orgId, farPast, farFuture),
     getExpenseTotal(orgId, farPast, farFuture),
   ]);
+  logFailures(orgId, results);
   return results.some((r) => r.status === "rejected" || r.value.count > 0);
 }
