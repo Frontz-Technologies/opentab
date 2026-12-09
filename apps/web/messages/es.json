@@ -1738,6 +1738,23 @@
       "intro": "{company} ha compartido con usted los documentos de {period}.",
       "validUntil": "El enlace funciona hasta el {date}.",
       "passwordNote": "La contraseña se le envió por separado."
+    },
+    "public": {
+      "title": "Documentos compartidos con usted",
+      "intro": "Introduzca la contraseña que recibió por separado para abrirlos.",
+      "passwordLabel": "Contraseña",
+      "submit": "Abrir",
+      "wrong": "No funcionó. Revise la contraseña. Después de cinco intentos incorrectos, el enlace se bloquea durante 15 minutos.",
+      "gone": "Este enlace ya no está disponible. Pida uno nuevo al remitente.",
+      "goneTitle": "Enlace no disponible",
+      "accessEndedTitle": "Acceso finalizado",
+      "accessEndedText": "Su acceso ha finalizado. Introduzca la contraseña de nuevo para descargar.",
+      "backToPassword": "Volver al formulario de contraseña",
+      "month": "Mes",
+      "documents": "Documentos",
+      "size": "Tamaño",
+      "validUntil": "Enlace válido hasta",
+      "download": "Descargar"
     }
   }
 }

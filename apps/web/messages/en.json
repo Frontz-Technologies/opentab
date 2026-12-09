@@ -1738,6 +1738,23 @@
       "intro": "{company} shared the documents for {period} with you.",
       "validUntil": "The link works until {date}.",
       "passwordNote": "The password was sent to you separately."
+    },
+    "public": {
+      "title": "Documents shared with you",
+      "intro": "Enter the password you received separately to open them.",
+      "passwordLabel": "Password",
+      "submit": "Open",
+      "wrong": "That didn't work. Check the password. After five wrong tries the link is locked for 15 minutes.",
+      "gone": "This link is no longer available. Ask the sender for a new one.",
+      "goneTitle": "Link no longer available",
+      "accessEndedTitle": "Access ended",
+      "accessEndedText": "Your access has ended. Enter the password again to download.",
+      "backToPassword": "Back to the password form",
+      "month": "Month",
+      "documents": "Documents",
+      "size": "Size",
+      "validUntil": "Link valid until",
+      "download": "Download"
     }
   }
 }
