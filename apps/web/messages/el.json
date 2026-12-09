@@ -905,7 +905,8 @@
     "cancelConfirm": "Ακύρωση αυτού του πιστωτικού;",
     "deleteConfirm": "Διαγραφή αυτού του πρόχειρου πιστωτικού;",
     "downloadPdf": "Λήψη PDF",
-    "downloadActivityCsv": "Λήψη ιστορικού (CSV)"
+    "downloadActivityCsv": "Λήψη ιστορικού (CSV)",
+    "importedReadOnly": "Εισαγωγή από το myDATA. Μόνο για ανάγνωση: εκδόθηκε αλλού."
   },
   "quotes": {
     "title": "Προσφορές",

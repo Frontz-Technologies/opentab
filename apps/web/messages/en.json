@@ -905,7 +905,8 @@
     "cancelConfirm": "Cancel this credit note?",
     "deleteConfirm": "Delete this draft credit note?",
     "downloadPdf": "Download PDF",
-    "downloadActivityCsv": "Download activity (CSV)"
+    "downloadActivityCsv": "Download activity (CSV)",
+    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
   },
   "quotes": {
     "title": "Quotes",
