@@ -129,10 +129,7 @@ export async function getDashboardData(
           marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
         },
         cashFlow,
-        revenueByClient: withClientShares(
-          allClients.slice(0, CHART_CLIENTS),
-          allClients,
-        ),
+        revenueByClient: withClientShares(allClients, CHART_CLIENTS),
         expensesByCategory,
         period,
         expensesExcludeVat,
