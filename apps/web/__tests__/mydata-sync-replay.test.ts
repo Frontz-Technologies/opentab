@@ -258,6 +258,23 @@ describe.each(["received", "transmitted"] as const)(
       expect(mock(dir).mock.calls[0]![2].mark).not.toBe("0");
     });
 
+    it("one Sync now clears the replay point when the baseline was held at zero", async () => {
+      mock(dir).mockResolvedValueOnce(
+        page([doc(1)], { rejected: [rejected(null), rejected(2)] }),
+      );
+      await sync();
+      const held = await cursorOf(dir);
+      expect(held.baselineMark).toBe("0");
+      expect(held.replayFrom).toBe(mark(2));
+
+      mock(dir).mockClear();
+      mock(dir).mockResolvedValueOnce(page([doc(1), doc(2)]));
+      const manual = await sync("manual");
+      expect(mock(dir).mock.calls[0]![2].mark).toBe("0");
+      expect(manual.status).toBe("completed");
+      expect((await cursorOf(dir)).replayFrom).toBeNull();
+    });
+
     it("a rejected record without a MARK never starts the catch-up again", async () => {
       mock(dir).mockResolvedValueOnce(page([doc(1)]));
       await sync();
