@@ -42,16 +42,19 @@ export async function applySourceTotal(
   if (!expense || !doc.amount || Number(expense.total) === 0) return false;
   if (doc.currency && doc.currency !== expense.currencyCode) return false;
 
-  const factor = Number(doc.amount) / Number(expense.total);
-  if (factor < 0) return false; // never flips the sign of a credit
-  const newTotal = toCents(doc.amount);
+  // A supplier credit note is stored negative; the document amount is not.
+  const amount =
+    Number(expense.total) < 0 ? `-${doc.amount.replace(/^-/, "")}` : doc.amount;
+  const factor = Number(amount) / Number(expense.total);
+  if (factor < 0) return false; // never flips the sign
+  const newTotal = toCents(amount);
   const newSubtotal = Math.round(toCents(expense.subtotal) * factor);
   const newTax = newTotal - newSubtotal;
 
   await tx
     .update(expenses)
     .set({
-      total: doc.amount,
+      total: amount,
       subtotal: fromCents(newSubtotal),
       taxAmount: fromCents(newTax),
       updatedAt: new Date(),
