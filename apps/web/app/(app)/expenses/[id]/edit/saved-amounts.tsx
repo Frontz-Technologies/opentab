@@ -10,6 +10,8 @@ interface SavedAmountsProps {
   tax: string;
   total: string;
   currencyCode: string;
+  /** A supplier credit note: its lines stay as stored, nothing to enter. */
+  readOnly?: boolean;
   onEnterItems: () => void;
 }
 
@@ -31,7 +33,11 @@ export function SavedAmounts(props: SavedAmountsProps) {
       <h2 className="font-headline text-lg font-semibold text-on-surface">
         {t("savedAmounts")}
       </h2>
-      <p className="text-sm text-on-surface-variant">{t("savedAmountsHint")}</p>
+      {!props.readOnly && (
+        <p className="text-sm text-on-surface-variant">
+          {t("savedAmountsHint")}
+        </p>
+      )}
       <dl
         className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm max-w-xs"
         data-testid="saved-amounts"
@@ -47,9 +53,11 @@ export function SavedAmounts(props: SavedAmountsProps) {
           </div>
         ))}
       </dl>
-      <Button type="button" variant="outline" onClick={props.onEnterItems}>
-        {t("enterLineItems")}
-      </Button>
+      {!props.readOnly && (
+        <Button type="button" variant="outline" onClick={props.onEnterItems}>
+          {t("enterLineItems")}
+        </Button>
+      )}
     </div>
   );
 }

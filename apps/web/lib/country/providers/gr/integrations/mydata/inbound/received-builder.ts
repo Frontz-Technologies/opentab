@@ -16,6 +16,7 @@ import { linkDocumentToExpense, raiseAmountMismatch } from "@/lib/documents";
 import {
   insertDraftExpense,
   matchSupplier,
+  negatePreparedExpense,
   prepareDraftExpense,
 } from "@/lib/expenses";
 import { receivedExpenseExtras } from "./external-totals";
@@ -146,7 +147,8 @@ export function receivedExpenseLines(
 /**
  * Creates the expense for a received document and links the source row to it.
  * The caller has already decided that this record may be drafted (a supported
- * currency with a rate, not a credit note, no open flag).
+ * currency with a rate, no open flag). A credit note becomes an expense with
+ * negative amounts.
  *
  * Throws `BuildError("totals_mismatch")` when the line sums differ from the
  * document's own net and VAT by more than a cent: nothing is guessed.
@@ -163,7 +165,7 @@ export async function buildReceivedExpense(
     invoice.issuer,
     row.counterpartyName,
   );
-  const prepared = await prepareDraftExpense(orgId, {
+  const positive = await prepareDraftExpense(orgId, {
     contactId: contactId ?? "",
     expenseDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
     currencyCode: row.currency ?? "EUR",
@@ -176,6 +178,11 @@ export async function buildReceivedExpense(
     notes: extras.note,
     items,
   });
+
+  // A supplier credit note is an expense with negative amounts.
+  const isCredit = row.kind === "credit_note";
+  const signed = (amount: string) => (isCredit ? `-${amount}` : amount);
+  const prepared = isCredit ? negatePreparedExpense(positive) : positive;
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
   return db.transaction(async (tx) => {
@@ -195,7 +202,9 @@ export async function buildReceivedExpense(
       await raiseAmountMismatch(tx, orgId, {
         expenseId: expense.id,
         inboundDocumentId: row.id,
-        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
+        documentAmount: signed(
+          row.amount ?? invoice.invoiceSummary.totalGrossValue,
+        ),
         canonicalAmount: expense.total,
       });
     }

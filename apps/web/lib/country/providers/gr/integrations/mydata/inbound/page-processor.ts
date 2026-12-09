@@ -5,7 +5,12 @@
 
 import { addFailed, addIgnored, addRejected } from "./counts";
 import type { MydataCursor } from "./cursor";
-import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
+import {
+  clearAttempt,
+  isExhausted,
+  noteReplay,
+  recordAttempt,
+} from "./cursor-advance";
 import { IGNORE_REASON } from "./document-policy";
 import {
   applyCancellation,
@@ -18,6 +23,7 @@ import {
 import type {
   ParsedCancellation,
   ParsedInvoice,
+  RejectedRecord,
   RequestedDocPage,
 } from "./types";
 
@@ -61,6 +67,28 @@ async function guarded(
 function noteEventMark(state: PageOutcome, mark: string | undefined): void {
   if (mark) state.marks.push(mark);
   else state.partial = true;
+}
+
+/** One record the parser set aside: counted, and remembered for Sync now. */
+function noteRejected(
+  ctx: RecordContext,
+  state: PageOutcome,
+  r: RejectedRecord,
+): void {
+  // Issued before the start date: it would be skipped even if valid, so it
+  // counts as before start, not as unreadable.
+  if (r.issueDate && r.issueDate < ctx.startDate) {
+    ctx.counts.beforeStart++;
+    if (r.mark) state.marks.push(r.mark);
+    return;
+  }
+  addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list, r.reasons[0]);
+  noteEventMark(state, r.mark ?? undefined);
+  // Scheduled runs move past it; Sync now reads again from just below the
+  // smallest such MARK (`replayFrom`). Only documents are stored, so only
+  // they can be lost.
+  const isDocument = r.list === "invoices" || r.list === "cancelledInvoices";
+  if (r.mark && isDocument) state.cursor = noteReplay(state.cursor, r.mark);
 }
 
 export async function processPage(
@@ -132,9 +160,6 @@ export async function processPage(
   }
 
   // Rejected by the parser: counted with MARK and schema path only.
-  for (const r of page.rejected) {
-    addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list);
-    noteEventMark(state, r.mark ?? undefined);
-  }
+  for (const r of page.rejected) noteRejected(ctx, state, r);
   return state;
 }

@@ -269,12 +269,12 @@ describe("runMydataSync", () => {
     expect(row.matchedExpenseId).toBe((await expenseRows())[0].id);
   });
 
-  it("AC-6: credit notes are parked, never an expense, and the repair step leaves them alone", async () => {
+  it("AC-6: credit notes of types we do not build are parked, never an expense, and the repair step leaves them alone", async () => {
     m.requestPage.mockResolvedValueOnce(
       page([
-        inv(1, { type: "5.1" }),
+        inv(1, { type: "14.31" }),
         inv(2, { type: "13.31" }),
-        inv(3, { type: "11.4" }),
+        inv(3, { type: "8.5" }),
       ]),
     );
     await sync();
@@ -324,7 +324,7 @@ describe("runMydataSync", () => {
       counts: emptyCounts(),
     };
     await dispatchInvoice(ctx, inv(7, { type: "5.1" }));
-    await dispatchInvoice(ctx, inv(8, { type: "5.1" }));
+    await dispatchInvoice(ctx, inv(8, { type: "13.31" }));
     const stored = await rows();
     const own = stored.find((r) => r.externalRef === mark(7))!;
     const other = stored.find((r) => r.externalRef === mark(8))!;
@@ -657,8 +657,14 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(
       page([inv(1)], {
         rejected: [
-          { list: "invoices", index: 1, mark: mark(9), paths: ["/a/b"] },
-          { list: "invoices", index: 2, mark: null, paths: [] },
+          {
+            list: "invoices",
+            index: 1,
+            mark: mark(9),
+            paths: ["/a/b"],
+            reasons: ["decimals"],
+          },
+          { list: "invoices", index: 2, mark: null, paths: [], reasons: [] },
         ],
       }),
     );
@@ -666,7 +672,11 @@ describe("runMydataSync", () => {
     expect(r.status).toBe("partial");
     const c = await counts();
     expect(c.rejectedTotal).toBe(2);
-    expect(c.rejected[0]).toEqual({ mark: mark(9), path: "/a/b" });
+    expect(c.rejected[0]).toEqual({
+      mark: mark(9),
+      path: "/a/b",
+      reason: "decimals",
+    });
     expect((await cursor())?.baselineMark).toBe("0");
     expect(await expenseRows()).toHaveLength(1);
   });
@@ -857,7 +867,7 @@ describe("runMydataSync", () => {
     expect(await rows()).toHaveLength(0);
     expect(await expenseRows()).toHaveLength(0);
     const c = await counts();
-    expect(c.wouldCreate).toBe(1);
+    expect(c.wouldCreate).toBe(2);
     expect(c.ignored.type_not_used).toBe(1);
     expect((await cursor())?.environment).toBe("sandbox");
 

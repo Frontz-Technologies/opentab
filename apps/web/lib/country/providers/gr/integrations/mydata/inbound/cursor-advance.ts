@@ -91,7 +91,8 @@ export function recordAttempt(
 
 /**
  * Cursor for a manual run: every record gets fresh attempts, and the baseline
- * moves back to just below the smallest MARK that had given up. The baseline
+ * moves back to just below the smallest MARK that had given up or could not
+ * be read (`replayFrom`), unless that MARK is above the baseline. The baseline
  * has already passed such a record, which may have no stored row, so without
  * this it would never be fetched again. Ingest is idempotent, so reading the
  * window again is safe. The saved token is dropped because the chain restarts.
@@ -100,12 +101,49 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   const gaveUp = Object.keys(cursor.attempts).filter((m) =>
     isExhausted(cursor, m),
   );
-  const cleared = { ...cursor, attempts: {} };
-  const smallest = minMark(gaveUp);
+  // A record that is still unreadable sets `replayFrom` again as it is met.
+  const cleared = { ...cursor, attempts: {}, replayFrom: null };
+  const smallest = minMark(
+    cursor.replayFrom ? [...gaveUp, cursor.replayFrom] : gaveUp,
+  );
   if (smallest === null) return cleared;
   const below = (BigInt(smallest) - BigInt(1)).toString();
-  if (compareMark(below, cursor.baselineMark) >= 0) return cleared;
+  // The MARK is above the baseline, so the baseline stays. While a chain is
+  // running it may already have passed the point, so keep it: the next Sync
+  // now goes below it. A new chain from the baseline reads it for sure, so the
+  // point is dropped; a record that is still unreadable sets it again.
+  if (compareMark(below, cursor.baselineMark) >= 0) {
+    return cursor.continuation ? { ...cleared, replayFrom: smallest } : cleared;
+  }
   return { ...cleared, baselineMark: below, continuation: null };
+}
+
+/**
+ * Reads the whole history once, from MARK "0", for a cursor saved before
+ * `replayFrom` existed: such a cursor may already have passed records that
+ * were never stored. The first page saves `replayFrom: null`, so the catch-up
+ * does not repeat.
+ */
+export function catchUpFromStart(cursor: MydataCursor): MydataCursor {
+  return {
+    ...cursor,
+    baselineMark: "0",
+    maxMarkSeen: "0",
+    continuation: null,
+    partial: false,
+    attempts: {},
+    replayFrom: null,
+  };
+}
+
+/** Remember the smallest MARK that could not be read. */
+export function noteReplay(cursor: MydataCursor, mark: string): MydataCursor {
+  const smallest = minMark(
+    cursor.replayFrom ? [cursor.replayFrom, mark] : [mark],
+  );
+  return smallest === cursor.replayFrom
+    ? cursor
+    : { ...cursor, replayFrom: smallest };
 }
 
 export function isExhausted(cursor: MydataCursor, mark: string): boolean {

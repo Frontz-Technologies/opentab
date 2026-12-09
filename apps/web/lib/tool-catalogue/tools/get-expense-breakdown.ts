@@ -69,7 +69,7 @@ export const getExpenseBreakdown = defineCatalogueTool({
     "Expenses without a category are in `uncategorised`; otherTotal is the total of the categories cut off by the limit plus any rounding cent, so categories, uncategorised and otherTotal add up to total. " +
     "deltaPercent is null when the earlier total is zero: say there is nothing to compare. " +
     "Amounts exclude VAT when the business reclaims it and include it otherwise (see meta.basis.amounts). " +
-    "Every expense dated in the period counts, whatever its state; credit notes from suppliers are not recorded.",
+    "Every expense dated in the period counts, whatever its state; supplier credit notes synced from the tax office are negative expenses and lower the totals.",
   inputSchema,
   outputSchema,
   annotations: {
@@ -101,7 +101,7 @@ export const getExpenseBreakdown = defineCatalogueTool({
         merged.categories.reduce((s, c) => s + cents(c.total), 0) -
         cents(merged.uncategorised.total)) /
       100;
-    const caveats: CaveatCode[] = ["supplier_credit_notes_not_modelled"];
+    const caveats: CaveatCode[] = ["supplier_credit_notes_partial"];
     if (p.end >= todayInZone(ctx.now(), ctx.timeZone)) {
       caveats.push("period_open");
     }

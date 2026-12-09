@@ -86,5 +86,6 @@ export async function rescanHistory(
     continuation: null,
     partial: false,
     attempts: {},
+    replayFrom: null,
   }));
 }

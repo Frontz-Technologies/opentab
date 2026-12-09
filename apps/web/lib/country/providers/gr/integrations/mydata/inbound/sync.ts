@@ -15,7 +15,11 @@ import {
   usableContinuation,
   type MydataCursor,
 } from "./cursor";
-import { nextCursorAfterPage, restartFromGivenUp } from "./cursor-advance";
+import {
+  catchUpFromStart,
+  nextCursorAfterPage,
+  restartFromGivenUp,
+} from "./cursor-advance";
 import { loadMydataConfig } from "./credentials";
 import { MydataInboundError } from "./errors";
 import { processPage } from "./page-processor";
@@ -231,9 +235,15 @@ async function runDirection(
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
-  // Sync now gives every record that gave up a fresh set of attempts, and
-  // reads again from just below the smallest of them.
-  let cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
+  // Sync now gives given-up records fresh attempts and reads again from just
+  // below the smallest MARK that gave up or could not be read. A cursor saved
+  // before `replayFrom` existed reads the whole history once instead.
+  let cursor =
+    stored.replayFrom === undefined
+      ? catchUpFromStart(stored)
+      : trigger === "manual"
+        ? restartFromGivenUp(stored)
+        : stored;
   const ctx: RecordContext = {
     orgId,
     direction: dir.direction,
@@ -246,13 +256,17 @@ async function runDirection(
     if (!dryRun) {
       cursor = await completeUnfinished(orgId, cursor, counts, dir.direction);
     }
-    const result = await runPages({
+    let result = await runPages({
       orgId,
       dir,
       ctx,
       cursor,
       expectedRev: state?.rev ?? null,
     });
+    // Records that could not be read are not a clean run.
+    if (result.status === "completed" && counts.rejectedTotal > 0) {
+      result = { ...result, status: "partial" };
+    }
     if (result.status === "completed" || result.status === "partial") {
       await finishRun(orgId, dir.connector, counts, null);
     }

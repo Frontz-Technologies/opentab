@@ -112,14 +112,14 @@ export function PnlClient({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-8">
-        <div className="w-72">
+        <div className="w-full sm:w-72">
           <DateRangePicker
             value={range}
             onChange={handleRangeChange}
             ariaLabel={t("dateRange")}
           />
         </div>
-        <div className="flex gap-1 ml-auto">
+        <div className="flex flex-wrap gap-1 ml-auto">
           {(["month", "quarter", "year", "lastYear"] as const).map((p) => {
             const active = activePreset === p;
             return (
@@ -226,7 +226,7 @@ export function PnlClient({
           </p>
 
           {/* Revenue by Client */}
-          <div className="bg-surface-container-low rounded-2xl p-6 mb-8">
+          <div className="bg-surface-container-low rounded-2xl p-6 mb-8 overflow-x-auto">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("revenue")} {t("byClient")}
             </h3>
@@ -273,7 +273,7 @@ export function PnlClient({
                 <p className="text-on-surface-variant text-sm">{t("noData")}</p>
               )}
             </div>
-            <div className="bg-surface-container-low rounded-2xl p-6">
+            <div className="bg-surface-container-low rounded-2xl p-6 overflow-x-auto">
               <h3 className="font-label text-sm text-on-surface-variant mb-4">
                 {t("expenses")} {t("byCategory")}
               </h3>

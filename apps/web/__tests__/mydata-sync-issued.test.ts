@@ -537,8 +537,8 @@ describe("cancelled at the tax authority", () => {
 });
 
 describe("other issued documents", () => {
-  it("a credit note is stored for the user and never becomes an invoice", async () => {
-    nextIssued(issued(40, { type: "5.1" }));
+  it("a credit note of a type that is not built is stored for the user and never becomes an invoice", async () => {
+    nextIssued(issued(40, { type: "13.31" }));
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({

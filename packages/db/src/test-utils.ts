@@ -402,7 +402,7 @@ async function pushSchema(pglite: PGlite) {
     `CREATE INDEX "credit_note_org_id_idx" ON "credit_note" ("org_id")`,
     `CREATE INDEX "credit_note_org_status_idx" ON "credit_note" ("org_id", "status")`,
     `CREATE INDEX "credit_note_invoice_id_idx" ON "credit_note" ("invoice_id")`,
-    `CREATE UNIQUE INDEX "credit_note_org_number_idx" ON "credit_note" ("org_id", "credit_note_number")`,
+    `CREATE UNIQUE INDEX "credit_note_org_number_idx" ON "credit_note" ("org_id", "credit_note_number") WHERE NOT ("origin" = 'external' AND "status" = 4)`,
     `CREATE UNIQUE INDEX "credit_note_import_idempotency_idx" ON "credit_note" ("org_id", "import_idempotency_key") WHERE "import_idempotency_key" IS NOT NULL`,
 
     `CREATE TABLE IF NOT EXISTS "credit_note_item" (

@@ -7,7 +7,7 @@ export type PolicyDirection = "received" | "issued";
 export type PolicyAction =
   | "expense" // received money document: becomes an expense
   | "invoice" // issued income document: becomes an external invoice
-  | "credit" // stored and left for the user, never an expense or invoice
+  | "credit" // 5.1, 5.2 and 11.4 are built; the other credit types are left for the user
   | "unmatched" // stored for the user to create or ignore, never drafted
   | "ignore";
 
@@ -110,6 +110,11 @@ set(
 /** The invoice types that give money back, for tests against the mapper. */
 export function creditInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter((t) => ROWS[t]!.group === "credit");
+}
+
+/** Credit types built: issued as a credit note, received as a negative expense. 8.5 would subtract the sale twice; the buyer transmits 13.31 and 14.31. */
+export function buildableCreditTypes(): string[] {
+  return ["5.1", "5.2", "11.4"];
 }
 
 /** The invoice types a received document of which becomes an expense. */

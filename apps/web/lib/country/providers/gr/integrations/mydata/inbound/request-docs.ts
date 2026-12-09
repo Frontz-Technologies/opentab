@@ -121,7 +121,7 @@ async function attemptOnce(
       headers: {
         "aade-user-id": config.aadeUserId,
         "ocp-apim-subscription-key": config.subscriptionKey,
-        Accept: "application/xml",
+        Accept: "text/plain",
       },
       maxRedirects: 0,
       timeoutMs: REQUEST_LIMITS.timeoutMs,

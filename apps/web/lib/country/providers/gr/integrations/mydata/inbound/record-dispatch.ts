@@ -7,6 +7,8 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
+  CREDIT_NOTE_STATUS,
+  creditNotes,
   documentFlags,
   DOCUMENT_FLAG_KIND,
   inboundDocuments,
@@ -20,10 +22,12 @@ import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
+  buildableCreditTypes,
   documentPolicy,
   IGNORE_REASON,
   type PolicyResult,
 } from "./document-policy";
+import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
@@ -109,7 +113,7 @@ export async function flagCancelled(
 
 /**
  * What a cancellation at the tax authority does to a linked target. An
- * external invoice is a copy of a document issued elsewhere and is not ours
+ * external invoice or credit note is a copy of a document issued elsewhere and is not ours
  * to keep, so it becomes CANCELLED (and drops out of revenue and VAT). Any
  * other target, an invoice issued here, an expense or a credit note, is the user's own
  * record: it is only flagged `cancelled_in_source` and left as it is. Safe to
@@ -144,6 +148,20 @@ export async function applyCancelledTarget(
       }
       return;
     }
+  }
+  if (target.creditNoteId) {
+    const done = await db
+      .update(creditNotes)
+      .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
+      .where(
+        and(
+          eq(creditNotes.id, target.creditNoteId),
+          eq(creditNotes.orgId, orgId),
+          eq(creditNotes.origin, "external"),
+        ),
+      )
+      .returning({ id: creditNotes.id });
+    if (done.length > 0) return;
   }
   await flagCancelled(orgId, target);
 }
@@ -188,6 +206,7 @@ function tally(
   switch (outcome.kind) {
     case "created":
     case "created_invoice":
+    case "created_credit_note":
       counts.created++;
       break;
     case "linked":
@@ -233,17 +252,19 @@ function dryRunRecord(
 /** An outcome that names a source row (and maybe a target) to cancel. */
 function hasCancellableTarget(
   outcome: IngestOutcome,
-): outcome is Extract<
-  IngestOutcome,
-  { kind: "created" | "created_invoice" | "linked" | "unmatched" | "flagged" }
-> {
-  return (
-    outcome.kind === "created" ||
-    outcome.kind === "created_invoice" ||
-    outcome.kind === "linked" ||
-    outcome.kind === "unmatched" ||
-    outcome.kind === "flagged"
-  );
+): outcome is Exclude<IngestOutcome, { kind: "duplicate" | "ignored" }> {
+  return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
+}
+
+/** The policy action that becomes a record: the direction's, or `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4), in either direction. */
+function creatingAction(
+  direction: MydataDirection,
+  policy: PolicyResult,
+  invoiceType: string,
+): PolicyResult["action"] {
+  const buildsCredit =
+    policy.action === "credit" && buildableCreditTypes().includes(invoiceType);
+  return buildsCredit ? "credit" : createsAction(direction);
 }
 
 export async function dispatchInvoice(
@@ -265,7 +286,7 @@ export async function dispatchInvoice(
     sourceForDirection(direction),
     invoice.mark,
   );
-  const creates = createsAction(direction);
+  const creates = creatingAction(direction, policy, header.invoiceType);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
@@ -309,6 +330,7 @@ export async function dispatchInvoice(
       afterLink: fillMissingVat,
       build: (row) => buildReceivedExpense(orgId, row, invoice),
       buildInvoice: (row) => buildExternalInvoice(orgId, row, invoice),
+      buildCreditNote: (row) => buildExternalCreditNote(orgId, row, invoice),
     },
   );
   tally(
@@ -324,7 +346,8 @@ export async function dispatchInvoice(
 
 /**
  * A cancellation event. A linked target is handled by `applyCancelledTarget`
- * (an external invoice is cancelled, anything else is flagged). A stored row
+ * (an external invoice or credit note is cancelled, anything else is
+ * flagged). A stored row
  * with no target yet remembers the cancellation in its payload, so the repair
  * step applies it once it creates or links the target (a row it then ignores
  * gets no flag). A document not stored yet carries its own `cancelledByMark`

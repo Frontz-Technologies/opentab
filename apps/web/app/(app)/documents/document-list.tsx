@@ -72,7 +72,7 @@ export async function DocumentList({
     row.number ?? row.fileName ?? t(`type.${row.type}`);
 
   return (
-    <>
+    <div className="overflow-x-auto">
       <ul className="flex flex-col gap-3 md:hidden">
         {rows.map((row) => (
           <li
@@ -139,6 +139,6 @@ export async function DocumentList({
           ))}
         </tbody>
       </table>
-    </>
+    </div>
   );
 }
