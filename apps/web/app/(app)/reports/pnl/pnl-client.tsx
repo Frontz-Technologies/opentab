@@ -224,7 +224,7 @@ export function PnlClient({
           </p>
 
           {/* Revenue by Client */}
-          <div className="bg-surface-container-low rounded-2xl p-6 mb-8">
+          <div className="bg-surface-container-low rounded-2xl p-6 mb-8 overflow-x-auto">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("revenue")} {t("byClient")}
             </h3>
@@ -271,7 +271,7 @@ export function PnlClient({
                 <p className="text-on-surface-variant text-sm">{t("noData")}</p>
               )}
             </div>
-            <div className="bg-surface-container-low rounded-2xl p-6">
+            <div className="bg-surface-container-low rounded-2xl p-6 overflow-x-auto">
               <h3 className="font-label text-sm text-on-surface-variant mb-4">
                 {t("expenses")} {t("byCategory")}
               </h3>
