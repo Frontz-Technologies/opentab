@@ -1,14 +1,11 @@
 import { z } from "zod";
+import { IMPORTERS } from "./importers";
 import {
-  IMPORTERS,
   MAX_HEADERS,
   MAX_HEADER_CHARS,
   MAX_SAMPLE_CHARS,
   MAX_SAMPLES_PER_COLUMN,
-} from "@/lib/import";
-
-// Not in the `index.ts` barrel: `@/lib/import` pulls in the database, and
-// `Object.keys(IMPORTERS)` would run while that import cycle is half-loaded.
+} from "./core/samples";
 
 const importerKeys = Object.keys(IMPORTERS) as [string, ...string[]];
 

@@ -23,10 +23,6 @@ import {
 } from "@opentab/db/schema";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import {
-  aiSuggestionsInputSchema,
-  type AiSuggestionsInput,
-} from "@/lib/entities/import-ai-suggestions";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
@@ -42,6 +38,8 @@ import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
+  aiSuggestionsInputSchema,
+  type AiSuggestionsInput,
   documentSettler,
   resolveExpenseRows,
   resolveRates,
