@@ -21,7 +21,7 @@ export async function ScorecardSection({
           <p className="text-sm text-on-surface-variant">{t("empty")}</p>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="w-0 min-w-full overflow-x-auto">
               <table className="w-full text-sm text-on-surface">
                 <thead>
                   <tr className="text-left text-on-surface-variant">
