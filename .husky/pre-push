@@ -1,5 +1,5 @@
-# Runs what CI's "Lint, Test & Build" fails on and lint-staged does not check:
-# the lint warning ceiling and the typecheck. Skipped when the push changes
+# Runs two things CI's "Lint, Test & Build" fails on that lint-staged does not
+# check: the lint warning ceiling and the typecheck (not tests, build or e2e). Skipped when the push changes
 # nothing under apps/web or packages. It checks the working tree, so commit
 # or stash first.
 web=0
@@ -8,9 +8,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac # deleting a ref
   case "$remote_sha" in
     *[!0]*) base=$remote_sha ;;
-    *) base=$(git merge-base "$local_sha" origin/main 2>/dev/null) ;;
+    *) base=$(git merge-base "$local_sha" origin/main 2>/dev/null) || base= ;;
   esac
-  if [ -z "$base" ] || ! files=$(git diff --name-only "$base" "$local_sha" 2>/dev/null); then
+  if [ -z "$base" ] || ! files=$(git diff --no-renames --name-only "$base" "$local_sha" 2>/dev/null); then
     web=1; db=1; continue # cannot tell what changed: check everything
   fi
   case "$files" in *apps/web/*) web=1 ;; esac
@@ -20,7 +20,7 @@ done
 [ "$web" = 0 ] && exit 0
 
 echo "pre-push: lint ceiling"
-pnpm lint:count || exit 1
+pnpm lint:count || { echo "pre-push: run pnpm lint to see the findings"; exit 1; }
 echo "pre-push: web typecheck"
 pnpm --filter @opentab/web typecheck || exit 1
 if [ "$db" = 1 ]; then
