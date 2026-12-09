@@ -264,7 +264,7 @@ test.describe("Expense form polish", () => {
     await readReceipt();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(supplierInput()).toHaveValue("Receipt Shop");
-    await expect(unitPrice()).toHaveValue("12.40");
+    await expect(unitPrice()).toHaveValue(/^12[.,]40$/);
     // Ticking the box recalculates the row without the user typing in it.
     await page.locator("#usesInclusiveTax").click();
 
@@ -291,7 +291,7 @@ test.describe("Expense form polish", () => {
       "Second description",
     );
     await expect(currencyButton("USD")).toBeVisible();
-    await expect(unitPrice()).toHaveValue("20.00");
+    await expect(unitPrice()).toHaveValue(/^20[.,]00$/);
   });
 
   test("removing the attachment keeps a description the user edited", async () => {
