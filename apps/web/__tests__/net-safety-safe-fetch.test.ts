@@ -76,6 +76,7 @@ describe("safeFetch", () => {
     expect(m.request).toHaveBeenCalledTimes(2);
     const connectedTo = m.request.mock.calls.map(([opts]) => {
       expect(opts.agent).toBe(false);
+      expect(opts.headers.connection).toBe("keep-alive");
       let address: unknown;
       opts.lookup("example.test", {}, (_e: unknown, a: unknown) => {
         address = a;
