@@ -13,7 +13,7 @@ test.describe("Expense form polish", () => {
     ready = gotoReady;
   });
 
-  // Ends route handlers that are still running before the page closes.
+  // Waits for route handlers that are still running before the page closes.
   test.afterEach(async () => {
     await page.unrouteAll({ behavior: "wait" });
   });

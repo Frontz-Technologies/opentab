@@ -34,7 +34,7 @@ async function countMockExpenses(page: Page): Promise<number> {
 }
 
 test.describe("AI chat threads", () => {
-  // Keeps titles unique inside the test.
+  // Makes this test's titles distinct from each other.
   const tag = Date.now().toString(36);
 
   // The chat needs the assistant switched on and a key stored for the org. Each
@@ -132,6 +132,10 @@ test.describe("AI chat threads", () => {
     await expect(assistantBubbles(page)).toHaveCount(1);
     await expect(page.getByText(`thread one ${tag}`)).toHaveCount(0);
 
+    // The history button is disabled while a reply streams; focus() does not wait.
+    await expect(
+      page.getByRole("button", { name: "Chat history" }),
+    ).toBeEnabled();
     // Picked with the keyboard: typing then continues in the message input.
     await page.getByRole("button", { name: "Chat history" }).focus();
     await page.keyboard.press("Enter");

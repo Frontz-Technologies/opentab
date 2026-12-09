@@ -72,6 +72,8 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
   await expect(card(page, "Outstanding")).toContainText(/410[.,]50/);
 
   await gotoReady("/settings/integrations/mydata");
+  await pickDate(page, "2026-03-01");
+  // The panel accepts input now. A date in the future keeps Preview disabled.
   const date = shown(page.getByLabel("Issued before"));
   await date.fill("2999-01-01");
   await expect(
