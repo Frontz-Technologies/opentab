@@ -24,10 +24,10 @@ Rules:
 | 1   | How much did I invoice this year compared with last year?          | `get_revenue_summary`     | this file             |
 | 2   | Who are my biggest clients, and how dependent am I on the top one? | `list_top_clients`        | this file             |
 | 3   | Who owes me money, and what is late?                               | `list_unpaid_invoices`    | this file             |
-| 4   | Πόσα έξοδα είχα ανά κατηγορία σε σχέση με τον προηγούμενο μήνα;    | `get_expense_breakdown`   | this file             |
+| 4   | Πόσα έξοδα είχα ανά κατηγορία, σε σχέση με πέρσι;                  | `get_expense_breakdown`   | this file             |
 | 5   | Which expenses have no receipt, category or VAT?                   | `list_expense_exceptions` | later PR              |
 | 6   | How much should I set aside for tax?                               | `get_tax_set_aside`       | later PR (unverified) |
-| 7   | How much VAT do I owe this period?                                 | `get_vat_position`        | this file             |
+| 7   | How much VAT did I owe for the last closed period?                 | `get_vat_position`        | this file             |
 | 8   | What is missing for my accountant this month?                      | accountant checklist      | later PR              |
 
 Prompts 1 to 4 and 7 are covered below. Prompts 5, 6 and 8 get their goldens in
@@ -152,12 +152,14 @@ Sales: Berlin 2000 at 0 %, Lyon 1500 at 0 % (EU customers), Patra 1000 at 24 %
 (VAT 240). Purchases: an EU supplier 400 at 0 %; domestic 200 + 48, 100 + 24 and
 50 + 12 at 24 %.
 
-- `reverse-charge/get_vat_position.previous-quarter.json`:
+- `reverse-charge/get_vat_position.previous-quarter.json` (prompt 7):
   output 24 %: base 1000, VAT 240; 0 %: base 2000 + 1500 = 3500, VAT 0.
   Output VAT 240. Input 24 %: base 200 + 100 + 50 = 350, VAT 48 + 24 + 12 = 84;
-  0 %: base 400, VAT 0. Input VAT 84. To pay: 240 - 84 = 156 (payable). The
-  data-gap counts are not locked here.
-- `reverse-charge/get_expense_breakdown.last-quarter.json` (the same quarter;
+  0 %: base 400, VAT 0. Input VAT 84. To pay: 240 - 84 = 156 (payable). The EU
+  supplier has a contact in Ireland, so no expense is missing VAT: the three
+  data-gap counts are 0. Self-assessing the VAT on EU purchases is not modelled,
+  so the net amount is the same either way.
+- `reverse-charge/get_expense_breakdown.last-quarter.json` (prompt 4, the same quarter;
   VAT is reclaimed, so amounts are net): Software 400; Office 200 + 100 = 300;
   no category 50. Total 750 from 4 expenses (53.3 %, 40.0 %, 6.7 % of 750).
   Q2 2025: Software 100 and Office 50, so 150 from 2. Change 600; 600 / 150

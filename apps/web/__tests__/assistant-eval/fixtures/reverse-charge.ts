@@ -88,12 +88,24 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
     expenseDate: string,
     net: number,
     rate: number,
+    supplier?: { name: string; countryCode: string },
   ) => {
     const vat = (net * rate) / 100;
+    const [s] = supplier
+      ? await db
+          .insert(contacts)
+          .values({
+            orgId: ORG_REVERSE,
+            displayName: supplier.name,
+            countryCode: supplier.countryCode,
+          })
+          .returning()
+      : [];
     const [e] = await db
       .insert(expenses)
       .values({
         orgId: ORG_REVERSE,
+        contactId: s?.id ?? null,
         categoryId: category ? categoryIds[category] : null,
         expenseNumber: `RCE-${++seq}`,
         expenseDate,
@@ -117,7 +129,10 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
   await sale("Lyon Atelier SARL", "2026-05-12", S.PAID, 1500, 0);
   await sale("Patra Foods AE", "2026-06-18", S.SENT, 1000, 24);
   // Q2 2026 purchases: an EU supplier at 0%, domestic ones at 24%.
-  await buy("Software", "2026-04-20", 400, 0);
+  await buy("Software", "2026-04-20", 400, 0, {
+    name: "Dublin Cloud Ltd",
+    countryCode: "IE",
+  });
   await buy("Office", "2026-05-15", 200, 24);
   await buy("Office", "2026-06-05", 100, 24);
   await buy(null, "2026-06-25", 50, 24);

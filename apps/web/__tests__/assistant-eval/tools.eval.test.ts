@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
-// The VAT page action and the exception lookup read the global db and the
-// session: both point at the PGlite database and at the golden's own org.
+// The VAT tool's exception lookup reads the global db, and the VAT page action
+// also reads the session: both point at the PGlite database and the golden's org.
 const { dbHolder, sessionOrg } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
   sessionOrg: { current: "" },

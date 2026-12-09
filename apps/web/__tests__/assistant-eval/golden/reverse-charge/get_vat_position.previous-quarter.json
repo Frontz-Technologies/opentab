@@ -26,6 +26,11 @@
       "totalInput": 84,
       "netPayable": 156,
       "direction": "payable"
+    },
+    "dataGaps": {
+      "expensesMissingVat": 0,
+      "unprocessedSourceRecords": 0,
+      "openFlags": 0
     }
   }
 }
