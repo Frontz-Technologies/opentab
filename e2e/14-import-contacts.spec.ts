@@ -1,22 +1,18 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 // Contacts CSV import happy-path. Owner uploads a small contacts
 // CSV, accepts the auto-mapped columns, previews 2 rows, commits,
 // and asserts both rows land in the contacts list. Then re-importing
 // the same CSV produces 0 new contacts (idempotency dedup).
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Contacts CSV import", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -24,7 +20,7 @@ test.describe("Contacts CSV import", () => {
   });
 
   test("uploads a 2-row contacts CSV and lands both rows", async () => {
-    await page.goto("/import/contacts");
+    await goReady(page, "/import/contacts");
 
     const csv =
       "company,email,vatNumber\nImportTestCo,import-test@example.com,EL000111\nImportSecondCo,import-second@example.com,\n";
@@ -41,14 +37,14 @@ test.describe("Contacts CSV import", () => {
     await expect(page.getByText(/Import complete/i)).toBeVisible({
       timeout: 15000,
     });
-    await page.goto("/contacts");
+    await goReady(page, "/contacts");
 
     await expect(page.getByText("ImportTestCo").first()).toBeVisible();
     await expect(page.getByText("ImportSecondCo").first()).toBeVisible();
   });
 
   test("re-importing the same CSV reports duplicates", async () => {
-    await page.goto("/import/contacts");
+    await goReady(page, "/import/contacts");
     const csv =
       "company,email,vatNumber\nImportTestCo,import-test@example.com,EL000111\nImportSecondCo,import-second@example.com,\n";
     const fileInput = page.locator('input[type="file"]');
