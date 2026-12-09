@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import {
-  DOCUMENT_FLAG_KIND,
   documentFlags,
   INBOUND_DOCUMENT_SOURCE,
   organisations,
@@ -62,11 +61,7 @@ export async function settleCreditNote(
       .insert(documentFlags)
       .values({
         orgId,
-        kind: DOCUMENT_FLAG_KIND[
-          match.kind === "number_conflict"
-            ? "NUMBER_CONFLICT"
-            : "POSSIBLE_DUPLICATE"
-        ],
+        kind: match.kind, // the match kinds are the flag kinds
         inboundDocumentId: row.id,
         detailJson: { documentAmount: row.amount, canonicalAmount: null },
       })

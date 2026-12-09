@@ -2,7 +2,6 @@
 // credit note: a read-only copy that keeps AADE's number and amounts, with one
 // item per VAT rate. Nothing here submits, numbers, sends or cancels anything.
 
-import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   CREDIT_NOTE_REASON,
@@ -21,23 +20,13 @@ import { computeExternalTotals } from "./external-totals";
 import {
   addressOf,
   assertEuroOrganisation,
+  invoiceIdempotencyKey,
   itemsOf,
   notesOf,
 } from "./issued-builder";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals } from "./vat-groups";
-
-/** One key per organisation, source and MARK. */
-export function creditNoteIdempotencyKey(
-  orgId: string,
-  source: string,
-  mark: string,
-): string {
-  return createHash("sha256")
-    .update(`${orgId}\nmydata-credit-note\n${source}\n${mark}`)
-    .digest("hex");
-}
 
 /** The stored external invoice named in `correlatedInvoices`, if any. */
 async function correlatedInvoiceId(
@@ -101,10 +90,11 @@ export async function buildExternalCreditNote(
   );
   const parentId = await correlatedInvoiceId(orgId, row.source, invoice);
   const issued = new Date(`${invoice.invoiceHeader.issueDate}T00:00:00Z`);
-  const key = creditNoteIdempotencyKey(
+  const key = invoiceIdempotencyKey(
     orgId,
     row.source,
     row.externalRef ?? "",
+    "mydata-credit-note",
   );
 
   return db.transaction(async (tx) => {

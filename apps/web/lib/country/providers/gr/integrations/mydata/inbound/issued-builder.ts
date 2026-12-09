@@ -33,9 +33,10 @@ export function invoiceIdempotencyKey(
   orgId: string,
   source: string,
   mark: string,
+  label = "mydata-invoice",
 ): string {
   return createHash("sha256")
-    .update(`${orgId}\nmydata-invoice\n${source}\n${mark}`)
+    .update(`${orgId}\n${label}\n${source}\n${mark}`)
     .digest("hex");
 }
 

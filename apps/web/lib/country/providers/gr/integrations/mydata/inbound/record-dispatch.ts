@@ -273,10 +273,7 @@ function hasCancellableTarget(outcome: IngestOutcome): outcome is Extract<
   );
 }
 
-/**
- * The policy action that becomes a record for this document: the direction's
- * own, or `credit` for an issued credit note of a buildable type.
- */
+/** The policy action that becomes a record: the direction's, or `credit` for a buildable issued one. */
 function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
