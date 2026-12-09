@@ -20,7 +20,7 @@ export const invoiceRowSchema = z.object({
     .or(z.literal(""))
     .transform((v) => v || undefined),
   total: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  currencyCode: z.string().length(3).default("EUR"),
+  currencyCode: z.string().length(3).optional(),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)

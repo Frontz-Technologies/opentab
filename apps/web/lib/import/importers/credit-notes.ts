@@ -22,7 +22,7 @@ export const creditNoteRowSchema = z.object({
     .or(z.literal(""))
     .transform((v) => v || undefined),
   total: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  currencyCode: z.string().length(3).default("EUR"),
+  currencyCode: z.string().length(3).optional(),
   reason: z.enum(["return", "correction", "discount", "other"]),
   reasonNote: z
     .string()
