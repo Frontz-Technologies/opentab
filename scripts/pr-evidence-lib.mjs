@@ -37,7 +37,12 @@ function splitRow(line) {
 
 // "4", "AC-4", "4, 6", "AC-4 & AC-6": nothing else names criteria, so a row
 // such as "Round-1 fix" or "E2E" is not one.
-const CRITERIA = /^(?:(?:AC-)?\d+\s*(?:[,&/]|and)?\s*)+$/i;
+const CRITERION = /^(?:AC-)?\d+$/i;
+const CRITERIA_SEPARATOR = /\s*(?:,|&|\/|\band\b)\s*/i;
+
+function namesCriteria(cell) {
+  return cell.split(CRITERIA_SEPARATOR).every((part) => CRITERION.test(part));
+}
 
 const TABLE_LINE = /^ {0,3}\|/;
 const SEPARATOR = /^\|?[\s:|-]+\|?$/;
@@ -74,7 +79,7 @@ export function parseEvidenceRows(body) {
       for (let n = i + 2; n < end; n += 1) {
         const cells = splitRow(lines[n]);
         const first = (cells[0] ?? "").replace(/\([^)]*\)/g, "").trim();
-        if (!CRITERIA.test(first)) continue;
+        if (!namesCriteria(first)) continue;
         const numbers = (first.match(/\d+/g) ?? []).map(Number);
         for (const num of numbers) (cells[checkIdx] ? covered : empty).add(num);
       }
