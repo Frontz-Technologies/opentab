@@ -27,6 +27,11 @@ function readAmounts(
     const read = readImportAmount(text, decimals, format);
     if (read === null) {
       errors.push(texts.unreadable(field, text, decimals));
+    } else if (
+      descriptor.amountMax?.[field] !== undefined &&
+      Number(read) > descriptor.amountMax[field]
+    ) {
+      errors.push(texts.tooHigh(field, text, descriptor.amountMax[field]));
     } else {
       projected[field] = read;
     }

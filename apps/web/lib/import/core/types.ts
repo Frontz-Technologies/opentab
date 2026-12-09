@@ -49,6 +49,8 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
   // the user's number format before the row schema runs, so the schema only
   // ever sees "1234.56". A required one that is missing is a row error.
   amountFields?: Record<string, 2 | 4>;
+  // Highest value an amount column may hold (a tax rate is at most 100).
+  amountMax?: Record<string, number>;
   // Per-row Zod schema. Unmapped optional fields default to null/empty
   // before parsing — handled in validator.ts.
   rowSchema: ZodSchema<T>;

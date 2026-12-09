@@ -25,6 +25,8 @@ const texts = {
   missing: (field: string) => `${field}: the amount is missing`,
   unreadable: (field: string, value: string) =>
     `${field}: "${value}" is not an amount`,
+  tooHigh: (field: string, value: string, max: number) =>
+    `${field}: "${value}" is more than ${max}`,
 };
 
 describe("validateRows", () => {
