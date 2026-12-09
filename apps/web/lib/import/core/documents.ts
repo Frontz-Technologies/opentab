@@ -10,6 +10,7 @@ export function documentNumbers(
   fileRows: Record<string, string>[],
   mapping: Record<string, string | null>,
   numberField: string,
+  keepCase = false,
 ): Map<number, string | undefined> {
   const header = Object.entries(mapping).find(
     ([, f]) => f === numberField,
@@ -18,7 +19,10 @@ export function documentNumbers(
   fileRows.forEach((raw, i) => {
     const value = header ? raw[header] : undefined;
     // Case does not make a different document (the idempotency key agrees).
-    out.set(i + 2, value ? value.toLowerCase() : undefined);
+    out.set(
+      i + 2,
+      value ? (keepCase ? value : value.toLowerCase()) : undefined,
+    );
   });
   return out;
 }
@@ -143,12 +147,26 @@ export function documentSettler(
   const numbers = numberField
     ? documentNumbers(fileRows, mapping, numberField)
     : new Map<number, string | undefined>();
+  // Messages show the number as the first row of the document wrote it.
+  const written = numberField
+    ? documentNumbers(fileRows, mapping, numberField, true)
+    : new Map<number, string | undefined>();
+  const labels = new Map<string, string>();
+  for (const [row, key] of numbers) {
+    const original = written.get(row);
+    if (key !== undefined && original !== undefined && !labels.has(key)) {
+      labels.set(key, original);
+    }
+  }
+  const label = (key: string) => labels.get(key) ?? key;
   return (rows) =>
     blockIncompleteGroups(
-      blockMixedCurrencies(rows, numbers, fileRows, mixedText),
+      blockMixedCurrencies(rows, numbers, fileRows, (n, r) =>
+        mixedText(label(n), r),
+      ),
       numbers,
       skipped,
       fileRows,
-      refusedText,
+      (n, row) => refusedText(label(n), row),
     ).rows;
 }

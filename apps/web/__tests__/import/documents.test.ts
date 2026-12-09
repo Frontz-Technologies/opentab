@@ -3,6 +3,7 @@ import {
   blockIncompleteGroups,
   blockMixedCurrencies,
   documentNumbers,
+  documentSettler,
 } from "@/lib/import/core/documents";
 
 const refused = (n: string, r: number) => `${n} refused by row ${r}`;
@@ -53,6 +54,23 @@ describe("document numbers", () => {
       "number",
     );
     expect(m.get(2)).toBe(m.get(3));
+  });
+});
+
+describe("documentSettler", () => {
+  it("shows the number as the first row wrote it", () => {
+    const fileRows = [{ n: "INV-1" }, { n: "inv-1" }];
+    const settle = documentSettler(
+      "invoices",
+      fileRows,
+      { n: "invoiceNumber" },
+      new Set(),
+      (n, row) => `${n} refused by ${row}`,
+      (n) => n,
+    );
+    const rows = [ok(2), { ...blocked(3) }];
+    const out = settle(rows);
+    expect(out[0]).toMatchObject({ messages: ["INV-1 refused by 3"] });
   });
 });
 
