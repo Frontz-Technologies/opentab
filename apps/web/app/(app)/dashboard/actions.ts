@@ -94,7 +94,6 @@ export async function getDashboardData(
       const prevExp = settled(results[4], null);
       const cashFlow = settled(results[5], { revenue: [], expenses: [] });
       const allClients = settled(results[6], []);
-      const revenueByClient = allClients.slice(0, CHART_CLIENTS);
       const expensesByCategory = settled(results[7], []);
       const expensesExcludeVat = settled(results[8], false);
 
@@ -130,7 +129,7 @@ export async function getDashboardData(
           marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
         },
         cashFlow,
-        revenueByClient,
+        revenueByClient: allClients.slice(0, CHART_CLIENTS),
         clientShareBase: positiveTotalOf(allClients.map((c) => c.total)),
         expensesByCategory,
         period,
