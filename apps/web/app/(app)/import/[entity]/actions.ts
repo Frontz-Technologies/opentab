@@ -39,6 +39,7 @@ import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
   documentSettler,
+  limitSamplesForHeaders,
   resolveExpenseRows,
   resolveRates,
 } from "@/lib/import";
@@ -872,6 +873,9 @@ export async function getAiSuggestions(
       required: f.required,
     })),
     unmappedHeaders: input.unmappedHeaders,
-    samplesByHeader: input.samplesByHeader,
+    samplesByHeader: limitSamplesForHeaders(
+      input.samplesByHeader,
+      input.unmappedHeaders,
+    ),
   });
 }
