@@ -32,6 +32,8 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // A test that passes only on a retry fails the run in CI: it is flaky.
+  failOnFlakyTests: !!process.env.CI,
   // Stop slightly before the CI job timeout (45 min) so the report is always written.
   globalTimeout: process.env.CI ? 40 * 60_000 : undefined,
   workers: 1,
