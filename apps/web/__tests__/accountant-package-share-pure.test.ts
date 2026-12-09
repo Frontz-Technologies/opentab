@@ -30,6 +30,13 @@ describe("share secrets", () => {
     }
   });
 
+  it("makes unique passwords that use the whole 31 character set", () => {
+    const passwords = Array.from({ length: 400 }, generateSharePassword);
+    expect(new Set(passwords).size).toBe(400);
+    const used = new Set(passwords.join("").replaceAll("-", ""));
+    expect(used.size).toBe(31);
+  });
+
   it.each(["", "short", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}.`])(
     "rejects the malformed token %j",
     (value) => {
