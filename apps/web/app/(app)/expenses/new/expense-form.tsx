@@ -675,7 +675,7 @@ export function ExpenseForm({
       <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -765,12 +765,12 @@ export function ExpenseForm({
             )}
 
             {showAutofillPrompt && (
-              <div className="flex items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
                 <Sparkles className="h-5 w-5 text-primary" />
-                <span className="text-sm text-on-surface flex-1">
+                <span className="text-sm text-on-surface flex-1 min-w-48">
                   {t("autofillPrompt")}
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button size="sm" type="button" onClick={handleApplyPanel}>
                     {t("autofillApply")}
                   </Button>
@@ -934,7 +934,7 @@ export function ExpenseForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("details")}
         </h2>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("category")} <span className="text-tertiary">*</span>

@@ -24,7 +24,7 @@ type ToolBarChartProps = {
 const COLUMN_HEIGHT = 180;
 
 /**
- * The column chart of the result cards (months).
+ * The column chart of the result cards (months). Names use `ToolBarRows`.
  * `initialDimension` makes it render before the browser has measured the
  * container (and in tests).
  */
