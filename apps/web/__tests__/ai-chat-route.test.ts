@@ -79,18 +79,14 @@ const clock = vi.hoisted(() => ({
   timeZone: "UTC",
 }));
 
-vi.mock("@/lib/tool-catalogue", async () => {
-  const { todayInZone } = await vi.importActual<
-    typeof import("@/lib/tool-catalogue/period")
-  >("@/lib/tool-catalogue/period");
-  return {
-    getToolContext: async () => ({
-      now: () => clock.now,
-      timeZone: clock.timeZone,
-    }),
-    todayInZone,
-  };
-});
+vi.mock("@/lib/tool-catalogue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tool-catalogue")>()),
+  getToolContext: async (session: { org: { id: string } }) => ({
+    orgId: session.org.id,
+    now: () => clock.now,
+    timeZone: clock.timeZone,
+  }),
+}));
 
 vi.mock("@/lib/expenses/draft-expenses", () => ({
   createDraftExpense: createDraftExpenseMock,

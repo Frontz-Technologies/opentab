@@ -25,11 +25,7 @@ function show(errorText: string) {
 function renderPart(part: Record<string, unknown>) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <AiToolResult
-        part={part as never}
-        disabled={false}
-        onRespond={vi.fn()}
-      />
+      <AiToolResult part={part as never} disabled={false} onRespond={vi.fn()} />
     </NextIntlClientProvider>,
   );
 }

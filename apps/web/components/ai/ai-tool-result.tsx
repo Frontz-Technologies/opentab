@@ -47,7 +47,8 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
 
   // A failed or read-only lookup shows no tool name and none of its output:
   // the answer text carries the figures, and error text stays off the screen.
-  const showName = isWriteTool && (part.state !== "output-error" || unknownOutcome);
+  const showName =
+    isWriteTool && (part.state !== "output-error" || unknownOutcome);
 
   return (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
