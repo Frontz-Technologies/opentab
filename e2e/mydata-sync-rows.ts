@@ -166,3 +166,61 @@ export async function seedSentInvoices(
     await sql.end();
   }
 }
+
+/**
+ * Adds what a sync of a received and an issued credit note leaves: a negative
+ * expense linked to its stored document, and a read-only external credit note.
+ * Nothing here submits anything.
+ */
+export async function seedSyncedCreditNotes(email: string): Promise<void> {
+  const postgres = loadPostgres();
+  const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [membership] = await sql`
+      select m.org_id from org_membership m
+      join "user" u on u.id = m.user_id
+      where u.email = ${email}`;
+    if (!membership) throw new Error("[e2e] user has no organisation");
+    const orgId = membership.org_id as string;
+    const today = new Date().toISOString().slice(0, 10);
+    const [expense] = await sql`
+      insert into expense
+        (org_id, expense_number, supplier_invoice_number, expense_date,
+         subtotal, tax_amount, total, contact_name, source)
+      values (${orgId}, 'E2E-CN-EXP', 'E2E-CN-5', ${today}, '-806.45',
+        '-193.55', '-1000.00', 'E2E credit supplier', 'mydata')
+      returning id`;
+    await sql`
+      insert into expense_item
+        (expense_id, name, quantity, unit_price, tax_rate, tax_amount,
+         line_total)
+      values (${expense.id}, 'E2E credit supplier', '1', '-806.45', '24.00',
+        '-193.55', '-1000.00')`;
+    await sql`
+      insert into inbound_document
+        (org_id, country_code, kind, source, external_ref, document_number,
+         counterparty_name, amount, currency, issue_date, status,
+         matched_expense_id)
+      values (${orgId}, 'GR', 'credit_note', 'mydata_received',
+        'E2E-CN-MARK-1', 'E2E-CN-5', 'E2E credit supplier', '1000.00', 'EUR',
+        ${today}, 2, ${expense.id})`;
+    const [contact] = await sql`
+      insert into contact (org_id, display_name)
+      values (${orgId}, 'E2E credited client') returning id`;
+    const [note] = await sql`
+      insert into credit_note
+        (org_id, contact_id, credit_note_number, status, issue_date, subtotal,
+         tax_amount, total, contact_name, reason, origin)
+      values (${orgId}, ${contact.id}, 'E2E-CN-SALE-1', 3, ${today}, '806.45',
+        '193.55', '1000.00', 'E2E credited client', 'other', 'external')
+      returning id`;
+    await sql`
+      insert into credit_note_item
+        (credit_note_id, name, quantity, unit_price, tax_rate, tax_amount,
+         line_total)
+      values (${note.id}, 'E2E credited client', '1', '806.45', '24.00',
+        '193.55', '1000.00')`;
+  } finally {
+    await sql.end();
+  }
+}

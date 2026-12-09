@@ -261,3 +261,42 @@ describe("a cancellation reaching a parked credit note", () => {
     });
   });
 });
+
+describe("a cancellation reaching a parked sales credit note", () => {
+  it("is applied by the repair step for a built type, and flagged at once for another", async () => {
+    const { applyCancellation } = await import(`${base}/record-dispatch`);
+    const { emptyCounts } = await import(`${base}/counts`);
+    const { emptyCursor } = await import(`${base}/cursor`);
+    await park("transmitted", credit(1));
+    await park("transmitted", credit(2, { type: "8.5" }));
+    for (const n of [1, 2]) {
+      await applyCancellation(
+        {
+          orgId,
+          direction: "transmitted",
+          startDate: "2000-01-01",
+          dryRun: false,
+          counts: emptyCounts(),
+        },
+        {
+          invoiceMark: mark(n),
+          cancellationMark: mark(n + 500),
+          cancellationDate: `${year}-04-01`,
+        },
+        emptyCursor("2000-01-01", "production", "acct"),
+      );
+    }
+    const flags = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags.map((f) => f.kind)).toEqual(["cancelled_in_source"]);
+    await sync();
+    expect(await creditRows()).toHaveLength(0);
+    const first = (await sourceRows()).find((r) => r.externalRef === mark(1));
+    expect(first).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      ignoreReason: "cancelled_in_source",
+    });
+  });
+});
