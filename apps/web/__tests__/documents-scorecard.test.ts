@@ -151,21 +151,17 @@ describe("getScorecard", () => {
     await add(orgA, "mydata", "2026-06-30");
     // One open flag each: no month, shown once, and not shared across orgs.
     const flagged = await add(orgA, "manual", "2026-09-05");
-    await ctx.db
-      .insert(documentFlags)
-      .values({
-        orgId: orgA,
-        kind: "possible_duplicate",
-        expenseId: flagged.id,
-      });
+    await ctx.db.insert(documentFlags).values({
+      orgId: orgA,
+      kind: "possible_duplicate",
+      expenseId: flagged.id,
+    });
     const flaggedB = await add(orgB, "manual", "2026-09-06");
-    await ctx.db
-      .insert(documentFlags)
-      .values({
-        orgId: orgB,
-        kind: "possible_duplicate",
-        expenseId: flaggedB.id,
-      });
+    await ctx.db.insert(documentFlags).values({
+      orgId: orgB,
+      kind: "possible_duplicate",
+      expenseId: flaggedB.id,
+    });
     // Another organisation must change nothing.
     await add(orgB, "mydata", "2026-12-05", false);
     await add(orgB, "mydata", "2026-11-05", false);
