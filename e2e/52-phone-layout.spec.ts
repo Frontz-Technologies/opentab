@@ -159,6 +159,39 @@ test.describe("Phone and tablet layout", () => {
     }
   }
 
+  for (const locale of ["en", "el", "es"]) {
+    for (const width of [320, 360]) {
+      test(`no sideways scroll on /credit-notes/new at ${width} px in ${locale}`, async () => {
+        await setLocale(page, locale);
+        await page.setViewportSize({ width, height: 812 });
+        await page.goto("/credit-notes/new");
+        await expect(page).toHaveURL("/credit-notes/new");
+        // The form starts with one line row: fill it as a user would.
+        await page.locator("#cn-item-name-0").fill(LONG_ITEM);
+        await page.locator("#cn-item-qty-0").fill("1");
+        await page.locator("#cn-item-price-0").fill("100");
+        await expectNoSidewaysScroll(
+          page,
+          `/credit-notes/new ${locale} ${width}`,
+        );
+      });
+    }
+  }
+
+  test("the issue date does not break across lines at 320 px in Greek", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(invoiceUrl);
+    const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
+    await expect(date).toBeVisible();
+    const lines = await date.evaluate(
+      (el) =>
+        el.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(el).lineHeight),
+    );
+    expect(lines, "the date wraps onto a second line").toBeLessThan(1.5);
+  });
+
   test("a long customer email stays inside its column on the invoice page", async () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 375, height: 812 });

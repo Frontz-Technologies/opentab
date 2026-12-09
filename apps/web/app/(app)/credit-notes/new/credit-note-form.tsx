@@ -183,7 +183,7 @@ export function CreditNoteForm({
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label
             htmlFor="cn-contactId"
@@ -309,9 +309,10 @@ export function CreditNoteForm({
         {items.map((item, idx) => (
           <div
             key={idx}
-            className="grid grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
+            className="grid grid-cols-[repeat(3,minmax(0,1fr))] sm:grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
           >
             <Input
+              className="col-span-3 sm:col-span-1"
               id={`cn-item-name-${idx}`}
               aria-label={t("itemName")}
               placeholder={t("itemName")}
@@ -345,6 +346,7 @@ export function CreditNoteForm({
                 type="button"
                 variant="outline"
                 size="sm"
+                className="col-span-3 sm:col-span-1"
                 onClick={() => removeItem(idx)}
                 aria-label={t("removeItem")}
               >
