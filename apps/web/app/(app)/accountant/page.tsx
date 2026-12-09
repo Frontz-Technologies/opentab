@@ -9,6 +9,7 @@ import {
   getMonthChecklist,
   isFuturePeriod,
   isValidPeriod,
+  listLiveShares,
   listPackages,
 } from "@/lib/accountant-package";
 import { AutoRefresh } from "./auto-refresh";
@@ -37,9 +38,10 @@ export default async function AccountantPage({
       : defaultPeriod(now);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, packages, mailbox] = await Promise.all([
+  const [checklist, packages, liveShares, mailbox] = await Promise.all([
     getMonthChecklist(session.org.id, period),
     listPackages(session.org.id, period),
+    listLiveShares(session.org.id, period),
     session.role === "owner" || session.role === "admin"
       ? getMailboxAccountView(session.org.id)
       : null,
@@ -78,7 +80,11 @@ export default async function AccountantPage({
           <BuildButton period={period} building={building} />
         </div>
         <ChecklistSection checklist={checklist} />
-        <BuildsList packages={packages} />
+        <BuildsList
+          packages={packages}
+          liveShares={liveShares}
+          canShare={session.role === "owner" || session.role === "admin"}
+        />
         <AutoRefresh active={building} />
       </main>
     </>

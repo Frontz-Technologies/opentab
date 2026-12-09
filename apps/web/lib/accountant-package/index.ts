@@ -33,6 +33,16 @@ export { packageStorageKey } from "./storage-key";
 export { listShareEvents } from "./share-audit";
 export type { ShareEventRow } from "./share-audit";
 export {
+  SHARE_COOKIE_NAME,
+  SHARE_COOKIE_TTL_SECONDS,
+  signShareCookie,
+  verifyShareCookie,
+} from "./share-cookie";
+export { releaseEmailSlot, reserveEmailSlot } from "./share-email-quota";
+export { getShareTranslator, pickShareLocale } from "./share-i18n";
+export { buildShareEmail } from "./share-email";
+export type { ShareLocale } from "./share-email";
+export {
   createShare,
   DEFAULT_DOWNLOADS,
   DEFAULT_EXPIRY_DAYS,
@@ -44,19 +54,9 @@ export {
   shareMatchesToken,
 } from "./share-manage";
 export type { CreatedShare } from "./share-manage";
+export { claimDownload, getShareView, releaseDownload } from "./share-public";
 export { hashShareToken, isWellFormedToken } from "./share-secrets";
 export { attemptUnlock } from "./share-unlock";
 export type { UnlockOutcome } from "./share-unlock";
 export { recordShareEvent, SHARE_EVENT } from "./share-audit";
-export {
-  SHARE_COOKIE_NAME,
-  SHARE_COOKIE_TTL_SECONDS,
-  signShareCookie,
-  verifyShareCookie,
-} from "./share-cookie";
-export { getShareTranslator, pickShareLocale } from "./share-i18n";
-export { buildShareEmail } from "./share-email";
-export type { ShareLocale } from "./share-email";
-export { claimDownload, getShareView, releaseDownload } from "./share-public";
 export { buildShareLink, getShareBaseUrl, isPrivateHost } from "./share-url";
-export { releaseEmailSlot, reserveEmailSlot } from "./share-email-quota";
