@@ -157,7 +157,7 @@ export async function emailShareLink(
     ? (session.user.locale as ShareLocale)
     : "en";
   try {
-    const mail = await buildShareEmail({
+    const mail = buildShareEmail({
       company: session.org.name,
       period: share.period,
       link,
