@@ -15,17 +15,20 @@ export function limitSamplesForHeaders(
   samplesByHeader: Record<string, string[]>,
   headers: string[],
 ): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const header of headers) {
-    const raw = Object.hasOwn(samplesByHeader, header)
-      ? samplesByHeader[header]
-      : [];
-    out[header] = (Array.isArray(raw) ? raw : [])
-      .filter((v): v is string => typeof v === "string")
-      .slice(0, MAX_SAMPLES_PER_COLUMN)
-      .map((v) => v.slice(0, MAX_SAMPLE_CHARS));
-  }
-  return out;
+  // fromEntries defines own properties, so a header such as "__proto__"
+  // is plain data and never writes to the prototype.
+  return Object.fromEntries(
+    headers.map((header) => {
+      const raw = Object.hasOwn(samplesByHeader, header)
+        ? samplesByHeader[header]
+        : [];
+      const samples = (Array.isArray(raw) ? raw : [])
+        .filter((v): v is string => typeof v === "string")
+        .slice(0, MAX_SAMPLES_PER_COLUMN)
+        .map((v) => v.slice(0, MAX_SAMPLE_CHARS));
+      return [header, samples];
+    }),
+  );
 }
 
 // Used by the wizard before invoking the server action so the action only
