@@ -6,6 +6,11 @@
   "timeZone": "Europe/Athens",
   "expect": {
     "status": "ok",
+    "isEstimate": true,
+    "rules": {
+      "year": 2026,
+      "reviewStatus": "unreviewed"
+    },
     "taxYear": 2026,
     "yearToDate": {
       "from": "2026-01-01",

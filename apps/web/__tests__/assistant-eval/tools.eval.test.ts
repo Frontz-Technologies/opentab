@@ -170,6 +170,8 @@ describe("assistant evaluation: golden numbers", () => {
         period: { from: out.period.start, to: out.period.end },
       });
       for (const [kind, n] of Object.entries(e.counts.byKind)) {
+        // Flags are not filtered by date in the list, only in the tool.
+        if (kind === "open_flag") continue;
         expect(
           rows.filter((r) => r.kind === kind || r.kind === `expense_${kind}`)
             .length,

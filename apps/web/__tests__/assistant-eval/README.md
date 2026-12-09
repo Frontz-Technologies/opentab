@@ -13,8 +13,8 @@ Rules:
   arrays must have the same length.
 - Every golden must carry the headline fields of its tool (see
   `HEADLINE_FIELDS` in the test), and must be named in this file.
-- The report-page query (`getRevenue`, `getOutstanding`) must give the golden
-  number too.
+- The report-page query (`getRevenue`, `getOutstanding`, `getExpenseTotal`,
+  `getMonthChecklist`, `listExceptions`) must give the golden number too.
 - Add rows to a new fixture, not to an old one: each fixture feeds many goldens.
 
 ## The eight prompts
@@ -134,7 +134,7 @@ so expenses count at their full amount. Invoices (all sent unless noted):
 10 Mar 2000; a 1000 draft on 12 Feb never counts. One credit note of 500 on
 1 Feb. Expenses (receipt and category unless noted): 31 Dec 2025 999,
 20 Jan 400, 3 Feb 300 (with an open flag), 10 Feb 200 (no receipt), 14 Feb 100
-(0 % VAT, home-country supplier), 18 Feb 150 (no category), 14 Mar 250, and
+(0 % VAT, no supplier country, so counted as domestic), 18 Feb 150 (no category), 14 Mar 250, and
 15 Mar 999 (no receipt, tomorrow).
 
 ### Prompt 8, what is missing for the accountant
@@ -160,7 +160,7 @@ so expenses count at their full amount. Invoices (all sent unless noted):
 ### Prompt 6, tax set-aside (unverified: the rules are not accountant-reviewed)
 
 Revenue to 14 March: 4500 + 2500 + 1500 + 2000 - 500 = 10000. Expenses: 400 +
-300 + 200 + 100 + 150 + 250 = 1400. Profit 8600.
+300 + 200 + 100 + 150 + 250 = 1400. Profit 8600, from 4 invoices (the credit note is not counted) and 6 expenses.
 
 - `accountant-books/get_tax_set_aside.full-estimate.json`, year to date: tax
   8600 x 9 % = 774. EFKA 343.88 x 12 = 4126.56. Advance 774 x 55 % = 425.70.

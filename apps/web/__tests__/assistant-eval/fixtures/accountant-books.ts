@@ -18,7 +18,7 @@ import {
   seedInvoice,
 } from "../../helpers/accountant-package-fixture";
 
-export const ORG_BOOKS = "44444444-4444-4444-8444-444444444444";
+export const ORG_BOOKS = "77777777-7777-4777-8777-777777777777";
 
 /**
  * A Greek freelancer (EFKA category 3, not the first year) who is not
