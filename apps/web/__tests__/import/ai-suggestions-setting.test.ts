@@ -81,6 +81,23 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
       "too many headers",
       { unmappedHeaders: Array(1001).fill("x"), samplesByHeader: {} },
     ],
+    [
+      "a header over 500 characters",
+      { unmappedHeaders: ["h".repeat(501)], samplesByHeader: {} },
+    ],
+    [
+      "a sample key over 500 characters",
+      { unmappedHeaders: ["x"], samplesByHeader: { ["k".repeat(501)]: ["1"] } },
+    ],
+    [
+      "too many sample keys",
+      {
+        unmappedHeaders: ["x"],
+        samplesByHeader: Object.fromEntries(
+          Array.from({ length: 1001 }, (_, i) => [`h${i}`, ["1"]]),
+        ),
+      },
+    ],
   ])(
     "rejects %s with a translated error and calls no provider",
     async (_n, bad) => {

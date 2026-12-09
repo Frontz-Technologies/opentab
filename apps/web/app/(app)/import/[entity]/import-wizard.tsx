@@ -11,7 +11,11 @@ import {
   getAiSuggestions,
   uploadImportCsv,
 } from "./actions";
-import { buildSamplesByHeader } from "@/lib/import/core/samples";
+import {
+  buildSamplesByHeader,
+  MAX_HEADERS,
+  MAX_HEADER_CHARS,
+} from "@/lib/import/core/samples";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
 import {
@@ -171,8 +175,8 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
       // Same bounds the server checks; a longer header or a wider file just
       // gets no suggestion for the extra columns instead of none at all.
       const unmapped = result.parsed.headers
-        .filter((h) => !mapping[h] && h.length <= 500)
-        .slice(0, 1000);
+        .filter((h) => !mapping[h] && h.length <= MAX_HEADER_CHARS)
+        .slice(0, MAX_HEADERS);
       if (unmapped.length > 0) {
         dispatch({ type: "AI_LOADING", loading: true });
         const samplesByHeader = buildSamplesByHeader(

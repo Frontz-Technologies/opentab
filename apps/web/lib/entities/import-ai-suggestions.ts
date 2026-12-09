@@ -1,14 +1,14 @@
 import { z } from "zod";
 import {
   IMPORTERS,
+  MAX_HEADERS,
+  MAX_HEADER_CHARS,
   MAX_SAMPLE_CHARS,
   MAX_SAMPLES_PER_COLUMN,
 } from "@/lib/import";
 
-// Not re-exported from `index.ts`: it pulls in the importers, which client
-// code that imports the entity barrel must not load.
-const MAX_HEADERS = 1000;
-const MAX_HEADER_CHARS = 500;
+// Not in the `index.ts` barrel: `@/lib/import` pulls in the database, and
+// `Object.keys(IMPORTERS)` would run while that import cycle is half-loaded.
 
 const importerKeys = Object.keys(IMPORTERS) as [string, ...string[]];
 
