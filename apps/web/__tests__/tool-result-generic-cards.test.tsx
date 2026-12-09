@@ -277,6 +277,50 @@ describe("generic card", () => {
     expect(text).not.toContain("English only");
   });
 
+  it("names the rules year when the rules are older than the tax year, in each language", () => {
+    const fallback = { ...tax, taxYear: 2027, rules: { year: 2026 } };
+    const expected = {
+      en: ["Based on the 2026 rules", "2027 rules are not in OpenTab yet"],
+      el: ["κανόνες του 2026", "κανόνες του 2027"],
+      es: ["reglas de 2026", "reglas de 2027"],
+    };
+    for (const [locale, messages] of [
+      ["en", en],
+      ["el", el],
+      ["es", es],
+    ] as const) {
+      const { container } = show(
+        "get_tax_set_aside",
+        fallback,
+        messages,
+        locale,
+      );
+      for (const part of expected[locale]) {
+        expect(container.textContent).toContain(part);
+      }
+    }
+  });
+
+  it("adds no rules note in the rules year, without amounts, or for older outputs", () => {
+    const same = { ...tax, taxYear: 2026, rules: { year: 2026 } };
+    expect(show("get_tax_set_aside", same).container.textContent).not.toContain(
+      "rules: the",
+    );
+    const noAmounts = {
+      ...tax,
+      status: "needs_settings",
+      scenarios: null,
+      taxYear: 2027,
+      rules: { year: 2026 },
+    };
+    expect(
+      show("get_tax_set_aside", noAmounts).container.textContent,
+    ).not.toContain("Based on the 2026 rules");
+    expect(show("get_tax_set_aside", tax).container.textContent).not.toContain(
+      "Based on the",
+    );
+  });
+
   it("shows a status note and no estimate when the tax profile is missing", () => {
     const { container } = show("get_tax_set_aside", {
       ...tax,

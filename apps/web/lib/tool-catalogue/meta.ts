@@ -35,6 +35,8 @@ export const CAVEAT_TEXT = {
   tax_freelancer_only: "The estimate is for a freelancer (sole trader) only.",
   tax_rules_unreviewed:
     "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
+  tax_rules_prior_year:
+    "The tax rules for this year are not in OpenTab yet, so the latest earlier rules are used.",
   tax_income_basis:
     "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
   tax_expenses_all:
