@@ -84,14 +84,12 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          paths: [
-            {
-              name: "@playwright/test",
-              importNames: ["test"],
-              message:
-                'Import `test` from "./fixtures": it gives every test its own account and waits for hydration.',
-            },
-          ],
+          paths: ["@playwright/test", "playwright/test"].map((name) => ({
+            name,
+            importNames: ["test", "default"],
+            message:
+              'Import `test` from "./fixtures": it gives every test its own account and waits for hydration.',
+          })),
         },
       ],
     },

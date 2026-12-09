@@ -90,6 +90,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Two commits: on a pull request HEAD is the merge of the base and the
+          # branch, and its first parent is the base. The repeat step compares to it.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
 
@@ -120,13 +124,11 @@ jobs:
       - name: Repeat changed specs
         # A spec that passes only on a retry is flaky. Run the specs this pull
         # request changes (and the specs that import a changed file) three times
-        # with no retries, so one bad run fails the check.
+        # with no retries, so one bad run fails the check. HEAD^1 is the base as
+        # it was when the merge commit was made, so a later merge to main, or a
+        # re-run, does not add specs this pull request never touched.
         if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
-          pnpm e2e --only-changed="origin/$BASE_REF" --repeat-each=3 --retries=0 --pass-with-no-tests
+        run: pnpm e2e --only-changed=HEAD^1 --repeat-each=3 --retries=0 --pass-with-no-tests
 
       - name: Run Playwright
         run: pnpm e2e
