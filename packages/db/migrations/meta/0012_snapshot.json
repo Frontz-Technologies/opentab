@@ -1,5 +1,5 @@
 {
-  "id": "d9e29b00-01e3-43cd-a3ff-f6cb76864135",
+  "id": "e29d191f-6b23-4c29-b8c3-6459fdfd3a28",
   "prevId": "494719b1-a432-46e7-b20b-c53ff2020678",
   "version": "7",
   "dialect": "postgresql",
@@ -167,18 +167,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "share_password_hash": {
-          "name": "share_password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_max_downloads": {
-          "name": "share_max_downloads",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "share_expires_at": {
           "name": "share_expires_at",
           "type": "timestamp",
@@ -197,19 +185,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "share_failed_attempts": {
-          "name": "share_failed_attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "share_locked_until": {
-          "name": "share_locked_until",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -315,12 +290,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "accountant_package_share_secrets_check": {
-          "name": "accountant_package_share_secrets_check",
-          "value": "(\"accountant_package\".\"share_token_hash\" IS NULL) = (\"accountant_package\".\"share_password_hash\" IS NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.activities": {
@@ -1704,6 +1674,13 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'opentab'"
         },
         "import_idempotency_key": {
           "name": "import_idempotency_key",
@@ -3108,6 +3085,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "matched_credit_note_id": {
+          "name": "matched_credit_note_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -3269,6 +3252,15 @@
           "tableFrom": "inbound_document",
           "tableTo": "invoice",
           "columnsFrom": ["matched_invoice_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "inbound_document_matched_credit_note_id_credit_note_id_fk": {
+          "name": "inbound_document_matched_credit_note_id_credit_note_id_fk",
+          "tableFrom": "inbound_document",
+          "tableTo": "credit_note",
+          "columnsFrom": ["matched_credit_note_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"

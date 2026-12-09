@@ -22,7 +22,7 @@ export type PackageSource =
   | { kind: "credit-note-render"; id: string }
   | { kind: "stored"; key: string; mimeType: string; fileName: string }
   | { kind: "missing" }
-  // An invoice read from the tax office without a file: read-only here, so
+  // An invoice or credit note read from the tax office without a file: read-only here, so
   // there is nothing to add.
   | { kind: "unavailable" };
 
@@ -164,6 +164,7 @@ async function issuedCreditNoteEntries(
       date: creditNotes.issueDate,
       number: creditNotes.creditNoteNumber,
       counterparty: creditNotes.contactName,
+      origin: creditNotes.origin,
     })
     .from(creditNotes)
     .where(
@@ -184,7 +185,10 @@ async function issuedCreditNoteEntries(
     date: r.date,
     counterparty: r.counterparty,
     number: r.number,
-    source: { kind: "credit-note-render" as const, id: r.id },
+    source:
+      r.origin === "external"
+        ? { kind: "unavailable" as const }
+        : { kind: "credit-note-render" as const, id: r.id },
   }));
 }
 
