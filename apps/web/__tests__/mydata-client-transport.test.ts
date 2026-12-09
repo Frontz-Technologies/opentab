@@ -1,0 +1,127 @@
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { MyDataClient } from "@/lib/country/providers/gr/integrations/mydata/client";
+
+// Real local servers, dummy keys. The first server is the configured myDATA
+// address and answers with a redirect to the second one, a different origin.
+// No outside host is called.
+
+interface Seen {
+  url: string;
+  headers: IncomingMessage["headers"];
+}
+
+const KEY_HEADERS = ["aade-user-id", "ocp-apim-subscription-key"] as const;
+const config = {
+  environment: "sandbox",
+  aadeUserId: "dummy-user",
+  subscriptionKey: "dummy-key",
+} as ConstructorParameters<typeof MyDataClient>[0];
+
+let first: Server;
+let second: Server;
+let firstSeen: Seen[] = [];
+let secondSeen: Seen[] = [];
+let firstAddress: string;
+let secondAddress: string;
+let firstReply: { status: number; location?: string; body?: string };
+
+function listen(server: Server): Promise<string> {
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () =>
+      resolve(`127.0.0.1:${(server.address() as AddressInfo).port}`),
+    ),
+  );
+}
+
+beforeAll(async () => {
+  first = createServer((req, res) => {
+    firstSeen.push({ url: req.url ?? "", headers: req.headers });
+    req.resume();
+    res.writeHead(firstReply.status, {
+      ...(firstReply.location ? { location: firstReply.location } : {}),
+    });
+    res.end(firstReply.body ?? "");
+  });
+  second = createServer((req, res) => {
+    secondSeen.push({ url: req.url ?? "", headers: req.headers });
+    req.resume();
+    res.writeHead(200).end("<ResponseDoc></ResponseDoc>");
+  });
+  firstAddress = await listen(first);
+  secondAddress = await listen(second);
+});
+
+afterAll(async () => {
+  for (const s of [first, second]) {
+    s.closeAllConnections();
+    await new Promise((r) => s.close(r));
+  }
+});
+
+afterEach(() => {
+  firstSeen = [];
+  secondSeen = [];
+  delete process.env.MYDATA_API_BASE_URL;
+  delete process.env.OUTBOUND_ALLOWED_HOSTS;
+});
+
+function configure(listed: string, base: string) {
+  process.env.OUTBOUND_ALLOWED_HOSTS = listed;
+  process.env.MYDATA_API_BASE_URL = `http://${base}`;
+}
+
+const calls = {
+  checkCredentials: (c: MyDataClient) => c.checkCredentials(),
+  sendInvoices: (c: MyDataClient) => c.sendInvoices([]),
+  cancelInvoice: (c: MyDataClient) => c.cancelInvoice("400000000000000"),
+} as const;
+
+describe("myDATA client transport", () => {
+  describe.each(Object.keys(calls) as (keyof typeof calls)[])("%s", (name) => {
+    it("sends both key headers to the configured address", async () => {
+      configure(firstAddress, firstAddress);
+      firstReply = { status: 200, body: "<ResponseDoc></ResponseDoc>" };
+
+      await calls[name](new MyDataClient(config)).catch(() => undefined);
+
+      expect(firstSeen).toHaveLength(1);
+      expect(firstSeen[0].headers["aade-user-id"]).toBe("dummy-user");
+      expect(firstSeen[0].headers["ocp-apim-subscription-key"]).toBe(
+        "dummy-key",
+      );
+    });
+
+    it("does not follow a redirect to another origin, so no key header reaches it", async () => {
+      configure(firstAddress, firstAddress);
+      firstReply = {
+        status: 302,
+        location: `http://${secondAddress}/collect`,
+      };
+
+      await expect(calls[name](new MyDataClient(config))).rejects.toThrow();
+
+      expect(firstSeen).toHaveLength(1);
+      expect(secondSeen).toHaveLength(0);
+    });
+  });
+
+  it("refuses to build a client for an override that is not listed", () => {
+    configure(firstAddress, secondAddress);
+
+    expect(() => new MyDataClient(config)).toThrow();
+    expect(firstSeen).toHaveLength(0);
+    expect(secondSeen).toHaveLength(0);
+  });
+
+  it("reports an error status as an API error with the status code", async () => {
+    configure(firstAddress, firstAddress);
+    firstReply = { status: 401 };
+
+    await expect(
+      new MyDataClient(config).checkCredentials(),
+    ).rejects.toMatchObject({ name: "MyDataApiError", statusCode: 401 });
+    expect(KEY_HEADERS.every((h) => firstSeen[0].headers[h])).toBe(true);
+  });
+});

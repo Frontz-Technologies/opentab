@@ -1,12 +1,6 @@
-import {
-  AllowlistError,
-  assertOverrideListed,
-  MYDATA_API_BASE_URL_ENV,
-  resolveBaseUrl,
-  safeFetch,
-  SafeFetchError,
-} from "@/lib/net-safety";
+import { AllowlistError, safeFetch, SafeFetchError } from "@/lib/net-safety";
 import { createLogger } from "@/lib/logging";
+import { mydataBaseUrl } from "../base-url";
 import { MYDATA_BASE_URLS } from "../endpoints";
 import type { MyDataConfig } from "../types";
 import { MydataInboundError } from "./errors";
@@ -58,15 +52,8 @@ function buildUrl(
   operation: MydataReadOperation,
   query: RequestDocsQuery,
 ): string {
-  // The base is the default or the operator's env override; the path is fixed
-  // and only the validated query string varies.
-  const base = resolveBaseUrl(
-    MYDATA_API_BASE_URL_ENV,
-    MYDATA_BASE_URLS[config.environment],
-  );
-  // Same rule as the startup check, so a path that skipped boot still cannot
-  // send the keys to an unlisted override.
-  assertOverrideListed(MYDATA_API_BASE_URL_ENV);
+  // The path is fixed; only the validated query string varies.
+  const base = mydataBaseUrl(config.environment);
   return `${base}/${operation}?${buildRequestQuery(query)}`;
 }
 

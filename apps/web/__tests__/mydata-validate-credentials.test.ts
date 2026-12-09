@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { randomBytes } from "crypto";
 
+const { safeFetch } = vi.hoisted(() => ({ safeFetch: vi.fn() }));
+vi.mock("@/lib/net-safety", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/net-safety")>()),
+  safeFetch,
+}));
+
 beforeAll(() => {
   if (!process.env.ENCRYPTION_KEY) {
     process.env.ENCRYPTION_KEY = randomBytes(32).toString("hex");
@@ -8,7 +14,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  safeFetch.mockReset();
 });
 
 const { encryptField } = await import("../lib/country/crypto");
@@ -24,15 +30,12 @@ function encryptedCreds() {
 }
 
 function mockFetchResponse(status: number, body = "") {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({
-      ok: status >= 200 && status < 300,
-      status,
-      statusText: `HTTP ${status}`,
-      text: async () => body,
-    })),
-  );
+  safeFetch.mockResolvedValue({
+    status,
+    headers: {},
+    body: Buffer.from(body),
+    url: "https://example.test/",
+  });
 }
 
 describe("mydata validateCredentials", () => {
