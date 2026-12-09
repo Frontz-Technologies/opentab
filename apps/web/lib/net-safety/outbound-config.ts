@@ -67,6 +67,19 @@ export function describeOverrides(env: Env = process.env): string[] {
   return out;
 }
 
+/** Throws unless the named override is unset or an exact allowlist entry. */
+export function assertOverrideListed(
+  name: string,
+  env: Env = process.env,
+): void {
+  const url = readOverride(name, env);
+  if (url && !isListed(outboundAllowlist(env), url)) {
+    throw new OutboundConfigError(
+      `${name} points at ${url.hostname}:${effectivePort(url)}, which is not in OUTBOUND_ALLOWED_HOSTS`,
+    );
+  }
+}
+
 /**
  * Startup check, same in every mode: a malformed list or override throws,
  * and so does an override whose `host:port` is not an exact allowlist entry.
@@ -74,14 +87,7 @@ export function describeOverrides(env: Env = process.env): string[] {
  */
 export function assertOutboundConfig(env: Env = process.env): string[] {
   const list: Allowlist = outboundAllowlist(env);
-  for (const name of OVERRIDE_ENVS) {
-    const url = readOverride(name, env);
-    if (url && !isListed(list, url)) {
-      throw new OutboundConfigError(
-        `${name} points at ${url.hostname}:${effectivePort(url)}, which is not in OUTBOUND_ALLOWED_HOSTS`,
-      );
-    }
-  }
+  for (const name of OVERRIDE_ENVS) assertOverrideListed(name, env);
   return [
     ...describeOverrides(env),
     ...[...list].map((entry) => `OUTBOUND_ALLOWED_HOSTS=${entry}`),

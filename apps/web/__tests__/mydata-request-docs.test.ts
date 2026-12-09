@@ -123,6 +123,7 @@ describe("requestPage: URL and request shape", () => {
 
   it("uses MYDATA_API_BASE_URL for both environments when it is set", async () => {
     vi.stubEnv("MYDATA_API_BASE_URL", "http://fake.test:8081/");
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:8081");
     safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
     await requestPage(config, "RequestDocs", { mark: "0" }, opts());
     await requestPage(sandbox, "RequestDocs", { mark: "0" }, opts());
@@ -130,6 +131,17 @@ describe("requestPage: URL and request shape", () => {
       "http://fake.test:8081/RequestDocs?mark=0",
       "http://fake.test:8081/RequestDocs?mark=0",
     ]);
+    vi.unstubAllEnvs();
+  });
+
+  it("makes no call when the override is not on the allowlist", async () => {
+    vi.stubEnv("MYDATA_API_BASE_URL", "https://other.test");
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "");
+    const err = await failure(
+      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+    );
+    expect(err.code).toBe("server_error");
+    expect(safeFetchMock).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });
 

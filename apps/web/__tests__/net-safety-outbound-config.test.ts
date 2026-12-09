@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertOutboundConfig,
@@ -103,6 +105,27 @@ describe("assertOutboundConfig", () => {
         OUTBOUND_ALLOWED_HOSTS: "fake.test:8081",
       }),
     ).toThrow(OutboundConfigError);
+  });
+
+  it("keeps userinfo out of the error for a mistyped entry", () => {
+    expect.assertions(2);
+    try {
+      assertOutboundConfig({
+        OUTBOUND_ALLOWED_HOSTS: "http://user:s3cret@fake.test:8081",
+      });
+    } catch (err) {
+      expect(err).toBeInstanceOf(AllowlistError);
+      expect((err as Error).message).not.toContain("s3cret");
+    }
+  });
+
+  it("runs at startup in the web app and the worker", () => {
+    const root = path.resolve(__dirname, "..");
+    for (const file of ["instrumentation.ts", "worker.ts"]) {
+      expect(fs.readFileSync(path.join(root, file), "utf-8")).toContain(
+        "assertOutboundConfig()",
+      );
+    }
   });
 
   it("does not depend on NODE_ENV", () => {

@@ -31,6 +31,7 @@ export {
 export type { Allowlist } from "./allowlist";
 export {
   assertOutboundConfig,
+  assertOverrideListed,
   describeOverrides,
   MYDATA_API_BASE_URL_ENV,
   OutboundConfigError,

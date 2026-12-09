@@ -1,5 +1,6 @@
 import {
   AllowlistError,
+  assertOverrideListed,
   MYDATA_API_BASE_URL_ENV,
   resolveBaseUrl,
   safeFetch,
@@ -63,6 +64,9 @@ function buildUrl(
     MYDATA_API_BASE_URL_ENV,
     MYDATA_BASE_URLS[config.environment],
   );
+  // Same rule as the startup check, so a path that skipped boot still cannot
+  // send the keys to an unlisted override.
+  assertOverrideListed(MYDATA_API_BASE_URL_ENV);
   return `${base}/${operation}?${buildRequestQuery(query)}`;
 }
 
