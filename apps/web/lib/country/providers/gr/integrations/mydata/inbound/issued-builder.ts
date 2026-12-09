@@ -33,9 +33,10 @@ export function invoiceIdempotencyKey(
   orgId: string,
   source: string,
   mark: string,
+  label = "mydata-invoice",
 ): string {
   return createHash("sha256")
-    .update(`${orgId}\nmydata-invoice\n${source}\n${mark}`)
+    .update(`${orgId}\n${label}\n${source}\n${mark}`)
     .digest("hex");
 }
 
@@ -44,7 +45,7 @@ const plusDays = (isoDate: string, days: number) =>
     .toISOString()
     .slice(0, 10);
 
-function addressOf(party: ParsedInvoice["counterpart"]): string | null {
+export function addressOf(party: ParsedInvoice["counterpart"]): string | null {
   const a = party?.address;
   if (!a) return null;
   const lines = [
@@ -55,7 +56,7 @@ function addressOf(party: ParsedInvoice["counterpart"]): string | null {
 }
 
 /** AADE amounts are euro; an organisation on another base would mix units. */
-async function assertEuroOrganisation(orgId: string): Promise<void> {
+export async function assertEuroOrganisation(orgId: string): Promise<void> {
   const [org] = await db
     .select({ currency: organisations.defaultCurrency })
     .from(organisations)
@@ -65,7 +66,7 @@ async function assertEuroOrganisation(orgId: string): Promise<void> {
   }
 }
 
-function notesOf(
+export function notesOf(
   invoice: ParsedInvoice,
   totals: ReturnType<typeof computeExternalTotals>,
 ): string {
@@ -79,7 +80,7 @@ function notesOf(
 }
 
 /** One item per VAT rate. */
-function itemsOf(invoice: ParsedInvoice, label: string) {
+export function itemsOf(invoice: ParsedInvoice, label: string) {
   return groupDetailsByVat(invoice.invoiceDetails).map((g) => ({
     name: label,
     description: g.rateKnown ? null : `VAT category ${g.categoryCode}`,

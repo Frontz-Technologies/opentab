@@ -43,7 +43,7 @@ afterAll(async () => {
 });
 
 describe("a source row linked to a credit note", () => {
-  it("is found with its credit note, and a cancellation only flags the row", async () => {
+  it("is found with its credit note, and a cancellation of a note issued here only flags the row", async () => {
     const db = dbHolder.current;
     const [org] = await db
       .insert(organisations)
@@ -62,7 +62,7 @@ describe("a source row linked to a credit note", () => {
         issueDate: "2026-03-10",
         contactName: "Client",
         reason: "correction",
-        origin: "external",
+        origin: "opentab",
       })
       .returning();
     const [doc] = await db
