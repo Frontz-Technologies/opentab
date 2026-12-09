@@ -1,0 +1,35 @@
+name: PR evidence
+
+# A pull request that is ready for review targets the default branch and has an
+# evidence table with a row for every criterion it names. Its own workflow so
+# that an edited description re-runs only this check.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, edited, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    name: PR evidence
+    runs-on: ubuntu-latest
+    # A skipped job reports success, so drafts never block. Dependency and
+    # release pull requests have no evidence table.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !startsWith(github.event.pull_request.head.ref, 'release-please--')
+    steps:
+      - uses: actions/checkout@v7
+
+      # The script reads the description from the event file, so no text of the
+      # description is ever put into a command.
+      - name: Check the description
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node scripts/pr-evidence.mjs

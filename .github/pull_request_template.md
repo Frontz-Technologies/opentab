@@ -8,7 +8,7 @@ Closes #
 
 ## Evidence
 
-<!-- One row per acceptance criterion, plus the edge cases and neighbouring flows you checked. Add a screenshot or video to every row that shows on screen; otherwise a test name or log excerpt. Never shorten or collapse this table. -->
+<!-- One row per acceptance criterion, plus the edge cases and neighbouring flows you checked. Add a screenshot or video to every row that shows on screen; otherwise a test name or log excerpt. Never shorten or collapse this table. Key each row `AC-n`. A criterion this PR leaves out is written as "criterion n", not "AC-n": the PR evidence check wants a row for every `AC-n` in the text, and images need an https link or an attachment, never `./file`. -->
 
 | AC   | Check | Result | Evidence |
 | ---- | ----- | ------ | -------- |
