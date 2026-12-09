@@ -395,6 +395,7 @@
       "setup": {
         "not_vat_registered": "You are not set as VAT registered. Set your VAT status to see your VAT position.",
         "tax_profile_missing": "Add your tax profile to see an estimate.",
+        "country_missing": "Set your country to see this estimate.",
         "action": "Open settings"
       },
       "vat": {

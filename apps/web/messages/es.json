@@ -395,6 +395,7 @@
       "setup": {
         "not_vat_registered": "No figuras como registrado en el IVA. Indica tu estado de IVA para ver tu posición.",
         "tax_profile_missing": "Añade tu perfil fiscal para ver una estimación.",
+        "country_missing": "Indica tu país para ver esta estimación.",
         "action": "Abrir ajustes"
       },
       "vat": {

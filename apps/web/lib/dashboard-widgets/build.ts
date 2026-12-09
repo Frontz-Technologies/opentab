@@ -46,7 +46,7 @@ export type PinnedWidget =
       id: "tax";
       state: "ok";
       currency: string;
-      /** Tax and pension to put aside from the year's profit so far. */
+      /** Tax on the year's profit so far plus 12 months of pension (EFKA), as the tool computes it. */
       setAside: number;
       lastSynced: string | null;
       timeZone: string;
@@ -55,7 +55,7 @@ export type PinnedWidget =
   | {
       id: "vat" | "tax";
       state: "needs_setup";
-      reason: "not_vat_registered" | "tax_profile_missing";
+      reason: "not_vat_registered" | "tax_profile_missing" | "country_missing";
       href: string;
     }
   /** The tool has no rules for this country, business type or currency yet. */
@@ -68,7 +68,7 @@ export type PinnedWidget =
 
 export type PinnedWidgetId = "revenue" | "unpaid" | "vat" | "tax";
 
-const SETTINGS_HREF = "/settings/organisation";
+export const SETTINGS_HREF = "/settings/organisation";
 
 const meta = z.object({
   currency: z.string().length(3),

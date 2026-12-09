@@ -17,6 +17,7 @@ import {
 const state = vi.hoisted(() => ({
   db: null as unknown as TestDb,
   broken: null as string | null,
+  country: undefined as string | null | undefined,
 }));
 
 // The VAT tool's exception list reads the global db; point it at the same
@@ -40,8 +41,10 @@ vi.mock("@/lib/tool-catalogue", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
   return {
     ...actual,
-    getToolContext: async (s: { org: { id: string } }) =>
-      ctxFor(state.db, s.org.id),
+    getToolContext: async (s: { org: { id: string } }) => ({
+      ...ctxFor(state.db, s.org.id),
+      ...(state.country === undefined ? {} : { countryCode: state.country }),
+    }),
     getCatalogueTool: (name: string) =>
       name === state.broken
         ? {
@@ -196,6 +199,44 @@ describe("loadPinnedWidgets", () => {
       expect(JSON.stringify(widgets)).not.toMatch(/boom|secret/);
     } finally {
       state.broken = null;
+    }
+  });
+
+  it("a failing VAT tool gives an error card and the other three still load", async () => {
+    state.broken = "get_vat_position";
+    try {
+      const widgets = await loadPinnedWidgets(session);
+      expect(widgets.find((w) => w.id === "vat")).toEqual({
+        id: "vat",
+        state: "error",
+      });
+      expect(widgets.filter((w) => w.state !== "error")).toHaveLength(3);
+      expect(JSON.stringify(widgets)).not.toMatch(/boom|secret/);
+    } finally {
+      state.broken = null;
+    }
+  });
+
+  it("no saved country asks for it; a country without rules says unsupported", async () => {
+    state.country = "DE";
+    try {
+      const noRules = await loadPinnedWidgets({
+        org: { id: ORG_A, countryCode: "DE" },
+      } as unknown as SessionContext);
+      expect(noRules.filter((w) => w.state === "unavailable")).toHaveLength(2);
+
+      const none = await loadPinnedWidgets({
+        org: { id: ORG_A, countryCode: null },
+      } as unknown as SessionContext);
+      for (const id of ["tax", "vat"]) {
+        expect(none.find((w) => w.id === id)).toMatchObject({
+          state: "needs_setup",
+          reason: "country_missing",
+          href: "/settings/organisation",
+        });
+      }
+    } finally {
+      state.country = undefined;
     }
   });
 });

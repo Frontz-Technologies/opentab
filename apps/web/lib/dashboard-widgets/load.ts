@@ -13,6 +13,7 @@ import {
   buildTaxWidget,
   buildUnpaidWidget,
   buildVatWidget,
+  SETTINGS_HREF,
   type PinnedWidget,
 } from "./build";
 
@@ -78,10 +79,24 @@ export async function loadPinnedWidgets(
     }),
   );
   return results.map((r, i) => {
-    const widget =
+    let widget: PinnedWidget =
       r.status === "fulfilled"
         ? specs[i].build(r.value)
         : { id: specs[i].id, state: "error" as const };
+    // No country is saved yet (every new sign-up): "unsupported" would read
+    // as if the country were not covered, when the user has not set it.
+    if (
+      widget.state === "unavailable" &&
+      widget.reason === "unsupported" &&
+      !session.org.countryCode
+    ) {
+      widget = {
+        id: widget.id,
+        state: "needs_setup",
+        reason: "country_missing",
+        href: SETTINGS_HREF,
+      };
+    }
     if (r.status === "fulfilled" && widget.state === "error") {
       log.error("widget output did not match its shape", {
         orgId: session.org.id,

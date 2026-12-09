@@ -68,15 +68,50 @@ test("a new account sees no tax or VAT figure, only why", async ({
   await gotoReady("/dashboard");
   const tax = page.getByTestId("widget-tax");
   // A new account has no country yet, so there is no tax or VAT estimate
-  // for it. The set-up lines are covered in unit tests.
-  await expect(tax).toContainText("Not available for your country", {
-    timeout: 15000,
-  });
+  // for it: the card says to set the country, with a link to the settings.
+  await expect(tax).toContainText("Set your country", { timeout: 15000 });
+  await expect(tax.getByRole("link", { name: "Open settings" })).toBeVisible();
   await expect(tax.getByTestId("kpi-value")).toHaveCount(0);
   const vat = page.getByTestId("widget-vat");
-  await expect(vat).toContainText("Not available for your country");
+  await expect(vat).toContainText("Set your country");
   await expect(vat.getByTestId("kpi-value")).toHaveCount(0);
 });
+
+// A Greek tax number sets the country and unlocks the tax profile, which
+// shows after a save and a reload. VAT is set to registered, so the VAT tool
+// does not fall back to "detected from your invoices".
+async function seedGreekFreelancer(page: Page) {
+  await page.goto("/settings/organisation");
+  const taxId = page.locator('input[name="taxId"]:visible');
+  await taxId.fill("EL123456789");
+  await taxId.blur();
+  const save = async () => {
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(page.getByText("Changes saved successfully")).toBeVisible();
+  };
+  await save();
+  await page.reload();
+  await chooseSelectOption(
+    page,
+    page
+      .getByRole("combobox")
+      .filter({ hasText: /Detect automatically|VAT registered/ }),
+    "VAT registered, I reclaim VAT on purchases",
+  );
+  await chooseSelectOption(
+    page,
+    page.locator('[data-testid="entity-type"]:visible'),
+    "Freelancer (sole trader)",
+  );
+  await chooseSelectOption(
+    page,
+    page.locator('[data-testid="efka-category"]:visible'),
+    /^Category 3:/,
+  );
+  await save();
+}
 
 test("a Greek freelancer with a tax profile sees a tax and a VAT figure", async ({
   page,
@@ -84,30 +119,29 @@ test("a Greek freelancer with a tax profile sees a tax and a VAT figure", async 
   gotoReady,
 }) => {
   await setUp(page, account);
-  await gotoReady("/settings/organisation");
-  // A Greek tax number sets the country; the tax profile then unlocks.
-  const taxId = page.locator('input[name="taxId"]:visible');
-  await taxId.fill("EL123456789");
-  await taxId.blur();
-  const trigger = (id: string) => page.locator(`[data-testid="${id}"]:visible`);
-  await chooseSelectOption(
-    page,
-    trigger("entity-type"),
-    "Freelancer (sole trader)",
-  );
-  await chooseSelectOption(page, trigger("efka-category"), /^Category 3:/);
-  await chooseSelectOption(page, trigger("first-year"), "Yes");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByText("Changes saved successfully")).toBeVisible();
+  await seedGreekFreelancer(page);
 
-  await gotoReady("/dashboard?period=year");
-  const tax = page.getByTestId("widget-tax");
-  await expect(tax.getByTestId("kpi-value")).toBeVisible({ timeout: 15000 });
-  await expect(tax).toContainText("Estimate, year to date");
-  await expect(tax).toContainText("not tax advice");
-  const vat = page.getByTestId("widget-vat");
-  await expect(vat.getByTestId("kpi-value")).toBeVisible();
-  await expect(vat).toContainText("Current period");
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await gotoReady("/dashboard?period=year");
+    const vat = page.getByTestId("widget-vat");
+    await expect(vat.getByTestId("kpi-value")).toBeVisible({ timeout: 15000 });
+    await expect(vat).toContainText("Current period");
+    await expect(vat).not.toContainText("not set as VAT registered");
+    const tax = page.getByTestId("widget-tax");
+    await expect(tax).toContainText("Tax and pension");
+    if (new Date().getFullYear() === 2026) {
+      // Only 2026 has tax rules; later years show "no rules yet".
+      await expect(tax.getByTestId("kpi-value")).toBeVisible();
+      await expect(tax).toContainText("Estimate, year to date");
+      await expect(tax).toContainText("not tax advice");
+    } else {
+      await expect(tax).toContainText("No tax rules for this year");
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
 });
 
 test("no sideways scroll at 375 px", async ({ page, account, gotoReady }) => {
