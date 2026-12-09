@@ -1,0 +1,220 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { and, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  connectorSyncStates,
+  creditNotes,
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
+import {
+  invoice,
+  page,
+  type InvoiceSpec,
+} from "./helpers/mydata-sync-fixtures";
+
+// Credit notes stored by earlier syncs (as parked rows) are built at the next
+// run, from the stored payload, with no new download. No test here calls the
+// tax authority: the only network function is replaced.
+
+const { dbHolder, m } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  m: {
+    received: vi.fn(),
+    transmitted: vi.fn(),
+    loadMydataConfig: vi.fn(),
+  },
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(async () => "key"),
+  getFile: vi.fn(),
+  deleteTempFile: vi.fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
+  () => ({ loadMydataConfig: m.loadMydataConfig }),
+);
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/request-docs",
+  async (orig) => {
+    const actual =
+      await orig<
+        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/request-docs")
+      >();
+    return {
+      ...actual,
+      requestPage: (c: unknown, op: string, q: unknown) =>
+        op === "RequestTransmittedDocs"
+          ? m.transmitted(c, op, q)
+          : m.received(c, op, q),
+    };
+  },
+);
+
+const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { runMydataSync } = await import(`${base}/sync`);
+const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
+const { toSourceRecord } = await import(`${base}/mapper`);
+const { ingestSourceRecord } = await import("@/lib/documents");
+const { getRevenue } = await import("../lib/reports/queries");
+
+const production = {
+  aadeUserId: "user1",
+  subscriptionKey: "key",
+  environment: "production",
+};
+const year = new Date().getUTCFullYear();
+
+let teardown: () => Promise<void>;
+let orgId: string;
+let slug = 0;
+
+const db = () => dbHolder.current;
+const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
+const THOUSAND: InvoiceSpec["lines"] = [{ net: "806.45", vat: "193.55" }];
+const credit = (n: number, spec: InvoiceSpec = {}) =>
+  invoice(mark(n), { type: "5.1", lines: THOUSAND, ...spec });
+
+/** Stores a row the way the sync did before credit notes were built: parked. */
+async function park(
+  direction: "received" | "transmitted",
+  doc: ReturnType<typeof invoice>,
+) {
+  const outcome = await ingestSourceRecord(
+    orgId,
+    toSourceRecord(doc, direction),
+    { manualOnly: true },
+  );
+  expect(outcome.kind).toBe("unmatched");
+}
+
+const sourceRows = () =>
+  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+const expenseRows = () =>
+  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const creditRows = () =>
+  db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
+const failed = async (connector: string) => {
+  const [row] = await db()
+    .select({ c: connectorSyncStates.lastCountsJson })
+    .from(connectorSyncStates)
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        eq(connectorSyncStates.connector, connector),
+      ),
+    );
+  return (row?.c as { failed: { mark: string; code: string }[] }).failed;
+};
+const sync = () => runMydataSync(orgId, { trigger: "schedule" });
+
+beforeAll(async () => {
+  const ctx = await createTestDb();
+  dbHolder.current = ctx.db;
+  teardown = ctx.teardown;
+});
+afterAll(async () => {
+  await teardown();
+});
+beforeEach(async () => {
+  orgId = await seedOrg(db(), `credit-repair-${++slug}`);
+  m.received.mockReset();
+  m.received.mockResolvedValue(page([]));
+  m.transmitted.mockReset();
+  m.transmitted.mockResolvedValue(page([]));
+  m.loadMydataConfig.mockReset();
+  m.loadMydataConfig.mockResolvedValue(production);
+});
+
+describe("AC-5: credit notes stored by earlier syncs count at the next run", () => {
+  it("a parked supplier credit note becomes a negative expense, once", async () => {
+    await park("received", credit(1));
+    await sync();
+    const rows = await expenseRows();
+    expect(rows.map((r) => r.total)).toEqual(["-1000.00"]);
+    expect((await sourceRows())[0].matchedExpenseId).toBe(rows[0].id);
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
+    expect(m.received.mock.calls.map((c) => c[1])).toEqual([
+      "RequestDocs",
+      "RequestDocs",
+    ]);
+  });
+
+  it("a parked sales credit note becomes an external credit note that lowers revenue", async () => {
+    await park("transmitted", credit(1));
+    await sync();
+    const rows = await creditRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].origin).toBe("external");
+    const march = [
+      new Date(Date.UTC(year, 2, 1)),
+      new Date(Date.UTC(year, 2, 31)),
+    ];
+    expect(
+      (await getRevenue(orgId, march[0], march[1], db())).total,
+    ).toBeCloseTo(-806.45, 2);
+    await sync();
+    expect(await creditRows()).toHaveLength(1);
+  });
+
+  it("types that are not built stay parked", async () => {
+    await park("received", credit(1, { type: "13.31" }));
+    await park("transmitted", credit(2, { type: "8.5" }));
+    await sync();
+    expect(await expenseRows()).toHaveLength(0);
+    expect(await creditRows()).toHaveLength(0);
+    expect(
+      (await sourceRows()).every(
+        (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      ),
+    ).toBe(true);
+  });
+
+  it("a credit note cancelled after it was stored is not built", async () => {
+    await park("received", credit(1, { cancelledByMark: mark(501) }));
+    await sync();
+    expect(await expenseRows()).toHaveLength(0);
+    expect((await sourceRows())[0].ignoreReason).toBe("cancelled_in_source");
+  });
+});
+
+describe("a credit note whose build failed is tried again", () => {
+  it("a sales credit note that cannot be built is reported at every run", async () => {
+    await park("transmitted", credit(1, { net: "700.00" }));
+    await sync();
+    await sync();
+    expect(await creditRows()).toHaveLength(0);
+    expect(await failed(MYDATA_CONNECTOR.transmitted)).toEqual([
+      { mark: mark(1), code: "totals_mismatch" },
+    ]);
+  });
+});

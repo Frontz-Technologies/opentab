@@ -283,11 +283,13 @@ async function hasOpenFlag(
 /**
  * Whether an UNMATCHED row is meant to stay that way: a credit note, a row
  * with an open flag, or one that cannot be drafted at a real exchange rate.
- * The repair step of a sync leaves exactly these rows alone.
+ * The repair step of a sync leaves exactly these rows alone. A caller that
+ * builds credit notes (`creditNotesBuilt`) does not count them as such.
  */
 export async function isLegitimatelyUnmatched(
   orgId: string,
   rowId: string,
+  creditNotesBuilt = false,
 ): Promise<boolean> {
   const [row] = await db
     .select({
@@ -300,7 +302,10 @@ export async function isLegitimatelyUnmatched(
     .where(
       and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
     );
-  if (!row || row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return true;
+  if (!row) return true;
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE && !creditNotesBuilt) {
+    return true;
+  }
   if (await hasOpenFlag(orgId, rowId)) return true;
   if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
     return !isEuroOrUnstated(row.currency);

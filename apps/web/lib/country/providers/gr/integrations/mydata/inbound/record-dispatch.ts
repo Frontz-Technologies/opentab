@@ -274,7 +274,7 @@ function hasCancellableTarget(outcome: IngestOutcome): outcome is Extract<
 }
 
 /** The policy action that becomes a record: the direction's, or `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4), in either direction. */
-function creatingAction(
+export function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
   invoiceType: string,

@@ -17,9 +17,10 @@ import { clearAttempt, recordAttempt } from "./cursor-advance";
 import { documentPolicy, IGNORE_REASON } from "./document-policy";
 import { buildExternalInvoice } from "./issued-builder";
 import type { MydataDirection } from "./mapper";
+import { buildExternalCreditNote } from "./credit-builder";
 import {
   applyCancelledTarget,
-  createsAction,
+  creatingAction,
   failureCode,
 } from "./record-dispatch";
 import { fillMissingVat } from "./fill-vat";
@@ -33,7 +34,11 @@ const REPAIR_BATCH = 500;
 function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
   if (outcome.kind === "ignored") {
     addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-  } else if (outcome.kind === "created" || outcome.kind === "created_invoice") {
+  } else if (
+    outcome.kind === "created" ||
+    outcome.kind === "created_invoice" ||
+    outcome.kind === "created_credit_note"
+  ) {
     counts.created++;
   } else if (outcome.kind === "linked") counts.linked++;
   else if (outcome.kind === "flagged") counts.flagged++;
@@ -42,8 +47,9 @@ function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
 /**
  * Finds rows of one direction that are still UNMATCHED with no target and
  * builds the expense (received) or invoice (issued) for each one that should
- * have one. Rows that stay unmatched on purpose are left alone: credit notes,
- * an open flag, a currency without a rate, and the types the user records by
+ * have one (a credit note of a built type gets its credit note or negative
+ * expense). Rows that stay unmatched on purpose are left alone: the other
+ * credit note types, an open flag, a currency without a rate, and the types the user records by
  * hand. A row that fails five times is left for the user. Returns the cursor
  * with the updated attempt counters.
  */
@@ -71,13 +77,21 @@ export async function completeUnfinished(
         invoice.invoiceHeader.invoiceType,
         received ? "received" : "issued",
       );
-      if (policy.action !== createsAction(direction)) continue;
-      if (await isLegitimatelyUnmatched(orgId, row.id)) continue;
+      const creates = creatingAction(
+        direction,
+        policy,
+        invoice.invoiceHeader.invoiceType,
+      );
+      if (policy.action !== creates) continue;
+      if (await isLegitimatelyUnmatched(orgId, row.id, creates === "credit")) {
+        continue;
+      }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
         afterLink: fillMissingVat,
         build: (r) => buildReceivedExpense(orgId, r, invoice),
         buildInvoice: (r) => buildExternalInvoice(orgId, r, invoice),
+        buildCreditNote: (r) => buildExternalCreditNote(orgId, r, invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
@@ -90,6 +104,7 @@ export async function completeUnfinished(
         invoice.cancelledByMark &&
         (outcome.kind === "created" ||
           outcome.kind === "created_invoice" ||
+          outcome.kind === "created_credit_note" ||
           outcome.kind === "linked")
       ) {
         await applyCancelledTarget(orgId, outcome);
