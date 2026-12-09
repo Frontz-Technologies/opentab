@@ -65,6 +65,7 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
 test.describe("Phone and tablet layout", () => {
   let page: Page;
   let invoiceUrl: string;
+  let creditNoteUrl: string;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
@@ -80,6 +81,12 @@ test.describe("Phone and tablet layout", () => {
     await page.getByText(CLIENT).first().click();
     await page.waitForURL("**/invoices/**");
     invoiceUrl = page.url();
+    // A credit note for the same client (long email): the form picks the only contact.
+    await page.goto("/credit-notes/new");
+    await page.locator("#cn-item-name-0").fill("Phone credit");
+    await page.getByRole("button", { name: "Save credit note" }).click();
+    await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
+    creditNoteUrl = page.url();
     // A Greek organisation with myDATA credentials: the VAT report and the
     // myDATA settings (with "Save date") exist only then.
     await seedMydataStatus(USER.email, {
@@ -202,10 +209,6 @@ test.describe("Phone and tablet layout", () => {
   test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
     await setLocale(page, "en");
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/credit-notes/new");
-    await page.locator("#cn-item-name-0").fill("Phone credit");
-    await page.getByRole("button", { name: "Save credit note" }).click();
-    await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
     await setLocale(page, "el");
     await page.goto("/credit-notes");
     const card = page.locator("main table").first().locator("..");
@@ -216,6 +219,18 @@ test.describe("Phone and tablet layout", () => {
     );
     await expectNoSidewaysScroll(page, "/credit-notes el 375");
   });
+
+  for (const locale of ["en", "el", "es"]) {
+    for (const width of [320, 360, 375]) {
+      test(`no sideways scroll on a credit note at ${width} px in ${locale}`, async () => {
+        await setLocale(page, locale);
+        await page.setViewportSize({ width, height: 812 });
+        await page.goto(creditNoteUrl);
+        await expect(page.getByText(LONG_EMAIL)).toBeVisible();
+        await expectNoSidewaysScroll(page, `credit note ${locale} ${width}`);
+      });
+    }
+  }
 
   test("a long customer email stays inside its column on the invoice page", async () => {
     await setLocale(page, "el");
