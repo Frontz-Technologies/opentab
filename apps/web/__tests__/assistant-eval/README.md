@@ -81,9 +81,8 @@ Per client, net, with the credit note taken off Nea Techni IKE:
 - `greek-freelancer/list_top_clients.this-year.json`: 5100 + 2000 + 800 = 7900,
   so nothing is left over (0) and the top three share is 100.
 - `greek-freelancer/list_top_clients.limit-2.json`: with a limit of 2, the
-  rest is 7900 - (5100 + 2000) = 800 (10.1 %). `top3Share` is left out on
-  purpose: with a limit below 3 the tool sums only the rows it returns, so it
-  is not a top-three figure (open question for the tool, not locked here).
+  rest is 7900 - (5100 + 2000) = 800 (10.1 %). `top3Share` does not depend on
+  the limit: the three clients add up to 7900, so it is 100.
 
 ### Prompt 3 on this company: VAT is owed too
 
