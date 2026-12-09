@@ -155,8 +155,8 @@ test.describe("Dashboard summary cards never cut an amount", () => {
             `${run.locale} ${theme} ${width}px: ${cut.join("; ")}`,
           ).toEqual([]);
 
-          // Net profit is the fourth card and is negative.
-          await expect(values.nth(3)).toContainText("-");
+          // Net profit is the last of the six values and is negative.
+          await expect(values.nth(5)).toContainText("-");
         }
       }
     });
