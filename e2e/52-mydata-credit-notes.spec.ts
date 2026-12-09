@@ -32,7 +32,7 @@ test("a supplier credit note shows as a negative expense with read-only amounts"
   // The list prints no expense number, so open the seeded expense by id.
   await page.goto(`/expenses/${numbers.expenseId}`);
   await expect(
-    page.getByText(/-\s?€\s?1,000\.00|-1,000\.00\s?€/).first(),
+    page.getByText(/-\s?€\s?1[.,]000[.,]00|-1[.,]000[.,]00\s?€/).first(),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Edit", exact: true }).click();

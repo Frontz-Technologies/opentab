@@ -7,7 +7,6 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { creditParkReason } from "@/lib/country";
 import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
@@ -39,13 +38,16 @@ const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
 ];
 
+type ParkReason = typeof import("@/lib/country").creditParkReason;
+
 /** Why a stored record can never be drafted, judged from the row alone. */
 function blockedBy(
   doc: InboundDocument,
   readState: ReadState | null,
+  parkReason: ParkReason,
 ): NotDraftableReason | null {
   if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    const why = creditParkReason(doc);
+    const why = parkReason(doc);
     return why ? `credit_${why}` : "credit_note";
   }
   if (!canBecomeExpense(doc.source)) return "issued";
@@ -125,6 +127,12 @@ export async function describeExceptions(
       },
     ]),
   );
+  // Loaded on demand: lib/country imports this module back.
+  const parkReason: ParkReason = docRows.some(
+    (d) => d.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
+  )
+    ? (await import("@/lib/country")).creditParkReason
+    : () => null;
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
@@ -135,7 +143,7 @@ export async function describeExceptions(
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
-        draftBlockedBy: blockedBy(d, readStateOf(d, new Date())),
+        draftBlockedBy: blockedBy(d, readStateOf(d, new Date()), parkReason),
         readState: readStateOf(d, new Date()),
         recordSource: d.source,
       },

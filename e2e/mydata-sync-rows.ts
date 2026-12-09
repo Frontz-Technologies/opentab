@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -43,6 +44,7 @@ export function cursorRow(startDate: string, environment: string) {
 export function countsRow(over: Record<string, unknown> = {}) {
   return {
     created: 12,
+    createdCredit: 0,
     linked: 3,
     flagged: 1,
     unmatched: 1,
@@ -176,7 +178,7 @@ export async function seedSyncedCreditNotes(
   email: string,
 ): Promise<{ expenseId: string; creditNoteNumber: string }> {
   // Fresh numbers per call: a project or a retry seeds the same organisation again.
-  const tag = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const tag = randomUUID().slice(0, 8).toUpperCase();
   const expenseNumber = `E2E-CN-EXP-${tag}`;
   const creditNoteNumber = `E2E-CN-SALE-${tag}`;
   const postgres = loadPostgres();
