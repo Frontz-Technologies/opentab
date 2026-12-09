@@ -8,13 +8,17 @@ import {
   fillLineItem,
   loginTestUser,
   pickClient,
+  pickFirstCategory,
+  pickSupplier,
   registerTestUser,
   saveDummyAiKey,
 } from "./helpers";
 
 const CLIENT = "Chat Cards Client";
+const SUPPLIER = "Chat Cards Supplier";
 
-// One published invoice dated today, so the clients and unpaid cards have a
+// One large published invoice dated today (large so it stays in the top 10 of
+// a shared e2e user), so the clients and unpaid cards have a
 // row. The database outlives a run: a second run keeps the first seed.
 async function seedInvoice(page: Page) {
   await page.goto("/invoices");
@@ -23,9 +27,22 @@ async function seedInvoice(page: Page) {
   await page.goto("/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await fillLineItem(page, { name: "Consulting", qty: "1", price: "100" });
+  await fillLineItem(page, { name: "Consulting", qty: "1", price: "1000000" });
   await page.getByRole("button", { name: /^Publish$/ }).click();
   await page.waitForURL("**/invoices", { timeout: 15000 });
+}
+
+// One categorised expense, so the breakdown card has a row on a phone.
+async function seedExpense(page: Page) {
+  await page.goto("/expenses");
+  if ((await page.getByText(SUPPLIER).count()) > 0) return;
+  await page.goto("/expenses/new");
+  await pickSupplier(page, SUPPLIER);
+  await pickFirstCategory(page);
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await fillLineItem(page, { name: "Office", qty: "1", price: "1000000" });
+  await page.getByRole("button", { name: /Save/i }).click();
+  await page.waitForURL("**/expenses", { timeout: 15000 });
 }
 
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
@@ -52,6 +69,7 @@ test.describe("AI chat tool results", () => {
     }
     await saveDummyAiKey(page);
     await seedInvoice(page);
+    await seedExpense(page);
     session = await page.context().cookies();
     await page.close();
   });
@@ -154,6 +172,9 @@ test.describe("AI chat tool results", () => {
       await expect(card).toContainText(title);
       await expect(card).toContainText("Source:");
       await expect(bubble).not.toContainText(tool);
+      if (tool === "get_expense_breakdown") {
+        await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
+      }
       const box = await card.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(375);
       expect(
