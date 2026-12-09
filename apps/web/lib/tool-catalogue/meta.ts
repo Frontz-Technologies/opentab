@@ -67,7 +67,7 @@ export const metaSchema = z.object({
     dateField: z.enum(["issue_date", "due_date", "expense_date"]),
     amounts: z.enum(["gross_incl_vat", "net_excl_vat"]),
     statuses: z.array(z.string()),
-    creditNotes: z.enum(["netted", "not_applied"]),
+    creditNotes: z.enum(["netted", "not_applied", "negative_expenses"]),
     creditNoteStatuses: z.array(z.string()),
     conversion: z.literal("exchange_rate_stored_on_each_document"),
   }),
