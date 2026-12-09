@@ -113,12 +113,36 @@ describe("client share: dashboard insight, chart and chat tool agree", () => {
       </NumberFormatProvider>,
     );
     const legend = container.textContent ?? "";
-    expect(legend).toContain("(66.7%)");
-    expect(legend).toContain("(33.3%)");
+    expect(legend).toContain("(66,7%)");
+    expect(legend).toContain("(33,3%)");
     expect(legend).not.toContain("70.6");
     expect(legend).toMatch(/Gamma[^()]*50,00/);
     expect(legend).not.toMatch(/Gamma[^A-Za-z]*\(/);
   });
+
+  it.each([
+    ["eu", "(66,7%)", "(33,3%)"],
+    ["us", "(66.7%)", "(33.3%)"],
+  ] as const)(
+    "legend percentages follow the user's number format (%s)",
+    (format, first, second) => {
+      const rows = [
+        { displayName: "Alpha", total: 600 },
+        { displayName: "Beta", total: 300 },
+      ];
+      const { container } = render(
+        <NumberFormatProvider value={format}>
+          <RevenueByClientBar
+            data={withClientShares(rows, 10)}
+            currency="EUR"
+          />
+        </NumberFormatProvider>,
+      );
+      const legend = container.textContent ?? "";
+      expect(legend).toContain(first);
+      expect(legend).toContain(second);
+    },
+  );
 
   it("gives no share when nothing is positive", () => {
     expect(positiveTotalOf([-50, 0])).toBe(0);

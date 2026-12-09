@@ -9,6 +9,8 @@ import {
   Tooltip,
 } from "recharts";
 import { useChartTheme } from "@/hooks/use-chart-theme";
+import { formatPercent } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { useChartMoney } from "./use-chart-money";
 
 interface ClientData {
@@ -52,6 +54,7 @@ export function RevenueByClientBar({
 }) {
   const theme = useChartTheme();
   const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
+  const numberFormat = useNumberFormat();
   if (!data.length) return null;
   const height = Math.max(200, data.length * 40);
   // Chart + legend row below — mirrors the ExpenseCategoryDonut layout
@@ -96,7 +99,9 @@ export function RevenueByClientBar({
                 />
                 <span className="text-xs text-on-surface-variant">
                   {d.displayName} {formatCurrency(d.total)}
-                  {pct !== null ? ` (${pct}%)` : null}
+                  {pct !== null
+                    ? ` (${formatPercent(pct, numberFormat)}%)`
+                    : null}
                 </span>
               </div>
             );
