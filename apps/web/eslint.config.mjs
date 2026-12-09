@@ -190,7 +190,14 @@ const eslintConfig = [
         {
           patterns: [
             {
-              group: ["@/lib/reports", "@/lib/reports/*"],
+              group: [
+                "@/lib/reports",
+                "@/lib/reports/*",
+                "**/lib/reports",
+                "**/lib/reports/*",
+                "../reports",
+                "../reports/*",
+              ],
               message:
                 "Dashboard widgets read tool-catalogue results; do not import report queries.",
             },

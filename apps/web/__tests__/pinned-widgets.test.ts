@@ -13,7 +13,7 @@ import {
 } from "./helpers/tool-catalogue-db";
 
 const state = vi.hoisted(() => ({
-  ctx: null as unknown,
+  db: null as unknown as TestDb,
   broken: null as string | null,
 }));
 
@@ -23,7 +23,8 @@ vi.mock("@/lib/tool-catalogue", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
   return {
     ...actual,
-    getToolContext: async () => state.ctx,
+    getToolContext: async (s: { org: { id: string } }) =>
+      ctxFor(state.db, s.org.id),
     getCatalogueTool: (name: string) =>
       name === state.broken
         ? {
@@ -63,7 +64,7 @@ describe("loadPinnedWidgets", () => {
     await inv(a, ORG_A, "2026-06-01", "124.00", "2026-08-01");
     await inv(a, ORG_A, "2025-03-01", "310.00", "2025-04-01", S.PAID);
     await inv(b, ORG_B, "2026-03-01", "9999.00", "2026-04-01");
-    state.ctx = ctxFor(db, ORG_A);
+    state.db = db;
   }, 60_000);
 
   afterAll(async () => {
@@ -71,7 +72,7 @@ describe("loadPinnedWidgets", () => {
   });
 
   it("shows the figures the tools give for the same organisation and day", async () => {
-    const ctx = state.ctx as ReturnType<typeof ctxFor>;
+    const ctx = ctxFor(db, ORG_A);
     const rev = (await runCatalogueTool("get_revenue_summary", ctx, {
       period: "ytd",
     })) as Record<string, any>;
@@ -100,6 +101,16 @@ describe("loadPinnedWidgets", () => {
     expect(rev.total).toBe(620 + 124);
     expect(unpaid.totals.outstanding).toBe(744);
     expect(unpaid.totals.overdueCount).toBe(1);
+  });
+
+  it("each organisation gets its own figures", async () => {
+    const [, a] = await loadPinnedWidgets(session);
+    const [revB, b] = await loadPinnedWidgets({
+      org: { id: ORG_B },
+    } as unknown as SessionContext);
+    expect(a).toMatchObject({ outstanding: 744 });
+    expect(b).toMatchObject({ outstanding: 9999 });
+    expect(revB).toMatchObject({ total: 9999 });
   });
 
   it("one failing tool leaves the other widget and gives a neutral error card", async () => {

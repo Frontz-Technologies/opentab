@@ -53,9 +53,17 @@ export async function loadPinnedWidgets(
       return executeTool(tool, ctx, s.input);
     }),
   );
-  return results.map((r, i) =>
-    r.status === "fulfilled"
-      ? specs[i].build(r.value)
-      : { id: specs[i].id, state: "error" as const },
-  );
+  return results.map((r, i) => {
+    const widget =
+      r.status === "fulfilled"
+        ? specs[i].build(r.value)
+        : { id: specs[i].id, state: "error" as const };
+    if (r.status === "fulfilled" && widget.state === "error") {
+      log.error("widget output did not match its shape", {
+        orgId: session.org.id,
+        widget: specs[i].id,
+      });
+    }
+    return widget;
+  });
 }
