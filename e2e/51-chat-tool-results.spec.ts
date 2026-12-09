@@ -50,7 +50,9 @@ test.describe("AI chat tool results", () => {
     const bubble = page.getByTestId("ai-assistant-message").last();
     await expect(bubble).toContainText(/Total: \d/);
     await expect(bubble).toContainText("Data loaded from your books");
-    await expect(bubble).not.toContainText("get_revenue_summary");
+    await expect(bubble).not.toContainText(
+      /get_revenue_summary|revenue summary/i,
+    );
     await expect(bubble.locator("pre")).toHaveCount(0);
   });
 
@@ -64,7 +66,7 @@ test.describe("AI chat tool results", () => {
     await expect(bubble).toContainText("The data could not be loaded.");
     await expect(bubble).toContainText("This action failed.");
     await expect(bubble).not.toContainText(
-      /get_revenue_summary|invalid_input|never|period/i,
+      /get_revenue_summary|revenue summary|invalid_input|never|period/i,
     );
   });
 });
