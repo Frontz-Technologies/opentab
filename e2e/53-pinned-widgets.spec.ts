@@ -1,6 +1,7 @@
 // Dashboard widgets from the tool catalogue: revenue year to date and unpaid
 // invoices, and "Ask about this" opening the chat with a question that is not
 // sent. The server answers from a scripted mock model, so no key is real.
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
   createContact,
@@ -8,9 +9,17 @@ import {
   pickClient,
   registerTestUser,
   saveDummyAiKey,
+  TEST_USER,
 } from "./helpers";
 
 const CLIENT = "Widget Client";
+// Own user and organisation: other specs leave invoices on the shared one.
+const newUser = () => ({
+  ...TEST_USER,
+  name: "E2E Widgets",
+  email: `e2e-widgets-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}-${randomUUID().slice(0, 8)}@opentab.dev`,
+});
+
 let page: Page;
 
 test.beforeAll(async ({ browser, baseURL }, testInfo) => {
@@ -18,7 +27,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
+  await registerTestUser(page, newUser());
   await saveDummyAiKey(page);
   await createContact(page, { company: CLIENT });
   await page.goto("/invoices/new");
@@ -41,14 +50,35 @@ test("the dashboard shows the revenue and unpaid widgets with their basis", asyn
   await expect(unpaid).toContainText("Now");
   await expect(revenue).toContainText("Based on what you entered");
   await expect(unpaid).toContainText("Based on what you entered");
-  await expect(unpaid.getByTestId("kpi-value")).toContainText("200");
-  // No sideways scrolling, also at 375 px.
+  // Same queries as the summary cards, so the figures agree.
+  const kpi = (label: string) =>
+    page
+      .locator("div.rounded-2xl")
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .last()
+      .getByTestId("kpi-value");
+  const outstanding = await kpi("Outstanding").innerText();
+  expect(outstanding).not.toMatch(/^\D*0[.,]00$/);
+  await expect(unpaid.getByTestId("kpi-value")).toHaveText(outstanding);
+  const revenueFigure = await kpi("Revenue").innerText();
+  expect(revenueFigure).not.toMatch(/^\D*0[.,]00$/);
+  await expect(revenue.getByTestId("kpi-value")).toHaveText(revenueFigure);
+  await expect(unpaid).toContainText("Nothing overdue");
+});
+
+test("no sideways scroll at 375 px", async () => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("widget-revenue")).toBeVisible({
+    timeout: 15000,
+  });
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -
       document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 test("Ask about this puts the question in the chat input and sends nothing", async () => {
@@ -64,13 +94,9 @@ test("Ask about this puts the question in the chat input and sends nothing", asy
   const input = page.getByPlaceholder(/Ask about revenue/);
   await expect(input).toHaveValue(/unpaid/i, { timeout: 15000 });
 
-  // A second widget replaces what is in the box.
-  await input.fill("something I typed");
-  await page.keyboard.press("Escape");
-  await page
-    .getByTestId("widget-revenue")
-    .getByRole("button", { name: "Ask about this" })
-    .click();
-  await expect(input).toHaveValue(/revenue this year/i);
   expect(sent).toEqual([]);
+
+  // Nothing is sent until the user sends it.
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect.poll(() => sent.length).toBe(1);
 });

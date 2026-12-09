@@ -97,7 +97,7 @@ describe("loadPinnedWidgets", () => {
       overdueCount: unpaid.totals.overdueCount,
     });
     // Sanity: the seeded rows really are in the figures, other org's are not.
-    expect(rev.total).toBeGreaterThan(0);
+    expect(rev.total).toBe(620 + 124);
     expect(unpaid.totals.outstanding).toBe(744);
     expect(unpaid.totals.overdueCount).toBe(1);
   });

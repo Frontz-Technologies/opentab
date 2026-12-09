@@ -47,7 +47,7 @@ export async function loadPinnedWidgets(
     return specs.map((s) => ({ id: s.id, state: "error" as const }));
   }
   const results = await Promise.allSettled(
-    specs.map((s) => {
+    specs.map(async (s) => {
       const tool = getCatalogueTool(s.tool);
       if (!tool) throw new Error(`unknown tool ${s.tool}`);
       return executeTool(tool, ctx, s.input);
