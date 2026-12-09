@@ -1,7 +1,7 @@
 # OpenTab — Docker convenience commands
 
-DEV_COMPOSE     = docker compose -f docker/docker-compose.dev.yml --env-file docker/.env
-PROD_COMPOSE    = docker compose -f docker-compose.yml --env-file .env
+DEV_COMPOSE     = docker compose -f docker/docker-compose.dev.yml
+PROD_COMPOSE    = docker compose -f docker/docker-compose.yml
 
 # ── Development ──────────────────────────────────────────────────────────────
 
@@ -24,19 +24,22 @@ dev-ps:
 
 # ── Production ───────────────────────────────────────────────────────────────
 
-.PHONY: prod prod-down prod-logs prod-ps
+.PHONY: prod prod-down prod-build prod-logs prod-ps
 
 prod:
-	$(PROD_COMPOSE) up -d --wait
+	$(PROD_COMPOSE) --env-file docker/.env up --build -d
 
 prod-down:
-	$(PROD_COMPOSE) down
+	$(PROD_COMPOSE) --env-file docker/.env down
+
+prod-build:
+	$(PROD_COMPOSE) --env-file docker/.env build
 
 prod-logs:
-	$(PROD_COMPOSE) logs -f web worker
+	$(PROD_COMPOSE) --env-file docker/.env logs -f app
 
 prod-ps:
-	$(PROD_COMPOSE) ps -a
+	$(PROD_COMPOSE) --env-file docker/.env ps
 
 # ── Database ─────────────────────────────────────────────────────────────────
 
@@ -54,3 +57,4 @@ db-shell:
 
 clean:
 	$(DEV_COMPOSE) down -v
+	$(PROD_COMPOSE) down -v
