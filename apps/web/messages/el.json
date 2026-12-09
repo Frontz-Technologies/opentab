@@ -1324,6 +1324,7 @@
     "invoiceCount": "Τιμολόγια",
     "client": "Πελάτης",
     "category": "Κατηγορία",
+    "uncategorized": "Χωρίς κατηγορία",
     "amount": "Ποσό",
     "percentage": "%"
   },

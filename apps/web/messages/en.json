@@ -1324,6 +1324,7 @@
     "invoiceCount": "Invoices",
     "client": "Client",
     "category": "Category",
+    "uncategorized": "Uncategorized",
     "amount": "Amount",
     "percentage": "%"
   },

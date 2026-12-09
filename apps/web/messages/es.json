@@ -1324,6 +1324,7 @@
     "invoiceCount": "Facturas",
     "client": "Cliente",
     "category": "Categoría",
+    "uncategorized": "Sin categoría",
     "amount": "Monto",
     "percentage": "%"
   },
