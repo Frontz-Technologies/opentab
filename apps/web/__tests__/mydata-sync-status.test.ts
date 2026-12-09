@@ -26,6 +26,7 @@ vi.mock("@/lib/db", () => ({
 import {
   deriveSyncPhase,
   getSyncStatus,
+  okHeadlineKey,
 } from "@/lib/country/providers/gr/integrations/mydata/inbound/status";
 import { describeSyncError } from "@/lib/country/providers/gr/integrations/mydata/inbound/describe-error";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
@@ -314,6 +315,7 @@ describe("getSyncStatus", () => {
       const marked = await seedOrg(db(), "status-reread-d");
       await state(marked, "mydata:received", {
         ...run,
+        // A rejected record with a MARK and no replay point is an event: nothing stores it, so nothing is lost.
         lastCountsJson: counts([{ mark: "400001234567890" }]),
         cursorJson: cursor(null),
       });
@@ -321,8 +323,21 @@ describe("getSyncStatus", () => {
     });
 
     it("looks only at its own organisation", async () => {
+      const other = await seedOrg(db(), "status-reread-f");
+      await state(other, "mydata:received", {
+        ...run,
+        lastCountsJson: counts([]),
+        cursorJson: cursor("400001234567890"),
+      });
       const org = await seedOrg(db(), "status-reread-e");
       expect((await getSyncStatus(org, NOW)).needsReread).toBe(false);
+    });
+
+    it("picks the headline text: members are told to ask an owner or admin", () => {
+      expect(okHeadlineKey(false, true)).toBe("headlineOk");
+      expect(okHeadlineKey(false, false)).toBe("headlineOk");
+      expect(okHeadlineKey(true, true)).toBe("headlineUnread");
+      expect(okHeadlineKey(true, false)).toBe("headlineUnreadMember");
     });
   });
 });

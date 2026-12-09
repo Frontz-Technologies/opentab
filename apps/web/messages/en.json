@@ -1395,7 +1395,7 @@
         "headlineRunning": "Syncing now",
         "headlineOk": "Last synced {when}",
         "headlineUnread": "Last synced {when}. Some documents could not be read. Press Sync now to try again.",
-        "headlineUnreadMember": "Last synced {when}. Some documents could not be read. Ask an admin to press Sync now.",
+        "headlineUnreadMember": "Last synced {when}. Some documents could not be read. Ask an owner or admin to press Sync now.",
         "headlineError": "Sync stopped",
         "startDate": "OpenTab reads documents issued on or after {date}.",
         "moreHistory": "More history to load. The next batch follows within a few minutes.",

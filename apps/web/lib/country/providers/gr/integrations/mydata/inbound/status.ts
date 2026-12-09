@@ -160,10 +160,11 @@ export async function isSyncRunning(
 }
 
 /**
- * Something was set aside and is not read again by scheduled runs: the cursor
- * holds a replay point, or the last run set aside a record with no usable
- * MARK. The headline does not wait for the last run's counts alone, since a
- * later scheduled run resets them.
+ * A document was set aside and is still unread. Two signals:
+ * - the cursor holds a replay point: scheduled runs move past it and reset the
+ *   counts, so only the cursor remembers it;
+ * - the last run set aside a record with no usable MARK: it holds the
+ *   baseline, so every run meets it again and the counts keep it.
  */
 function hasUnreadDocuments(row: {
   cursorJson: unknown;
@@ -279,4 +280,13 @@ export async function getSyncStatus(
     waiting,
     pdf,
   };
+}
+
+/** Headline text after a finished run. Only owners and admins see "Sync now", so members are told to ask one. */
+export function okHeadlineKey(
+  needsReread: boolean,
+  canManage: boolean,
+): "headlineOk" | "headlineUnread" | "headlineUnreadMember" {
+  if (!needsReread) return "headlineOk";
+  return canManage ? "headlineUnread" : "headlineUnreadMember";
 }

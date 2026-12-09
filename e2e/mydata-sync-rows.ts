@@ -73,7 +73,7 @@ export interface MydataSeed {
   /** Error code stored on the run, or null for a successful run. */
   lastError: string | null;
   received: ReturnType<typeof countsRow> | null;
-  /** Smallest MARK of a record that could not be read; shown in the headline. */
+  /** Replay point saved in the cursor. Any value switches the headline to "could not be read". */
   replayFrom?: string;
   /** Number of unmatched received documents, shown as waiting. */
   unmatchedDocuments: number;

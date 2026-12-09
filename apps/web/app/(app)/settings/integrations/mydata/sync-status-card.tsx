@@ -1,5 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { getMyDataSyncStatus } from "./actions";
+import { okHeadlineKey } from "@/lib/country/providers/gr/integrations/mydata/inbound/status";
 import { SyncControls } from "./sync-controls";
 
 type SyncStatus = Awaited<ReturnType<typeof getMyDataSyncStatus>>;
@@ -81,11 +82,7 @@ export async function SyncStatusCard({
   const format = await getFormatter();
   const sandbox = environment === "sandbox";
   const { phase, pdf } = status;
-  const okKey = !status.needsReread
-    ? "headlineOk"
-    : canManage
-      ? "headlineUnread"
-      : "headlineUnreadMember";
+  const okKey = okHeadlineKey(status.needsReread, canManage);
   const headline =
     phase === "ok" && status.lastSuccessAt
       ? t(okKey, { when: format.relativeTime(status.lastSuccessAt) })

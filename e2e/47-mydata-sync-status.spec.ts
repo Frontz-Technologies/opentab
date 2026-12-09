@@ -84,7 +84,7 @@ test("shows the last run in words and what is waiting", async () => {
   await expect(section()).not.toContainText("Test mode: OpenTab only counts");
 });
 
-test("a skipped document changes the headline until Sync now reads it", async () => {
+test("a replay point changes the headline, which is back to normal once it is cleared", async () => {
   await seedMydataStatus(USER.email, {
     environment: "production",
     lastError: null,
@@ -103,8 +103,8 @@ test("a skipped document changes the headline until Sync now reads it", async ()
     unmatchedDocuments: 0,
   });
   await page.goto("/settings/integrations/mydata");
-  await expect(shown(page.getByTestId("sync-headline"))).not.toContainText(
-    "could not be read",
+  await expect(shown(page.getByTestId("sync-headline"))).toHaveText(
+    /^Last synced \d+ minutes? ago$/,
   );
 });
 
