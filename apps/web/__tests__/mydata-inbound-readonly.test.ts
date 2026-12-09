@@ -40,6 +40,25 @@ describe("inbound/ is read-only", () => {
     }
   });
 
+  it.each(files)(
+    "%s never reaches numbering, submission, email or invoice actions",
+    (name) => {
+      const src = code(name);
+      for (const banned of [
+        /assign-invoice-number/,
+        /assignInvoiceNumber/,
+        /submit-invoice/,
+        /submitInvoiceToPlugins/,
+        /cancelInvoiceOnPlugins/,
+        /invoicing\/email/,
+        /\(app\)\/invoices\/actions/,
+        /nextNumber/,
+      ]) {
+        expect(src).not.toMatch(banned);
+      }
+    },
+  );
+
   it.each(files)("%s does not turn amounts into floats", (name) => {
     const src = code(name);
     expect(src).not.toMatch(/parseFloat\(/);

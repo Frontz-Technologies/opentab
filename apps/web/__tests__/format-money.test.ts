@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatMoney } from "../lib/currency";
+import { formatMoney, formatPercent } from "../lib/currency";
 
 describe("formatMoney", () => {
   it("formats in full by default with the eu separators", () => {
@@ -46,5 +46,19 @@ describe("formatMoney", () => {
 
   it("uses the given currency, not EUR", () => {
     expect(formatMoney(10, "USD", { numberFormat: "us" })).toBe("$10.00");
+  });
+});
+
+describe("formatPercent", () => {
+  it.each([
+    ["us", "91.5"],
+    ["eu", "91,5"],
+    ["fr", "91,5"],
+  ] as const)("uses the %s decimal separator", (numberFormat, expected) => {
+    expect(formatPercent(91.54, numberFormat)).toBe(expected);
+  });
+
+  it("keeps the sign and one decimal", () => {
+    expect(formatPercent(-12, "eu")).toBe("-12,0");
   });
 });

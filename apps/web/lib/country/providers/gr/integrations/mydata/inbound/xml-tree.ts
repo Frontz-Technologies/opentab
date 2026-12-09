@@ -9,6 +9,7 @@ export const XML_LIMITS = {
   // elements, so the byte cap decides for real data. Only floods of tiny
   // elements reach this cap (about 230 MB of tree at the limit).
   maxElements: 1_000_000,
+  /** One text value is cut here, not rejected. */
   maxTextLength: 4096,
 } as const;
 
@@ -22,6 +23,12 @@ export interface XmlNode {
 }
 
 const CHUNK_CHARS = 64 * 1024;
+
+/** A cut can end between the two halves of a surrogate pair; drop the half. */
+function dropLoneSurrogate(value: string): string {
+  const last = value.charCodeAt(value.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? value.slice(0, -1) : value;
+}
 
 function decodeUtf8(body: Buffer): string {
   try {
@@ -89,17 +96,18 @@ export function parseXmlTree(body: Buffer): XmlNode {
     const current = stack[stack.length - 1];
     // Only leaf text is kept; text between and after children is layout.
     if (!current || current.children.length > 0) return;
-    current.text += chunk;
-    if (current.text.length > XML_LIMITS.maxTextLength) {
-      throw new MydataInboundError("unsafe_xml");
-    }
+    // Memory guard: past the cap the rest of this one value is dropped. The
+    // value then fails its own validation (a MARK, date or amount) and only
+    // its document is set aside; a name is simply stored cut.
+    const room = XML_LIMITS.maxTextLength - current.text.length;
+    if (room > 0) current.text += chunk.slice(0, room);
   };
   parser.on("text", onText);
   parser.on("cdata", onText);
   parser.on("closetag", () => {
     const node = stack.pop();
     if (!node) return;
-    node.text = node.children.length > 0 ? "" : node.text;
+    node.text = node.children.length > 0 ? "" : dropLoneSurrogate(node.text);
   });
 
   try {

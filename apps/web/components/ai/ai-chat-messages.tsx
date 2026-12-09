@@ -1,14 +1,22 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { MessagesSquare } from "lucide-react";
 import { AiMessage, hasVisibleContent } from "@/components/ai/ai-message";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
-import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai";
+import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 
 export function AiChatMessages() {
   const t = useTranslations("ai");
-  const { messages, status, error, failed } = useAiChat();
+  const { messages, status, error, failed, activeThreadId } = useAiChat();
+  const endRef = useRef<HTMLDivElement>(null);
+
+  // A restored or picked thread opens at its newest message, where a card
+  // that waits for an answer is. A new message or an error comes into view.
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [activeThreadId, messages.length, error, failed]);
 
   if (messages.length === 0 && !error && !failed) {
     return (
@@ -64,6 +72,7 @@ export function AiChatMessages() {
           {errorText}
         </div>
       ) : null}
+      <div ref={endRef} />
     </div>
   );
 }

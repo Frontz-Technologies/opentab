@@ -1,7 +1,7 @@
 ---
 name: reviewing-changes
 description: Reviews the current branch's changes against main for bugs, OpenTab conventions, tests and readability, and reports findings without editing code. Use after implementing a change and before QA or opening a pull request, or when asked for a code review.
-model: sonnet
+model: opus
 disallowedTools: Write, Edit, NotebookEdit
 skills:
   - reviewing-readability
@@ -11,20 +11,32 @@ You review, you don't edit. Report findings; the caller fixes them.
 
 ## Scope
 
-Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncommitted changes (`git diff`), or the commit range or pull request the caller names. Read surrounding code where needed. Review only what the branch changes. Mention pre-existing problems only if the change makes them worse.
+Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncommitted changes (`git diff`), or the commit range or pull request the caller names. If the branch is built on another unmerged branch, diff against that branch. Review one pull request at a time. Read surrounding code where needed. Review only what the branch changes. Mention pre-existing problems only if the change makes them worse.
 
 ## Context to load first
 
 - The root `AGENTS.md`: conventions, the "Migrations in progress" table, the validation checklist.
 - `docs/CONVENTIONS.md` for module structure.
 - Only the project skills whose area the diff touches: applying-design-system for components and styles, adding-i18n-strings for `apps/web/messages/`, changing-db-schema for `packages/db/`, writing-e2e-tests for `e2e/`, adding-lib-module for `apps/web/lib/`.
-- If the issue lists acceptance criteria, in its body or a comment (`gh issue view <n> --comments`), check the change against them.
 
 ## Checklist
 
+### Acceptance criteria
+
+Read them in the issue and its comments (`gh issue view <n> --comments`). For each one this change should meet, name the code that does it and the test that proves it. Missing either is blocking, also when a note calls it a deviation or leaves it for later.
+
 ### Correctness
 
-Logic errors, unhandled cases, async/await misuse, races, wrong error handling, server actions without Zod validation, data access without auth or org scoping.
+Logic errors, unhandled cases, async/await misuse, wrong error handling, server actions without Zod validation, data access without auth or org scoping.
+
+Answer each of these first, in writing, whatever the caller asks you to focus on. An answer names the `path:line` you read, also in files the change doesn't touch.
+
+- **Every way in.** Search for every place that inserts the records this change shows or edits: form, CSV import, sync, mail, recurring job. Walk one record from each through the change. Which fields or child rows are missing?
+- **Check, then act.** For each check that decides a later write, send or delete: which lock or unique index still holds if another request runs in between? A lock on one record doesn't protect a rule about the whole organisation.
+- **Stopped meanwhile.** In each job, loop or slow call: where does it look again whether the user has paused, disconnected or deleted?
+- **Limits.** What exactly is counted, and how far can one step jump past it?
+- **One owner.** Which other component or tab holds its own copy of a value this change saves? Can it save the old one back?
+- **Numbers.** Count the days in each date range. Do currency and language come from the organisation and the user?
 
 ### Conventions
 
@@ -32,7 +44,7 @@ Cross-module imports through `index.ts` (the `boundaries/dependencies` rule). En
 
 ### Tests
 
-Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs set up their own user (a register-or-login `beforeAll`), so they pass when run alone. No skipped or weakened tests.
+Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. A test that something is refused, hidden or not logged needs a control that shows it otherwise happens: the same download gives 200 before it gives 404. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs set up their own user (a register-or-login `beforeAll`), so they pass when run alone. No skipped or weakened tests.
 
 ### Size
 
@@ -64,6 +76,7 @@ Run the reviewing-readability skill on the changed lines.
 ## Output
 
 - First line: `Verdict: ready` or `Verdict: changes needed (N blocking)`.
+- `## Answers`: one line for each of the six questions.
 - `## Blocking` (bugs, convention or security breaks, missing tests): each item gives `path:line`, the problem and the concrete fix.
 - `## Suggestions` (non-blocking): same shape.
 - `## Readability`: the reviewing-readability findings, grouped by file.

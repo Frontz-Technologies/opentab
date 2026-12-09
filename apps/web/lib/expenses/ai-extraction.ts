@@ -4,7 +4,7 @@ import { createAiProvider } from "@/lib/ai/provider";
 import {
   getModelCapabilities,
   type ModelCapabilities,
-} from "@/lib/actions/ai-settings";
+} from "@/lib/ai/settings";
 import { createLogger } from "@/lib/logging";
 import { normalizeMoneyString } from "@/lib/validation/money";
 import { isFeatureEnabled } from "../ai/features";
@@ -57,7 +57,30 @@ export interface ExtractedExpenseData {
   currency: string | null;
   description: string | null;
   categoryCode: string | null;
+  /** The number printed on the document, if any. */
+  documentNumber: string | null;
+  documentType: ExtractedDocumentType | null;
   lineItems: ExtractedLineItem[];
+}
+
+export const EXTRACTED_DOCUMENT_TYPES = [
+  "invoice",
+  "receipt",
+  "credit_note",
+  "other",
+] as const;
+export type ExtractedDocumentType = (typeof EXTRACTED_DOCUMENT_TYPES)[number];
+
+/** A model may write "Credit Note" or "credit-note"; anything unknown is null. */
+function normalizeDocumentType(v: unknown): ExtractedDocumentType | null {
+  if (typeof v !== "string") return null;
+  const key = v
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  return (EXTRACTED_DOCUMENT_TYPES as readonly string[]).includes(key)
+    ? (key as ExtractedDocumentType)
+    : null;
 }
 
 export interface CategoryHint {
@@ -94,6 +117,8 @@ export function buildExtractionSchema(categoryCodes: readonly string[]) {
     currency: scalar.optional(),
     description: scalar.optional(),
     categoryCode: categoryField,
+    documentNumber: scalar.optional(),
+    documentType: scalar.optional(),
     lineItems: z
       .array(
         z.object({
@@ -132,6 +157,8 @@ export function normalizeExtractedData(raw: {
   currency?: string | number | null;
   description?: string | number | null;
   categoryCode?: string | null;
+  documentNumber?: string | number | null;
+  documentType?: string | number | null;
   lineItems?: {
     name?: string | number | null;
     quantity?: string | number | null;
@@ -147,6 +174,8 @@ export function normalizeExtractedData(raw: {
     currency: coerceStringOrNull(raw.currency),
     description: coerceStringOrNull(raw.description),
     categoryCode: raw.categoryCode ?? null,
+    documentNumber: coerceStringOrNull(raw.documentNumber),
+    documentType: normalizeDocumentType(raw.documentType),
     lineItems: (raw.lineItems ?? []).map((li) => ({
       name: coerceString(li.name, ""),
       quantity: normalizeMoneyString(li.quantity, "1", 4),
@@ -226,6 +255,8 @@ Required JSON format:
   "currency": "3-letter ISO code or null",
   "description": "string or null",
   "categoryCode": "string code from the list below, or null",
+  "documentNumber": "the invoice or receipt number as printed, or null",
+  "documentType": "invoice, receipt, credit_note or other (not a bill or receipt at all), or null",
   "lineItems": [{"name": "string", "quantity": "number", "unitPrice": "number", "taxRate": "number or null"}]
 }${categoryBlock}
 
@@ -242,13 +273,32 @@ Otherwise, use null if you cannot determine the VAT percentage.
 Return ONLY valid JSON.`;
 }
 
+/** Thrown when `beforeSend` says the file may not leave after all. */
+export class ExtractionDeclined extends Error {
+  constructor() {
+    super("extraction_declined");
+    this.name = "ExtractionDeclined";
+  }
+}
+
+/**
+ * `beforeSend` runs right before each call that carries the file to the
+ * model. When it returns false nothing is sent and `ExtractionDeclined` is
+ * thrown: that is a decision, not a failure, so it is neither logged nor
+ * turned into `null`.
+ */
 export async function extractReceiptData(
   buffer: Buffer,
   mimeType: string,
   apiKey: string,
   model: string,
   categories: readonly CategoryHint[] = [],
+  baseUrl?: string,
+  beforeSend?: () => Promise<boolean>,
 ): Promise<ExtractedExpenseData | null> {
+  const maySend = async () => {
+    if (beforeSend && !(await beforeSend())) throw new ExtractionDeclined();
+  };
   if (!isFeatureEnabled("extraction")) {
     throw new Error(
       "AI extraction is disabled. Set FEATURE_AI_EXTRACTION=on to enable.",
@@ -256,7 +306,7 @@ export async function extractReceiptData(
   }
   try {
     const capTimer = log.time("capability-check");
-    const capabilities = await getModelCapabilities(model);
+    const capabilities = await getModelCapabilities(model, baseUrl);
     capTimer("capabilities resolved", {
       model,
       text: capabilities.text,
@@ -281,11 +331,12 @@ export async function extractReceiptData(
     logSchemaOnce(categoryCodes);
     const prompt = buildExtractionPrompt(categories);
     const content = buildContentBlocks(buffer, mimeType, strategy, prompt);
-    const provider = createAiProvider(apiKey, model);
+    const provider = createAiProvider(apiKey, model, baseUrl);
     const messages = [{ role: "user" as const, content: content as any }];
 
     const aiTimer = log.time("ai-api-call");
     try {
+      await maySend();
       const result = await generateObject({
         model: provider,
         schema: extractionSchema,
@@ -308,25 +359,16 @@ export async function extractReceiptData(
     } catch (structuredErr) {
       if (!NoObjectGeneratedError.isInstance(structuredErr))
         throw structuredErr;
-      // Surface the raw model output to distinguish markdown-wrapped
-      // JSON, garbage, and schema-shape mismatch. Clipped to 1 KB —
-      // receipts are well under this; we only need a shape hint, not
-      // the full payload.
-      const rawText =
-        typeof (structuredErr as { text?: unknown }).text === "string"
-          ? (structuredErr as { text: string }).text
-          : undefined;
-      const RAW_LIMIT = 1024;
-      const clipped = rawText ? rawText.slice(0, RAW_LIMIT) : undefined;
+      // The answer and the error text can hold what the document says, so
+      // neither is logged: only the model and the error's name.
       log.warn("structured output failed, falling back to text parse", {
         model,
-        error: structuredErr.message,
-        rawResponse: clipped,
-        rawResponseClipped: rawText ? rawText.length > RAW_LIMIT : false,
+        errorName: structuredErr.name,
       });
     }
 
     // Fallback: generateText + manual JSON parse + Zod coercion
+    await maySend();
     const { text } = await generateText({
       model: provider,
       messages,
@@ -352,10 +394,12 @@ export async function extractReceiptData(
 
     return normalized;
   } catch (err) {
+    if (err instanceof ExtractionDeclined) throw err;
+    // The message can echo the document or the model's answer: name only.
     log.error("extraction failed", {
       model,
       mimeType,
-      error: err instanceof Error ? err.message : String(err),
+      errorName: err instanceof Error ? err.name : "unknown",
     });
     return null;
   }

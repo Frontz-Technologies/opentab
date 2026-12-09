@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
 function hrefFor(row: ExceptionView): string | null {
@@ -18,9 +20,13 @@ function hrefFor(row: ExceptionView): string | null {
 export async function TodoList({
   groups,
   canEdit,
+  numberFormat,
+  categories,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
+  numberFormat: FormatMoneyOptions["numberFormat"];
+  categories: CategoryOption[];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -88,12 +94,30 @@ export async function TodoList({
                         row.date,
                         row.counterparty,
                         row.amount
-                          ? formatAmount(row.amount, row.currency)
+                          ? formatAmount(row.amount, row.currency, numberFormat)
                           : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {row.kind === "unprocessed_source_record" &&
+                    row.readState &&
+                    row.readState !== "reading" ? (
+                      <p className="text-sm">
+                        {t(`readState.${row.readState}`)}
+                        {row.readState === "waiting_ai" ? (
+                          <>
+                            {" "}
+                            <Link
+                              href="/settings/integrations/ai"
+                              className="underline"
+                            >
+                              {t("readState.aiSettings")}
+                            </Link>
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
                     {group.key === "amount_mismatch" && flag ? (
                       <p className="text-sm">
                         {flag.canonicalAmount
@@ -101,6 +125,7 @@ export async function TodoList({
                               amount: formatAmount(
                                 flag.canonicalAmount,
                                 row.currency,
+                                numberFormat,
                               ),
                             })
                           : null}
@@ -110,6 +135,7 @@ export async function TodoList({
                               amount: formatAmount(
                                 flag.documentAmount,
                                 row.currency,
+                                numberFormat,
                               ),
                             })
                           : null}
@@ -124,6 +150,9 @@ export async function TodoList({
                       expenseId={row.expenseId}
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
+                      readState={row.readState}
+                      recordSource={row.recordSource}
+                      categories={categories}
                     />
                   ) : null}
                 </li>

@@ -886,6 +886,9 @@ export async function clearOrgData(
   await db
     .delete(schema.aiChatThreads)
     .where(eq(schema.aiChatThreads.orgId, orgId));
+  await db
+    .delete(schema.accountantPackages)
+    .where(eq(schema.accountantPackages.orgId, orgId));
 
   // source records and their dependents (flags and invoice attachments
   // reference invoices, expenses and inbound documents, so they go first)
@@ -902,6 +905,9 @@ export async function clearOrgData(
   await db
     .delete(schema.connectorSyncStates)
     .where(eq(schema.connectorSyncStates.orgId, orgId));
+  await db
+    .delete(schema.mailboxAccounts)
+    .where(eq(schema.mailboxAccounts.orgId, orgId));
 
   // expenses + line items + attachments
   await db.execute(sql`

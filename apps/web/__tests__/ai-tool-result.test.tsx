@@ -1,26 +1,54 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import en from "../messages/en.json";
-import { AiToolResult } from "../components/ai/ai-tool-result";
+import type { ToolUIPart } from "ai";
+import en from "@/messages/en.json";
+import el from "@/messages/el.json";
+import es from "@/messages/es.json";
+import { AiToolResult } from "@/components/ai/ai-tool-result";
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
+
+function show(errorText: string) {
+  const part = {
+    type: "tool-createDraftExpense",
+    toolCallId: "c1",
+    state: "output-error",
+    input: {},
+    errorText,
+  } as ToolUIPart;
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <AiToolResult part={part} disabled={false} onRespond={vi.fn()} />
+    </NextIntlClientProvider>,
+  );
+}
 
 function renderPart(part: Record<string, unknown>) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <AiToolResult
-        part={part as never}
-        disabled={false}
-        onRespond={() => {}}
-      />
+      <AiToolResult part={part as never} disabled={false} onRespond={vi.fn()} />
     </NextIntlClientProvider>,
   );
 }
 
 describe("AiToolResult", () => {
-  it("shows only a neutral line when a tool failed", () => {
+  afterEach(cleanup);
+
+  it("does not call a lost result failed", () => {
+    show(UNKNOWN_OUTCOME_TEXT);
+    expect(screen.getByText("Not confirmed")).toBeTruthy();
+    expect(screen.queryByText("Failed")).toBeNull();
+  });
+
+  it("calls an error failed", () => {
+    show("boom");
+    expect(screen.getByText("Failed")).toBeTruthy();
+  });
+
+  it("shows only a neutral line when a read tool failed", () => {
     const { container } = renderPart({
-      type: "tool-get_revenue_summary",
+      type: "tool-getRevenueSummary",
       toolCallId: "c1",
       state: "output-error",
       input: {},
@@ -43,5 +71,42 @@ describe("AiToolResult", () => {
     expect(text).toContain("Data loaded from your books");
     expect(text).not.toMatch(/987654|Hidden Co|Revenue/);
     expect(container.querySelector("pre")).toBeNull();
+  });
+
+  it.each([
+    ["en", en, "Create draft expense"],
+    ["el", el, "Δημιουργία προσχεδίου δαπάνης"],
+    ["es", es, "Crear borrador de gasto"],
+  ])("shows a write tool name in %s", (locale, messages, name) => {
+    const { container } = render(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <AiToolResult
+          part={
+            {
+              type: "tool-createDraftExpense",
+              toolCallId: "c3",
+              state: "output-available",
+              input: {},
+              output: {},
+            } as never
+          }
+          disabled={false}
+          onRespond={vi.fn()}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(container.textContent).toContain(name);
+  });
+
+  it("has a name in every language for every catalogue and write tool", async () => {
+    const { catalogueTools } = await import("@/lib/tool-catalogue");
+    const keys = [
+      "createDraftExpense",
+      "createDraftInvoice",
+      ...catalogueTools.map((t) => t.name),
+    ].sort();
+    for (const messages of [en, el, es]) {
+      expect(Object.keys(messages.ai.tool.names).sort()).toEqual(keys);
+    }
   });
 });

@@ -9,6 +9,8 @@ interface KpiCardProps {
   icon: LucideIcon;
   changePercent: number | null;
   secondary: string;
+  /** What the percentage compares with, e.g. "vs same dates last year". */
+  comparisonLabel?: string | null;
   /** Length of the longest value in the row: cards in a row share one size. */
   sizeChars?: number;
   variant?: "default" | "hero";
@@ -20,6 +22,7 @@ export function KpiCard({
   icon: Icon,
   changePercent,
   secondary,
+  comparisonLabel,
   sizeChars = 0,
   variant = "default",
 }: KpiCardProps) {
@@ -67,6 +70,14 @@ export function KpiCard({
         )}
         <span className="text-xs text-on-surface-variant">{secondary}</span>
       </div>
+      {changePercent !== null && comparisonLabel && (
+        <p
+          data-testid="kpi-comparison"
+          className="mt-1 text-xs text-on-surface-variant"
+        >
+          {comparisonLabel}
+        </p>
+      )}
     </div>
   );
 }
