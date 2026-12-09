@@ -394,6 +394,7 @@ async function pushSchema(pglite: PGlite) {
       "notes" text,
       "terms" text,
       "sent_at" timestamp,
+      "origin" varchar(20) NOT NULL DEFAULT 'opentab',
       "import_idempotency_key" varchar(64),
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
@@ -719,6 +720,7 @@ async function pushSchema(pglite: PGlite) {
       "status" integer NOT NULL DEFAULT 1,
       "matched_expense_id" uuid REFERENCES "expense"("id") ON DELETE SET NULL,
       "matched_invoice_id" uuid REFERENCES "invoice"("id") ON DELETE SET NULL,
+      "matched_credit_note_id" uuid REFERENCES "credit_note"("id") ON DELETE SET NULL,
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )`,
@@ -864,12 +866,17 @@ async function pushSchema(pglite: PGlite) {
       "entry_count" integer,
       "missing_count" integer,
       "share_token_hash" varchar(64),
+      "share_password_hash" text,
+      "share_max_downloads" integer,
       "share_expires_at" timestamp,
       "share_revoked_at" timestamp,
       "share_access_count" integer NOT NULL DEFAULT 0,
+      "share_failed_attempts" integer NOT NULL DEFAULT 0,
+      "share_locked_until" timestamp,
       "created_by" text REFERENCES "user"("id") ON DELETE SET NULL,
       "created_at" timestamp NOT NULL DEFAULT now(),
-      "expires_at" timestamp
+      "expires_at" timestamp,
+      CONSTRAINT "accountant_package_share_secrets_check" CHECK (("share_token_hash" IS NULL) = ("share_password_hash" IS NULL))
     )`,
 
     `CREATE INDEX "accountant_package_org_period_idx" ON "accountant_package" ("org_id", "period")`,

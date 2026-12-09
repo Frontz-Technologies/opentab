@@ -4,6 +4,11 @@ import {
   discardPreview,
   exitFieldPreview,
   exitItemPreview,
+  releaseSupplierPreview,
+  recordReceiptOrigin,
+  emptyReceiptOrigin,
+  removeReceiptValues,
+  recordVatMatch,
   type CurrentFormState,
   type ExtractedData,
   type PreviewableFieldName,
@@ -171,6 +176,96 @@ describe("acceptExtractionPreview", () => {
     expect(stillDefault.previewFields.has("currencyCode")).toBe(true);
     expect(stillDefault.nextState.currencyCode).toBe("GBP");
     expect(stillDefault.snapshot.currencyCode).toBe("EUR");
+  });
+
+  const accept = (
+    state: Partial<CurrentFormState>,
+    data: Partial<ExtractedData>,
+    extra: {
+      supplierMatch?: { contactId: string } | null;
+      userSet?: { date?: boolean; currency?: boolean };
+    } = {},
+  ) =>
+    acceptExtractionPreview({
+      state: { ...baseState, ...state },
+      defaultCurrency: "EUR",
+      defaultTaxRate: "24.00",
+      usesInclusiveTax: false,
+      supplierMatch: extra.supplierMatch ?? null,
+      data: { ...baseExtraction, ...data },
+      builtItems: [],
+      userSet: extra.userSet,
+    });
+
+  it("keeps a typed supplier name and leaves the VAT empty", () => {
+    const result = accept(
+      { supplierName: "My Typed Shop" },
+      { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
+    );
+    expect(result.nextState.supplierName).toBe("My Typed Shop");
+    expect(result.nextState.supplierVat).toBe("");
+    expect(result.previewFields.has("supplierName")).toBe(false);
+    expect(result.previewFields.has("supplierVat")).toBe(false);
+  });
+
+  it("leaves the name empty when only a VAT was typed", () => {
+    const result = accept(
+      { supplierVat: "EL999999999" },
+      { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
+    );
+    expect(result.nextState.supplierName).toBe("");
+    expect(result.nextState.supplierVat).toBe("EL999999999");
+  });
+
+  it("skips the contact match when a name was typed", () => {
+    const result = accept(
+      { supplierName: "My Typed Shop" },
+      { vendorName: "Receipt Shop" },
+      { supplierMatch: { contactId: "saved-uuid" } },
+    );
+    expect(result.nextState.contactId).toBe("");
+    expect(result.previewFields.has("contactId")).toBe(false);
+  });
+
+  it("fills name and VAT when the supplier is wholly empty", () => {
+    const result = accept(
+      {},
+      { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
+    );
+    expect(result.nextState.supplierName).toBe("Receipt Shop");
+    expect(result.nextState.supplierVat).toBe("EL123456789");
+  });
+
+  it("keeps a date the user changed, fills an untouched one", () => {
+    const touched = accept(
+      { expenseDate: "2026-01-02" },
+      { date: "2026-03-04" },
+      { userSet: { date: true } },
+    );
+    expect(touched.nextState.expenseDate).toBe("2026-01-02");
+    expect(touched.previewFields.has("expenseDate")).toBe(false);
+
+    const untouched = accept({}, { date: "2026-03-04" });
+    expect(untouched.nextState.expenseDate).toBe("2026-03-04");
+  });
+
+  it("keeps a currency the user changed back to the default", () => {
+    const result = accept(
+      {},
+      { currency: "GBP" },
+      { userSet: { currency: true } },
+    );
+    expect(result.nextState.currencyCode).toBe("EUR");
+    expect(result.previewFields.has("currencyCode")).toBe(false);
+  });
+
+  it("fills a date the user cleared", () => {
+    const result = accept(
+      { expenseDate: "" },
+      { date: "2026-03-04" },
+      { userSet: { date: true } },
+    );
+    expect(result.nextState.expenseDate).toBe("2026-03-04");
   });
 
   it("previews line items when items[] is empty and builtItems is non-empty", () => {
@@ -390,5 +485,128 @@ describe("exitItemPreview", () => {
 
     expect(result.previewLineItems.has("a")).toBe(true);
     expect(result.previewLineItems.size).toBe(1);
+  });
+});
+
+describe("supplier name, VAT and contact stay one unit", () => {
+  const applied = acceptExtractionPreview({
+    state: baseState,
+    defaultCurrency: "EUR",
+    defaultTaxRate: "24.00",
+    usesInclusiveTax: false,
+    supplierMatch: null,
+    data: { ...baseExtraction, vendorName: "Receipt Shop", vendorVat: "EL1" },
+    builtItems: [],
+  });
+
+  it("typing a name drops the receipt's VAT from the preview", () => {
+    const result = releaseSupplierPreview({
+      state: { ...applied.nextState, supplierName: "Typed" },
+      edited: "supplierName",
+      previewFields: applied.previewFields,
+      snapshot: applied.snapshot,
+    });
+    expect(result.nextState.supplierName).toBe("Typed");
+    expect(result.nextState.supplierVat).toBe("");
+    expect(result.previewFields.size).toBe(0);
+  });
+});
+
+describe("removing the attachment", () => {
+  const item = { id: "i1", name: "Coffee" } as unknown as LineItem;
+  const read = (extra: Partial<ExtractedData> = {}, supplierMatch = null) => {
+    const accepted = acceptExtractionPreview({
+      state: baseState,
+      defaultCurrency: "EUR",
+      defaultTaxRate: "24.00",
+      usesInclusiveTax: false,
+      supplierMatch,
+      data: {
+        ...baseExtraction,
+        vendorName: "Shop A",
+        vendorVat: "EL1",
+        description: "From receipt",
+        ...extra,
+      },
+      builtItems: [item],
+    });
+    return {
+      state: accepted.nextState,
+      origin: recordReceiptOrigin(emptyReceiptOrigin(), accepted),
+    };
+  };
+
+  it("clears everything the receipt filled and the user did not change", () => {
+    const { state, origin } = read();
+    expect(removeReceiptValues({ state, origin })).toEqual(baseState);
+  });
+
+  it("keeps a value the user edited, and a line the user edited", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: {
+        ...state,
+        description: "Mine",
+        items: [{ ...item, name: "Tea" }, { id: "own" } as LineItem],
+      },
+      origin,
+    });
+    expect(next.description).toBe("Mine");
+    expect(next.supplierName).toBe("");
+    expect(next.items.map((it) => it.id)).toEqual(["i1", "own"]);
+  });
+
+  it("keeps all three supplier fields when one of them was changed", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: { ...state, supplierVat: "EL2" },
+      origin,
+    });
+    expect(next.supplierName).toBe("Shop A");
+    expect(next.supplierVat).toBe("EL2");
+  });
+
+  it("keeps a contact that was set after the read", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: { ...state, contactId: "c1" },
+      origin,
+    });
+    expect(next.contactId).toBe("c1");
+    expect(next.supplierName).toBe("Shop A");
+  });
+
+  it("removes a line whose totals were only recalculated", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: {
+        ...state,
+        items: [{ ...item, taxAmount: "1.00", lineTotal: "9.00" }],
+      },
+      origin,
+    });
+    expect(next.items).toEqual([]);
+  });
+
+  it("clears the contact the form switched to for the receipt's VAT", () => {
+    const { state, origin } = read();
+    const matched = recordVatMatch(origin, {
+      before: {
+        supplierName: state.supplierName,
+        supplierVat: state.supplierVat,
+      },
+      match: { contactId: "c1", supplierName: "Saved Ltd", supplierVat: "EL1" },
+    });
+    const next = removeReceiptValues({
+      state: {
+        ...state,
+        contactId: "c1",
+        supplierName: "Saved Ltd",
+        supplierVat: "EL1",
+      },
+      origin: matched,
+    });
+    expect(next.contactId).toBe("");
+    expect(next.supplierName).toBe("");
   });
 });

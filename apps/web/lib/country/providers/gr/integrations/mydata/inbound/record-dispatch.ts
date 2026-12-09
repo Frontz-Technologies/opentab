@@ -64,6 +64,7 @@ export async function findSourceRow(
       status: inboundDocuments.status,
       matchedExpenseId: inboundDocuments.matchedExpenseId,
       matchedInvoiceId: inboundDocuments.matchedInvoiceId,
+      matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
     })
     .from(inboundDocuments)
     .where(
@@ -110,13 +111,18 @@ export async function flagCancelled(
  * What a cancellation at the tax authority does to a linked target. An
  * external invoice is a copy of a document issued elsewhere and is not ours
  * to keep, so it becomes CANCELLED (and drops out of revenue and VAT). Any
- * other target, an invoice issued here or an expense, is the user's own
+ * other target, an invoice issued here, an expense or a credit note, is the user's own
  * record: it is only flagged `cancelled_in_source` and left as it is. Safe to
  * repeat. Nothing is sent to the tax authority.
  */
 export async function applyCancelledTarget(
   orgId: string,
-  target: { inboundDocumentId: string; expenseId?: string; invoiceId?: string },
+  target: {
+    inboundDocumentId: string;
+    expenseId?: string;
+    invoiceId?: string;
+    creditNoteId?: string;
+  },
 ): Promise<void> {
   if (target.invoiceId) {
     const [inv] = await db
@@ -272,12 +278,15 @@ export async function dispatchInvoice(
     // otherwise lose it for good. Applying it twice changes nothing.
     if (
       invoice.cancelledByMark &&
-      (known.matchedExpenseId || known.matchedInvoiceId)
+      (known.matchedExpenseId ||
+        known.matchedInvoiceId ||
+        known.matchedCreditNoteId)
     ) {
       await applyCancelledTarget(orgId, {
         inboundDocumentId: known.id,
         expenseId: known.matchedExpenseId ?? undefined,
         invoiceId: known.matchedInvoiceId ?? undefined,
+        creditNoteId: known.matchedCreditNoteId ?? undefined,
       });
     }
     return;
@@ -333,11 +342,12 @@ export async function applyCancellation(
     counts.skipped++;
     return;
   }
-  if (row.matchedExpenseId || row.matchedInvoiceId) {
+  if (row.matchedExpenseId || row.matchedInvoiceId || row.matchedCreditNoteId) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: row.id,
       expenseId: row.matchedExpenseId ?? undefined,
       invoiceId: row.matchedInvoiceId ?? undefined,
+      creditNoteId: row.matchedCreditNoteId ?? undefined,
     });
     return;
   }
