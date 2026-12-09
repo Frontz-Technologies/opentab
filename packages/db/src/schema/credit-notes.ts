@@ -87,7 +87,13 @@ export const creditNotes = pgTable(
     index("credit_note_org_id_idx").on(t.orgId),
     index("credit_note_org_status_idx").on(t.orgId, t.status),
     index("credit_note_invoice_id_idx").on(t.invoiceId),
-    uniqueIndex("credit_note_org_number_idx").on(t.orgId, t.creditNoteNumber),
+    // A cancelled copy from the tax authority gives up its number, so a
+    // reissue under the same number can be built.
+    uniqueIndex("credit_note_org_number_idx")
+      .on(t.orgId, t.creditNoteNumber)
+      .where(
+        sql`NOT (${t.origin} = 'external' AND ${t.status} = ${sql.raw(String(CREDIT_NOTE_STATUS.CANCELLED))})`,
+      ),
     uniqueIndex("credit_note_import_idempotency_idx")
       .on(t.orgId, t.importIdempotencyKey)
       .where(sql`${t.importIdempotencyKey} IS NOT NULL`),
