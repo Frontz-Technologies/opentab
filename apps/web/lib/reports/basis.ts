@@ -70,8 +70,8 @@ export type ReportBasis = {
   amounts: "gross_incl_vat" | "net_excl_vat";
   /** Invoice statuses counted, by name. */
   statuses: string[];
-  /** Whether credit notes are subtracted. */
-  creditNotes: "netted" | "not_applied";
+  /** Whether credit notes are subtracted (`negative_expenses`: supplier credit notes are expenses below zero). */
+  creditNotes: "netted" | "not_applied" | "negative_expenses";
   /** Credit note statuses subtracted, by name (empty when not applied). */
   creditNoteStatuses: string[];
   /** How foreign-currency documents reach the base currency. */
@@ -115,7 +115,7 @@ export function expenseBasis(reclaimsVat: boolean): ReportBasis {
     dateField: "expense_date",
     amounts: reclaimsVat ? "net_excl_vat" : "gross_incl_vat",
     statuses: [],
-    creditNotes: "not_applied",
+    creditNotes: "negative_expenses",
     creditNoteStatuses: [],
     conversion: "exchange_rate_stored_on_each_document",
   };
@@ -128,6 +128,8 @@ export function describeBasis(basis: ReportBasis): string {
   const credits =
     basis.creditNotes === "netted"
       ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted; a cancelled invoice counts only when credit notes credit it in full`
-      : "credit notes are not applied";
+      : basis.creditNotes === "negative_expenses"
+        ? "supplier credit notes are expenses with negative amounts and are subtracted"
+        : "credit notes are not applied";
   return `Amounts are ${amounts}; ${basis.statuses.length > 0 ? `counted invoice statuses: ${basis.statuses.join(", ")}; ` : ""}dated by ${basis.dateField}; ${credits}.`;
 }
