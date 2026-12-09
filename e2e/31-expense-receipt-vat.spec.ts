@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseSelectOption, registerTestUser } from "./helpers";
+import {
+  chooseSelectOption,
+  mockReceiptExtraction,
+  RECEIPT_PNG,
+  registerTestUser,
+} from "./helpers";
 
 const extractedData = {
   vendorName: "Example Cloud LLC",
@@ -19,10 +24,7 @@ const extractedData = {
   ],
 };
 
-const receipt = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=",
-  "base64",
-);
+const receipt = RECEIPT_PNG;
 
 let page: Page;
 
@@ -55,37 +57,7 @@ test("keeps explicit zero VAT after receipt upload and lets the user edit it", a
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(rate).toHaveCount(0);
 
-  await page.route("**/expenses/new", async (route) => {
-    const request = route.request();
-    if (
-      request.method() !== "POST" ||
-      !request.headers()["next-action"] ||
-      !request.headers()["content-type"]?.startsWith("multipart/form-data")
-    ) {
-      await route.continue();
-      return;
-    }
-
-    // Keep the real upload and its attachment metadata. Supply a predictable
-    // extraction result in the action response without an AI provider in CI.
-    const response = await route.fetch();
-    const body = await response.text();
-    expect(body, "receipt upload should return an empty extraction").toContain(
-      '"extractedData":null',
-    );
-    expect(body).toContain(`"fileSize":${receipt.length}`);
-    const headers = response.headers();
-    delete headers["content-length"];
-    delete headers["content-encoding"];
-    await route.fulfill({
-      response,
-      headers,
-      body: body.replace(
-        '"extractedData":null',
-        `"extractedData":${JSON.stringify(extractedData)}`,
-      ),
-    });
-  });
+  await mockReceiptExtraction(page, extractedData);
 
   await page.locator('input[type="file"]').setInputFiles({
     name: "software-invoice.png",
