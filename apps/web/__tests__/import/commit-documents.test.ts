@@ -146,10 +146,15 @@ describe("commitImport: invoice currency and whole documents", () => {
     });
   });
 
-  it("refuses the whole document when its rate is missing and names the bad row", async () => {
+  it("refuses the whole document when one row has an error and names the bad row", async () => {
     const result = await commit("invoices", [
       line({ invoiceNumber: "D-BAD", currencyCode: "GBP", itemName: "A" }),
-      line({ invoiceNumber: "D-BAD", currencyCode: "XYZ", itemName: "B" }),
+      line({
+        invoiceNumber: "D-BAD",
+        currencyCode: "GBP",
+        itemName: "B",
+        total: "abc",
+      }),
     ]);
     expect(result).toMatchObject({ created: 0, failed: 2 });
     expect(await invoiceByNumber("D-BAD")).toBeUndefined();
@@ -211,6 +216,16 @@ describe("commitImport: invoice currency and whole documents", () => {
       [2],
     );
     expect(await contactCount("Unticked Stub Ltd")).toBe(0);
+  });
+
+  it("refuses a whole document whose rows name different currencies", async () => {
+    const result = await commit("invoices", [
+      line({ invoiceNumber: "D-MIX", currencyCode: "USD", itemName: "A" }),
+      line({ invoiceNumber: "d-mix", currencyCode: "", itemName: "B" }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect(result.errorCsv).toContain("errorMixedCurrencies");
+    expect(await invoiceByNumber("D-MIX")).toBeUndefined();
   });
 
   it("credit notes: a USD note keeps its currency and rate", async () => {

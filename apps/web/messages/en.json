@@ -1548,6 +1548,7 @@
     "errorAmountAmbiguous": "{field}: \"{value}\" could be a decimal or a thousands group. Write it with decimals or without a separator",
     "errorAmountTooHigh": "{field}: \"{value}\" is more than {max}",
     "errorDocumentRefused": "{number}: not imported because row {row} has an error",
+    "errorMixedCurrencies": "{number}: not imported because rows {rows} use different currencies",
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",

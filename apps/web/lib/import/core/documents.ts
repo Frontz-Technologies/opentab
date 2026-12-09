@@ -17,7 +17,8 @@ export function documentNumbers(
   const out = new Map<number, string | undefined>();
   fileRows.forEach((raw, i) => {
     const value = header ? raw[header] : undefined;
-    out.set(i + 2, value ? value : undefined);
+    // Case does not make a different document (the idempotency key agrees).
+    out.set(i + 2, value ? value.toLowerCase() : undefined);
   });
   return out;
 }
@@ -76,6 +77,51 @@ export function blockIncompleteGroups(
 }
 
 /**
+ * Refuses a whole document whose rows name different currencies. Rows with a
+ * `currencyCode` only (call it after the empty ones got the organisation's).
+ */
+export function blockMixedCurrencies(
+  rows: Row[],
+  numbers: Map<number, string | undefined>,
+  fileRows: Record<string, string>[],
+  mixedText: (documentNumber: string, rowNumbers: string) => string,
+): Row[] {
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const n = numbers.get(r.rowNumber);
+    if (n === undefined || r.kind === "blocked") continue;
+    if (typeof r.data.currencyCode !== "string" || !r.data.currencyCode)
+      continue;
+    groups.set(n, [...(groups.get(n) ?? []), r]);
+  }
+  const mixed = new Map<string, string>();
+  for (const [n, members] of groups) {
+    const currencies = new Set(
+      members.map((m) =>
+        String(
+          (m as { data: Record<string, unknown> }).data.currencyCode,
+        ).toUpperCase(),
+      ),
+    );
+    if (currencies.size > 1) {
+      mixed.set(n, mixedText(n, members.map((m) => m.rowNumber).join(", ")));
+    }
+  }
+  return rows.map((r): Row => {
+    const n = numbers.get(r.rowNumber);
+    const text = n === undefined ? undefined : mixed.get(n);
+    return text === undefined || r.kind === "blocked"
+      ? r
+      : {
+          kind: "blocked",
+          rowNumber: r.rowNumber,
+          raw: fileRows[r.rowNumber - 2] ?? {},
+          messages: [text],
+        };
+  });
+}
+
+/**
  * A function that settles the rows of an import with `blockIncompleteGroups`,
  * using the document number column of the entity (invoices and credit notes;
  * other entities have no documents, so only unticked rows leave).
@@ -86,6 +132,7 @@ export function documentSettler(
   mapping: Record<string, string | null>,
   skipped: ReadonlySet<number>,
   refusedText: (documentNumber: string, badRow: number) => string,
+  mixedText: (documentNumber: string, rowNumbers: string) => string,
 ): (rows: Row[]) => Row[] {
   const numberField =
     entityKey === "invoices"
@@ -97,5 +144,11 @@ export function documentSettler(
     ? documentNumbers(fileRows, mapping, numberField)
     : new Map<number, string | undefined>();
   return (rows) =>
-    blockIncompleteGroups(rows, numbers, skipped, fileRows, refusedText).rows;
+    blockIncompleteGroups(
+      blockMixedCurrencies(rows, numbers, fileRows, mixedText),
+      numbers,
+      skipped,
+      fileRows,
+      refusedText,
+    ).rows;
 }

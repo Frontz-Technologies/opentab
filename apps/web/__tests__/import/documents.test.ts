@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   blockIncompleteGroups,
+  blockMixedCurrencies,
   documentNumbers,
 } from "@/lib/import/core/documents";
 
@@ -41,6 +42,57 @@ describe("documentNumbers", () => {
   it("gives undefined everywhere when the field is not mapped", () => {
     const m = documentNumbers([{ colA: "1" }], { colA: "other" }, "number");
     expect(m.get(2)).toBeUndefined();
+  });
+});
+
+describe("document numbers", () => {
+  it("groups INV-1 and inv-1 as one document", () => {
+    const m = documentNumbers(
+      [{ n: "INV-1" }, { n: "inv-1" }],
+      { n: "number" },
+      "number",
+    );
+    expect(m.get(2)).toBe(m.get(3));
+  });
+});
+
+describe("blockMixedCurrencies", () => {
+  const withCurrency = (rowNumber: number, currencyCode: string) => ({
+    ...ok(rowNumber),
+    data: { currencyCode },
+  });
+  const mixedText = (n: string, rows: string) => `${n} mixed ${rows}`;
+
+  it("refuses every row of a document with two currencies, naming the rows", () => {
+    const numbers = new Map([
+      [2, "a"],
+      [3, "a"],
+      [4, "b"],
+    ]);
+    const out = blockMixedCurrencies(
+      [withCurrency(2, "EUR"), withCurrency(3, "USD"), withCurrency(4, "USD")],
+      numbers,
+      [{}, {}, {}],
+      mixedText,
+    );
+    expect(out[0]).toMatchObject({
+      kind: "blocked",
+      messages: ["a mixed 2, 3"],
+    });
+    expect(out[1]).toMatchObject({
+      kind: "blocked",
+      messages: ["a mixed 2, 3"],
+    });
+    expect(out[2].kind).toBe("ok");
+  });
+
+  it("leaves a document with one currency alone", () => {
+    const numbers = new Map([
+      [2, "a"],
+      [3, "a"],
+    ]);
+    const rows = [withCurrency(2, "EUR"), withCurrency(3, "EUR")];
+    expect(blockMixedCurrencies(rows, numbers, [], mixedText)).toEqual(rows);
   });
 });
 

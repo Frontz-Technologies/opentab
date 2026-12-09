@@ -333,6 +333,7 @@ export async function commitImport(args: CommitArgs) {
     args.mapping,
     new Set(args.skippedByUser),
     (number, row) => t("errorDocumentRefused", { number, row }),
+    (number, rows) => t("errorMixedCurrencies", { number, rows }),
   );
   const settled = settle(validated);
   const unticked = validated.length - settled.length;
