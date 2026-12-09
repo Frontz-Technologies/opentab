@@ -11,7 +11,11 @@ vi.mock("nodemailer", () => ({
   createTransport: createTransportMock,
 }));
 
-import { sendEmail, resetTransportForTests } from "../../lib/email/transport";
+import {
+  isEmailConfigured,
+  sendEmail,
+  resetTransportForTests,
+} from "../../lib/email/transport";
 
 describe("email transport", () => {
   beforeEach(() => {
@@ -89,5 +93,21 @@ describe("email transport", () => {
     expect(logged.error).toMatch(/EAUTH/);
 
     errSpy.mockRestore();
+  });
+
+  it("reports whether every SMTP setting is present", () => {
+    expect(isEmailConfigured()).toBe(true);
+    for (const key of [
+      "EMAIL_SMTP_HOST",
+      "EMAIL_SMTP_PORT",
+      "EMAIL_SMTP_USER",
+      "EMAIL_SMTP_PASSWORD",
+      "EMAIL_FROM_ADDRESS",
+    ]) {
+      const saved = process.env[key];
+      delete process.env[key];
+      expect(isEmailConfigured()).toBe(false);
+      process.env[key] = saved;
+    }
   });
 });

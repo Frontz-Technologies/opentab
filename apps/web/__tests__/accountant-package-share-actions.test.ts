@@ -200,6 +200,12 @@ describe("share actions", () => {
       success: true,
       events: [],
     });
+    // Control: the owning org sees the events of the same package.
+    as(a);
+    const own = await getShareActivity(pkg.id);
+    expect(own.success && own.events.map((e) => e.type)).toContain(
+      "accountant_package.share_created",
+    );
     expect(sendEmailMock).not.toHaveBeenCalled();
     const [row] = await db
       .select()
@@ -312,7 +318,7 @@ describe("share actions", () => {
       expect(sendEmailMock).toHaveBeenCalledTimes(10);
     });
 
-    it("a new link starts a new count of emails", async () => {
+    it("a new link does not reset the count of emails of the package", async () => {
       const { pkg, res } = await newShare();
       for (let i = 0; i < 3; i++) await send(pkg.id, res.token);
       expect((await send(pkg.id, res.token)).success).toBe(false);
@@ -322,7 +328,10 @@ describe("share actions", () => {
         maxDownloads: 5,
       });
       if (!next.success) throw new Error(next.error);
-      expect((await send(pkg.id, next.token)).success).toBe(true);
+      expect(await send(pkg.id, next.token)).toEqual({
+        success: false,
+        error: "packageLimit",
+      });
     });
 
     it("gives the slot back when sending fails", async () => {
