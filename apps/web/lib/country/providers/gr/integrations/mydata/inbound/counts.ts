@@ -13,7 +13,12 @@ export interface SyncCounts {
   wouldCreate: number;
   wouldLink: number;
   ignored: Record<string, number>;
-  rejected: { mark: string | null; path: string }[];
+  rejected: {
+    mark: string | null;
+    path: string;
+    /** Reason code for a number that was refused; never the value. */
+    reason?: string;
+  }[];
   failed: { mark: string | null; code: string }[];
   failedTotal: number;
   rejectedTotal: number;
@@ -48,9 +53,12 @@ export function addRejected(
   c: SyncCounts,
   mark: string | null,
   path: string,
+  reason?: string | null,
 ): void {
   c.rejectedTotal++;
-  if (c.rejected.length < MAX_REJECTED) c.rejected.push({ mark, path });
+  if (c.rejected.length < MAX_REJECTED) {
+    c.rejected.push(reason ? { mark, path, reason } : { mark, path });
+  }
 }
 
 export function addFailed(

@@ -627,7 +627,9 @@ describe("events that are not used", () => {
 
     m.requestPage.mockResolvedValueOnce(
       page([inv(2)], {
-        rejected: [{ list: "invoices", index: 1, mark: null, paths: [] }],
+        rejected: [
+          { list: "invoices", index: 1, mark: null, paths: [], reasons: [] },
+        ],
       }),
     );
     const held = await sync();

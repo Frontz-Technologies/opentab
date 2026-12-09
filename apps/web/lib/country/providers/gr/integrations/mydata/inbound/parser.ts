@@ -9,6 +9,7 @@ import {
 } from "./schema-events";
 import { invoiceSchema } from "./schema-invoice";
 import { isBlank, markString } from "./schema-common";
+import { AMOUNT_REASONS, type AmountReason } from "./xsd-numbers";
 import { treeToObject, type ObjectValue } from "./tree-to-object";
 import type {
   Continuation,
@@ -35,6 +36,11 @@ function pathOf(issuePath: PropertyKey[]): string {
     .map((p) => (typeof p === "number" ? `[${p}]` : String(p)))
     .join(".")
     .replace(/\.\[/g, "[");
+}
+
+function reasonOf(issue: z.core.$ZodIssue): AmountReason | null {
+  if (issue.code !== "custom") return null;
+  return AMOUNT_REASONS.find((r) => r === issue.message) ?? null;
 }
 
 /** Turns a `ResponseDoc` (operational error) into an `aade_error` with codes only. */
@@ -96,16 +102,28 @@ function readList<S extends z.ZodType>(
         ? (raw.mark ?? raw.invoiceMark)
         : undefined;
       const mark = markString.safeParse(markCandidate);
+      const byPath = new Map<string, AmountReason | null>();
+      for (const issue of parsed.error.issues) {
+        const path = pathOf(issue.path);
+        if (!byPath.get(path)) byPath.set(path, reasonOf(issue));
+      }
       rejected.push({
         list: spec.list,
         index,
         mark: mark.success ? mark.data : null,
-        paths: [...new Set(parsed.error.issues.map((i) => pathOf(i.path)))],
+        paths: [...byPath.keys()],
+        reasons: [...byPath.values()],
       });
     } catch {
       // Safety net: whatever went wrong, only this record is set aside. The
       // exception is dropped, since its message can hold text from the body.
-      rejected.push({ list: spec.list, index, mark: null, paths: [] });
+      rejected.push({
+        list: spec.list,
+        index,
+        mark: null,
+        paths: [],
+        reasons: [],
+      });
     }
   });
   return good;

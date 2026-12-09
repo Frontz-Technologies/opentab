@@ -657,8 +657,14 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(
       page([inv(1)], {
         rejected: [
-          { list: "invoices", index: 1, mark: mark(9), paths: ["/a/b"] },
-          { list: "invoices", index: 2, mark: null, paths: [] },
+          {
+            list: "invoices",
+            index: 1,
+            mark: mark(9),
+            paths: ["/a/b"],
+            reasons: [],
+          },
+          { list: "invoices", index: 2, mark: null, paths: [], reasons: [] },
         ],
       }),
     );

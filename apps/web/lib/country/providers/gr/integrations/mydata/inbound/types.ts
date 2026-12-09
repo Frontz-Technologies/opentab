@@ -6,6 +6,7 @@ import type {
   incomeClassificationDocSchema,
   paymentMethodDocSchema,
 } from "./schema-events";
+import type { AmountReason } from "./xsd-numbers";
 import type { invoiceSchema, partySchema } from "./schema-invoice";
 
 export type { Continuation };
@@ -40,6 +41,8 @@ export interface RejectedRecord {
   /** The record's MARK, only when it is itself a valid MARK. */
   mark: string | null;
   paths: string[];
+  /** Why each path failed, in the same order; null when it is not a number. */
+  reasons: (AmountReason | null)[];
 }
 
 export interface RequestedDocPage {

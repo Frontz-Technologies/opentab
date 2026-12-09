@@ -108,7 +108,7 @@ describe("requestPage: URL and request shape", () => {
     expect(init.headers).toEqual({
       "aade-user-id": USER,
       "ocp-apim-subscription-key": KEY,
-      Accept: "application/xml",
+      Accept: "text/plain",
     });
     expect(init.maxRedirects).toBe(0);
     expect(init.timeoutMs).toBe(15_000);
