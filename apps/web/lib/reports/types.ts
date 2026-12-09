@@ -75,6 +75,8 @@ export interface DashboardData {
     count: number;
     overdueCount: number;
     overdueTotal: number;
+    /** The query failed: the figures are zeros that must not be shown. */
+    unavailable?: boolean;
   };
   netProfit: Omit<KpiData, "secondary"> & { marginPercent: number | null };
   cashFlow: { revenue: TimeBucketRow[]; expenses: TimeBucketRow[] };

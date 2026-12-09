@@ -100,14 +100,16 @@ export function DashboardClient({
   );
 
   const { outstanding, netProfit } = data;
-  const outstandingSecondary = `${
-    outstanding.overdueCount > 0
-      ? t("overdueCount", {
-          count: outstanding.overdueCount,
-          total: money(outstanding.overdueTotal),
-        })
-      : t("pendingCount", { count: outstanding.count })
-  } · ${t("outstandingVatHint")}`;
+  const outstandingSecondary = outstanding.unavailable
+    ? t("outstandingUnavailable")
+    : `${
+        outstanding.overdueCount > 0
+          ? t("overdueCount", {
+              count: outstanding.overdueCount,
+              total: money(outstanding.overdueTotal),
+            })
+          : t("pendingCount", { count: outstanding.count })
+      } · ${t("outstandingVatHint")}`;
   const marginSecondary =
     netProfit.marginPercent === null
       ? ""
@@ -117,7 +119,7 @@ export function DashboardClient({
 
   // The three smaller cards share the size the longest of them needs.
   const sharedChars = Math.max(
-    money(data.outstanding.value).length,
+    outstanding.unavailable ? 0 : money(outstanding.value).length,
     money(data.expenses.value).length,
     money(data.netProfit.value).length,
   );
@@ -154,10 +156,10 @@ export function DashboardClient({
         />
         <KpiCard
           label={t("outstanding")}
-          value={money(data.outstanding.value)}
+          value={outstanding.unavailable ? "–" : money(outstanding.value)}
           sizeChars={sharedChars}
           icon={Clock}
-          changePercent={data.outstanding.changePercent}
+          changePercent={outstanding.changePercent}
           secondary={outstandingSecondary}
         />
         <KpiCard

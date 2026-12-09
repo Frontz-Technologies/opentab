@@ -111,6 +111,7 @@ export async function getDashboardData(
           count: outstanding.count,
           overdueCount: outstanding.overdueCount,
           overdueTotal: outstanding.overdueTotal,
+          unavailable: results[2].status === "rejected",
         },
         netProfit: {
           value: netProfit,
