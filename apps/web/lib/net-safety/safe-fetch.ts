@@ -145,7 +145,9 @@ function requestOnce(
         port: url.port || (secure ? 443 : 80),
         path: `${url.pathname}${url.search}`,
         method,
-        headers,
+        // Without a shared agent node would send "Connection: close", and a
+        // server that answers before it has read a large body then drops it.
+        headers: { connection: "keep-alive", ...headers },
         signal,
         // A fresh connection per request: a pooled socket is keyed by name and
         // port, so it could be reused for an address this request did not check.

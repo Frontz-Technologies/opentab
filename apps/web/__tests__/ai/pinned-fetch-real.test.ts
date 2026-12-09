@@ -13,7 +13,6 @@ let base: string;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
-    req.resume();
     const path = req.url ?? "";
     if (path === "/sse") {
       res.writeHead(200, { "content-type": "text/event-stream" });
@@ -60,7 +59,7 @@ afterAll(async () => {
 
 afterEach(() => {
   delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
-  // End stalled responses so the shared keep-alive sockets stay healthy.
+  // End stalled responses so no connection stays open.
   for (const res of stalled.splice(0)) res.destroy();
 });
 
