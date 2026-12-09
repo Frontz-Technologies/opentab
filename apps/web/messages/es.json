@@ -103,6 +103,43 @@
       "failed": "Esta acción ha fallado.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
+      "names": {
+        "createDraftExpense": "Crear borrador de gasto",
+        "createDraftInvoice": "Crear borrador de factura",
+        "get_revenue_summary": "Resumen de ingresos",
+        "list_top_clients": "Principales clientes por ingresos",
+        "list_unpaid_invoices": "Facturas sin pagar",
+        "get_expense_breakdown": "Desglose de gastos por categoría",
+        "list_expense_exceptions": "Gastos que requieren atención",
+        "get_vat_position": "Posición de IVA",
+        "get_sync_status": "Estado de sincronización de conexiones",
+        "search_documents": "Buscar documentos",
+        "get_tax_set_aside": "Estimación de impuestos a reservar"
+      },
+      "card": {
+        "unnamedClient": "Cliente sin nombre",
+        "noNumber": "Sin número",
+        "basis": "{amounts}, por {field}",
+        "amounts": {
+          "gross_incl_vat": "importes con IVA",
+          "net_excl_vat": "importes sin IVA"
+        },
+        "dateField": {
+          "issue_date": "fecha de emisión",
+          "due_date": "fecha de vencimiento"
+        },
+        "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
+        "lastSynced": "Última sincronización {time}",
+        "noSync": "Ninguna fuente conectada se ha sincronizado todavía",
+        "revenue": {
+          "title": "Ingresos",
+          "invoices": "{count, plural, one {# factura} other {# facturas}}",
+          "comparison": "Mismas fechas un año antes ({start} a {end}): {total}.",
+          "delta": "Variación del {percent}%.",
+          "noComparison": "No hay con qué comparar.",
+          "lastMonths": "El gráfico muestra los últimos {count} meses."
+        }
+      },
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",
@@ -1545,6 +1582,10 @@
     "skippedDup": "Omitidos (duplicado)",
     "skippedByUser": "Omitidos (por usuario)",
     "failed": "Fallidos",
+    "errorAmountMissing": "{field}: falta el importe",
+    "errorAmountUnreadable": "{field}: \"{value}\" no es un importe en su formato de números (hasta {decimals} decimales, sin negativos)",
+    "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
+    "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",

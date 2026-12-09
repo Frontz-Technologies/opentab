@@ -26,7 +26,9 @@ import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
+import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
+import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
 import {
   getAiColumnMatches,
   type AiSuggestion,
@@ -256,7 +258,24 @@ export async function commitImport(args: CommitArgs) {
     };
   }
 
-  const validated = validateRows(parsed.rows, args.mapping, importer, orgId);
+  // Amounts are read the way this user writes numbers, as in the money input.
+  const t = await getTranslations("import");
+  const numberFormat = (await getUserNumberFormat(session.user.id)) ?? "eu";
+  const validated = validateRows(
+    parsed.rows,
+    args.mapping,
+    importer,
+    orgId,
+    numberFormat,
+    {
+      missing: (field) => t("errorAmountMissing", { field }),
+      unreadable: (field, value, decimals) =>
+        t("errorAmountUnreadable", { field, value, decimals }),
+      ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
+      tooHigh: (field, value, max) =>
+        t("errorAmountTooHigh", { field, value, max }),
+    },
+  );
 
   // Invoice + credit-note rows need a real contactId (notNull at DB
   // level). Pre-resolve via a single batch lookup over distinct

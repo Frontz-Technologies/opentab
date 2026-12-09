@@ -41,6 +41,11 @@ import {
   discardPreview,
   exitFieldPreview,
   exitItemPreview,
+  emptyReceiptOrigin,
+  recordReceiptOrigin,
+  recordVatMatch,
+  releaseSupplierPreview,
+  removeReceiptValues,
   type PreviewableFieldName,
   type Snapshot,
 } from "@/lib/expenses/extraction-preview-state";
@@ -135,6 +140,10 @@ export function ExpenseForm({
   const [expenseDate, setExpenseDate] = useState(
     new Date().toISOString().split("T")[0],
   );
+  // Date and currency start with a value, so only a change by the user
+  // marks them as typed; a receipt read leaves those alone.
+  const [dateTouched, setDateTouched] = useState(false);
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [paymentDate, setPaymentDate] = useState("");
   const [currencyCode, setCurrencyCode] = useState(
     seed?.currencyCode ?? defaultCurrency,
@@ -163,12 +172,44 @@ export function ExpenseForm({
   const [preExtractionSnapshot, setPreExtractionSnapshot] = useState<Snapshot>(
     {},
   );
+  // Values that came from the attached receipt and that the user has not
+  // changed since. Outlives Apply, so removing the file can undo them.
+  const [receiptOrigin, setReceiptOrigin] = useState(emptyReceiptOrigin);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tCommon = useTranslations("common");
 
   const selectedContact = contacts.find((c) => c.id === contactId);
+
+  // The read takes seconds; applyAutofill runs after it from the render in
+  // which the file was picked. Read the form as it is now, not as it was.
+  const latestForm = useRef({
+    contactId,
+    supplierName,
+    supplierVat,
+    expenseDate,
+    currencyCode,
+    description,
+    categoryId,
+    items,
+    dateTouched,
+    currencyTouched,
+  });
+  useEffect(() => {
+    latestForm.current = {
+      contactId,
+      supplierName,
+      supplierVat,
+      expenseDate,
+      currencyCode,
+      description,
+      categoryId,
+      items,
+      dateTouched,
+      currencyTouched,
+    };
+  });
 
   // Auto-promote to a matching contact when the VAT field exactly
   // matches one we've already saved. Runs both for typed VAT and for
@@ -189,6 +230,20 @@ export function ExpenseForm({
       if (cancelled) return;
       setVatMatchChecked(trimmed);
       if (match) {
+        const before = latestForm.current;
+        setReceiptOrigin((o) =>
+          recordVatMatch(o, {
+            before: {
+              supplierName: before.supplierName,
+              supplierVat: before.supplierVat,
+            },
+            match: {
+              contactId: match.id,
+              supplierName: match.displayName ?? "",
+              supplierVat: match.vatNumber ?? "",
+            },
+          }),
+        );
         setContactId(match.id);
         setSupplierName(match.displayName ?? "");
         setSupplierVat(match.vatNumber ?? "");
@@ -248,9 +303,10 @@ export function ExpenseForm({
   function applyAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
     if (!data) return;
+    const cur = latestForm.current;
 
     const builtItems =
-      items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
+      cur.items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
         ? buildAutofilledLineItems({
             lineItems: data.lineItems,
             totalAmount: data.totalAmount,
@@ -262,14 +318,14 @@ export function ExpenseForm({
 
     const accepted = acceptExtractionPreview({
       state: {
-        contactId,
-        supplierName,
-        supplierVat,
-        expenseDate,
-        currencyCode,
-        description,
-        categoryId,
-        items,
+        contactId: cur.contactId,
+        supplierName: cur.supplierName,
+        supplierVat: cur.supplierVat,
+        expenseDate: cur.expenseDate,
+        currencyCode: cur.currencyCode,
+        description: cur.description,
+        categoryId: cur.categoryId,
+        items: cur.items,
       },
       defaultCurrency,
       defaultTaxRate,
@@ -277,6 +333,7 @@ export function ExpenseForm({
       supplierMatch: result.supplierMatch ?? null,
       data,
       builtItems,
+      userSet: { date: cur.dateTouched, currency: cur.currencyTouched },
     });
 
     setContactId(accepted.nextState.contactId);
@@ -291,6 +348,7 @@ export function ExpenseForm({
     setPreviewFields(accepted.previewFields);
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
+    setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
   }
 
   function handleApplyPanel() {
@@ -328,6 +386,32 @@ export function ExpenseForm({
     setPreviewLineItems(new Set());
     setPreExtractionSnapshot({});
     setShowAutofillPrompt(false);
+  }
+
+  // Supplier name, VAT and contact are one unit: once the user gives one a
+  // value, the receipt's other two leave the preview and revert. `null`: a
+  // contact was picked or cleared, so all three leave the preview.
+  function handleSupplierEdit(edited: "supplierName" | "supplierVat" | null) {
+    const result = releaseSupplierPreview({
+      state: {
+        contactId,
+        supplierName,
+        supplierVat,
+        expenseDate,
+        currencyCode,
+        description,
+        categoryId,
+        items,
+      },
+      edited,
+      previewFields,
+      snapshot: preExtractionSnapshot,
+    });
+    setContactId(result.nextState.contactId);
+    setSupplierName(result.nextState.supplierName);
+    setSupplierVat(result.nextState.supplierVat);
+    setPreviewFields(result.previewFields);
+    setPreExtractionSnapshot(result.snapshot);
   }
 
   function handleExitFieldPreview(name: PreviewableFieldName) {
@@ -414,6 +498,32 @@ export function ExpenseForm({
 
   async function handleRemoveAttachment() {
     if (uploadedFile) {
+      // Values from this receipt that the user did not change go with it.
+      const next = removeReceiptValues({
+        state: {
+          contactId,
+          supplierName,
+          supplierVat,
+          expenseDate,
+          currencyCode,
+          description,
+          categoryId,
+          items,
+        },
+        origin: receiptOrigin,
+      });
+      setContactId(next.contactId);
+      setSupplierName(next.supplierName);
+      setSupplierVat(next.supplierVat);
+      setExpenseDate(next.expenseDate);
+      setCurrencyCode(next.currencyCode);
+      setDescription(next.description);
+      setCategoryId(next.categoryId);
+      setItems(next.items);
+      setPreviewFields(new Set());
+      setPreviewLineItems(new Set());
+      setPreExtractionSnapshot({});
+      setReceiptOrigin(emptyReceiptOrigin());
       await cleanupTempAttachment(uploadedFile.filePath);
       setUploadedFile(null);
       setExtractResult(null);
@@ -482,13 +592,19 @@ export function ExpenseForm({
     setSupplierVat("");
     setCategoryId("");
     setExpenseDate(new Date().toISOString().split("T")[0]);
+    setDateTouched(false);
     setPaymentDate("");
     setCurrencyCode(defaultCurrency);
+    setCurrencyTouched(false);
     setUsesInclusiveTax(false);
     setSupplierInvoiceNumber("");
     setDescription("");
     setNotes("");
     setItems([]);
+    setPreviewFields(new Set());
+    setPreviewLineItems(new Set());
+    setPreExtractionSnapshot({});
+    setReceiptOrigin(emptyReceiptOrigin());
     setError(null);
     setUploadedFile(null);
     setExtractResult(null);
@@ -567,6 +683,9 @@ export function ExpenseForm({
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                // Empty the input so choosing the same file after a failed
+                // read fires a change again.
+                e.target.value = "";
                 if (file) handleReceiptUpload(file);
               }}
             />
@@ -712,7 +831,7 @@ export function ExpenseForm({
             <button
               type="button"
               onClick={() => {
-                handleExitFieldPreview("contactId");
+                handleSupplierEdit(null);
                 setContactId("");
                 setSupplierName("");
                 setSupplierVat("");
@@ -729,10 +848,11 @@ export function ExpenseForm({
               <SupplierCombobox
                 value={supplierName}
                 onChange={(v) => {
-                  handleExitFieldPreview("supplierName");
+                  handleSupplierEdit("supplierName");
                   setSupplierName(v);
                 }}
                 onSelect={(c) => {
+                  handleSupplierEdit(null);
                   setContactId(c.id);
                   setSupplierName(c.displayName);
                   setSupplierVat(c.vatNumber ?? "");
@@ -749,10 +869,9 @@ export function ExpenseForm({
                 <Input
                   value={supplierVat}
                   onChange={(e) => {
-                    handleExitFieldPreview("supplierVat");
+                    handleSupplierEdit("supplierVat");
                     setSupplierVat(e.target.value);
                   }}
-                  onFocus={() => handleExitFieldPreview("supplierVat")}
                   placeholder={tContacts("vatNumber")}
                   inputMode="text"
                 />
@@ -872,6 +991,7 @@ export function ExpenseForm({
                 value={expenseDate ? parseISO(expenseDate) : undefined}
                 onChange={(d) => {
                   handleExitFieldPreview("expenseDate");
+                  setDateTouched(true);
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
@@ -897,6 +1017,7 @@ export function ExpenseForm({
                 value={currencyCode as SupportedCurrencyCode}
                 onChange={(v) => {
                   handleExitFieldPreview("currencyCode");
+                  setCurrencyTouched(true);
                   setCurrencyCode(v);
                 }}
                 name="currencyCode"
