@@ -4,6 +4,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ToolUIPart } from "ai";
 import en from "@/messages/en.json";
+import el from "@/messages/el.json";
+import es from "@/messages/es.json";
 import { AiToolResult } from "@/components/ai/ai-tool-result";
 import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 
@@ -69,5 +71,42 @@ describe("AiToolResult", () => {
     expect(text).toContain("Data loaded from your books");
     expect(text).not.toMatch(/987654|Hidden Co|Revenue/);
     expect(container.querySelector("pre")).toBeNull();
+  });
+
+  it.each([
+    ["en", en, "Create draft expense"],
+    ["el", el, "Δημιουργία προσχεδίου δαπάνης"],
+    ["es", es, "Crear borrador de gasto"],
+  ])("shows a write tool name in %s", (locale, messages, name) => {
+    const { container } = render(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <AiToolResult
+          part={
+            {
+              type: "tool-createDraftExpense",
+              toolCallId: "c3",
+              state: "output-available",
+              input: {},
+              output: {},
+            } as never
+          }
+          disabled={false}
+          onRespond={vi.fn()}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(container.textContent).toContain(name);
+  });
+
+  it("has a name in every language for every catalogue and write tool", async () => {
+    const { catalogueTools } = await import("@/lib/tool-catalogue");
+    const keys = [
+      "createDraftExpense",
+      "createDraftInvoice",
+      ...catalogueTools.map((t) => t.name),
+    ].sort();
+    for (const messages of [en, el, es]) {
+      expect(Object.keys(messages.ai.tool.names).sort()).toEqual(keys);
+    }
   });
 });
