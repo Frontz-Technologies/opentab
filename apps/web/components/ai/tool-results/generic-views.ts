@@ -7,7 +7,7 @@ import { metaView, type CardMeta } from "./views";
 // its own card), or the contract test fails. `t` is a translation key under
 // `ai.tool.card`; `text` comes from the books and is shown as plain text only.
 
-export type Text = { t: string } | { text: string };
+export type Text = { t: string } | { text: string } | { date: string };
 export type Cell =
   | { kind: "money"; amount: number; currency: string }
   | { kind: "count"; value: number }
@@ -158,7 +158,7 @@ export const searchView = z
         label: book(labelOrFallback(x.counterparty, x.number ?? ""), "unnamed"),
         detail: [
           { t: `search.type.${x.type}` },
-          ...(x.date ? [{ text: x.date }] : []),
+          ...(x.date ? [{ date: x.date }] : []),
         ],
         cell: amountCell(x.amount, x.currency),
         href: safeHref(x),

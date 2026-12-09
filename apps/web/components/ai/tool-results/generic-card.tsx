@@ -36,12 +36,19 @@ export function GenericToolCard({ data }: { data: GenericData }) {
         return c.value;
     }
   };
-  const text = (x: Text) =>
-    "t" in x
+  const text = (x: Text) => {
+    if ("date" in x) {
+      return format.dateTime(new Date(`${x.date}T00:00:00Z`), {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      });
+    }
+    return "t" in x
       ? t.has(x.t)
         ? t(x.t)
         : t("unnamed")
       : labelOrFallback(x.text, t("unnamed"));
+  };
 
   const rows = data.rows.slice(0, SHOWN_ROWS);
   const hidden = (data.totalRows ?? data.rows.length) - rows.length;
@@ -66,14 +73,14 @@ export function GenericToolCard({ data }: { data: GenericData }) {
       }
     >
       {data.figures.length > 0 ? (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-2 @md:grid-cols-2 @2xl:grid-cols-3">
           {data.figures.map((f) => (
             <div key={f.label} className="min-w-0">
               <dt className="text-xs text-on-surface/60">{t(f.label)}</dt>
               <dd className="text-lg font-semibold text-on-surface">
-                {cell(f.cell)}
+                <span className="whitespace-nowrap">{cell(f.cell)}</span>
                 {f.estimate ? (
-                  <span className="ml-1 text-xs font-normal text-on-surface/60">
+                  <span className="ml-1 text-xs font-normal whitespace-nowrap text-on-surface/60">
                     {t("estimate")}
                   </span>
                 ) : null}

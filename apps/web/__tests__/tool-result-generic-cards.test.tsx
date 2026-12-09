@@ -181,6 +181,34 @@ describe("generic card row text", () => {
     expect(se).toContain("Invoice");
     expect(se).toContain("Unmatched record");
   });
+
+  it("lays figures out by the card width, and keeps each figure on one line", () => {
+    const { container } = show("get_sync_status", sync);
+    const dl = container.querySelector("dl")!;
+    expect(dl.className).toContain("grid-cols-1");
+    expect(dl.className).toContain("@md:grid-cols-2");
+    expect(dl.className).not.toMatch(/(^|\s)(sm|md|lg):/);
+    expect(dl.querySelector("dd span")?.className).toContain(
+      "whitespace-nowrap",
+    );
+  });
+
+  it("shows a search row's date in the language's date format, never as ISO", () => {
+    const en2 = show("search_documents", search).container.textContent ?? "";
+    expect(en2).toContain("Feb 3, 2026");
+    expect(en2).not.toContain("2026-02-03");
+    const el2 = render(
+      <NextIntlClientProvider locale="el" messages={el}>
+        <ToolResultCard
+          toolName="search_documents"
+          output={search}
+          fallback={FALLBACK}
+        />
+      </NextIntlClientProvider>,
+    ).container.textContent;
+    expect(el2).toContain("3 Φεβ 2026");
+    expect(el2).not.toContain("2026-02-03");
+  });
 });
 
 describe("generic card", () => {
