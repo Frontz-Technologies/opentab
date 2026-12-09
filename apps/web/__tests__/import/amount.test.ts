@@ -69,15 +69,25 @@ describe("four decimals", () => {
   });
 });
 
-describe("quantity uses the money separator rule", () => {
+describe("quantity and rate: an ambiguous lone separator is refused", () => {
   it.each([
-    ["1,500", 4, "us", "1500"],
-    ["1.500", 4, "eu", "1500"],
-    ["1.000", 4, "eu", "1000"],
-  ] as const)(
-    "reads %s (%s decimals, %s) as %s",
-    (text, decimals, format, expected) => {
-      expect(readImportAmount(text, decimals, format)).toBe(expected);
-    },
-  );
+    ["1.000", "eu"],
+    ["2.500", "eu"],
+    ["1.500", "fr"],
+    ["1,000", "us"],
+    ["2,500", "us"],
+  ] as const)("refuses %s (%s)", (text, format) => {
+    expect(readImportAmount(text, 4, format)).toBeNull();
+  });
+
+  it.each([
+    ["1.000,00", "eu", "1000.00"],
+    ["1,000.00", "us", "1000.00"],
+    ["1,5", "eu", "1.5"],
+    ["1.5", "us", "1.5"],
+    ["1.234,5", "eu", "1234.5"],
+    ["1,234.5", "us", "1234.5"],
+  ] as const)("reads %s (%s) as %s", (text, format, expected) => {
+    expect(readImportAmount(text, 4, format)).toBe(expected);
+  });
 });
