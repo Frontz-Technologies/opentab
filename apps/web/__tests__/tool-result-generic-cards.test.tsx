@@ -201,8 +201,31 @@ describe("generic card", () => {
     const { container } = show("get_tax_set_aside", tax, el, "el");
     const text = container.textContent ?? "";
     expect(text).toContain("πρόχειρη εκτίμηση");
+    expect(text).toContain("όχι φορολογική συμβουλή");
     expect(text).toContain("δεν έχουν ελεγχθεί από λογιστή");
     expect(text).not.toContain("English only");
+  });
+
+  it("shows a status note and no estimate when the tax profile is missing", () => {
+    const { container } = show("get_tax_set_aside", {
+      ...tax,
+      status: "needs_settings",
+      scenarios: null,
+    });
+    const text = container.textContent ?? "";
+    expect(text).toContain("tax profile");
+    expect(container.querySelectorAll("dd span")).toHaveLength(0);
+  });
+
+  it("shows a status note and no figures for a business not registered for VAT", () => {
+    const { container } = show("get_vat_position", {
+      ...vat,
+      status: "not_vat_registered",
+      figures: null,
+      dataGaps: null,
+    });
+    expect(container.querySelectorAll("dd")).toHaveLength(0);
+    expect(container.textContent).toContain("not VAT registered");
   });
 
   it("shows the amounts basis only on cards about amounts", () => {
@@ -256,6 +279,22 @@ describe("generic card", () => {
     expect(text).toContain("εικασία");
     expect(text).not.toContain("English only");
     expect(text).toContain("Shown as sent");
+  });
+
+  it("prints the tool's figures: counts, row amounts and search amounts", () => {
+    const sy = show("get_sync_status", sync).container;
+    const figure = (c: HTMLElement, label: string) =>
+      [...c.querySelectorAll("dt")].find((dt) => dt.textContent === label)
+        ?.nextElementSibling?.textContent;
+    expect(figure(sy, "Connectors")).toBe("2");
+    expect(figure(sy, "With errors")).toBe("0");
+    expect(figure(sy, "Never synced")).toBe("1");
+    const ex = show("list_expense_exceptions", exceptions).container;
+    expect(figure(ex, "Expenses with a problem")).toBe("12");
+    expect(ex.textContent).toContain("50,50");
+    expect(show("search_documents", search).container.textContent).toContain(
+      "1.234,50",
+    );
   });
 
   it("shows a document without an amount as a row with no figure", () => {

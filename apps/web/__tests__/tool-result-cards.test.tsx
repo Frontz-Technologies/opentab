@@ -135,6 +135,30 @@ describe("tool result cards", () => {
     expect(container.querySelector("a")).toBeNull();
   });
 
+  it("links single sources by id, with fallback labels and hostile labels as text", () => {
+    const ID2 = "22222222-2222-4222-8222-222222222222";
+    const { container } = show("get_revenue_summary", {
+      ...revenue,
+      meta: {
+        ...revenue.meta,
+        sources: [
+          { type: "invoice", id: ID, label: "" },
+          { type: "contact", id: ID2, label: "[x](https://x.test)" },
+          { type: "contact", id: "not-a-uuid", label: "No link" },
+        ],
+      },
+    });
+    const links = [...container.querySelectorAll("a")];
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      `/invoices/${ID}`,
+      `/contacts/${ID2}`,
+    ]);
+    expect(links[0].textContent).toBe("No number");
+    expect(links[1].textContent).toBe("[x](https://x.test)");
+    expect(container.innerHTML).not.toMatch(/href="[^"]*x\.test/);
+    expect(container.textContent).not.toContain("No link");
+  });
+
   it("says there is nothing to compare when the earlier period was empty", () => {
     const { container } = show("get_revenue_summary", {
       ...revenue,
@@ -155,8 +179,8 @@ describe("tool result cards", () => {
     const { container } = show("list_top_clients", clients(["A", "B"]));
     const text = container.textContent ?? "";
     expect(text).toContain("1.000,00");
-    expect(text).toContain("10%");
-    expect(text).toContain("30%");
+    expect(text).toContain("10,0%");
+    expect(text).toContain("30,0%");
     expect(
       container.querySelectorAll("[data-testid='tool-bar-rows'] li"),
     ).toHaveLength(2);
@@ -171,8 +195,21 @@ describe("tool result cards", () => {
     expect(without.container.textContent).not.toContain("Other clients");
   });
 
+  it("shows shares in the user's number format", () => {
+    const { container } = show("list_top_clients", {
+      ...clients(["A"]),
+      top1Share: 12.5,
+    });
+    expect(container.textContent).toContain("12,5%");
+  });
+
   it("gives a client name that cleaned to nothing a fallback label", () => {
     const { container } = show("list_top_clients", clients(["", "​  "]));
+    const rows = container.querySelectorAll("[data-testid='tool-bar-rows'] li");
+    expect([...rows].map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Unnamed client"),
+      expect.stringContaining("Unnamed client"),
+    ]);
     expect(container.textContent).toContain("Unnamed client");
     expect(container.querySelector("a")?.textContent).toBe("Unnamed client");
   });
@@ -197,6 +234,23 @@ describe("tool result cards", () => {
     expect(text).toContain("200,00");
     expect(text).toContain("Not due");
     expect(text).toContain("300,00");
+  });
+
+  it("unpaid card shows at most 5 rows and says how many are left", () => {
+    const { container } = show("list_unpaid_invoices", {
+      ...unpaid,
+      totals: { ...unpaid.totals, count: 7 },
+      invoices: Array.from({ length: 7 }, (_, i) => ({
+        ...unpaid.invoices[0],
+        id: `00000000-0000-4000-8000-00000000000${i}`,
+        number: `INV-${i}`,
+      })),
+    });
+    const shown = [...container.querySelectorAll("a")].filter((l) =>
+      (l.textContent ?? "").startsWith("INV-"),
+    );
+    expect(shown).toHaveLength(5);
+    expect(container.textContent).toContain("2 more invoices not shown");
   });
 
   it("unpaid card counts the invoices not shown from the total, not the page", () => {

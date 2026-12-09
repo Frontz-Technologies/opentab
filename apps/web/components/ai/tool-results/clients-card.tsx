@@ -2,7 +2,7 @@
 
 import type { z } from "zod";
 import { useTranslations } from "next-intl";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, formatPercent } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { ToolBarRows } from "./bar-rows";
 import { CardShell } from "./card-shell";
@@ -28,7 +28,10 @@ export function ClientsCard({ data }: { data: z.output<typeof clientsView> }) {
       </p>
       {data.top1Share !== null && data.top3Share !== null ? (
         <p className="text-xs text-on-surface/70">
-          {t("clients.shares", { top1: data.top1Share, top3: data.top3Share })}
+          {t("clients.shares", {
+            top1: formatPercent(data.top1Share, numberFormat),
+            top3: formatPercent(data.top3Share, numberFormat),
+          })}
         </p>
       ) : null}
       <ToolBarRows currency={currency} data={rows} />
