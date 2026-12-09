@@ -23,9 +23,12 @@ function barPercent(value: number, max: number): number {
 export function ToolBarRows({
   data,
   currency,
+  wrapLabels = false,
 }: {
   data: BarDatum[];
   currency: string;
+  /** Let a fixed label (an ageing bucket) wrap instead of cutting it. */
+  wrapLabels?: boolean;
 }) {
   const numberFormat = useNumberFormat();
   if (data.length === 0) return null;
@@ -39,7 +42,7 @@ export function ToolBarRows({
           <li key={i} className="space-y-1">
             <div className="flex items-baseline justify-between gap-3 text-xs">
               <span
-                className="min-w-0 truncate text-on-surface/80 [unicode-bidi:isolate]"
+                className={`min-w-0 text-on-surface/80 [unicode-bidi:isolate] ${wrapLabels ? "break-words" : "truncate"}`}
                 title={d.label}
               >
                 {d.label}

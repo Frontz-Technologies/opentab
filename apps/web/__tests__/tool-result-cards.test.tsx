@@ -136,6 +136,13 @@ describe("tool result cards", () => {
     expect(container.querySelector("a")).toBeNull();
   });
 
+  it("the card follows the chat panel width and never breaks inside a word", () => {
+    const { container } = show("get_revenue_summary", revenue);
+    const card = container.querySelector('[data-testid="tool-card"]');
+    expect(card?.className).toContain("@container");
+    expect(card?.className).toContain("[overflow-wrap:normal]");
+  });
+
   it("links single sources by id, with fallback labels and hostile labels as text", () => {
     const ID2 = "22222222-2222-4222-8222-222222222222";
     const { container } = show("get_revenue_summary", {
@@ -265,6 +272,26 @@ describe("tool result cards", () => {
     expect(text).toContain("200,00");
     expect(text).toContain("Not due");
     expect(text).toContain("300,00");
+  });
+
+  it("unpaid card says 'on' in Greek, not 'until', and never cuts a client name, due date or bucket", () => {
+    const long = "Μεγάλη Εταιρεία ".repeat(8).trim();
+    const { container } = show(
+      "list_unpaid_invoices",
+      {
+        ...unpaid,
+        ageing: [{ bucket: "overdue_over_90", total: 200, count: 1 }],
+        invoices: [{ ...unpaid.invoices[0], client: long }],
+      },
+      { messages: el, locale: "el" },
+    );
+    expect(container.textContent).toContain("Στις 15 Ιουλ 2026");
+    expect(container.textContent).not.toContain("Έως 15");
+    expect(container.querySelector("[class*=truncate]")).toBeNull();
+    const li = container.querySelectorAll("ul")[1].querySelector("li")!;
+    const lines = Array.from(li.querySelectorAll("span.block"));
+    expect(lines[0].textContent).toContain(long);
+    expect(lines[1].textContent).toMatch(/10 Ιουλ 2026/);
   });
 
   it("unpaid card shows at most 5 rows and says how many are left", () => {
