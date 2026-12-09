@@ -26,11 +26,12 @@ export function AiChatPanel() {
       <Sheet
         open={isOpen}
         onOpenChange={(open) => (!open ? close() : undefined)}
+        // Once the panel has opened, the cursor goes in the question box.
+        onOpenChangeComplete={(open) => {
+          if (open) document.getElementById(AI_CHAT_INPUT_ID)?.focus();
+        }}
       >
         <SheetContent
-          // Opening the panel puts the cursor in the question box, not on the
-          // close button.
-          initialFocus={() => document.getElementById(AI_CHAT_INPUT_ID)}
           side={isMobile ? "bottom" : "right"}
           className={cn(
             "border-on-surface/10 bg-surface-container/90 p-0 backdrop-blur-[24px]",
