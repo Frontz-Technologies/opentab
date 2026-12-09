@@ -190,6 +190,26 @@ describe("checkPrEvidence", () => {
     }
   });
 
+  it("accepts the opt-out line wrapped in backticks, bold or a list marker", () => {
+    for (const line of [
+      "`Evidence: none (docs only)`",
+      "**Evidence:** none (docs only)",
+      "**Evidence: none (docs only)**",
+      "- Evidence: none (docs only)",
+      "* Evidence: none (docs only)",
+      "1. Evidence: none (docs only)",
+    ]) {
+      expect(check(line)).toEqual([]);
+    }
+  });
+
+  it("still rejects the placeholder when the line is wrapped", () => {
+    expect(check("`Evidence: none (reason)`")).toEqual([
+      expect.stringContaining("needs a reason"),
+      expect.stringContaining("no evidence table"),
+    ]);
+  });
+
   it("does not take Evidence: none from a code fence", () => {
     expect(check("```\nEvidence: none (x)\n```")).toEqual([
       expect.stringContaining("no evidence table"),
