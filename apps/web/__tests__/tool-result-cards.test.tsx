@@ -183,6 +183,12 @@ describe("tool result cards", () => {
     expect(container.textContent).toContain(
       "The chart shows the last 24 months.",
     );
+    const items = [
+      ...container.querySelectorAll('[data-testid="tool-bar-chart"] ul li'),
+    ];
+    expect(items).toHaveLength(24);
+    expect(items[0].textContent).toContain("Jul 24");
+    expect(items[23].textContent).toContain("Jun 26");
     expect(monthLabel("2025-03", "en", true)).toBe("Mar 25");
     expect(monthLabel("2025-03", "en")).toBe("Mar");
   });

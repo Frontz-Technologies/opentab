@@ -176,6 +176,45 @@ describe("expense breakdown card", () => {
   });
 });
 
+describe("expense breakdown rows", () => {
+  it("shows the uncategorised and the other-categories rows, and none when zero", () => {
+    const rows = (out: unknown) =>
+      [
+        ...show("get_expense_breakdown", out).container.querySelectorAll(
+          '[data-testid="tool-bar-rows"] li',
+        ),
+      ].map((li) => li.textContent ?? "");
+    const withOther = rows({ ...expenses, otherTotal: 50 });
+    expect(
+      withOther.some((r) => r.includes("No category") && r.includes("345,00")),
+    ).toBe(true);
+    expect(
+      withOther.some(
+        (r) => r.includes("Other categories") && r.includes("50,00"),
+      ),
+    ).toBe(true);
+    const none = rows({ ...expenses, uncategorised: { total: 0 } }).join("|");
+    expect(none).not.toContain("No category");
+    expect(none).not.toContain("Other categories");
+  });
+});
+
+describe("generic card row text", () => {
+  it("translates issue kinds, sync kind, state and time, and the search type", () => {
+    const ex = show("list_expense_exceptions", exceptions).container;
+    expect(ex.textContent).toContain("no receipt");
+    expect(ex.textContent).toContain("open flag");
+    const sy = show("get_sync_status", sync).container.textContent ?? "";
+    expect(sy).toContain("Mailbox");
+    expect(sy).toContain("Last run finished");
+    expect(sy).toContain("Not synced yet");
+    expect(sy).toMatch(/11:30/);
+    const se = show("search_documents", search).container.textContent ?? "";
+    expect(se).toContain("Invoice");
+    expect(se).toContain("Unmatched record");
+  });
+});
+
 describe("generic card", () => {
   it.each([
     ["list_expense_exceptions", exceptions, "Expenses to check"],
