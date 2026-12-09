@@ -10,3 +10,4 @@ export * from "./ai-settings";
 export * from "./mailbox";
 export * from "./document-flag";
 export * from "./user-preferences";
+export * from "./accountant-share";

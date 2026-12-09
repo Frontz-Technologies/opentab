@@ -369,3 +369,16 @@ describe("share actions", () => {
     });
   });
 });
+
+describe("share limits in the entity schema", () => {
+  it("match the limits of the share module", async () => {
+    const lib = await import("@/lib/accountant-package");
+    const { ACCOUNTANT_SHARE_LIMITS } = await import("@/lib/entities");
+    expect(ACCOUNTANT_SHARE_LIMITS).toEqual({
+      expiryDays: lib.SHARE_EXPIRY_DAYS,
+      minDownloads: lib.MIN_DOWNLOADS,
+      maxDownloads: lib.MAX_DOWNLOADS,
+      defaultDownloads: lib.DEFAULT_DOWNLOADS,
+    });
+  });
+});

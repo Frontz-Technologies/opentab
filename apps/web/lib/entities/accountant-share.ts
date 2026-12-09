@@ -1,10 +1,19 @@
 import { z } from "zod";
-import {
-  DEFAULT_DOWNLOADS,
-  MAX_DOWNLOADS,
-  MIN_DOWNLOADS,
-  SHARE_EXPIRY_DAYS,
-} from "@/lib/accountant-package";
+
+// Same values as the share limits in lib/accountant-package/share-manage.ts
+// (a test compares them). Not imported from there: that module imports the
+// entities index, and a cycle would leave these constants undefined.
+const EXPIRY_DAYS = [1, 7, 14, 30] as const;
+const MIN_DOWNLOADS = 1;
+const MAX_DOWNLOADS = 20;
+const DEFAULT_DOWNLOADS = 5;
+
+export const ACCOUNTANT_SHARE_LIMITS = {
+  expiryDays: EXPIRY_DAYS,
+  minDownloads: MIN_DOWNLOADS,
+  maxDownloads: MAX_DOWNLOADS,
+  defaultDownloads: DEFAULT_DOWNLOADS,
+} as const;
 
 export const accountantPackageIdSchema = z.string().uuid();
 
@@ -12,7 +21,7 @@ export const createAccountantShareSchema = z.object({
   packageId: accountantPackageIdSchema,
   expiryDays: z
     .number()
-    .refine((n) => (SHARE_EXPIRY_DAYS as readonly number[]).includes(n)),
+    .refine((n) => (EXPIRY_DAYS as readonly number[]).includes(n)),
   maxDownloads: z
     .number()
     .int()

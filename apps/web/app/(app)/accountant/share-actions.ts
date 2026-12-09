@@ -20,7 +20,7 @@ import {
   accountantPackageIdSchema,
   createAccountantShareSchema,
   emailAccountantShareSchema,
-} from "@/lib/entities/accountant-share";
+} from "@/lib/entities";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { createLogger } from "@/lib/logging";
 
