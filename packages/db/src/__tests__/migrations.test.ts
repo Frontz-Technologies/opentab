@@ -1,4 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -53,6 +61,44 @@ describe("migrations", () => {
       expect(rows[0].n).toBe(journal.entries.length);
     } finally {
       await client.close();
+    }
+  }, 60_000);
+
+  it("new migrations are named with a timestamp", () => {
+    // Two branches that each take the next number clash; timestamps do not.
+    const config = readFileSync(
+      join(__dirname, "..", "..", "drizzle.config.ts"),
+      "utf8",
+    );
+    expect(config).toMatch(/prefix:\s*"timestamp"/);
+  });
+
+  it("a database that is behind gets only the newer migrations", async () => {
+    const behindFolder = mkdtempSync(join(tmpdir(), "migrations-behind-"));
+    const client = new PGlite();
+    const count = async () => {
+      const { rows } = await client.query<{ n: number }>(
+        "select count(*)::int as n from drizzle.__drizzle_migrations",
+      );
+      return rows[0].n;
+    };
+    try {
+      cpSync(migrationsFolder, behindFolder, { recursive: true });
+      writeFileSync(
+        join(behindFolder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }),
+      );
+      await migrate(drizzle(client), { migrationsFolder: behindFolder });
+      expect(await count()).toBe(journal.entries.length - 1);
+
+      await migrate(drizzle(client), { migrationsFolder });
+      expect(await count()).toBe(journal.entries.length);
+
+      await migrate(drizzle(client), { migrationsFolder });
+      expect(await count()).toBe(journal.entries.length);
+    } finally {
+      await client.close();
+      rmSync(behindFolder, { recursive: true, force: true });
     }
   }, 60_000);
 });
