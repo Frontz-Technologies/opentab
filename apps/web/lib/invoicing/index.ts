@@ -20,3 +20,4 @@ export {
 } from "./assert-credit-note-not-external";
 export { paidActivityPayload, paidColumns } from "./mark-paid";
 export { isExternalParent } from "./is-external-parent";
+export { deleteCreditNoteRow } from "./delete-credit-note";

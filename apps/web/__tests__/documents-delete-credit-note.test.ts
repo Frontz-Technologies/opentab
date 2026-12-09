@@ -24,6 +24,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { markSourceRecordsDeleted } from "@/lib/documents";
+import { deleteCreditNoteRow } from "@/lib/invoicing";
 
 let teardown: () => Promise<void>;
 let n = 0;
@@ -83,12 +84,7 @@ const reread = (
 describe("deleting a credit note linked to a stored document", () => {
   it("marks the stored row ignored, so it is not left matched with no target", async () => {
     const { db, org, cn, doc } = await seedLinked();
-    await db.transaction(async (tx) => {
-      await markSourceRecordsDeleted(tx as never, org.id, {
-        creditNoteId: cn.id,
-      });
-      await tx.delete(creditNotes).where(eq(creditNotes.id, cn.id));
-    });
+    await deleteCreditNoteRow(org.id, cn.id);
     const [row] = await reread(db, doc.id);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
     expect(row.ignoreReason).toBe("user_deleted");
