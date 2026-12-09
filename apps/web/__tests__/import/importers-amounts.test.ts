@@ -8,6 +8,8 @@ const texts = {
   missing: (field: string) => `${field}: the amount is missing`,
   unreadable: (field: string, value: string) =>
     `${field}: "${value}" is not an amount`,
+  tooHigh: (field: string, value: string, max: number) =>
+    `${field}: "${value}" is more than ${max}`,
 };
 
 const invoiceBase = {
@@ -109,44 +111,67 @@ describe("invoices importer lines", () => {
 // Every amount column, not only the total, reads 1.234,56 (eu) and
 // 1,234.56 (us) as the same number.
 const amountColumns = [
-  ["invoices", invoicesImporter, invoiceBase],
-  ["credit notes", creditNotesImporter, creditBase],
+  [
+    "invoices",
+    invoicesImporter,
+    invoiceBase,
+    ["quantity", "taxRate", "total", "unitPrice"],
+  ],
+  [
+    "credit notes",
+    creditNotesImporter,
+    creditBase,
+    ["quantity", "taxRate", "total", "unitPrice"],
+  ],
   [
     "expenses",
     expensesImporter,
     { ...expenseBase, subtotal: "1", taxAmount: "1" },
+    ["subtotal", "taxAmount", "total"],
   ],
 ] as const;
 
-describe.each(amountColumns)("%s amount columns", (_n, importer, base) => {
-  const fields = Object.keys(
-    (importer as { amountFields?: Record<string, number> }).amountFields ?? {},
-  );
-  it("declares its amount columns", () => {
-    expect(fields.length).toBeGreaterThan(0);
-  });
+describe.each(amountColumns)(
+  "%s amount columns",
+  (_n, importer, base, expectedFields) => {
+    const fields = Object.keys(
+      (importer as { amountFields?: Record<string, number> }).amountFields ??
+        {},
+    ).sort();
+    it("reads exactly these columns as amounts", () => {
+      expect(fields).toEqual([...expectedFields]);
+    });
 
-  it.each(fields.filter((f) => f !== "taxRate" && f !== "quantity"))(
-    "reads %s in eu and us format",
-    (field) => {
-      const eu = run(importer as never, { ...base, [field]: "1.234,56" }, "eu");
-      const us = run(importer as never, { ...base, [field]: "1,234.56" }, "us");
-      expect(eu.kind).toBe("ok");
-      if (eu.kind === "ok" && us.kind === "ok") {
-        expect((eu.data as Record<string, string>)[field]).toBe("1234.56");
-        expect(us.data).toEqual(eu.data);
-      } else {
-        throw new Error("both rows should pass");
-      }
-    },
-  );
-
-  it.each(fields)("blocks an unreadable %s", (field) => {
-    expect(run(importer as never, { ...base, [field]: "12a" }).kind).toBe(
-      "blocked",
+    it.each(fields.filter((f) => f !== "taxRate" && f !== "quantity"))(
+      "reads %s in eu and us format",
+      (field) => {
+        const eu = run(
+          importer as never,
+          { ...base, [field]: "1.234,56" },
+          "eu",
+        );
+        const us = run(
+          importer as never,
+          { ...base, [field]: "1,234.56" },
+          "us",
+        );
+        expect(eu.kind).toBe("ok");
+        if (eu.kind === "ok" && us.kind === "ok") {
+          expect((eu.data as Record<string, string>)[field]).toBe("1234.56");
+          expect(us.data).toEqual(eu.data);
+        } else {
+          throw new Error("both rows should pass");
+        }
+      },
     );
-  });
-});
+
+    it.each(fields)("blocks an unreadable %s", (field) => {
+      expect(run(importer as never, { ...base, [field]: "12a" }).kind).toBe(
+        "blocked",
+      );
+    });
+  },
+);
 
 describe("quantity and tax rate", () => {
   it("reads a quantity separator the way money is read, never as 1.5", () => {

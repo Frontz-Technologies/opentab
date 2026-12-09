@@ -5,6 +5,7 @@ import type { NumberFormat } from "@/lib/validation";
 export interface AmountMessages {
   missing(field: string): string;
   unreadable(field: string, value: string, decimals: number): string;
+  tooHigh(field: string, value: string, max: number): string;
 }
 
 // What is left must be plain digits with at most one decimal part, or digits
