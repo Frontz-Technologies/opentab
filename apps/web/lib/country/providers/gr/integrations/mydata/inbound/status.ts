@@ -95,6 +95,8 @@ export interface SyncStatus {
   error: SyncErrorView | null;
   startDate: string;
   moreHistory: boolean;
+  /** A document could not be read and "Sync now" can still try it again. */
+  needsReread: boolean;
   /** Only directions that have a finished run: a missing one is left out. */
   directions: DirectionStatus[];
   waiting: { kind: WaitingKind; count: number }[];
@@ -157,6 +159,24 @@ export async function isSyncRunning(
       ),
     );
   return hasRunningRun(rows, now);
+}
+
+/**
+ * A document was set aside and is still unread. Two signals:
+ * - the cursor holds a replay point: scheduled runs move past it and reset the
+ *   counts, so only the cursor remembers it;
+ * - the last chain (the pages read from one baseline, over one or more runs)
+ *   set aside a record with no usable MARK: it holds the
+ *   baseline, so a new chain meets it again. Follow-up runs add their counts
+ *   to the chain's, so the counts keep it until the next new chain.
+ */
+function hasUnreadDocuments(row: {
+  cursorJson: unknown;
+  lastCountsJson: unknown;
+}): boolean {
+  if (parseCursor(row.cursorJson)?.replayFrom) return true;
+  const counts = countsSchema.safeParse(row.lastCountsJson);
+  return counts.success && counts.data.rejected.some((r) => r.mark === null);
 }
 
 function directionStatus(
@@ -253,6 +273,7 @@ export async function getSyncStatus(
     error: lastError ? describeSyncError(lastError) : null,
     startDate: cursor?.startDate ?? `${now.getUTCFullYear()}-01-01`,
     moreHistory: cursor?.continuation != null,
+    needsReread: plain.some(hasUnreadDocuments),
     directions: rows.flatMap((r) => {
       const d = directionStatus(
         r.direction,

@@ -25,7 +25,11 @@ function databaseUrl(): string {
 }
 
 /** Cursor as the app stores it; a unit test parses it with the real schema. */
-export function cursorRow(startDate: string, environment: string) {
+export function cursorRow(
+  startDate: string,
+  environment: string,
+  replayFrom: string | null = null,
+) {
   return {
     v: 1,
     rev: 1,
@@ -37,6 +41,7 @@ export function cursorRow(startDate: string, environment: string) {
     continuation: null,
     partial: false,
     attempts: {},
+    replayFrom,
   };
 }
 
@@ -70,6 +75,8 @@ export interface MydataSeed {
   /** Error code stored on the run, or null for a successful run. */
   lastError: string | null;
   received: ReturnType<typeof countsRow> | null;
+  /** Replay point saved in the cursor. Any value switches the headline to "could not be read". */
+  replayFrom?: string;
   /** Number of unmatched received documents, shown as waiting. */
   unmatchedDocuments: number;
 }
@@ -111,7 +118,7 @@ export async function seedMydataStatus(
         (org_id, connector, cursor_json, last_started_at, last_success_at,
          last_error, last_counts_json)
       values (${orgId}, 'mydata:received',
-        ${sql.json(cursorRow("2026-01-01", seed.environment))},
+        ${sql.json(cursorRow("2026-01-01", seed.environment, seed.replayFrom ?? null))},
         ${new Date(now.getTime() - 13 * 60_000)},
         ${seed.lastError ? null : new Date(now.getTime() - 12 * 60_000)},
         ${seed.lastError}, ${seed.received ? sql.json(seed.received) : null})`;
