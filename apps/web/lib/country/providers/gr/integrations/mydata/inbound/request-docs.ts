@@ -1,4 +1,10 @@
-import { safeFetch, SafeFetchError } from "@/lib/net-safety";
+import {
+  AllowlistError,
+  MYDATA_API_BASE_URL_ENV,
+  resolveBaseUrl,
+  safeFetch,
+  SafeFetchError,
+} from "@/lib/net-safety";
 import { createLogger } from "@/lib/logging";
 import { MYDATA_BASE_URLS } from "../endpoints";
 import type { MyDataConfig } from "../types";
@@ -51,12 +57,21 @@ function buildUrl(
   operation: MydataReadOperation,
   query: RequestDocsQuery,
 ): string {
-  // Base and path are fixed constants; only the validated query string varies.
-  return `${MYDATA_BASE_URLS[config.environment]}/${operation}?${buildRequestQuery(query)}`;
+  // The base is the default or the operator's env override; the path is fixed
+  // and only the validated query string varies.
+  const base = resolveBaseUrl(
+    MYDATA_API_BASE_URL_ENV,
+    MYDATA_BASE_URLS[config.environment],
+  );
+  return `${base}/${operation}?${buildRequestQuery(query)}`;
 }
 
 /** Maps a transport failure to an error. Never keeps the original message. */
 function transportError(err: unknown): MydataInboundError {
+  // A bad allowlist is a setup fault, not a network one: do not retry it.
+  if (err instanceof AllowlistError) {
+    return new MydataInboundError("server_error");
+  }
   if (err instanceof SafeFetchError) {
     if (err.message === "Request timed out") {
       return new MydataInboundError("timeout");
@@ -124,6 +139,7 @@ async function attemptOnce(
         Accept: "text/plain",
       },
       maxRedirects: 0,
+      allowListedHosts: true,
       timeoutMs: REQUEST_LIMITS.timeoutMs,
       maxBytes: REQUEST_LIMITS.maxBytes,
     });

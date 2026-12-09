@@ -115,6 +115,34 @@ describe("requestPage: URL and request shape", () => {
     expect(init.maxBytes).toBe(16 * 1024 * 1024);
   });
 
+  it("sets the allowlist flag on the request", async () => {
+    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
+    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
+    expect(safeFetchMock.mock.calls[0][1].allowListedHosts).toBe(true);
+  });
+
+  it("uses MYDATA_API_BASE_URL for both environments when it is set", async () => {
+    vi.stubEnv("MYDATA_API_BASE_URL", "http://fake.test:8081/");
+    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
+    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
+    await requestPage(sandbox, "RequestDocs", { mark: "0" }, opts());
+    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
+      "http://fake.test:8081/RequestDocs?mark=0",
+      "http://fake.test:8081/RequestDocs?mark=0",
+    ]);
+    vi.unstubAllEnvs();
+  });
+
+  it("maps a bad allowlist to a non-retried server_error", async () => {
+    const { AllowlistError } = await import("@/lib/net-safety");
+    safeFetchMock.mockRejectedValue(new AllowlistError("bad entry"));
+    const err = await failure(
+      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+    );
+    expect(err.code).toBe("server_error");
+    expect(safeFetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("makes no call for an invalid query or a header-unsafe user id", async () => {
     expect(
       (await failure(requestPage(config, "RequestDocs", { mark: "x" }))).code,

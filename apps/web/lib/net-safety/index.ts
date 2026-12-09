@@ -29,6 +29,13 @@ export {
   parseAllowlist,
 } from "./allowlist";
 export type { Allowlist } from "./allowlist";
+export {
+  assertOutboundConfig,
+  describeOverrides,
+  MYDATA_API_BASE_URL_ENV,
+  OutboundConfigError,
+  resolveBaseUrl,
+} from "./outbound-config";
 export { safeFetch, safeFetchStream, SafeFetchError } from "./safe-fetch";
 export type {
   SafeFetchOptions,
