@@ -173,6 +173,92 @@ describe("acceptExtractionPreview", () => {
     expect(stillDefault.snapshot.currencyCode).toBe("EUR");
   });
 
+  const accept = (
+    state: Partial<CurrentFormState>,
+    data: Partial<ExtractedData>,
+    extra: {
+      supplierMatch?: { contactId: string } | null;
+      userSet?: { date?: boolean; currency?: boolean };
+    } = {},
+  ) =>
+    acceptExtractionPreview({
+      state: { ...baseState, ...state },
+      defaultCurrency: "EUR",
+      defaultTaxRate: "24.00",
+      usesInclusiveTax: false,
+      supplierMatch: extra.supplierMatch ?? null,
+      data: { ...baseExtraction, ...data },
+      builtItems: [],
+      userSet: extra.userSet,
+    });
+
+  it("keeps a typed supplier name and leaves the VAT empty", () => {
+    const result = accept(
+      { supplierName: "My Typed Shop" },
+      { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
+    );
+    expect(result.nextState.supplierName).toBe("My Typed Shop");
+    expect(result.nextState.supplierVat).toBe("");
+    expect(result.previewFields.has("supplierName")).toBe(false);
+    expect(result.previewFields.has("supplierVat")).toBe(false);
+  });
+
+  it("keeps a typed VAT and the typed name together", () => {
+    const result = accept(
+      { supplierVat: "EL999999999" },
+      { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
+    );
+    expect(result.nextState.supplierName).toBe("");
+    expect(result.nextState.supplierVat).toBe("EL999999999");
+  });
+
+  it("skips the contact match when a name was typed", () => {
+    const result = accept(
+      { supplierName: "My Typed Shop" },
+      { vendorName: "Receipt Shop" },
+      { supplierMatch: { contactId: "saved-uuid" } },
+    );
+    expect(result.nextState.contactId).toBe("");
+    expect(result.previewFields.has("contactId")).toBe(false);
+  });
+
+  it("fills name and VAT when the supplier is wholly empty", () => {
+    const result = accept(
+      {},
+      { vendorName: "Receipt Shop", vendorVat: "EL123456789" },
+    );
+    expect(result.nextState.supplierName).toBe("Receipt Shop");
+    expect(result.nextState.supplierVat).toBe("EL123456789");
+  });
+
+  it("keeps a date the user changed, fills an untouched one", () => {
+    const touched = accept(
+      { expenseDate: "2026-01-02" },
+      { date: "2026-03-04" },
+      { userSet: { date: true } },
+    );
+    expect(touched.nextState.expenseDate).toBe("2026-01-02");
+    expect(touched.previewFields.has("expenseDate")).toBe(false);
+
+    const untouched = accept({}, { date: "2026-03-04" });
+    expect(untouched.nextState.expenseDate).toBe("2026-03-04");
+  });
+
+  it("keeps a currency the user changed back to the default", () => {
+    const result = accept(
+      {},
+      { currency: "GBP" },
+      { userSet: { currency: true } },
+    );
+    expect(result.nextState.currencyCode).toBe("EUR");
+    expect(result.previewFields.has("currencyCode")).toBe(false);
+  });
+
+  it("keeps a currency that came from a chosen contact (not the default)", () => {
+    const result = accept({ currencyCode: "USD" }, { currency: "GBP" });
+    expect(result.nextState.currencyCode).toBe("USD");
+  });
+
   it("previews line items when items[] is empty and builtItems is non-empty", () => {
     const built: LineItem[] = [
       {

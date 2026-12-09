@@ -50,6 +50,8 @@ interface AcceptInput {
   supplierMatch: { contactId: string } | null;
   data: ExtractedData;
   builtItems: LineItem[];
+  /** Fields the user changed themselves; both start with a value, so emptiness cannot tell. */
+  userSet?: { date?: boolean; currency?: boolean };
 }
 
 interface AcceptOutput {
@@ -61,35 +63,48 @@ interface AcceptOutput {
 
 export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
   const { state, defaultCurrency, supplierMatch, data, builtItems } = input;
+  const userSet = input.userSet ?? {};
 
   const next: CurrentFormState = { ...state };
   const previewFields = new Set<PreviewableFieldName>();
   const previewLineItems = new Set<string>();
   const snapshot: Snapshot = {};
 
-  if (supplierMatch) {
-    snapshot.contactId = state.contactId;
-    next.contactId = supplierMatch.contactId;
-    previewFields.add("contactId");
-  } else if (data.vendorName && !state.contactId) {
-    snapshot.supplierName = state.supplierName;
-    next.supplierName = data.vendorName;
-    previewFields.add("supplierName");
+  // Contact, name and VAT are one unit: a value in any of them means the
+  // user already named the supplier, so the read changes none of the three.
+  const supplierEmpty =
+    !state.contactId && !state.supplierName && !state.supplierVat;
+
+  if (supplierEmpty) {
+    if (supplierMatch) {
+      snapshot.contactId = state.contactId;
+      next.contactId = supplierMatch.contactId;
+      previewFields.add("contactId");
+    } else {
+      if (data.vendorName) {
+        snapshot.supplierName = state.supplierName;
+        next.supplierName = data.vendorName;
+        previewFields.add("supplierName");
+      }
+      if (data.vendorVat) {
+        snapshot.supplierVat = state.supplierVat;
+        next.supplierVat = data.vendorVat;
+        previewFields.add("supplierVat");
+      }
+    }
   }
 
-  if (data.vendorVat && !state.contactId && !state.supplierVat) {
-    snapshot.supplierVat = state.supplierVat;
-    next.supplierVat = data.vendorVat;
-    previewFields.add("supplierVat");
-  }
-
-  if (data.date) {
+  if (data.date && !userSet.date) {
     snapshot.expenseDate = state.expenseDate;
     next.expenseDate = data.date;
     previewFields.add("expenseDate");
   }
 
-  if (data.currency && state.currencyCode === defaultCurrency) {
+  if (
+    data.currency &&
+    state.currencyCode === defaultCurrency &&
+    !userSet.currency
+  ) {
     snapshot.currencyCode = state.currencyCode;
     next.currencyCode = data.currency;
     previewFields.add("currencyCode");

@@ -135,6 +135,10 @@ export function ExpenseForm({
   const [expenseDate, setExpenseDate] = useState(
     new Date().toISOString().split("T")[0],
   );
+  // Date and currency start with a value, so only a change by the user
+  // marks them as typed; a receipt read leaves those alone.
+  const [dateTouched, setDateTouched] = useState(false);
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [paymentDate, setPaymentDate] = useState("");
   const [currencyCode, setCurrencyCode] = useState(
     seed?.currencyCode ?? defaultCurrency,
@@ -277,6 +281,7 @@ export function ExpenseForm({
       supplierMatch: result.supplierMatch ?? null,
       data,
       builtItems,
+      userSet: { date: dateTouched, currency: currencyTouched },
     });
 
     setContactId(accepted.nextState.contactId);
@@ -414,6 +419,10 @@ export function ExpenseForm({
 
   async function handleRemoveAttachment() {
     if (uploadedFile) {
+      // Values still on preview came from this receipt: drop them with it.
+      if (previewFields.size > 0 || previewLineItems.size > 0) {
+        handleDiscardPanel();
+      }
       await cleanupTempAttachment(uploadedFile.filePath);
       setUploadedFile(null);
       setExtractResult(null);
@@ -482,8 +491,10 @@ export function ExpenseForm({
     setSupplierVat("");
     setCategoryId("");
     setExpenseDate(new Date().toISOString().split("T")[0]);
+    setDateTouched(false);
     setPaymentDate("");
     setCurrencyCode(defaultCurrency);
+    setCurrencyTouched(false);
     setUsesInclusiveTax(false);
     setSupplierInvoiceNumber("");
     setDescription("");
@@ -567,6 +578,9 @@ export function ExpenseForm({
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                // Empty the input so choosing the same file after a failed
+                // read fires a change again.
+                e.target.value = "";
                 if (file) handleReceiptUpload(file);
               }}
             />
@@ -872,6 +886,7 @@ export function ExpenseForm({
                 value={expenseDate ? parseISO(expenseDate) : undefined}
                 onChange={(d) => {
                   handleExitFieldPreview("expenseDate");
+                  setDateTouched(true);
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
@@ -897,6 +912,7 @@ export function ExpenseForm({
                 value={currencyCode as SupportedCurrencyCode}
                 onChange={(v) => {
                   handleExitFieldPreview("currencyCode");
+                  setCurrencyTouched(true);
                   setCurrencyCode(v);
                 }}
                 name="currencyCode"

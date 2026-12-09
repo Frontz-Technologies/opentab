@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -209,4 +209,52 @@ export async function pickFirstCategory(page: Page): Promise<void> {
     .first()
     .click();
   await page.getByRole("option").first().click();
+}
+
+/** A 1x1 PNG, small enough to upload as a receipt. */
+export const RECEIPT_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=",
+  "base64",
+);
+
+/**
+ * Make the receipt upload on /expenses/new return `data` as its extraction,
+ * so no AI provider is called. The real upload still runs (attachment
+ * metadata stays real); only `"extractedData":null` is swapped. The e2e
+ * stack has no AI key, which is why the real response carries `null`.
+ * Returns a function that removes the mock.
+ */
+export async function mockReceiptExtraction(
+  page: Page,
+  data: Record<string, unknown>,
+): Promise<() => Promise<void>> {
+  const handler = async (route: Route) => {
+    const request = route.request();
+    if (
+      request.method() !== "POST" ||
+      !request.headers()["next-action"] ||
+      !request.headers()["content-type"]?.startsWith("multipart/form-data")
+    ) {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.text();
+    expect(body, "receipt upload should return an empty extraction").toContain(
+      '"extractedData":null',
+    );
+    const headers = response.headers();
+    delete headers["content-length"];
+    delete headers["content-encoding"];
+    await route.fulfill({
+      response,
+      headers,
+      body: body.replace(
+        '"extractedData":null',
+        `"extractedData":${JSON.stringify(data)}`,
+      ),
+    });
+  };
+  await page.route("**/expenses/new", handler);
+  return () => page.unroute("**/expenses/new", handler);
 }
