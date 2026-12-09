@@ -29,14 +29,28 @@ async function setLocale(page: Page, locale: string) {
 }
 
 async function expectNoSidewaysScroll(page: Page, label: string) {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
+  const { scrollWidth, clientWidth, wide } = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    // The widest elements that stick out, to name the culprit on failure.
+    const wide = Array.from(document.body.querySelectorAll("*"))
+      .filter((el) => el.getBoundingClientRect().right > width + 1)
+      .slice(0, 6)
+      .map(
+        (el) =>
+          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} ` +
+          `right=${Math.round(el.getBoundingClientRect().right)}`,
+      );
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: width,
+      wide,
+    };
+  });
   // Allow 1px sub-pixel rounding drift.
   expect(
     scrollWidth,
-    `${label}: scrollWidth ${scrollWidth} > clientWidth ${clientWidth}`,
+    `${label}: scrollWidth ${scrollWidth} > clientWidth ${clientWidth}; ` +
+      `sticking out: ${wide.join(" | ")}`,
   ).toBeLessThanOrEqual(clientWidth + 1);
 }
 
