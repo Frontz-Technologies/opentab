@@ -39,10 +39,16 @@ const created = {
   privateHost: false,
 };
 
+const format = {
+  dateFormat: "DD/MM/YYYY",
+  numberFormat: "eu",
+  timeZone: "Europe/Athens",
+} as const;
+
 function renderDialog(sharedUntil: string | null = null) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <ShareDialog packageId="p-1" sharedUntil={sharedUntil} />
+      <ShareDialog packageId="p-1" sharedUntil={sharedUntil} format={format} />
     </NextIntlClientProvider>,
   );
   fireEvent.click(screen.getByTestId("share-open"));
@@ -118,6 +124,14 @@ describe("ShareDialog keeps the one-time password", () => {
   it("warns that a new link stops the old one", () => {
     renderDialog("2026-04-10T10:00:00.000Z");
     expect(document.body.textContent).toContain("stops the old link");
+  });
+
+  it("writes the end of the link in the user's date format and time zone", () => {
+    // 22:30 UTC on 10 April is already 11 April in Athens.
+    renderDialog("2026-04-10T22:30:00.000Z");
+    expect(screen.getByTestId("share-open").textContent).toContain(
+      "11/04/2026",
+    );
   });
 
   it("sends the email only after a second, explicit confirmation", async () => {

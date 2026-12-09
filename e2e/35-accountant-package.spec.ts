@@ -149,11 +149,14 @@ test.describe("Accountant package", () => {
 
       // Stop sharing: the visitor's next download is gone at once.
       await page.goto(`/accountant?period=${period}`);
+      await expect(ready.getByTestId("share-open")).toContainText(
+        /\d{2}\/\d{2}\/\d{4}/,
+      );
       await ready.getByTestId("share-open").click();
       await page.getByTestId("share-revoke").click();
       await page.getByTestId("share-revoke-confirm").click();
       await expect(ready.getByTestId("share-open")).not.toContainText(
-        /\d{4}-\d{2}-\d{2}/,
+        /\d{2}\/\d{2}\/\d{4}/,
       );
       const gone = await guest.context().request.get(`${path}/download`);
       expect(gone.status()).toBe(410);
