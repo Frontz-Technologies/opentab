@@ -20,8 +20,9 @@ const log = createLogger("mydata-client");
 
 /**
  * Generous on purpose: a request the authority already accepted must not be
- * reported as failed (and then sent again) because the answer was slow. Not
- * shorter than the wait the calls had before they used `safeFetch`.
+ * reported as failed (and then sent again) because the answer was slow. It is
+ * one limit for the whole call, set to the longest single wait the calls had
+ * before they used `safeFetch`.
  */
 const REQUEST_TIMEOUT_MS = 300_000;
 

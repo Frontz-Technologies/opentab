@@ -94,7 +94,8 @@ describe("myDATA client transport", () => {
     });
 
     it("does not follow a redirect to another origin, so no key header reaches it", async () => {
-      configure(firstAddress, firstAddress);
+      // Both servers are listed, so only the refusal of redirects stops the hop.
+      configure(`${firstAddress},${secondAddress}`, firstAddress);
       firstReply = {
         status: 302,
         location: `http://${secondAddress}/collect`,
@@ -105,6 +106,34 @@ describe("myDATA client transport", () => {
       expect(firstSeen).toHaveLength(1);
       expect(secondSeen).toHaveLength(0);
     });
+  });
+
+  const SUCCESS = `<ResponseDoc><response><index>1</index>
+    <invoiceUid>UID1</invoiceUid><invoiceMark>400000000000001</invoiceMark>
+    <statusCode>Success</statusCode></response></ResponseDoc>`;
+
+  it("returns the mark and the reply of a send", async () => {
+    configure(firstAddress, firstAddress);
+    firstReply = { status: 200, body: SUCCESS };
+
+    const out = await new MyDataClient(config).sendInvoices([]);
+
+    expect(out.responseXml).toBe(SUCCESS);
+    expect(out.results[0]).toMatchObject({
+      invoiceMark: "400000000000001",
+      statusCode: "Success",
+    });
+  });
+
+  it("returns the mark and the reply of a cancel", async () => {
+    configure(firstAddress, firstAddress);
+    firstReply = { status: 200, body: SUCCESS };
+
+    const out = await new MyDataClient(config).cancelInvoice("400000000000000");
+
+    expect(out.responseXml).toBe(SUCCESS);
+    expect(out.result.statusCode).toBe("Success");
+    expect(firstSeen[0].url).toContain("CancelInvoice?mark=400000000000000");
   });
 
   it("refuses to build a client for an override that is not listed", () => {
