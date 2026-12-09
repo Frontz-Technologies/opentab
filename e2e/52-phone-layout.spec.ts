@@ -65,6 +65,7 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
 test.describe("Phone and tablet layout", () => {
   let page: Page;
   let invoiceUrl: string;
+  let creditNoteUrl: string;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
@@ -80,6 +81,12 @@ test.describe("Phone and tablet layout", () => {
     await page.getByText(CLIENT).first().click();
     await page.waitForURL("**/invoices/**");
     invoiceUrl = page.url();
+    // A credit note for the same client (long email): the form picks the only contact.
+    await page.goto("/credit-notes/new");
+    await page.locator("#cn-item-name-0").fill("Phone credit");
+    await page.getByRole("button", { name: "Save credit note" }).click();
+    await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
+    creditNoteUrl = page.url();
     // A Greek organisation with myDATA credentials: the VAT report and the
     // myDATA settings (with "Save date") exist only then.
     await seedMydataStatus(USER.email, {
@@ -156,6 +163,77 @@ test.describe("Phone and tablet layout", () => {
           await expectNoSidewaysScroll(page, `${path} ${locale} ${width}`);
         });
       }
+    }
+  }
+
+  for (const locale of ["en", "el", "es"]) {
+    for (const width of [320, 360]) {
+      test(`no sideways scroll on /credit-notes/new at ${width} px in ${locale}`, async () => {
+        await setLocale(page, locale);
+        await page.setViewportSize({ width, height: 812 });
+        await page.goto("/credit-notes/new");
+        await expect(page).toHaveURL("/credit-notes/new");
+        // The form starts with one line row: fill it as a user would.
+        await page.locator("#cn-item-name-0").fill(LONG_ITEM);
+        await page.locator("#cn-item-qty-0").fill("1");
+        await page.locator("#cn-item-price-0").fill("100");
+        await expectNoSidewaysScroll(
+          page,
+          `/credit-notes/new ${locale} ${width}`,
+        );
+      });
+    }
+  }
+
+  test("a credit note price is fully visible at 320 px in Greek", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/credit-notes/new");
+    const price = page.locator("#cn-item-price-0");
+    await price.fill("1250.50");
+    await price.blur();
+    const cut = await price.evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(cut, "the price is cut off inside its input").toBe(false);
+  });
+
+  for (const [name, url] of [
+    ["invoice", () => invoiceUrl],
+    ["credit note", () => creditNoteUrl],
+  ] as const) {
+    test(`the ${name} issue date does not break across lines at 320 px in Greek`, async () => {
+      await setLocale(page, "el");
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(url());
+      const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
+      await expect(date).toBeVisible();
+      const lines = await date.evaluate((el) => el.getClientRects().length);
+      expect(lines, "the date wraps onto a second line").toBe(1);
+    });
+  }
+
+  test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
+    await setLocale(page, "en");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await setLocale(page, "el");
+    await page.goto("/credit-notes");
+    const card = page.locator("main table").first().locator("..");
+    await expect(card).toBeVisible();
+    // overflow-x auto: a wide table scrolls inside the card, not clipped.
+    expect(await card.evaluate((el) => getComputedStyle(el).overflowX)).toBe(
+      "auto",
+    );
+    await expectNoSidewaysScroll(page, "/credit-notes el 375");
+  });
+
+  for (const locale of ["en", "el", "es"]) {
+    for (const width of [320, 360, 375]) {
+      test(`no sideways scroll on a credit note at ${width} px in ${locale}`, async () => {
+        await setLocale(page, locale);
+        await page.setViewportSize({ width, height: 812 });
+        await page.goto(creditNoteUrl);
+        await expect(page.getByText(LONG_EMAIL)).toBeVisible();
+        await expectNoSidewaysScroll(page, `credit note ${locale} ${width}`);
+      });
     }
   }
 
