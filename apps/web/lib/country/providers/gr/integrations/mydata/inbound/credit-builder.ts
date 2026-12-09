@@ -54,16 +54,10 @@ async function correlatedInvoiceId(
 }
 
 /**
- * Creates the external credit note and links the source row to it. The caller
- * has decided that it may be built (a buildable type, no match, not cancelled).
- * Amounts are the document's own, positive, in cents; status is `SENT`.
- *
- * Throws `BuildError("currency_not_eur")` for a document in another
- * currency, `BuildError("totals_mismatch")` when the line sums differ from the
- * document's own net and VAT by more than a cent,
- * `BuildError("number_conflict")` when another credit note took the number
- * meanwhile, and `BuildError("org_currency_not_eur")` for an organisation on
- * another currency.
+ * Creates the external credit note and links the source row to it. Amounts
+ * are the document's own, positive; status is `SENT`. Throws `BuildError` with
+ * `currency_not_eur`, `org_currency_not_eur`, `totals_mismatch` (sums differ by
+ * over a cent) or `number_conflict` (another note took the number).
  */
 export async function buildExternalCreditNote(
   orgId: string,
@@ -138,7 +132,6 @@ export async function buildExternalCreditNote(
         })),
       );
     } else {
-      // Either this MARK was built before, or another credit note has the number.
       const [existing] = await tx
         .select({ id: creditNotes.id })
         .from(creditNotes)
