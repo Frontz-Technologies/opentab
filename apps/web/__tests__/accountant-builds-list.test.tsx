@@ -30,6 +30,7 @@ function pkg(over: Partial<AccountantPackage>): AccountantPackage {
     entryCount: 12,
     missingCount: 0,
     fileSize: 2048,
+    expiresAt: new Date(Date.now() + 86_400_000),
     ...over,
   } as AccountantPackage;
 }
