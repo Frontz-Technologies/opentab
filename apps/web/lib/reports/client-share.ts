@@ -4,20 +4,22 @@
  *
  * A share is a percentage of the revenue of the clients whose net revenue is
  * positive, so it is always between 0 and 100. A client whose net is not
- * positive (credit notes are larger than invoices) has no share. This file
- * imports nothing from the server, so a client component can use it.
+ * positive (credit notes are larger than invoices) has no share.
  */
 
-const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const roundToCents = (n: number) =>
+  Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** True when the client's net revenue is above zero (in cents). */
+/** True when the client's net revenue is above zero. */
 export function isPositiveTotal(total: number): boolean {
-  return cents(total) > 0;
+  return roundToCents(total) > 0;
 }
 
 /** Revenue of the clients with positive net revenue: the base of every share. */
 export function positiveTotalOf(totals: number[]): number {
-  return cents(totals.filter(isPositiveTotal).reduce((s, t) => s + t, 0));
+  return roundToCents(
+    totals.filter(isPositiveTotal).reduce((s, t) => s + t, 0),
+  );
 }
 
 /** Percentage with one decimal, or null when the client has no share. */
