@@ -51,19 +51,19 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
               {groupCategories.map((cat) => (
                 <div
                   key={cat.id}
-                  className="flex items-center justify-between p-3 rounded-lg bg-surface-container-low"
+                  className="flex items-center justify-between gap-2 p-3 rounded-lg bg-surface-container-low"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     {cat.color && (
                       <div
-                        className="w-3 h-3 rounded-full"
+                        className="w-3 h-3 shrink-0 rounded-full"
                         style={{ backgroundColor: cat.color }}
                       />
                     )}
-                    <span className="text-on-surface text-sm font-medium">
+                    <span className="min-w-0 truncate text-on-surface text-sm font-medium">
                       {cat.name}
                     </span>
-                    <span className="text-on-surface/40 text-xs font-mono">
+                    <span className="hidden text-on-surface/40 text-xs font-mono sm:inline">
                       {cat.code}
                     </span>
                     {cat.isDefault && (
@@ -75,7 +75,7 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
                       </Badge>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"

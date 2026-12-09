@@ -7,12 +7,14 @@ const DOCUMENT_HREF = {
   invoice: "/invoices",
   "credit-note": "/credit-notes",
   expense: "/expenses",
+  "source-record": "/documents",
 } as const;
 
 const DOCUMENT_TYPE_KEY = {
   invoice: "invoice",
   "credit-note": "creditNote",
   expense: "expense",
+  "source-record": "sourceRecord",
 } as const;
 
 const SHOWN_EXCEPTION_KINDS = [
@@ -29,6 +31,14 @@ function exceptionHref(row: MonthChecklist["exceptions"][number]) {
   if (row.expenseId) return `/expenses/${row.expenseId}`;
   if (row.invoiceId) return `/invoices/${row.invoiceId}`;
   return null;
+}
+
+/** A source record has no page of its own: send the user to the documents list. */
+function documentHref(row: MonthChecklist["missing"][number]) {
+  const base = DOCUMENT_HREF[row.documentType];
+  return row.documentType === "source-record"
+    ? base
+    : `${base}/${row.documentId}`;
 }
 
 function Count({ label, value }: { label: string; value: number }) {
@@ -48,14 +58,17 @@ export async function ChecklistSection({
   checklist: MonthChecklist;
 }) {
   const t = await getTranslations("accountant");
-  const { counts, missing, exceptions } = checklist;
-  const total = counts.issued + counts.received;
+  const { counts, missing, unmatched, exceptions } = checklist;
+  const total = counts.issued + counts.received + counts.unmatched;
   const reviewRows = exceptions.filter((e) =>
     (SHOWN_EXCEPTION_KINDS as readonly string[]).includes(e.kind),
   );
   const shownRows = reviewRows.slice(0, MAX_REVIEW_ROWS);
   const hiddenCount = reviewRows.length - shownRows.length;
+  const shownUnmatched = unmatched.slice(0, MAX_REVIEW_ROWS);
+  const hiddenUnmatched = unmatched.length - shownUnmatched.length;
   const { from, to } = monthRange(checklist.period);
+  const todoHref = `/documents?tab=todo&from=${from}&to=${to}`;
 
   return (
     <Card className="min-w-0">
@@ -63,11 +76,21 @@ export async function ChecklistSection({
         <CardTitle>{t("checklist.title")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Count label={t("checklist.issued")} value={counts.issued} />
           <Count label={t("checklist.received")} value={counts.received} />
           <Count label={t("checklist.missing")} value={counts.missing} />
+          <Count label={t("checklist.unmatched")} value={counts.unmatched} />
         </div>
+
+        {counts.unavailable > 0 && (
+          <p
+            className="text-sm text-on-surface-variant"
+            data-testid="accountant-unavailable"
+          >
+            {t("checklist.unavailable", { count: counts.unavailable })}
+          </p>
+        )}
 
         <p className="text-sm text-on-surface-variant">
           {t("checklist.leftOut")}
@@ -78,10 +101,50 @@ export async function ChecklistSection({
             {t("checklist.empty")}
           </p>
         )}
-        {total > 0 && missing.length === 0 && (
-          <p className="text-sm text-on-surface-variant">
-            {t("checklist.allGood")}
-          </p>
+        {total > 0 &&
+          missing.length === 0 &&
+          unmatched.length === 0 &&
+          counts.unavailable === 0 && (
+            <p className="text-sm text-on-surface-variant">
+              {t("checklist.allGood")}
+            </p>
+          )}
+
+        {unmatched.length > 0 && (
+          <section data-testid="accountant-unmatched">
+            <h2 className="mb-2 font-headline text-sm font-semibold text-on-surface">
+              {t("checklist.unmatchedTitle")}
+            </h2>
+            <ul className="flex flex-col gap-1">
+              {shownUnmatched.map((row) => (
+                <li
+                  key={row.documentId}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-container px-3 py-2 text-sm text-on-surface"
+                >
+                  <span>{row.date}</span>
+                  <span>
+                    {[row.counterparty, row.number].filter(Boolean).join(" ") ||
+                      t("checklist.unnamed")}
+                  </span>
+                  <Link
+                    href={documentHref(row)}
+                    className="ml-auto text-primary hover:underline"
+                  >
+                    {t("checklist.view")}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {hiddenUnmatched > 0 && (
+              <Link
+                href={todoHref}
+                className="mt-2 inline-block text-sm text-primary hover:underline"
+                data-testid="accountant-unmatched-more"
+              >
+                {t("checklist.andMore", { count: hiddenUnmatched })}
+              </Link>
+            )}
+          </section>
         )}
 
         {missing.length > 0 && (
@@ -105,7 +168,7 @@ export async function ChecklistSection({
                   <span>{row.counterparty ?? t("missingFile.none")}</span>
                   <span>{row.number ?? t("missingFile.none")}</span>
                   <Link
-                    href={`${DOCUMENT_HREF[row.documentType]}/${row.documentId}`}
+                    href={documentHref(row)}
                     className="ml-auto text-primary hover:underline"
                   >
                     {t("checklist.view")}
@@ -149,7 +212,7 @@ export async function ChecklistSection({
             </ul>
             {hiddenCount > 0 && (
               <Link
-                href={`/documents?tab=todo&from=${from}&to=${to}`}
+                href={todoHref}
                 className="mt-2 inline-block text-sm text-primary hover:underline"
                 data-testid="accountant-exceptions-more"
               >

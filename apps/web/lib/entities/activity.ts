@@ -42,6 +42,7 @@ export const ACTIVITY_TYPE = {
   SHARE_EMAILED: "accountant_package.share_emailed",
   SHARE_LOCKED: "accountant_package.share_locked",
   SHARE_REVOKED: "accountant_package.share_revoked",
+  MYDATA_BULK_PAID: "mydata.bulk_paid",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];

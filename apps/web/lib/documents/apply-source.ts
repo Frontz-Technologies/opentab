@@ -4,6 +4,7 @@ import {
   expenses,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { lockExpense } from "@/lib/expenses";
 import type { Tx } from "./link";
 
 const toCents = (value: string) => Math.round(Number(value) * 100);
@@ -35,26 +36,25 @@ export async function applySourceTotal(
   expenseId: string,
   doc: Pick<InboundDocument, "amount" | "currency">,
 ): Promise<boolean> {
-  const [expense] = await tx
-    .select({
-      total: expenses.total,
-      subtotal: expenses.subtotal,
-      currencyCode: expenses.currencyCode,
-    })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  // Locked, so a save of the edit form that runs at the same moment finishes
+  // first and this reads the total it saved.
+  const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense || !doc.amount || Number(expense.total) === 0) return false;
   if (doc.currency && doc.currency !== expense.currencyCode) return false;
 
-  const factor = Number(doc.amount) / Number(expense.total);
-  const newTotal = toCents(doc.amount);
+  // A supplier credit note is stored negative; the document amount is not.
+  const amount =
+    Number(expense.total) < 0 ? `-${doc.amount.replace(/^-/, "")}` : doc.amount;
+  const factor = Number(amount) / Number(expense.total);
+  if (factor < 0) return false; // never flips the sign
+  const newTotal = toCents(amount);
   const newSubtotal = Math.round(toCents(expense.subtotal) * factor);
   const newTax = newTotal - newSubtotal;
 
   await tx
     .update(expenses)
     .set({
-      total: doc.amount,
+      total: amount,
       subtotal: fromCents(newSubtotal),
       taxAmount: fromCents(newTax),
       updatedAt: new Date(),

@@ -1,6 +1,6 @@
 {
-  "id": "7435566c-16e1-4ed2-a3a4-014ec49b3386",
-  "prevId": "25e7532f-b29a-4a7f-8d1a-fe241746a060",
+  "id": "9c136327-8fab-40a4-8a2c-d8cb9b9e93c9",
+  "prevId": "d03f8047-395a-4f06-a546-502c85aef426",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -105,222 +105,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.accountant_package": {
-      "name": "accountant_package",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period": {
-          "name": "period",
-          "type": "varchar(7)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'building'"
-        },
-        "file_path": {
-          "name": "file_path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_size": {
-          "name": "file_size",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "entry_count": {
-          "name": "entry_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "missing_count": {
-          "name": "missing_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_token_hash": {
-          "name": "share_token_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_password_hash": {
-          "name": "share_password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_max_downloads": {
-          "name": "share_max_downloads",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_expires_at": {
-          "name": "share_expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_revoked_at": {
-          "name": "share_revoked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_access_count": {
-          "name": "share_access_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "share_failed_attempts": {
-          "name": "share_failed_attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "share_locked_until": {
-          "name": "share_locked_until",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "accountant_package_org_period_idx": {
-          "name": "accountant_package_org_period_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "accountant_package_share_token_hash_idx": {
-          "name": "accountant_package_share_token_hash_idx",
-          "columns": [
-            {
-              "expression": "share_token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"accountant_package\".\"share_token_hash\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "accountant_package_building_idx": {
-          "name": "accountant_package_building_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"accountant_package\".\"status\" = 'building'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "accountant_package_org_id_organisation_id_fk": {
-          "name": "accountant_package_org_id_organisation_id_fk",
-          "tableFrom": "accountant_package",
-          "tableTo": "organisation",
-          "columnsFrom": ["org_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "accountant_package_created_by_user_id_fk": {
-          "name": "accountant_package_created_by_user_id_fk",
-          "tableFrom": "accountant_package",
-          "tableTo": "user",
-          "columnsFrom": ["created_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "accountant_package_share_secrets_check": {
-          "name": "accountant_package_share_secrets_check",
-          "value": "(\"accountant_package\".\"share_token_hash\" IS NULL) = (\"accountant_package\".\"share_password_hash\" IS NULL)"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.activities": {
@@ -500,6 +284,12 @@
         "api_key_last4": {
           "name": "api_key_last4",
           "type": "varchar(4)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "base_url": {
+          "name": "base_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -2929,6 +2719,43 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pdf_state": {
+          "name": "pdf_state",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pdf_reason": {
+          "name": "pdf_reason",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pdf_attempts": {
+          "name": "pdf_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "pdf_next_attempt_at": {
+          "name": "pdf_next_attempt_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pdf_url_hash": {
+          "name": "pdf_url_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pdf_host": {
+          "name": "pdf_host",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "link_method": {
           "name": "link_method",
           "type": "varchar(30)",
@@ -3065,6 +2892,27 @@
             },
             {
               "expression": "content_sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "inbound_document_pdf_state_idx": {
+          "name": "inbound_document_pdf_state_idx",
+          "columns": [
+            {
+              "expression": "pdf_state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "pdf_next_attempt_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

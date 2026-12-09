@@ -2,7 +2,9 @@ name: PR Check
 
 on:
   pull_request:
-    branches: [main, develop, "feature/**"]
+  # Two pull requests can each pass alone and break together, so main is tested too.
+  push:
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -11,6 +13,8 @@ concurrency:
 jobs:
   changes:
     name: Detect code changes
+    # On main everything runs: a skipped result counts as code below.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -119,11 +123,13 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Lint ceiling ratchet
-        # Fails when warnings are below the --max-warnings ceiling: lower the
-        # ceiling in apps/web/package.json to the printed number. Reuses the
-        # ESLint cache of the Lint step.
-        run: pnpm lint:count --exact
+      - name: Lint ceiling
+        # Fails when warnings are above the --max-warnings ceiling. A PR that
+        # removes warnings does not lower the ceiling: open PRs would then all
+        # edit the same line and conflict after every merge. Lower it in a
+        # separate chore PR with `pnpm lint:count --exact`. Reuses the ESLint
+        # cache of the Lint step.
+        run: pnpm lint:count
 
       - name: Unused code report (knip)
         # Report-only: findings go to the job summary. Flip to blocking once
@@ -150,6 +156,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Quality gate on changed files
+        if: github.event_name == 'pull_request'
         # Blocking: a file this PR changes must not get more complexity, size or
         # depth findings than it had at the merge base, and a new file must have
         # none. Same rules as the report above (apps/web/eslint.quality.config.mjs).

@@ -6,13 +6,15 @@ import type {
   incomeClassificationDocSchema,
   paymentMethodDocSchema,
 } from "./schema-events";
+import type { AmountReason } from "./xsd-numbers";
 import type { invoiceSchema, partySchema } from "./schema-invoice";
 
 export type { Continuation };
 
 /**
- * One invoice as AADE reports it. Every amount, quantity, exchange rate and
- * MARK is the exact text from the XML. `invoiceSummary` keeps net, VAT,
+ * One invoice as AADE reports it. Amounts are the XML text when it was
+ * already plain, otherwise its plain form (`12.500` -> `12.50`, never
+ * rounded). Quantities, exchange rates and MARKs are the exact text. `invoiceSummary` keeps net, VAT,
  * withheld and gross together; `totalGrossValue` is after withholding.
  */
 export type ParsedInvoice = z.output<typeof invoiceSchema>;
@@ -40,6 +42,10 @@ export interface RejectedRecord {
   /** The record's MARK, only when it is itself a valid MARK. */
   mark: string | null;
   paths: string[];
+  /** Why each path failed, in the same order; null when the failure is not an amount check (for example a bad MARK). */
+  reasons: (AmountReason | null)[];
+  /** Issue date of a rejected invoice, set only when that field is a valid date, so the sync can count it as before the start date. */
+  issueDate?: string;
 }
 
 export interface RequestedDocPage {

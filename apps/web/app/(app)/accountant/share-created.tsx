@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatUserDate, type UserFormatPrefs } from "@/lib/user-format";
 import { emailShareLink, type CreateShareResult } from "./share-actions";
 
 type Created = Extract<CreateShareResult, { success: true }>;
@@ -60,20 +61,24 @@ function CopyField({
 export function ShareCreated({
   packageId,
   created,
+  format,
 }: {
   packageId: string;
   created: Created;
+  format: UserFormatPrefs;
 }) {
   const t = useTranslations("accountantShare.dialog");
   const [recipient, setRecipient] = useState("");
   const [sending, setSending] = useState(false);
-  const [mailState, setMailState] = useState<"idle" | "sent" | string>("idle");
+  const [confirming, setConfirming] = useState(false);
+  const [mailState, setMailState] = useState<string>("idle");
 
   const displayLink = created.link ?? `/share/package/${created.token}`;
 
   async function send() {
     if (sending) return;
     setSending(true);
+    setConfirming(false);
     setMailState("idle");
     try {
       const result = await emailShareLink({
@@ -114,7 +119,9 @@ export function ShareCreated({
       />
       <p className="text-sm text-on-surface-variant">{t("passwordNote")}</p>
       <p className="text-sm text-on-surface-variant">
-        {t("expiresOn", { date: created.expiresAt.slice(0, 10) })}
+        {t("expiresOn", {
+          date: formatUserDate(new Date(created.expiresAt), format),
+        })}
       </p>
 
       {created.emailAvailable && (
@@ -131,7 +138,10 @@ export function ShareCreated({
               type="email"
               value={recipient}
               maxLength={254}
-              onChange={(e) => setRecipient(e.target.value)}
+              onChange={(e) => {
+                setRecipient(e.target.value);
+                setConfirming(false);
+              }}
               data-testid="share-email-input"
               className="h-9"
             />
@@ -140,12 +150,35 @@ export function ShareCreated({
               variant="outline"
               size="lg"
               disabled={sending || recipient.trim() === ""}
-              onClick={send}
+              onClick={() => setConfirming(true)}
               data-testid="share-email-send"
             >
               {sending ? t("emailSending") : t("emailSend")}
             </Button>
           </div>
+          {confirming && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-on-surface">
+                {t("emailConfirm", { email: recipient.trim() })}
+              </p>
+              <Button
+                type="button"
+                size="lg"
+                onClick={send}
+                data-testid="share-email-confirm"
+              >
+                {t("emailConfirmYes")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                onClick={() => setConfirming(false)}
+              >
+                {t("cancel")}
+              </Button>
+            </div>
+          )}
           <p className="text-xs text-on-surface-variant">{t("emailHint")}</p>
           {mailState === "sent" && (
             <p role="status" className="text-sm text-primary">

@@ -7,8 +7,8 @@ const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
 /**
  * What a source record is. Closed on purpose: an unknown or misspelt kind
  * must be rejected, never treated as an ordinary invoice. Only `invoice` and
- * `receipt` records may become expenses; a `credit_note` is stored and left
- * unmatched.
+ * `receipt` records may become expenses; a `credit_note` never does (an issued
+ * one may become a credit note).
  */
 export const SOURCE_RECORD_KIND = {
   INVOICE: "invoice",
@@ -104,11 +104,20 @@ export type SourceRecord = z.output<typeof sourceRecordSchema>;
 
 export type IngestOutcome =
   | { kind: "created"; inboundDocumentId: string; expenseId: string }
+  // An external invoice made from an issued record. Never numbered or sent.
+  | { kind: "created_invoice"; inboundDocumentId: string; invoiceId: string }
+  // An external credit note made from an issued credit note record.
+  | {
+      kind: "created_credit_note";
+      inboundDocumentId: string;
+      creditNoteId: string;
+    }
   | {
       kind: "linked";
       inboundDocumentId: string;
       expenseId?: string;
       invoiceId?: string;
+      creditNoteId?: string;
     }
   | { kind: "flagged"; inboundDocumentId: string; flagIds: string[] }
   | { kind: "duplicate"; inboundDocumentId: string }

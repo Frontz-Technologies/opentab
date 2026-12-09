@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
@@ -200,6 +200,12 @@ describe("share actions", () => {
       success: true,
       events: [],
     });
+    // Control: the owning org sees the events of the same package.
+    as(a);
+    const own = await getShareActivity(pkg.id);
+    expect(own.success && own.events.map((e) => e.type)).toContain(
+      "accountant_package.share_created",
+    );
     expect(sendEmailMock).not.toHaveBeenCalled();
     const [row] = await db
       .select()
@@ -312,7 +318,28 @@ describe("share actions", () => {
       expect(sendEmailMock).toHaveBeenCalledTimes(10);
     });
 
-    it("a new link starts a new count of emails", async () => {
+    it("counts only the last hour toward the org limit", async () => {
+      const org = await seedOrgWithUser(db, "act-hour");
+      as(org);
+      for (let i = 0; i < 4; i++) {
+        const { pkg, res } = await newShare(org);
+        for (let j = 0; j < 3 && i * 3 + j < 10; j++) {
+          expect((await send(pkg.id, res.token)).success).toBe(true);
+        }
+      }
+      const { pkg, res } = await newShare(org);
+      expect(await send(pkg.id, res.token)).toEqual({
+        success: false,
+        error: "orgLimit",
+      });
+      await db
+        .update(activities)
+        .set({ createdAt: sql`now() - interval '61 minutes'` })
+        .where(eq(activities.orgId, org.orgId));
+      expect((await send(pkg.id, res.token)).success).toBe(true);
+    });
+
+    it("a new link does not reset the count of emails of the package", async () => {
       const { pkg, res } = await newShare();
       for (let i = 0; i < 3; i++) await send(pkg.id, res.token);
       expect((await send(pkg.id, res.token)).success).toBe(false);
@@ -322,7 +349,10 @@ describe("share actions", () => {
         maxDownloads: 5,
       });
       if (!next.success) throw new Error(next.error);
-      expect((await send(pkg.id, next.token)).success).toBe(true);
+      expect(await send(pkg.id, next.token)).toEqual({
+        success: false,
+        error: "packageLimit",
+      });
     });
 
     it("gives the slot back when sending fails", async () => {
@@ -357,6 +387,19 @@ describe("share actions", () => {
         maxDownloads: 5,
       });
       expect(again.success && again.emailAvailable).toBe(false);
+    });
+  });
+});
+
+describe("share limits in the entity schema", () => {
+  it("match the limits of the share module", async () => {
+    const lib = await import("@/lib/accountant-package");
+    const { ACCOUNTANT_SHARE_LIMITS } = await import("@/lib/entities");
+    expect(ACCOUNTANT_SHARE_LIMITS).toEqual({
+      expiryDays: lib.SHARE_EXPIRY_DAYS,
+      minDownloads: lib.MIN_DOWNLOADS,
+      maxDownloads: lib.MAX_DOWNLOADS,
+      defaultDownloads: lib.DEFAULT_DOWNLOADS,
     });
   });
 });

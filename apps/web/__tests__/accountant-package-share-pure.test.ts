@@ -44,6 +44,13 @@ describe("share secrets", () => {
     }
   });
 
+  it("makes unique passwords that use the whole 31 character set", () => {
+    const passwords = Array.from({ length: 400 }, generateSharePassword);
+    expect(new Set(passwords).size).toBe(400);
+    const used = new Set(passwords.join("").replaceAll("-", ""));
+    expect(used.size).toBe(31);
+  });
+
   it.each(["", "short", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}.`])(
     "rejects the malformed token %j",
     (value) => {
@@ -118,8 +125,8 @@ describe("share email", () => {
     expiresAt: new Date("2026-04-10T10:00:00Z"),
   };
 
-  it("strips CR and LF from the subject", () => {
-    const mail = buildShareEmail({
+  it("strips CR and LF from the subject", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: "Acme\r\nBcc: evil@example.test",
       locale: "en",
@@ -127,8 +134,8 @@ describe("share email", () => {
     expect(mail.subject).not.toMatch(/[\r\n]/);
   });
 
-  it("escapes the company name in the HTML", () => {
-    const mail = buildShareEmail({
+  it("escapes the company name in the HTML", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: `<script>alert("x")</script>`,
       locale: "en",
@@ -137,8 +144,8 @@ describe("share email", () => {
     expect(mail.html).toContain("&lt;script&gt;");
   });
 
-  it("holds the link and no password, in Greek too", () => {
-    const mail = buildShareEmail({
+  it("holds the link and no password, in Greek too", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: "Δοκιμή ΕΠΕ",
       locale: "el",
@@ -149,8 +156,8 @@ describe("share email", () => {
     expect(mail.text).toContain("2026-04-10");
   });
 
-  it("caps a very long company name in the subject", () => {
-    const mail = buildShareEmail({
+  it("caps a very long company name in the subject", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: "X".repeat(500),
       locale: "es",
@@ -233,5 +240,24 @@ describe("sentry share scrubbing", () => {
     const out = beforeSend(event, {})!;
     expect(JSON.stringify(out)).not.toContain(token);
     expect(out.request?.url).toContain("[token]");
+  });
+
+  it("drops the body, cookies and cookie header of a share request only", () => {
+    const share = {
+      request: {
+        url: `https://x.test/share/package/${token}/unlock`,
+        data: "password=ABCD",
+        cookies: { ap_share: "x" },
+        headers: { cookie: "ap_share=x", accept: "*/*" },
+      },
+    } as unknown as ErrorEvent;
+    const other = {
+      request: { url: "https://x.test/invoices", data: "a=1" },
+    } as unknown as ErrorEvent;
+    const out = beforeSend(share, {})!;
+    expect(out.request?.data).toBeUndefined();
+    expect(out.request?.cookies).toBeUndefined();
+    expect(out.request?.headers).toEqual({ accept: "*/*" });
+    expect(beforeSend(other, {})!.request?.data).toBe("a=1");
   });
 });

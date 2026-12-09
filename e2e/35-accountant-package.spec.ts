@@ -83,6 +83,7 @@ test.describe("Accountant package", () => {
 
     // A visitor with no session, in a clean context.
     const visitor = await browser.newContext({
+      viewport: { width: 375, height: 812 },
       locale: "es-ES",
       extraHTTPHeaders: { "Accept-Language": "es-ES,es;q=0.9" },
     });
@@ -148,11 +149,14 @@ test.describe("Accountant package", () => {
 
       // Stop sharing: the visitor's next download is gone at once.
       await page.goto(`/accountant?period=${period}`);
+      await expect(ready.getByTestId("share-open")).toContainText(
+        /\d{2}\/\d{2}\/\d{4}/,
+      );
       await ready.getByTestId("share-open").click();
       await page.getByTestId("share-revoke").click();
       await page.getByTestId("share-revoke-confirm").click();
       await expect(ready.getByTestId("share-open")).not.toContainText(
-        /\d{4}-\d{2}-\d{2}/,
+        /\d{2}\/\d{2}\/\d{4}/,
       );
       const gone = await guest.context().request.get(`${path}/download`);
       expect(gone.status()).toBe(410);
@@ -160,6 +164,16 @@ test.describe("Accountant package", () => {
       expect(gone.headers()["content-security-policy"]).toContain(
         "script-src 'none'",
       );
+
+      // The audit list outlives the link: it shows what happened.
+      await page.goto(`/accountant?period=${period}`);
+      await ready.getByTestId("share-open").click();
+      const activity = page.getByTestId("share-activity");
+      for (const type of ["created", "opened", "downloaded", "revoked"]) {
+        await expect(
+          activity.locator(`[data-event="accountant_package.share_${type}"]`),
+        ).not.toHaveCount(0);
+      }
     } finally {
       await visitor.close();
     }

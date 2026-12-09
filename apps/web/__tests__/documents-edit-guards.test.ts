@@ -26,6 +26,12 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -171,7 +177,7 @@ describe("edit guards for source amounts", () => {
     const result = await updateInvoice(invoice.id, fd);
     expect(result).toEqual({
       success: false,
-      error: { _: ["externalInvoiceLocked"] },
+      error: { _: ["external_invoice"] },
     });
     const [row] = await dbHolder.current
       .select()

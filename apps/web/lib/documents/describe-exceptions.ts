@@ -1,10 +1,17 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
+import {
+  expenses,
+  inboundDocuments,
+  invoices,
+  INBOUND_DOCUMENT_SOURCE,
+  type InboundDocument,
+} from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
+import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
 /** An exception row with what the page shows about the document behind it. */
@@ -19,6 +26,10 @@ export type ExceptionView = ExceptionRow & {
   recordKind: string | null;
   /** Source rows only: why "Create expense" is not offered, if it is not. */
   draftBlockedBy: NotDraftableReason | null;
+  /** Source rows only: how far reading an unread mail file got, if it is unread. */
+  readState: ReadState | null;
+  /** Where the source record came from, for a record or a flag on one. */
+  recordSource: string | null;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -28,16 +39,17 @@ const unique = (ids: (string | null)[]) => [
 ];
 
 /** Why a stored record can never be drafted, judged from the row alone. */
-function blockedBy(doc: {
-  source: string;
-  kind: string;
-  amount: string | null;
-  issueDate: string | null;
-  currency: string | null;
-}): NotDraftableReason | null {
+function blockedBy(
+  doc: InboundDocument,
+  readState: ReadState | null,
+): NotDraftableReason | null {
   if (!canBecomeExpense(doc.source)) return "issued";
   if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return "credit_note";
-  if (!doc.amount || !doc.issueDate) return "incomplete";
+  if (!doc.amount || !doc.issueDate) {
+    // A mail file nobody read can still become an expense by hand.
+    if (doc.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return "incomplete";
+    return readState === "reading" ? "reading" : null;
+  }
   if (doc.currency && !isSupportedCurrency(doc.currency.toUpperCase())) {
     return "currency";
   }
@@ -119,12 +131,22 @@ export async function describeExceptions(
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
-        draftBlockedBy: blockedBy(d),
+        draftBlockedBy: blockedBy(d, readStateOf(d, new Date())),
+        readState: readStateOf(d, new Date()),
+        recordSource: d.source,
       },
     ]),
   );
 
   return rows.map((row) => {
+    // A flag on an unread file needs the file's read state too.
+    const docReadState =
+      (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)?.readState) ||
+      null;
+    const docSource =
+      (row.inboundDocumentId &&
+        byDoc.get(row.inboundDocumentId)?.recordSource) ||
+      null;
     const own =
       (row.expenseId && byExpense.get(row.expenseId)) ||
       (row.invoiceId && byInvoice.get(row.invoiceId)) ||
@@ -139,6 +161,8 @@ export async function describeExceptions(
       fileName: null,
       recordKind: null,
       draftBlockedBy: null,
+      readState: docReadState,
+      recordSource: docSource,
       ...own,
     };
   });

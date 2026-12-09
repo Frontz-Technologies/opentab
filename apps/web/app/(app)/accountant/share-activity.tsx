@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { formatUserDateTime, type UserFormatPrefs } from "@/lib/user-format";
 import { getShareActivity } from "./share-actions";
 
 const EVENT_KEYS: Record<string, string> = {
@@ -15,14 +16,16 @@ const EVENT_KEYS: Record<string, string> = {
 
 type Events = Array<{ id: string; type: string; at: string }>;
 
-/** The share audit list: who did what, and when (UTC). */
+/** The share audit list: what happened and when, in the user's time zone. */
 export function ShareActivity({
   packageId,
   refreshKey,
+  format,
 }: {
   packageId: string;
   /** Changes when the list should be loaded again. */
   refreshKey: number;
+  format: Pick<UserFormatPrefs, "dateFormat" | "timeZone">;
 }) {
   const t = useTranslations("accountantShare.dialog");
   const [events, setEvents] = useState<Events | null>(null);
@@ -53,7 +56,7 @@ export function ShareActivity({
         <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto text-xs text-on-surface-variant">
           {events.map((event) => (
             <li key={event.id} data-event={event.type}>
-              {event.at.slice(0, 16).replace("T", " ")}{" "}
+              {formatUserDateTime(new Date(event.at), format)}{" "}
               {EVENT_KEYS[event.type]
                 ? t(`events.${EVENT_KEYS[event.type]}`)
                 : event.type}

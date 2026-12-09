@@ -12,9 +12,16 @@ import {
   updateCreditNoteSchema,
   ACTIVITY_TYPE,
   ENTITY_TYPE,
-  activities,
 } from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
+import {
+  deleteCreditNoteRow,
+  EXTERNAL_CREDIT_NOTE_CODE,
+  EXTERNAL_CREDIT_NOTE_REFUSAL,
+  EXTERNAL_INVOICE_CODE,
+  isExternalCreditNote,
+  isExternalParent,
+} from "@/lib/invoicing";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
@@ -112,6 +119,9 @@ export async function createCreditNote(formData: FormData) {
       };
     }
     throw err;
+  }
+  if (data.invoiceId && (await isExternalParent(orgId, data.invoiceId))) {
+    return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
   }
 
   // Snapshot the FX rate at save time so historical reports stay
@@ -224,6 +234,9 @@ export async function updateCreditNote(id: string, formData: FormData) {
   if (!existing) {
     return { success: false, error: { _: ["Credit note not found"] } };
   }
+  if (isExternalCreditNote(existing)) {
+    return { success: false, error: { _: [EXTERNAL_CREDIT_NOTE_CODE] } };
+  }
   if (existing.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
@@ -279,6 +292,9 @@ export async function updateCreditNote(id: string, formData: FormData) {
       };
     }
     throw err;
+  }
+  if (data.invoiceId && (await isExternalParent(orgId, data.invoiceId))) {
+    return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
   }
 
   const totals = calculateInvoiceTotals(
@@ -384,6 +400,7 @@ export async function publishCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
@@ -429,6 +446,7 @@ export async function sendCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (
     cn.status !== CREDIT_NOTE_STATUS.DRAFT &&
     cn.status !== CREDIT_NOTE_STATUS.PUBLISHED
@@ -489,6 +507,7 @@ export async function cancelCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (cn.status === CREDIT_NOTE_STATUS.CANCELLED) {
     return { success: false, error: "Already cancelled" };
   }
@@ -522,6 +541,7 @@ export async function deleteCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
@@ -529,21 +549,8 @@ export async function deleteCreditNote(id: string) {
     };
   }
 
-  // Activities-cascade + invoice-delete in one transaction.
-  // Tombstone activity outside the tx, best-effort.
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(activities)
-      .where(
-        and(
-          eq(activities.entityType, ENTITY_TYPE.CREDIT_NOTE),
-          eq(activities.entityId, id),
-        ),
-      );
-    await tx
-      .delete(creditNotes)
-      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
-  });
+  // Tombstone activity outside the delete transaction, best-effort.
+  await deleteCreditNoteRow(orgId, id);
 
   await recordActivity({
     orgId,

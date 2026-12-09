@@ -35,12 +35,15 @@ export function pickShareLocale(acceptLanguage: string | null): ShareLocale {
   return "en";
 }
 
-/** A translator for the share page namespace in a fixed locale. */
-export async function getShareTranslator(locale: ShareLocale) {
+/** A translator for a share namespace (page or email) in a fixed locale. */
+export async function getShareTranslator(
+  locale: ShareLocale,
+  section: "public" | "email" = "public",
+) {
   const messages = (await import(`../../messages/${locale}.json`)).default;
   return createTranslator({
     locale,
     messages,
-    namespace: "accountantShare.public",
+    namespace: `accountantShare.${section}`,
   });
 }
