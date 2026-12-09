@@ -10,9 +10,12 @@ on:
   # reports success, so the queue never waits for a check that does not report.
   merge_group:
 
+# A new push cancels the older run of the same pull request. Runs on main and in
+# the merge queue get a group each: a shared group keeps only the newest pending
+# run and cancels the others, even with cancel-in-progress off.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
