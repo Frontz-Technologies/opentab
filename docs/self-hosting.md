@@ -160,9 +160,9 @@ root `docker-compose.yml`:
   `db-sync` refuses it with an "already exists" error. See
   [Upgrade and rollback](#upgrade-and-rollback).
 - `OPENTAB_PULL_POLICY` is new (default `always`).
-- The old production files in `docker/` (`Dockerfile`, `docker-compose.yml`,
-  `entrypoint.sh`, `Caddyfile`) are no longer supported and go in the next
-  change. Use the root `docker-compose.yml` and `docker/.env.sample`.
+- The old production files in `docker/` are gone (`Dockerfile`,
+  `docker-compose.yml`, `entrypoint.sh`, `Caddyfile`). Use the root
+  `docker-compose.yml` and `docker/.env.sample`.
 
 ## Upgrade and rollback
 
