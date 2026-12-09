@@ -324,7 +324,7 @@ describe("get_tax_set_aside", () => {
         "tax_set_aside_not_tracked",
         "tax_minimum_income_not_modelled",
         "tax_contributions_double_counted",
-        "supplier_credit_notes_not_modelled",
+        "supplier_credit_notes_partial",
         "no_connectors",
       ]),
     );

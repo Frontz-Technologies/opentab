@@ -108,7 +108,7 @@ export const OUTSTANDING_BASIS: ReportBasis = {
  * Basis of `getExpenseTotal` and `getExpensesByCategory`. Expenses have no
  * status, so every expense dated in the period counts at once, drafts created
  * from a receipt included. VAT is left out only when the business reclaims it
- * (`resolveReclaimsVat`). Supplier credit notes do not exist in the model.
+ * (`resolveReclaimsVat`). Supplier credit notes synced from the tax office are expenses with negative amounts, so they are subtracted.
  */
 export function expenseBasis(reclaimsVat: boolean): ReportBasis {
   return {

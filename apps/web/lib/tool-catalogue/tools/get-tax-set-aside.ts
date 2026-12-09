@@ -54,7 +54,7 @@ const ESTIMATE_CAVEATS: CaveatCode[] = [
   "tax_set_aside_not_tracked",
   "tax_minimum_income_not_modelled",
   "tax_contributions_double_counted",
-  "supplier_credit_notes_not_modelled",
+  "supplier_credit_notes_partial",
 ];
 
 async function readSettings(ctx: ToolContext) {
@@ -137,7 +137,7 @@ export const getTaxSetAside = defineCatalogueTool({
       : [
           "tax_income_basis",
           "tax_expenses_all",
-          "supplier_credit_notes_not_modelled",
+          "supplier_credit_notes_partial",
         ];
     caveats.push(...(await syncCaveats(ctx)));
     const reviewedOn = provider.taxRules?.reviewedOn ?? null;

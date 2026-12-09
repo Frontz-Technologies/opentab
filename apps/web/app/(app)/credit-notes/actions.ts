@@ -33,6 +33,7 @@ import {
 } from "@/lib/currency";
 import { assignCreditNoteNumberIfMissing } from "@/lib/invoicing/credit-note-numbering";
 import { recordActivity } from "@/lib/activities/record";
+import { markSourceRecordsDeleted } from "@/lib/documents";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
 import { createLogger } from "@/lib/logging";
 import {
@@ -552,6 +553,8 @@ export async function deleteCreditNote(id: string) {
   // Activities-cascade + invoice-delete in one transaction.
   // Tombstone activity outside the tx, best-effort.
   await db.transaction(async (tx) => {
+    // A synced row linked to this note is ignored, not left MATCHED with no target.
+    await markSourceRecordsDeleted(tx, orgId, { creditNoteId: id });
     await tx
       .delete(activities)
       .where(

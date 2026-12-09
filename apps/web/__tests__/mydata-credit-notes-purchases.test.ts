@@ -158,9 +158,11 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
   it("in different months each stays in its own month", async () => {
     next(received(1), credit(2, { date: `${year}-04-10` }));
     await sync();
-    expect(await spent(4)).toBeCloseTo(-806.45, 2);
+    // The org does not reclaim VAT here, so expenses count gross.
+    expect(await spent(4)).toBeCloseTo(-1000, 2);
     expect(await reclaim(4)).toBeCloseTo(-193.55, 2);
-    expect(await spent(3)).toBeCloseTo(806.45, 2);
+    expect(await spent(3)).toBeCloseTo(1000, 2);
+    expect(await reclaim(3)).toBeCloseTo(193.55, 2);
   });
 
   it("stores minus the document's subtotal, VAT and total, on negative lines", async () => {

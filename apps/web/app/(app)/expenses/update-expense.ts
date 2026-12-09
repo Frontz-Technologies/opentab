@@ -84,12 +84,15 @@ async function nextRate(
 /**
  * Reads and validates the form. Failures are ready to return. An empty line
  * list passes here; the transaction accepts it only for an expense that has
- * no lines stored.
+ * no lines stored. With `ignoreLines` (a supplier credit note, whose negative
+ * lines the line schema refuses) the sent lines are not read.
  */
-function parseForm(formData: FormData) {
+function parseForm(formData: FormData, ignoreLines = false) {
   let rawItems: unknown;
   try {
-    rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
+    rawItems = ignoreLines
+      ? []
+      : JSON.parse((formData.get("items") as string) ?? "[]");
   } catch {
     return {
       ok: false as const,
@@ -285,16 +288,19 @@ export async function runUpdateExpense(
 ): Promise<UpdateExpenseResult> {
   if (!z.string().uuid().safeParse(id).success) return fail("notFound");
 
-  const form = parseForm(formData);
-  if (!form.ok) return form.result;
-  const { data } = form;
-  const sentVersion = formData.get("version");
-
   const [existing] = await db
     .select()
     .from(expenses)
     .where(and(eq(expenses.id, id), eq(expenses.orgId, org.id)));
   if (!existing) return fail("notFound");
+
+  // A supplier credit note has negative lines and amounts that come from the
+  // tax office: only its other fields can change, its lines stay as stored.
+  const isCredit = Number(existing.total) < 0;
+  const form = parseForm(formData, isCredit);
+  if (!form.ok) return form.result;
+  const { data } = form;
+  const sentVersion = formData.get("version");
 
   // Contact and category are client input: they must belong to the org.
   try {
@@ -332,7 +338,9 @@ export async function runUpdateExpense(
       if (stale) return fail("changedElsewhere", expenseVersion(locked));
 
       const stored = await storedLines(tx, id);
-      if (!hasLines && stored.length > 0) return fail("itemsRequired");
+      if (!hasLines && stored.length > 0 && !isCredit) {
+        return fail("itemsRequired");
+      }
 
       // Lines that did not change keep their stored amounts.
       const amounts = hasLines

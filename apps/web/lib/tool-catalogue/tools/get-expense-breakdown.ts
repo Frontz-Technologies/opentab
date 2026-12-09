@@ -101,7 +101,7 @@ export const getExpenseBreakdown = defineCatalogueTool({
         merged.categories.reduce((s, c) => s + cents(c.total), 0) -
         cents(merged.uncategorised.total)) /
       100;
-    const caveats: CaveatCode[] = ["supplier_credit_notes_not_modelled"];
+    const caveats: CaveatCode[] = ["supplier_credit_notes_partial"];
     if (p.end >= todayInZone(ctx.now(), ctx.timeZone)) {
       caveats.push("period_open");
     }
