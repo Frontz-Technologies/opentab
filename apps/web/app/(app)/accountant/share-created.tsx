@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatUserDate, type UserFormatPrefs } from "@/lib/user-format";
 import { emailShareLink, type CreateShareResult } from "./share-actions";
 
 type Created = Extract<CreateShareResult, { success: true }>;
@@ -60,9 +61,11 @@ function CopyField({
 export function ShareCreated({
   packageId,
   created,
+  format,
 }: {
   packageId: string;
   created: Created;
+  format: UserFormatPrefs;
 }) {
   const t = useTranslations("accountantShare.dialog");
   const [recipient, setRecipient] = useState("");
@@ -116,7 +119,9 @@ export function ShareCreated({
       />
       <p className="text-sm text-on-surface-variant">{t("passwordNote")}</p>
       <p className="text-sm text-on-surface-variant">
-        {t("expiresOn", { date: created.expiresAt.slice(0, 10) })}
+        {t("expiresOn", {
+          date: formatUserDate(new Date(created.expiresAt), format),
+        })}
       </p>
 
       {created.emailAvailable && (
