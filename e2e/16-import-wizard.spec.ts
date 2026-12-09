@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { registerTestUser } from "./helpers";
+import { invoicesByNumber, seedUsdRate } from "./import-rows";
 
 test.describe.configure({ mode: "serial" });
 
@@ -58,6 +59,80 @@ test.describe("Import wizard happy path", () => {
 
     // Done step.
     await expect(page.getByText(/Import complete/i)).toBeVisible();
+  });
+
+  test("invoices: 1234,5 shows as 1.234,50 and an unreadable amount is not saved as 0", async () => {
+    await page.goto("/import/invoices");
+    const csv = [
+      "date,customer,total,item,quantity,unit price,tax rate,number",
+      '2026-04-01,Amount Test Client,"1234,5",Consulting,1,"1234,5",0,AMT-0001',
+      "2026-04-02,Amount Test Client,12a,Consulting,1,10,0,AMT-0002",
+    ].join("\n");
+
+    const fileChooserPromise = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /drop your csv/i }).click();
+    const chooser = await fileChooserPromise;
+    await chooser.setFiles({
+      name: "invoices.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf-8"),
+    });
+
+    // The review card shows the number that will be saved, in the user's
+    // number format (the default is eu).
+    await expect(page.getByText(/1\.234,50/).first()).toBeVisible();
+
+    await page.getByRole("button", { name: /continue/i }).click();
+    await expect(page.getByText(/Import complete/i)).toBeVisible();
+    // The unreadable row failed and has an error file; it was not saved as 0.
+    await expect(
+      page.getByRole("button", { name: /download error csv/i }),
+    ).toBeVisible();
+
+    await page.goto("/invoices");
+    await expect(page.getByText(/1\.234,50/).first()).toBeVisible();
+    await expect(page.getByText("AMT-0002")).toHaveCount(0);
+  });
+
+  test("invoices: a USD invoice keeps its currency and rate, and an unticked document is not imported", async () => {
+    await seedUsdRate("2026-04-10", "0.900000000");
+    await page.goto("/import/invoices");
+    const csv = [
+      "date,customer,total,item,quantity,unit price,tax rate,number,currency",
+      "2026-04-10,Currency Client,100,Consulting,1,100,0,CUR-0001,USD",
+      "2026-04-10,Currency Client,50,Consulting,1,50,0,CUR-0002,",
+      "2026-04-10,Currency Client,70,Consulting,1,70,0,CUR-0003,",
+    ].join("\n");
+
+    const fileChooserPromise = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /drop your csv/i }).click();
+    const chooser = await fileChooserPromise;
+    await chooser.setFiles({
+      name: "invoices-currency.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf-8"),
+    });
+
+    // Untick the third document.
+    await expect(page.locator('[data-slot="review-card-primary"]')).toHaveCount(
+      3,
+    );
+    await page
+      .getByRole("switch", { name: /include this row/i })
+      .nth(2)
+      .click();
+
+    await page.getByRole("button", { name: /continue/i }).click();
+    await expect(page.getByText(/Import complete/i)).toBeVisible();
+
+    const saved = await invoicesByNumber(["CUR-0001", "CUR-0002", "CUR-0003"]);
+    const byNumber = Object.fromEntries(saved.map((r) => [r.number, r]));
+    expect(byNumber["CUR-0001"]).toMatchObject({ currency: "USD" });
+    expect(Number(byNumber["CUR-0001"].rate)).toBeCloseTo(0.9, 6);
+    // An empty currency is the organisation's own, at rate 1.
+    expect(byNumber["CUR-0002"]).toMatchObject({ currency: "EUR" });
+    expect(Number(byNumber["CUR-0002"].rate)).toBe(1);
+    expect(byNumber["CUR-0003"]).toBeUndefined();
   });
 
   // CSV storage round-trip happy-path. Uploads a CSV beyond the
