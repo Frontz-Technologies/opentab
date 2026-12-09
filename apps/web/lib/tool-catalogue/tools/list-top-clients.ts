@@ -19,6 +19,8 @@ import {
 
 const MAX_LIMIT = 25;
 const TOP_N = 3;
+/** Row cap for reading every client of the period. */
+const ALL_CLIENTS = 10_000;
 
 const inputSchema = z.object({
   ...periodInputShape,
@@ -51,8 +53,10 @@ export const listTopClients = defineCatalogueTool({
   name: "list_top_clients",
   title: "Top clients by revenue",
   description:
-    `Clients ranked by revenue for a period, with each client's share of total revenue, plus top-1 and top-3 share (limit 1 to ${MAX_LIMIT}, default 10). top3Share is the three largest clients whatever the limit (all of them when there are fewer than three). ` +
-    "Shares are percentages of the revenue total and are null when that total is not positive. otherTotal is the revenue of clients cut off by the limit (it can be negative). " +
+    `Clients ranked by revenue for a period, with each client's share, plus top-1 and top-3 share (limit 1 to ${MAX_LIMIT}, default 10). ` +
+    "A share is a percentage of the revenue from clients with positive net revenue, so it is always between 0 and 100. It is null for a client whose net revenue is not positive, and for every share when no client has positive net revenue. " +
+    "top3Share covers the three largest clients whatever the limit (all of them when there are fewer than three). " +
+    "total is the revenue of all clients, credit notes included. otherTotal is the revenue of clients cut off by the limit (it can be negative); otherShare is the share of the cut-off clients with positive net revenue. " +
     describeBasis(REVENUE_BASIS),
   inputSchema,
   outputSchema,
@@ -67,24 +71,32 @@ export const listTopClients = defineCatalogueTool({
     const end = utcDate(p.end);
     const [revenue, rows] = await Promise.all([
       getRevenue(ctx.orgId, start, end, ctx.db),
+      // Every client, so the shares and top3Share do not depend on the limit.
       getRevenueByClient(ctx.orgId, start, end, ctx.db, {
-        // At least three rows, so top3Share does not depend on the limit.
-        limit: Math.max(input.limit, TOP_N),
+        limit: ALL_CLIENTS,
       }),
     ]);
 
     const total = roundMoney(revenue.total);
+    // Shares are of the revenue of clients with positive net revenue, so a
+    // client with credit notes only does not push a share above 100.
+    const positive = (c: { total: number }) => c.total > 0;
+    const sum = (list: { total: number }[]) =>
+      roundMoney(list.reduce((s, c) => s + c.total, 0));
+    const positiveTotal = sum(rows.filter(positive));
     const ranked = rows.map((c) => ({
       contactId: c.contactId,
       name: sanitizeUntrusted(c.displayName),
       invoiceCount: c.invoiceCount,
       total: roundMoney(c.total),
-      share: percentOf(c.total, total),
+      share: positive(c) ? percentOf(c.total, positiveTotal) : null,
     }));
     const clients = ranked.slice(0, input.limit);
-    const listedTotal = clients.reduce((s, c) => s + c.total, 0);
-    const top3 = ranked.slice(0, TOP_N).reduce((s, c) => s + c.total, 0);
-    const otherTotal = roundMoney(total - listedTotal);
+    const otherTotal = roundMoney(total - sum(clients));
+    const otherPositive = roundMoney(
+      positiveTotal - sum(clients.filter(positive)),
+    );
+    const top3 = sum(ranked.slice(0, TOP_N).filter(positive));
 
     return {
       period: { preset: p.preset, start: p.start, end: p.end },
@@ -92,9 +104,9 @@ export const listTopClients = defineCatalogueTool({
       total,
       clients,
       otherTotal,
-      otherShare: percentOf(otherTotal, total),
+      otherShare: percentOf(otherPositive, positiveTotal),
       top1Share: clients.length > 0 ? clients[0].share : null,
-      top3Share: clients.length > 0 ? percentOf(top3, total) : null,
+      top3Share: clients.length > 0 ? percentOf(top3, positiveTotal) : null,
       meta: await buildMeta(
         ctx,
         REVENUE_BASIS,

@@ -89,17 +89,20 @@ describe("list_top_clients", () => {
     await teardown();
   });
 
-  it("uses the revenue total as the denominator for every share", async () => {
+  // Shares are of the clients with positive net revenue: 570 + 300 + 100 = 970
+  // (not the revenue total of 920, which Gamma's credit note lowers).
+  // 570 / 970 = 58.8, 300 / 970 = 30.9, 100 / 970 = 10.3. Gamma has no share.
+  it("takes every share of the revenue of clients with positive net revenue", async () => {
     const out = await run(APRIL);
     expect(out.total).toBe(920);
     expect(out.clients.map((c: any) => [c.name, c.total, c.share])).toEqual([
-      ["Alpha Ltd", 570, 62],
-      ["Beta", 300, 32.6],
-      [expect.stringMatching(/^click/), 100, 10.9],
-      ["Gamma", -50, -5.4],
+      ["Alpha Ltd", 570, 58.8],
+      ["Beta", 300, 30.9],
+      [expect.stringMatching(/^click/), 100, 10.3],
+      ["Gamma", -50, null],
     ]);
-    expect(out.top1Share).toBe(62);
-    expect(out.top3Share).toBe(105.4);
+    expect(out.top1Share).toBe(58.8);
+    expect(out.top3Share).toBe(100);
   });
 
   it("shows a renamed client once and subtracts its credit note once", async () => {
@@ -120,7 +123,7 @@ describe("list_top_clients", () => {
   it("lists a credit-note-only client with a negative total, so the list adds up", async () => {
     const out = await run(APRIL);
     const gamma = out.clients.find((c: any) => c.name === "Gamma");
-    expect(gamma).toMatchObject({ total: -50, share: -5.4, invoiceCount: 0 });
+    expect(gamma).toMatchObject({ total: -50, share: null, invoiceCount: 0 });
     const listed = out.clients.reduce((s: number, c: any) => s + c.total, 0);
     expect(listed).toBe(out.total);
     expect(out.otherTotal).toBe(0);
@@ -132,19 +135,44 @@ describe("list_top_clients", () => {
     expect(out.clients).toHaveLength(3);
     expect(out.clients.some((c: any) => c.name === "Gamma")).toBe(false);
     expect(out.otherTotal).toBe(-50);
-    expect(out.otherShare).toBe(-5.4);
+    expect(out.otherShare).toBe(0); // the cut-off client has no positive revenue
   });
 
-  // Top three by hand: 570 + 300 + 100 = 970; 970 / 920 = 1.0543, so 105.4.
-  it.each([1, 2, 10])(
+  // By hand, over 970: the top three add up to 970, so top3Share is 100
+  // whatever the limit. Cut off by the limit: limit 1 leaves 300 + 100 = 400
+  // positive (400 / 970 = 41.2) and 920 - 570 = 350 net; limit 2 leaves 100
+  // (10.3) and 920 - 870 = 50 net; limit 10 lists everyone, so 0 and 0.
+  it.each([
+    [1, 350, 41.2],
+    [2, 50, 10.3],
+    [10, 0, 0],
+  ])(
     "gives the same top3Share whatever the limit (%i)",
-    async (limit) => {
+    async (limit, otherTotal, otherShare) => {
       const out = await run({ ...APRIL, limit });
-      expect(out.top3Share).toBe(105.4);
-      expect(out.top1Share).toBe(62);
+      expect(out.top1Share).toBe(58.8);
+      expect(out.top3Share).toBe(100);
+      expect(out.otherTotal).toBe(otherTotal);
+      expect(out.otherShare).toBe(otherShare);
       expect(out.clients).toHaveLength(Math.min(limit, 4));
     },
   );
+
+  it("gives no share at all when no client has positive net revenue", async () => {
+    // 12 April holds only Gamma's credit note of 50.
+    const out = await run({
+      period: "custom",
+      from: "2026-04-12",
+      to: "2026-04-12",
+    });
+    expect(out.total).toBe(-50);
+    expect(out.clients.map((c: any) => [c.name, c.share])).toEqual([
+      ["Gamma", null],
+    ]);
+    expect(out.top1Share).toBeNull();
+    expect(out.top3Share).toBeNull();
+    expect(out.otherShare).toBeNull();
+  });
 
   it("covers all clients in top3Share when there are fewer than three", async () => {
     const out = await run(APRIL, ORG_B);
