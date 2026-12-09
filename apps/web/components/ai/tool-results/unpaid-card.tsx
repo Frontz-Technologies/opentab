@@ -38,7 +38,7 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
         <p className="text-xs text-on-surface/60">
           {t("unpaid.asOf", { date: day(data.meta.asOfDate) })}
         </p>
-        <p className="text-lg font-semibold tabular-nums text-on-surface sm:text-2xl">
+        <p className="text-lg font-semibold tabular-nums text-on-surface @sm:text-2xl">
           {money(data.totals.outstanding)}
         </p>
         <p className="text-xs text-on-surface/60">
@@ -49,7 +49,7 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
           })}
         </p>
       </div>
-      <ToolBarRows currency={currency} data={buckets} />
+      <ToolBarRows wrapLabels currency={currency} data={buckets} />
       <ul className="space-y-2">
         {rows.map((r) => {
           const href = safeHref({ type: "invoice", id: r.id });
@@ -67,8 +67,10 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
                 ) : (
                   name
                 )}
-                <span className="block truncate text-on-surface/60 [unicode-bidi:isolate]">
-                  {labelOrFallback(r.client, t("unnamedClient"))} ·{" "}
+                <span className="block break-words text-on-surface/60 [unicode-bidi:isolate]">
+                  {labelOrFallback(r.client, t("unnamedClient"))}
+                </span>
+                <span className="block text-on-surface/60">
                   {r.dueDate
                     ? t("unpaid.due", {
                         date: format.dateTime(

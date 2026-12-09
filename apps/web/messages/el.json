@@ -147,7 +147,7 @@
         },
         "unpaid": {
           "title": "Απλήρωτα τιμολόγια",
-          "asOf": "Έως {date}",
+          "asOf": "Στις {date}",
           "summary": "{count, plural, one {# τιμολόγιο} other {# τιμολόγια}}, {overdueCount} ληξιπρόθεσμα ({overdue})",
           "due": "λήξη {date}",
           "noDue": "χωρίς ημερομηνία λήξης",

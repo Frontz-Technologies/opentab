@@ -89,4 +89,17 @@ describe("ToolBarRows", () => {
     expect(name.className).toContain("min-w-0");
     expect(name.getAttribute("title")).toBe(long);
   });
+
+  it("wrapLabels lets a long label wrap whole instead of cutting it", () => {
+    const { container } = render(
+      <ToolBarRows
+        wrapLabels
+        currency="EUR"
+        data={[{ label: "Καθυστέρηση άνω των 90 ημερών", value: 5 }]}
+      />,
+    );
+    const name = container.querySelector("li span") as HTMLElement;
+    expect(name.className).not.toContain("truncate");
+    expect(name.className).toContain("break-words");
+  });
 });
