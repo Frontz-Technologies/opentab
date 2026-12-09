@@ -30,7 +30,8 @@ describe("migrations", () => {
 
   it("every journal entry has its SQL file and snapshot", () => {
     for (const entry of journal.entries) {
-      const snapshot = `${String(entry.idx).padStart(4, "0")}_snapshot.json`;
+      // drizzle-kit names the snapshot after the tag's prefix: 0014 or a timestamp.
+      const snapshot = `${entry.tag.split("_")[0]}_snapshot.json`;
       expect(
         existsSync(join(migrationsFolder, `${entry.tag}.sql`)),
         `${entry.tag}.sql`,
