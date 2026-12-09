@@ -37,11 +37,12 @@ import { getAiSettingsSecret } from "@/lib/ai/settings";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
-import { resolveExpenseRows, resolveRates } from "@/lib/import";
 import {
-  blockIncompleteGroups,
-  documentNumbers,
-} from "@/lib/import/core/documents";
+  documentSettler,
+  resolveExpenseRows,
+  resolveRates,
+} from "@/lib/import";
+
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -207,6 +208,45 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
   }
 }
 
+type CommitRows = RowResult<Record<string, unknown>>[];
+
+// The steps that can block a row, in order. `settle` runs after each one.
+async function resolveCommitRows(
+  args: CommitArgs,
+  orgId: string,
+  fileRows: Record<string, string>[],
+  settled: CommitRows,
+  settle: (rows: CommitRows) => CommitRows,
+): Promise<CommitRows> {
+  let resolved = settled;
+  // Invoice + credit-note rows need a real contactId (notNull at DB
+  // level). Pre-resolve via a single batch lookup over distinct
+  // contactNames; rows whose contact isn't found get demoted to
+  // "blocked" so the batch insert doesn't trip the FK. For credit
+  // notes we ALSO opportunistically link parent invoices by number
+  // (link-only, never auto-create the parent).
+  if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
+    // Rates first, so a document without a rate creates no contact.
+    resolved = settle(
+      await resolveRates(orgId, resolved, fileRows, "issueDate"),
+    );
+    // autoCreateToggles.contact defaults to true — most imports want
+    // the auto-create-on-the-fly behaviour. Set to false in the
+    // wizard for strict mode.
+    const autoCreateContact = args.autoCreateToggles.contact !== false;
+    resolved = settle(
+      await resolveInvoiceContactIds(orgId, resolved, autoCreateContact),
+    );
+  }
+  if (args.entityKey === "credit-notes") {
+    resolved = settle(await linkParentInvoiceIds(orgId, resolved));
+  }
+  if (args.entityKey === "expenses") {
+    resolved = await resolveExpenseRows(orgId, resolved, fileRows);
+  }
+  return resolved;
+}
+
 export async function commitImport(args: CommitArgs) {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
@@ -286,55 +326,23 @@ export async function commitImport(args: CommitArgs) {
   // A numbered invoice or credit note is imported whole or not at all, and a
   // row the user unticked is never imported. Settle after every step that can
   // block a row, so a refused document makes no stub contact and no lines.
-  const numberField =
-    args.entityKey === "invoices"
-      ? "invoiceNumber"
-      : args.entityKey === "credit-notes"
-        ? "creditNoteNumber"
-        : null;
-  const numbers = numberField
-    ? documentNumbers(parsed.rows, args.mapping, numberField)
-    : new Map<number, string | undefined>();
-  let skipped = new Set(args.skippedByUser);
-  const settle = (rows: typeof validated) => {
-    const g = blockIncompleteGroups(
-      rows,
-      numbers,
-      skipped,
-      parsed.rows,
-      (number, row) => t("errorDocumentRefused", { number, row }),
-    );
-    skipped = g.skipped;
-    return g.rows;
-  };
-  let resolved = settle(validated);
-  const unticked = validated.length - resolved.length;
+  const settle = documentSettler(
+    args.entityKey,
+    parsed.rows,
+    args.mapping,
+    new Set(args.skippedByUser),
+    (number, row) => t("errorDocumentRefused", { number, row }),
+  );
+  const settled = settle(validated);
+  const unticked = validated.length - settled.length;
 
-  // Invoice + credit-note rows need a real contactId (notNull at DB
-  // level). Pre-resolve via a single batch lookup over distinct
-  // contactNames; rows whose contact isn't found get demoted to
-  // "blocked" so the batch insert doesn't trip the FK. For credit
-  // notes we ALSO opportunistically link parent invoices by number
-  // (link-only, never auto-create the parent).
-  if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
-    // Rates first, so a document without a rate creates no contact.
-    resolved = settle(
-      await resolveRates(orgId, resolved, parsed.rows, "issueDate"),
-    );
-    // autoCreateToggles.contact defaults to true — most imports want
-    // the auto-create-on-the-fly behaviour. Set to false in the
-    // wizard for strict mode.
-    const autoCreateContact = args.autoCreateToggles.contact !== false;
-    resolved = settle(
-      await resolveInvoiceContactIds(orgId, resolved, autoCreateContact),
-    );
-  }
-  if (args.entityKey === "credit-notes") {
-    resolved = settle(await linkParentInvoiceIds(orgId, resolved));
-  }
-  if (args.entityKey === "expenses") {
-    resolved = await resolveExpenseRows(orgId, resolved, parsed.rows);
-  }
+  const resolved = await resolveCommitRows(
+    args,
+    orgId,
+    parsed.rows,
+    settled,
+    settle,
+  );
 
   const result = await runImport({
     orgId,

@@ -11,7 +11,9 @@ export function documentNumbers(
   mapping: Record<string, string | null>,
   numberField: string,
 ): Map<number, string | undefined> {
-  const header = Object.entries(mapping).find(([, f]) => f === numberField)?.[0];
+  const header = Object.entries(mapping).find(
+    ([, f]) => f === numberField,
+  )?.[0];
   const out = new Map<number, string | undefined>();
   fileRows.forEach((raw, i) => {
     const value = header ? raw[header] : undefined;
@@ -71,4 +73,29 @@ export function blockIncompleteGroups(
     );
   }
   return { rows: kept, skipped: skippedOut };
+}
+
+/**
+ * A function that settles the rows of an import with `blockIncompleteGroups`,
+ * using the document number column of the entity (invoices and credit notes;
+ * other entities have no documents, so only unticked rows leave).
+ */
+export function documentSettler(
+  entityKey: string,
+  fileRows: Record<string, string>[],
+  mapping: Record<string, string | null>,
+  skipped: ReadonlySet<number>,
+  refusedText: (documentNumber: string, badRow: number) => string,
+): (rows: Row[]) => Row[] {
+  const numberField =
+    entityKey === "invoices"
+      ? "invoiceNumber"
+      : entityKey === "credit-notes"
+        ? "creditNoteNumber"
+        : null;
+  const numbers = numberField
+    ? documentNumbers(fileRows, mapping, numberField)
+    : new Map<number, string | undefined>();
+  return (rows) =>
+    blockIncompleteGroups(rows, numbers, skipped, fileRows, refusedText).rows;
 }
