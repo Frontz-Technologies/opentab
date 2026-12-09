@@ -46,7 +46,9 @@ describe("AiPrivacyNotice", () => {
 
   it("says some features can run while off when the deployment sets a key", () => {
     wrap(<AiPrivacyNotice keyFromEnv showEuHint={false} />);
-    expect(screen.getByText(/sets its own AI key/)).toBeTruthy();
+    expect(
+      screen.getByText(/chat and receipt reading still use it/),
+    ).toBeTruthy();
     expect(screen.queryByText(/None of your data is sent while/)).toBeNull();
   });
 

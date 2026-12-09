@@ -82,6 +82,9 @@ test.describe("AI provider settings", () => {
         box.getByRole("heading", { name, exact: true }),
       ).toBeVisible();
     }
+    await expect(
+      box.getByText(/None of your data is sent while/),
+    ).toBeVisible();
     await expect(box.getByText(/Requesty EU/)).toBeVisible();
   });
 });
