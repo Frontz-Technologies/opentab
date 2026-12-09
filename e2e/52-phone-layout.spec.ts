@@ -4,6 +4,7 @@ import {
   TEST_USER,
   createContact,
   pickClient,
+  chooseSelectOption,
   fillLineItem,
 } from "./helpers";
 
@@ -19,6 +20,10 @@ const USER = {
   email: `e2e-phone-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}@opentab.dev`,
 };
 const CLIENT = "Phone Layout Client";
+const ADD_ITEM: Record<string, string> = {
+  el: "Προσθήκη είδους",
+  es: "Agregar partida",
+};
 const LONG_ITEM =
   "A very long line item name that must wrap or shrink and never push the page sideways";
 
@@ -121,13 +126,28 @@ test.describe("Phone and tablet layout", () => {
   }
 
   for (const locale of ["el", "es"]) {
-    test(`no sideways scroll on /expenses/new at 375 px in ${locale}`, async () => {
-      await setLocale(page, locale);
-      await page.setViewportSize({ width: 375, height: 812 });
-      await page.goto("/expenses/new");
-      await expect(page.locator("main").first()).toBeVisible();
-      await expectNoSidewaysScroll(page, `/expenses/new ${locale}`);
-    });
+    for (const width of [320, 375]) {
+      for (const path of ["/expenses/new", "/invoices/new"]) {
+        test(`no sideways scroll on ${path} at ${width} px in ${locale}`, async () => {
+          await setLocale(page, locale);
+          await page.setViewportSize({ width, height: 812 });
+          await page.goto(path);
+          await expect(page).toHaveURL(path);
+          await expect(page.locator("main").first()).toBeVisible();
+          if (path === "/invoices/new") {
+            await chooseSelectOption(
+              page,
+              page.getByRole("combobox").first(),
+              CLIENT,
+            );
+            await page
+              .getByRole("button", { name: ADD_ITEM[locale], exact: true })
+              .click();
+          }
+          await expectNoSidewaysScroll(page, `${path} ${locale} ${width}`);
+        });
+      }
+    }
   }
 
   test("no sideways scroll on the documents page at 768 px", async () => {
