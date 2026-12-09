@@ -149,10 +149,13 @@ test.describe("AI chat threads", () => {
     // Done with the keyboard: focus then lands in the message input.
     await page.getByRole("button", { name: "Delete chat" }).focus();
     await page.keyboard.press("Enter");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Delete chat" })
-      .focus();
+    const dialog = page.getByRole("dialog");
+    // The dialog moves focus to one of its own buttons when it opens. Wait for
+    // that, or it can take the focus back after we set it.
+    await expect(dialog.locator(":focus")).toHaveCount(1);
+    const confirm = dialog.getByRole("button", { name: "Delete chat" });
+    await confirm.focus();
+    await expect(confirm).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Ask a financial question")).toBeVisible();
     await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
