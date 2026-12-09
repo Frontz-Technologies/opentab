@@ -8,6 +8,8 @@ import {
   vi,
 } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { eq } from "drizzle-orm";
+import { organisations } from "@opentab/db/schema";
 import { createTestDb } from "@opentab/db/test-utils";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 import { seedReadyPackage } from "./helpers/share-fixture";
@@ -87,6 +89,14 @@ describe("share page", () => {
     });
   });
 
+  async function companyName() {
+    const [row] = await dbHolder.current
+      .select({ name: organisations.name })
+      .from(organisations)
+      .where(eq(organisations.id, org.orgId));
+    return row.name;
+  }
+
   async function render(query: Record<string, string> = {}) {
     const element = await SharePage({
       params: Promise.resolve({ token }),
@@ -99,11 +109,16 @@ describe("share page", () => {
     const html = await render();
     expect(html).toContain('data-testid="share-download"');
     expect(html).not.toContain('data-testid="share-gone"');
+    expect(html).toContain(await companyName());
+    expect(html).toContain("2026-03");
+    expect(html).toContain("1.2 KB");
   });
 
   it("shows only the form without a cookie", async () => {
     cookieJar.value = undefined;
     const html = await render();
+    expect(html).not.toContain(await companyName());
+    expect(html).not.toContain("2026-03");
     expect(html).not.toContain('data-testid="share-download"');
     expect(html).not.toContain('data-testid="share-gone"');
   });
@@ -112,6 +127,8 @@ describe("share page", () => {
     await revokeShare({ orgId: org.orgId, userId: org.userId, packageId });
     const html = await render();
     expect(html).toContain('data-testid="share-gone"');
+    expect(html).not.toContain(await companyName());
+    expect(html).not.toContain("2026-03");
     expect(html).not.toContain('data-testid="share-download"');
   });
 
