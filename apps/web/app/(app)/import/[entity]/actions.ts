@@ -217,6 +217,7 @@ async function resolveCommitRows(
   fileRows: Record<string, string>[],
   settled: CommitRows,
   settle: (rows: CommitRows) => CommitRows,
+  noRateText: (currency: string, base: string, date: string) => string,
 ): Promise<CommitRows> {
   let resolved = settled;
   // Invoice + credit-note rows need a real contactId (notNull at DB
@@ -228,7 +229,7 @@ async function resolveCommitRows(
   if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
     // Rates first, so a document without a rate creates no contact.
     resolved = settle(
-      await resolveRates(orgId, resolved, fileRows, "issueDate"),
+      await resolveRates(orgId, resolved, fileRows, "issueDate", noRateText),
     );
     // autoCreateToggles.contact defaults to true — most imports want
     // the auto-create-on-the-fly behaviour. Set to false in the
@@ -242,7 +243,7 @@ async function resolveCommitRows(
     resolved = settle(await linkParentInvoiceIds(orgId, resolved));
   }
   if (args.entityKey === "expenses") {
-    resolved = await resolveExpenseRows(orgId, resolved, fileRows);
+    resolved = await resolveExpenseRows(orgId, resolved, fileRows, noRateText);
   }
   return resolved;
 }
@@ -342,6 +343,7 @@ export async function commitImport(args: CommitArgs) {
     parsed.rows,
     settled,
     settle,
+    (currency, base, date) => t("errorNoRate", { currency, base, date }),
   );
 
   const result = await runImport({

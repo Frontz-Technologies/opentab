@@ -21,6 +21,7 @@ export async function resolveRates(
   // The file's own rows, so a refused row goes to the error file as uploaded.
   fileRows: Record<string, string>[],
   dateField: string,
+  noRateText: (currency: string, base: string, date: string) => string,
 ): Promise<Row[]> {
   const [org] = await db
     .select({ defaultCurrency: organisations.defaultCurrency })
@@ -52,9 +53,7 @@ export async function resolveRates(
         kind: "blocked",
         rowNumber: r.rowNumber,
         raw: fileRows[r.rowNumber - 2] ?? {},
-        messages: [
-          `currencyCode: no exchange rate from ${currency} to ${base} for ${dateOf(r)}.`,
-        ],
+        messages: [noRateText(currency, base, dateOf(r))],
       };
     }
     return {

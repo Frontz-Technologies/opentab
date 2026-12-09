@@ -118,7 +118,7 @@ test.describe("Import wizard happy path", () => {
       3,
     );
     await page
-      .getByRole("checkbox", { name: /include this row/i })
+      .getByRole("switch", { name: /include this row/i })
       .nth(2)
       .click();
 

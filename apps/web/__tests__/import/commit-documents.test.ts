@@ -5,7 +5,6 @@ import {
   organisations,
   contacts,
   invoices,
-  invoiceItems,
   creditNotes,
 } from "@opentab/db/schema";
 
@@ -109,7 +108,12 @@ describe("commitImport: invoice currency and whole documents", () => {
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "Test", slug: "t-import-docs", countryCode: "GR" })
+      .values({
+        name: "Test",
+        slug: "t-import-docs",
+        countryCode: "GR",
+        defaultCurrency: "GBP",
+      })
       .returning();
     await ctx.db
       .insert(contacts)
@@ -137,14 +141,14 @@ describe("commitImport: invoice currency and whole documents", () => {
       line({ invoiceNumber: "D-EMPTY", currencyCode: "" }),
     ]);
     expect(await invoiceByNumber("D-EMPTY")).toMatchObject({
-      currencyCode: "EUR",
+      currencyCode: "GBP",
       exchangeRate: "1.000000",
     });
   });
 
   it("refuses the whole document when its rate is missing and names the bad row", async () => {
     const result = await commit("invoices", [
-      line({ invoiceNumber: "D-BAD", currencyCode: "EUR", itemName: "A" }),
+      line({ invoiceNumber: "D-BAD", currencyCode: "GBP", itemName: "A" }),
       line({ invoiceNumber: "D-BAD", currencyCode: "XYZ", itemName: "B" }),
     ]);
     expect(result).toMatchObject({ created: 0, failed: 2 });
@@ -200,6 +204,15 @@ describe("commitImport: invoice currency and whole documents", () => {
     expect(result).toMatchObject({ created: 0, failed: 0, skippedByUser: 1 });
   });
 
+  it("an unticked document creates no new contact", async () => {
+    await commit(
+      "invoices",
+      [line({ invoiceNumber: "D-UN4", contactName: "Unticked Stub Ltd" })],
+      [2],
+    );
+    expect(await contactCount("Unticked Stub Ltd")).toBe(0);
+  });
+
   it("credit notes: a USD note keeps its currency and rate", async () => {
     await commit("credit-notes", [
       line({
@@ -217,7 +230,7 @@ describe("commitImport: invoice currency and whole documents", () => {
 
   it("rows without a number stand alone", async () => {
     const result = await commit("invoices", [
-      line({ invoiceNumber: "", total: "10.00", currencyCode: "EUR" }),
+      line({ invoiceNumber: "", total: "10.00", currencyCode: "GBP" }),
       line({ invoiceNumber: "", total: "20.00", currencyCode: "XYZ" }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 1 });

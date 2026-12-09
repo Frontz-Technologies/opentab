@@ -27,7 +27,8 @@ export async function seedUsdRate(date: string, rate: string): Promise<void> {
     await sql`
       insert into fx_rate_cache (date, from_currency, to_currency, rate, source)
       values (${date}, 'USD', 'EUR', ${rate}, 'e2e')
-      on conflict do nothing`;
+      on conflict (date, from_currency, to_currency)
+      do update set rate = excluded.rate`;
   } finally {
     await sql.end();
   }

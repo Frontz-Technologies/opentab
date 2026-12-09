@@ -1548,6 +1548,7 @@
     "errorAmountAmbiguous": "{field}: το «{value}» μπορεί να είναι δεκαδικό ή χιλιάδες. Γράψτε το με δεκαδικά ή χωρίς διαχωριστικό",
     "errorAmountTooHigh": "{field}: το «{value}» είναι μεγαλύτερο από {max}",
     "errorDocumentRefused": "{number}: δεν εισήχθη, επειδή η γραμμή {row} έχει σφάλμα",
+    "errorNoRate": "δεν υπάρχει ισοτιμία από {currency} σε {base} για {date}",
     "downloadErrorCsv": "Λήψη CSV σφαλμάτων",
     "import": "Εισαγωγή",
     "autoCreateContactToggle": "Αυτόματη δημιουργία επαφών που λείπουν (προτείνεται για μετάβαση)",

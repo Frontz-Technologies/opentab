@@ -20,6 +20,7 @@ vi.mock("@/lib/fx", () => ({
 
 import { resolveRates } from "@/lib/import";
 
+const noRate = (c: string, b: string, d: string) => `${c} ${b} ${d}`;
 const ok = (rowNumber: number, currencyCode?: string) => ({
   kind: "ok" as const,
   rowNumber,
@@ -43,7 +44,13 @@ describe("resolveRates", () => {
   afterAll(async () => teardown());
 
   it("gives a foreign row the mocked rate", async () => {
-    const [r] = await resolveRates(orgId, [ok(2, "USD")], [{}], "issueDate");
+    const [r] = await resolveRates(
+      orgId,
+      [ok(2, "USD")],
+      [{}],
+      "issueDate",
+      noRate,
+    );
     expect(r).toMatchObject({
       kind: "ok",
       data: { currencyCode: "USD", __exchangeRate: "0.920000" },
@@ -51,7 +58,13 @@ describe("resolveRates", () => {
   });
 
   it("gives an empty currency the organisation's, rate 1", async () => {
-    const [r] = await resolveRates(orgId, [ok(2, "")], [{}], "issueDate");
+    const [r] = await resolveRates(
+      orgId,
+      [ok(2, "")],
+      [{}],
+      "issueDate",
+      noRate,
+    );
     expect(r).toMatchObject({
       data: { currencyCode: "EUR", __exchangeRate: "1.000000" },
     });
@@ -63,6 +76,7 @@ describe("resolveRates", () => {
       [ok(2, "EUR"), ok(3, "XYZ")],
       [{ c: "a" }, { c: "b" }],
       "issueDate",
+      noRate,
     );
     expect(out[0].kind).toBe("ok");
     expect(out[1]).toMatchObject({ kind: "blocked", raw: { c: "b" } });
