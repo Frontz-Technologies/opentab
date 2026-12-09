@@ -28,6 +28,7 @@ import {
   getSyncStatus,
 } from "@/lib/country/providers/gr/integrations/mydata/inbound/status";
 import { describeSyncError } from "@/lib/country/providers/gr/integrations/mydata/inbound/describe-error";
+import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import type { MydataInboundErrorCode } from "@/lib/country/providers/gr/integrations/mydata/inbound/errors";
 
 const NOW = new Date("2026-03-10T12:00:00Z");
@@ -266,5 +267,62 @@ describe("getSyncStatus", () => {
     await state(orgD, "mydata:transmitted", { lastCountsJson: [] });
     const s = await getSyncStatus(orgD, NOW);
     expect(s.directions).toEqual([]);
+  });
+  describe("needsReread", () => {
+    const cursor = (replayFrom: string | null) => ({
+      ...emptyCursor("2026-01-01", "production", "acct"),
+      replayFrom,
+    });
+    const run = {
+      lastStartedAt: ago(6 * MIN),
+      lastSuccessAt: ago(5 * MIN),
+    };
+    const counts = (rejected: { mark: string | null }[]) => ({
+      created: 1,
+      rejectedTotal: rejected.length,
+      rejected,
+    });
+
+    it("is set by a replay point, even when the last run was clean", async () => {
+      const org = await seedOrg(db(), "status-reread-a");
+      await state(org, "mydata:received", {
+        ...run,
+        lastCountsJson: counts([]),
+        cursorJson: cursor("400001234567890"),
+      });
+      expect((await getSyncStatus(org, NOW)).needsReread).toBe(true);
+    });
+
+    it("is set by a skipped record without a MARK", async () => {
+      const org = await seedOrg(db(), "status-reread-b");
+      await state(org, "mydata:received", {
+        ...run,
+        lastCountsJson: counts([{ mark: null }]),
+        cursorJson: cursor(null),
+      });
+      expect((await getSyncStatus(org, NOW)).needsReread).toBe(true);
+    });
+
+    it("is not set by a clean run, or by skipped records that all have a MARK and no replay point", async () => {
+      const clean = await seedOrg(db(), "status-reread-c");
+      await state(clean, "mydata:received", {
+        ...run,
+        lastCountsJson: counts([]),
+        cursorJson: cursor(null),
+      });
+      expect((await getSyncStatus(clean, NOW)).needsReread).toBe(false);
+      const marked = await seedOrg(db(), "status-reread-d");
+      await state(marked, "mydata:received", {
+        ...run,
+        lastCountsJson: counts([{ mark: "400001234567890" }]),
+        cursorJson: cursor(null),
+      });
+      expect((await getSyncStatus(marked, NOW)).needsReread).toBe(false);
+    });
+
+    it("looks only at its own organisation", async () => {
+      const org = await seedOrg(db(), "status-reread-e");
+      expect((await getSyncStatus(org, NOW)).needsReread).toBe(false);
+    });
   });
 });

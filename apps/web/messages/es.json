@@ -1394,6 +1394,8 @@
         "headlineNever": "Aún no se ha sincronizado. La primera ejecución está en cola.",
         "headlineRunning": "Sincronizando ahora",
         "headlineOk": "Última sincronización {when}",
+        "headlineUnread": "Última sincronización {when}. Algunos documentos no se pudieron leer. Pulsa Sincronizar ahora para intentarlo de nuevo.",
+        "headlineUnreadMember": "Última sincronización {when}. Algunos documentos no se pudieron leer. Pide a un administrador que pulse Sincronizar ahora.",
         "headlineError": "La sincronización se detuvo",
         "startDate": "OpenTab lee los documentos emitidos el {date} o después.",
         "moreHistory": "Queda más historial por cargar. El siguiente lote llega en pocos minutos.",

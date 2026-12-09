@@ -84,6 +84,30 @@ test("shows the last run in words and what is waiting", async () => {
   await expect(section()).not.toContainText("Test mode: OpenTab only counts");
 });
 
+test("a skipped document changes the headline until Sync now reads it", async () => {
+  await seedMydataStatus(USER.email, {
+    environment: "production",
+    lastError: null,
+    received: countsRow(),
+    replayFrom: "400000000000099",
+    unmatchedDocuments: 0,
+  });
+  await page.goto("/settings/integrations/mydata");
+  await expect(shown(page.getByTestId("sync-headline"))).toHaveText(
+    /Last synced .*\. Some documents could not be read\. Press Sync now to try again\./,
+  );
+  await seedMydataStatus(USER.email, {
+    environment: "production",
+    lastError: null,
+    received: countsRow(),
+    unmatchedDocuments: 0,
+  });
+  await page.goto("/settings/integrations/mydata");
+  await expect(shown(page.getByTestId("sync-headline"))).not.toContainText(
+    "could not be read",
+  );
+});
+
 test("sandbox shows the banner and what would be imported", async () => {
   await seedMydataStatus(USER.email, {
     environment: "sandbox",

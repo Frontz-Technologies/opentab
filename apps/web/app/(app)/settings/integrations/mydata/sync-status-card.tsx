@@ -81,9 +81,14 @@ export async function SyncStatusCard({
   const format = await getFormatter();
   const sandbox = environment === "sandbox";
   const { phase, pdf } = status;
+  const okKey = !status.needsReread
+    ? "headlineOk"
+    : canManage
+      ? "headlineUnread"
+      : "headlineUnreadMember";
   const headline =
     phase === "ok" && status.lastSuccessAt
-      ? t("headlineOk", { when: format.relativeTime(status.lastSuccessAt) })
+      ? t(okKey, { when: format.relativeTime(status.lastSuccessAt) })
       : t(HEADLINE_KEY[phase]);
 
   return (
