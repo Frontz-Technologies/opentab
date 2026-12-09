@@ -119,11 +119,18 @@ test.describe("Expense form polish", () => {
   test.afterEach(async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     // Leave a clean form so the next goto meets no unsaved-changes guard.
+    // The button's enabled state follows the form state a render later, so a
+    // single isEnabled() check can be stale by the time click() runs; the old
+    // code then waited on a disabled button until the 60 s test timeout. Retry
+    // the whole read-then-click step instead, with a short click timeout.
     const clearAll = page.getByRole("button", { name: "Clear all" });
-    if ((await clearAll.count()) > 0 && (await clearAll.isEnabled())) {
-      await clearAll.click();
+    await expect(async () => {
+      if ((await clearAll.count()) === 0 || (await clearAll.isDisabled())) {
+        return;
+      }
+      await clearAll.click({ timeout: 1_000 });
       await page.getByRole("button", { name: "Discard" }).click();
-    }
+    }).toPass({ timeout: 10_000 });
   });
 
   test("Apply commits the receipt-extraction preview", async () => {
