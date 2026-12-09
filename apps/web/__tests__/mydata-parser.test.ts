@@ -345,6 +345,7 @@ describe("parseRequestedDoc: per-record validation", () => {
         mark: "999000000040",
         paths: ["invoiceSummary.totalGrossValue"],
         reasons: ["not_number"],
+        issueDate: "2025-06-02",
       },
     ]);
   });
@@ -359,6 +360,7 @@ describe("parseRequestedDoc: per-record validation", () => {
         mark: null,
         paths: ["mark"],
         reasons: [null],
+        issueDate: "2025-06-02",
       },
     ]);
   });

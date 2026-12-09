@@ -42,6 +42,12 @@ export const cursorSchema = z.object({
   partial: z.boolean(),
   /** Failed attempts per MARK (see cursor-advance.ts). */
   attempts: z.record(markString, z.number().int().min(1).max(1000)),
+  /**
+   * Smallest MARK of a record that could not be read and may have no stored
+   * row. "Sync now" reads again from just below it. Absent in cursors saved
+   * before this field existed: such a cursor gets one catch-up read.
+   */
+  replayFrom: markString.nullable().optional(),
 });
 
 export type MydataCursor = z.infer<typeof cursorSchema>;
@@ -63,6 +69,7 @@ export function emptyCursor(
     continuation: null,
     partial: false,
     attempts: {},
+    replayFrom: null,
   };
 }
 
@@ -161,5 +168,6 @@ export function withStartDate(
     continuation: null,
     partial: false,
     attempts: {},
+    replayFrom: null,
   };
 }
