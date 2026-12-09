@@ -32,10 +32,13 @@ vi.mock("@/lib/logging", () => ({
 
 import {
   attemptUnlock,
+  claimDownload,
   createShare,
+  getShareView,
   hashShareToken,
   listLiveShares,
   listShareEvents,
+  releaseDownload,
   revokeShare,
   shareMatchesToken,
 } from "@/lib/accountant-package";
@@ -159,6 +162,7 @@ describe("share links", () => {
   it("regenerating kills the old link and resets count, lock, revoke and expiry", async () => {
     const pkg = await seedReadyPackage(db, a);
     const first = (await createShare(input(a, pkg.id, { maxDownloads: 1 })))!;
+    await claimDownload(hashShareToken(first.token));
     for (let i = 0; i < 5; i++) await attemptUnlock(first.token, "nope");
     await revokeShare({ orgId: a.orgId, userId: a.userId, packageId: pkg.id });
 
@@ -176,6 +180,53 @@ describe("share links", () => {
     expect((await attemptUnlock(second.token, second.password)).kind).toBe(
       "unlocked",
     );
+    expect(await claimDownload(hashShareToken(first.token))).toBeNull();
+    expect(await claimDownload(hashShareToken(second.token))).not.toBeNull();
+  });
+
+  it("two parallel claims at the last allowed download give one", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id, { maxDownloads: 1 })))!;
+    const hash = hashShareToken(share.token);
+    const results = await Promise.all([
+      claimDownload(hash),
+      claimDownload(hash),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect((await rowOf(pkg.id)).shareAccessCount).toBe(1);
+  });
+
+  it("gives a claimed download back, never below zero", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id)))!;
+    const hash = hashShareToken(share.token);
+    await claimDownload(hash);
+    await releaseDownload(hash, pkg.id);
+    await releaseDownload(hash, pkg.id);
+    expect((await rowOf(pkg.id)).shareAccessCount).toBe(0);
+  });
+
+  it.each([
+    ["revoked", { share_revoked_at: DB_UTC_NOW }],
+    ["expired", { share_expires_at: `${DB_UTC_NOW} - interval '1 second'` }],
+    ["package expired", { expires_at: `${DB_UTC_NOW} - interval '1 second'` }],
+    ["used up", { share_access_count: "5" }],
+    ["package failed", { status: `'failed'` }],
+  ])("a %s link gives no download and no page data", async (_name, set) => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id)))!;
+    const hash = hashShareToken(share.token);
+    expect(await getShareView(hash)).not.toBeNull();
+    await setShareColumns(db, pkg.id, set);
+    expect(await claimDownload(hash)).toBeNull();
+    expect(await getShareView(hash)).toBeNull();
+    // The right password reaches "gone", the wrong one looks like any wrong one.
+    expect(await attemptUnlock(share.token, share.password)).toEqual({
+      kind: "gone",
+    });
+    expect(await attemptUnlock(share.token, "wrong")).toEqual({
+      kind: "failed",
+    });
   });
 
   it("labels live shares by the database clock", async () => {
@@ -202,6 +253,7 @@ describe("share links", () => {
         packageId: pkg.id,
       }),
     ).toBe(true);
+    expect(await claimDownload(hashShareToken(share.token))).toBeNull();
     const rows = await db
       .select()
       .from(activities)
