@@ -7,7 +7,7 @@
 
 import { createLogger } from "@/lib/logging";
 import type { MyDataConfig } from "../types";
-import { emptyCounts, type SyncCounts } from "./counts";
+import { emptyCounts, mergeCounts, type SyncCounts } from "./counts";
 import {
   accountKeyFor,
   cursorForIdentity,
@@ -31,6 +31,7 @@ import {
   isAuthBlocked,
   markRunStarted,
   MYDATA_CONNECTOR,
+  readLastCounts,
   readSyncState,
   saveCursor,
   type MydataConnector,
@@ -231,7 +232,13 @@ async function runDirection(
     environment: config.environment,
     accountKey: accountKeyFor(config.aadeUserId, config.environment),
   });
+  // A follow-up run goes on with the chain of the run before it, so its
+  // counts add to that run's: a record set aside must stay visible after the
+  // run that ends the chain.
+  const prior =
+    trigger === "continue" ? await readLastCounts(orgId, dir.connector) : null;
   await markRunStarted(orgId, dir.connector);
+  const chainCounts = () => (prior ? mergeCounts(prior, counts) : counts);
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
@@ -268,14 +275,17 @@ async function runDirection(
       result = { ...result, status: "partial" };
     }
     if (result.status === "completed" || result.status === "partial") {
-      await finishRun(orgId, dir.connector, counts, null);
+      await finishRun(orgId, dir.connector, chainCounts(), null);
     }
     return result;
   } catch (err) {
     // Keep what this run did visible; the cursor stays where it was saved.
-    await finishRun(orgId, dir.connector, counts, errorCodeOf(err)).catch(
-      () => undefined,
-    );
+    await finishRun(
+      orgId,
+      dir.connector,
+      chainCounts(),
+      errorCodeOf(err),
+    ).catch(() => undefined);
     throw err;
   }
 }

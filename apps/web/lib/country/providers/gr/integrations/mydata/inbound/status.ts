@@ -163,8 +163,9 @@ export async function isSyncRunning(
  * A document was set aside and is still unread. Two signals:
  * - the cursor holds a replay point: scheduled runs move past it and reset the
  *   counts, so only the cursor remembers it;
- * - the last run set aside a record with no usable MARK: it holds the
- *   baseline, so every run meets it again and the counts keep it.
+ * - the last chain set aside a record with no usable MARK: it holds the
+ *   baseline, so a new chain meets it again. Follow-up runs add their counts
+ *   to the chain's, so the counts keep it until the next new chain.
  */
 function hasUnreadDocuments(row: {
   cursorJson: unknown;

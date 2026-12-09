@@ -131,6 +131,38 @@ export async function saveCursor(
   return updated.length === 1;
 }
 
+/** The counts of the last finished run, or null when none is stored or the value is not usable. */
+export async function readLastCounts(
+  orgId: string,
+  connector: MydataConnector,
+): Promise<SyncCounts | null> {
+  const [row] = await db
+    .select({ counts: connectorSyncStates.lastCountsJson })
+    .from(connectorSyncStates)
+    .where(where(orgId, connector));
+  const c = row?.counts as Partial<SyncCounts> | null | undefined;
+  const numbers = [
+    c?.created,
+    c?.linked,
+    c?.flagged,
+    c?.unmatched,
+    c?.skipped,
+    c?.beforeStart,
+    c?.wouldCreate,
+    c?.wouldLink,
+    c?.failedTotal,
+    c?.rejectedTotal,
+  ];
+  const usable =
+    !!c &&
+    Array.isArray(c.rejected) &&
+    Array.isArray(c.failed) &&
+    typeof c.ignored === "object" &&
+    c.ignored !== null &&
+    numbers.every((n) => typeof n === "number");
+  return usable ? (c as SyncCounts) : null;
+}
+
 export async function finishRun(
   orgId: string,
   connector: MydataConnector,
