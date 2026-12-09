@@ -114,7 +114,8 @@
         "get_vat_position": "Posición de IVA",
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
-        "get_tax_set_aside": "Estimación de impuestos a reservar"
+        "get_tax_set_aside": "Estimación de impuestos a reservar",
+        "get_accountant_checklist": "Lista de control del contable"
       },
       "card": {
         "unnamedClient": "Cliente sin nombre",
@@ -237,7 +238,21 @@
           },
           "estimateNote": "Una estimación aproximada, no asesoramiento fiscal. Compruébela con su contable."
         },
+        "checklist": {
+          "title": "Lista de control del contable",
+          "issued": "Documentos emitidos",
+          "received": "Documentos recibidos",
+          "missing": "Sin archivo",
+          "unmatched": "Registros por revisar",
+          "noDocuments": "Este mes no hay documentos emitidos ni recibidos.",
+          "section": {
+            "issued": "Emitido",
+            "received": "Recibido",
+            "unmatched": "Por revisar"
+          }
+        },
         "caveat": {
+          "month_open": "El mes no ha terminado todavía, así que la lista aún puede cambiar.",
           "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
           "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
           "no_connectors": "No hay ninguna conexión, así que las cifras cubren solo lo escrito o importado aquí.",

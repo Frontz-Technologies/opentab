@@ -28,6 +28,13 @@ services:
       redis:
         condition: service_healthy
     env_file: .env
+    healthcheck:
+      test:
+        ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
+      interval: 5s
+      timeout: 10s
+      start_period: 60s
+      retries: 12
     volumes:
       - ../apps:/app/apps
       - ../packages:/app/packages
@@ -47,11 +54,9 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.dev
-    command: ["pnpm", "--filter", "@opentab/web", "worker"]
+    entrypoint: ["pnpm", "--filter", "@opentab/web", "worker"]
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
+      app:
         condition: service_healthy
     env_file: .env
     volumes:

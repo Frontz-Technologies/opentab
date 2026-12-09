@@ -4,7 +4,7 @@
  * could set to make the app mail a link to another site.
  */
 export function getShareBaseUrl(): string | null {
-  const raw = process.env.NEXT_PUBLIC_APP_URL;
+  const raw = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
   if (!raw) return null;
   try {
     const url = new URL(raw);

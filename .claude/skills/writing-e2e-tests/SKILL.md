@@ -15,11 +15,14 @@ Every user-visible feature PR ships a happy-path Playwright spec. Do not defer i
 ## Spec rules
 
 - Put the file in `e2e/` named `NN-feature-name.spec.ts`: highest existing number + 1, kebab-case.
-- Import from `./helpers`: `TEST_USER`, `registerTestUser`, `loginTestUser`, `ensureLoggedIn`.
-- Log in through the helpers, not the login form. `registerTestUser` signs up (an "already exists" response is tolerated) then logs in. `loginTestUser` posts to `/api/auth/sign-in/email` and lands on `/dashboard`.
-- Use one user for the whole run. The email derives from `OPENTAB_E2E_RUN_ID`, which `playwright.config.ts` sets once per invocation. Never generate your own run id or email in a spec: specs would stop sharing the user.
-- The suite is serial (`workers: 1`, `fullyParallel: false`) and specs share a database. Make your test data unique per spec, and do not assume a clean database.
-- A cross-organisation check needs a second user in another organisation: sign up a throwaway `@example.test` user. Demo-login users all share one organisation.
+- Import `test` and `expect` from `./fixtures`, not `@playwright/test` (`pnpm lint:e2e` fails otherwise; specs still on the exemption list in `e2e/eslint.config.mjs` are being moved, see "Migrations in progress" in `AGENTS.md`). Other helpers (`createContact`, `pickClient`, ...) stay in `./helpers`.
+- Ask for the `account` fixture: every test gets a new user and organisation, made by one sign-up API call, and the page is signed in. Never share a user between tests and never sign up in `beforeAll`: a retry or `--repeat-each` would meet the first attempt's rows. A second user (cross-organisation checks) comes from `makeAccount()`, which returns `{ account, page }` in its own browser context.
+- Load pages with `gotoReady(path)` (and `reloadReady()`), which wait for the `data-hydrated` attribute that the root layout sets on `<html>`. A fill before hydration is lost. The marker covers the root layout only: a page with a `loading.tsx` hydrates later, so after `gotoReady` fill, then assert the control's reaction inside `expect(...).toPass()`.
+- Legacy specs (not moved yet) still use `registerTestUser`, `loginTestUser` and `ensureLoggedIn` from `./helpers`. Do not touch `helpers.ts` or `fixtures.ts` in a PR that is not about them: CI repeats every spec that imports a changed file three times.
+- CI runs the specs a pull request changes three times with no retries (`--only-changed --repeat-each=3 --retries=0`), so a spec that passes only on a retry fails the check. A spec you edit must be repeat-safe, which means it must use the fixtures. Run it the same way before you push: `pnpm e2e e2e/NN-name.spec.ts --project=chromium --repeat-each=3 --retries=0`.
+- Route mocks: end a test that mocks routes with `page.unrouteAll({ behavior: "wait" })`, so a request still running does not hit a missing handler.
+- The suite is serial (`workers: 1`, `fullyParallel: false`) and specs share a database. Each test has its own organisation, so its data is its own, but do not assume a clean database for specs that still use the shared user.
+- A cross-organisation check needs a second user in another organisation: use `makeAccount()`. Demo-login users all share one organisation.
 - Locally both projects, `chromium` and `mobile-chromium` (Pixel 5), run every spec, so assert things visible at phone width. CI runs `chromium` only.
 - The default timeout is 60 s. Do not paper over slowness with huge per-step timeouts; find the cold route (see below).
 
@@ -57,4 +60,4 @@ Add the route to `WARMUP_ROUTES` in `e2e/global-setup.ts` as `{ method: "GET", p
 - Works on desktop, fails on `mobile-chromium`: a label or control is hidden at narrow width; assert on what the phone layout shows.
 - Strict-mode violation on a locator: scope or filter it, as with the alert above.
 - `retries` is 0 locally and 1 in CI; do not rely on retries to hide a real race.
-- Run a new spec on its own once (`pnpm e2e e2e/NN-name.spec.ts --project=chromium`). A spec that only passes after another spec created the user or data is broken: use the register-or-login `beforeAll` from `e2e/02-contacts.spec.ts`.
+- Run a new spec on its own once (`pnpm e2e e2e/NN-name.spec.ts --project=chromium`). A spec that only passes after another spec created the user or data is broken: ask for the `account` fixture. Then run it again with `--repeat-each=3 --retries=0`.
