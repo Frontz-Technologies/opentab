@@ -27,6 +27,7 @@ export const CAVEAT_TEXT = {
     "A connector is configured but has not completed a sync yet, so documents from the source may be missing.",
   sync_error:
     "At least one connector failed its last sync, so documents from the source may be missing.",
+  month_open: "The month has not ended yet, so the checklist can still change.",
   vat_period_assumed:
     "No VAT filing period is set for this business, so monthly is assumed.",
   carry_forward_not_modelled:

@@ -1,0 +1,127 @@
+# Assistant evaluation set
+
+Golden numbers for the assistant's tools, on fictional companies and a fixed
+clock. `tools.eval.test.ts` runs each tool on a seeded PGlite database and
+compares the result with a file in `golden/<fixture>/<tool>.<case>.json`.
+Run it alone: `pnpm --filter @opentab/web exec vitest run __tests__/assistant-eval`.
+
+Rules:
+
+- Every golden is worked by hand below. Never paste a tool's output into a
+  golden. When a test fails, decide which side is wrong before you edit.
+- A golden lists only the numbers worth locking. Objects match partially,
+  arrays must have the same length.
+- Every golden must carry the headline fields of its tool (see
+  `HEADLINE_FIELDS` in the test), and must be named in this file.
+- The report-page query (`getRevenue`, `getOutstanding`) must give the golden
+  number too.
+- Add rows to a new fixture, not to an old one: each fixture feeds many goldens.
+
+## The eight prompts
+
+| #   | Prompt                                                             | Tool                      | Golden                |
+| --- | ------------------------------------------------------------------ | ------------------------- | --------------------- |
+| 1   | How much did I invoice this year compared with last year?          | `get_revenue_summary`     | this file             |
+| 2   | Who are my biggest clients, and how dependent am I on the top one? | `list_top_clients`        | this file             |
+| 3   | Who owes me money, and what is late?                               | `list_unpaid_invoices`    | this file             |
+| 4   | Πόσα έξοδα είχα ανά κατηγορία σε σχέση με τον προηγούμενο μήνα;    | `get_expense_breakdown`   | later PR              |
+| 5   | Which expenses have no receipt, category or VAT?                   | `list_expense_exceptions` | later PR              |
+| 6   | How much should I set aside for tax?                               | `get_tax_set_aside`       | later PR (unverified) |
+| 7   | How much VAT do I owe this period?                                 | `get_vat_position`        | later PR              |
+| 8   | What is missing for my accountant this month?                      | accountant checklist      | later PR              |
+
+Prompts 1 to 3 are covered below. Prompts 4 to 8 get their goldens in later pull
+requests. Tax figures will be labelled unverified until the tax rules are
+checked with an accountant.
+
+## Greek freelancer (all amounts net of VAT, EUR)
+
+Revenue is the invoice total minus VAT, minus credit notes (net), for invoices
+that are sent, partially paid, paid or published, by issue date. Drafts and
+cancelled invoices do not count here (a cancelled invoice credited in full is a
+special case this fixture does not cover).
+
+2026 invoices (net): Jan 1000, Feb 500, Mar 2000, Apr 800, May 1500,
+Jun 300 and 1200 (30 June), Jul 700 (1 July). Not counted: a draft of 999 and a
+cancelled invoice of 888. One credit note on 20 June: 124.00 gross with
+24.00 VAT = 100.00 net. 2025 invoices (net): 1000, 1500, 500.
+
+### Prompt 1, this year (15 July 2026)
+
+- `greek-freelancer/get_revenue_summary.this-year.json`
+- 2026: 1000 + 500 + 2000 + 800 + 1500 + 300 + 1200 + 700 = 8000; minus
+  the credit note 100 = 7900, from 8 invoices.
+- 2025: 1000 + 1500 + 500 = 3000, from 3 invoices.
+- Change: 7900 - 3000 = 4900; 4900 / 3000 = 1.6333, so 163.3 %.
+- Months: Jun = 300 + 1200 - 100 = 1400; the other months are the single
+  invoice; Aug to Dec are 0. Check: 1000 + 500 + 2000 + 800 + 1500 + 1400 + 700 = 7900.
+
+### Fixed clock: 30 June 2026, 21:30 UTC, "last month"
+
+Athens is UTC+3 in summer, so the clock reads 1 July 00:30 there.
+
+- `greek-freelancer/get_revenue_summary.last-month-athens-july.json`:
+  Athens, so today is 1 July and last month is June (1 to 30 June):
+  300 + 1200 - 100 = 1400 from 2 invoices. June 2025 had none, so the change is
+  1400 and the percentage is null.
+- `greek-freelancer/get_revenue_summary.last-month-utc-june.json`:
+  UTC, so today is 30 June and last month is May: one invoice of 1500, the
+  cancelled 888 does not count. May 2025 had none.
+
+### Prompt 2, top clients, this year
+
+Per client, net, with the credit note taken off Nea Techni IKE:
+
+| Client         | Invoices            | Arithmetic                     | Total | Share              |
+| -------------- | ------------------- | ------------------------------ | ----- | ------------------ |
+| Nea Techni IKE | 4 (Jan Mar May Jul) | 1000 + 2000 + 1500 + 700 - 100 | 5100  | 5100 / 7900 = 64.6 |
+| Studio Delta   | 2 (Apr, 30 Jun)     | 800 + 1200                     | 2000  | 2000 / 7900 = 25.3 |
+| Kafe Anemos    | 2 (Feb, Jun)        | 500 + 300                      | 800   | 800 / 7900 = 10.1  |
+
+- `greek-freelancer/list_top_clients.this-year.json`: 5100 + 2000 + 800 = 7900,
+  so nothing is left over (0) and the top three share is 100.
+- `greek-freelancer/list_top_clients.limit-2.json`: with a limit of 2, the
+  rest is 7900 - (5100 + 2000) = 800 (10.1 %). `top3Share` is left out on
+  purpose: with a limit below 3 the tool sums only the rows it returns, so it
+  is not a top-three figure (open question for the tool, not locked here).
+
+### Prompt 3 on this company: VAT is owed too
+
+- `greek-freelancer/list_unpaid_invoices.gross.json`: five sent invoices are
+  open, none has a due date: Mar 2480 + May 1860 + 30 Jun 1488 + 1 Jul 868 +
+  Nov 2025 565 = 7261 gross (VAT included). The paid invoices and the draft are
+  out by status, although the paid ones still carry a balance. Late: 0.
+
+## Partial payments (no VAT, EUR, all issued 15 January 2026)
+
+Open invoices as (client, total, balance, due date):
+Alpha Foods 1000 / 400 / 20 Apr; Alpha Foods 900 / 900 / 1 Mar;
+Beta Labs 500 / 500 / 20 Jun; Beta Labs 800 / 300 / 30 May;
+Gamma Studio 250 / 250 / 15 Jul; Gamma Studio 600 / 600 / 14 Aug (published);
+Delta Oy 120 / 120 / no date. Not open: a paid 700 (balance 0) and a draft of 400.
+
+### Prompt 3, who owes me (15 July 2026, UTC)
+
+- `partial-payments/list_unpaid_invoices.all.json`
+- Owed is the balance, not the total: 900 + 400 + 300 + 500 + 250 + 600 + 120 = 3070
+  from 7 invoices.
+- Days late on 15 July: 1 Mar is 136 (31 + 30 + 31 + 30 + 14); 20 Apr is 86
+  (10 + 31 + 30 + 15); 30 May is 46 (31 + 15); 20 Jun is 25 (10 + 15). Due
+  today and later, or no date: not late.
+- Late: 900 + 400 + 300 + 500 = 2100 from 4 invoices.
+- Buckets: not due 250 + 600 = 850 (2); 1 to 30 days 500 (1); 31 to 60 days
+  300 (1); 61 to 90 days 400 (1); over 90 days 900 (1); no date 120 (1).
+  Check: 850 + 500 + 300 + 400 + 900 + 120 = 3070.
+- Oldest due date first: 900, 400, 300, 500, 250, 600, 120 (no date last).
+- Partial payment: the 1000 invoice shows 400, not 1000.
+- `partial-payments/get_revenue_summary.this-year.json`: revenue counts the
+  whole invoice, paid or not: 1000 + 500 + 800 + 250 + 600 + 120 + 900 + 700 = 4870
+  from 8 invoices (the draft is out). 2025 had none, so the percentage is null.
+
+### Fixed clock: 15 July 2026, 22:30 UTC, Athens
+
+- `partial-payments/list_unpaid_invoices.athens-next-day.json`: in Athens it is
+  16 July, so the invoice due 15 July is 1 day late. Late: 2100 + 250 = 2350
+  from 5 invoices. Buckets: not due 600 (1); 1 to 30 days 500 + 250 = 750 (2);
+  the rest as before. The total owed stays 3070. The input asks for late
+  invoices only: 5 rows, but the totals and buckets still cover all 7.

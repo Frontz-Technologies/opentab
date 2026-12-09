@@ -24,15 +24,12 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const origin =
-        process.env.NEXT_PUBLIC_APP_URL ||
-        (typeof window !== "undefined"
-          ? window.location.origin
-          : "http://localhost:3000");
+      // Relative: the server resolves it against APP_URL, so no
+      // server-only env var is needed in the browser.
       const wait = trackRetryAfter();
       const result = await authClient.requestPasswordReset({
         email,
-        redirectTo: `${origin}/reset-password`,
+        redirectTo: "/reset-password",
         fetchOptions: wait.fetchOptions,
       });
       // The limit applies to every address alike, so showing it tells

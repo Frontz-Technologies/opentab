@@ -22,13 +22,13 @@ export async function register() {
       throw new Error("ENCRYPTION_KEY must be a 32-byte hex string (64 chars)");
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
     if (isInsecureAppUrl(appUrl)) {
       console.warn(
-        `[security] NEXT_PUBLIC_APP_URL is ${appUrl}: plain HTTP on a ` +
+        `[security] OpenTab is configured for ${appUrl}: plain HTTP on a ` +
           "non-localhost host. Passwords, session cookies and tax-authority " +
           "keys cross the network unencrypted. Serve OpenTab over HTTPS " +
-          "through a reverse proxy (see README, 'HTTPS').",
+          "through a reverse proxy (see docs/self-hosting.md).",
       );
     }
 

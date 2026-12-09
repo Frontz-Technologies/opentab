@@ -110,19 +110,21 @@ opentab/
 4. **Configure environment**:
 
    ```bash
-   cp docker/.env.sample apps/web/.env
+   cp apps/web/.env.example apps/web/.env
    ```
 
    Edit `apps/web/.env` with your values:
 
-   | Variable                       | Description                                                                             | Example                                                       |
-   | ------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-   | `DATABASE_URL`                 | PostgreSQL connection string                                                            | `postgresql://opentab:opentab_dev@localhost:5432/opentab_dev` |
-   | `BETTER_AUTH_SECRET`           | Random string for session signing                                                       | Generate with `openssl rand -base64 48`                       |
-   | `NEXT_PUBLIC_APP_URL`          | Public URL of the app                                                                   | `http://localhost:3000`                                       |
-   | `EINVOICING_DIRECT_SUBMISSION` | Optional. `off` turns off direct submission to country e-invoicing systems (default on) | `off`                                                         |
+   | Variable                              | Description                                                                             | Example                                                       |
+   | ------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+   | `DATABASE_URL`                        | PostgreSQL connection string                                                            | `postgresql://opentab:opentab_dev@localhost:5432/opentab_dev` |
+   | `REDIS_URL`                           | Redis connection for the worker                                                         | `redis://localhost:6379`                                      |
+   | `BETTER_AUTH_SECRET`                  | Random string for session signing                                                       | Generate with `openssl rand -base64 48`                       |
+   | `APP_URL`                             | Browser origin of the app                                                               | `http://localhost:3000`                                       |
+   | `ENCRYPTION_KEY`, `AI_ENCRYPTION_KEY` | Two independent credential keys                                                         | Generate each with `openssl rand -hex 32`                     |
+   | `EINVOICING_DIRECT_SUBMISSION`        | Optional. `off` turns off direct submission to country e-invoicing systems (default on) | `off`                                                         |
 
-   See `docker/.env.sample` for all available options including email (Resend / SMTP) and Redis.
+   Export the same `DATABASE_URL` in the shell before running the schema command below. Start a local Redis instance before running the app.
 
 5. **Push the database schema**:
 
@@ -159,60 +161,20 @@ Leave these flags unset for any real-customer production deployment.
 
 #### Development
 
-One command to start everything — PostgreSQL, Redis, schema migration, and the dev server:
+From the repository root, start the dev server, worker and their dependencies:
 
 ```bash
-docker compose -f docker/docker-compose.dev.yml up
+cp docker/.env.dev.sample docker/.env
+docker compose -f docker/docker-compose.dev.yml --env-file docker/.env up --build
 ```
 
 Source code is mounted as a volume so changes are reflected immediately. Open [http://localhost:3000](http://localhost:3000).
 
 #### Production
 
-A production compose file is included with Caddy for automatic HTTPS:
-
-```bash
-cd docker
-cp .env.sample .env
-# Edit .env with production values (strong passwords, your domain, etc.)
-docker compose up -d --build
-```
-
-Services:
-
-- **app** — Next.js production server (auto-migrates DB on start)
-- **postgres** — PostgreSQL 16 with persistent volume
-- **redis** — Redis 7 with persistent volume
-- **caddy** — Reverse proxy with automatic HTTPS (ports 80/443)
-
-#### HTTPS
-
-Serve OpenTab over HTTPS. The recommended setup is a reverse proxy in front of the app that terminates TLS, with `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` set to the `https://` address.
-
-OpenTab still runs over plain HTTP, for example on a LAN at `http://nas.lan:3000`, but everything crosses the network unencrypted: passwords, session cookies and the tax-authority keys stored under Settings. In that case the app shows a warning banner on every page and logs a `[security]` warning at startup. `http://localhost` and `http://127.0.0.1` count as secure and show no warning.
-
-**Caddy** (bundled in `docker/docker-compose.yml`). Set `DOMAIN` in `docker/.env` to a public domain and Caddy gets a Let's Encrypt certificate. For a LAN-only host, Caddy can issue a certificate from its own local CA instead. Trust that CA on your devices:
-
-```caddyfile
-nas.lan {
-	tls internal
-	reverse_proxy app:3000
-}
-```
-
-**Traefik**. If Traefik already fronts your other services, add labels to the `app` service instead of running Caddy:
-
-```yaml
-app:
-  labels:
-    - traefik.enable=true
-    - traefik.http.routers.opentab.rule=Host(`opentab.example.com`)
-    - traefik.http.routers.opentab.entrypoints=websecure
-    - traefik.http.routers.opentab.tls.certresolver=letsencrypt
-    - traefik.http.services.opentab.loadbalancer.server.port=3000
-```
-
-Session cookies follow `NEXT_PUBLIC_APP_URL`: an `https://` URL gives `Secure` cookies, an `http://` URL gives non-`Secure` cookies so login works over plain HTTP. Change the URL when you add or remove the proxy.
+Follow the [self-hosting guide](docs/self-hosting.md) to start the production
+Compose stack with its background worker, provision your first owner, and set
+up HTTPS, upgrades and database recovery.
 
 ### Testing
 

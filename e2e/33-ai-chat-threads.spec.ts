@@ -2,10 +2,8 @@
 // approval card), the browser sends only the newest message, and threads can
 // be started, switched and deleted. The server answers from the scripted mock
 // model (OPENTAB_E2E_MOCK_MODEL=1); the marker in the prompt picks the script.
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
-
-type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
+import type { Page } from "@playwright/test";
+import { test, expect, waitForHydration } from "./fixtures";
 
 const DEFAULT_TEXT = "Hello from the mock model.";
 const EXPENSE_DESCRIPTION = "E2E mock expense";
@@ -28,6 +26,7 @@ const assistantBubbles = (page: Page) =>
 // Draft expenses the mock tool created, as listed on /expenses.
 async function countMockExpenses(page: Page): Promise<number> {
   await page.goto("/expenses");
+  await waitForHydration(page);
   await page.getByPlaceholder(/Search/i).fill(EXPENSE_DESCRIPTION);
   return page
     .locator(":is(tbody tr, .md\\:hidden a[href^='/expenses/']):visible")
@@ -35,32 +34,32 @@ async function countMockExpenses(page: Page): Promise<number> {
 }
 
 test.describe("AI chat threads", () => {
-  let session: Cookies = [];
-  // Keeps titles unique, since the test user is shared with other specs.
+  // Makes this test's titles distinct from each other.
   const tag = Date.now().toString(36);
 
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
-    session = await page.context().cookies();
-    await page.close();
+  // The chat needs the assistant switched on and a key stored for the org. Each
+  // test has a new org, so each one saves its own (the settings page hydrates
+  // late, so the step repeats until the save shows).
+  test.beforeEach(async ({ page, account, gotoReady }) => {
+    void account;
+    await gotoReady("/settings/integrations/ai");
+    await expect(async () => {
+      await page.getByRole("checkbox").first().check();
+      await page.getByLabel("API key").fill("e2e-dummy");
+      await page.getByRole("button", { name: "Save AI settings" }).click();
+      await expect(page.getByText("Settings saved.")).toBeVisible({
+        timeout: 3_000,
+      });
+    }).toPass();
+    await gotoReady("/dashboard");
   });
 
-  test.beforeEach(async ({ page }) => {
-    await page.context().addCookies(session);
-    await ensureLoggedIn(page);
-  });
-
-  test("a reload restores the conversation", async ({ page }) => {
+  test("a reload restores the conversation", async ({ page, reloadReady }) => {
     await openChat(page);
     await send(page, `restore me ${tag}`);
     await expect(assistantBubbles(page)).toHaveCount(1);
 
-    await page.reload();
+    await reloadReady();
     await openChat(page);
 
     await expect(page.getByText(`restore me ${tag}`)).toBeVisible();
@@ -94,6 +93,7 @@ test.describe("AI chat threads", () => {
 
   test("a pending approval survives a reload and runs exactly once", async ({
     page,
+    reloadReady,
   }) => {
     const listPage = await page.context().newPage();
     const before = await countMockExpenses(listPage);
@@ -102,7 +102,7 @@ test.describe("AI chat threads", () => {
     await send(page, `[e2e:expense] add an expense ${tag}`);
     await expect(page.getByText("Confirmation required")).toBeVisible();
 
-    await page.reload();
+    await reloadReady();
     await openChat(page);
     await expect(page.getByText("Confirmation required")).toBeVisible();
     expect(await countMockExpenses(listPage)).toBe(before);
@@ -112,7 +112,7 @@ test.describe("AI chat threads", () => {
     expect(await countMockExpenses(listPage)).toBe(before + 1);
 
     // After another reload the finished result is shown and nothing re-runs.
-    await page.reload();
+    await reloadReady();
     await openChat(page);
     await expect(page.getByText("Draft created.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
@@ -132,6 +132,10 @@ test.describe("AI chat threads", () => {
     await expect(assistantBubbles(page)).toHaveCount(1);
     await expect(page.getByText(`thread one ${tag}`)).toHaveCount(0);
 
+    // The history button is disabled while a reply streams; focus() does not wait.
+    await expect(
+      page.getByRole("button", { name: "Chat history" }),
+    ).toBeEnabled();
     // Picked with the keyboard: typing then continues in the message input.
     await page.getByRole("button", { name: "Chat history" }).focus();
     await page.keyboard.press("Enter");
@@ -145,10 +149,13 @@ test.describe("AI chat threads", () => {
     // Done with the keyboard: focus then lands in the message input.
     await page.getByRole("button", { name: "Delete chat" }).focus();
     await page.keyboard.press("Enter");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Delete chat" })
-      .focus();
+    const dialog = page.getByRole("dialog");
+    // The dialog moves focus to one of its own buttons when it opens. Wait for
+    // that, or it can take the focus back after we set it.
+    await expect(dialog.locator(":focus")).toHaveCount(1);
+    const confirm = dialog.getByRole("button", { name: "Delete chat" });
+    await confirm.focus();
+    await expect(confirm).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Ask a financial question")).toBeVisible();
     await expect(page.getByPlaceholder(/Ask about revenue/)).toBeFocused();
