@@ -1,10 +1,6 @@
-// Turns one stored issued myDATA credit note (types 5.1, 5.2, 11.4) into an
-// external credit note: a read-only copy of a document that was issued
-// somewhere else. One item per VAT rate with AADE's own VAT amount, the client
-// as a contact, and the link to the source row, all in one transaction. It
-// keeps the series and number AADE reports and never takes one from the app's
-// own sequence. Amounts stay positive, as for every credit note. Nothing here
-// submits, numbers, sends or cancels anything.
+// Turns one stored issued myDATA credit note (5.1, 5.2, 11.4) into an external
+// credit note: a read-only copy that keeps AADE's number and amounts, with one
+// item per VAT rate. Nothing here submits, numbers, sends or cancels anything.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -42,12 +38,7 @@ export function creditNoteIdempotencyKey(
     .digest("hex");
 }
 
-/**
- * The stored external invoice this credit note names in `correlatedInvoices`,
- * if any. It makes "a cancelled invoice that is credited in full" work in the
- * reports. Only an invoice of the org that was copied from the tax authority
- * counts.
- */
+/** The stored external invoice named in `correlatedInvoices`, if any. */
 async function correlatedInvoiceId(
   orgId: string,
   source: string,
@@ -73,13 +64,9 @@ async function correlatedInvoiceId(
 }
 
 /**
- * Creates the external credit note for an issued credit note document and
- * links the source row to it. The caller has already decided that this record
- * may become a credit note (a buildable type, no match, not cancelled).
- *
- * Money, all from the document and all in cents: `subtotal` is the net,
- * `taxAmount` the AADE VAT, `total` their sum. Status is `SENT`; a later
- * cancellation at the tax authority sets `CANCELLED`.
+ * Creates the external credit note and links the source row to it. The caller
+ * has decided that it may be built (a buildable type, no match, not cancelled).
+ * Amounts are the document's own, positive, in cents; status is `SENT`.
  *
  * Throws `BuildError("totals_mismatch")` when the line sums differ from the
  * document's own net and VAT by more than a cent,
