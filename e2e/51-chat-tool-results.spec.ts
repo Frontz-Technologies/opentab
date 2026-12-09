@@ -36,6 +36,7 @@ async function seedInvoice(page: Page) {
 async function seedExpense(page: Page) {
   await page.goto("/expenses");
   if ((await page.getByText(SUPPLIER).count()) > 0) return;
+  await createContact(page, { company: SUPPLIER, type: "supplier" });
   await page.goto("/expenses/new");
   await pickSupplier(page, SUPPLIER);
   await pickFirstCategory(page);
