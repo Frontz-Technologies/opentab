@@ -9,10 +9,11 @@ import { eq, and, asc } from "drizzle-orm";
 import { generatePdfFromHtml } from "./pdf";
 import { renderCreditNotePdfHtml } from "@/components/invoicing/credit-note-pdf-template";
 import type { RenderedPdf } from "./render-invoice-pdf";
+import { isExternalCreditNote } from "./assert-credit-note-not-external";
 
 /**
  * Renders a credit-note PDF. Returns null when the credit note does not
- * exist in the org. Throws when rendering fails.
+ * exist in the org, or was issued in another system. Throws when rendering fails.
  */
 export async function renderCreditNotePdf(
   orgId: string,
@@ -32,6 +33,9 @@ export async function renderCreditNotePdf(
   ]);
 
   if (!creditNote) return null;
+  // A PDF in this app's layout would look like a second legal document for
+  // something issued elsewhere.
+  if (isExternalCreditNote(creditNote)) return null;
 
   // Scope the parent-invoice lookup by orgId. creditNote.invoiceId
   // is a foreign-key field that the create/update flow does not

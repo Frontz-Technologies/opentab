@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import {
+  creditNotes,
   expenseAttachments,
   inboundDocuments,
   invoices,
@@ -16,21 +17,25 @@ async function linkedTo(
   tx: Tx,
   orgId: string,
   docId: string,
-  target: { expenseId: string } | { invoiceId: string },
+  target:
+    | { expenseId: string }
+    | { invoiceId: string }
+    | { creditNoteId: string },
 ): Promise<boolean> {
   const [row] = await tx
     .select({
       expenseId: inboundDocuments.matchedExpenseId,
       invoiceId: inboundDocuments.matchedInvoiceId,
+      creditNoteId: inboundDocuments.matchedCreditNoteId,
     })
     .from(inboundDocuments)
     .where(
       and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
     );
   if (!row) return false;
-  return "expenseId" in target
-    ? row.expenseId === target.expenseId
-    : row.invoiceId === target.invoiceId;
+  if ("expenseId" in target) return row.expenseId === target.expenseId;
+  if ("invoiceId" in target) return row.invoiceId === target.invoiceId;
+  return row.creditNoteId === target.creditNoteId;
 }
 
 /**
@@ -146,5 +151,46 @@ export async function linkDocumentToInvoice(
     .returning({ id: inboundDocuments.id });
   return (
     claimed.length > 0 || (await linkedTo(tx, orgId, docId, { invoiceId }))
+  );
+}
+
+/**
+ * Links a source row to a credit note of the same org. No file is attached.
+ * Like the invoice link it claims the row only while it is UNMATCHED.
+ * Returns false, changing nothing, when the credit note is not in the org or
+ * the row was ignored or linked elsewhere; linking again to the same credit
+ * note returns true.
+ */
+export async function linkDocumentToCreditNote(
+  tx: Tx,
+  orgId: string,
+  docId: string,
+  creditNoteId: string,
+  method: string,
+): Promise<boolean> {
+  const [creditNote] = await tx
+    .select({ id: creditNotes.id })
+    .from(creditNotes)
+    .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)));
+  if (!creditNote) return false;
+
+  const claimed = await tx
+    .update(inboundDocuments)
+    .set({
+      matchedCreditNoteId: creditNoteId,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      linkMethod: method,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.id, docId),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  return (
+    claimed.length > 0 || (await linkedTo(tx, orgId, docId, { creditNoteId }))
   );
 }
