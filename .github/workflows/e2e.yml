@@ -117,6 +117,17 @@ jobs:
           done
           echo "app did not become healthy"; cat app.log; exit 1
 
+      - name: Repeat changed specs
+        # A spec that passes only on a retry is flaky. Run the specs this pull
+        # request changes (and the specs that import a changed file) three times
+        # with no retries, so one bad run fails the check.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          pnpm e2e --only-changed="origin/$BASE_REF" --repeat-each=3 --retries=0 --pass-with-no-tests
+
       - name: Run Playwright
         run: pnpm e2e
 

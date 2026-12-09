@@ -123,6 +123,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Lint e2e
+        run: pnpm lint:e2e
+
       - name: Lint ceiling
         # Fails when warnings are above the --max-warnings ceiling. A PR that
         # removes warnings does not lower the ceiling: open PRs would then all
