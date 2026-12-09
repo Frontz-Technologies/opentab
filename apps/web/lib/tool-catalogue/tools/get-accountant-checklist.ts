@@ -129,7 +129,7 @@ export const getAccountantChecklist = defineCatalogueTool({
     };
     const exceptionRows: z.output<typeof outputSchema>["exceptions"]["rows"] =
       [];
-    // A stable order, so "the first 50" is the same on every call.
+    // A stable order, so "the first MAX_ROWS" is the same on every call.
     const ordered = [...checklist.exceptions].sort(
       (a, b) =>
         (a.date ?? "").localeCompare(b.date ?? "") ||

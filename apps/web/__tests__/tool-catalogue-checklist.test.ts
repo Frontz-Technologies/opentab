@@ -188,8 +188,8 @@ describe("get_accountant_checklist", () => {
   });
 
   it("stays under the 32 KB output cap with the longest names", async () => {
-    const name = "漢".repeat(80);
-    const number = "€".repeat(50);
+    const name = String.fromCodePoint(0x1f355).repeat(80);
+    const number = String.fromCodePoint(0x1f355).repeat(50);
     for (let i = 0; i < 20; i++) {
       await seedReceived(db, ORG_A, {
         expenseDate: "2026-09-10",
