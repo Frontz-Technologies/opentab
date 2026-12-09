@@ -142,7 +142,7 @@
         "clients": {
           "title": "Principales clientes",
           "other": "Otros clientes",
-          "shares": "Mayor cliente: {top1, number}% de los ingresos. Los 3 primeros: {top3, number}%."
+          "shares": "Mayor cliente: {top1}% de los ingresos. Los 3 primeros: {top3}%."
         },
         "unpaid": {
           "title": "Facturas impagadas",

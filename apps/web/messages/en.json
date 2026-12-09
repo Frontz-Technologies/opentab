@@ -142,7 +142,7 @@
         "clients": {
           "title": "Top clients",
           "other": "Other clients",
-          "shares": "Largest client: {top1, number}% of revenue. Top 3: {top3, number}%."
+          "shares": "Largest client: {top1}% of revenue. Top 3: {top3}%."
         },
         "unpaid": {
           "title": "Unpaid invoices",
