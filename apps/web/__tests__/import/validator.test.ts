@@ -25,7 +25,7 @@ describe("validateRows", () => {
   it("returns ok for a row that parses cleanly", () => {
     const rows = [{ firstName: "Ada", email: "ada@example.com" }];
     const mapping = { firstName: "firstName", email: "email" };
-    const results = validateRows(rows, mapping, descriptor, "org-1");
+    const results = validateRows(rows, mapping, descriptor, "org-1", "us");
     expect(results).toHaveLength(1);
     expect(results[0].kind).toBe("ok");
     if (results[0].kind === "ok") {
@@ -41,7 +41,7 @@ describe("validateRows", () => {
   it("returns blocked for a row missing a required field", () => {
     const rows = [{ firstName: "Ada", email: "" }];
     const mapping = { firstName: "firstName", email: "email" };
-    const results = validateRows(rows, mapping, descriptor, "org-1");
+    const results = validateRows(rows, mapping, descriptor, "org-1", "us");
     expect(results[0].kind).toBe("blocked");
     if (results[0].kind === "blocked") {
       expect(results[0].messages.join(" ")).toMatch(/email/i);
@@ -57,15 +57,15 @@ describe("validateRows", () => {
       email: "email",
       phone: null,
     };
-    const results = validateRows(rows, mapping, descriptor, "org-1");
+    const results = validateRows(rows, mapping, descriptor, "org-1", "us");
     expect(results[0].kind).toBe("ok");
   });
 
   it("each idempotency key is deterministic across runs", () => {
     const rows = [{ firstName: "Ada", email: "ada@example.com" }];
     const mapping = { firstName: "firstName", email: "email" };
-    const a = validateRows(rows, mapping, descriptor, "org-1");
-    const b = validateRows(rows, mapping, descriptor, "org-1");
+    const a = validateRows(rows, mapping, descriptor, "org-1", "us");
+    const b = validateRows(rows, mapping, descriptor, "org-1", "us");
     if (a[0].kind === "ok" && b[0].kind === "ok") {
       expect(a[0].idempotencyKey).toBe(b[0].idempotencyKey);
     }

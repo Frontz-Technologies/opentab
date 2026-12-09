@@ -1,10 +1,5 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
-import {
-  moneyString,
-  quantityString,
-  taxRateString,
-} from "@/lib/validation/money";
 
 // invoiceNumber is optional from v1.1 onward. Empty number → invoice
 // imports as DRAFT, opentab assigns the number on first publish using
@@ -24,16 +19,16 @@ export const invoiceRowSchema = z.object({
     .optional()
     .or(z.literal(""))
     .transform((v) => v || undefined),
-  total: moneyString,
+  total: z.string().regex(/^\d+(\.\d{1,2})?$/),
   currencyCode: z.string().length(3).default("EUR"),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   itemName: z.string().min(1),
-  quantity: quantityString,
-  unitPrice: moneyString,
-  taxRate: taxRateString,
+  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
+  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
   unit: z
     .string()
     .optional()
@@ -60,6 +55,7 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
     { name: "taxRate", required: true, type: "string" },
     { name: "unit", required: false, type: "string" },
   ],
+  amountFields: { total: 2, quantity: 4, unitPrice: 2, taxRate: 2 },
   aliases: {
     invoiceNumber: ["invoice number", "invoice_number", "number", "no", "ref"],
     issueDate: ["date", "issue date", "issue_date", "invoice date"],
@@ -93,7 +89,9 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
           "nonum",
           row.contactName.toLowerCase(),
           row.issueDate,
-          row.total,
+          // "100.00" and "100" are the same key, as before amounts were
+          // read strictly, so a re-import of an older file still dedupes.
+          Number(row.total).toString(),
         ],
 };
 

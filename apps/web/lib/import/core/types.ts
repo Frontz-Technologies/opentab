@@ -45,6 +45,10 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
     enum?: readonly string[];
   }>;
   aliases: AliasMap;
+  // Amount columns and their decimal places. The validator reads each one in
+  // the user's number format before the row schema runs, so the schema only
+  // ever sees "1234.56". A required one that is missing is a row error.
+  amountFields?: Record<string, 2 | 4>;
   // Per-row Zod schema. Unmapped optional fields default to null/empty
   // before parsing — handled in validator.ts.
   rowSchema: ZodSchema<T>;
