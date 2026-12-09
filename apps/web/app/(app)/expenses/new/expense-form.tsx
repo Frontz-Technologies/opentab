@@ -43,6 +43,7 @@ import {
   exitItemPreview,
   emptyReceiptOrigin,
   recordReceiptOrigin,
+  recordVatMatch,
   releaseSupplierPreview,
   removeReceiptValues,
   type PreviewableFieldName,
@@ -181,6 +182,35 @@ export function ExpenseForm({
 
   const selectedContact = contacts.find((c) => c.id === contactId);
 
+  // The read takes seconds; applyAutofill runs after it from the render in
+  // which the file was picked. Read the form as it is now, not as it was.
+  const latestForm = useRef({
+    contactId,
+    supplierName,
+    supplierVat,
+    expenseDate,
+    currencyCode,
+    description,
+    categoryId,
+    items,
+    dateTouched,
+    currencyTouched,
+  });
+  useEffect(() => {
+    latestForm.current = {
+      contactId,
+      supplierName,
+      supplierVat,
+      expenseDate,
+      currencyCode,
+      description,
+      categoryId,
+      items,
+      dateTouched,
+      currencyTouched,
+    };
+  });
+
   // Auto-promote to a matching contact when the VAT field exactly
   // matches one we've already saved. Runs both for typed VAT and for
   // VAT values that AI extraction or Business Lookup populate via the
@@ -200,6 +230,20 @@ export function ExpenseForm({
       if (cancelled) return;
       setVatMatchChecked(trimmed);
       if (match) {
+        const before = latestForm.current;
+        setReceiptOrigin((o) =>
+          recordVatMatch(o, {
+            before: {
+              supplierName: before.supplierName,
+              supplierVat: before.supplierVat,
+            },
+            match: {
+              contactId: match.id,
+              supplierName: match.displayName ?? "",
+              supplierVat: match.vatNumber ?? "",
+            },
+          }),
+        );
         setContactId(match.id);
         setSupplierName(match.displayName ?? "");
         setSupplierVat(match.vatNumber ?? "");
@@ -255,35 +299,6 @@ export function ExpenseForm({
       clearTimeout(timer);
     };
   }, [currencyCode, expenseDate, defaultCurrency]);
-
-  // The read takes seconds; applyAutofill runs after it from the render in
-  // which the file was picked. Read the form as it is now, not as it was.
-  const latestForm = useRef({
-    contactId,
-    supplierName,
-    supplierVat,
-    expenseDate,
-    currencyCode,
-    description,
-    categoryId,
-    items,
-    dateTouched,
-    currencyTouched,
-  });
-  useEffect(() => {
-    latestForm.current = {
-      contactId,
-      supplierName,
-      supplierVat,
-      expenseDate,
-      currencyCode,
-      description,
-      categoryId,
-      items,
-      dateTouched,
-      currencyTouched,
-    };
-  });
 
   function applyAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
@@ -857,7 +872,6 @@ export function ExpenseForm({
                     handleSupplierEdit("supplierVat");
                     setSupplierVat(e.target.value);
                   }}
-                  onFocus={() => handleExitFieldPreview("supplierVat")}
                   placeholder={tContacts("vatNumber")}
                   inputMode="text"
                 />

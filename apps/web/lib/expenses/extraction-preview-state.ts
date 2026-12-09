@@ -327,7 +327,63 @@ export function removeReceiptValues(input: {
   const written = new Map(origin.lineItems.map((it) => [it.id, it]));
   next.items = state.items.filter((it) => {
     const mine = written.get(it.id);
-    return !mine || JSON.stringify(mine) !== JSON.stringify(it);
+    return !mine || typedFieldsChanged(mine, it);
   });
   return next;
+}
+
+/** What the user types in a row. Totals are recalculated, e.g. when "inclusive tax" is ticked. */
+const TYPED_ITEM_FIELDS = [
+  "name",
+  "description",
+  "quantity",
+  "unitPrice",
+  "unit",
+  "taxRate",
+  "taxCategory",
+  "productId",
+] as const;
+
+function typedFieldsChanged(a: LineItem, b: LineItem): boolean {
+  return TYPED_ITEM_FIELDS.some((key) => a[key] !== b[key]);
+}
+
+/**
+ * The form switched to a saved contact because of the receipt's VAT. If the
+ * supplier was still the receipt's, that contact is the receipt's too.
+ */
+export function recordVatMatch(
+  origin: ReceiptOrigin,
+  input: {
+    before: { supplierName: string; supplierVat: string };
+    match: { contactId: string; supplierName: string; supplierVat: string };
+  },
+): ReceiptOrigin {
+  const { before, match } = input;
+  const wrote = (name: "supplierName" | "supplierVat") =>
+    origin.fields.has(name) ? origin.written[name] : "";
+  if (
+    !origin.fields.has("supplierVat") ||
+    origin.fields.has("contactId") ||
+    wrote("supplierName") !== before.supplierName ||
+    wrote("supplierVat") !== before.supplierVat
+  ) {
+    return origin;
+  }
+  return {
+    ...origin,
+    fields: new Set([
+      ...origin.fields,
+      "contactId",
+      "supplierName",
+      "supplierVat",
+    ]),
+    written: {
+      ...origin.written,
+      contactId: match.contactId,
+      supplierName: match.supplierName,
+      supplierVat: match.supplierVat,
+    },
+    snapshot: { contactId: "", ...origin.snapshot },
+  };
 }

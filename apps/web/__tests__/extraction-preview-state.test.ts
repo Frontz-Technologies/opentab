@@ -8,6 +8,7 @@ import {
   recordReceiptOrigin,
   emptyReceiptOrigin,
   removeReceiptValues,
+  recordVatMatch,
   type CurrentFormState,
   type ExtractedData,
   type PreviewableFieldName,
@@ -573,5 +574,39 @@ describe("removing the attachment", () => {
     });
     expect(next.contactId).toBe("c1");
     expect(next.supplierName).toBe("Shop A");
+  });
+
+  it("removes a line whose totals were only recalculated", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: {
+        ...state,
+        items: [{ ...item, taxAmount: "1.00", lineTotal: "9.00" }],
+      },
+      origin,
+    });
+    expect(next.items).toEqual([]);
+  });
+
+  it("clears the contact the form switched to for the receipt's VAT", () => {
+    const { state, origin } = read();
+    const matched = recordVatMatch(origin, {
+      before: {
+        supplierName: state.supplierName,
+        supplierVat: state.supplierVat,
+      },
+      match: { contactId: "c1", supplierName: "Saved Ltd", supplierVat: "EL1" },
+    });
+    const next = removeReceiptValues({
+      state: {
+        ...state,
+        contactId: "c1",
+        supplierName: "Saved Ltd",
+        supplierVat: "EL1",
+      },
+      origin: matched,
+    });
+    expect(next.contactId).toBe("");
+    expect(next.supplierName).toBe("");
   });
 });

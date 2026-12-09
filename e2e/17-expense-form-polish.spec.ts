@@ -247,6 +247,8 @@ test.describe("Expense form polish", () => {
     await readReceipt();
     await expect(vatInput()).toHaveValue("EL123456789");
 
+    // Focusing the VAT field must not take the receipt's VAT out of the preview.
+    await vatInput().click();
     await supplierInput().fill("Typed After Read");
     await expect(vatInput()).toHaveValue("");
     await page.getByRole("button", { name: "Apply", exact: true }).click();
@@ -256,11 +258,15 @@ test.describe("Expense form polish", () => {
   });
 
   test("a second receipt after removing the first does not mix with it", async () => {
-    await mockReceiptExtraction(page, readData);
+    const unitPrice = () => page.getByLabel("Unit price").first();
+    await mockReceiptExtraction(page, { ...readData, totalAmount: "12.40" });
     await page.goto("/expenses/new");
     await readReceipt();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(supplierInput()).toHaveValue("Receipt Shop");
+    await expect(unitPrice()).toHaveValue("12.40");
+    // Ticking the box recalculates the row without the user typing in it.
+    await page.locator("#usesInclusiveTax").click();
 
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(supplierInput()).toHaveValue("");
@@ -274,6 +280,7 @@ test.describe("Expense form polish", () => {
       vendorVat: "EL999999999",
       currency: "USD",
       description: "Second description",
+      totalAmount: "20.00",
     });
     await readReceipt();
     await page.getByRole("button", { name: "Apply", exact: true }).click();
@@ -284,6 +291,7 @@ test.describe("Expense form polish", () => {
       "Second description",
     );
     await expect(currencyButton("USD")).toBeVisible();
+    await expect(unitPrice()).toHaveValue("20.00");
   });
 
   test("removing the attachment keeps a description the user edited", async () => {
