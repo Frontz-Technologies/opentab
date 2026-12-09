@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 // Browsers only expose crypto.randomUUID in secure contexts (HTTPS or
 // localhost). A LAN install on plain HTTP, e.g. http://nas.lan:3000, has
@@ -15,14 +14,10 @@ test("line items can be added when crypto.randomUUID is missing", async ({
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
-  try {
-    await registerTestUser(page);
-  } catch {
-    await loginTestUser(page);
-  }
+  await signUp(page);
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
 
-  await page.goto("/invoices/new");
+  await goReady(page, "/invoices/new");
   const addItem = page.getByRole("button", { name: "Add item" });
   const itemNames = page.getByPlaceholder("Item", { exact: true });
 

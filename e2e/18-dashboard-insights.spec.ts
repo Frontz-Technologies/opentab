@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
 
 // Regression guard for the dashboard insight icon serialization.
 // InsightCard.icon is a `LucideIcon` (a function reference); the
@@ -12,18 +12,14 @@ import { registerTestUser, loginTestUser } from "./helpers";
 // it. This spec navigates to /dashboard, asserts no RSC serialization
 // errors land in the console, and confirms each insight card produced
 // by the server renders with a non-empty <svg> child.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Dashboard insights — RSC regression guard", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -31,7 +27,7 @@ test.describe("Dashboard insights — RSC regression guard", () => {
   });
 
   test("dashboard renders without RSC serialization errors", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await page.waitForLoadState("networkidle");
     // The Next.js error boundary fallback would render an "Application
     // error" surface if the RSC payload deserialization failed.
@@ -41,7 +37,7 @@ test.describe("Dashboard insights — RSC regression guard", () => {
   });
 
   test("insight cards render with valid lucide icons", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await page.waitForLoadState("networkidle");
 
     const cards = page.locator("[data-testid='insight-card']");
@@ -68,6 +64,7 @@ test.describe("Dashboard insights — RSC regression guard", () => {
       if (msg.type() === "error") errors.push(msg.text());
     });
     await page.reload();
+    await waitForHydration(page);
     await page.waitForLoadState("networkidle");
 
     const rscErrors = errors.filter((e) =>
