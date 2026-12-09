@@ -4,7 +4,7 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/documents";
 import { getSession } from "@/lib/session";
-import { todayInZone } from "@/lib/tool-catalogue";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
   defaultPeriod,
@@ -32,26 +32,29 @@ export default async function AccountantPage({
   const tNav = await getTranslations("nav");
   const tMailbox = await getTranslations("settings.mailbox");
 
-  const now = new Date();
+  // The user's own date (saved zone, else the country default), so the month
+  // turns at their midnight, not UTC's.
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
   const requested = (await searchParams).period;
   const period =
     typeof requested === "string" &&
     isValidPeriod(requested) &&
-    !isFuturePeriod(requested, now)
+    !isFuturePeriod(requested, today)
       ? requested
-      : defaultPeriod(now);
+      : defaultPeriod(today);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const format = await getUserFormatPrefs(session);
-  const [checklist, scorecard, packages, liveShares, mailbox] =
+  const [checklist, scorecard, packages, liveShares, mailbox, format] =
     await Promise.all([
       getMonthChecklist(session.org.id, period),
-      getScorecard(session.org.id, todayInZone(now, format.timeZone)),
+      getScorecard(session.org.id, today),
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
       session.role === "owner" || session.role === "admin"
         ? getMailboxAccountView(session.org.id)
         : null,
+      getUserFormatPrefs(session),
     ]);
   const building = packages.some((p) => p.status === "building");
 
@@ -83,7 +86,7 @@ export default async function AccountantPage({
         )}
         <p className="text-sm text-on-surface-variant">{t("subtitle")}</p>
         <div className="flex flex-wrap items-end gap-4">
-          <PeriodPicker period={period} max={now.toISOString().slice(0, 7)} />
+          <PeriodPicker period={period} max={today.slice(0, 7)} />
           <BuildButton period={period} building={building} />
         </div>
         <ChecklistSection checklist={checklist} />

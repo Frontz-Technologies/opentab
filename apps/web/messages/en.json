@@ -648,6 +648,22 @@
     "modelHintMistral": "Use Mistral model IDs, for example mistral-small-latest.",
     "modelHintRequestyEu": "Use model IDs ending in @eu to keep processing in the EU.",
     "modelHintCustom": "Use the model ID your endpoint expects.",
+    "privacy": {
+      "title": "What goes to the AI provider",
+      "chatTitle": "Chat",
+      "chat": "Each message sends the whole saved conversation to the provider, with your organisation's name, country, currency, fiscal-year start month, your language and today's date. It also sends what the assistant looks up to answer, such as client names with totals, category totals, VAT and unpaid totals, draft details, and the invoices and expenses it finds, with their numbers, names and amounts.",
+      "receiptsTitle": "Receipts",
+      "receipts": "The receipt file and the names of your expense categories.",
+      "mailTitle": "Mail documents",
+      "mail": "Only the attachment file. Mail text, subjects and senders are never sent.",
+      "csvTitle": "CSV import",
+      "csv": "The column names and the import type, with up to 3 sample values per column, each cut to 32 characters, for up to 25 columns that could not be matched. Samples can contain names, emails or VAT numbers. Column names are sent as written in the first row. This starts by itself right after you upload a file.",
+      "offTitle": "When the switch is off",
+      "offNoKey": "None of your data is sent while \"Enable AI assistant\" is off.",
+      "offEnvKey": "This deployment sets its own AI key, so chat and receipt reading still use it while the switch is off. Column suggestions and mail reading follow the switch once AI settings are saved.",
+      "euTitle": "Keeping processing in the EU",
+      "eu": "Choose the \"Requesty EU\" provider and use model IDs ending in @eu."
+    },
     "testError": {
       "unreachable": "Could not reach the endpoint. Check the base URL and that the server is running.",
       "auth_failed": "The endpoint rejected the API key.",
