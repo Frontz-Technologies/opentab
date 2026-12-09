@@ -81,6 +81,7 @@ describe("values the schema forbids are still skipped", () => {
         mark: "999000000030",
         paths: ["invoiceDetails[0].vatAmount"],
         reasons: [reason],
+        issueDate: "2025-06-01",
       },
     ]);
   });

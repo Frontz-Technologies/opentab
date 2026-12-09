@@ -17,8 +17,10 @@ import {
   withStartDate,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import {
+  catchUpFromStart,
   isExhausted,
   nextCursorAfterPage,
+  noteReplay,
   recordAttempt,
   restartFromGivenUp,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/cursor-advance";
@@ -274,5 +276,60 @@ describe("restartFromGivenUp", () => {
 
   it("goes down to zero for MARK 1", () => {
     expect(restartFromGivenUp(given({ "1": 5 }, "100")).baselineMark).toBe("0");
+  });
+});
+
+describe("replayFrom", () => {
+  it("parses a cursor saved before the field existed, with the key absent", () => {
+    const { replayFrom: _unused, ...legacy } = base();
+    const parsed = parseCursor(legacy);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.replayFrom).toBeUndefined();
+    expect("replayFrom" in parsed!).toBe(false);
+  });
+
+  it("starts empty and is cleared by a rescan", () => {
+    expect(base().replayFrom).toBeNull();
+    const c = { ...base(), replayFrom: "7", baselineMark: "50" };
+    expect(withStartDate(c, "2025-01-01").replayFrom).toBeNull();
+    expect(withStartDate(c, "2026-02-01").replayFrom).toBe("7");
+  });
+
+  it("keeps the smallest MARK that could not be read", () => {
+    const a = noteReplay(base(), BIGGER);
+    expect(a.replayFrom).toBe(BIGGER);
+    expect(noteReplay(a, BIG).replayFrom).toBe(BIG);
+    expect(noteReplay(noteReplay(a, BIG), BIGGER).replayFrom).toBe(BIG);
+  });
+
+  it("the catch-up reads from zero once and saves replayFrom null", () => {
+    const { replayFrom: _unused, ...legacy } = base();
+    const stored = parseCursor({ ...legacy, baselineMark: "50" })!;
+    const c = catchUpFromStart(stored);
+    expect(c.baselineMark).toBe("0");
+    expect(c.continuation).toBeNull();
+    expect(c.replayFrom).toBeNull();
+    // Carried through the page save, so it is not repeated.
+    const next = nextCursorAfterPage(c, {
+      continuation: null,
+      marks: ["60"],
+      partial: false,
+      nowMs: NOW,
+    });
+    expect(next.cursor.replayFrom).toBeNull();
+    expect(next.cursor.baselineMark).toBe("60");
+  });
+
+  it("Sync now goes below replayFrom and clears it", () => {
+    const c = { ...base(), baselineMark: "90", replayFrom: "40" };
+    const r = restartFromGivenUp(c);
+    expect(r.baselineMark).toBe("39");
+    expect(r.replayFrom).toBeNull();
+    expect(r.continuation).toBeNull();
+  });
+
+  it("Sync now with a replay point above the baseline leaves the baseline", () => {
+    const c = { ...base(), baselineMark: "10", replayFrom: "40" };
+    expect(restartFromGivenUp(c).baselineMark).toBe("10");
   });
 });

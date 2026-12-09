@@ -100,12 +100,43 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   const gaveUp = Object.keys(cursor.attempts).filter((m) =>
     isExhausted(cursor, m),
   );
-  const cleared = { ...cursor, attempts: {} };
-  const smallest = minMark(gaveUp);
+  // A record that is still unreadable sets `replayFrom` again as it is met.
+  const cleared = { ...cursor, attempts: {}, replayFrom: null };
+  const smallest = minMark(
+    cursor.replayFrom ? [...gaveUp, cursor.replayFrom] : gaveUp,
+  );
   if (smallest === null) return cleared;
   const below = (BigInt(smallest) - BigInt(1)).toString();
   if (compareMark(below, cursor.baselineMark) >= 0) return cleared;
   return { ...cleared, baselineMark: below, continuation: null };
+}
+
+/**
+ * A cursor saved before `replayFrom` existed may have lost records that were
+ * set aside as unreadable. It reads the whole history once, from "0" and with
+ * GET requests only, like "Read history again". `replayFrom: null` is saved
+ * with the first page, so this happens once.
+ */
+export function catchUpFromStart(cursor: MydataCursor): MydataCursor {
+  return {
+    ...cursor,
+    baselineMark: "0",
+    maxMarkSeen: "0",
+    continuation: null,
+    partial: false,
+    attempts: {},
+    replayFrom: null,
+  };
+}
+
+/** Remember the smallest MARK that could not be read. */
+export function noteReplay(cursor: MydataCursor, mark: string): MydataCursor {
+  const smallest = minMark(
+    cursor.replayFrom ? [cursor.replayFrom, mark] : [mark],
+  );
+  return smallest === cursor.replayFrom
+    ? cursor
+    : { ...cursor, replayFrom: smallest };
 }
 
 export function isExhausted(cursor: MydataCursor, mark: string): boolean {

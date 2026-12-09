@@ -131,6 +131,7 @@ describe("non-numeric MARK values reject only their record", () => {
         mark: null,
         paths: ["mark"],
         reasons: [null],
+        issueDate: "2025-03-14",
       },
     ]);
   });

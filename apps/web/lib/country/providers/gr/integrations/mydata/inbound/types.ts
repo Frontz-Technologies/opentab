@@ -44,6 +44,8 @@ export interface RejectedRecord {
   paths: string[];
   /** Why each path failed, in the same order; null when the failure is not an amount check (for example a bad MARK). */
   reasons: (AmountReason | null)[];
+  /** The invoice's issue date, only when it is itself a valid date. */
+  issueDate?: string;
 }
 
 export interface RequestedDocPage {

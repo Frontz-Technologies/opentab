@@ -8,7 +8,7 @@ import {
   paymentMethodDocSchema,
 } from "./schema-events";
 import { invoiceSchema } from "./schema-invoice";
-import { isBlank, markString } from "./schema-common";
+import { isBlank, isoDate, markString } from "./schema-common";
 import { AMOUNT_REASONS, type AmountReason } from "./xsd-numbers";
 import { treeToObject, type ObjectValue } from "./tree-to-object";
 import type {
@@ -36,6 +36,13 @@ function pathOf(issuePath: PropertyKey[]): string {
     .map((p) => (typeof p === "number" ? `[${p}]` : String(p)))
     .join(".")
     .replace(/\.\[/g, "[");
+}
+
+/** The issue date of a raw invoice, when it is a valid date. */
+function issueDateOf(raw: unknown): string | null {
+  if (!isObjectMap(raw) || !isObjectMap(raw.invoiceHeader)) return null;
+  const parsed = isoDate.safeParse(raw.invoiceHeader.issueDate);
+  return parsed.success ? parsed.data : null;
 }
 
 /** The amount reason code an issue carries, or null for any other failure. */
@@ -103,6 +110,7 @@ function readList<S extends z.ZodType>(
         ? (raw.mark ?? raw.invoiceMark)
         : undefined;
       const mark = markString.safeParse(markCandidate);
+      const issueDate = issueDateOf(raw);
       const byPath = new Map<string, AmountReason | null>();
       for (const issue of parsed.error.issues) {
         const path = pathOf(issue.path);
@@ -115,6 +123,7 @@ function readList<S extends z.ZodType>(
         mark: mark.success ? mark.data : null,
         paths: [...byPath.keys()],
         reasons: [...byPath.values()],
+        ...(issueDate ? { issueDate } : {}),
       });
     } catch {
       // Safety net: whatever went wrong, only this record is set aside. The

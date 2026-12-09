@@ -5,7 +5,12 @@
 
 import { addFailed, addIgnored, addRejected } from "./counts";
 import type { MydataCursor } from "./cursor";
-import { clearAttempt, isExhausted, recordAttempt } from "./cursor-advance";
+import {
+  clearAttempt,
+  isExhausted,
+  noteReplay,
+  recordAttempt,
+} from "./cursor-advance";
 import { IGNORE_REASON } from "./document-policy";
 import {
   applyCancellation,
@@ -133,8 +138,16 @@ export async function processPage(
 
   // Rejected by the parser: counted with MARK and schema path only.
   for (const r of page.rejected) {
+    // Issued before the start date: not wanted anyway, so not "unreadable".
+    if (r.issueDate && r.issueDate < ctx.startDate) {
+      ctx.counts.beforeStart++;
+      if (r.mark) state.marks.push(r.mark);
+      continue;
+    }
     addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list, r.reasons[0]);
     noteEventMark(state, r.mark ?? undefined);
+    // The baseline moves past it; "Sync now" reads again from this MARK.
+    if (r.mark) state.cursor = noteReplay(state.cursor, r.mark);
   }
   return state;
 }
