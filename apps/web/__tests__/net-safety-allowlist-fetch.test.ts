@@ -134,6 +134,7 @@ describe("safeFetch with an allowlist", () => {
     "fe80::1",
     "100.100.100.200",
     "fd00:ec2::254",
+    "fd00:ec2::23",
     "fd20:ce::254",
     "fd00:c1::a9fe:a9fe",
     "0.0.0.0",
@@ -153,12 +154,12 @@ describe("safeFetch with an allowlist", () => {
     expect(calls()).toHaveLength(0);
   });
 
-  it("refuses a listed IP literal that is link-local at request time", async () => {
-    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "127.0.0.1:8081");
-    await expect(
-      safeFetch("http://169.254.169.254:8081/x", OPTS),
-    ).rejects.toThrow(SafeFetchError);
-    expect(calls()).toHaveLength(0);
+  it("reaches a listed host on a private address and pins it", async () => {
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "private.test:443");
+    answerWith(response(200));
+    const res = await safeFetch("https://private.test/x", OPTS);
+    expect(res.status).toBe(200);
+    expect(pinnedAddress(calls()[0])).toBe("10.0.0.5");
   });
 
   it("follows a redirect between two listed hosts", async () => {

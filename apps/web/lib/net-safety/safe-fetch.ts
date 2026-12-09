@@ -37,7 +37,7 @@ export interface SafeFetchOptions {
    */
   allowPrivate?: boolean;
   /**
-   * Ports a URL may use (a URL with no port counts as 443). Checked on the
+   * Ports a URL may use (a URL with no port counts as 80 for http and 443 for https). Checked on the
    * first URL and on every redirect hop, before any DNS lookup or connection.
    * Not set: any port is allowed.
    */

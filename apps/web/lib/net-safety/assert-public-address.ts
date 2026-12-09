@@ -60,6 +60,7 @@ export function isPublicIp(ip: string): boolean {
 // (the IPv6 endpoints of the large cloud providers are unique-local
 // addresses). The IPv4 ones are
 // link-local or carrier-grade NAT, which private mode never opens.
+const METADATA_PREFIX_V6 = ipaddr.IPv6.parse("fd00:ec2::");
 const METADATA_ADDRESSES = new Set([
   "fd00:ec2::254",
   "fd20:ce::254",
@@ -101,6 +102,12 @@ export function isAllowedInPrivateMode(ip: string): boolean {
     }
   }
   if (METADATA_ADDRESSES.has(addr.toString())) return false;
+  if (
+    addr.kind() === "ipv6" &&
+    (addr as ipaddr.IPv6).match(METADATA_PREFIX_V6, 32)
+  ) {
+    return false;
+  }
   return PRIVATE_MODE_RANGES.has(addr.range());
 }
 
