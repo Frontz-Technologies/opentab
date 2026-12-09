@@ -3,6 +3,7 @@ import { creditNotes, invoiceSequences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
+import { assertCreditNoteNotExternal } from "@/lib/invoicing/assert-credit-note-not-external";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type DbOrTx = Db | Transaction;
@@ -38,7 +39,10 @@ export async function assignCreditNoteNumberIfMissing(
 
   return await dbInstance.transaction(async (tx) => {
     const [row] = await tx
-      .select({ creditNoteNumber: creditNotes.creditNoteNumber })
+      .select({
+        creditNoteNumber: creditNotes.creditNoteNumber,
+        origin: creditNotes.origin,
+      })
       .from(creditNotes)
       .where(
         and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)),
@@ -50,6 +54,8 @@ export async function assignCreditNoteNumberIfMissing(
         `assignCreditNoteNumberIfMissing: credit note ${creditNoteId} not found in org ${orgId}`,
       );
     }
+    // A document issued elsewhere keeps the number it has, or none.
+    assertCreditNoteNotExternal(row);
     if (row.creditNoteNumber !== null) {
       return row.creditNoteNumber;
     }

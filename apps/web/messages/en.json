@@ -101,6 +101,7 @@
       "created": "Draft created. You can find it in the list.",
       "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
+      "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
       "state": {
         "input-streaming": "Preparing",
@@ -594,7 +595,7 @@
     "description": "Connect external services to your organisation.",
     "backToIntegrations": "Integrations",
     "mydataName": "myDATA (AADE)",
-    "mydataDescription": "Greek e-invoicing. Transmits invoices to AADE automatically.",
+    "mydataDescription": "Greek e-invoicing (myDATA). Syncs the invoices and expenses recorded there.",
     "aiName": "AI Assistant",
     "aiDescription": "AI-powered financial insights and chat assistant",
     "connected": "Connected",
@@ -1324,6 +1325,7 @@
     "invoiceCount": "Invoices",
     "client": "Client",
     "category": "Category",
+    "uncategorized": "Uncategorized",
     "amount": "Amount",
     "percentage": "%"
   },
