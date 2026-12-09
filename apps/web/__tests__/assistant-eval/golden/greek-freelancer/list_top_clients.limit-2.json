@@ -1,0 +1,18 @@
+{
+  "tool": "list_top_clients",
+  "fixture": "greek-freelancer",
+  "input": { "period": "this_year", "limit": 2 },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "total": 7900,
+    "clients": [
+      { "name": "Nea Techni IKE", "total": 5100 },
+      { "name": "Studio Delta", "total": 2000 }
+    ],
+    "otherTotal": 800,
+    "otherShare": 10.1,
+    "top1Share": 64.6,
+    "top3Share": 89.9
+  }
+}
