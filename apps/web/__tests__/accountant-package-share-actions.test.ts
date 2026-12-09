@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
@@ -316,6 +316,27 @@ describe("share actions", () => {
       }
       expect(refused).toEqual({ success: false, error: "orgLimit" });
       expect(sendEmailMock).toHaveBeenCalledTimes(10);
+    });
+
+    it("counts only the last hour toward the org limit", async () => {
+      const org = await seedOrgWithUser(db, "act-hour");
+      as(org);
+      for (let i = 0; i < 4; i++) {
+        const { pkg, res } = await newShare(org);
+        for (let j = 0; j < 3 && i * 3 + j < 10; j++) {
+          expect((await send(pkg.id, res.token)).success).toBe(true);
+        }
+      }
+      const { pkg, res } = await newShare(org);
+      expect(await send(pkg.id, res.token)).toEqual({
+        success: false,
+        error: "orgLimit",
+      });
+      await db
+        .update(activities)
+        .set({ createdAt: sql`now() - interval '61 minutes'` })
+        .where(eq(activities.orgId, org.orgId));
+      expect((await send(pkg.id, res.token)).success).toBe(true);
     });
 
     it("a new link does not reset the count of emails of the package", async () => {
