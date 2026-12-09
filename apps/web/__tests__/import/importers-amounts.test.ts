@@ -192,6 +192,19 @@ describe("quantity and tax rate", () => {
     },
   );
 
+  it.each([
+    ["2.500", "eu"],
+    ["1,000", "us"],
+  ] as const)(
+    "asks about a tax rate of %s (%s), not 'more than 100'",
+    (rate, f) => {
+      const r = run(invoicesImporter, { ...invoiceBase, taxRate: rate }, f);
+      expect(r.kind === "blocked" && r.messages).toEqual([
+        texts.ambiguous("taxRate", rate),
+      ]);
+    },
+  );
+
   it("reads a quantity of 1.5 in us format", () => {
     const us = run(invoicesImporter, { ...invoiceBase, quantity: "1.5" });
     expect(us.kind === "ok" && us.data.quantity).toBe("1.5");
