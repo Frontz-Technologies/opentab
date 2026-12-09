@@ -8,6 +8,7 @@ import { z } from "zod";
 const meta = z.object({
   currency: z.string().length(3),
   timeZone: z.string(),
+  asOfDate: z.iso.date(),
   basis: z.object({
     dateField: z.string(),
     amounts: z.string(),

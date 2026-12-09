@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . --max-warnings 151 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint": "eslint . --max-warnings 150 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:quality": "eslint -c eslint.quality.config.mjs .",
     "test": "vitest run",
     "worker": "tsx --conditions=react-server ./worker.ts",

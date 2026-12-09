@@ -7,13 +7,12 @@ import {
   streamText,
 } from "ai";
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
-import { isFeatureEnabled } from "@/lib/ai";
+import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { createTools } from "@/lib/ai/tools";
-import { dropUnknownToolParts } from "@/lib/ai/drop-unknown-tool-parts";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { getSession } from "@/lib/session";

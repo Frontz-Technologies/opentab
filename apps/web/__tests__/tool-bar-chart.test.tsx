@@ -67,4 +67,16 @@ describe("ToolBarChart", () => {
     expect(cols).toHaveLength(3);
     expect(new Set(cols.map((r) => r.x)).size).toBe(3);
   });
+
+  it("keeps the figures for screen readers outside the image role", () => {
+    const { container } = render(
+      <ToolBarChart data={data} currency="EUR" title="By month" />,
+    );
+    const image = container.querySelector('[role="img"]');
+    const list = container.querySelector("ul.sr-only");
+    expect(image).not.toBeNull();
+    expect(list).not.toBeNull();
+    expect(image!.contains(list)).toBe(false);
+    expect(list!.textContent).toContain("Acme Ltd");
+  });
 });

@@ -114,7 +114,7 @@
         "get_vat_position": "Θέση ΦΠΑ",
         "get_sync_status": "Κατάσταση συγχρονισμού συνδέσεων",
         "search_documents": "Αναζήτηση εγγράφων",
-        "get_tax_set_aside": "Εκτίμηση φόρου προς παράκρατηση"
+        "get_tax_set_aside": "Εκτίμηση φόρου που πρέπει να κρατήσετε στην άκρη"
       },
       "card": {
         "unnamedClient": "Πελάτης χωρίς όνομα",
@@ -136,7 +136,7 @@
           "title": "Έσοδα",
           "invoices": "{count, plural, one {# τιμολόγιο} other {# τιμολόγια}}",
           "comparison": "Ίδιες ημερομηνίες έναν χρόνο πριν ({start} έως {end}): {total}.",
-          "delta": "Μεταβολή {percent, number}%.",
+          "delta": "Μεταβολή {percent}%.",
           "noComparison": "Δεν υπάρχει βάση σύγκρισης."
         },
         "clients": {
@@ -146,6 +146,7 @@
         },
         "unpaid": {
           "title": "Απλήρωτα τιμολόγια",
+          "asOf": "Έως {date}",
           "summary": "{count, plural, one {# τιμολόγιο} other {# τιμολόγια}}, {overdueCount} ληξιπρόθεσμα ({overdue})",
           "due": "λήξη {date}",
           "noDue": "χωρίς ημερομηνία λήξης",

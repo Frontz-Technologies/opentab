@@ -18,8 +18,13 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
   const numberFormat = useNumberFormat();
   const { currency } = data.meta;
   const money = (v: number) => formatMoney(v, currency, { numberFormat });
+  const day = (iso: string) =>
+    format.dateTime(new Date(`${iso}T00:00:00Z`), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
   const rows = data.invoices.slice(0, SHOWN_ROWS);
-  const hidden = data.page.total - rows.length;
+  const hidden = data.totals.count - rows.length;
   const buckets = data.ageing
     .filter((a) => a.count > 0 && t.has(`unpaid.bucket.${a.bucket}`))
     .map((a) => ({
@@ -30,6 +35,9 @@ export function UnpaidCard({ data }: { data: z.output<typeof unpaidView> }) {
   return (
     <CardShell title={t("unpaid.title")} meta={data.meta}>
       <div>
+        <p className="text-xs text-on-surface/60">
+          {t("unpaid.asOf", { date: day(data.meta.asOfDate) })}
+        </p>
         <p className="text-lg font-semibold tabular-nums text-on-surface sm:text-2xl">
           {money(data.totals.outstanding)}
         </p>
