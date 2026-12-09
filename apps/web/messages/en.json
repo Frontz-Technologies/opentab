@@ -1804,6 +1804,22 @@
       "unavailable": "{count, plural, one {# issued document from the tax office has no file available. There is nothing to add for it.} other {# issued documents from the tax office have no file available. There is nothing to add for them.}}",
       "unnamed": "Unnamed document"
     },
+    "scorecard": {
+      "title": "Documents scorecard",
+      "empty": "No expenses yet in the last 6 months. Documents that arrive from your tax authority or mailbox show up here.",
+      "month": "Month",
+      "arrived": "Arrived by themselves",
+      "entered": "Entered by you",
+      "share": "Share",
+      "open": "Still open",
+      "arrivedOf": "{arrived} of {total}",
+      "streak": "{count, plural, one {# month} other {# months}} in a row with no received document missing its file.",
+      "openFlags": "{count, plural, one {# open flag} other {# open flags}} not tied to a month. See Documents.",
+      "arrivedHelp": "Arrived by themselves: expenses created from a tax authority or mailbox document. Recurring expenses are left out.",
+      "enteredHelp": "Entered by you: expenses typed in, uploaded or forwarded by you.",
+      "openHelp": "Still open: items to do as of today, the same list as the Documents page.",
+      "inProgressHelp": "* The month in progress. It does not count toward the streak."
+    },
     "section": {
       "issued": "Issued",
       "received": "Received",
