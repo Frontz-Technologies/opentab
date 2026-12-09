@@ -4,6 +4,7 @@ import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
+import { ToolResultCard } from "@/components/ai/tool-results";
 
 type AiToolResultProps = {
   part: ToolUIPart | DynamicToolUIPart;
@@ -50,7 +51,7 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
   const showName =
     isWriteTool && (part.state !== "output-error" || unknownOutcome);
 
-  return (
+  const plain = (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-on-surface/50">
@@ -62,10 +63,23 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
       </div>
       {showName ? (
         <p className="mt-1 text-sm font-medium text-on-surface">
-          {formatToolName(toolName)}
+          {t.has(`names.${toolName}`)
+            ? t(`names.${toolName}`)
+            : formatToolName(toolName)}
         </p>
       ) : null}
       {body ? <p className="mt-3 text-sm text-on-surface/80">{body}</p> : null}
     </div>
   );
+
+  if (part.state === "output-available" && !isWriteTool) {
+    return (
+      <ToolResultCard
+        toolName={toolName}
+        output={part.output}
+        fallback={plain}
+      />
+    );
+  }
+  return plain;
 }

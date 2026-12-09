@@ -49,11 +49,36 @@ test.describe("AI chat tool results", () => {
 
     const bubble = page.getByTestId("ai-assistant-message").last();
     await expect(bubble).toContainText(/Total: \d/);
-    await expect(bubble).toContainText("Data loaded from your books");
+    const card = bubble.getByTestId("tool-card");
+    await expect(card).toContainText("Revenue");
+    await expect(card).toContainText("Source:");
+    await expect(card.getByTestId("tool-bar-chart")).toBeVisible();
+    // The axis is drawn, not only the wrapper.
+    await expect(
+      card.locator(".recharts-xAxis .recharts-cartesian-axis-tick").first(),
+    ).toBeVisible();
     await expect(bubble).not.toContainText(
       /get_revenue_summary|revenue summary/i,
     );
     await expect(bubble.locator("pre")).toHaveCount(0);
+  });
+
+  test("the card fits a phone screen", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await openChat(page);
+    await send(page, "[e2e:tool:get_revenue_summary] how much?");
+
+    const card = page
+      .getByTestId("ai-assistant-message")
+      .last()
+      .getByTestId("tool-card");
+    await expect(card).toContainText("Revenue");
+    const box = await card.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
   });
 
   test("a failing tool shows one neutral line and no error text", async ({
