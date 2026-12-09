@@ -12,12 +12,7 @@ import { matchIssuedCreditNote } from "./match-credit-note";
 import type { IngestOptions } from "./ingest";
 import type { IngestOutcome } from "./types";
 
-/**
- * Settles a stored issued credit note row: 1) same number, tax ID and total as
- * one the user typed in or imported: link it; 2) same number or a likely copy:
- * flag it for a person; 3) cancelled before it was seen: ignore it; 4) build
- * the external credit note. Only an issued row is built.
- */
+/** Link, flag, ignore or build one issued credit note row; only an issued row is built. */
 export async function settleCreditNote(
   orgId: string,
   row: InboundDocument,
