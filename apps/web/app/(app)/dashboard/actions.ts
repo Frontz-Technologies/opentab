@@ -27,7 +27,7 @@ import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
 import { loadVatCardData } from "./vat-card-data";
 
-/** Every client is read, so the shares do not depend on how many the chart shows. */
+/** Most clients read, so shares do not depend on how many the chart shows. Past it, the smallest drop out. */
 const ALL_CLIENTS = 10_000;
 const CHART_CLIENTS = 10;
 
