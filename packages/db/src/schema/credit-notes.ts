@@ -77,9 +77,8 @@ export const creditNotes = pgTable(
     // issued in another system (synced from the tax authority), never
     // numbered, sent, cancelled or submitted here.
     origin: varchar("origin", { length: 20 }).notNull().default("opentab"),
-    // Per-org dedup key for CSV imports. Null for any credit note
-    // not created via /import/credit-notes; partial unique index
-    // below.
+    // Per-org dedup key for CSV imports and synced credit notes. Null
+    // for any other credit note; partial unique index below.
     importIdempotencyKey: varchar("import_idempotency_key", { length: 64 }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
+  CREDIT_NOTE_REASON,
   CREDIT_NOTE_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   creditNoteItems,
@@ -68,7 +69,8 @@ async function correlatedInvoiceId(
  * has decided that it may be built (a buildable type, no match, not cancelled).
  * Amounts are the document's own, positive, in cents; status is `SENT`.
  *
- * Throws `BuildError("totals_mismatch")` when the line sums differ from the
+ * Throws `BuildError("currency_not_eur")` for a document in another
+ * currency, `BuildError("totals_mismatch")` when the line sums differ from the
  * document's own net and VAT by more than a cent,
  * `BuildError("number_conflict")` when another credit note took the number
  * meanwhile, and `BuildError("org_currency_not_eur")` for an organisation on
@@ -81,6 +83,9 @@ export async function buildExternalCreditNote(
 ): Promise<{ creditNoteId: string }> {
   if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
     throw new BuildError("totals_mismatch");
+  }
+  if (row.currency !== null && row.currency.toUpperCase() !== "EUR") {
+    throw new BuildError("currency_not_eur");
   }
   await assertEuroOrganisation(orgId);
 
@@ -123,7 +128,7 @@ export async function buildExternalCreditNote(
         contactVatNumber:
           invoice.counterpart?.vatNumber.slice(0, 50) ?? contact.vatNumber,
         contactAddress: addressOf(invoice.counterpart),
-        reason: "myDATA",
+        reason: CREDIT_NOTE_REASON.OTHER,
         notes: notesOf(invoice, totals),
         sentAt: issued,
         importIdempotencyKey: key,

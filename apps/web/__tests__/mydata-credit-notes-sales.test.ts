@@ -7,10 +7,13 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  connectorSyncStates,
   contacts,
+  CREDIT_NOTE_STATUS,
+  documentFlags,
   countryIntegrationSubmissions,
   creditNoteItems,
   creditNotes,
@@ -83,6 +86,7 @@ vi.mock(
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
+const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { getOutputVat, getRevenue } = await import("../lib/reports/queries");
 
 const production = {
@@ -109,6 +113,20 @@ const creditRows = () =>
   db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+const flagRows = () =>
+  db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+const counts = async () => {
+  const [row] = await db()
+    .select({ c: connectorSyncStates.lastCountsJson })
+    .from(connectorSyncStates)
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        eq(connectorSyncStates.connector, MYDATA_CONNECTOR.transmitted),
+      ),
+    );
+  return row?.c as { failed: { mark: string; code: string }[] };
+};
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });
 const nextIssued = (...docs: ReturnType<typeof invoice>[]) =>
   m.transmitted.mockResolvedValueOnce(page(docs));
@@ -178,7 +196,7 @@ describe("AC-1: a sales credit note lowers revenue and VAT in its own month", ()
       subtotal: "33.34",
       taxAmount: "8.00",
       total: "41.34",
-      status: 3,
+      status: CREDIT_NOTE_STATUS.SENT,
       origin: "external",
       currencyCode: "EUR",
       invoiceId: null,
@@ -246,7 +264,7 @@ describe("AC-2: the same credit note counts once", () => {
       .values({
         orgId,
         contactId: contact.id,
-        status: 3,
+        status: CREDIT_NOTE_STATUS.SENT,
         issueDate: `${year}-03-10`,
         contactName: "Own client",
         contactVatNumber: "987654321",
@@ -281,6 +299,16 @@ describe("AC-2: the same credit note counts once", () => {
     const [source] = await sourceRows();
     expect(source.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
     expect(source.matchedCreditNoteId).toBeNull();
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["number_conflict"]);
+    expect((await counts()).failed).toEqual([]);
+  });
+
+  it("a cancelled note of the same number is not linked, and nothing is made", async () => {
+    await seedTyped({ status: CREDIT_NOTE_STATUS.CANCELLED });
+    nextIssued(credit(1));
+    await sync();
+    expect(await creditRows()).toHaveLength(1);
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["number_conflict"]);
   });
 
   it("a typed-in note without a number, same client, total and week, is left for the user", async () => {
@@ -291,6 +319,9 @@ describe("AC-2: the same credit note counts once", () => {
     expect((await sourceRows())[0].status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
+    expect((await flagRows()).map((f) => f.kind)).toEqual([
+      "possible_duplicate",
+    ]);
   });
 
   it("another organisation's credit note is never matched", async () => {
@@ -311,17 +342,25 @@ describe("AC-2: the same credit note counts once", () => {
       .values({
         orgId: other.id,
         contactId: contact.id,
-        status: 3,
+        status: CREDIT_NOTE_STATUS.SENT,
         issueDate: `${year}-03-10`,
         contactName: "Theirs",
         contactVatNumber: "987654321",
         reason: "correction",
         creditNoteNumber: "A 0001",
-        total: "1000.00",
+        total: "999.00",
       });
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(1);
+    expect(await flagRows()).toHaveLength(0);
+  });
+
+  it("without a submission of its own, the same note is built", async () => {
+    await seedTyped({ creditNoteNumber: "CN-1" });
+    nextIssued(credit(1));
+    await sync();
+    expect(await creditRows()).toHaveLength(2);
   });
 
   it("a credit note OpenTab submitted itself is ignored, not built again", async () => {
@@ -334,7 +373,7 @@ describe("AC-2: the same credit note counts once", () => {
         kind: "mydata",
         creditNoteId: own.id,
         externalId: mark(1),
-        status: 2,
+        status: 2, // submission status: submitted
       });
     nextIssued(credit(1));
     await sync();
@@ -380,7 +419,7 @@ describe("cancellation at the tax authority", () => {
     );
     await sync();
     const [cn] = await creditRows();
-    expect(cn.status).toBe(4);
+    expect(cn.status).toBe(CREDIT_NOTE_STATUS.CANCELLED);
     expect(await revenue(3)).toBeCloseTo(806.45, 2);
     expect(await vat(3)).toBeCloseTo(193.55, 2);
   });
@@ -391,6 +430,9 @@ describe("AC-8: a credit note that cannot be built stays for the user", () => {
     nextIssued(credit(1, { net: "700.00" }));
     await sync();
     expect(await creditRows()).toHaveLength(0);
+    expect((await counts()).failed).toEqual([
+      { mark: mark(1), code: "totals_mismatch" },
+    ]);
     expect((await sourceRows())[0].status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
@@ -400,6 +442,9 @@ describe("AC-8: a credit note that cannot be built stays for the user", () => {
     nextIssued(credit(1, { currency: "USD" }));
     await sync();
     expect(await creditRows()).toHaveLength(0);
+    expect((await counts()).failed).toEqual([
+      { mark: mark(1), code: "currency_not_eur" },
+    ]);
     expect((await sourceRows())[0].status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
@@ -410,6 +455,7 @@ describe("nothing is sent to the tax authority", () => {
   it("a run that builds credit notes only reads, and submits nothing", async () => {
     nextIssued(credit(1), credit(2, { type: "11.4" }));
     await sync();
+    expect(await creditRows()).toHaveLength(2);
     expect(m.transmitted.mock.calls.map((c) => c[1])).toEqual([
       "RequestTransmittedDocs",
     ]);

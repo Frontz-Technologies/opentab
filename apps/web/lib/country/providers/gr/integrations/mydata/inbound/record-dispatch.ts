@@ -379,7 +379,8 @@ export async function dispatchInvoice(
 
 /**
  * A cancellation event. A linked target is handled by `applyCancelledTarget`
- * (an external invoice is cancelled, anything else is flagged). A stored row
+ * (an external invoice or credit note is cancelled, anything else is
+ * flagged). A stored row
  * with no target yet remembers the cancellation in its payload, so the repair
  * step applies it once it creates or links the target (a row it then ignores
  * gets no flag). A document not stored yet carries its own `cancelledByMark`

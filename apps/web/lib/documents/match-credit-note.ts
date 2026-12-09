@@ -14,7 +14,7 @@ import { taxIdSql } from "./tax-id-sql";
 const DUPLICATE_WINDOW_DAYS = 7;
 const CANDIDATE_LIMIT = 1000;
 
-/** What an issued credit note record is compared with: the org's credit notes. */
+/** Result of `matchIssuedCreditNote`: a link, a reason for a person to decide, or none. */
 export type CreditNoteMatch =
   | { kind: "none" }
   | {
@@ -25,15 +25,11 @@ export type CreditNoteMatch =
   | { kind: "possible_duplicate" | "number_conflict"; creditNoteId: string };
 
 /**
- * Compares an issued credit note record with the credit notes of the same
- * organisation, mirroring `matchIssuedInvoice`:
- * 1. Same number, same tax ID and same total: `linked` (a credit note typed in
- *    or imported by CSV, found again, so no second one is made). A cancelled
- *    credit note is never linked.
- * 2. Same number, another tax ID, total or status: `number_conflict`.
- * 3. Same tax ID and total within 7 days, number missing on either side:
- *    `possible_duplicate`.
- * Nothing is changed. Every query is scoped to `orgId`. No fuzzy matching.
+ * Compares an issued credit note record with the org's credit notes, as
+ * `matchIssuedInvoice` does for invoices: same number, tax ID and total is
+ * `linked` (never a cancelled note); same number otherwise is
+ * `number_conflict`; same tax ID and total within 7 days with a number missing
+ * is `possible_duplicate`. Changes nothing; no fuzzy matching.
  */
 export async function matchIssuedCreditNote(
   orgId: string,

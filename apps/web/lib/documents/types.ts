@@ -7,8 +7,8 @@ const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
 /**
  * What a source record is. Closed on purpose: an unknown or misspelt kind
  * must be rejected, never treated as an ordinary invoice. Only `invoice` and
- * `receipt` records may become expenses; a `credit_note` is stored and left
- * unmatched.
+ * `receipt` records may become expenses; a `credit_note` never does (an issued
+ * one may become a credit note).
  */
 export const SOURCE_RECORD_KIND = {
   INVOICE: "invoice",
