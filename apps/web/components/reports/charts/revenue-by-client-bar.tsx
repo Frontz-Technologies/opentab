@@ -8,6 +8,7 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
+import { clientShare } from "@/lib/reports/client-share";
 import { useChartTheme } from "@/hooks/use-chart-theme";
 import { useChartMoney } from "./use-chart-money";
 
@@ -44,15 +45,17 @@ function CustomTooltip({
 export function RevenueByClientBar({
   data,
   currency,
+  positiveTotal,
 }: {
   data: ClientData[];
   currency: string;
+  /** Revenue of all clients with positive net revenue: the base of each share. */
+  positiveTotal: number;
 }) {
   const theme = useChartTheme();
   const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
   if (!data.length) return null;
   const height = Math.max(200, data.length * 40);
-  const sum = data.reduce((acc, d) => acc + d.total, 0);
   // Chart + legend row below — mirrors the ExpenseCategoryDonut layout
   // so the two dashboard cards line up visually rather than leaving
   // empty space under this one.
@@ -86,7 +89,7 @@ export function RevenueByClientBar({
         {[...data]
           .sort((a, b) => b.total - a.total)
           .map((d) => {
-            const pct = sum > 0 ? Math.round((d.total / sum) * 1000) / 10 : 0;
+            const pct = clientShare(d.total, positiveTotal);
             return (
               <div key={d.displayName} className="flex items-center gap-1.5">
                 <span
@@ -94,7 +97,8 @@ export function RevenueByClientBar({
                   style={{ backgroundColor: theme.primary }}
                 />
                 <span className="text-xs text-on-surface-variant">
-                  {d.displayName} {formatCurrency(d.total)} ({pct}%)
+                  {d.displayName} {formatCurrency(d.total)}
+                  {pct !== null ? ` (${pct}%)` : null}
                 </span>
               </div>
             );

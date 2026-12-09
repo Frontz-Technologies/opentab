@@ -73,6 +73,7 @@ describe("chart money", () => {
         <RevenueByClientBar
           currency="GBP"
           data={[{ displayName: "Acme", total: 1234.5 }]}
+          positiveTotal={1234.5}
         />
       </NumberFormatProvider>,
     );
