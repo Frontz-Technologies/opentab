@@ -30,3 +30,21 @@ export {
   periodSchema,
 } from "./period";
 export { packageStorageKey } from "./storage-key";
+export { listShareEvents } from "./share-audit";
+export type { ShareEventRow } from "./share-audit";
+export {
+  createShare,
+  DEFAULT_DOWNLOADS,
+  DEFAULT_EXPIRY_DAYS,
+  MAX_DOWNLOADS,
+  listLiveShares,
+  MIN_DOWNLOADS,
+  revokeShare,
+  SHARE_EXPIRY_DAYS,
+  shareMatchesToken,
+} from "./share-manage";
+export type { CreatedShare } from "./share-manage";
+export { hashShareToken, isWellFormedToken } from "./share-secrets";
+export { attemptUnlock } from "./share-unlock";
+export type { UnlockOutcome } from "./share-unlock";
+export { recordShareEvent, SHARE_EVENT } from "./share-audit";

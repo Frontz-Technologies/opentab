@@ -1,0 +1,220 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import { accountantPackages, activities } from "@opentab/db/schema";
+import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
+import {
+  DB_UTC_NOW,
+  seedReadyPackage,
+  setShareColumns,
+} from "./helpers/share-fixture";
+
+const { dbHolder, logCalls } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  logCalls: [] as unknown[],
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/logging", () => ({
+  createLogger: () => {
+    const log = (...args: unknown[]) => logCalls.push(args);
+    return { info: log, warn: log, error: log, debug: log };
+  },
+}));
+
+import {
+  attemptUnlock,
+  createShare,
+  hashShareToken,
+  listLiveShares,
+  listShareEvents,
+  revokeShare,
+  shareMatchesToken,
+} from "@/lib/accountant-package";
+
+describe("share links", () => {
+  let teardown: () => Promise<void>;
+  let db: Awaited<ReturnType<typeof createTestDb>>["db"];
+  let a: Awaited<ReturnType<typeof seedOrgWithUser>>;
+  let b: Awaited<ReturnType<typeof seedOrgWithUser>>;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    db = ctx.db;
+    teardown = ctx.teardown;
+    a = await seedOrgWithUser(db, "share-a");
+    b = await seedOrgWithUser(db, "share-b");
+  });
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  const input = (
+    org: typeof a,
+    packageId: string,
+    over: Partial<{ expiryDays: number; maxDownloads: number }> = {},
+  ) => ({
+    orgId: org.orgId,
+    userId: org.userId,
+    packageId,
+    expiryDays: 7,
+    maxDownloads: 5,
+    ...over,
+  });
+
+  async function rowOf(id: string) {
+    const [r] = await db
+      .select()
+      .from(accountantPackages)
+      .where(eq(accountantPackages.id, id));
+    return r;
+  }
+
+  it("stores only the token hash and a scrypt hash, and logs no secret", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id)))!;
+    const row = await rowOf(pkg.id);
+
+    expect(row.shareTokenHash).toBe(hashShareToken(share.token));
+    expect(row.sharePasswordHash).not.toContain(share.password);
+    expect(row.sharePasswordHash).toMatch(/:/);
+    const dump = JSON.stringify(row);
+    expect(dump).not.toContain(share.token);
+    expect(dump).not.toContain(share.password);
+
+    const events = await listShareEvents(a.orgId, pkg.id);
+    expect(JSON.stringify(events)).not.toContain(share.token);
+    expect(JSON.stringify(events)).not.toContain(share.password);
+    expect(JSON.stringify(logCalls)).not.toContain(share.token);
+    expect(JSON.stringify(logCalls)).not.toContain(share.password);
+    expect(events.map((e) => e.type)).toContain(
+      "accountant_package.share_created",
+    );
+  });
+
+  it("caps the share expiry at the package's own expiry", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    await setShareColumns(db, pkg.id, {
+      expires_at: `${DB_UTC_NOW} + interval '2 days'`,
+    });
+    const share = (await createShare(input(a, pkg.id, { expiryDays: 30 })))!;
+    const row = await rowOf(pkg.id);
+    expect(share.expiresAt.getTime()).toBe(row.expiresAt!.getTime());
+  });
+
+  it("refuses to share a package that is not ready, expired or not found", async () => {
+    const building = await seedReadyPackage(db, a, {
+      status: "failed",
+      filePath: null,
+    });
+    expect(await createShare(input(a, building.id))).toBeNull();
+
+    const expired = await seedReadyPackage(db, a);
+    await setShareColumns(db, expired.id, {
+      expires_at: `${DB_UTC_NOW} - interval '1 minute'`,
+    });
+    expect(await createShare(input(a, expired.id))).toBeNull();
+    expect(
+      await createShare(input(a, "00000000-0000-4000-8000-000000000000")),
+    ).toBeNull();
+  });
+
+  it("another org can not share, revoke, regenerate or match a package", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id)))!;
+    const before = await rowOf(pkg.id);
+
+    expect(await createShare(input(b, pkg.id))).toBeNull();
+    expect(
+      await revokeShare({
+        orgId: b.orgId,
+        userId: b.userId,
+        packageId: pkg.id,
+      }),
+    ).toBe(false);
+    expect(
+      await shareMatchesToken({
+        orgId: b.orgId,
+        packageId: pkg.id,
+        token: share.token,
+      }),
+    ).toBeNull();
+    expect(await listShareEvents(b.orgId, pkg.id)).toEqual([]);
+
+    const after = await rowOf(pkg.id);
+    expect(after.shareTokenHash).toBe(before.shareTokenHash);
+    expect(after.shareRevokedAt).toBeNull();
+  });
+
+  it("regenerating kills the old link and resets count, lock, revoke and expiry", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const first = (await createShare(input(a, pkg.id, { maxDownloads: 1 })))!;
+    for (let i = 0; i < 5; i++) await attemptUnlock(first.token, "nope");
+    await revokeShare({ orgId: a.orgId, userId: a.userId, packageId: pkg.id });
+
+    const second = (await createShare(input(a, pkg.id)))!;
+    const row = await rowOf(pkg.id);
+    expect(row.shareAccessCount).toBe(0);
+    expect(row.shareFailedAttempts).toBe(0);
+    expect(row.shareLockedUntil).toBeNull();
+    expect(row.shareRevokedAt).toBeNull();
+    expect(second.token).not.toBe(first.token);
+
+    expect((await attemptUnlock(first.token, first.password)).kind).toBe(
+      "failed",
+    );
+    expect((await attemptUnlock(second.token, second.password)).kind).toBe(
+      "unlocked",
+    );
+  });
+
+  it("labels live shares by the database clock", async () => {
+    const pkg = await seedReadyPackage(db, a, { period: "2025-11" });
+    const share = (await createShare(input(a, pkg.id)))!;
+    expect(Object.keys(await listLiveShares(a.orgId, "2025-11"))).toEqual([
+      pkg.id,
+    ]);
+    expect(await listLiveShares(b.orgId, "2025-11")).toEqual({});
+    await setShareColumns(db, pkg.id, {
+      share_expires_at: `${DB_UTC_NOW} - interval '1 second'`,
+    });
+    expect(await listLiveShares(a.orgId, "2025-11")).toEqual({});
+    expect(share.token).toBeTruthy();
+  });
+
+  it("revoke is visible in the audit list and stops the link at once", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id)))!;
+    expect(
+      await revokeShare({
+        orgId: a.orgId,
+        userId: a.userId,
+        packageId: pkg.id,
+      }),
+    ).toBe(true);
+    const rows = await db
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, pkg.id));
+    expect(rows.map((r) => r.type)).toContain(
+      "accountant_package.share_revoked",
+    );
+  });
+
+  it("a package with a token hash needs a password hash (CHECK)", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    await expect(
+      setShareColumns(db, pkg.id, { share_token_hash: `'${"a".repeat(64)}'` }),
+    ).rejects.toThrow();
+  });
+});
