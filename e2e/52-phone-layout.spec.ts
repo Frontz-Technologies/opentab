@@ -70,7 +70,12 @@ test.describe("Phone and tablet layout", () => {
     await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
     await expectNoSidewaysScroll(page, "/invoices/new");
 
-    for (const path of [invoiceUrl, "/expenses/categories", "/reports/vat"]) {
+    for (const path of [
+      invoiceUrl,
+      "/expenses/categories",
+      "/reports/vat",
+      "/expenses/new",
+    ]) {
       await page.goto(path);
       await expect(page.locator("main").first()).toBeVisible();
       await expectNoSidewaysScroll(page, path);
@@ -84,6 +89,16 @@ test.describe("Phone and tablet layout", () => {
       await page.goto("/reports/pnl");
       await expect(page.locator("main").first()).toBeVisible();
       await expectNoSidewaysScroll(page, `/reports/pnl ${locale}`);
+    });
+  }
+
+  for (const locale of ["el", "es"]) {
+    test(`no sideways scroll on /expenses/new at 375 px in ${locale}`, async () => {
+      await setLocale(page, locale);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/expenses/new");
+      await expect(page.locator("main").first()).toBeVisible();
+      await expectNoSidewaysScroll(page, `/expenses/new ${locale}`);
     });
   }
 

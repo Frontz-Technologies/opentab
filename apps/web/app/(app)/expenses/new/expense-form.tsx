@@ -646,12 +646,12 @@ export function ExpenseForm({
             )}
 
             {showAutofillPrompt && (
-              <div className="flex items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
                 <Sparkles className="h-5 w-5 text-primary" />
-                <span className="text-sm text-on-surface flex-1">
+                <span className="text-sm text-on-surface flex-1 min-w-48">
                   {t("autofillPrompt")}
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button size="sm" type="button" onClick={handleApplyPanel}>
                     {t("autofillApply")}
                   </Button>
