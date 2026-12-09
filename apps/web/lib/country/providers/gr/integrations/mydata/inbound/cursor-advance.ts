@@ -108,11 +108,14 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   );
   if (smallest === null) return cleared;
   const below = (BigInt(smallest) - BigInt(1)).toString();
-  // The MARK is above the baseline, so the baseline stays. Keep the point: the
-  // next chain from the baseline reads it, or, if this chain already passed
-  // it, the next Sync now goes below it.
+  // The MARK is above the baseline, so the baseline stays. While a chain is
+  // running it may already have passed the point, so keep it: the next Sync
+  // now goes below it. A new chain from the baseline reads it for sure, so the
+  // point is dropped; a record that is still unreadable sets it again.
   if (compareMark(below, cursor.baselineMark) >= 0) {
-    return { ...cleared, replayFrom: cursor.replayFrom ?? null };
+    return cursor.continuation
+      ? { ...cleared, replayFrom: cursor.replayFrom ?? null }
+      : cleared;
   }
   return { ...cleared, baselineMark: below, continuation: null };
 }
