@@ -50,6 +50,7 @@ const LEGACY_SPECS = [
   "31-expense-receipt-vat.spec.ts",
   "32-ai-chat-streaming.spec.ts",
   "33-ai-chat-threads.spec.ts",
+  "33-auth-rate-limit.spec.ts",
   "33-dashboard-cards-fit.spec.ts",
   "33-mcp-discovery.spec.ts",
   "33-money-input.spec.ts",

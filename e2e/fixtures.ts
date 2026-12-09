@@ -28,7 +28,9 @@ function appOrigin(): string {
   return new URL(process.env.E2E_BASE_URL || "http://localhost:3000").origin;
 }
 
-// Each test account signs up from its own address.
+// Each test account signs up from its own address. The app only reads the header
+// when TRUSTED_PROXIES lists the connecting address (set in playwright.config.ts
+// and e2e.yml); otherwise all sign-ups share one bucket and get a 429.
 function testAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 }
