@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady } from "./fixtures";
+import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -92,6 +92,7 @@ test.describe("Navigation", () => {
           { name: "sidebar_state", value: "false", url: page.url() },
         ]);
       await page.reload();
+      await waitForHydration(page);
       await expect(sidebar).toHaveAttribute("data-state", "collapsed");
     }
 
