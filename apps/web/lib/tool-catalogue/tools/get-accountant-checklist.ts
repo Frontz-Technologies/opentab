@@ -110,12 +110,11 @@ export const getAccountantChecklist = defineCatalogueTool({
   handler: async (ctx, input) => {
     // Any role may read this, as on the page.
     const today = todayInZone(ctx.now(), ctx.timeZone);
-    const todayDate = new Date(`${today}T00:00:00Z`);
-    const period = input.month ?? defaultPeriod(todayDate);
+    const period = input.month ?? defaultPeriod(today);
     if (!isValidPeriod(period)) {
       throw new ToolError("invalid_input", "month must be YYYY-MM");
     }
-    if (isFuturePeriod(period, todayDate)) {
+    if (isFuturePeriod(period, today)) {
       throw new ToolError("invalid_input", "month is in the future");
     }
 

@@ -24,14 +24,13 @@ Rules:
 | 1   | How much did I invoice this year compared with last year?          | `get_revenue_summary`      | this file                     |
 | 2   | Who are my biggest clients, and how dependent am I on the top one? | `list_top_clients`         | this file                     |
 | 3   | Who owes me money, and what is late?                               | `list_unpaid_invoices`     | this file                     |
-| 4   | Πόσα έξοδα είχα ανά κατηγορία σε σχέση με τον προηγούμενο μήνα;    | `get_expense_breakdown`    | later PR                      |
+| 4   | Πόσα έξοδα είχα ανά κατηγορία, σε σχέση με πέρσι;                  | `get_expense_breakdown`    | this file                     |
 | 5   | Which expenses have no receipt, category or VAT?                   | `list_expense_exceptions`  | Accountant books              |
 | 6   | How much should I set aside for tax?                               | `get_tax_set_aside`        | Accountant books (unverified) |
-| 7   | How much VAT do I owe this period?                                 | `get_vat_position`         | later PR                      |
+| 7   | How much VAT did I owe for the last closed period?                 | `get_vat_position`         | this file                     |
 | 8   | What is missing for my accountant this month?                      | `get_accountant_checklist` | Accountant books              |
 
-Prompts 1 to 3, 5, 6 and 8 are covered below. Prompts 4 and 7 get their goldens
-in other pull requests. Tax figures will be labelled unverified until the tax rules are
+All eight prompts are covered below. Tax figures will be labelled unverified until the tax rules are
 checked with an accountant.
 
 ## Greek freelancer (all amounts net of VAT, EUR)
@@ -81,9 +80,8 @@ Per client, net, with the credit note taken off Nea Techni IKE:
 - `greek-freelancer/list_top_clients.this-year.json`: 5100 + 2000 + 800 = 7900,
   so nothing is left over (0) and the top three share is 100.
 - `greek-freelancer/list_top_clients.limit-2.json`: with a limit of 2, the
-  rest is 7900 - (5100 + 2000) = 800 (10.1 %). `top3Share` is left out on
-  purpose: with a limit below 3 the tool sums only the rows it returns, so it
-  is not a top-three figure (open question for the tool, not locked here).
+  rest is 7900 - (5100 + 2000) = 800 (10.1 %). `top3Share` does not depend on
+  the limit: the three clients add up to 7900, so it is 100.
 
 ### Prompt 3 on this company: VAT is owed too
 
@@ -209,3 +207,53 @@ A company with myDATA connected and one mailbox.
   connected, so there are no connectors and the answer carries the
   `no_connectors` caveat. The assistant must say "nothing is connected", not
   "all documents are in".
+
+## Foreign clients (EUR books, no VAT)
+
+Each invoice carries its own rate, EUR per one unit. Amount in EUR = amount x
+rate. 2026: Acme 1000 USD x 0.90 = 900, and 500 USD x 0.92 = 460 (paid);
+Thames 800 GBP x 1.15 = 920; Rhein 600 EUR. 2025: Thames 400 GBP x 1.20 = 480.
+
+- `foreign-clients/get_revenue_summary.this-year.json`: 900 + 460 + 920 + 600
+  = 2880 from 4 invoices. 2025: 480 from 1. Change 2400; 2400 / 480 = 5, so 500 %.
+- `foreign-clients/list_top_clients.this-year.json`: Acme 900 + 460 = 1360
+  (1360 / 2880 = 47.2 %), Thames 920 (31.9 %), Rhein 600 (20.8 %).
+- `foreign-clients/list_unpaid_invoices.all.json`: balance in EUR, with the
+  original amount kept. Open on 15 July 2026: Acme 1000 USD = 900, due 1 Jun
+  (44 days: 30 + 14); Thames 800 GBP = 920, due 1 Jul (14 days); Rhein 600, due
+  15 Aug; Thames 2025 400 GBP x 1.20 = 480, due 1 Mar 2025 (501 days: 365 to
+  1 Mar 2026, then 31 + 30 + 31 + 30 + 14 = 136). The paid 500 USD is out.
+  Owed 900 + 920 + 600 + 480 = 2900; late 2900 - 600 = 2300 from 3 invoices.
+  Buckets: not due 600; 1 to 30 days 920; 31 to 60 days 900; over 90 days 480.
+
+## Reverse charge (VAT-registered, files quarterly, EUR)
+
+Q2 2026 is 1 April to 30 June. On 15 July "previous" is Q2 and it is complete.
+
+Sales: Berlin 2000 at 0 %, Lyon 1500 at 0 % (EU customers), Patra 1000 at 24 %
+(VAT 240). Purchases: an EU supplier 400 at 0 %; domestic 200 + 48, 100 + 24 and
+50 + 12 at 24 %.
+
+- `reverse-charge/get_vat_position.previous-quarter.json` (prompt 7):
+  output 24 %: base 1000, VAT 240; 0 %: base 2000 + 1500 = 3500, VAT 0.
+  Output VAT 240. Input 24 %: base 200 + 100 + 50 = 350, VAT 48 + 24 + 12 = 84;
+  0 %: base 400, VAT 0. Input VAT 84. To pay: 240 - 84 = 156 (payable). The EU
+  supplier has a contact in Ireland, so no expense is missing VAT: the three
+  data-gap counts are 0. Self-assessing the VAT on EU purchases is not modelled,
+  so the net amount is the same either way.
+- `reverse-charge/get_expense_breakdown.last-quarter.json` (prompt 4, the same quarter;
+  VAT is reclaimed, so amounts are net): Software 400; Office 200 + 100 = 300;
+  no category 50. Total 750 from 4 expenses (53.3 %, 40.0 %, 6.7 % of 750).
+  Q2 2025: Software 100 and Office 50, so 150 from 2. Change 600; 600 / 150
+  = 400 %. Software 400 - 100 = 300 (300 %); Office 300 - 50 = 250 (500 %);
+  no category 50 - 0 = 50, no percentage. Nothing is cut off, so other is 0.
+
+## Ageing edges (15 July 2026, UTC)
+
+Eight open invoices with a balance each, due 0, 1, 30, 31, 60, 61, 90 and 91
+days before today: 5, 10, 20, 40, 80, 160, 320, 640.
+
+- `ageing-edges/list_unpaid_invoices.bucket-edges.json`: not due 5 (due today);
+  1 to 30 days 10 + 20 = 30; 31 to 60 days 40 + 80 = 120; 61 to 90 days
+  160 + 320 = 480; over 90 days 640. Owed 5 + 30 + 120 + 480 + 640 = 1275; late
+  1270 from 7 invoices. A bucket edge that moves one day moves a total.
