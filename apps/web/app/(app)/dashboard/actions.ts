@@ -23,6 +23,9 @@ import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
 import { loadVatCardData } from "./vat-card-data";
 
+const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
+  r.status === "fulfilled" ? r.value : fallback;
+
 export async function getDashboardData(
   period: PeriodKey,
 ): Promise<DashboardData & { insights: InsightCard[] }> {
@@ -69,9 +72,7 @@ export async function getDashboardData(
         resolveReclaimsVat(orgId),
       ]);
 
-      const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
-        r.status === "fulfilled" ? r.value : fallback;
-
+      const failed = results.map((r) => r.status === "rejected");
       const rev = settled(results[0], { total: 0, count: 0 });
       const exp = settled(results[1], { total: 0, count: 0 });
       const outstanding = settled(results[2], {
@@ -97,12 +98,14 @@ export async function getDashboardData(
           previousValue: prevRev?.total ?? null,
           changePercent: percentChange(rev.total, prevRev?.total ?? null),
           secondary: t("invoicesCount", { count: rev.count }),
+          unavailable: failed[0],
         },
         expenses: {
           value: exp.total,
           previousValue: prevExp?.total ?? null,
           changePercent: percentChange(exp.total, prevExp?.total ?? null),
           secondary: t("expensesCount", { count: exp.count }),
+          unavailable: failed[1],
         },
         outstanding: {
           value: outstanding.total,
@@ -111,13 +114,14 @@ export async function getDashboardData(
           count: outstanding.count,
           overdueCount: outstanding.overdueCount,
           overdueTotal: outstanding.overdueTotal,
-          unavailable: results[2].status === "rejected",
+          unavailable: failed[2],
         },
         netProfit: {
           value: netProfit,
           previousValue: prevNetProfit,
           changePercent: percentChange(netProfit, prevNetProfit),
           marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
+          unavailable: failed[0] || failed[1],
         },
         cashFlow,
         revenueByClient,

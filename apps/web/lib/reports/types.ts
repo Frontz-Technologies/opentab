@@ -7,6 +7,8 @@ export interface KpiData {
   previousValue: number | null;
   changePercent: number | null;
   secondary: string;
+  /** The query failed: `value` is a placeholder zero that must not be shown. */
+  unavailable?: boolean;
 }
 
 export interface TimeBucketRow {
@@ -75,8 +77,6 @@ export interface DashboardData {
     count: number;
     overdueCount: number;
     overdueTotal: number;
-    /** The query failed: the figures are zeros that must not be shown. */
-    unavailable?: boolean;
   };
   netProfit: Omit<KpiData, "secondary"> & { marginPercent: number | null };
   cashFlow: { revenue: TimeBucketRow[]; expenses: TimeBucketRow[] };
