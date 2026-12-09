@@ -16,6 +16,7 @@ import { linkDocumentToExpense, raiseAmountMismatch } from "@/lib/documents";
 import {
   insertDraftExpense,
   matchSupplier,
+  negatePreparedExpense,
   prepareDraftExpense,
 } from "@/lib/expenses";
 import { receivedExpenseExtras } from "./external-totals";
@@ -163,7 +164,7 @@ export async function buildReceivedExpense(
     invoice.issuer,
     row.counterpartyName,
   );
-  const prepared = await prepareDraftExpense(orgId, {
+  const positive = await prepareDraftExpense(orgId, {
     contactId: contactId ?? "",
     expenseDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
     currencyCode: row.currency ?? "EUR",
@@ -176,6 +177,10 @@ export async function buildReceivedExpense(
     notes: extras.note,
     items,
   });
+
+  // A supplier credit note is an expense with negative amounts.
+  const prepared =
+    row.kind === "credit_note" ? negatePreparedExpense(positive) : positive;
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
   return db.transaction(async (tx) => {

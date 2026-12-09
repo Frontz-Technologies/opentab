@@ -280,9 +280,7 @@ function creatingAction(
   invoiceType: string,
 ): PolicyResult["action"] {
   const buildsCredit =
-    direction === "transmitted" &&
-    policy.action === "credit" &&
-    buildableCreditTypes().includes(invoiceType);
+    policy.action === "credit" && buildableCreditTypes().includes(invoiceType);
   return buildsCredit ? "credit" : createsAction(direction);
 }
 

@@ -17,6 +17,7 @@ export type {
   DraftExpenseOptions,
   PreparedDraftExpense,
 } from "./draft-expenses";
+export { negatePreparedExpense } from "./negate-draft";
 export { matchSupplier } from "./supplier-matching";
 export {
   storeSourceFile,
