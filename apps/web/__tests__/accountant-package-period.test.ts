@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { todayInZone } from "@/lib/tool-catalogue";
 import {
   defaultPeriod,
   isFuturePeriod,
@@ -50,23 +51,44 @@ describe("monthRange", () => {
   });
 });
 
+// The page and the action pass the user's calendar date, not the UTC one.
+// 2026-06-30T21:30Z is 1 July in Athens, 30 June in UTC and in Los Angeles.
+const INSTANT = new Date("2026-06-30T21:30:00Z");
+const zones = [
+  ["Europe/Athens", "2026-06"],
+  ["UTC", "2026-05"],
+  ["America/Los_Angeles", "2026-05"],
+] as const;
+
 describe("defaultPeriod", () => {
   it("is last month", () => {
-    expect(defaultPeriod(new Date("2026-03-15T10:00:00Z"))).toBe("2026-02");
+    expect(defaultPeriod("2026-03-15")).toBe("2026-02");
   });
 
   it("gives December of the previous year in January", () => {
-    expect(defaultPeriod(new Date("2026-01-02T00:00:00Z"))).toBe("2025-12");
+    expect(defaultPeriod("2026-01-02")).toBe("2025-12");
+  });
+
+  it.each(zones)("follows the time zone %s", (zone, expected) => {
+    expect(defaultPeriod(todayInZone(INSTANT, zone))).toBe(expected);
   });
 });
 
 describe("isFuturePeriod", () => {
-  const now = new Date("2026-03-15T10:00:00Z");
+  const today = "2026-03-15";
 
   it("is true only after the current month", () => {
-    expect(isFuturePeriod("2026-04", now)).toBe(true);
-    expect(isFuturePeriod("2027-01", now)).toBe(true);
-    expect(isFuturePeriod("2026-03", now)).toBe(false);
-    expect(isFuturePeriod("2025-12", now)).toBe(false);
+    expect(isFuturePeriod("2026-04", today)).toBe(true);
+    expect(isFuturePeriod("2027-01", today)).toBe(true);
+    expect(isFuturePeriod("2026-03", today)).toBe(false);
+    expect(isFuturePeriod("2025-12", today)).toBe(false);
+  });
+
+  it("opens July only where it is already July", () => {
+    const future = (zone: string) =>
+      isFuturePeriod("2026-07", todayInZone(INSTANT, zone));
+    expect(future("Europe/Athens")).toBe(false);
+    expect(future("UTC")).toBe(true);
+    expect(future("America/Los_Angeles")).toBe(true);
   });
 });
