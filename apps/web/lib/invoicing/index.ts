@@ -14,6 +14,7 @@ export {
 export {
   assertCreditNoteNotExternal,
   EXTERNAL_CREDIT_NOTE_CODE,
+  EXTERNAL_CREDIT_NOTE_REFUSAL,
   ExternalCreditNoteError,
   isExternalCreditNote,
 } from "./assert-credit-note-not-external";

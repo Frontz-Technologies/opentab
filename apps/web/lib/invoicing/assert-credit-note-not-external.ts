@@ -10,6 +10,12 @@ import { EXTERNAL_CREDIT_NOTE_CODE } from "@/lib/config";
 /** The code actions return, and the message of `ExternalCreditNoteError`. */
 export { EXTERNAL_CREDIT_NOTE_CODE };
 
+/** What an action returns for a credit note it must not touch. */
+export const EXTERNAL_CREDIT_NOTE_REFUSAL = {
+  success: false,
+  error: EXTERNAL_CREDIT_NOTE_CODE,
+} as const;
+
 export class ExternalCreditNoteError extends Error {
   constructor() {
     super(EXTERNAL_CREDIT_NOTE_CODE);

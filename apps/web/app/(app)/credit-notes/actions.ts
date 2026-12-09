@@ -17,6 +17,7 @@ import {
 import { contacts } from "@opentab/db/schema";
 import {
   EXTERNAL_CREDIT_NOTE_CODE,
+  EXTERNAL_CREDIT_NOTE_REFUSAL,
   EXTERNAL_INVOICE_CODE,
   isExternalCreditNote,
   isExternalParent,
@@ -399,8 +400,7 @@ export async function publishCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
-  if (isExternalCreditNote(cn))
-    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
@@ -446,8 +446,7 @@ export async function sendCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
-  if (isExternalCreditNote(cn))
-    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (
     cn.status !== CREDIT_NOTE_STATUS.DRAFT &&
     cn.status !== CREDIT_NOTE_STATUS.PUBLISHED
@@ -508,8 +507,7 @@ export async function cancelCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
-  if (isExternalCreditNote(cn))
-    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (cn.status === CREDIT_NOTE_STATUS.CANCELLED) {
     return { success: false, error: "Already cancelled" };
   }
@@ -543,8 +541,7 @@ export async function deleteCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
-  if (isExternalCreditNote(cn))
-    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
   if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
