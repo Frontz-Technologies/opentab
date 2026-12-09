@@ -1,18 +1,17 @@
 import type { SessionContext } from "@/lib/session";
-import { createGetRevenueSummaryTool } from "@/lib/ai/tools/get-revenue-summary";
-import { createGetExpenseSummaryTool } from "@/lib/ai/tools/get-expense-summary";
-import { createGetVatSummaryTool } from "@/lib/ai/tools/get-vat-summary";
-import { createGetOutstandingInvoicesTool } from "@/lib/ai/tools/get-outstanding-invoices";
 import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
 import { createCreateDraftExpenseTool } from "@/lib/ai/tools/create-draft-expense";
 import { getCountryProvider } from "@/lib/country";
 import type { AiTool } from "@/lib/country/types";
+import {
+  catalogueTools,
+  toAiSdkTools,
+  type ToolContext,
+} from "@/lib/tool-catalogue";
 
 type CreateToolsOptions = {
   role: SessionContext["role"];
   countryCode?: string | null;
-  /** The user's calendar date (YYYY-MM-DD): the day "overdue" is measured on. */
-  today?: string;
 };
 
 function wrapCountryTool(tool: AiTool, orgId: string) {
@@ -23,30 +22,23 @@ function wrapCountryTool(tool: AiTool, orgId: string) {
   };
 }
 
+/**
+ * The chat's tools: the read-only catalogue (the same code the report pages
+ * use), the draft tools for roles that may write, and the country tools. The
+ * catalogue comes last, so no other tool can replace one of its names.
+ */
 export function createTools(
-  orgId: string,
-  _options: CreateToolsOptions = { role: "owner" },
+  ctx: ToolContext,
+  options: CreateToolsOptions = { role: "owner" },
 ) {
-  const readTools = {
-    getRevenueSummary: createGetRevenueSummaryTool(orgId, _options.today),
-    getExpenseSummary: createGetExpenseSummaryTool(orgId, _options.today),
-    getVatSummary: createGetVatSummaryTool(orgId, _options.today),
-    getOutstandingInvoices: createGetOutstandingInvoicesTool(
-      orgId,
-      _options.today,
-    ),
+  const orgId = ctx.orgId;
+  const drafts = {
+    createDraftInvoice: createCreateDraftInvoiceTool(orgId),
+    createDraftExpense: createCreateDraftExpenseTool(orgId),
   };
+  const writeTools = options.role === "accountant" ? {} : drafts;
 
-  const base =
-    _options.role === "accountant"
-      ? { ...readTools }
-      : {
-          ...readTools,
-          createDraftInvoice: createCreateDraftInvoiceTool(orgId),
-          createDraftExpense: createCreateDraftExpenseTool(orgId),
-        };
-
-  const provider = getCountryProvider(_options.countryCode ?? null);
+  const provider = getCountryProvider(options.countryCode ?? null);
   const countryTools: Record<string, unknown> = {};
   for (const tool of provider.aiTools ?? []) {
     countryTools[tool.name] = wrapCountryTool(tool, orgId);
@@ -57,5 +49,9 @@ export function createTools(
     }
   }
 
-  return { ...base, ...countryTools } as typeof base;
+  return {
+    ...writeTools,
+    ...countryTools,
+    ...toAiSdkTools(catalogueTools, ctx),
+  } as typeof drafts;
 }
