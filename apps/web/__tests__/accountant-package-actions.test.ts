@@ -87,12 +87,12 @@ describe("startBuild", () => {
   });
 
   it.each([
-    ["Europe/Athens", "futurePeriod", false],
-    ["America/Los_Angeles", "futurePeriod", true],
+    ["Europe/Athens", false],
+    ["America/Los_Angeles", true],
   ] as const)(
     "judges 2026-07 by the user's own date in %s",
-    async (zone, error, rejected) => {
-      // 2026-06-30 21:30 UTC is already 1 July in Athens only.
+    async (zone, rejected) => {
+      // 21:30 UTC on 30 June is already 1 July in Athens, still 30 June in Los Angeles.
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-06-30T21:30:00Z"));
       try {
@@ -101,7 +101,8 @@ describe("startBuild", () => {
           .set({ timezone: zone })
           .where(eq(users.id, org.userId));
         const result = await startBuild("2026-07");
-        if (rejected) expect(result).toEqual({ success: false, error });
+        if (rejected)
+          expect(result).toEqual({ success: false, error: "futurePeriod" });
         else expect(result.success).toBe(true);
       } finally {
         vi.useRealTimers();

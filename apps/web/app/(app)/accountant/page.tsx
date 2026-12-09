@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
   defaultPeriod,
@@ -16,7 +17,6 @@ import { AutoRefresh } from "./auto-refresh";
 import { BuildButton } from "./build-button";
 import { BuildsList } from "./builds-list";
 import { ChecklistSection } from "./checklist-section";
-import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { PeriodPicker } from "./period-picker";
 import { getUserFormatPrefs } from "./user-format-prefs";
 
@@ -30,7 +30,8 @@ export default async function AccountantPage({
   const tNav = await getTranslations("nav");
   const tMailbox = await getTranslations("settings.mailbox");
 
-  // "Today" on the user's own calendar, like the rest of the app.
+  // The user's own date (saved zone, else the country default), so the month
+  // turns at their midnight, not UTC's.
   const ctx = await getToolContext(session);
   const today = todayInZone(ctx.now(), ctx.timeZone);
   const requested = (await searchParams).period;
