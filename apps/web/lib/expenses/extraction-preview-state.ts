@@ -61,6 +61,20 @@ interface AcceptOutput {
   snapshot: Snapshot;
 }
 
+type UserSet = NonNullable<AcceptInput["userSet"]>;
+
+function canFillDate(state: CurrentFormState, userSet: UserSet): boolean {
+  return !userSet.date || !state.expenseDate;
+}
+
+function canFillCurrency(
+  state: CurrentFormState,
+  defaultCurrency: string,
+  userSet: UserSet,
+): boolean {
+  return state.currencyCode === defaultCurrency && !userSet.currency;
+}
+
 export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
   const { state, defaultCurrency, supplierMatch, data, builtItems } = input;
   const userSet = input.userSet ?? {};
@@ -94,17 +108,13 @@ export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
     }
   }
 
-  if (data.date && (!userSet.date || !state.expenseDate)) {
+  if (data.date && canFillDate(state, userSet)) {
     snapshot.expenseDate = state.expenseDate;
     next.expenseDate = data.date;
     previewFields.add("expenseDate");
   }
 
-  if (
-    data.currency &&
-    state.currencyCode === defaultCurrency &&
-    !userSet.currency
-  ) {
+  if (data.currency && canFillCurrency(state, defaultCurrency, userSet)) {
     snapshot.currencyCode = state.currencyCode;
     next.currencyCode = data.currency;
     previewFields.add("currencyCode");
