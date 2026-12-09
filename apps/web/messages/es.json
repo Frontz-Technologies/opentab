@@ -1840,6 +1840,23 @@
       "unavailable": "{count, plural, one {# documento emitido de la agencia tributaria no tiene archivo disponible.} other {# documentos emitidos de la agencia tributaria no tienen archivo disponible.}} No hay nada que añadir.",
       "unnamed": "Documento sin nombre"
     },
+    "scorecard": {
+      "title": "Resumen de documentos",
+      "empty": "Aún no hay gastos en los últimos 6 meses. Los documentos que llegan de la administración tributaria o del buzón aparecen aquí.",
+      "month": "Mes",
+      "arrived": "Llegaron solos",
+      "entered": "Introducidos por usted",
+      "share": "Porcentaje",
+      "open": "Aún abiertos",
+      "arrivedOf": "{arrived} de {total}",
+      "streak": "{count, plural, one {# mes} other {# meses}} seguidos con al menos un documento llegado solo y ninguno sin su archivo (se revisan los últimos 5 meses completos).",
+      "openFlags": "{count, plural, one {# alerta abierta} other {# alertas abiertas}} sin relación con un mes. Vea Documentos.",
+      "arrivedHelp": "Llegaron solos: gastos creados a partir de un documento de la administración tributaria o del buzón. Los gastos recurrentes no se cuentan.",
+      "enteredHelp": "Introducidos por usted: gastos que escribió, subió o reenvió.",
+      "shareHelp": "Porcentaje: documentos llegados solos entre todos los gastos del mes. Un guion significa que no hay gastos.",
+      "openHelp": "Aún abiertos: tareas pendientes a día de hoy, la misma lista que la página Documentos.",
+      "inProgressHelp": "* El mes en curso. No cuenta para la racha."
+    },
     "section": {
       "issued": "Emitidos",
       "received": "Recibidos",
