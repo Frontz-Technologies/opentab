@@ -3,14 +3,15 @@
 
 // Removes HTML comments and fenced code blocks. Fences are matched line by line.
 function stripHidden(body) {
-  const lines = body.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
+  const lines = body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").split(/\r?\n/);
   const kept = [];
   let fence = null;
   for (const line of lines) {
-    const marker = /^\s*(```+|~~~+)/.exec(line);
+    const marker = /^ {0,3}(```+|~~~+)(.*)$/.exec(line);
     if (fence) {
       if (
         marker &&
+        marker[2].trim() === "" &&
         marker[1][0] === fence[0] &&
         marker[1].length >= fence.length
       ) {
@@ -34,6 +35,11 @@ function splitRow(line) {
     .map((cell) => cell.trim());
 }
 
+// "4", "AC-4", "4, 6", "AC-4 & AC-6": nothing else names criteria, so a row
+// such as "Round-1 fix" or "E2E" is not one.
+const CRITERIA = /^(?:(?:AC-)?\d+\s*(?:[,&/]|and)?\s*)+$/i;
+
+const TABLE_LINE = /^ {0,3}\|/;
 const SEPARATOR = /^\|?[\s:|-]+\|?$/;
 
 /**
@@ -48,16 +54,16 @@ export function parseEvidenceRows(body) {
   const lines = stripHidden(body ?? "");
   const covered = new Set();
   const tableLines = new Set();
+  const empty = new Set();
   let tables = 0;
   let i = 0;
   while (i < lines.length) {
-    if (!lines[i].trimStart().startsWith("|")) {
+    if (!TABLE_LINE.test(lines[i])) {
       i += 1;
       continue;
     }
     let end = i;
-    while (end < lines.length && lines[end].trimStart().startsWith("|"))
-      end += 1;
+    while (end < lines.length && TABLE_LINE.test(lines[end])) end += 1;
     const header = splitRow(lines[i]).map((cell) => cell.toLowerCase());
     const hasSeparator = i + 1 < end && SEPARATOR.test(lines[i + 1].trim());
     if (hasSeparator && header[0] === "ac") {
@@ -67,17 +73,20 @@ export function parseEvidenceRows(body) {
       for (let n = i; n < end; n += 1) tableLines.add(n);
       for (let n = i + 2; n < end; n += 1) {
         const cells = splitRow(lines[n]);
-        if (!cells[checkIdx]) continue;
-        const first = (cells[0] ?? "").replace(/\([^)]*\)/g, "");
-        for (const num of first.match(/\d+/g) ?? []) covered.add(Number(num));
+        const first = (cells[0] ?? "").replace(/\([^)]*\)/g, "").trim();
+        if (!CRITERIA.test(first)) continue;
+        const numbers = (first.match(/\d+/g) ?? []).map(Number);
+        for (const num of numbers) (cells[checkIdx] ? covered : empty).add(num);
       }
     }
     i = end;
   }
-  return { tables, covered, lines: tableLines, text: lines };
+  return { tables, covered, empty, lines: tableLines, text: lines };
 }
 
-function relativeImages(text) {
+function relativeImages(source) {
+  // Inline code shows its text, so an image written in it is not an image.
+  const text = source.replace(/`[^`\n]*`/g, "");
   const urls = [];
   for (const m of text.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]*)/g))
     urls.push(m[1]);
@@ -97,11 +106,17 @@ export function checkPrEvidence({ body, base, defaultBranch }) {
   if (base !== defaultBranch) {
     problems.push(`The base branch is "${base}", not "${defaultBranch}".`);
   }
-  const { tables, covered, lines, text } = parseEvidenceRows(body);
+  const { tables, covered, empty, lines, text } = parseEvidenceRows(body);
   if (tables === 0 || covered.size === 0) {
     problems.push(
       "The description has no evidence table with a filled row. Use the columns AC | Check | Result | Evidence, one row per criterion.",
     );
+  }
+  if (covered.size > 0) {
+    for (const n of [...empty].sort((a, b) => a - b)) {
+      if (!covered.has(n))
+        problems.push(`The row for AC-${n} has an empty Check cell.`);
+    }
   }
   const prose = text.filter((_, n) => !lines.has(n)).join("\n");
   const named = new Set(

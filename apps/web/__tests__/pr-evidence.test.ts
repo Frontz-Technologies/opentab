@@ -87,6 +87,35 @@ describe("checkPrEvidence", () => {
     expect(check(body)).toEqual([]);
   });
 
+  it("does not take a number from a row that is not a criterion", () => {
+    const body = [
+      ...table("| Round-1 fix | retest | Pass | |"),
+      "",
+      "AC-1 is done.",
+    ].join("\n");
+    expect(check(body)).toEqual([
+      expect.stringContaining("no evidence table"),
+      expect.stringContaining("AC-1"),
+    ]);
+  });
+
+  it("names an empty row next to a filled one", () => {
+    const body = table("| AC-1 |  |  |  |", "| AC-2 | ran it | Pass | |").join(
+      "\n",
+    );
+    expect(check(body)).toEqual([expect.stringContaining("AC-1")]);
+  });
+
+  it("ignores an image written inside inline code", () => {
+    expect(
+      check(table("| 1 | `![a](./b.png)` is refused | Pass | |").join("\n")),
+    ).toEqual([]);
+  });
+
+  it("reads a description with CRLF line ends", () => {
+    expect(check(table("| 1 | ran it | Pass | |").join("\r\n"))).toEqual([]);
+  });
+
   it("fails a base other than the default branch", () => {
     expect(check(table("| 1 | x | Pass | |").join("\n"), "develop")).toEqual([
       expect.stringContaining("develop"),
