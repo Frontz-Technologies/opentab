@@ -198,8 +198,23 @@ describe("checkPrEvidence", () => {
       "- Evidence: none (docs only)",
       "* Evidence: none (docs only)",
       "1. Evidence: none (docs only)",
+      "_Evidence: none (docs only)_",
+      "__Evidence:__ none (docs only)",
     ]) {
       expect(check(line)).toEqual([]);
+    }
+  });
+
+  it("does not take a quoted opt-out followed by more text", () => {
+    for (const line of [
+      "- `Evidence: none (docs only)` is now accepted (was rejected)",
+      "**Evidence: none (docs only)** would be wrong here (screens changed)",
+      "-     Evidence: none (docs only)",
+      "1.     Evidence: none (docs only)",
+    ]) {
+      expect(check(line)).toEqual([
+        expect.stringContaining("no evidence table"),
+      ]);
     }
   });
 

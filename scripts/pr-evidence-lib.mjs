@@ -112,12 +112,16 @@ function findOptOut(lines) {
   let result = null;
   for (const line of lines) {
     if (/^ {4}|^\t/.test(line)) continue;
-    const rest = line
+    // A marker followed by five spaces starts a code block inside the item.
+    if (/^\s*(?:[-*+]|\d+[.)]) {5}/.test(line)) continue;
+    let rest = line
       .trim()
       .toLowerCase()
-      .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
-      .replace(/[`*]/g, "")
-      .trim();
+      .replace(/^(?:[-*+]|\d+[.)]) {1,4}/, "")
+      .replace(/^(\*\*|__)evidence:\1/, "evidence:");
+    // Unwrap one matching pair around the whole line, never stray characters.
+    const wrapped = /^(`+|\*\*?|__?)(.+)\1$/.exec(rest);
+    if (wrapped) rest = wrapped[2].trim();
     if (!rest.startsWith("evidence:")) continue;
     const value = rest.slice("evidence:".length).trim();
     if (!value.startsWith("none")) continue;
