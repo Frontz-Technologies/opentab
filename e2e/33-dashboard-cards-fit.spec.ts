@@ -132,7 +132,8 @@ test.describe("Dashboard summary cards never cut an amount", () => {
             theme === "dark",
           );
           const values = page.getByTestId("kpi-value");
-          await expect(values).toHaveCount(4, { timeout: 15000 });
+          // Four summary cards and the two widgets above them.
+          await expect(values).toHaveCount(6, { timeout: 15000 });
 
           const cut = await values.evaluateAll((els) =>
             els.flatMap((el) => {

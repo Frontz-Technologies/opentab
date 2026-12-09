@@ -55,6 +55,7 @@ test("the dashboard shows the revenue and unpaid widgets with their basis", asyn
     page
       .locator("div.rounded-2xl")
       .filter({ has: page.getByText(label, { exact: true }) })
+      .filter({ has: page.getByTestId("kpi-value") })
       .last()
       .getByTestId("kpi-value");
   const outstanding = await kpi("Outstanding").innerText();
