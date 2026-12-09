@@ -202,11 +202,15 @@ function tally(
   counts: SyncCounts,
   outcome: IngestOutcome,
   reason: string | null,
+  credit: boolean,
 ) {
   switch (outcome.kind) {
     case "created":
-    case "created_invoice":
     case "created_credit_note":
+      if (credit) counts.createdCredit++;
+      else counts.created++;
+      break;
+    case "created_invoice":
       counts.created++;
       break;
     case "linked":
@@ -228,9 +232,8 @@ function tally(
 }
 
 /** The policy action that makes a document of this direction a record. */
-export const createsAction = (
-  direction: MydataDirection,
-): PolicyResult["action"] => (direction === "received" ? "expense" : "invoice");
+const createsAction = (direction: MydataDirection): PolicyResult["action"] =>
+  direction === "received" ? "expense" : "invoice";
 
 /** What a run would do, from reads only. */
 function dryRunRecord(
@@ -257,7 +260,7 @@ function hasCancellableTarget(
 }
 
 /** The policy action that becomes a record: the direction's, or `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4), in either direction. */
-function creatingAction(
+export function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
   invoiceType: string,
@@ -337,6 +340,7 @@ export async function dispatchInvoice(
     counts,
     outcome,
     ignoreReason ?? (cancelledNew ? IGNORE_REASON.CANCELLED_IN_SOURCE : null),
+    policy.kind === "credit_note",
   );
 
   if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {

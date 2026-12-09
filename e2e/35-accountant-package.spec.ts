@@ -52,6 +52,10 @@ test.describe("Accountant package", () => {
       .first();
     await expect(ready).toBeVisible({ timeout: 30_000 });
 
+    // A finished package shows its three labels, each with a value.
+    await expect(ready.locator("dt")).toHaveCount(3);
+    await expect(ready.locator("dd")).toHaveText([/\d/, /\d/, /\d/]);
+
     const href = await ready.locator("a").first().getAttribute("href");
     expect(href).toMatch(
       /^\/api\/accountant\/packages\/[0-9a-f-]{36}\/download$/,

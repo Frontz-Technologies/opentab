@@ -53,6 +53,7 @@ export type WaitingKind = (typeof WAITING_KINDS)[number];
 const num = z.number().int().min(0).catch(0);
 const countsSchema = z.object({
   created: num,
+  createdCredit: num,
   linked: num,
   flagged: num,
   unmatched: num,
@@ -73,6 +74,7 @@ const MAX_MARKS = 20;
 export interface DirectionStatus {
   direction: SyncDirection;
   created: number;
+  createdCredit: number;
   linked: number;
   /** Raised a flag or left for the user. */
   needsAttention: number;
@@ -188,6 +190,7 @@ function directionStatus(
   return {
     direction,
     created: c.created,
+    createdCredit: c.createdCredit,
     linked: c.linked,
     needsAttention: c.flagged + c.unmatched,
     beforeStart: c.beforeStart,

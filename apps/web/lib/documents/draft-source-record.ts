@@ -36,6 +36,8 @@ export { openFlagOn };
 export type NotDraftableReason =
   | "issued"
   | "credit_note"
+  | "credit_currency"
+  | "credit_totals"
   | "currency"
   | "incomplete"
   | "reading"
