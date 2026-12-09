@@ -45,13 +45,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: opentab_dev
+          POSTGRES_DB: opentab_e2e
           POSTGRES_USER: opentab
           POSTGRES_PASSWORD: opentab_dev
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U opentab -d opentab_dev"
+          --health-cmd "pg_isready -U opentab -d opentab_e2e"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
@@ -71,7 +71,7 @@ jobs:
 
     # Test-only values. Same as the local Playwright webServer env.
     env:
-      DATABASE_URL: postgresql://opentab:opentab_dev@localhost:5432/opentab_dev
+      DATABASE_URL: postgresql://opentab:opentab_dev@localhost:5432/opentab_e2e
       REDIS_URL: redis://localhost:6379
       GOTENBERG_URL: http://localhost:3100
       BETTER_AUTH_SECRET: e2e-test-secret-at-least-32-chars!
