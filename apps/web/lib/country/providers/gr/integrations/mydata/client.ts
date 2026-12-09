@@ -3,7 +3,11 @@ import type {
   PageIteratorOptions,
   RequestOptions,
 } from "./inbound/request-docs";
-import { iteratePages, requestPage } from "./inbound/request-docs";
+import {
+  iteratePages,
+  REQUEST_LIMITS,
+  requestPage,
+} from "./inbound/request-docs";
 import type { RequestDocsQuery } from "./inbound/request-query";
 import type { RequestedDocPage } from "./inbound/types";
 import type { MyDataConfig, MyDataInvoice, SendInvoiceResult } from "./types";
@@ -16,9 +20,10 @@ const log = createLogger("mydata-client");
 
 /**
  * Generous on purpose: a request the authority already accepted must not be
- * reported as failed (and then sent again) because the answer was slow.
+ * reported as failed (and then sent again) because the answer was slow. Not
+ * shorter than the wait the calls had before they used `safeFetch`.
  */
-const REQUEST_TIMEOUT_MS = 120_000;
+const REQUEST_TIMEOUT_MS = 300_000;
 
 /** Reply of one call: status and text body. */
 interface MyDataReply {
@@ -64,6 +69,7 @@ export class MyDataClient {
       maxRedirects: 0,
       allowListedHosts: true,
       timeoutMs: REQUEST_TIMEOUT_MS,
+      maxBytes: REQUEST_LIMITS.maxBytes,
     });
     return { status: res.status, text: res.body.toString("utf8") };
   }

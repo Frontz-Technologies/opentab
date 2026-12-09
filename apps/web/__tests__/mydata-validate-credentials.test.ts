@@ -87,6 +87,22 @@ describe("mydata validateCredentials", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("calls with no redirects, the allowlist flag and the long timeout", async () => {
+    mockFetchResponse(200);
+
+    await mydata.validateCredentials!(encryptedCreds(), { orgId: "test-org" });
+
+    expect(safeFetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        maxRedirects: 0,
+        allowListedHosts: true,
+        timeoutMs: 300_000,
+        maxBytes: 16 * 1024 * 1024,
+      }),
+    );
+  });
+
   it("returns ok:false when aadeUserId is missing", async () => {
     const result = await mydata.validateCredentials!(
       {
