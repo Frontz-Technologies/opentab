@@ -150,7 +150,6 @@ export async function applyCancelledTarget(
     }
   }
   if (target.creditNoteId) {
-    // Only a copy from the tax authority is ours to cancel.
     const done = await db
       .update(creditNotes)
       .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
@@ -251,26 +250,10 @@ function dryRunRecord(
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
-function hasCancellableTarget(outcome: IngestOutcome): outcome is Extract<
-  IngestOutcome,
-  {
-    kind:
-      | "created"
-      | "created_invoice"
-      | "created_credit_note"
-      | "linked"
-      | "unmatched"
-      | "flagged";
-  }
-> {
-  return (
-    outcome.kind === "created" ||
-    outcome.kind === "created_invoice" ||
-    outcome.kind === "created_credit_note" ||
-    outcome.kind === "linked" ||
-    outcome.kind === "unmatched" ||
-    outcome.kind === "flagged"
-  );
+function hasCancellableTarget(
+  outcome: IngestOutcome,
+): outcome is Exclude<IngestOutcome, { kind: "duplicate" | "ignored" }> {
+  return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
 }
 
 /** The policy action that becomes a record: the direction's, or `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4), in either direction. */

@@ -231,6 +231,17 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     ).toMatch(/^-/);
   });
 
+  it("use myDATA values on that flag keeps the credit negative", async () => {
+    next(credit(1, { summary: { totalDeductionsAmount: "10.00" } }));
+    await sync();
+    const [flag] = await flagRows();
+    const { resolveFlag } = await import("@/lib/documents");
+    await resolveFlag(orgId, flag.id, "use_source");
+    const [e] = await expenseRows();
+    expect(Number(e.total)).toBeLessThan(0);
+    expect((await flagRows())[0].status).not.toBe(flag.status);
+  });
+
   it("a total that does not add up stays for the user", async () => {
     next(credit(1, { net: "700.00" }));
     await sync();
@@ -303,7 +314,7 @@ describe("editing a supplier credit note expense", () => {
           sortOrder: 0,
           name: "Supplier SA",
           quantity: "1",
-          unitPrice: "806.45",
+          unitPrice: "-806.45",
           taxRate: "24.00",
         },
       ]),
