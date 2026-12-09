@@ -155,7 +155,7 @@ Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Sou
 - A right password sets a 5 minute HttpOnly cookie, signed with a key derived from `BETTER_AUTH_SECRET` and scoped to the link's path. Every download is a single UPDATE that checks revoke, expiry, package status and the download limit.
 - All share timestamps are written and compared with the database clock in UTC (`share-clock.ts`), because the columns have no time zone.
 - Audit rows go to `activities` (`accountant_package.share_*`), without IP addresses or user agents (an emailed recipient is kept). Reverse proxy access logs contain the token path: the password is the second factor, and the token alone opens nothing.
-- The link base comes from `NEXT_PUBLIC_APP_URL`, never from the request's Host header. If the app URL changes, links already sent stop working and must be created again.
+- The link base comes from `NEXT_PUBLIC_APP_URL`, or `APP_URL` when that is unset, never from the request's Host header. If the app URL changes, links already sent stop working and must be created again.
 
 ### Outbound requests to untrusted URLs
 

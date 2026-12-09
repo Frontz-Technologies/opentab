@@ -2,7 +2,7 @@
  * Manually provision a closed-beta user.
  *
  * Usage from apps/web (with DATABASE_URL and APP_URL set):
- *   pnpm exec tsx scripts/create-beta-user.ts <email> "<full name>" ["<org name>"]
+ *   pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> "<full name>" ["<org name>"]
  *
  * Behavior:
  *   1. Calls better-auth signUpEmail with a long random temp password (user can never log in with it)
@@ -23,7 +23,7 @@ async function main() {
   const [, , email, name, orgNameArg] = process.argv;
   if (!email || !name) {
     console.error(
-      "Usage: pnpm exec tsx scripts/create-beta-user.ts <email> '<name>' [orgName]",
+      "Usage: pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> '<name>' [orgName]",
     );
     process.exit(1);
   }
@@ -32,10 +32,12 @@ async function main() {
   // swallows that error, so fail here before a user is created.
   if (
     process.env.EMAIL_SMTP_HOST &&
-    (!process.env.EMAIL_SMTP_USER || !process.env.EMAIL_SMTP_PASSWORD)
+    (!process.env.EMAIL_SMTP_USER ||
+      !process.env.EMAIL_SMTP_PASSWORD ||
+      !process.env.EMAIL_FROM_ADDRESS)
   ) {
     console.error(
-      "EMAIL_SMTP_HOST is set but EMAIL_SMTP_USER or EMAIL_SMTP_PASSWORD is missing. Set both, or unset EMAIL_SMTP_HOST to print the reset URL instead.",
+      "EMAIL_SMTP_HOST is set but EMAIL_SMTP_USER, EMAIL_SMTP_PASSWORD or EMAIL_FROM_ADDRESS is missing. Set all three, or unset EMAIL_SMTP_HOST to print the reset URL instead.",
     );
     process.exit(1);
   }

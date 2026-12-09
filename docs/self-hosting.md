@@ -77,7 +77,7 @@ With registration off, the login page does not offer a signup link and
 owner from the Docker host:
 
 ```sh
-docker compose exec web pnpm exec tsx scripts/create-beta-user.ts owner@example.com "First Owner"
+docker compose exec web pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts owner@example.com "First Owner"
 ```
 
 Use an inbox you control. The command creates a workspace with that user as
@@ -257,6 +257,13 @@ uploads, with retention and a restore drill, set up the combined backup runner i
 restores of those recovery points.
 
 ## Move from the legacy Docker stack
+
+**Check first.** Older installs created their database with `db:push`, so it
+has no migration history. `db-sync` in this stack refuses a restore of such a
+dump (`already exists`) and the web and worker services never start. There is
+no supported baseline step yet, so do not move a push-created database until
+the release notes give one. Dumps taken from a database that migrations
+created restore normally.
 
 Keep the old checkout, its configuration, and all its volumes. Set up the new
 checkout under a different Compose project name (for example
