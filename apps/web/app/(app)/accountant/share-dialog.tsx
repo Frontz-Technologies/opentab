@@ -16,7 +16,6 @@ import {
   revokeShareLink,
   type CreateShareResult,
 } from "./share-actions";
-import { formatUserDate, type UserFormatPrefs } from "@/lib/user-format";
 import { ShareActivity } from "./share-activity";
 import { ShareCreated } from "./share-created";
 import { ShareOptions } from "./share-options";
@@ -34,16 +33,11 @@ type Created = Extract<CreateShareResult, { success: true }>;
 export function ShareDialog({
   packageId,
   sharedUntil,
-  format,
 }: {
   packageId: string;
   /** ISO date of the live link's end, or null when there is none. */
   sharedUntil: string | null;
-  format: UserFormatPrefs;
 }) {
-  const untilText = sharedUntil
-    ? formatUserDate(new Date(sharedUntil), format)
-    : "";
   const t = useTranslations("accountantShare.dialog");
   const router = useRouter();
   const inFlight = useRef(false);
@@ -126,7 +120,9 @@ export function ShareDialog({
         onClick={() => onOpenChange(true)}
         data-testid="share-open"
       >
-        {sharedUntil ? t("triggerShared", { date: untilText }) : t("trigger")}
+        {sharedUntil
+          ? t("triggerShared", { date: sharedUntil.slice(0, 10) })
+          : t("trigger")}
       </Button>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent showCloseButton={false} className="sm:max-w-lg">
@@ -137,11 +133,7 @@ export function ShareDialog({
 
           {created ? (
             <>
-              <ShareCreated
-                packageId={packageId}
-                created={created}
-                format={format}
-              />
+              <ShareCreated packageId={packageId} created={created} />
               <p className="text-xs text-on-surface-variant">{t("doneHint")}</p>
               <Button type="button" onClick={done} data-testid="share-done">
                 {t("done")}
@@ -151,7 +143,7 @@ export function ShareDialog({
             <div className="flex flex-col gap-4">
               {sharedUntil && (
                 <p className="text-sm text-on-surface-variant">
-                  {t("replaceWarning", { date: untilText })}
+                  {t("replaceWarning", { date: sharedUntil.slice(0, 10) })}
                 </p>
               )}
               <ShareOptions
@@ -210,11 +202,7 @@ export function ShareDialog({
                     </Button>
                   ))}
               </div>
-              <ShareActivity
-                packageId={packageId}
-                refreshKey={activityKey}
-                format={format}
-              />
+              <ShareActivity packageId={packageId} refreshKey={activityKey} />
             </div>
           )}
         </DialogContent>

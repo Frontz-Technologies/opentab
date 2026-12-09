@@ -17,7 +17,6 @@ import { BuildButton } from "./build-button";
 import { BuildsList } from "./builds-list";
 import { ChecklistSection } from "./checklist-section";
 import { PeriodPicker } from "./period-picker";
-import { getUserFormatPrefs } from "./user-format-prefs";
 
 export default async function AccountantPage({
   searchParams,
@@ -39,14 +38,13 @@ export default async function AccountantPage({
       : defaultPeriod(now);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, packages, liveShares, mailbox, format] = await Promise.all([
+  const [checklist, packages, liveShares, mailbox] = await Promise.all([
     getMonthChecklist(session.org.id, period),
     listPackages(session.org.id, period),
     listLiveShares(session.org.id, period),
     session.role === "owner" || session.role === "admin"
       ? getMailboxAccountView(session.org.id)
       : null,
-    getUserFormatPrefs(session.user.id),
   ]);
   const building = packages.some((p) => p.status === "building");
 
@@ -85,7 +83,6 @@ export default async function AccountantPage({
         <BuildsList
           packages={packages}
           liveShares={liveShares}
-          format={format}
           canShare={session.role === "owner" || session.role === "admin"}
         />
         <AutoRefresh active={building} />
