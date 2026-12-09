@@ -177,6 +177,19 @@ describe("checkPrEvidence", () => {
     ]);
   });
 
+  it("rejects the placeholder reason of the template", () => {
+    for (const line of [
+      "Evidence: none (reason)",
+      "Evidence: none (<reason>)",
+      "Evidence: none ( Reason )",
+    ]) {
+      expect(check(line)).toEqual([
+        expect.stringContaining("needs a reason"),
+        expect.stringContaining("no evidence table"),
+      ]);
+    }
+  });
+
   it("does not take Evidence: none from a code fence", () => {
     expect(check("```\nEvidence: none (x)\n```")).toEqual([
       expect.stringContaining("no evidence table"),

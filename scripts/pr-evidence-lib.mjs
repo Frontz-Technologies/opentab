@@ -104,7 +104,7 @@ function relativeImages(source) {
 
 // "Evidence: none (docs only)" is the one way to skip the table. Returns "ok"
 // when a line gives a reason, "no reason" when a line has none or empty
-// brackets, null otherwise. A line such as "Evidence: none of the screens
+// brackets or only the template word "reason", null otherwise. A line such as "Evidence: none of the screens
 // changed" is prose. Indented code is not a line of the description.
 function findOptOut(lines) {
   let result = null;
@@ -117,7 +117,8 @@ function findOptOut(lines) {
     const reason = value.slice("none".length).trim();
     if (reason === "") result ??= "no reason";
     else if (reason.startsWith("(") && reason.endsWith(")")) {
-      if (reason.slice(1, -1).trim()) return "ok";
+      const text = reason.slice(1, -1).trim();
+      if (text && text !== "reason" && text !== "<reason>") return "ok";
       result ??= "no reason";
     }
   }
