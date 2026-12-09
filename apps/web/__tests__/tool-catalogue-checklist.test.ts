@@ -7,6 +7,7 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
 import { seedExpense } from "./helpers/documents-fixtures";
 import {
   seedInvoice,
@@ -191,6 +192,29 @@ describe("get_accountant_checklist", () => {
     expect(out.exceptions.rows).toHaveLength(Math.min(50, sum));
     const page = await getMonthChecklist(ORG_A, "2026-04");
     expect(out.exceptions.total).toBe(page.exceptions.length);
+  });
+
+  it("lists unmatched tax-office records and never says all is complete while one is left", async () => {
+    await db.insert(inboundDocuments).values({
+      orgId: ORG_A,
+      countryCode: "GR",
+      kind: "invoice",
+      source: "mailbox",
+      externalRef: "ref-unmatched-1",
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      issueDate: "2026-02-05",
+      counterpartyName: "Record Supplier",
+      documentNumber: "R-1",
+    });
+    const out = await run(ctxFor(db, ORG_A), { month: "2026-02" });
+    expect(out.counts.unmatched).toBe(1);
+    expect(out.noDocuments).toBe(false);
+    expect(out.allFilesPresent).toBe(false);
+    expect(out.unmatched).toHaveLength(1);
+    expect(out.unmatched[0]).toMatchObject({
+      section: "unmatched",
+      counterparty: "Record Supplier",
+    });
   });
 
   it("sanitizes names and never returns another organisation's rows", async () => {
