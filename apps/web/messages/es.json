@@ -323,7 +323,11 @@
     "requestNewLink": "Solicitar un nuevo enlace de restablecimiento",
     "signUpFailed": "No se pudo crear la cuenta.",
     "passwordTooShort": "La contraseña debe tener al menos 8 caracteres.",
-    "somethingWentWrong": "Algo salió mal. Inténtelo de nuevo."
+    "somethingWentWrong": "Algo salió mal. Inténtelo de nuevo.",
+    "rateLimited": "Demasiados intentos. Inténtelo de nuevo en {seconds, plural, one {# segundo} other {# segundos}}.",
+    "rateLimitedNoWait": "Demasiados intentos. Espere un momento e inténtelo de nuevo.",
+    "invalidEmail": "Introduzca una dirección de correo electrónico válida.",
+    "passwordTooLong": "La contraseña es demasiado larga."
   },
   "dashboard": {
     "title": "Panel",
