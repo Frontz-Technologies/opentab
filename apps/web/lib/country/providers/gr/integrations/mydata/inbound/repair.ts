@@ -1,7 +1,7 @@
-// Completes received and issued documents that a crash left half-finished: the
-// source row was stored but its expense or invoice was not created. The
-// builders are idempotent per MARK, so running it again can never make a second
-// one.
+// Builds the record still missing for a stored myDATA row: an expense or invoice
+// a crash left half-finished, or a 5.1, 5.2 or 11.4 credit note an earlier sync
+// stored without building it. The builders are idempotent per MARK, so running
+// it again never makes a second one.
 
 import { asc } from "drizzle-orm";
 import { inboundDocuments } from "@opentab/db/schema";

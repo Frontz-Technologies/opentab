@@ -12,6 +12,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   creditNotes,
+  documentFlags,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
@@ -216,5 +217,47 @@ describe("a credit note whose build failed is tried again", () => {
     expect(await failed(MYDATA_CONNECTOR.transmitted)).toEqual([
       { mark: mark(1), code: "totals_mismatch" },
     ]);
+  });
+});
+
+describe("a cancellation reaching a parked credit note", () => {
+  const cancel = async (n: number) => {
+    const { applyCancellation } = await import(`${base}/record-dispatch`);
+    const { emptyCounts } = await import(`${base}/counts`);
+    const { emptyCursor } = await import(`${base}/cursor`);
+    await applyCancellation(
+      {
+        orgId,
+        direction: "received",
+        startDate: "2000-01-01",
+        dryRun: false,
+        counts: emptyCounts(),
+      },
+      {
+        invoiceMark: mark(n),
+        cancellationMark: mark(n + 500),
+        cancellationDate: `${year}-04-01`,
+      },
+      emptyCursor("2000-01-01", "production", "acct"),
+    );
+  };
+
+  it("is applied by the repair step for a built type, and flagged at once for another", async () => {
+    await park("received", credit(1));
+    await park("received", credit(2, { type: "13.31" }));
+    await cancel(1);
+    await cancel(2);
+    const flags = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags.map((f) => f.kind)).toEqual(["cancelled_in_source"]);
+    await sync();
+    expect(await expenseRows()).toHaveLength(0);
+    const first = (await sourceRows()).find((r) => r.externalRef === mark(1));
+    expect(first).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      ignoreReason: "cancelled_in_source",
+    });
   });
 });

@@ -228,9 +228,8 @@ function tally(
 }
 
 /** The policy action that makes a document of this direction a record. */
-export const createsAction = (
-  direction: MydataDirection,
-): PolicyResult["action"] => (direction === "received" ? "expense" : "invoice");
+const createsAction = (direction: MydataDirection): PolicyResult["action"] =>
+  direction === "received" ? "expense" : "invoice";
 
 /** What a run would do, from reads only. */
 function dryRunRecord(
