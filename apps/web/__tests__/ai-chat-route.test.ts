@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import {
   afterAll,
   beforeAll,
@@ -38,12 +39,13 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   getAiSettingsSecret: getAiSettingsSecretMock,
   isAiChatEnabled: isAiChatEnabledMock,
 }));
 
-vi.mock("@/lib/ai/provider", () => ({
+vi.mock("@/lib/ai/provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/provider")>()),
   createChatModel: createChatModelMock,
 }));
 
@@ -71,6 +73,24 @@ vi.mock("@/lib/ai-threads/limits", async (importOriginal) => {
 });
 
 vi.mock("@/lib/reports/queries", () => ({}));
+
+const clock = vi.hoisted(() => ({
+  now: new Date("2026-12-10T12:00:00Z"),
+  timeZone: "UTC",
+}));
+
+vi.mock("@/lib/tool-catalogue", async () => {
+  const { todayInZone } = await vi.importActual<
+    typeof import("@/lib/tool-catalogue/period")
+  >("@/lib/tool-catalogue/period");
+  return {
+    getToolContext: async () => ({
+      now: () => clock.now,
+      timeZone: clock.timeZone,
+    }),
+    todayInZone,
+  };
+});
 
 vi.mock("@/lib/expenses/draft-expenses", () => ({
   createDraftExpense: createDraftExpenseMock,
@@ -295,6 +315,8 @@ describe("POST /api/ai/chat", () => {
 
   beforeEach(() => {
     threadId = crypto.randomUUID();
+    clock.now = new Date("2026-12-10T12:00:00Z");
+    clock.timeZone = "UTC";
     process.env.NEXT_PUBLIC_FEATURE_AI_CHAT = "on";
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters!!");
     vi.resetAllMocks();
@@ -367,6 +389,224 @@ describe("POST /api/ai/chat", () => {
     expect(
       chunks.filter((c) => c.type === "text-delta").map((c) => c.delta),
     ).toEqual(["Hi"]);
+  });
+
+  it("sends earlier replies in full: store is off for the default provider only", async () => {
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+    await (await send(userMessage("hi"))).text();
+    expect(model.doStreamCalls[0].providerOptions).toEqual({
+      openai: { store: false },
+    });
+
+    getAiSettingsSecretMock.mockResolvedValue({
+      enabled: true,
+      apiKey: "sk-test",
+      model: "m",
+      baseUrl: "https://llm.example.com/v1",
+    });
+    const custom = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(custom);
+    await (await send(userMessage("hi"))).text();
+    expect(custom.doStreamCalls[0].providerOptions).toBeUndefined();
+  });
+
+  it("passes the configured base URL to the chat model", async () => {
+    getAiSettingsSecretMock.mockResolvedValue({
+      enabled: true,
+      apiKey: "sk-test",
+      model: "m",
+      baseUrl: "https://llm.example.com/v1",
+    });
+    await post([userMessage("hi")]);
+
+    expect(createChatModelMock).toHaveBeenCalledWith(
+      "sk-test",
+      "m",
+      "https://llm.example.com/v1",
+    );
+  });
+
+  it("cancels the upstream call when the client disconnects", async () => {
+    const model = scriptedModel({ text: "Hi" });
+    createChatModelMock.mockReturnValue(model);
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ id: threadId, message: userMessage("hi") }),
+        signal: controller.signal,
+      }),
+    );
+    await parseUiStreamChunks(response);
+
+    const upstream = model.doStreamCalls[0].abortSignal;
+    expect(upstream?.aborted).toBe(false);
+    controller.abort();
+    expect(upstream?.aborted).toBe(true);
+  });
+
+  it("gives the model the user's date, not the UTC date", async () => {
+    const cases = [
+      // 20:00 on 30 Nov in New York is already 1 Dec in UTC.
+      ["2026-12-01T01:00:00Z", "America/New_York", "2026-11-30"],
+      // 01:00 on 1 Dec in Athens is still 30 Nov in UTC.
+      ["2026-11-30T23:00:00Z", "Europe/Athens", "2026-12-01"],
+    ] as const;
+    for (const [now, timeZone, today] of cases) {
+      clock.now = new Date(now);
+      clock.timeZone = timeZone;
+      getSystemPromptMock.mockClear();
+      threadId = crypto.randomUUID();
+
+      await (await send(userMessage("hi"))).text();
+
+      expect(getSystemPromptMock).toHaveBeenCalledWith(
+        expect.anything(),
+        today,
+      );
+    }
+  });
+
+  it("keeps the user message and takes the next turn after a stopped request", async () => {
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ id: threadId, message: userMessage("stop me") }),
+        signal: controller.signal,
+      }),
+    );
+    controller.abort();
+    await response.text().catch(() => undefined);
+
+    await vi.waitFor(async () => {
+      expect(JSON.stringify(await storedMessages())).toContain("stop me");
+    });
+
+    createChatModelMock.mockReturnValue(scriptedModel({ text: "Back" }));
+    const next = await send(userMessage("again"));
+    expect(next.status).toBe(200);
+    await next.text();
+    const stored = await savedAssistantCount(1);
+    expect(JSON.stringify(stored.at(-1))).toContain("Back");
+  });
+
+  it("saves the text streamed before the request was stopped", async () => {
+    const chunks = [
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Before" },
+      { type: "text-delta", id: "t1", delta: " and after" },
+      { type: "text-end", id: "t1" },
+      {
+        type: "finish",
+        finishReason: { unified: "stop", raw: undefined },
+        usage: USAGE,
+      },
+    ];
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async ({ abortSignal }) =>
+          ({
+            stream: simulateReadableStream({
+              chunks: chunks.slice(0, 2),
+              chunkDelayInMs: 5,
+            }).pipeThrough(
+              new TransformStream({
+                flush: async (controller) => {
+                  // Hold the stream open until the client has gone, then
+                  // send the rest: it must not reach the saved reply.
+                  await new Promise<void>((resolve) =>
+                    abortSignal?.addEventListener("abort", () => resolve()),
+                  );
+                  controller.enqueue(chunks[2] as never);
+                  controller.error(new DOMException("aborted", "AbortError"));
+                },
+              }),
+            ),
+          }) as never,
+      }),
+    );
+    const controller = new AbortController();
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ id: threadId, message: userMessage("go on") }),
+        signal: controller.signal,
+      }),
+    );
+    const reader = response.body!.getReader();
+    await reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    controller.abort();
+    await reader.cancel().catch(() => undefined);
+
+    const stored = await savedAssistantCount(1);
+    expect(JSON.stringify(stored[1])).toContain("Before");
+    expect(JSON.stringify(stored[1])).not.toContain("and after");
+  });
+
+  it("answers 500 without the error text when the turn cannot be saved", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const prepare = await import("@/lib/ai-threads");
+    vi.spyOn(prepare, "prepareTurn").mockRejectedValue(
+      new Error("Failed query: insert ... params: Acme secret total"),
+    );
+
+    const response = await send(userMessage("hi"));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("Acme");
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("Acme");
+    spy.mockRestore();
+  });
+
+  it("finishes an approved tool and saves its result when the request is stopped", async () => {
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "createDraftExpense",
+            input: EXPENSE_INPUT,
+            id: "call-1",
+          },
+        },
+        { text: "Created." },
+      ),
+    );
+    const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
+    await savedAssistantCount(1);
+
+    // The user approves, then stops or reloads: the request is already aborted.
+    const controller = new AbortController();
+    controller.abort();
+    const model = scriptedModel({ text: "Created." });
+    createChatModelMock.mockReturnValue(model);
+    const { POST } = await import("@/app/api/ai/chat/route");
+    const response = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          id: threadId,
+          message: approvalAnswer(chunks, { approved: true }),
+        }),
+        signal: controller.signal,
+      }),
+    );
+    await response.text().catch(() => undefined);
+
+    await vi.waitFor(() => {
+      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+    });
+    expect(model.doStreamCalls[0].abortSignal).toBeUndefined();
+    await vi.waitFor(async () => {
+      expect(JSON.stringify(await storedMessages())).toContain(
+        "output-available",
+      );
+    });
   });
 
   it("gives accountants no write tools", async () => {
@@ -445,6 +685,31 @@ describe("POST /api/ai/chat", () => {
 
     expect(error).toBeDefined();
     expect(JSON.stringify(error)).not.toContain("sk-secret");
+  });
+
+  it("logs a stream error without the message text", async () => {
+    const spies = (["error", "warn", "log", "info"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    createChatModelMock.mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new Error("Acme invoice 4711 rejected sk-secret");
+        },
+      }),
+    );
+
+    await parseUiStreamChunks(await send(userMessage("hi")));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const logged = spies
+      .flatMap((spy) => spy.mock.calls)
+      .map((call) => inspect(call, { depth: 8 }))
+      .join("\n");
+    spies.forEach((spy) => spy.mockRestore());
+    expect(logged).toContain("AI chat stream error");
+    expect(logged).not.toContain("Acme");
+    expect(logged).not.toContain("sk-secret");
   });
 
   describe("saved threads", () => {
@@ -875,6 +1140,48 @@ describe("POST /api/ai/chat", () => {
       const stored = await storedMessages();
       expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
       expect(JSON.stringify(stored[1])).toContain("Created.");
+    });
+
+    it("keeps the signal when the user refuses", async () => {
+      const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
+      const model = scriptedModel({ text: "Ok." });
+      createChatModelMock.mockReturnValue(model);
+
+      await (await send(approvalAnswer(chunks, { approved: false }))).text();
+
+      expect(model.doStreamCalls[0].abortSignal).toBeDefined();
+    });
+
+    it("never tells the model that an approved call without a result was denied or not made", async () => {
+      const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
+      // The state the thread is in when the user answered, then stopped and
+      // wrote again before the tool's result was saved.
+      const stored = await storedMessages();
+      const answered = approvalAnswer(chunks, { approved: true });
+      const part = answered.parts[1] as unknown as { approval: object };
+      stored[1].parts = stored[1].parts.map((p) =>
+        p.type === "tool-createDraftExpense"
+          ? ({
+              ...p,
+              state: "approval-responded",
+              approval: part.approval,
+            } as never)
+          : p,
+      );
+      await dbHolder.current
+        .update(aiChatThreads)
+        .set({ messagesJson: JSON.stringify(stored) })
+        .where(eq(aiChatThreads.id, threadId));
+      const model = scriptedModel({ text: "Let me check." });
+      createChatModelMock.mockReturnValue(model);
+
+      await (await send(userMessage("what happened?"))).text();
+
+      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+      expect(prompt).toContain("outcome of this call is not known");
+      expect(prompt).toContain("check their drafts before making it again");
+      expect(prompt).not.toMatch(/denied|not made|was not/i);
     });
 
     it("does not run the tool again when the same approval is replayed", async () => {

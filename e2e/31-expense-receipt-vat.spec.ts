@@ -93,9 +93,10 @@ test("keeps explicit zero VAT after receipt upload and lets the user edit it", a
     buffer: receipt,
   });
 
-  const line = rate.locator("..");
+  const line = rate.locator("xpath=ancestor::div[contains(@class,'grid')][1]");
   const total = page
     .getByText("Total", { exact: true })
+    .last()
     .locator("..")
     .filter({ hasText: /^Total\s*\$/ });
   await expect(rate).toHaveValue("0");

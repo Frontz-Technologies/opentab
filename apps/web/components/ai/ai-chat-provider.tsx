@@ -11,6 +11,7 @@ import {
 import { useChat, type UseChatHelpers } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
+  isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type UIMessage,
 } from "ai";
@@ -21,6 +22,8 @@ type AiChat = UseChatHelpers<UIMessage> &
   AiThreadControls & {
     /** Text of a message the server did not take; the input shows it again. */
     restoredText: { text: string; n: number } | null;
+    /** Called once the input has taken `restoredText`. */
+    clearRestoredText: () => void;
   };
 
 const AiChatContext = createContext<AiChat | null>(null);
@@ -34,6 +37,22 @@ const transport = new DefaultChatTransport({
     body: { id, message: messages.at(-1) },
   }),
 });
+
+/** The message with every answered approval card open again. */
+function reopenApprovals(message: UIMessage): UIMessage {
+  return {
+    ...message,
+    parts: message.parts.map((part) =>
+      isToolUIPart(part) && part.state === "approval-responded"
+        ? ({
+            ...part,
+            state: "approval-requested",
+            approval: { id: part.approval.id },
+          } as unknown as typeof part)
+        : part,
+    ),
+  };
+}
 
 /**
  * Holds the `useChat` instance of the active thread. It lives above the
@@ -51,10 +70,12 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     n: number;
   } | null>(null);
   const chatRef = useRef<UseChatHelpers<UIMessage> | null>(null);
+  // Counts restores, so the input can tell a new one from one it has seen.
+  const restoreCount = useRef(0);
 
-  // Another tab changed the thread first (409): show the stored thread and
-  // give the typed text back. Nothing is sent again by itself.
-  async function handleConflict(threadId: string) {
+  // The server refused the last message or approval. Show the stored thread
+  // again and give typed text back; nothing is resent by itself.
+  async function restoreFromServer(threadId: string) {
     const current = chatRef.current;
     const last = current?.messages.at(-1);
     const text =
@@ -65,7 +86,13 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     if (current && saved) current.setMessages(saved);
     else if (current && last?.role === "user")
       current.setMessages(current.messages.slice(0, -1));
-    if (text) setRestoredText((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
+    else if (current && last?.role === "assistant")
+      // Offline too: show the card as unanswered, so it can be answered again.
+      current.setMessages([
+        ...current.messages.slice(0, -1),
+        reopenApprovals(last),
+      ]);
+    if (text) setRestoredText({ text, n: ++restoreCount.current });
   }
 
   const chat = useChat({
@@ -75,7 +102,22 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: () => void controls.refreshThreads(),
     onError: (error) => {
-      if (error.message === "Conflict") void handleConflict(active.id);
+      const last = chatRef.current?.messages.at(-1);
+      // After a failed approval the card says "Answer sent", but the server
+      // may not have taken it (429, 409, no network) or another tab answered.
+      const approvalFailed =
+        last?.role === "assistant" &&
+        last.parts.some(
+          (part) => isToolUIPart(part) && part.state === "approval-responded",
+        );
+      // The thread was deleted: there is no card left to answer.
+      if (error.message === "Not Found") return;
+      if (
+        error.message === "Conflict" ||
+        error.message === "message_too_long" ||
+        approvalFailed
+      )
+        void restoreFromServer(active.id);
     },
   });
   useEffect(() => {
@@ -83,7 +125,14 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   });
 
   return (
-    <AiChatContext.Provider value={{ ...chat, ...controls, restoredText }}>
+    <AiChatContext.Provider
+      value={{
+        ...chat,
+        ...controls,
+        restoredText,
+        clearRestoredText: () => setRestoredText(null),
+      }}
+    >
       {children}
     </AiChatContext.Provider>
   );

@@ -7,6 +7,11 @@ describe("formatAmount", () => {
     expect(formatAmount("1234.50", "EUR")).toBe(formatMoney(1234.5, "EUR"));
   });
 
+  it("follows the user's number format", () => {
+    expect(formatAmount("1234.50", "EUR", "us")).toBe("€1,234.50");
+    expect(formatAmount("1234.50", "EUR", "eu")).toBe("€1.234,50");
+  });
+
   it("accepts a lowercase currency code", () => {
     expect(formatAmount("10.00", "eur")).toBe(formatMoney(10, "EUR"));
   });

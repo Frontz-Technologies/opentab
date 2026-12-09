@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -26,6 +27,10 @@ vi.mock("@/lib/actions/ai-threads", () => ({
   loadAiThread: loadMock,
   deleteAiThread: deleteMock,
 }));
+
+// jsdom has no layout, so it has no scrollIntoView either.
+const scrollIntoView = vi.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
 
 const encoder = new TextEncoder();
 
@@ -235,6 +240,304 @@ describe("AI chat client", () => {
     second.close();
   });
 
+  it("after a failed approval reloads the thread, so the card can be answered again", async () => {
+    const first = controlledResponse();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(first.response)
+      .mockResolvedValueOnce(new Response("limit", { status: 429 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+
+    await sendQuestion("add an expense");
+    await act(async () => {
+      first.push({ type: "start" });
+      first.push({ type: "start-step" });
+      first.push({
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "createDraftExpense",
+        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+      });
+      first.push({
+        type: "tool-approval-request",
+        approvalId: "approval-1",
+        toolCallId: "call-1",
+      });
+      first.push({ type: "finish-step" });
+      first.push({ type: "finish" });
+      first.push("[DONE]");
+      first.close();
+    });
+    expect(await screen.findByText("Create draft expense")).toBeTruthy();
+
+    // The server still waits for the answer: its copy has the card pending.
+    loadMock.mockResolvedValue({
+      id: "any",
+      title: "t",
+      messages: [
+        { id: "u1", role: "user", parts: [{ type: "text", text: "add" }] },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            { type: "text", text: "Server copy" },
+            {
+              type: "tool-createDraftExpense",
+              toolCallId: "call-1",
+              state: "approval-requested",
+              input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+              approval: { id: "approval-1" },
+            },
+          ],
+        },
+      ],
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    await vi.waitFor(() => expect(loadMock).toHaveBeenCalled());
+    expect(await screen.findByText("Server copy")).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(screen.queryByText("Answer sent")).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the text back after a message that is too long", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("message_too_long", { status: 413 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+
+    await sendQuestion("a very long question");
+
+    const input = screen.getByPlaceholderText(
+      /Ask about revenue/,
+    ) as HTMLTextAreaElement;
+    await vi.waitFor(() => expect(input.value).toBe("a very long question"));
+    expect(screen.getByRole("alert").textContent).toMatch(/too long/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not bring a refused text back when the panel is opened again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(new Response("message_too_long", { status: 413 })),
+    );
+    function Toggle() {
+      const [shown, setShown] = useState(true);
+      return (
+        <>
+          <button onClick={() => setShown((v) => !v)}>toggle input</button>
+          {shown ? <AiChatInput /> : null}
+        </>
+      );
+    }
+    act(() => useAiChatStore.setState({ isOpen: true }));
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <AiChatProvider>
+          <Toggle />
+        </AiChatProvider>
+      </NextIntlClientProvider>,
+    );
+    const field = () =>
+      screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement;
+    await vi.waitFor(() => expect(field().disabled).toBe(false));
+    await sendQuestion("a very long question");
+    await vi.waitFor(() => expect(field().value).toBe("a very long question"));
+
+    fireEvent.click(screen.getByText("toggle input"));
+    fireEvent.click(screen.getByText("toggle input"));
+
+    expect(field().value).toBe("");
+  });
+
+  it("shows the card as unanswered again when the approval cannot be sent and the thread cannot be read", async () => {
+    const first = controlledResponse();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(first.response)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(controlledResponse().response);
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    await sendQuestion("add an expense");
+    await act(async () => {
+      first.push({ type: "start" });
+      first.push({ type: "start-step" });
+      first.push({
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "createDraftExpense",
+        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+      });
+      first.push({
+        type: "tool-approval-request",
+        approvalId: "approval-1",
+        toolCallId: "call-1",
+      });
+      first.push({ type: "finish-step" });
+      first.push({ type: "finish" });
+      first.push("[DONE]");
+      first.close();
+    });
+    await screen.findByText("Create draft expense");
+    loadMock.mockRejectedValue(new Error("offline"));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    await vi.waitFor(() =>
+      expect(screen.queryByText("Answer sent")).toBeNull(),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+
+  /** Shows a pending approval card, then answers the next request with `next`. */
+  async function approvalCardThenFail(next: Response) {
+    const first = controlledResponse();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(first.response)
+      .mockResolvedValueOnce(next);
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    await sendQuestion("add an expense");
+    await act(async () => {
+      first.push({ type: "start" });
+      first.push({ type: "start-step" });
+      first.push({
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "createDraftExpense",
+        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+      });
+      first.push({
+        type: "tool-approval-request",
+        approvalId: "approval-1",
+        toolCallId: "call-1",
+      });
+      first.push({ type: "finish-step" });
+      first.push({ type: "finish" });
+      first.push("[DONE]");
+      first.close();
+    });
+    await screen.findByText("Create draft expense");
+    return fetchMock;
+  }
+
+  it("shows the result when another tab already answered the approval", async () => {
+    const fetchMock = await approvalCardThenFail(
+      new Response("No matching approval", { status: 400 }),
+    );
+    loadMock.mockResolvedValue({
+      id: "any",
+      title: "t",
+      messages: [
+        { id: "u1", role: "user", parts: [{ type: "text", text: "add" }] },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-createDraftExpense",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+              output: { created: true },
+              approval: { id: "approval-1", approved: true },
+            },
+            { type: "text", text: "Done in the other tab." },
+          ],
+        },
+      ],
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    expect(await screen.findByText("Done in the other tab.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not open the card again when the thread was deleted", async () => {
+    const fetchMock = await approvalCardThenFail(
+      new Response("Not Found", { status: 404 }),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(loadMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the text back each time a message is refused", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(
+        async () => new Response("message_too_long", { status: 413 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await renderChat();
+    const input = () =>
+      screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement;
+
+    await sendQuestion("first long text");
+    await vi.waitFor(() => expect(input().value).toBe("first long text"));
+    await sendQuestion("second long text");
+
+    await vi.waitFor(() => expect(input().value).toBe("second long text"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the picked thread at its newest message", async () => {
+    loadMock.mockImplementation(async ({ id }: { id: string }) =>
+      savedThread(id, `text of ${id}`),
+    );
+    await renderChat();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick t-1"));
+    });
+    await screen.findByText("text of t-1");
+    scrollIntoView.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick t-2"));
+    });
+    await screen.findByText("text of t-2");
+
+    expect(scrollIntoView).toHaveBeenCalled();
+    const end = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
+    expect(end.parentElement?.lastElementChild).toBe(end);
+  });
+
+  it("opens a restored chat at its newest message", async () => {
+    window.sessionStorage.setItem("opentab.ai.thread", "thread-7");
+    loadMock.mockResolvedValue(savedThread("thread-7", "old question"));
+    await renderChat();
+    await screen.findByText("old question");
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "end" });
+  });
+
   it("shows the request-failed text for an HTTP error, not the server text", async () => {
     vi.stubGlobal(
       "fetch",
@@ -408,9 +711,17 @@ describe("AI chat client", () => {
   });
 
   it("shows a message when the thread is full", async () => {
+    let scrolledBefore = 0;
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(new Response("thread_full", { status: 413 })),
+      vi.fn().mockImplementation(async () => {
+        // The question itself is on screen by now; only the error is left.
+        await vi.waitFor(() =>
+          expect(screen.getByText("one more")).toBeTruthy(),
+        );
+        scrolledBefore = scrollIntoView.mock.calls.length;
+        return new Response("thread_full", { status: 413 });
+      }),
     );
     await renderChat();
 
@@ -421,5 +732,9 @@ describe("AI chat client", () => {
         "This chat is full. Start a new chat to continue.",
       ),
     ).toBeTruthy();
+    // The text at the end of a long chat is scrolled into view.
+    const end = scrollIntoView.mock.contexts.at(-1) as HTMLElement;
+    expect(end.previousElementSibling?.getAttribute("role")).toBe("alert");
+    expect(scrollIntoView.mock.calls.length).toBeGreaterThan(scrolledBefore);
   });
 });

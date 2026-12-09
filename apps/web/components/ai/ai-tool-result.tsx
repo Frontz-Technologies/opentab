@@ -1,5 +1,6 @@
 "use client";
 
+import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
@@ -34,16 +35,19 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
 
   const isWriteTool =
     toolName === "createDraftExpense" || toolName === "createDraftInvoice";
+  const unknownOutcome =
+    part.state === "output-error" && part.errorText === UNKNOWN_OUTCOME_TEXT;
   let body: string | null = null;
   if (part.state === "output-denied") body = t("denied");
-  else if (part.state === "output-error") body = t("failed");
+  else if (part.state === "output-error")
+    body = t(unknownOutcome ? "unknownOutcome" : "failed");
   else if (part.state === "output-available") {
     body = isWriteTool ? t("created") : t("resultLoaded");
   }
 
   // A failed or read-only lookup shows no tool name and none of its output:
   // the answer text carries the figures, and error text stays off the screen.
-  const showName = isWriteTool && part.state !== "output-error";
+  const showName = isWriteTool && (part.state !== "output-error" || unknownOutcome);
 
   return (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
@@ -51,7 +55,9 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-on-surface/50">
           {t("label")}
         </p>
-        <p className="text-xs text-on-surface/50">{t(`state.${part.state}`)}</p>
+        <p className="text-xs text-on-surface/50">
+          {t(`state.${unknownOutcome ? "unknown-outcome" : part.state}`)}
+        </p>
       </div>
       {showName ? (
         <p className="mt-1 text-sm font-medium text-on-surface">

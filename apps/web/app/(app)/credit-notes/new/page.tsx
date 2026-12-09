@@ -6,6 +6,7 @@ import { Plus, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { contacts, invoices } from "@opentab/db/schema";
+import { isExternalInvoice } from "@/lib/invoicing";
 import { CreditNoteForm } from "./credit-note-form";
 
 export default async function NewCreditNotePage({
@@ -48,7 +49,8 @@ export default async function NewCreditNotePage({
           eq(invoices.orgId, session.org.id),
         ),
       );
-    prefilledInvoice = inv ?? null;
+    // A credit note on an invoice issued elsewhere is refused: no prefill.
+    prefilledInvoice = inv && !isExternalInvoice(inv) ? inv : null;
   }
 
   // No clients yet — render an empty state instead of a form whose

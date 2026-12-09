@@ -23,6 +23,10 @@ const STRICT_LIB_MODULES = [
   "ai-threads",
   "tool-catalogue",
   "documents",
+  "accountant-package",
+  "mailbox",
+  "mcp",
+  "document-fetch",
 ];
 
 const eslintConfig = [
