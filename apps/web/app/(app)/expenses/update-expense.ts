@@ -84,15 +84,12 @@ async function nextRate(
 /**
  * Reads and validates the form. Failures are ready to return. An empty line
  * list passes here; the transaction accepts it only for an expense that has
- * no lines stored. With `ignoreLines` (a supplier credit note, whose negative
- * lines the line schema refuses) the sent lines are not read.
+ * no lines stored.
  */
-function parseForm(formData: FormData, ignoreLines = false) {
+function parseForm(formData: FormData) {
   let rawItems: unknown;
   try {
-    rawItems = ignoreLines
-      ? []
-      : JSON.parse((formData.get("items") as string) ?? "[]");
+    rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
   } catch {
     return {
       ok: false as const,
@@ -297,7 +294,11 @@ export async function runUpdateExpense(
   // A supplier credit note has negative lines and amounts that come from the
   // tax office: only its other fields can change, its lines stay as stored.
   const isCredit = Number(existing.total) < 0;
-  const form = parseForm(formData, isCredit);
+  const sentLines = String(formData.get("items") ?? "[]").trim();
+  if (isCredit && sentLines !== "" && sentLines !== "[]") {
+    return fail("amountLocked");
+  }
+  const form = parseForm(formData);
   if (!form.ok) return form.result;
   const { data } = form;
   const sentVersion = formData.get("version");
@@ -319,8 +320,8 @@ export async function runUpdateExpense(
   const exchangeRate = await nextRate(existing, data, org.defaultCurrency);
   if (exchangeRate === null) return fail("rateUnavailable");
 
-  // No lines sent: valid only when the stored expense has none (checked in the
-  // transaction). The stored amounts then stay.
+  // No lines sent: valid only when the stored expense has none or is a
+  // supplier credit note (checked in the transaction). The stored amounts then stay.
   const hasLines = data.items.length > 0;
 
   try {

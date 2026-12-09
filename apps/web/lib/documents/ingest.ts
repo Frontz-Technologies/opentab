@@ -381,8 +381,8 @@ export async function settleStoredRow(
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
-  // A credit note never links to or becomes an expense: it is matched with
-  // credit notes, or built as one.
+  // A credit note is never matched with expenses: an issued one is matched with
+  // credit notes or built as one, a received one becomes a negative expense.
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options);
   }

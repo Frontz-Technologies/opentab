@@ -39,7 +39,7 @@ async function settleReceivedCreditNote(
   return { kind: "created", inboundDocumentId: row.id, expenseId };
 }
 
-/** Link, flag, ignore or build one issued credit note row; only an issued row is built. */
+/** Settles one credit note row: a received one becomes a negative expense; an issued one is linked, flagged, ignored or built as a credit note. */
 export async function settleCreditNote(
   orgId: string,
   row: InboundDocument,

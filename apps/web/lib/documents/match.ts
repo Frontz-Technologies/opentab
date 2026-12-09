@@ -232,6 +232,8 @@ async function findSameBillWithoutVatNumber(
       and(
         eq(expenses.orgId, orgId),
         sql`${expenses.total}::numeric = ${total}::numeric`,
+        // A supplier credit note (negative) is never a copy of a document.
+        sql`${expenses.total}::numeric >= 0`,
         taxId
           ? sql`btrim(coalesce(${expenses.contactVatNumber}, '')) = ''`
           : undefined,
@@ -335,7 +337,13 @@ export async function findCanonicalMatch(
           supplierInvoiceNumber: expenses.supplierInvoiceNumber,
         })
         .from(expenses)
-        .where(and(eq(expenses.orgId, orgId), sql`${expenseTaxId} = ${taxId}`))
+        .where(
+          and(
+            eq(expenses.orgId, orgId),
+            sql`${expenseTaxId} = ${taxId}`,
+            sql`${expenses.total}::numeric >= 0`,
+          ),
+        )
         .orderBy(asc(expenses.createdAt))
     : [];
 

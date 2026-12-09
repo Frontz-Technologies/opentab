@@ -201,7 +201,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     expect(await flagRows()).toHaveLength(0);
   });
 
-  it("13.31 and 14.31 stay for the user", async () => {
+  it("leaves types 13.31 and 14.31 unmatched for the user", async () => {
     next(credit(1, { type: "13.31" }), credit(2, { type: "14.31" }));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
@@ -212,10 +212,32 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     ).toBe(true);
   });
 
+  it("a supplier invoice that arrives after the credit note is still built", async () => {
+    next(credit(1, { aa: "0007" }), received(2, { aa: "0007" }));
+    await sync();
+    const rows = await expenseRows();
+    expect(rows.map((r) => r.total).sort()).toEqual(["-1000.00", "1000.00"]);
+    expect(await flagRows()).toHaveLength(0);
+  });
+
+  it("a mismatch flag on a credit note names the document amount with its sign", async () => {
+    next(credit(1, { summary: { totalDeductionsAmount: "10.00" } }));
+    await sync();
+    const flags = await flagRows();
+    expect(flags).toHaveLength(1);
+    expect(flags[0].kind).toBe("amount_mismatch");
+    expect(
+      (flags[0].detailJson as { documentAmount: string }).documentAmount,
+    ).toMatch(/^-/);
+  });
+
   it("a total that does not add up stays for the user", async () => {
     next(credit(1, { net: "700.00" }));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
+    expect((await sourceRows())[0].status).toBe(
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    );
   });
 });
 
@@ -269,23 +291,28 @@ describe("editing a supplier credit note expense", () => {
     fd.set("expenseDate", e.expenseDate);
     fd.set("currencyCode", "EUR");
     fd.set("usesInclusiveTax", "false");
-    fd.set(
+    fd.set("items", "[]");
+    const org = { id: orgId, defaultCurrency: "EUR" };
+    // Sent lines are refused, not dropped without a word.
+    const withLines = new FormData();
+    fd.forEach((v, k) => withLines.set(k, v));
+    withLines.set(
       "items",
       JSON.stringify([
         {
           sortOrder: 0,
           name: "Supplier SA",
           quantity: "1",
-          unitPrice: "-806.45",
+          unitPrice: "806.45",
           taxRate: "24.00",
         },
       ]),
     );
-    const res = await runUpdateExpense(
-      { id: orgId, defaultCurrency: "EUR" },
-      e.id,
-      fd,
-    );
+    expect(await runUpdateExpense(org, e.id, withLines)).toMatchObject({
+      success: false,
+      error: { _: ["amountLocked"] },
+    });
+    const res = await runUpdateExpense(org, e.id, fd);
     expect(res).toEqual({ success: true });
     const [after] = await expenseRows();
     expect(after.categoryId).toBe(cat.id);

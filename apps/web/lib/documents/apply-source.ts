@@ -43,6 +43,7 @@ export async function applySourceTotal(
   if (doc.currency && doc.currency !== expense.currencyCode) return false;
 
   const factor = Number(doc.amount) / Number(expense.total);
+  if (factor < 0) return false; // never flips the sign of a credit
   const newTotal = toCents(doc.amount);
   const newSubtotal = Math.round(toCents(expense.subtotal) * factor);
   const newTax = newTotal - newSubtotal;
