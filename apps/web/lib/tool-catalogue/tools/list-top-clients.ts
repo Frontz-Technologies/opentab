@@ -19,8 +19,8 @@ import {
 
 const MAX_LIMIT = 25;
 const TOP_N = 3;
-/** Row cap for reading every client of the period. */
-const ALL_CLIENTS = 10_000;
+/** Most clients read per call. Past it, the smallest clients drop out of the shares. */
+const MAX_CLIENTS_READ = 10_000;
 
 const inputSchema = z.object({
   ...periodInputShape,
@@ -73,30 +73,35 @@ export const listTopClients = defineCatalogueTool({
       getRevenue(ctx.orgId, start, end, ctx.db),
       // Every client, so the shares and top3Share do not depend on the limit.
       getRevenueByClient(ctx.orgId, start, end, ctx.db, {
-        limit: ALL_CLIENTS,
+        limit: MAX_CLIENTS_READ,
       }),
     ]);
 
     const total = roundMoney(revenue.total);
     // Shares are of the revenue of clients with positive net revenue, so a
     // client with credit notes only does not push a share above 100.
-    const positive = (c: { total: number }) => c.total > 0;
+    const positive = (c: { total: number }) => roundMoney(c.total) > 0;
     const sum = (list: { total: number }[]) =>
       roundMoney(list.reduce((s, c) => s + c.total, 0));
     const positiveTotal = sum(rows.filter(positive));
     const ranked = rows.map((c) => ({
       contactId: c.contactId,
-      name: sanitizeUntrusted(c.displayName),
+      displayName: c.displayName,
       invoiceCount: c.invoiceCount,
       total: roundMoney(c.total),
       share: positive(c) ? percentOf(c.total, positiveTotal) : null,
     }));
-    const clients = ranked.slice(0, input.limit);
+    const clients = ranked
+      .slice(0, input.limit)
+      .map(({ displayName, ...c }) => ({
+        ...c,
+        name: sanitizeUntrusted(displayName),
+      }));
     const otherTotal = roundMoney(total - sum(clients));
-    const otherPositive = roundMoney(
+    const otherPositiveTotal = roundMoney(
       positiveTotal - sum(clients.filter(positive)),
     );
-    const top3 = sum(ranked.slice(0, TOP_N).filter(positive));
+    const top3Total = sum(ranked.slice(0, TOP_N).filter(positive));
 
     return {
       period: { preset: p.preset, start: p.start, end: p.end },
@@ -104,9 +109,10 @@ export const listTopClients = defineCatalogueTool({
       total,
       clients,
       otherTotal,
-      otherShare: percentOf(otherPositive, positiveTotal),
+      otherShare: percentOf(otherPositiveTotal, positiveTotal),
       top1Share: clients.length > 0 ? clients[0].share : null,
-      top3Share: clients.length > 0 ? percentOf(top3, positiveTotal) : null,
+      top3Share:
+        clients.length > 0 ? percentOf(top3Total, positiveTotal) : null,
       meta: await buildMeta(
         ctx,
         REVENUE_BASIS,
