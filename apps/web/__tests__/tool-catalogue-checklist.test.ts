@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { defaultPeriod, getMonthChecklist } from "@/lib/accountant-package";
+import { getMonthChecklist } from "@/lib/accountant-package";
 import { runCatalogueTool, ToolError } from "@/lib/tool-catalogue";
 
 type Out = Record<string, any>;
@@ -92,19 +92,13 @@ describe("get_accountant_checklist", () => {
     expect(out.noDocuments).toBe(false);
   });
 
-  it("defaults to the page's month (UTC), whatever the user's zone", async () => {
-    // 2026-07-01 03:00 UTC is still 30 June in Los Angeles. The page says
-    // last month is June (UTC), and so must the tool.
-    const now = "2026-07-01T03:00:00Z";
-    for (const zone of ["UTC", "America/Los_Angeles", "Pacific/Auckland"]) {
-      const out = await run(ctxFor(db, ORG_A, now, zone));
-      expect(out.period).toBe(defaultPeriod(new Date(now)));
-      expect(out.period).toBe("2026-06");
-    }
-    // In Los Angeles June has not ended yet, so it is still open.
-    expect(
-      (await run(ctxFor(db, ORG_A, now, "America/Los_Angeles"))).monthStatus,
-    ).toBe("open");
+  it("defaults to last month in the user's time zone", async () => {
+    const athens = ctxFor(db, ORG_A, "2026-06-30T21:30:00Z", "Europe/Athens");
+    expect((await run(athens)).period).toBe("2026-06");
+    const utc = ctxFor(db, ORG_A, "2026-06-30T21:30:00Z", "UTC");
+    expect((await run(utc)).period).toBe("2026-05");
+    const la = ctxFor(db, ORG_A, "2026-07-01T03:00:00Z", "America/Los_Angeles");
+    expect((await run(la)).period).toBe("2026-05");
   });
 
   it("marks the current month open and a past month closed", async () => {
@@ -136,13 +130,12 @@ describe("get_accountant_checklist", () => {
     );
   });
 
-  it("rejects a month that is in the future by the page's UTC rule", async () => {
-    // 30 June 22:00 UTC is already 1 July in Athens, but July is not past
-    // by UTC, so the page offers June at most as last month and rejects July
-    // as a future month only after UTC passes it.
-    const ctx = ctxFor(db, ORG_A, "2026-06-30T22:00:00Z", "Europe/Athens");
-    expect((await run(ctx)).period).toBe("2026-05");
-    await expect(run(ctx, { month: "2026-07" })).rejects.toMatchObject({
+  it("takes the future-month check from the user's zone", async () => {
+    // 30 June 21:30 UTC is already 1 July in Athens: July has begun there.
+    const athens = ctxFor(db, ORG_A, "2026-06-30T21:30:00Z", "Europe/Athens");
+    expect((await run(athens, { month: "2026-07" })).monthStatus).toBe("open");
+    const utc = ctxFor(db, ORG_A, "2026-06-30T21:30:00Z", "UTC");
+    await expect(run(utc, { month: "2026-07" })).rejects.toMatchObject({
       code: "invalid_input",
     });
   });
@@ -174,24 +167,55 @@ describe("get_accountant_checklist", () => {
     });
   });
 
-  it("keeps counts exact when the lists are capped at 50", async () => {
+  it("keeps counts exact when the lists are capped at 15", async () => {
     for (let i = 0; i < 55; i++) {
       await seedReceived(db, ORG_A, { expenseDate: "2026-04-10" });
     }
     const out = await run(ctxFor(db, ORG_A), { month: "2026-04" });
     expect(out.counts.received).toBe(55);
     expect(out.counts.missing).toBe(55);
-    expect(out.missing).toHaveLength(50);
+    expect(out.missing).toHaveLength(15);
     expect(out.meta.sourceCount).toBe(55);
-    expect(out.meta.sources).toHaveLength(25);
+    expect(out.meta.sources).toHaveLength(15);
     const sum = Object.values(out.exceptions.byKind).reduce(
       (a: number, b) => a + (b as number),
       0,
     );
     expect(sum).toBe(out.exceptions.total);
-    expect(out.exceptions.rows).toHaveLength(Math.min(50, sum));
+    expect(out.exceptions.rows).toHaveLength(Math.min(15, sum));
     const page = await getMonthChecklist(ORG_A, "2026-04");
     expect(out.exceptions.total).toBe(page.exceptions.length);
+  });
+
+  it("stays under the 32 KB output cap with the longest names", async () => {
+    const name = "漢".repeat(80);
+    const number = "€".repeat(50);
+    for (let i = 0; i < 20; i++) {
+      await seedReceived(db, ORG_A, {
+        expenseDate: "2026-09-10",
+        contactName: name,
+        supplierInvoiceNumber: number,
+      });
+      await db.insert(inboundDocuments).values({
+        orgId: ORG_A,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mailbox",
+        externalRef: `ref-wide-${i}`,
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        issueDate: "2026-09-05",
+        counterpartyName: name,
+        documentNumber: number,
+      });
+    }
+    const out = await run(ctxFor(db, ORG_A, "2026-12-15T10:00:00Z"), {
+      month: "2026-09",
+    });
+    expect(out.counts.missing).toBeGreaterThan(15);
+    expect(out.counts.unmatched).toBeGreaterThan(15);
+    expect(out.missing).toHaveLength(15);
+    expect(out.unmatched).toHaveLength(15);
+    expect(Buffer.byteLength(JSON.stringify(out))).toBeLessThan(32 * 1024);
   });
 
   it("lists unmatched tax-office records and never says all is complete while one is left", async () => {
@@ -211,6 +235,9 @@ describe("get_accountant_checklist", () => {
     expect(out.noDocuments).toBe(false);
     expect(out.allFilesPresent).toBe(false);
     expect(out.unmatched).toHaveLength(1);
+    expect(out.exceptions.byKind).not.toHaveProperty(
+      "unprocessed_source_record",
+    );
     expect(out.unmatched[0]).toMatchObject({
       section: "unmatched",
       counterparty: "Record Supplier",

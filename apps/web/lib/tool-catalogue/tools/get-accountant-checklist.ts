@@ -19,17 +19,16 @@ import { sanitizeUntrusted, untrustedText } from "../sanitize";
 import { defineCatalogueTool, ToolError } from "../types";
 
 /** Rows returned per list. The counts are always exact. */
-const MAX_ROWS = 50;
+const MAX_ROWS = 15;
 
 const EXCEPTION_KINDS = [
   "expense_missing_category",
   "expense_missing_vat",
-  "unprocessed_source_record",
   "open_flag",
 ] as const;
 
 const inputSchema = z.object({
-  /** YYYY-MM. Default: the previous UTC month, as on the accountant page. */
+  /** YYYY-MM. Default: last month in the user's time zone. */
   month: z
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM")
@@ -68,7 +67,6 @@ const outputSchema = z.object({
     byKind: z.object({
       expense_missing_category: z.number().int(),
       expense_missing_vat: z.number().int(),
-      unprocessed_source_record: z.number().int(),
       open_flag: z.number().int(),
     }),
     total: z.number().int(),
@@ -96,10 +94,10 @@ export const getAccountantChecklist = defineCatalogueTool({
   name: "get_accountant_checklist",
   title: "Accountant checklist for a month",
   description:
-    "What the accountant page shows for one month: how many issued and received documents there are, which have no file (missing), and other open problems (missing category, possibly missing VAT, unprocessed tax-office records, open flags). " +
-    "Optional month as YYYY-MM (default last month by UTC, as on the page; never a future month). " +
-    `counts and exceptions.byKind are exact; missing and exceptions.rows list the first ${MAX_ROWS} only. ` +
-    "Drafts and cancelled documents are left out. counts.unavailable (tax-office invoices without a file) needs no action; counts.unmatched is tax-office records that never became a document, still to check. counts.unmatched records are listed in unmatched. noDocuments true means no issued, received or unmatched documents: say so, never 'all complete'. allFilesPresent is true only when no file is missing and no record is left to check. " +
+    "What the accountant page shows for one month: how many issued and received documents there are, which have no file (missing), and other open problems (missing category, possibly missing VAT, open flags). " +
+    "Optional month as YYYY-MM (default last month in the user's time zone, see meta.timeZone; never a future month). " +
+    `counts and exceptions.byKind are exact; missing, unmatched and exceptions.rows list the first ${MAX_ROWS} only, so say how many more there are from the counts. ` +
+    "Drafts and cancelled documents are left out. counts.unavailable (tax-office invoices without a file) needs no action; counts.unmatched is tax-office records that never became a document, still to check. counts.unmatched tax-office records are still to check and are listed in unmatched. noDocuments true means no issued, received or unmatched documents: say so, never 'all complete'. allFilesPresent is true only when no file is missing and no record is left to check. " +
     "expense_missing_vat is a guess: say 'possibly missing VAT'. open_flag counts open flags on this month's documents. monthStatus open means the month has not ended and the list can still grow. " +
     "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis does not apply.",
   inputSchema,
@@ -111,14 +109,13 @@ export const getAccountantChecklist = defineCatalogueTool({
   },
   handler: async (ctx, input) => {
     // Any role may read this, as on the page.
-    // Month rules use UTC, like the page, so both show the same month.
-    const now = ctx.now();
-    const today = todayInZone(now, ctx.timeZone);
-    const period = input.month ?? defaultPeriod(now);
+    const today = todayInZone(ctx.now(), ctx.timeZone);
+    const todayDate = new Date(`${today}T00:00:00Z`);
+    const period = input.month ?? defaultPeriod(todayDate);
     if (!isValidPeriod(period)) {
       throw new ToolError("invalid_input", "month must be YYYY-MM");
     }
-    if (isFuturePeriod(period, now)) {
+    if (isFuturePeriod(period, todayDate)) {
       throw new ToolError("invalid_input", "month is in the future");
     }
 
@@ -128,7 +125,6 @@ export const getAccountantChecklist = defineCatalogueTool({
     const byKind = {
       expense_missing_category: 0,
       expense_missing_vat: 0,
-      unprocessed_source_record: 0,
       open_flag: 0,
     };
     const exceptionRows: z.output<typeof outputSchema>["exceptions"]["rows"] =
