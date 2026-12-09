@@ -74,6 +74,9 @@ test.describe("AI chat tool results", () => {
     const box = await card.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
   });
 
   test("a failing tool shows one neutral line and no error text", async ({

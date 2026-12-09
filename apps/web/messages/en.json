@@ -135,7 +135,7 @@
           "title": "Revenue",
           "invoices": "{count, plural, one {# invoice} other {# invoices}}",
           "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
-          "delta": "{percent, number}% change.",
+          "delta": "{percent}% change.",
           "noComparison": "Nothing to compare with."
         }
       },

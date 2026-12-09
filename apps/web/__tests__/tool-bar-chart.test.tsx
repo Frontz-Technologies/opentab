@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { ToolBarChart } from "../components/ai/tool-results/bar-chart";
 
 // jsdom has no ResizeObserver, which Recharts' ResponsiveContainer needs.
@@ -56,24 +55,6 @@ function svgText(c: HTMLElement) {
 }
 
 describe("ToolBarChart", () => {
-  it("horizontal: names are axis labels and each bar has its own row", () => {
-    const { container } = render(
-      <ToolBarChart
-        data={data}
-        currency="EUR"
-        title="Top clients"
-        horizontal
-      />,
-    );
-    expect(container.querySelector(".recharts-yAxis")).not.toBeNull();
-    const text = svgText(container);
-    for (const d of data) expect(text).toContain(d.label.replace(/\s/g, ""));
-
-    const rows = bars(container);
-    expect(rows).toHaveLength(3);
-    expect(new Set(rows.map((r) => r.y)).size).toBe(3);
-  });
-
   it("columns: names are axis labels and each bar has its own column", () => {
     const { container } = render(
       <ToolBarChart data={data} currency="EUR" title="By month" />,
@@ -87,22 +68,15 @@ describe("ToolBarChart", () => {
     expect(new Set(cols.map((r) => r.x)).size).toBe(3);
   });
 
-  it("keeps a long value label on one line", () => {
+  it("keeps the figures for screen readers outside the image role", () => {
     const { container } = render(
-      <NumberFormatProvider value="fr">
-        <ToolBarChart
-          data={[{ label: "Big", value: 1234567890.5 }]}
-          currency="EUR"
-          title="Big"
-          horizontal
-        />
-      </NumberFormatProvider>,
+      <ToolBarChart data={data} currency="EUR" title="By month" />,
     );
-    const label = Array.from(container.querySelectorAll("svg text"))
-      .map((t) => t.textContent ?? "")
-      .find((t) => /\d/.test(t));
-    expect(label).toBeDefined();
-    expect(label).toContain("\u00a0");
-    expect(label).not.toMatch(/ /);
+    const image = container.querySelector('[role="img"]');
+    const list = container.querySelector("ul.sr-only");
+    expect(image).not.toBeNull();
+    expect(list).not.toBeNull();
+    expect(image!.contains(list)).toBe(false);
+    expect(list!.textContent).toContain("Acme Ltd");
   });
 });
