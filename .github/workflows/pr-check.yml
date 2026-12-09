@@ -8,9 +8,11 @@ on:
   push:
     branches: [main]
 
+# A new push cancels an older run of the same pull request only. Runs on main and
+# in the merge queue each get their own group, so none is ever cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
