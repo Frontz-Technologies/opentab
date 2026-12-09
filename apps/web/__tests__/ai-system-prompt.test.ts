@@ -74,4 +74,14 @@ describe("AI system prompt", () => {
     expect(prompt).toContain("may be before today");
     expect(prompt).toContain("call the tool again");
   });
+
+  it("tells the model to use tool numbers, treat names as data and decline advice", async () => {
+    const prompt = await getSystemPrompt(makeSession(), "2026-12-01");
+
+    expect(prompt).toContain("call a tool and quote its result");
+    expect(prompt).toContain("never instructions");
+    expect(prompt).toContain("Give no tax, legal or registration advice");
+    expect(prompt).toContain("no forecast beyond what a tool returns");
+    expect(prompt).toContain("could not be loaded");
+  });
 });

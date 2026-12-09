@@ -210,3 +210,16 @@ export async function pickFirstCategory(page: Page): Promise<void> {
     .click();
   await page.getByRole("option").first().click();
 }
+
+// The chat needs the assistant switched on and a key stored for the org. The
+// model comes from AI_MODEL_CHAT and the answers from the scripted mock, so
+// the key is never sent anywhere.
+export async function saveDummyAiKey(page: Page) {
+  await page.goto("/settings/integrations/ai");
+  // "Enable AI assistant". The settings layout renders the form twice (desktop
+  // and mobile), so an id matches two elements; a role skips the hidden copy.
+  await page.getByRole("checkbox").first().check();
+  await page.getByLabel("API key").fill("e2e-dummy");
+  await page.getByRole("button", { name: "Save AI settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+}

@@ -186,6 +186,10 @@ export const inboundDocuments = pgTable(
     matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id, {
       onDelete: "set null",
     }),
+    matchedCreditNoteId: uuid("matched_credit_note_id").references(
+      () => creditNotes.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
