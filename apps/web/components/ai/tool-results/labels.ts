@@ -30,12 +30,20 @@ export function safeHref(source: { type: string; id: string }): string | null {
   return `${PREFIX[source.type]}${source.id}`;
 }
 
-/** "2026-03" as a short month name in the user's locale ("Mar", "Μαρ"). */
-export function monthLabel(month: string, locale: string): string {
+/**
+ * "2026-03" as a short month name in the user's locale ("Mar", "Μαρ"), with
+ * the year ("Mar 26") when the chart spans more than 12 months.
+ */
+export function monthLabel(
+  month: string,
+  locale: string,
+  withYear = false,
+): string {
   const [year, m] = month.split("-").map(Number);
   if (!Number.isFinite(year) || !(m >= 1 && m <= 12)) return month;
   return new Intl.DateTimeFormat(locale, {
     month: "short",
+    ...(withYear ? { year: "2-digit" } : {}),
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, m - 1, 1)));
 }

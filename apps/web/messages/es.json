@@ -137,7 +137,8 @@
           "invoices": "{count, plural, one {# factura} other {# facturas}}",
           "comparison": "Mismas fechas un año antes ({start} a {end}): {total}.",
           "delta": "Variación del {percent}%.",
-          "noComparison": "No hay con qué comparar."
+          "noComparison": "No hay con qué comparar.",
+          "lastMonths": "El gráfico muestra los últimos {count} meses."
         },
         "clients": {
           "title": "Principales clientes",

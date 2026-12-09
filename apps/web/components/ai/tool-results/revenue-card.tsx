@@ -19,6 +19,8 @@ export function RevenueCard({ data }: { data: z.output<typeof revenueView> }) {
   const { currency } = data.meta;
   const money = (v: number) => formatMoney(v, currency, { numberFormat });
   const { comparison } = data;
+  const shown = data.series.slice(-MAX_COLUMNS);
+  const withYear = shown.length > 12;
   const day = (iso: string) =>
     format.dateTime(new Date(`${iso}T00:00:00Z`), {
       dateStyle: "medium",
@@ -47,11 +49,16 @@ export function RevenueCard({ data }: { data: z.output<typeof revenueView> }) {
               percent: formatPercent(comparison.deltaPercent, numberFormat),
             })}
       </p>
+      {data.series.length > MAX_COLUMNS && (
+        <p className="text-xs text-on-surface/60">
+          {t("revenue.lastMonths", { count: MAX_COLUMNS })}
+        </p>
+      )}
       <ToolBarChart
         title={t("revenue.title")}
         currency={currency}
-        data={data.series.slice(-MAX_COLUMNS).map((s) => ({
-          label: monthLabel(s.month, locale),
+        data={shown.map((s) => ({
+          label: monthLabel(s.month, locale, withYear),
           value: s.total,
         }))}
       />

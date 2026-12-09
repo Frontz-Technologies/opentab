@@ -14,7 +14,8 @@ import {
 
 const CLIENT = "Chat Cards Client";
 
-// One published invoice dated today, so the clients and unpaid cards have a
+// One large published invoice dated today (large so it stays in the top 10 of
+// a shared e2e user), so the clients and unpaid cards have a
 // row. The database outlives a run: a second run keeps the first seed.
 async function seedInvoice(page: Page) {
   await page.goto("/invoices");
@@ -23,7 +24,7 @@ async function seedInvoice(page: Page) {
   await page.goto("/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await fillLineItem(page, { name: "Consulting", qty: "1", price: "100" });
+  await fillLineItem(page, { name: "Consulting", qty: "1", price: "1000000" });
   await page.getByRole("button", { name: /^Publish$/ }).click();
   await page.waitForURL("**/invoices", { timeout: 15000 });
 }
