@@ -271,6 +271,7 @@ export async function commitImport(args: CommitArgs) {
       missing: (field) => t("errorAmountMissing", { field }),
       unreadable: (field, value, decimals) =>
         t("errorAmountUnreadable", { field, value, decimals }),
+      ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
       tooHigh: (field, value, max) =>
         t("errorAmountTooHigh", { field, value, max }),
     },

@@ -23,6 +23,8 @@ const descriptor: ImporterDescriptor<{
 
 const texts = {
   missing: (field: string) => `${field}: the amount is missing`,
+  ambiguous: (field: string, value: string) =>
+    `${field}: "${value}" is ambiguous`,
   unreadable: (field: string, value: string) =>
     `${field}: "${value}" is not an amount`,
   tooHigh: (field: string, value: string, max: number) =>

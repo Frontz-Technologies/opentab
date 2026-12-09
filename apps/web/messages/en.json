@@ -1545,6 +1545,7 @@
     "failed": "Failed",
     "errorAmountMissing": "{field}: the amount is missing",
     "errorAmountUnreadable": "{field}: \"{value}\" is not an amount in your number format (up to {decimals} decimals, no negative numbers)",
+    "errorAmountAmbiguous": "{field}: \"{value}\" could be a decimal or a thousands group. Write it with decimals or without a separator",
     "errorAmountTooHigh": "{field}: \"{value}\" is more than {max}",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",

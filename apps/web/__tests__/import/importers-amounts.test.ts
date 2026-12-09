@@ -6,6 +6,8 @@ import { expensesImporter } from "@/lib/import/importers/expenses";
 
 const texts = {
   missing: (field: string) => `${field}: the amount is missing`,
+  ambiguous: (field: string, value: string) =>
+    `${field}: "${value}" is ambiguous`,
   unreadable: (field: string, value: string) =>
     `${field}: "${value}" is not an amount`,
   tooHigh: (field: string, value: string, max: number) =>
@@ -174,14 +176,21 @@ describe("quantity and tax rate", () => {
     ["2.500", "eu"],
     ["1,000", "us"],
     ["2,500", "us"],
-  ] as const)("asks instead of guessing a quantity of %s (%s)", (q, f) => {
-    expect(run(invoicesImporter, { ...invoiceBase, quantity: q }, f).kind).toBe(
-      "blocked",
-    );
-    expect(
-      run(creditNotesImporter, { ...creditBase, quantity: q }, f).kind,
-    ).toBe("blocked");
-  });
+  ] as const)(
+    "blocks a quantity of %s (%s) that could be thousands or decimals",
+    (q, f) => {
+      expect(
+        run(invoicesImporter, { ...invoiceBase, quantity: q }, f).kind,
+      ).toBe("blocked");
+      expect(
+        run(creditNotesImporter, { ...creditBase, quantity: q }, f).kind,
+      ).toBe("blocked");
+      const r = run(invoicesImporter, { ...invoiceBase, quantity: q }, f);
+      expect(r.kind === "blocked" && r.messages).toEqual([
+        texts.ambiguous("quantity", q),
+      ]);
+    },
+  );
 
   it("reads a quantity of 1.5 in us format", () => {
     const us = run(invoicesImporter, { ...invoiceBase, quantity: "1.5" });
