@@ -2,8 +2,10 @@
 
 import { Component, type ComponentType, type ReactNode } from "react";
 import type { z } from "zod";
+import { ClientsCard } from "./clients-card";
 import { RevenueCard } from "./revenue-card";
-import { revenueView } from "./views";
+import { UnpaidCard } from "./unpaid-card";
+import { clientsView, revenueView, unpaidView } from "./views";
 
 type Entry = {
   view: z.ZodType;
@@ -13,6 +15,8 @@ type Entry = {
 /** Card per catalogue tool name. A tool without an entry has no card yet. */
 export const TOOL_CARDS: Record<string, Entry> = {
   get_revenue_summary: { view: revenueView, Card: RevenueCard as never },
+  list_top_clients: { view: clientsView, Card: ClientsCard as never },
+  list_unpaid_invoices: { view: unpaidView, Card: UnpaidCard as never },
 };
 
 /** One bad card must not take the thread down: it renders `fallback`. */
