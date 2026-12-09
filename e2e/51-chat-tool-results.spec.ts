@@ -3,6 +3,7 @@
 // a marker in the prompt and quotes its headline number.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import {
+  chooseSelectOption,
   createContact,
   ensureLoggedIn,
   fillLineItem,
@@ -46,6 +47,40 @@ async function seedExpense(page: Page) {
   await page.waitForURL("**/expenses", { timeout: 15000 });
 }
 
+// Sets a Greek country, VAT registered and a freelancer profile so the VAT
+// and tax cards show figures. Other specs share this organisation (one sets it
+// to not VAT registered), so every value is set whatever it is now.
+async function seedCountry(page: Page) {
+  await page.goto("/settings/organisation");
+  const entityType = page.locator('[data-testid="entity-type"]:visible');
+  if ((await entityType.count()) === 0) {
+    // A tax number sets the country, which unlocks the tax profile fields.
+    const taxId = page.locator('input[name="taxId"]:visible');
+    await taxId.fill("EL123456789");
+    await taxId.blur();
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(page.getByText("Changes saved successfully")).toBeVisible();
+    await page.reload();
+  }
+  await chooseSelectOption(
+    page,
+    page
+      .getByRole("combobox")
+      .filter({ hasText: /Detect automatically|VAT registered/ }),
+    "VAT registered, I reclaim VAT on purchases",
+  );
+  await chooseSelectOption(page, entityType, "Freelancer (sole trader)");
+  await chooseSelectOption(
+    page,
+    page.locator('[data-testid="efka-category"]:visible'),
+    /^Category 3:/,
+  );
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Changes saved successfully")).toBeVisible();
+}
+
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
 
 async function openChat(page: Page) {
@@ -71,6 +106,7 @@ test.describe("AI chat tool results", () => {
     await saveDummyAiKey(page);
     await seedInvoice(page);
     await seedExpense(page);
+    await seedCountry(page);
     session = await page.context().cookies();
     await page.close();
   });
@@ -158,8 +194,10 @@ test.describe("AI chat tool results", () => {
   for (const [tool, title] of [
     ["get_expense_breakdown", "Expenses by category"],
     ["list_expense_exceptions", "Expenses to check"],
+    ["get_vat_position", "VAT position"],
     ["get_sync_status", "Connector sync"],
     ["search_documents", "Documents found"],
+    ["get_tax_set_aside", "Tax set-aside estimate"],
   ]) {
     test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 700 });
@@ -174,11 +212,50 @@ test.describe("AI chat tool results", () => {
       if (tool === "get_expense_breakdown") {
         await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
       }
+      if (tool === "get_vat_position") {
+        await expect(card).toContainText("VAT on sales");
+        await expect(card).not.toContainText("not VAT registered");
+        await expect(card).toContainText("has not ended yet");
+        await expect(card).toContainText("carried forward");
+      }
+      if (tool === "get_tax_set_aside") {
+        // The set-aside figures need the tax rules of the current year, so
+        // only what holds every year is asserted here.
+        await expect(card).toContainText("Profit this year so far");
+        await expect(card).toContainText("not tax advice");
+      }
       const box = await card.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(375);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(375);
+    });
+  }
+
+  // The chat panel is narrow even on a wide screen: a figure and its "rough
+  // estimate" tag must each stay on one line there, never split mid-number.
+  for (const tool of ["get_vat_position", "get_tax_set_aside"]) {
+    test(`${tool} keeps every figure on one line at desktop width`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openChat(page);
+      await send(page, `[e2e:tool:${tool}] x`);
+
+      const card = page
+        .getByTestId("ai-assistant-message")
+        .last()
+        .getByTestId("tool-card");
+      await expect(card).toContainText("Source:");
+      const lines = await card.locator("dd span").evaluateAll((els) =>
+        els.map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        }),
+      );
+      expect(lines.length).toBeGreaterThan(0);
+      for (const n of lines) expect(n).toBe(1);
     });
   }
 

@@ -86,13 +86,9 @@ describe("result card contract", () => {
     for (const name of Object.keys(TOOL_CARDS)) expect(names).toContain(name);
   });
 
-  // These tools have no card yet; their results show the plain card.
-  const WITHOUT_CARD = ["get_vat_position", "get_tax_set_aside"];
-  const withCard = catalogueTools
-    .map((t) => t.name)
-    .filter((name) => !WITHOUT_CARD.includes(name));
+  const withCard = catalogueTools.map((t) => t.name);
 
-  it("has a card view for every other tool in the catalogue", () => {
+  it("has a card view for every tool in the catalogue", () => {
     const missing = withCard.filter((name) => !Object.hasOwn(TOOL_CARDS, name));
     expect(missing).toEqual([]);
   });
@@ -110,6 +106,20 @@ describe("result card contract", () => {
       expect((output as Record<string, unknown[]>)[key].length).toBeGreaterThan(
         0,
       );
+      expect(TOOL_CARDS[name].view.safeParse(output).success).toBe(true);
+    },
+  );
+
+  it.each([
+    ["get_vat_position", "figures"],
+    ["get_tax_set_aside", "scenarios"],
+  ])(
+    "%s has %s, so the card reads the real figure fields",
+    async (name, key) => {
+      const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {
+        period: "this_year",
+      });
+      expect((output as Record<string, unknown>)[key]).not.toBeNull();
       expect(TOOL_CARDS[name].view.safeParse(output).success).toBe(true);
     },
   );

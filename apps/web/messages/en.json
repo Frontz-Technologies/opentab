@@ -182,6 +182,23 @@
             "open_flag": "open flag"
           }
         },
+        "vat": {
+          "title": "VAT position",
+          "output": "VAT on sales",
+          "input": "VAT on purchases",
+          "net": {
+            "payable": "To pay",
+            "credit": "Credit",
+            "zero": "Balance"
+          },
+          "status": {
+            "not_vat_registered": "This business is not VAT registered, so there is no VAT position.",
+            "unsupported_country": "VAT is not set up for this country yet."
+          },
+          "gapMissingVat": "{count, plural, one {# expense is} other {# expenses are}} flagged for missing VAT.",
+          "gapRecords": "{count, plural, one {# record from the tax office or mailbox is} other {# records from the tax office or mailbox are}} not processed yet.",
+          "gapFlags": "{count, plural, one {# document dated in this period has an open flag} other {# documents dated in this period have open flags}}."
+        },
         "sync": {
           "title": "Connector sync",
           "configured": "Connectors",
@@ -205,6 +222,20 @@
             "invoice": "Invoice",
             "source": "Unmatched record"
           }
+        },
+        "tax": {
+          "title": "Tax set-aside estimate",
+          "profit": "Profit this year so far",
+          "setAsideToDate": "To set aside, so far",
+          "setAsideYear": "To set aside, full-year scenario",
+          "status": {
+            "needs_settings": "Fill in your tax profile in settings to get an estimate.",
+            "entity_not_supported": "The estimate covers freelancers only.",
+            "rules_not_available": "No tax rules are available for this year yet.",
+            "currency_not_supported": "The estimate needs the business currency to be euro.",
+            "unsupported_country": "Tax estimates are not set up for this country yet."
+          },
+          "estimateNote": "A rough estimate, not tax advice. Check it with your accountant."
         },
         "caveat": {
           "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
