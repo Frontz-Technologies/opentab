@@ -123,7 +123,7 @@ const expenseRows = () =>
   db().select().from(expenses).where(eq(expenses.orgId, orgId));
 const creditRows = () =>
   db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
-const failed = async (connector: string) => {
+const lastCounts = async (connector: string) => {
   const [row] = await db()
     .select({ c: connectorSyncStates.lastCountsJson })
     .from(connectorSyncStates)
@@ -133,8 +133,14 @@ const failed = async (connector: string) => {
         eq(connectorSyncStates.connector, connector),
       ),
     );
-  return (row?.c as { failed: { mark: string; code: string }[] }).failed;
+  return row?.c as {
+    created: number;
+    createdCredit: number;
+    failed: { mark: string; code: string }[];
+  };
 };
+const failed = async (connector: string) =>
+  (await lastCounts(connector)).failed;
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });
 
 beforeAll(async () => {
@@ -161,6 +167,10 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     await sync();
     const rows = await expenseRows();
     expect(rows.map((r) => r.total)).toEqual(["-1000.00"]);
+    expect(await lastCounts(MYDATA_CONNECTOR.received)).toMatchObject({
+      created: 0,
+      createdCredit: 1,
+    });
     expect((await sourceRows())[0].matchedExpenseId).toBe(rows[0].id);
     await sync();
     expect(await expenseRows()).toHaveLength(1);
@@ -176,6 +186,10 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     const rows = await creditRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].origin).toBe("external");
+    expect(await lastCounts(MYDATA_CONNECTOR.transmitted)).toMatchObject({
+      created: 0,
+      createdCredit: 1,
+    });
     const march = [
       new Date(Date.UTC(year, 2, 1)),
       new Date(Date.UTC(year, 2, 31)),

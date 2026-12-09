@@ -29,14 +29,8 @@ test.afterAll(async () => {
 });
 
 test("a supplier credit note shows as a negative expense with read-only amounts", async () => {
-  await page.goto("/expenses");
-  const row = page
-    .getByText(numbers.expenseNumber)
-    .filter({ visible: true })
-    .first();
-  await expect(row).toBeVisible();
-  await row.click();
-  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  // The list prints no expense number, so open the seeded expense by id.
+  await page.goto(`/expenses/${numbers.expenseId}`);
   await expect(
     page.getByText(/-\s?€\s?1,000\.00|-1,000\.00\s?€/).first(),
   ).toBeVisible();

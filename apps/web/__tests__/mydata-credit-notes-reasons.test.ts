@@ -140,6 +140,14 @@ describe("AC-8: a parked credit note names the real reason", () => {
     expect(await reasons()).toEqual(["credit_totals"]);
   });
 
+  it("a purchase credit of a type left for the user keeps the generic reason", async () => {
+    m.received.mockResolvedValueOnce(
+      page([credit(1, { type: "13.31", currency: "USD", net: "700.00" })]),
+    );
+    await sync();
+    expect(await reasons()).toEqual(["credit_note"]);
+  });
+
   it("a sales credit in dollars and one with bad totals say the same", async () => {
     m.transmitted.mockResolvedValueOnce(
       page([

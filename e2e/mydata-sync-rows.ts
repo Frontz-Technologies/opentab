@@ -174,7 +174,7 @@ export async function seedSentInvoices(
  */
 export async function seedSyncedCreditNotes(
   email: string,
-): Promise<{ expenseNumber: string; creditNoteNumber: string }> {
+): Promise<{ expenseId: string; creditNoteNumber: string }> {
   // Fresh numbers per call: a project or a retry seeds the same organisation again.
   const tag = Math.random().toString(36).slice(2, 8).toUpperCase();
   const expenseNumber = `E2E-CN-EXP-${tag}`;
@@ -226,7 +226,7 @@ export async function seedSyncedCreditNotes(
          line_total)
       values (${note.id}, 'E2E credited client', '1', '806.45', '24.00',
         '193.55', '1000.00')`;
-    return { expenseNumber, creditNoteNumber };
+    return { expenseId: expense.id as string, creditNoteNumber };
   } finally {
     await sql.end();
   }
