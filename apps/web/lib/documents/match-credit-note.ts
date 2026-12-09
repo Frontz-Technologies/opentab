@@ -2,7 +2,8 @@ import {
   and,
   asc,
   eq,
-  not,
+  inArray,
+  ne,
   or,
   sql,
   type AnyColumn,
@@ -23,8 +24,8 @@ import { taxIdSql } from "./tax-id-sql";
 const DUPLICATE_WINDOW_DAYS = 7;
 
 /** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
-const digitKeySql = (column: AnyColumn) =>
-  sql`regexp_replace(regexp_replace(${column}, '(^|[^0-9])0+([0-9])', '\\1\\2', 'g'), '[^0-9]', '', 'g')`;
+const digitKeySql = (column: AnyColumn): SQL<string> =>
+  sql<string>`regexp_replace(regexp_replace(${column}, '(^|[^0-9])0+', '\\1', 'g'), '[^0-9]', '', 'g')`;
 const CANDIDATE_LIMIT = 1000;
 
 /** Result of `matchIssuedCreditNote`: a link, a reason for a person to decide, or none. */
@@ -39,7 +40,8 @@ export type CreditNoteMatch =
 
 /**
  * Compares an issued credit note record with the org's credit notes, as
- * `matchIssuedInvoice` does for invoices: same number, tax ID and total is
+ * `matchIssuedInvoice` does for invoices, except that a cancelled copy from
+ * the tax authority is skipped: same number, tax ID and total is
  * `linked` (never a cancelled note); same number otherwise is
  * `number_conflict`; same tax ID and total within 7 days with a number missing
  * is `possible_duplicate`. Changes nothing; no fuzzy matching.
@@ -59,9 +61,14 @@ export async function matchIssuedCreditNote(
   }
   // Same number however it is written ("A-0001", "A 0001"): compare the digit
   // runs here and the full normalised number below.
-  const digits = numbers.map((n) => n.replace(/\D/g, "")).find((d) => d !== "");
-  if (digits)
-    filters.push(sql`${digitKeySql(creditNotes.creditNoteNumber)} = ${digits}`);
+  const digits = [
+    ...new Set(
+      numbers.map((n) => n.replace(/\D/g, "")).filter((d) => d !== ""),
+    ),
+  ];
+  if (digits.length > 0) {
+    filters.push(inArray(digitKeySql(creditNotes.creditNoteNumber), digits));
+  }
   if (row.documentNumber) {
     filters.push(eq(creditNotes.creditNoteNumber, row.documentNumber));
   }
@@ -81,11 +88,9 @@ export async function matchIssuedCreditNote(
       and(
         eq(creditNotes.orgId, orgId),
         // A cancelled copy from the tax authority is neither a match nor a conflict.
-        not(
-          and(
-            eq(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
-            eq(creditNotes.origin, "external"),
-          )!,
+        or(
+          ne(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
+          ne(creditNotes.origin, "external"),
         ),
         or(...filters),
       ),

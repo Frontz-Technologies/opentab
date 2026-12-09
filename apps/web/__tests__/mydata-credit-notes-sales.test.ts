@@ -443,7 +443,7 @@ describe("cancellation at the tax authority", () => {
     expect(await revenue(3)).toBe(0);
   });
 
-  it("a second cancelled reissue under the same number still frees it", async () => {
+  it("each cancellation frees the number again, so the third note under it is built", async () => {
     nextIssued(credit(1, { aa: "0002" }));
     await sync();
     m.transmitted.mockResolvedValueOnce(
@@ -459,10 +459,17 @@ describe("cancellation at the tax authority", () => {
     );
     await sync();
     const all = await creditRows();
+    expect(all).toHaveLength(3);
     expect(
       all.filter((c) => c.status === CREDIT_NOTE_STATUS.SENT),
     ).toHaveLength(1);
+    expect(all.map((c) => c.creditNoteNumber)).toEqual([
+      "A 0002",
+      "A 0002",
+      "A 0002",
+    ]);
     expect(await flagRows()).toHaveLength(0);
+    expect((await counts()).failed).toEqual([]);
   });
 
   it("a cancellation arriving later sets the external note to CANCELLED and out of revenue", async () => {
