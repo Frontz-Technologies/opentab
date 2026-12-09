@@ -59,3 +59,4 @@ export { buildShareEmail } from "./share-email";
 export type { ShareLocale } from "./share-email";
 export { claimDownload, getShareView, releaseDownload } from "./share-public";
 export { buildShareLink, getShareBaseUrl, isPrivateHost } from "./share-url";
+export { releaseEmailSlot, reserveEmailSlot } from "./share-email-quota";
