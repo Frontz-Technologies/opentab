@@ -266,7 +266,7 @@ test.describe("Expense form polish", () => {
     await expect(supplierInput()).toHaveValue("Receipt Shop");
     await expect(unitPrice()).toHaveValue(/^12[.,]40$/);
     // Ticking the box recalculates the row without the user typing in it.
-    await page.locator("#usesInclusiveTax").click();
+    await page.getByText("Prices include VAT").click();
 
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(supplierInput()).toHaveValue("");
