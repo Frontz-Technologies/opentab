@@ -187,17 +187,21 @@ Techni IKE. Search ignores case and lists the newest first.
 - `accountant-books/search_documents.one-day-inclusive.json`: "papyros" from
   15 March to 15 March finds only that day's 999.00. The 31 Dec one is outside,
   and both ends of the range count.
-- `accountant-books/search_documents.invoices-first-page.json`: invoices of
-  "nea techni", two per page. Newest first: 10 Mar (2000.00), 20 Feb (1500.00).
-  More follow (5 Feb, 12 Feb draft and 10 Jan), so there is a next page.
+- `accountant-books/search_documents.invoices-first-page.json`: "ne" with only
+  invoices, two per page. "ne" also matches the Stationery, Energy and Anemos
+  expenses, so the 15 Mar expense would come first without the type filter.
+  Newest first: 10 Mar (2000.00), 20 Feb (1500.00). More follow (12 Feb draft,
+  5 Feb and 10 Jan), so there is a next page.
 
-### Sync status
+## Sync status
+
+A company with myDATA connected and one mailbox.
 
 - `sync-status/get_sync_status.three-states.json`, at 14 March 12:00 UTC: the
   tax-office received connector last ran at 08:30 today, so ok, 3.5 hours ago,
-  12 fetched and 9 created. The transmitted one last succeeded on 13 March at
-  12:00 (24 hours) but its last run failed, so the state is error with code
-  `auth_failed`. The mailbox has no run yet: never synced. Three connectors,
+  9 created and 3 linked. The transmitted one last succeeded on 13 March at
+  12:00 (24 hours) but its last run failed (stored as `auth:101`), so the state
+  is error with the code `auth` only. The mailbox has no run yet: never synced. Three connectors,
   one never synced, one with errors, oldest success 13 March 12:00. Caveats:
   never synced, sync error. Listed by kind: mailbox, mydata_received,
   mydata_transmitted.

@@ -2,7 +2,7 @@
   "tool": "search_documents",
   "fixture": "accountant-books",
   "input": {
-    "query": "nea techni",
+    "query": "ne",
     "types": ["invoice"],
     "limit": 2
   },

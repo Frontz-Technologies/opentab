@@ -21,8 +21,8 @@
         "hoursSinceSuccess": 3.5,
         "lastError": null,
         "counts": {
-          "fetched": 12,
-          "created": 9
+          "created": 9,
+          "linked": 3
         }
       },
       {
@@ -30,7 +30,7 @@
         "state": "error",
         "lastSuccessAt": "2026-03-13T12:00:00.000Z",
         "hoursSinceSuccess": 24,
-        "lastError": "auth_failed",
+        "lastError": "auth",
         "counts": {}
       }
     ],

@@ -8,7 +8,7 @@ import type { TestDb } from "../../helpers/tool-catalogue-db";
 
 export const ORG_SYNC = "88888888-8888-4888-8888-888888888888";
 
-/** A company with the tax-office connection and one mailbox, in three states. */
+/** myDATA connected and one mailbox: received ok, transmitted failing, mailbox never finished a run. */
 export async function seedSyncStatus(db: TestDb): Promise<void> {
   await db.insert(organisations).values({
     id: ORG_SYNC,
@@ -29,15 +29,19 @@ export async function seedSyncStatus(db: TestDb): Promise<void> {
       connector: "mydata:received",
       lastStartedAt: new Date("2026-03-14T08:30:00Z"),
       lastSuccessAt: new Date("2026-03-14T08:30:00Z"),
-      lastCountsJson: { fetched: 12, created: 9 },
+      lastCountsJson: { created: 9, linked: 3 },
     },
     {
       orgId: ORG_SYNC,
       connector: "mydata:transmitted",
       lastStartedAt: new Date("2026-03-14T06:00:00Z"),
       lastSuccessAt: new Date("2026-03-13T12:00:00Z"),
-      lastError: "auth_failed",
+      lastError: "auth:101",
     },
-    { orgId: ORG_SYNC, connector: "mailbox:inbox-1" },
+    {
+      orgId: ORG_SYNC,
+      connector: "mailbox:inbox-1",
+      lastStartedAt: new Date("2026-03-14T11:00:00Z"),
+    },
   ]);
 }

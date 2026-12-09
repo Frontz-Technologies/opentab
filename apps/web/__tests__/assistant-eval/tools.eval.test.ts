@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { getMonthChecklist } from "@/lib/accountant-package";
 import { connectorSyncStates } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
-import { listExceptions, searchDocuments } from "@/lib/documents";
+import { listExceptions } from "@/lib/documents";
 import { getExpenseTotal, getOutstanding, getRevenue } from "@/lib/reports";
 import { runCatalogueTool, todayInZone } from "@/lib/tool-catalogue";
 import {
@@ -59,7 +59,13 @@ const HEADLINE_FIELDS: Record<string, string[]> = {
     "exceptions.total",
   ],
   search_documents: ["documents", "page.hasMore"],
-  get_sync_status: ["connectors", "summary.configured", "summary.withErrors"],
+  get_sync_status: [
+    "connectors",
+    "summary.configured",
+    "summary.neverSynced",
+    "summary.withErrors",
+    "meta.caveats",
+  ],
   get_tax_set_aside: [
     "status",
     "yearToDate.revenue",
@@ -159,8 +165,8 @@ describe("assistant evaluation: golden numbers", () => {
     >;
     expect(out).toMatchObject(g.expect);
 
-    // The report pages call the same queries: they must give the golden
-    // number too, so a screen and a golden cannot drift apart.
+    // Where a screen reads the same rows, its query must give the golden
+    // number too, so the two cannot drift apart.
     const e = g.expect as Record<string, any>;
     if (g.tool === "list_unpaid_invoices") {
       const page = await getOutstanding(org, db as never, {
@@ -186,16 +192,17 @@ describe("assistant evaluation: golden numbers", () => {
         ).toBe(n);
       }
     } else if (g.tool === "search_documents") {
-      const page = await searchDocuments(org, g.input as never);
-      expect(page.ok && page.documents.map((d) => d.id)).toEqual(
-        out.documents.map((d: { id: string }) => d.id),
-      );
+      // No screen shares this query: the golden is the only check.
     } else if (g.tool === "get_sync_status") {
+      // No screen reads the tool's numbers; check them against the stored rows.
       const rows = await db
         .select()
         .from(connectorSyncStates)
         .where(eq(connectorSyncStates.orgId, org));
-      expect(rows.length).toBe(e.summary.configured);
+      expect(rows.filter((r) => r.lastError).length).toBe(e.summary.withErrors);
+      expect(rows.filter((r) => !r.lastSuccessAt).length).toBe(
+        e.summary.neverSynced,
+      );
     } else if (g.tool === "get_tax_set_aside") {
       const { from, to, revenue, expenses } = e.yearToDate;
       const start = new Date(`${from}T00:00:00Z`);
