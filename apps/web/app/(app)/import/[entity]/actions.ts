@@ -26,12 +26,14 @@ import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
+import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
+import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
 import {
   getAiColumnMatches,
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
-import { getAiSettingsSecret } from "@/lib/ai/settings";
+import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
@@ -256,7 +258,24 @@ export async function commitImport(args: CommitArgs) {
     };
   }
 
-  const validated = validateRows(parsed.rows, args.mapping, importer, orgId);
+  // Amounts are read the way this user writes numbers, as in the money input.
+  const t = await getTranslations("import");
+  const numberFormat = (await getUserNumberFormat(session.user.id)) ?? "eu";
+  const validated = validateRows(
+    parsed.rows,
+    args.mapping,
+    importer,
+    orgId,
+    numberFormat,
+    {
+      missing: (field) => t("errorAmountMissing", { field }),
+      unreadable: (field, value, decimals) =>
+        t("errorAmountUnreadable", { field, value, decimals }),
+      ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
+      tooHigh: (field, value, max) =>
+        t("errorAmountTooHigh", { field, value, max }),
+    },
+  );
 
   // Invoice + credit-note rows need a real contactId (notNull at DB
   // level). Pre-resolve via a single batch lookup over distinct
@@ -788,6 +807,11 @@ export async function getAiSuggestions(
 
   const importer = getImporter(entityKey);
   if (!importer) return [];
+
+  // The organisation's AI switch overrides a deployment key, as in mail
+  // reading: off means no suggestions. No settings row: the key applies.
+  const settings = await getAiSettings(session.org.id);
+  if (settings && !settings.enabled) return [];
 
   const aiSecrets = await getAiSettingsSecret(session.org.id, "extraction");
   if (!aiSecrets?.apiKey) return [];

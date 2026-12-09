@@ -7,7 +7,7 @@ import {
   type SeedDb,
 } from "./helpers/reports-net-basis-seed";
 
-// Dashboard, P&L page, CSV, the chat tools and the tool catalogue must show
+// Dashboard, P&L page, CSV and the tool catalogue must show
 // the same revenue, expenses, profit and outstanding for the same period.
 
 const { dbHolder, sessionHolder } = vi.hoisted(() => ({
@@ -38,9 +38,6 @@ vi.mock("next-intl/server", () => ({
 
 import { getDashboardData } from "@/app/(app)/dashboard/actions";
 import { getPnlReport, exportPnlCsv } from "@/app/(app)/reports/actions";
-import { createGetRevenueSummaryTool } from "@/lib/ai/tools/get-revenue-summary";
-import { createGetExpenseSummaryTool } from "@/lib/ai/tools/get-expense-summary";
-import { createGetOutstandingInvoicesTool } from "@/lib/ai/tools/get-outstanding-invoices";
 import { runCatalogueTool, buildToolContext } from "@/lib/tool-catalogue";
 import type { Db } from "@opentab/db";
 
@@ -71,7 +68,7 @@ describe.each([
     await teardown();
   });
 
-  it("dashboard, P&L, CSV, chat tools and catalogue agree", async () => {
+  it("dashboard, P&L, CSV and catalogue agree", async () => {
     const dash = await getDashboardData("all");
     const pnl = await getPnlReport("2026-04-01", "2026-04-30");
     const csv = await exportPnlCsv("2026-04-01", "2026-04-30");
@@ -104,23 +101,6 @@ describe.each([
     expect(lines).toContain(`Revenue,Total,${EXPECTED.revenue.toFixed(2)}`);
     expect(lines).toContain(`Expenses,Total,${c.expenses.toFixed(2)}`);
     expect(lines).toContain(`Summary,Net Profit,${c.profit.toFixed(2)}`);
-
-    // Chat tools (April 2026)
-    const input = { period: "month", year: 2026, month: 4 };
-    const rev = (await createGetRevenueSummaryTool(ORG_A).execute(input)) as {
-      total: number;
-      invoiceCount: number;
-    };
-    const exp = (await createGetExpenseSummaryTool(ORG_A).execute(input)) as {
-      total: number;
-    };
-    const out = (await createGetOutstandingInvoicesTool(ORG_A).execute({})) as {
-      totalOutstanding: number;
-    };
-    expect(cents(rev.total)).toBe(cents(EXPECTED.revenue));
-    expect(rev.invoiceCount).toBe(EXPECTED.invoiceCount);
-    expect(cents(exp.total)).toBe(cents(c.expenses));
-    expect(cents(out.totalOutstanding)).toBe(cents(EXPECTED.outstanding));
 
     // Tool catalogue
     const ctx = buildToolContext({

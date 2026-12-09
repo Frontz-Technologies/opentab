@@ -1,5 +1,5 @@
 {
-  "id": "3f7570da-8d49-40a8-acff-ee9c3ab64eed",
+  "id": "2f6b370a-073f-4542-a6c7-66a897a3d8d4",
   "prevId": "e29d191f-6b23-4c29-b8c3-6459fdfd3a28",
   "version": "7",
   "dialect": "postgresql",
@@ -167,6 +167,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "share_password_hash": {
+          "name": "share_password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "share_max_downloads": {
+          "name": "share_max_downloads",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "share_expires_at": {
           "name": "share_expires_at",
           "type": "timestamp",
@@ -185,6 +197,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "share_failed_attempts": {
+          "name": "share_failed_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "share_locked_until": {
+          "name": "share_locked_until",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -290,7 +315,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "accountant_package_share_secrets_check": {
+          "name": "accountant_package_share_secrets_check",
+          "value": "(\"accountant_package\".\"share_token_hash\" IS NULL) = (\"accountant_package\".\"share_password_hash\" IS NULL)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.activities": {
@@ -1772,7 +1802,6 @@
             }
           ],
           "isUnique": true,
-          "where": "NOT (\"credit_note\".\"origin\" = 'external' AND \"credit_note\".\"status\" = 4)",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -72,6 +72,7 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     { name: "expenseNumber", required: false, type: "string" },
     { name: "notes", required: false, type: "string" },
   ],
+  amountFields: { total: 2, subtotal: 2, taxAmount: 2 },
   aliases: {
     expenseDate: ["date", "expense date", "expense_date", "issue date"],
     total: ["total", "amount", "total amount", "gross"],
