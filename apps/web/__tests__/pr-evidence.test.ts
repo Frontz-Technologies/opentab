@@ -146,6 +146,37 @@ describe("checkPrEvidence", () => {
     );
   });
 
+  it("still flags empty rows when Evidence: none is written", () => {
+    const body = [
+      "Evidence: none (docs only)",
+      ...table("| AC-1 |  |  |  |"),
+    ].join("\n");
+    expect(check(body)).toEqual([expect.stringContaining("AC-1")]);
+  });
+
+  it("reads Evidence: none as prose when a table is filled", () => {
+    const body = [
+      ...table("| 1 | ran it | Pass | |"),
+      "",
+      "Evidence: none of the screens changed.",
+    ].join("\n");
+    expect(check(body)).toEqual([]);
+  });
+
+  it("accepts any line that gives a reason, whatever the order", () => {
+    expect(check("Evidence: none\nEvidence: none (ci only)")).toEqual([]);
+    expect(check("Evidence: none (ci only)\nEvidence: none")).toEqual([]);
+  });
+
+  it("does not take Evidence: none from indented code or a comment", () => {
+    expect(check("Text.\n\n    Evidence: none (docs)")).toEqual([
+      expect.stringContaining("no evidence table"),
+    ]);
+    expect(check("<!-- Evidence: none (docs) -->")).toEqual([
+      expect.stringContaining("no evidence table"),
+    ]);
+  });
+
   it("does not take Evidence: none from a code fence", () => {
     expect(check("```\nEvidence: none (x)\n```")).toEqual([
       expect.stringContaining("no evidence table"),

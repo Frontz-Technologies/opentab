@@ -102,25 +102,26 @@ function relativeImages(source) {
   return urls.filter((url) => !/^https?:\/\//i.test(url));
 }
 
-// "Evidence: none (docs only)" is the one way to skip the table. Returns "ok",
-// "no reason" (the line is there without text in brackets) or null.
+// "Evidence: none (docs only)" is the one way to skip the table. Returns "ok"
+// when a line gives a reason, "no reason" when a line has none or empty
+// brackets, null otherwise. A line such as "Evidence: none of the screens
+// changed" is prose. Indented code is not a line of the description.
 function findOptOut(lines) {
+  let result = null;
   for (const line of lines) {
+    if (/^ {4}|^\t/.test(line)) continue;
     const rest = line.trim().toLowerCase();
     if (!rest.startsWith("evidence:")) continue;
     const value = rest.slice("evidence:".length).trim();
     if (!value.startsWith("none")) continue;
     const reason = value.slice("none".length).trim();
-    if (
-      reason.startsWith("(") &&
-      reason.endsWith(")") &&
-      reason.slice(1, -1).trim()
-    ) {
-      return "ok";
+    if (reason === "") result ??= "no reason";
+    else if (reason.startsWith("(") && reason.endsWith(")")) {
+      if (reason.slice(1, -1).trim()) return "ok";
+      result ??= "no reason";
     }
-    return "no reason";
   }
-  return null;
+  return result;
 }
 
 /**
@@ -134,17 +135,18 @@ export function checkPrEvidence({ body, base, defaultBranch }) {
   }
   const { tables, covered, empty, lines, text } = parseEvidenceRows(body);
   const optOut = findOptOut(text);
-  if (optOut === "no reason") {
-    problems.push(
-      "The line Evidence: none needs a reason in brackets, for example Evidence: none (docs only).",
-    );
-  }
-  if ((tables === 0 || covered.size === 0) && optOut !== "ok") {
+  const noTable = tables === 0 || covered.size === 0;
+  if (noTable && optOut !== "ok") {
+    if (optOut === "no reason") {
+      problems.push(
+        "The line Evidence: none needs a reason in brackets, for example Evidence: none (docs only).",
+      );
+    }
     problems.push(
       "The description has no evidence table with a filled row. Use the columns AC | Check | Result | Evidence, one row per criterion.",
     );
   }
-  if (covered.size > 0) {
+  if (covered.size > 0 || optOut === "ok") {
     for (const n of [...empty].sort((a, b) => a - b)) {
       if (!covered.has(n))
         problems.push(`The row for AC-${n} has an empty Check cell.`);
