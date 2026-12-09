@@ -67,13 +67,15 @@ export function ShareCreated({
   const t = useTranslations("accountantShare.dialog");
   const [recipient, setRecipient] = useState("");
   const [sending, setSending] = useState(false);
-  const [mailState, setMailState] = useState<"idle" | "sent" | string>("idle");
+  const [confirming, setConfirming] = useState(false);
+  const [mailState, setMailState] = useState<string>("idle");
 
   const displayLink = created.link ?? `/share/package/${created.token}`;
 
   async function send() {
     if (sending) return;
     setSending(true);
+    setConfirming(false);
     setMailState("idle");
     try {
       const result = await emailShareLink({
@@ -131,7 +133,10 @@ export function ShareCreated({
               type="email"
               value={recipient}
               maxLength={254}
-              onChange={(e) => setRecipient(e.target.value)}
+              onChange={(e) => {
+                setRecipient(e.target.value);
+                setConfirming(false);
+              }}
               data-testid="share-email-input"
               className="h-9"
             />
@@ -140,12 +145,35 @@ export function ShareCreated({
               variant="outline"
               size="lg"
               disabled={sending || recipient.trim() === ""}
-              onClick={send}
+              onClick={() => setConfirming(true)}
               data-testid="share-email-send"
             >
               {sending ? t("emailSending") : t("emailSend")}
             </Button>
           </div>
+          {confirming && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-on-surface">
+                {t("emailConfirm", { email: recipient.trim() })}
+              </p>
+              <Button
+                type="button"
+                size="lg"
+                onClick={send}
+                data-testid="share-email-confirm"
+              >
+                {t("emailConfirmYes")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                onClick={() => setConfirming(false)}
+              >
+                {t("cancel")}
+              </Button>
+            </div>
+          )}
           <p className="text-xs text-on-surface-variant">{t("emailHint")}</p>
           {mailState === "sent" && (
             <p role="status" className="text-sm text-primary">

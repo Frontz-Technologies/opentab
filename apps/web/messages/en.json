@@ -1754,7 +1754,9 @@
         "packageLimit": "This package has already been emailed three times.",
         "orgLimit": "Too many emails sent in the last hour. Try again later.",
         "sendFailed": "The email could not be sent. The link still works."
-      }
+      },
+      "emailConfirm": "Send the link to {email}?",
+      "emailConfirmYes": "Yes, send"
     }
   }
 }

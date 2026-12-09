@@ -202,9 +202,7 @@ export function ShareDialog({
                     </Button>
                   ))}
               </div>
-              {sharedUntil && (
-                <ShareActivity packageId={packageId} refreshKey={activityKey} />
-              )}
+              <ShareActivity packageId={packageId} refreshKey={activityKey} />
             </div>
           )}
         </DialogContent>
