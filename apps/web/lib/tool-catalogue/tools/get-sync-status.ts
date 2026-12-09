@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import {
   connectorSyncStates,
   countryIntegrationCredentials,
+  mailboxAccounts,
 } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import { REVENUE_BASIS } from "@/lib/reports";
@@ -18,8 +19,8 @@ import {
 
 /** Rows read from the table. */
 const MAX_ROWS = 20;
-/** The rows plus the two myDATA kinds that can have no row yet. */
-const MAX_CONNECTORS = MAX_ROWS + 2;
+/** The rows plus the two myDATA kinds and the mailbox that can have no row yet. */
+const MAX_CONNECTORS = MAX_ROWS + 3;
 
 const outputSchema = z.object({
   connectors: z
@@ -52,7 +53,7 @@ export const getSyncStatus = defineCatalogueTool({
   title: "Connector sync status",
   description:
     "What each connector (tax office myDATA received and transmitted documents, mailbox) did on its last sync (a long sync runs in several steps): ok, error (with a short code) or never_synced, when it last succeeded and the counts it reported. " +
-    "'ok' means the last sync finished, not that every document arrived. A configured connector that never ran is never_synced. " +
+    "'ok' means the last sync finished, not that every document arrived. A configured connector that never ran, mailbox included, is never_synced. " +
     "Nothing configured gives no connectors and the no_connectors caveat. It only reads: it never starts a sync, and meta.basis does not apply to it.",
   inputSchema: z.object({}),
   outputSchema,
@@ -97,6 +98,11 @@ export const getSyncStatus = defineCatalogueTool({
         ),
       )
       .limit(1);
+    const [mailbox] = await db
+      .select({ id: mailboxAccounts.id })
+      .from(mailboxAccounts)
+      .where(eq(mailboxAccounts.orgId, ctx.orgId))
+      .limit(1);
 
     const connectors: SyncConnector[] = [];
     for (const row of rows) {
@@ -110,6 +116,10 @@ export const getSyncStatus = defineCatalogueTool({
           connectors.push(neverSyncedConnector(kind));
         }
       }
+    }
+    // A mailbox that is connected but has not synced yet has no row either.
+    if (mailbox && !rows.some((r) => r.connector === `mailbox:${mailbox.id}`)) {
+      connectors.push(neverSyncedConnector("mailbox"));
     }
     connectors.sort((a, b) => a.kind.localeCompare(b.kind));
 
