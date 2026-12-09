@@ -76,10 +76,13 @@ export const SAFE_FETCH_DEFAULTS = {
 } as const;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const CROSS_ORIGIN_STRIPPED = [
-  "authorization",
-  "cookie",
-  "proxy-authorization",
+// Headers that may follow a redirect to another origin. Everything else the
+// caller set (credentials, API keys, custom headers) is dropped there.
+const CROSS_ORIGIN_KEPT = [
+  "accept",
+  "accept-language",
+  "content-type",
+  "user-agent",
 ];
 
 function stripBrackets(hostname: string): string {
@@ -94,6 +97,15 @@ function dropHeaders(
 ): Record<string, string> {
   return Object.fromEntries(
     Object.entries(headers).filter(([k]) => !names.includes(k.toLowerCase())),
+  );
+}
+
+function keepHeaders(
+  headers: Record<string, string>,
+  names: string[],
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(headers).filter(([k]) => names.includes(k.toLowerCase())),
   );
 }
 
@@ -285,7 +297,7 @@ function parseSafeUrl(
   return { url: parsed, listed };
 }
 
-/** State for the next hop: credentials leave on a new origin, POST becomes GET. */
+/** State for the next hop: only safe headers cross an origin, POST becomes GET. */
 function stateAfterRedirect(
   state: RequestState,
   from: URL,
@@ -294,7 +306,7 @@ function stateAfterRedirect(
 ): RequestState {
   let { method, body, headers } = state;
   if (to.origin !== from.origin) {
-    headers = dropHeaders(headers, CROSS_ORIGIN_STRIPPED);
+    headers = keepHeaders(headers, CROSS_ORIGIN_KEPT);
   }
   if (
     status === 303 ||

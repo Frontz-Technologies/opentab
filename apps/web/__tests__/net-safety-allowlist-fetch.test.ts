@@ -66,6 +66,7 @@ beforeEach(() => {
   m.dns.set("fake.test", ["127.0.0.1"]);
   m.dns.set("other.test", ["127.0.0.1"]);
   m.dns.set("public.test", ["93.184.216.34"]);
+  m.dns.set("other-public.test", ["93.184.216.35"]);
   m.dns.set("private.test", ["10.0.0.5"]);
   vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:8081,fake2.test:8082");
   m.dns.set("fake2.test", ["127.0.0.1"]);
@@ -135,6 +136,8 @@ describe("safeFetch with an allowlist", () => {
     "100.100.100.200",
     "fd00:ec2::254",
     "fd00:ec2::23",
+    "168.63.129.16",
+    "::ffff:168.63.129.16",
     "fd20:ce::254",
     "fd00:c1::a9fe:a9fe",
     "0.0.0.0",
@@ -215,6 +218,53 @@ describe("safeFetch with an allowlist", () => {
       UnsafeAddressError,
     );
     expect(m.http).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["168.63.129.16", "::ffff:168.63.129.16"])(
+    "refuses %s for an ordinary call too",
+    async (address) => {
+      m.dns.set("public.test", [address]);
+      await expect(safeFetch("https://public.test/x")).rejects.toThrow(
+        UnsafeAddressError,
+      );
+      expect(calls()).toHaveLength(0);
+    },
+  );
+
+  it("keeps only safe headers on a cross-origin redirect", async () => {
+    answerWith(
+      response(302, { location: "https://public.test/y" }),
+      response(200),
+    );
+    await safeFetch("https://other-public.test/x", {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "t",
+        "Ocp-Apim-Subscription-Key": "secret",
+        "X-Api-Key": "secret",
+        Authorization: "Bearer t",
+      },
+    });
+    const [first, second] = m.https.mock.calls.map((c) => c[0].headers);
+    expect(Object.keys(first).sort()).toEqual([
+      "Accept",
+      "Authorization",
+      "Ocp-Apim-Subscription-Key",
+      "User-Agent",
+      "X-Api-Key",
+    ]);
+    expect(Object.keys(second).sort()).toEqual(["Accept", "User-Agent"]);
+  });
+
+  it("keeps every header on a same-origin redirect", async () => {
+    answerWith(
+      response(302, { location: "https://public.test/y" }),
+      response(200),
+    );
+    await safeFetch("https://public.test/x", {
+      headers: { "X-Api-Key": "secret" },
+    });
+    expect(m.https.mock.calls[1][0].headers["X-Api-Key"]).toBe("secret");
   });
 
   it("fails on a malformed allowlist instead of ignoring it", async () => {

@@ -53,7 +53,7 @@ export function isPublicIp(ip: string): boolean {
       return false;
     }
   }
-  return addr.range() === "unicast";
+  return addr.range() === "unicast" && !isMetadataAddress(addr);
 }
 
 // Cloud metadata endpoints that sit inside ranges private mode would open
@@ -65,7 +65,18 @@ const METADATA_ADDRESSES = new Set([
   "fd00:ec2::254",
   "fd20:ce::254",
   "fd00:c1::a9fe:a9fe",
+  // IPv4 platform endpoint that sits in ordinary public address space.
+  "168.63.129.16",
 ]);
+
+/** A known metadata endpoint: never reachable, in any mode. */
+function isMetadataAddress(addr: ipaddr.IPv4 | ipaddr.IPv6): boolean {
+  if (METADATA_ADDRESSES.has(addr.toString())) return true;
+  return (
+    addr.kind() === "ipv6" &&
+    (addr as ipaddr.IPv6).match(METADATA_PREFIX_V6, 32)
+  );
+}
 
 // Ranges a self-hosted deployment may opt in to. Link-local (169.254.0.0/16,
 // fe80::/10), carrier-grade NAT, multicast and the rest stay blocked.
@@ -101,13 +112,7 @@ export function isAllowedInPrivateMode(ip: string): boolean {
       return false;
     }
   }
-  if (METADATA_ADDRESSES.has(addr.toString())) return false;
-  if (
-    addr.kind() === "ipv6" &&
-    (addr as ipaddr.IPv6).match(METADATA_PREFIX_V6, 32)
-  ) {
-    return false;
-  }
+  if (isMetadataAddress(addr)) return false;
   return PRIVATE_MODE_RANGES.has(addr.range());
 }
 
