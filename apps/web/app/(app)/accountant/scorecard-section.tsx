@@ -42,7 +42,7 @@ export async function ScorecardSection({
                 <tbody>
                   {[...months].reverse().map((m) => (
                     <tr key={m.month} data-testid={`scorecard-${m.month}`}>
-                      <td className="py-1 pr-4">
+                      <td className="whitespace-nowrap py-1 pr-4">
                         {m.month}
                         {m.inProgress && " *"}
                       </td>
