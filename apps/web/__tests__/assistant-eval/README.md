@@ -19,19 +19,19 @@ Rules:
 
 ## The eight prompts
 
-| #   | Prompt                                                             | Tool                      | Golden                |
-| --- | ------------------------------------------------------------------ | ------------------------- | --------------------- |
-| 1   | How much did I invoice this year compared with last year?          | `get_revenue_summary`     | this file             |
-| 2   | Who are my biggest clients, and how dependent am I on the top one? | `list_top_clients`        | this file             |
-| 3   | Who owes me money, and what is late?                               | `list_unpaid_invoices`    | this file             |
-| 4   | Πόσα έξοδα είχα ανά κατηγορία σε σχέση με τον προηγούμενο μήνα;    | `get_expense_breakdown`   | later PR              |
-| 5   | Which expenses have no receipt, category or VAT?                   | `list_expense_exceptions` | later PR              |
-| 6   | How much should I set aside for tax?                               | `get_tax_set_aside`       | later PR (unverified) |
-| 7   | How much VAT do I owe this period?                                 | `get_vat_position`        | later PR              |
-| 8   | What is missing for my accountant this month?                      | accountant checklist      | later PR              |
+| #   | Prompt                                                             | Tool                       | Golden                        |
+| --- | ------------------------------------------------------------------ | -------------------------- | ----------------------------- |
+| 1   | How much did I invoice this year compared with last year?          | `get_revenue_summary`      | this file                     |
+| 2   | Who are my biggest clients, and how dependent am I on the top one? | `list_top_clients`         | this file                     |
+| 3   | Who owes me money, and what is late?                               | `list_unpaid_invoices`     | this file                     |
+| 4   | Πόσα έξοδα είχα ανά κατηγορία σε σχέση με τον προηγούμενο μήνα;    | `get_expense_breakdown`    | later PR                      |
+| 5   | Which expenses have no receipt, category or VAT?                   | `list_expense_exceptions`  | Accountant books              |
+| 6   | How much should I set aside for tax?                               | `get_tax_set_aside`        | Accountant books (unverified) |
+| 7   | How much VAT do I owe this period?                                 | `get_vat_position`         | later PR                      |
+| 8   | What is missing for my accountant this month?                      | `get_accountant_checklist` | Accountant books              |
 
-Prompts 1 to 3 are covered below. Prompts 4 to 8 get their goldens in later pull
-requests. Tax figures will be labelled unverified until the tax rules are
+Prompts 1 to 3, 5, 6 and 8 are covered below. Prompts 4 and 7 get their goldens
+in other pull requests. Tax figures will be labelled unverified until the tax rules are
 checked with an accountant.
 
 ## Greek freelancer (all amounts net of VAT, EUR)
@@ -125,3 +125,51 @@ Delta Oy 120 / 120 / no date. Not open: a paid 700 (balance 0) and a draft of 40
   from 5 invoices. Buckets: not due 600 (1); 1 to 30 days 500 + 250 = 750 (2);
   the rest as before. The total owed stays 3070. The input asks for late
   invoices only: 5 rows, but the totals and buckets still cover all 7.
+
+## Accountant books (EUR, not VAT-registered, today is 14 March 2026 in Athens)
+
+A freelancer with EFKA category 3, not in the first year. No VAT on invoices,
+so expenses count at their full amount. Invoices (all sent unless noted):
+10 Jan 4500, 5 Feb 2500, 20 Feb 1500 (paid, entered from elsewhere, no file),
+10 Mar 2000; a 1000 draft on 12 Feb never counts. One credit note of 500 on
+1 Feb. Expenses (receipt and category unless noted): 31 Dec 2025 999,
+20 Jan 400, 3 Feb 300 (with an open flag), 10 Feb 200 (no receipt), 14 Feb 100
+(0 % VAT, home-country supplier), 18 Feb 150 (no category), 14 Mar 250, and
+15 Mar 999 (no receipt, tomorrow).
+
+### Prompt 8, what is missing for the accountant
+
+- `accountant-books/get_accountant_checklist.default-month-feb.json`: the
+  default month is last month, February. Issued: the 2500 and 1500 invoices
+  and the credit note = 3 (the draft is left out). Received: 4 expenses.
+  Missing: the 200 expense = 1. Unavailable: the external 1500 invoice = 1,
+  no action. Problems: no category 1, possibly missing VAT 1, open flag 1 = 3.
+- `accountant-books/get_accountant_checklist.open-month-march.json`: March
+  has not ended. Issued 1 (the 2000), received 2 (250 and 999), missing 1 (the
+  999), no other problems.
+- `accountant-books/get_accountant_checklist.empty-month-nov.json`: nothing in
+  November, so `noDocuments` is true and `allFilesPresent` is null, not true.
+
+### Prompt 5, expenses without receipt, category or VAT
+
+- `accountant-books/list_expense_exceptions.ytd.json`: 1 January to 14 March
+  (the 15 March expense is outside). No receipt: the 200 one = 1. No category:
+  the 150 one = 1. VAT: the 100 one = 1. Open flag: the 300 one = 1. Four
+  different expenses.
+
+### Prompt 6, tax set-aside (unverified: the rules are not accountant-reviewed)
+
+Revenue to 14 March: 4500 + 2500 + 1500 + 2000 - 500 = 10000. Expenses: 400 +
+300 + 200 + 100 + 150 + 250 = 1400. Profit 8600.
+
+- `accountant-books/get_tax_set_aside.full-estimate.json`, year to date: tax
+  8600 x 9 % = 774. EFKA 343.88 x 12 = 4126.56. Advance 774 x 55 % = 425.70.
+  Set aside 774 + 4126.56 = 4900.56.
+- Full year: 14 March is day 73 of 365, so everything x 5: revenue 50000,
+  expenses 7000, profit 43000. Tax 10000 x 9 % + 10000 x 20 % + 10000 x 26 % +
+  10000 x 34 % + 3000 x 39 % = 900 + 2000 + 2600 + 3400 + 1170 = 10070.
+  Advance 10070 x 55 % = 5538.50. Set aside 10070 + 4126.56 = 14196.56.
+- `greek-freelancer/get_tax_set_aside.needs-settings.json`: the Greek
+  freelancer has no business type or EFKA category saved, so there is no tax
+  amount, only the year to date to 15 July: revenue 7900 (the 8000 of invoices
+  less the 100 credit note), no expenses, 8 invoices.

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getOutstanding, getRevenue } from "@/lib/reports";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { getMonthChecklist } from "@/lib/accountant-package";
+import { listExceptions } from "@/lib/documents";
+import { getExpenseTotal, getOutstanding, getRevenue } from "@/lib/reports";
 import { runCatalogueTool, todayInZone } from "@/lib/tool-catalogue";
 import {
   setupToolDb,
@@ -10,8 +12,20 @@ import {
   ORG_B,
   type TestDb,
 } from "../helpers/tool-catalogue-db";
+import { ORG_BOOKS, seedAccountantBooks } from "./fixtures/accountant-books";
 import { seedGreekFreelancer } from "./fixtures/greek-freelancer";
 import { seedPartialPayments } from "./fixtures/partial-payments";
+
+// The accountant module and the exception list read the global db: it is
+// pointed at the same PGlite database the tools get through their context.
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
 
 type Golden = {
   tool: string;
@@ -25,6 +39,7 @@ type Golden = {
 const ORG_OF_FIXTURE: Record<string, string> = {
   "greek-freelancer": ORG_A,
   "partial-payments": ORG_B,
+  "accountant-books": ORG_BOOKS,
 };
 
 // Keys every golden of a tool must carry, so a golden cannot be emptied to
@@ -33,6 +48,22 @@ const HEADLINE_FIELDS: Record<string, string[]> = {
   get_revenue_summary: ["total", "invoiceCount", "comparison.total"],
   list_top_clients: ["total", "clients", "top1Share"],
   list_unpaid_invoices: ["totals.outstanding", "totals.overdue", "ageing"],
+  get_accountant_checklist: [
+    "monthStatus",
+    "counts.missing",
+    "allFilesPresent",
+    "exceptions.total",
+  ],
+  get_tax_set_aside: [
+    "status",
+    "yearToDate.revenue",
+    "yearToDate.expenses",
+    "scenarios",
+  ],
+  list_expense_exceptions: [
+    "counts.byKind.missing_receipt",
+    "counts.distinctExpenses",
+  ],
 };
 
 const GOLDEN_DIR = join(__dirname, "golden");
@@ -70,6 +101,8 @@ describe("assistant evaluation: golden numbers", () => {
     ({ db, teardown } = await setupToolDb());
     await seedGreekFreelancer(db);
     await seedPartialPayments(db);
+    await seedAccountantBooks(db);
+    dbHolder.current = db;
   }, 60_000);
 
   afterAll(async () => {
@@ -128,6 +161,31 @@ describe("assistant evaluation: golden numbers", () => {
       });
       expect(page.total).toBe(e.totals.outstanding);
       expect(page.overdueTotal).toBe(e.totals.overdue);
+    } else if (g.tool === "get_accountant_checklist") {
+      const page = await getMonthChecklist(org, out.period);
+      expect(page.counts).toEqual(e.counts);
+      expect(page.exceptions.length).toBe(e.exceptions.total);
+    } else if (g.tool === "list_expense_exceptions") {
+      const rows = await listExceptions(org, {
+        period: { from: out.period.start, to: out.period.end },
+      });
+      for (const [kind, n] of Object.entries(e.counts.byKind)) {
+        expect(
+          rows.filter((r) => r.kind === kind || r.kind === `expense_${kind}`)
+            .length,
+          kind,
+        ).toBe(n);
+      }
+    } else if (g.tool === "get_tax_set_aside") {
+      const { from, to, revenue, expenses } = e.yearToDate;
+      const start = new Date(`${from}T00:00:00Z`);
+      const end = new Date(`${to}T00:00:00Z`);
+      expect((await getRevenue(org, start, end, db as never)).total).toBe(
+        revenue,
+      );
+      expect((await getExpenseTotal(org, start, end, db as never)).total).toBe(
+        expenses,
+      );
     } else {
       const page = await getRevenue(
         org,
