@@ -32,15 +32,17 @@ function stripNoise(text: string): string {
 const THOUSANDS_OR_DECIMAL = /^[1-9]\d{0,2}([.,])\d{3}$/;
 
 /**
- * True when a quantity (4 decimals) could be read two ways: "1.500" in "eu" or
- * "1,500" in "us" is either 1.5 or 1500. Such a value is refused, not guessed.
+ * True when a quantity or a tax rate could be read two ways: "1.500" in "eu"
+ * or "1,500" in "us" is either 1.5 or 1500. Such a value is refused, not
+ * guessed. `strict` is on for quantities (4 decimals) and for columns with a
+ * ceiling (tax rate); money is read by its own rule.
  */
 export function isAmbiguousQuantity(
   text: string,
-  decimals: 2 | 4,
   format: NumberFormat,
+  strict: boolean,
 ): boolean {
-  if (decimals !== 4) return false;
+  if (!strict) return false;
   const match = THOUSANDS_OR_DECIMAL.exec(stripNoise(text));
   return match !== null && match[1] !== SEPARATORS[format].decimal;
 }
@@ -57,10 +59,11 @@ export function readImportAmount(
   text: string,
   decimals: 2 | 4,
   format: NumberFormat,
+  strict: boolean = decimals === 4,
 ): string | null {
   const cleaned = stripNoise(text);
   if (!SHAPE.test(cleaned)) return null;
-  if (isAmbiguousQuantity(text, decimals, format)) return null;
+  if (isAmbiguousQuantity(text, format, strict)) return null;
   const decimalSign = SEPARATORS[format].decimal;
   const dotDecimal = readMoneyText(cleaned, format, decimals).replace(
     decimalSign,

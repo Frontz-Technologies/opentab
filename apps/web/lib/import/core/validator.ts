@@ -28,10 +28,14 @@ function readAmounts(
       if (required) errors.push(texts.missing(field));
       continue;
     }
-    const read = readImportAmount(text, decimals, format);
+    // A quantity or a rate with one separator and three digits after it is
+    // asked about, not guessed.
+    const strict =
+      decimals === 4 || descriptor.amountMax?.[field] !== undefined;
+    const read = readImportAmount(text, decimals, format, strict);
     if (read === null) {
       errors.push(
-        isAmbiguousQuantity(text, decimals, format)
+        isAmbiguousQuantity(text, format, strict)
           ? texts.ambiguous(field, text)
           : texts.unreadable(field, text, decimals),
       );
