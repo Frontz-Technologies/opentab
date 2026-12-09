@@ -43,6 +43,10 @@ const outputSchema = z.object({
     issued: z.number().int(),
     received: z.number().int(),
     missing: z.number().int(),
+    /** Tax-office invoices without a file: nothing to add. */
+    unavailable: z.number().int(),
+    /** Tax-office records that never became an invoice or expense. */
+    unmatched: z.number().int(),
   }),
   /** True when the month has no issued and no received documents. */
   noDocuments: z.boolean(),
@@ -51,8 +55,13 @@ const outputSchema = z.object({
   missing: z
     .array(
       z.object({
-        section: z.enum(["issued", "received"]),
-        documentType: z.enum(["invoice", "credit-note", "expense"]),
+        section: z.enum(["issued", "received", "unmatched"]),
+        documentType: z.enum([
+          "invoice",
+          "credit-note",
+          "expense",
+          "source-record",
+        ]),
         documentId: z.string(),
         date: z.string(),
         counterparty: untrustedText(80).nullable(),
@@ -96,7 +105,7 @@ export const getAccountantChecklist = defineCatalogueTool({
     "What the accountant page shows for one month: how many issued and received documents there are, which have no file (missing), and other open problems (missing category, possibly missing VAT, unprocessed tax-office records, open flags). " +
     "Optional month as YYYY-MM (default last month by UTC, as on the page; never a future month). " +
     `counts and exceptions.byKind are exact; missing and exceptions.rows list the first ${MAX_ROWS} only. ` +
-    "Drafts and cancelled documents are left out. noDocuments true means no issued or received documents: say so, never 'all complete'; if exceptions.byKind.unprocessed_source_record is above 0, say those tax-office records still wait to be processed. " +
+    "Drafts and cancelled documents are left out. counts.unavailable (tax-office invoices without a file) needs no action; counts.unmatched is tax-office records that never became a document, still to check. noDocuments true means no issued or received documents: say so, never 'all complete'; if exceptions.byKind.unprocessed_source_record is above 0, say those tax-office records still wait to be processed. " +
     "expense_missing_vat is a guess: say 'possibly missing VAT'. open_flag counts all open flags of the organisation, whatever their month, as the page does. monthStatus open means the month has not ended and the list can still grow. " +
     "It only reads: it never builds or shares a package and returns no link or password. Documents that no connector has brought in yet are not counted: read meta.caveats. meta.basis does not apply.",
   inputSchema,
