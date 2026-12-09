@@ -38,7 +38,8 @@ checked with an accountant.
 
 Revenue is the invoice total minus VAT, minus credit notes (net), for invoices
 that are sent, partially paid, paid or published, by issue date. Drafts and
-cancelled invoices never count.
+cancelled invoices do not count here (a cancelled invoice credited in full is a
+special case this fixture does not cover).
 
 2026 invoices (net): Jan 1000, Feb 500, Mar 2000, Apr 800, May 1500,
 Jun 300 and 1200 (30 June), Jul 700 (1 July). Not counted: a draft of 999 and a
@@ -80,8 +81,16 @@ Per client, net, with the credit note taken off Nea Techni IKE:
 - `greek-freelancer/list_top_clients.this-year.json`: 5100 + 2000 + 800 = 7900,
   so nothing is left over (0) and the top three share is 100.
 - `greek-freelancer/list_top_clients.limit-2.json`: with a limit of 2, the
-  rest is 7900 - (5100 + 2000) = 800 (10.1 %), and the top three share is
-  7100 / 7900 = 0.8987, so 89.9.
+  rest is 7900 - (5100 + 2000) = 800 (10.1 %). `top3Share` is left out on
+  purpose: with a limit below 3 the tool sums only the rows it returns, so it
+  is not a top-three figure (open question for the tool, not locked here).
+
+### Prompt 3 on this company: VAT is owed too
+
+- `greek-freelancer/list_unpaid_invoices.gross.json`: five sent invoices are
+  open, none has a due date: Mar 2480 + May 1860 + 30 Jun 1488 + 1 Jul 868 +
+  Nov 2025 565 = 7261 gross (VAT included). The paid invoices and the draft are
+  out by status, although the paid ones still carry a balance. Late: 0.
 
 ## Partial payments (no VAT, EUR, all issued 15 January 2026)
 

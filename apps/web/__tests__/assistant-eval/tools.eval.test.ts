@@ -88,6 +88,11 @@ describe("assistant evaluation: golden numbers", () => {
     );
   });
 
+  it("README names no golden that is missing", () => {
+    const named = README.match(/[a-z-]+\/[a-z_]+\.[a-z0-9-]+\.json/g) ?? [];
+    expect(named.filter((f) => !goldenFiles.includes(f))).toEqual([]);
+  });
+
   it("flags a golden that lacks a headline field", () => {
     expect(
       missingHeadlineFields({ tool: "get_revenue_summary", expect: {} }),

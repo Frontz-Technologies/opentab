@@ -1,0 +1,24 @@
+{
+  "tool": "list_unpaid_invoices",
+  "fixture": "greek-freelancer",
+  "input": {},
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "totals": {
+      "outstanding": 7261,
+      "overdue": 0,
+      "count": 5,
+      "overdueCount": 0
+    },
+    "ageing": [
+      { "bucket": "not_due", "total": 0, "count": 0 },
+      { "bucket": "overdue_1_30", "total": 0, "count": 0 },
+      { "bucket": "overdue_31_60", "total": 0, "count": 0 },
+      { "bucket": "overdue_61_90", "total": 0, "count": 0 },
+      { "bucket": "overdue_over_90", "total": 0, "count": 0 },
+      { "bucket": "no_due_date", "total": 7261, "count": 5 }
+    ],
+    "page": { "total": 5, "hasMore": false }
+  }
+}
