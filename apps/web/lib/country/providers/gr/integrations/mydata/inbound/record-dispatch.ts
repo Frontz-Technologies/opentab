@@ -3,7 +3,7 @@
 // drafts the expense. A throw means this record failed; the caller counts it
 // and carries on with the others.
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
@@ -153,7 +153,14 @@ export async function applyCancelledTarget(
     // Only a copy from the tax authority is ours to cancel.
     const done = await db
       .update(creditNotes)
-      .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
+      .set({
+        status: CREDIT_NOTE_STATUS.CANCELLED,
+        // The number is unique per organisation: a cancelled copy gives it up
+        // (and keeps it readable) so the reissue under the same number can be
+        // built. A repeated cancellation leaves it as it is.
+        creditNoteNumber: sql`CASE WHEN ${creditNotes.status} = ${CREDIT_NOTE_STATUS.CANCELLED} THEN ${creditNotes.creditNoteNumber} ELSE left(${creditNotes.creditNoteNumber}, 29) || ' (cancelled ' || left(${creditNotes.id}::text, 8) || ')' END`,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(creditNotes.id, target.creditNoteId),

@@ -311,6 +311,20 @@ describe("AC-2: the same credit note counts once", () => {
     expect((await flagRows()).map((f) => f.kind)).toEqual(["number_conflict"]);
   });
 
+  it("a retail credit note (11.4, no tax ID) finds the typed note when only the separators differ", async () => {
+    const typed = await seedTyped({
+      creditNoteNumber: "A-0001",
+      contactVatNumber: null,
+    });
+    nextIssued(credit(1, { type: "11.4", counterpartVat: null, aa: "0001" }));
+    await sync();
+    const all = await creditRows();
+    expect(all).toHaveLength(1);
+    const [source] = await sourceRows();
+    expect(source.matchedCreditNoteId).toBe(typed.id);
+    expect(await flagRows()).toHaveLength(0);
+  });
+
   it("a typed-in note without a number, same client, total and week, is left for the user", async () => {
     await seedTyped({ creditNoteNumber: null });
     nextIssued(credit(1));
@@ -408,6 +422,47 @@ describe("cancellation at the tax authority", () => {
     nextIssued(issued(3, { lines: THOUSAND }));
     await sync();
     expect(await revenue(3)).toBe(0);
+  });
+
+  it("a cancelled note and its reissue under the same number: the reissue is built and counts once", async () => {
+    nextIssued(issued(1, { lines: THOUSAND }), credit(2, { aa: "0002" }));
+    await sync();
+    expect(await revenue(3)).toBe(0);
+    m.transmitted.mockResolvedValueOnce(
+      page([credit(3, { aa: "0002" })], {
+        cancelledInvoices: [cancelEvent(2)],
+      }),
+    );
+    await sync();
+    const all = await creditRows();
+    expect(all.map((c) => c.status).sort()).toEqual(
+      [CREDIT_NOTE_STATUS.CANCELLED, CREDIT_NOTE_STATUS.SENT].sort(),
+    );
+    expect(await flagRows()).toHaveLength(0);
+    expect((await counts()).failed).toEqual([]);
+    expect(await revenue(3)).toBe(0);
+  });
+
+  it("a second cancelled reissue under the same number still frees it", async () => {
+    nextIssued(credit(1, { aa: "0002" }));
+    await sync();
+    m.transmitted.mockResolvedValueOnce(
+      page([credit(2, { aa: "0002" })], {
+        cancelledInvoices: [cancelEvent(1)],
+      }),
+    );
+    await sync();
+    m.transmitted.mockResolvedValueOnce(
+      page([credit(3, { aa: "0002" })], {
+        cancelledInvoices: [cancelEvent(2)],
+      }),
+    );
+    await sync();
+    const all = await creditRows();
+    expect(
+      all.filter((c) => c.status === CREDIT_NOTE_STATUS.SENT),
+    ).toHaveLength(1);
+    expect(await flagRows()).toHaveLength(0);
   });
 
   it("a cancellation arriving later sets the external note to CANCELLED and out of revenue", async () => {

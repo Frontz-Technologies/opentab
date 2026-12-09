@@ -1,4 +1,13 @@
-import { and, asc, eq, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  not,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
 import {
   creditNotes,
   CREDIT_NOTE_STATUS,
@@ -12,6 +21,10 @@ import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
+
+/** The digits of a number with leading zeros of each run dropped: "A-001/0002" gives "12". */
+const digitKeySql = (column: AnyColumn) =>
+  sql`regexp_replace(regexp_replace(${column}, '(^|[^0-9])0+([0-9])', '\\1\\2', 'g'), '[^0-9]', '', 'g')`;
 const CANDIDATE_LIMIT = 1000;
 
 /** Result of `matchIssuedCreditNote`: a link, a reason for a person to decide, or none. */
@@ -44,6 +57,11 @@ export async function matchIssuedCreditNote(
       sql`${taxIdSql(creditNotes.contactVatNumber, orgCountryCode)} = ${taxId}`,
     );
   }
+  // Same number however it is written ("A-0001", "A 0001"): compare the digit
+  // runs here and the full normalised number below.
+  const digits = numbers.map((n) => n.replace(/\D/g, "")).find((d) => d !== "");
+  if (digits)
+    filters.push(sql`${digitKeySql(creditNotes.creditNoteNumber)} = ${digits}`);
   if (row.documentNumber) {
     filters.push(eq(creditNotes.creditNoteNumber, row.documentNumber));
   }
@@ -59,7 +77,19 @@ export async function matchIssuedCreditNote(
       status: creditNotes.status,
     })
     .from(creditNotes)
-    .where(and(eq(creditNotes.orgId, orgId), or(...filters)))
+    .where(
+      and(
+        eq(creditNotes.orgId, orgId),
+        // A cancelled copy from the tax authority is neither a match nor a conflict.
+        not(
+          and(
+            eq(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
+            eq(creditNotes.origin, "external"),
+          )!,
+        ),
+        or(...filters),
+      ),
+    )
     .orderBy(asc(creditNotes.createdAt))
     .limit(CANDIDATE_LIMIT);
 
