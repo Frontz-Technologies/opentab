@@ -110,14 +110,14 @@ export function PnlClient({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-8">
-        <div className="w-72">
+        <div className="w-full sm:w-72">
           <DateRangePicker
             value={range}
             onChange={handleRangeChange}
             ariaLabel={t("dateRange")}
           />
         </div>
-        <div className="flex gap-1 ml-auto">
+        <div className="flex flex-wrap gap-1 ml-auto">
           {(["month", "quarter", "year", "lastYear"] as const).map((p) => {
             const active = activePreset === p;
             return (

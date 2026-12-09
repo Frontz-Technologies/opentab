@@ -77,6 +77,16 @@ test.describe("Phone and tablet layout", () => {
     }
   });
 
+  for (const locale of ["en", "el", "es"]) {
+    test(`no sideways scroll on Reports > P&L at 375 px in ${locale}`, async () => {
+      await setLocale(page, locale);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/reports/pnl");
+      await expect(page.locator("main").first()).toBeVisible();
+      await expectNoSidewaysScroll(page, `/reports/pnl ${locale}`);
+    });
+  }
+
   test("no sideways scroll on the documents page at 768 px", async () => {
     await setLocale(page, "en");
     await page.setViewportSize({ width: 768, height: 1024 });
