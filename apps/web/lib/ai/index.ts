@@ -42,3 +42,6 @@ export {
   isReceiptExtractionEnabled,
 } from "./settings";
 export type { AiSecret, AiSettingsPublic, ModelCapabilities } from "./settings";
+
+/** Drops saved tool parts whose tool is no longer offered, before the history goes to the model. */
+export { dropUnknownToolParts } from "./drop-unknown-tool-parts";

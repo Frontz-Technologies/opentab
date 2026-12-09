@@ -7,7 +7,7 @@ import {
   streamText,
 } from "ai";
 import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
-import { isFeatureEnabled } from "@/lib/ai";
+import { dropUnknownToolParts, isFeatureEnabled } from "@/lib/ai";
 import { AI_STREAM_FAILURE_TEXT } from "@/lib/ai-shared";
 import { chatProviderOptions, createChatModel } from "@/lib/ai/provider";
 import { aiRateLimiter } from "@/lib/ai/rate-limiter";
@@ -116,12 +116,16 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const tools = createTools(orgId, {
+  const tools = createTools(toolContext, {
     role: session.role,
     countryCode: session.org.countryCode,
-    today,
   });
-  const messages = await convertToModelMessages(turn.messages, {
+  // Saved threads can hold results of tools this version no longer offers.
+  const history = dropUnknownToolParts(
+    turn.messages,
+    new Set(Object.keys(tools)),
+  );
+  const messages = await convertToModelMessages(history, {
     tools,
     ignoreIncompleteToolCalls: true,
   });
