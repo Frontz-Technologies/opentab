@@ -5,31 +5,45 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Landmark, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage, trackRetryAfter } from "@/lib/auth-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormError } from "@/components/auth/form-error";
 
 export default function ForgotPasswordPage() {
   const t = useTranslations("auth");
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     setLoading(true);
 
     try {
-      await authClient.requestPasswordReset({
+      // Relative: the server resolves it against APP_URL, so no
+      // server-only env var is needed in the browser.
+      const wait = trackRetryAfter();
+      const result = await authClient.requestPasswordReset({
         email,
         redirectTo: "/reset-password",
+        fetchOptions: wait.fetchOptions,
       });
+      // The limit applies to every address alike, so showing it tells
+      // nothing about accounts. Any other error still reads as success.
+      if (result.error?.status === 429) {
+        setError(authErrorMessage(t, result.error, wait.seconds()));
+        return;
+      }
     } catch {
       // Always show success to prevent email enumeration
     } finally {
       setLoading(false);
-      setSubmitted(true);
     }
+    setSubmitted(true);
   }
 
   return (
@@ -74,6 +88,8 @@ export default function ForgotPasswordPage() {
           <p className="text-on-surface-variant mb-8">
             {t("forgotDescription")}
           </p>
+
+          <FormError message={error} />
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">

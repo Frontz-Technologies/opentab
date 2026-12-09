@@ -1,7 +1,7 @@
-// Completes received and issued documents that a crash left half-finished: the
-// source row was stored but its expense or invoice was not created. The
-// builders are idempotent per MARK, so running it again can never make a second
-// one.
+// Builds the record still missing for a stored myDATA row: an expense or invoice
+// a crash left half-finished, or a 5.1, 5.2 or 11.4 credit note an earlier sync
+// stored without building it. The builders are idempotent per MARK, so running
+// it again never makes a second one.
 
 import { asc } from "drizzle-orm";
 import { inboundDocuments } from "@opentab/db/schema";
@@ -17,9 +17,10 @@ import { clearAttempt, recordAttempt } from "./cursor-advance";
 import { documentPolicy, IGNORE_REASON } from "./document-policy";
 import { buildExternalInvoice } from "./issued-builder";
 import type { MydataDirection } from "./mapper";
+import { buildExternalCreditNote } from "./credit-builder";
 import {
   applyCancelledTarget,
-  createsAction,
+  creatingAction,
   failureCode,
 } from "./record-dispatch";
 import { fillMissingVat } from "./fill-vat";
@@ -30,11 +31,21 @@ import { repairableRows } from "./repair-filter";
 const REPAIR_BATCH = 500;
 
 /** Counts what a repaired row turned into. */
-function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
+function tallyRepair(
+  counts: SyncCounts,
+  outcome: IngestOutcome,
+  credit: boolean,
+): void {
   if (outcome.kind === "ignored") {
     addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
-  } else if (outcome.kind === "created" || outcome.kind === "created_invoice") {
+  } else if (outcome.kind === "created_invoice") {
     counts.created++;
+  } else if (
+    outcome.kind === "created" ||
+    outcome.kind === "created_credit_note"
+  ) {
+    if (credit) counts.createdCredit++;
+    else counts.created++;
   } else if (outcome.kind === "linked") counts.linked++;
   else if (outcome.kind === "flagged") counts.flagged++;
 }
@@ -42,8 +53,9 @@ function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
 /**
  * Finds rows of one direction that are still UNMATCHED with no target and
  * builds the expense (received) or invoice (issued) for each one that should
- * have one. Rows that stay unmatched on purpose are left alone: credit notes,
- * an open flag, a currency without a rate, and the types the user records by
+ * have one (a credit note of a built type gets its credit note or negative
+ * expense). Rows that stay unmatched on purpose are left alone: the other
+ * credit note types, an open flag, a currency without a rate, and the types the user records by
  * hand. A row that fails five times is left for the user. Returns the cursor
  * with the updated attempt counters.
  */
@@ -71,13 +83,21 @@ export async function completeUnfinished(
         invoice.invoiceHeader.invoiceType,
         received ? "received" : "issued",
       );
-      if (policy.action !== createsAction(direction)) continue;
-      if (await isLegitimatelyUnmatched(orgId, row.id)) continue;
+      const creates = creatingAction(
+        direction,
+        policy,
+        invoice.invoiceHeader.invoiceType,
+      );
+      if (policy.action !== creates) continue;
+      if (await isLegitimatelyUnmatched(orgId, row.id, creates === "credit")) {
+        continue;
+      }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
         afterLink: fillMissingVat,
         build: (r) => buildReceivedExpense(orgId, r, invoice),
         buildInvoice: (r) => buildExternalInvoice(orgId, r, invoice),
+        buildCreditNote: (r) => buildExternalCreditNote(orgId, r, invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
@@ -85,11 +105,12 @@ export async function completeUnfinished(
       });
       if (!outcome) continue;
       next = clearAttempt(next, mark);
-      tallyRepair(counts, outcome);
+      tallyRepair(counts, outcome, policy.kind === "credit_note");
       if (
         invoice.cancelledByMark &&
         (outcome.kind === "created" ||
           outcome.kind === "created_invoice" ||
+          outcome.kind === "created_credit_note" ||
           outcome.kind === "linked")
       ) {
         await applyCancelledTarget(orgId, outcome);

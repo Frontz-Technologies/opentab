@@ -33,7 +33,10 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
   // A copy of a document issued elsewhere: nothing here changes or prints it.
   if (creditNote.origin === "external") {
     return (
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-on-surface-variant">
+          {t("importedReadOnly")}
+        </span>
         <Button
           variant="outline"
           size="sm"

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -48,6 +49,7 @@ export function cursorRow(
 export function countsRow(over: Record<string, unknown> = {}) {
   return {
     created: 12,
+    createdCredit: 0,
     linked: 3,
     flagged: 1,
     unmatched: 1,
@@ -169,6 +171,71 @@ export async function seedSentInvoices(
           ${inv.number}, ${inv.issueDate}, ${inv.issueDate}, ${inv.total},
           ${inv.total}, ${inv.total}, ${inv.origin})`;
     }
+  } finally {
+    await sql.end();
+  }
+}
+
+/**
+ * Adds what a sync of a received and an issued credit note leaves: a negative
+ * expense linked to its stored document, and a read-only external credit note.
+ * Nothing here submits anything.
+ */
+export async function seedSyncedCreditNotes(
+  email: string,
+): Promise<{ expenseId: string; creditNoteNumber: string }> {
+  // Fresh numbers per call: a project or a retry seeds the same organisation again.
+  const tag = randomUUID().slice(0, 8).toUpperCase();
+  const expenseNumber = `E2E-CN-EXP-${tag}`;
+  const creditNoteNumber = `E2E-CN-SALE-${tag}`;
+  const postgres = loadPostgres();
+  const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [membership] = await sql`
+      select m.org_id from org_membership m
+      join "user" u on u.id = m.user_id
+      where u.email = ${email}`;
+    if (!membership) throw new Error("[e2e] user has no organisation");
+    const orgId = membership.org_id as string;
+    const today = new Date().toISOString().slice(0, 10);
+    const [expense] = await sql`
+      insert into expense
+        (org_id, expense_number, supplier_invoice_number, expense_date,
+         subtotal, tax_amount, total, contact_name, source)
+      values (${orgId}, ${expenseNumber}, ${`E2E-CN-${tag}`}, ${today}, '-806.45',
+        '-193.55', '-1000.00', 'E2E credit supplier', 'mydata')
+      returning id`;
+    await sql`
+      insert into expense_item
+        (expense_id, name, quantity, unit_price, tax_rate, tax_amount,
+         line_total)
+      values (${expense.id}, 'E2E credit supplier', '1', '-806.45', '24.00',
+        '-193.55', '-1000.00')`;
+    await sql`
+      insert into inbound_document
+        (org_id, country_code, kind, source, external_ref, document_number,
+         counterparty_name, amount, currency, issue_date, status,
+         matched_expense_id)
+      values (${orgId}, 'GR', 'credit_note', 'mydata_received',
+        ${`E2E-CN-MARK-${tag}`}, ${`E2E-CN-${tag}`}, 'E2E credit supplier', '1000.00', 'EUR',
+        ${today}, 2, ${expense.id})`;
+    const [contact] = await sql`
+      insert into contact (org_id, display_name)
+      values (${orgId}, 'E2E credited client') returning id`;
+    const [note] = await sql`
+      insert into credit_note
+        (org_id, contact_id, credit_note_number, status, issue_date, subtotal,
+         tax_amount, total, contact_name, reason, origin)
+      values (${orgId}, ${contact.id}, ${creditNoteNumber}, 3, ${today}, '806.45',
+        '193.55', '1000.00', 'E2E credited client', 'other', 'external')
+      returning id`;
+    await sql`
+      insert into credit_note_item
+        (credit_note_id, name, quantity, unit_price, tax_rate, tax_amount,
+         line_total)
+      values (${note.id}, 'E2E credited client', '1', '806.45', '24.00',
+        '193.55', '1000.00')`;
+    return { expenseId: expense.id as string, creditNoteNumber };
   } finally {
     await sql.end();
   }

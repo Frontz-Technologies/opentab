@@ -6,6 +6,8 @@ import type { AmountReason } from "./xsd-numbers";
 
 export interface SyncCounts {
   created: number;
+  /** Credit notes made: an external credit note, or a negative expense. */
+  createdCredit: number;
   linked: number;
   /** Left for the user: an open flag was raised on the matching record. */
   flagged: number;
@@ -33,6 +35,7 @@ export const MAX_FAILED = 50;
 export function emptyCounts(): SyncCounts {
   return {
     created: 0,
+    createdCredit: 0,
     linked: 0,
     flagged: 0,
     unmatched: 0,
@@ -80,6 +83,7 @@ export function mergeCounts(a: SyncCounts, b: SyncCounts): SyncCounts {
   }
   return {
     created: a.created + b.created,
+    createdCredit: a.createdCredit + b.createdCredit,
     linked: a.linked + b.linked,
     flagged: a.flagged + b.flagged,
     unmatched: a.unmatched + b.unmatched,
