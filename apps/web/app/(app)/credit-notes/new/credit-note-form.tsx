@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
 import { createCreditNote } from "../actions";
 
 interface ContactRow {
@@ -147,6 +148,14 @@ export function CreditNoteForm({
         if (result.success && result.creditNote) {
           toast.success(t("created"));
           router.push(`/credit-notes/${result.creditNote.id}`);
+        } else if (
+          !result.success &&
+          result.error &&
+          typeof result.error === "object" &&
+          "_" in result.error &&
+          result.error._?.includes(EXTERNAL_INVOICE_CODE)
+        ) {
+          toast.error(tCommon("externalInvoiceRefused"));
         } else {
           toast.error(t("validationFailed"));
         }

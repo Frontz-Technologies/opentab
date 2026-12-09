@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogueTools, buildToolContext } from "@/lib/tool-catalogue";
 
-const createDraftInvoiceMock = vi.fn();
-const createDraftExpenseMock = vi.fn();
+const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
+  createDraftInvoiceMock: vi.fn(),
+  createDraftExpenseMock: vi.fn(),
+}));
 
 vi.mock("@/lib/reports/queries", () => ({}));
 

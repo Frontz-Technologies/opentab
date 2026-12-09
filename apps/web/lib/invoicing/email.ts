@@ -1,5 +1,6 @@
 import type { Invoice } from "@opentab/db/schema";
 import { sendEmail } from "../email/transport";
+import { assertNotExternal } from "./assert-not-external";
 
 interface EmailContent {
   subject: string;
@@ -13,6 +14,8 @@ export async function generateInvoiceEmail(
   invoice: Invoice,
   orgName: string,
 ): Promise<EmailContent> {
+  // An external invoice was issued elsewhere: this app never emails it.
+  assertNotExternal(invoice);
   return generateFallbackEmail(invoice, orgName);
 }
 

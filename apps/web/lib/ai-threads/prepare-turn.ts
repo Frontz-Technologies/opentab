@@ -3,6 +3,7 @@
 import { validateUIMessages, type UIMessage } from "ai";
 import { chatRequestSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { describeError } from "./describe-error";
 import { AI_THREAD_LIMITS } from "./limits";
 import { deriveTitle, mergeIncomingMessage } from "./messages";
 import { createThread, loadThreadVersioned, saveThread } from "./store";
@@ -72,7 +73,7 @@ export async function prepareTurn(
     log.warn("Stored AI thread failed validation", {
       orgId,
       // The message of a validation error can quote stored tool output.
-      error: error instanceof Error ? error.name : "unknown",
+      error: describeError(error),
     });
     return { ok: false, status: 400, message: "Invalid thread" };
   }

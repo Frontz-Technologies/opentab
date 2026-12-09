@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UIMessage } from "ai";
 import type { ThreadSummary } from "@/lib/ai-threads";
+import { randomUUID } from "@/lib/random-uuid";
 import {
   deleteAiThread,
   listAiThreads,
@@ -30,23 +31,6 @@ export type AiThreadControls = {
   /** Re-reads the thread list, e.g. after a reply was saved. */
   refreshThreads: () => Promise<void>;
 };
-
-/** A v4 UUID. `crypto.randomUUID` is missing on plain-http pages. */
-function newThreadId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
-    "",
-  );
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join("-");
-}
 
 function readStoredId(): string | null {
   try {
@@ -76,7 +60,7 @@ export function useAiThreads(enabled: boolean): {
 } {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [active, setActive] = useState<ActiveThread>(() => ({
-    id: newThreadId(),
+    id: randomUUID(),
     messages: [],
   }));
   const [ready, setReady] = useState(false);
@@ -121,7 +105,7 @@ export function useAiThreads(enabled: boolean): {
     latest.current++;
     setReady(true);
     setFailed(false);
-    setActive({ id: newThreadId(), messages: [] });
+    setActive({ id: randomUUID(), messages: [] });
     setFocusRequest((n) => n + 1);
   }, []);
 

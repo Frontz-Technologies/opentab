@@ -43,6 +43,32 @@ describe("normalizeMoneyString", () => {
   });
 });
 
+describe("normalizeMoneyString: thousands and decimal separators", () => {
+  it.each([
+    ["1.234,56", "1234.56"],
+    ["1,234.56", "1234.56"],
+    ["1 234,56", "1234.56"],
+    ["1 234,56", "1234.56"],
+    ["1'234.56", "1234.56"],
+    ["1.234.567,89", "1234567.89"],
+    ["1,234,567.89", "1234567.89"],
+    ["1.234.567", "1234567"],
+    ["1,234,567", "1234567"],
+    ["€ 1.234,56", "1234.56"],
+    ["1234.56", "1234.56"],
+    ["1234,56", "1234.56"],
+    ["3,99", "3.99"],
+    ["0,5", "0.5"],
+    ["1.234,56,7", "0"],
+    ["1.234.56", "0"],
+    ["1,234,56", "0"],
+    ["12.05.2024", "0"],
+    ["-1.234,56", "0"],
+  ])("reads %s as %s", (input, expected) => {
+    expect(normalizeMoneyString(input, "0", 2)).toBe(expected);
+  });
+});
+
 describe("moneyString / taxRateString / quantityString Zod helpers", () => {
   it("moneyString accepts a clean 2dp string (trailing zero dropped to satisfy the regex)", () => {
     expect(moneyString.parse("12.50")).toBe("12.5");
