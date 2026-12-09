@@ -31,7 +31,7 @@ function appOrigin(): string {
 // Each test account signs up from its own address. The app only reads the header
 // when TRUSTED_PROXIES lists the connecting address (set in playwright.config.ts
 // and e2e.yml); otherwise all sign-ups share one bucket and get a 429.
-function testAddress(): string {
+export function testAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 }
 

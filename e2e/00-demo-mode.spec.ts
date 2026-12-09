@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, goReady } from "./fixtures";
+import { test, expect, goReady, testAddress } from "./fixtures";
 
 // minRows asserts the page is POPULATED, not that every seeded row is
 // rendered. /invoices and /expenses paginate at ~25 per page despite the
@@ -39,6 +39,12 @@ test.describe("Demo mode happy path", () => {
   test("Try-Demo signs in and every list page is populated without overflow", async ({
     page,
   }) => {
+    // The demo sign-in is rate limited per address. Without its own address
+    // it shares a bucket with whatever signed in just before it (the warm-up,
+    // or the previous CI step) and gets "Too many attempts".
+    await page
+      .context()
+      .setExtraHTTPHeaders({ "x-forwarded-for": testAddress() });
     await goReady(page, "/login");
 
     // Demo card is gated on NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED — injected
