@@ -16,7 +16,7 @@ import {
   invoices,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
-import { invoice, page } from "./helpers/mydata-sync-fixtures";
+import { invoice, page, token } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
@@ -273,6 +273,38 @@ describe.each(["received", "transmitted"] as const)(
       expect(mock(dir).mock.calls[0]![2].mark).toBe("0");
       expect(manual.status).toBe("completed");
       expect((await cursorOf(dir)).replayFrom).toBeNull();
+    });
+
+    it("Sync now in the middle of a chain keeps a given-up MARK the chain has passed", async () => {
+      await db()
+        .insert(connectorSyncStates)
+        .values({
+          orgId,
+          connector: connector(dir),
+          cursorJson: {
+            ...emptyCursor(
+              `${YEAR}-01-01`,
+              "production",
+              accountKeyFor("user1", "production"),
+              3,
+            ),
+            continuation: {
+              ...token(1),
+              savedAt: new Date().toISOString(),
+            },
+            attempts: { [mark(2)]: 5 },
+          },
+        });
+      mock(dir).mockResolvedValueOnce(page([doc(3)]));
+      await sync("manual");
+      expect((await cursorOf(dir)).replayFrom).toBe(mark(2));
+
+      mock(dir).mockClear();
+      mock(dir).mockResolvedValueOnce(page([doc(2), doc(3)]));
+      await sync("manual");
+      expect(mock(dir).mock.calls[0]![2].mark).toBe(
+        (BigInt(mark(2)) - BigInt(1)).toString(),
+      );
     });
 
     it("a rejected record without a MARK never starts the catch-up again", async () => {
