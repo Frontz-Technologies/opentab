@@ -1,4 +1,5 @@
-// Per-run counters stored in connector_sync_state.last_counts_json. Lists are
+// Counters for one chain, stored in connector_sync_state.last_counts_json;
+// follow-up runs add to them. Lists are
 // capped so a bad feed cannot grow the row without bound; totals stay exact.
 
 import type { AmountReason } from "./xsd-numbers";
