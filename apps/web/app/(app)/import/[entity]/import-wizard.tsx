@@ -168,7 +168,11 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
       const mapping = autoMap(result.parsed.headers, importer.aliases);
       dispatch({ type: "PARSED", parsed: result.parsed, mapping });
 
-      const unmapped = result.parsed.headers.filter((h) => !mapping[h]);
+      // Same bounds the server checks; a longer header or a wider file just
+      // gets no suggestion for the extra columns instead of none at all.
+      const unmapped = result.parsed.headers
+        .filter((h) => !mapping[h] && h.length <= 500)
+        .slice(0, 1000);
       if (unmapped.length > 0) {
         dispatch({ type: "AI_LOADING", loading: true });
         const samplesByHeader = buildSamplesByHeader(
@@ -181,6 +185,9 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
         })
           .then((suggestions) => {
             dispatch({ type: "AI_SUGGESTIONS", suggestions });
+          })
+          .catch(() => {
+            // Suggestions are optional: no toast, the mapping works without them.
           })
           .finally(() => {
             dispatch({ type: "AI_LOADING", loading: false });
