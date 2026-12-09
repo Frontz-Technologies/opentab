@@ -559,7 +559,7 @@ export function ExpenseForm({
       <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <input
               ref={fileInputRef}
               type="file"

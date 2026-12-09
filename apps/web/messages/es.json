@@ -723,6 +723,7 @@
     "client": "Cliente",
     "issueDate": "Fecha de emisión",
     "dueDate": "Fecha de vencimiento",
+    "details": "Detalles",
     "total": "Total",
     "balance": "Saldo",
     "status": "Estado",

@@ -227,7 +227,7 @@ export function LineItemsBuilder({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {products && products.length > 0 && (
           <Button
             type="button"

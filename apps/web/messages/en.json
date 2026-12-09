@@ -723,6 +723,7 @@
     "client": "Client",
     "issueDate": "Issue date",
     "dueDate": "Due date",
+    "details": "Details",
     "total": "Total",
     "balance": "Balance",
     "status": "Status",
