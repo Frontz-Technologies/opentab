@@ -18,6 +18,7 @@ export const ACCOUNTANT_PACKAGE_STATUS = {
   BUILDING: "building",
   READY: "ready",
   FAILED: "failed",
+  EXPIRED: "expired",
 } as const;
 
 export type AccountantPackageStatus =

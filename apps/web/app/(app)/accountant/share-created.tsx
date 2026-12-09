@@ -46,7 +46,13 @@ function CopyField({
           onFocus={(e) => e.currentTarget.select()}
           className="h-9 font-mono"
         />
-        <Button type="button" variant="outline" size="lg" onClick={copy}>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={copy}
+          data-testid={`${testId}-copy`}
+        >
           {state === "copied" ? t("copied") : t("copy")}
         </Button>
       </div>

@@ -338,7 +338,11 @@
     "requestNewLink": "Request a new reset link",
     "signUpFailed": "Failed to create account.",
     "passwordTooShort": "Password must be at least 8 characters.",
-    "somethingWentWrong": "Something went wrong. Try again."
+    "somethingWentWrong": "Something went wrong. Try again.",
+    "rateLimited": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "rateLimitedNoWait": "Too many attempts. Wait a moment, then try again.",
+    "invalidEmail": "Enter a valid email address.",
+    "passwordTooLong": "That password is too long."
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1836,7 +1840,9 @@
       "statusBuilding": "Building",
       "statusReady": "Ready",
       "statusFailed": "Failed",
-      "failedHint": "The build failed. Check that the PDF service is running, then build again."
+      "statusExpired": "Expired",
+      "failedHint": "The build failed. Check that the PDF service is running, then build again.",
+      "expiredHint": "This package expired on {date}. Build the month again to get a new one."
     },
     "missingFile": {
       "title": "Documents to look at",
