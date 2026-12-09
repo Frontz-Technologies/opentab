@@ -235,9 +235,9 @@ async function runDirection(
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
-  // Sync now gives every record that gave up a fresh set of attempts, and
-  // reads again from just below the smallest of them.
-  // A cursor from before `replayFrom` existed reads the history once instead.
+  // Sync now gives given-up records fresh attempts and reads again from just
+  // below the smallest MARK that gave up or could not be read. A cursor saved
+  // before `replayFrom` existed reads the whole history once instead.
   let cursor =
     stored.replayFrom === undefined
       ? catchUpFromStart(stored)

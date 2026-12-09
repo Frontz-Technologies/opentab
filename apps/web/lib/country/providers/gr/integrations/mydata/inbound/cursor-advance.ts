@@ -91,7 +91,8 @@ export function recordAttempt(
 
 /**
  * Cursor for a manual run: every record gets fresh attempts, and the baseline
- * moves back to just below the smallest MARK that had given up. The baseline
+ * moves back to just below the smallest MARK that had given up or could not
+ * be read (`replayFrom`). The baseline
  * has already passed such a record, which may have no stored row, so without
  * this it would never be fetched again. Ingest is idempotent, so reading the
  * window again is safe. The saved token is dropped because the chain restarts.
@@ -107,15 +108,19 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   );
   if (smallest === null) return cleared;
   const below = (BigInt(smallest) - BigInt(1)).toString();
-  if (compareMark(below, cursor.baselineMark) >= 0) return cleared;
+  // The baseline does not move (a chain is still going), so the chain will
+  // reach the record later: keep the point until it has.
+  if (compareMark(below, cursor.baselineMark) >= 0) {
+    return { ...cleared, replayFrom: cursor.replayFrom ?? null };
+  }
   return { ...cleared, baselineMark: below, continuation: null };
 }
 
 /**
- * A cursor saved before `replayFrom` existed may have lost records that were
- * set aside as unreadable. It reads the whole history once, from "0" and with
- * GET requests only, like "Read history again". `replayFrom: null` is saved
- * with the first page, so this happens once.
+ * Reads the whole history once, from MARK "0", for a cursor saved before
+ * `replayFrom` existed: such a cursor may already have passed records that
+ * were never stored. The first page saves `replayFrom: null`, so the catch-up
+ * does not repeat.
  */
 export function catchUpFromStart(cursor: MydataCursor): MydataCursor {
   return {

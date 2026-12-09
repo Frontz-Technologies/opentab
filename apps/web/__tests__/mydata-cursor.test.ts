@@ -288,7 +288,7 @@ describe("replayFrom", () => {
     expect("replayFrom" in parsed!).toBe(false);
   });
 
-  it("starts empty and is cleared by a rescan", () => {
+  it("is null on a new cursor, cleared when the start date moves earlier, kept when it moves later", () => {
     expect(base().replayFrom).toBeNull();
     const c = { ...base(), replayFrom: "7", baselineMark: "50" };
     expect(withStartDate(c, "2025-01-01").replayFrom).toBeNull();
@@ -330,6 +330,13 @@ describe("replayFrom", () => {
 
   it("Sync now with a replay point above the baseline leaves the baseline", () => {
     const c = { ...base(), baselineMark: "10", replayFrom: "40" };
-    expect(restartFromGivenUp(c).baselineMark).toBe("10");
+    const r = restartFromGivenUp({
+      ...c,
+      continuation: { ...token, savedAt: new Date(NOW).toISOString() },
+    });
+    expect(r.baselineMark).toBe("10");
+    // The chain still has to reach the record, so the point stays.
+    expect(r.replayFrom).toBe("40");
+    expect(r.continuation).not.toBeNull();
   });
 });

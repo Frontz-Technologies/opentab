@@ -73,6 +73,7 @@ vi.mock(
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { accountKeyFor, emptyCursor } = await import(`${base}/cursor`);
+const { rescanHistory } = await import(`${base}/start-date`);
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
 const production = {
@@ -92,6 +93,13 @@ type Dir = "received" | "transmitted";
 const connector = (dir: Dir) => MYDATA_CONNECTOR[dir];
 const mock = (dir: Dir) => m[dir];
 
+const eventRecord = (n: number) => ({
+  list: "paymentMethods" as const,
+  index: 0,
+  mark: mark(n),
+  paths: ["paymentMethodDetails[0].type"],
+  reasons: [null],
+});
 const doc = (n: number) =>
   invoice(mark(n), { counterpartVat: "987654321" }) as ReturnType<
     typeof invoice
@@ -263,3 +271,25 @@ describe.each(["received", "transmitted"] as const)(
     });
   },
 );
+
+describe("replay point details", () => {
+  it("an unreadable event record does not set a replay point", async () => {
+    m.received.mockResolvedValueOnce(
+      page([doc(1)], { rejected: [eventRecord(2)] }),
+    );
+    await sync();
+    expect((await cursorOf("received")).replayFrom).toBeNull();
+  });
+
+  it("reading the history again clears the replay point", async () => {
+    m.received.mockResolvedValueOnce(
+      page([doc(1)], { rejected: [rejected(2)] }),
+    );
+    await sync();
+    expect((await cursorOf("received")).replayFrom).toBe(mark(2));
+    expect(await rescanHistory(orgId)).toEqual({ ok: true });
+    const cursor = await cursorOf("received");
+    expect(cursor.replayFrom).toBeNull();
+    expect(cursor.baselineMark).toBe("0");
+  });
+});
