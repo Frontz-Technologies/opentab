@@ -383,7 +383,7 @@
       "unpaid": {
         "title": "Facturas sin pagar",
         "period": "Ahora",
-        "overdue": "{count, plural, =0 {Nada vencido} other {# vencidas}} ({total})",
+        "overdue": "{count, plural, =0 {Nada vencido} one {# vencida} other {# vencidas}} ({total})",
         "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
       }
     },

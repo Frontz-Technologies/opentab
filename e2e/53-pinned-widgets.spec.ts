@@ -91,6 +91,7 @@ test("Ask about this puts the question in the chat input and sends nothing", asy
   const input = page.getByPlaceholder(/Ask about revenue/);
   await expect(input).toHaveValue(/unpaid/i, { timeout: 15000 });
 
+  await expect(input).toBeFocused();
   expect(sent).toEqual([]);
 
   // Nothing is sent until the user sends it.
