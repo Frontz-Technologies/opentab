@@ -1,8 +1,9 @@
 // A credit note with `origin = "external"` is a read-only copy of a document
 // issued in another system (imported from the tax authority). This app never
 // numbers, publishes, sends, submits, cancels, edits or deletes it, and never
-// renders its own PDF of it. Every code path that does one of those things
-// checks here first.
+// renders its own PDF of it. Actions, numbering and PDF rendering check here;
+// the tax-authority submit, the accountant package and the client component
+// compare `origin` themselves.
 
 import { EXTERNAL_CREDIT_NOTE_CODE } from "@/lib/config";
 

@@ -157,6 +157,9 @@ export async function linkDocumentToInvoice(
 /**
  * Links a source row to a credit note of the same org. No file is attached.
  * Like the invoice link it claims the row only while it is UNMATCHED.
+ * Returns false, changing nothing, when the credit note is not in the org or
+ * the row was ignored or linked elsewhere; linking again to the same credit
+ * note returns true.
  */
 export async function linkDocumentToCreditNote(
   tx: Tx,

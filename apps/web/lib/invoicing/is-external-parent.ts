@@ -3,7 +3,10 @@ import { invoices } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isExternalInvoice } from "./assert-not-external";
 
-/** A credit note on an invoice issued elsewhere would be a document this org never issued. */
+/**
+ * True when `invoiceId` is an invoice of the org issued in another system. A
+ * credit note on it would credit a document this org never issued.
+ */
 export async function isExternalParent(
   orgId: string,
   invoiceId: string,

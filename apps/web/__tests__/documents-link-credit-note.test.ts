@@ -71,7 +71,7 @@ async function seed() {
 }
 
 const link = (
-  db: ReturnType<() => typeof dbHolder.current>,
+  db: typeof dbHolder.current,
   orgId: string,
   docId: string,
   cnId: string,

@@ -238,6 +238,26 @@ describe("credit note actions refuse an external credit note", () => {
     });
   });
 
+  it("a credit note issued here can still be sent (and submitted), cancelled and deleted", async () => {
+    const toSend = await seedCreditNote(CREDIT_NOTE_STATUS.PUBLISHED, {
+      creditNoteNumber: "CN-1",
+    });
+    expect(await creditNoteActions.sendCreditNote(toSend.id)).toEqual({
+      success: true,
+    });
+    expect(submitMock).toHaveBeenCalledTimes(1);
+    const sent = await seedCreditNote(CREDIT_NOTE_STATUS.SENT, {
+      creditNoteNumber: "CN-2",
+    });
+    expect(await creditNoteActions.cancelCreditNote(sent.id)).toEqual({
+      success: true,
+    });
+    const draft = await seedCreditNote(CREDIT_NOTE_STATUS.DRAFT);
+    expect(await creditNoteActions.deleteCreditNote(draft.id)).toEqual({
+      success: true,
+    });
+  });
+
   it("a credit note issued here can still be published and numbered", async () => {
     const mine = await seedCreditNote(CREDIT_NOTE_STATUS.DRAFT);
     const result = await creditNoteActions.publishCreditNote(mine.id);
@@ -255,7 +275,31 @@ describe("numbering, PDF and submission", () => {
       assignCreditNoteNumberIfMissing(note.id, orgId),
     ).rejects.toThrow("external_credit_note");
     expect((await reload(note.id)).creditNoteNumber).toBeNull();
-    expect((await sequences()).every((s) => s.nextNumber === 1)).toBe(true);
+    expect(await sequences()).toEqual([
+      expect.objectContaining({ type: "credit_note", nextNumber: 1 }),
+    ]);
+  });
+
+  it("renders a PDF for a credit note issued here", async () => {
+    const note = await seedCreditNote(CREDIT_NOTE_STATUS.SENT, {
+      creditNoteNumber: "CN-3",
+    });
+    expect(await renderCreditNotePdf(orgId, note.id)).not.toBeNull();
+  });
+
+  it("the submit goes past the guard for a credit note issued here", async () => {
+    providerMock.mockReturnValue({ code: "GR", integrations: [{}] });
+    const note = await seedCreditNote(CREDIT_NOTE_STATUS.SENT, {
+      creditNoteNumber: "CN-4",
+    });
+    const results = await realSubmit
+      .submitCreditNoteThroughPlugins(
+        note.id,
+        { id: orgId, taxId: null, countryCode: "GR" },
+        "u1",
+      )
+      .catch(() => null);
+    expect(results?.[0]?.errorCode).not.toBe("EXTERNAL_CREDIT_NOTE");
   });
 
   it("renders no PDF for an external credit note", async () => {
@@ -263,7 +307,7 @@ describe("numbering, PDF and submission", () => {
     expect(await renderCreditNotePdf(orgId, note.id)).toBeNull();
   });
 
-  it("the plugin submit refuses an external credit note before any provider is used", async () => {
+  it("submitCreditNoteThroughPlugins refuses an external credit note before any integration runs", async () => {
     providerMock.mockReturnValue({ code: "GR", integrations: [{}] });
     const note = await external(CREDIT_NOTE_STATUS.SENT, "A 2");
     const results = await realSubmit.submitCreditNoteThroughPlugins(

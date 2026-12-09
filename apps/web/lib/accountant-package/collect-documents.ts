@@ -22,7 +22,7 @@ export type PackageSource =
   | { kind: "credit-note-render"; id: string }
   | { kind: "stored"; key: string; mimeType: string; fileName: string }
   | { kind: "missing" }
-  // An invoice read from the tax office without a file: read-only here, so
+  // An invoice or credit note read from the tax office without a file: read-only here, so
   // there is nothing to add.
   | { kind: "unavailable" };
 
