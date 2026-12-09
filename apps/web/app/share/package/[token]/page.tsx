@@ -118,7 +118,7 @@ export default async function SharePage({
               <p
                 role="alert"
                 data-testid="share-error"
-                className="text-sm text-tertiary"
+                className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error"
               >
                 {t("wrong")}
               </p>
