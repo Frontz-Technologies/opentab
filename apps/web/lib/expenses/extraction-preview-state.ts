@@ -221,7 +221,7 @@ export function exitItemPreview(input: ExitItemInput): ExitItemOutput {
   return { previewLineItems };
 }
 
-const SUPPLIER_FIELDS: PreviewableFieldName[] = [
+const SUPPLIER_FIELDS: readonly PreviewableFieldName[] = [
   "contactId",
   "supplierName",
   "supplierVat",
@@ -235,69 +235,99 @@ interface ReleaseSupplierInput {
 }
 
 /**
- * The user gave the supplier name, VAT or contact a value while the receipt
- * preview was open. The three are one unit, so the receipt's other two go
- * back to what they were before the read.
+ * Takes name, VAT and contact out of the receipt preview when the user edits
+ * one. They are one unit: the other two go back to their pre-read values and
+ * `edited` keeps its value. `null` (a contact picked or cleared) reverts all three.
  */
 export function releaseSupplierPreview(input: ReleaseSupplierInput): {
   nextState: CurrentFormState;
   previewFields: Set<PreviewableFieldName>;
   snapshot: Snapshot;
-  released: PreviewableFieldName[];
 } {
   const nextState: CurrentFormState = { ...input.state };
   const previewFields = new Set(input.previewFields);
   const snapshot: Snapshot = { ...input.snapshot };
-  const released: PreviewableFieldName[] = [];
   for (const name of SUPPLIER_FIELDS) {
     if (!previewFields.has(name)) continue;
     const key = name as "contactId" | "supplierName" | "supplierVat";
     if (name !== input.edited) nextState[key] = snapshot[key] ?? "";
     previewFields.delete(name);
     delete snapshot[key];
-    released.push(name);
   }
-  return { nextState, previewFields, snapshot, released };
+  return { nextState, previewFields, snapshot };
 }
 
-/** Where the values that came from the attached receipt sit, until the user changes them. */
+/**
+ * What the attached receipt filled, as it wrote it, with the values from
+ * before the read. Kept until the attachment is removed or the form is cleared.
+ */
 export interface ReceiptOrigin {
   fields: Set<PreviewableFieldName>;
-  lineItems: Set<string>;
+  /** Value the read left in each filled field. */
+  written: Snapshot;
+  /** Value each filled field had before the read. */
   snapshot: Snapshot;
+  lineItems: LineItem[];
 }
 
 export function emptyReceiptOrigin(): ReceiptOrigin {
-  return { fields: new Set(), lineItems: new Set(), snapshot: {} };
+  return { fields: new Set(), written: {}, snapshot: {}, lineItems: [] };
 }
 
-/** Add what a read filled. The first snapshot of a field wins: it is what the user had. */
+/** Add what a read filled. The first read of a field wins: its snapshot is what the user had. */
 export function recordReceiptOrigin(
   origin: ReceiptOrigin,
   accepted: Pick<
     AcceptOutput,
-    "previewFields" | "previewLineItems" | "snapshot"
+    "nextState" | "previewFields" | "previewLineItems" | "snapshot"
   >,
 ): ReceiptOrigin {
+  const written: Snapshot = {};
+  for (const name of accepted.previewFields) {
+    written[name] = accepted.nextState[name];
+  }
+  const known = new Set(origin.lineItems.map((it) => it.id));
+  const added = accepted.nextState.items.filter(
+    (it) => accepted.previewLineItems.has(it.id) && !known.has(it.id),
+  );
   return {
     fields: new Set([...origin.fields, ...accepted.previewFields]),
-    lineItems: new Set([...origin.lineItems, ...accepted.previewLineItems]),
+    written: { ...written, ...origin.written },
     snapshot: { ...accepted.snapshot, ...origin.snapshot },
+    lineItems: [...origin.lineItems, ...added],
   };
 }
 
-/** The attachment is gone: clear what it filled and the user has not changed since. */
+/**
+ * The attachment is gone: clear what it filled while the value is still the
+ * one the read wrote. Supplier name, VAT and contact go together, and only
+ * when none of the three was changed.
+ */
 export function removeReceiptValues(input: {
   state: CurrentFormState;
   origin: ReceiptOrigin;
 }): CurrentFormState {
-  // Without a saved item list, only the receipt's own lines are removed.
-  const snapshot: Snapshot = { ...input.origin.snapshot };
-  delete snapshot.items;
-  return discardPreview({
-    state: input.state,
-    previewFields: input.origin.fields,
-    previewLineItems: input.origin.lineItems,
-    snapshot,
-  }).nextState;
+  const { state, origin } = input;
+  const next: CurrentFormState = { ...state };
+  const unchanged = (name: PreviewableFieldName) =>
+    state[name] === (origin.fields.has(name) ? origin.written[name] : "");
+
+  const supplierIntact = SUPPLIER_FIELDS.every((name) =>
+    unchanged(name as PreviewableFieldName),
+  );
+  for (const name of origin.fields) {
+    const key = name as PreviewableFieldName;
+    const isSupplier = SUPPLIER_FIELDS.includes(name);
+    if (isSupplier ? !supplierIntact : !unchanged(key)) continue;
+    next[key] = origin.snapshot[key] ?? "";
+  }
+
+  // Only the receipt's own lines, and only while untouched; rows the user
+  // added or edited stay.
+  const written = new Map(origin.lineItems.map((it) => [it.id, it]));
+  next.items = state.items.filter((it) => {
+    const mine = written.get(it.id);
+    return !mine || JSON.stringify(mine) !== JSON.stringify(it);
+  });
+  return next;
 }

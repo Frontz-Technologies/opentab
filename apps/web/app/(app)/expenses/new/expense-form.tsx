@@ -373,22 +373,11 @@ export function ExpenseForm({
     setShowAutofillPrompt(false);
   }
 
-  function exitReceiptOrigin(names: PreviewableFieldName[]) {
-    setReceiptOrigin((o) => {
-      const fields = new Set(o.fields);
-      const snapshot = { ...o.snapshot };
-      for (const name of names) {
-        fields.delete(name);
-        delete snapshot[name];
-      }
-      return { ...o, fields, snapshot };
-    });
-  }
-
   // Supplier name, VAT and contact are one unit: once the user gives one a
-  // value, the receipt's other two leave the preview and revert.
-  function handleSupplierEdit(edited: PreviewableFieldName | null) {
-    const r = releaseSupplierPreview({
+  // value, the receipt's other two leave the preview and revert. `null`: a
+  // contact was picked or cleared, so all three leave the preview.
+  function handleSupplierEdit(edited: "supplierName" | "supplierVat" | null) {
+    const result = releaseSupplierPreview({
       state: {
         contactId,
         supplierName,
@@ -403,18 +392,14 @@ export function ExpenseForm({
       previewFields,
       snapshot: preExtractionSnapshot,
     });
-    setContactId(r.nextState.contactId);
-    setSupplierName(r.nextState.supplierName);
-    setSupplierVat(r.nextState.supplierVat);
-    setPreviewFields(r.previewFields);
-    setPreExtractionSnapshot(r.snapshot);
-    exitReceiptOrigin(
-      edited ? [edited] : ["contactId", "supplierName", "supplierVat"],
-    );
+    setContactId(result.nextState.contactId);
+    setSupplierName(result.nextState.supplierName);
+    setSupplierVat(result.nextState.supplierVat);
+    setPreviewFields(result.previewFields);
+    setPreExtractionSnapshot(result.snapshot);
   }
 
   function handleExitFieldPreview(name: PreviewableFieldName) {
-    exitReceiptOrigin([name]);
     if (!previewFields.has(name)) return;
     const result = exitFieldPreview({
       name,
@@ -426,11 +411,6 @@ export function ExpenseForm({
   }
 
   function handleExitItemPreview(id: string) {
-    setReceiptOrigin((o) => {
-      const lineItems = new Set(o.lineItems);
-      lineItems.delete(id);
-      return { ...o, lineItems };
-    });
     if (!previewLineItems.has(id)) return;
     const result = exitItemPreview({ id, previewLineItems });
     setPreviewLineItems(result.previewLineItems);

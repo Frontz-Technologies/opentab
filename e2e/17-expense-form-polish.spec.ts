@@ -286,6 +286,20 @@ test.describe("Expense form polish", () => {
     await expect(currencyButton("USD")).toBeVisible();
   });
 
+  test("removing the attachment keeps a description the user edited", async () => {
+    await mockReceiptExtraction(page, readData);
+    await page.goto("/expenses/new");
+    await readReceipt();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.locator("textarea").first().fill("Mine");
+
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+
+    await expect(page.locator("textarea").first()).toHaveValue("Mine");
+    await expect(supplierInput()).toHaveValue("");
+    await expect(vatInput()).toHaveValue("");
+  });
+
   test("values typed while the receipt is being read are kept", async () => {
     await mockReceiptExtraction(page, readData, { delayMs: 1500 });
     await page.goto("/expenses/new");

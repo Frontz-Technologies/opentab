@@ -512,32 +512,66 @@ describe("supplier name, VAT and contact stay one unit", () => {
 });
 
 describe("removing the attachment", () => {
-  it("clears applied values the user did not change, keeps edited ones", () => {
-    const a = acceptExtractionPreview({
+  const item = { id: "i1", name: "Coffee" } as unknown as LineItem;
+  const read = (extra: Partial<ExtractedData> = {}, supplierMatch = null) => {
+    const accepted = acceptExtractionPreview({
       state: baseState,
       defaultCurrency: "EUR",
       defaultTaxRate: "24.00",
       usesInclusiveTax: false,
-      supplierMatch: null,
+      supplierMatch,
       data: {
         ...baseExtraction,
         vendorName: "Shop A",
+        vendorVat: "EL1",
         description: "From receipt",
+        ...extra,
       },
-      builtItems: [],
+      builtItems: [item],
     });
-    let origin = recordReceiptOrigin(emptyReceiptOrigin(), a);
-    // The user edits the description after Apply.
-    const exited = exitFieldPreview({
-      name: "description",
-      previewFields: origin.fields,
-      snapshot: origin.snapshot,
-    });
-    origin = { ...origin, ...exited };
-    const state = { ...a.nextState, description: "Mine" };
+    return {
+      state: accepted.nextState,
+      origin: recordReceiptOrigin(emptyReceiptOrigin(), accepted),
+    };
+  };
 
-    const next = removeReceiptValues({ state, origin });
-    expect(next.supplierName).toBe("");
+  it("clears everything the receipt filled and the user did not change", () => {
+    const { state, origin } = read();
+    expect(removeReceiptValues({ state, origin })).toEqual(baseState);
+  });
+
+  it("keeps a value the user edited, and a line the user edited", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: {
+        ...state,
+        description: "Mine",
+        items: [{ ...item, name: "Tea" }, { id: "own" } as LineItem],
+      },
+      origin,
+    });
     expect(next.description).toBe("Mine");
+    expect(next.supplierName).toBe("");
+    expect(next.items.map((it) => it.id)).toEqual(["i1", "own"]);
+  });
+
+  it("keeps all three supplier fields when one of them was changed", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: { ...state, supplierVat: "EL2" },
+      origin,
+    });
+    expect(next.supplierName).toBe("Shop A");
+    expect(next.supplierVat).toBe("EL2");
+  });
+
+  it("keeps a contact that was set after the read", () => {
+    const { state, origin } = read();
+    const next = removeReceiptValues({
+      state: { ...state, contactId: "c1" },
+      origin,
+    });
+    expect(next.contactId).toBe("c1");
+    expect(next.supplierName).toBe("Shop A");
   });
 });
