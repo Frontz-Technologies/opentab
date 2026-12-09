@@ -147,24 +147,25 @@ export async function BuildsList({
                 </span>
                 <StatusBadge status={status} t={t} />
                 <dl className="flex flex-wrap gap-x-4 gap-y-1 text-on-surface-variant">
-                  <div className="flex gap-1">
-                    <dt>{t("documents")}</dt>
-                    <dd className="text-on-surface">{pkg.entryCount ?? ""}</dd>
-                  </div>
-                  <div className="flex gap-1">
-                    <dt>{t("missing")}</dt>
-                    <dd className="text-on-surface">
-                      {pkg.missingCount ?? ""}
-                    </dd>
-                  </div>
-                  <div className="flex gap-1">
-                    <dt>{t("size")}</dt>
-                    <dd className="text-on-surface">
-                      {pkg.fileSize === null
-                        ? ""
-                        : formatFileSize(pkg.fileSize, format.numberFormat)}
-                    </dd>
-                  </div>
+                  {(
+                    [
+                      ["documents", pkg.entryCount],
+                      ["missing", pkg.missingCount],
+                      [
+                        "size",
+                        pkg.fileSize === null
+                          ? null
+                          : formatFileSize(pkg.fileSize, format.numberFormat),
+                      ],
+                    ] as [string, string | number | null][]
+                  ).map(([key, value]) =>
+                    value === null ? null : (
+                      <div key={key} className="flex gap-1">
+                        <dt>{t(key)}</dt>
+                        <dd className="text-on-surface">{value}</dd>
+                      </div>
+                    ),
+                  )}
                 </dl>
                 <div className="min-w-0 max-w-full md:ml-auto">
                   <RowActions
