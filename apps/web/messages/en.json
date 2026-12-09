@@ -136,7 +136,8 @@
           "invoices": "{count, plural, one {# invoice} other {# invoices}}",
           "comparison": "Same dates a year earlier ({start} to {end}): {total}.",
           "delta": "{percent}% change.",
-          "noComparison": "Nothing to compare with."
+          "noComparison": "Nothing to compare with.",
+          "lastMonths": "The chart shows the last {count} months."
         },
         "clients": {
           "title": "Top clients",
