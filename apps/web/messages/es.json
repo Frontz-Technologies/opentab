@@ -721,7 +721,7 @@
     "description": "Conecte servicios externos a su organización.",
     "backToIntegrations": "Integraciones",
     "mydataName": "myDATA (AADE)",
-    "mydataDescription": "Facturación electrónica griega. Transmite facturas a AADE automáticamente.",
+    "mydataDescription": "Facturación electrónica griega (myDATA). Sincroniza las facturas y los gastos registrados allí.",
     "aiName": "Asistente de IA",
     "aiDescription": "Información financiera e historial de chat con IA",
     "connected": "Conectado",
@@ -1451,6 +1451,7 @@
     "invoiceCount": "Facturas",
     "client": "Cliente",
     "category": "Categoría",
+    "uncategorized": "Sin categoría",
     "amount": "Monto",
     "percentage": "%"
   },
