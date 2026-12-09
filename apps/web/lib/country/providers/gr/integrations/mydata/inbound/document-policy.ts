@@ -112,6 +112,15 @@ export function creditInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter((t) => ROWS[t]!.group === "credit");
 }
 
+/**
+ * The credit types an issued document of which becomes a credit note: 5.1, 5.2
+ * and 11.4. 8.5 (POS refund receipt) would subtract the sale twice, and 13.31
+ * and 14.31 are transmitted by the buyer, so they stay stored for the user.
+ */
+export function buildableCreditTypes(): string[] {
+  return ["5.1", "5.2", "11.4"];
+}
+
 /** The invoice types a received document of which becomes an expense. */
 export function expenseInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter(

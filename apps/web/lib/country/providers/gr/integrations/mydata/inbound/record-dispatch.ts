@@ -7,6 +7,8 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
+  CREDIT_NOTE_STATUS,
+  creditNotes,
   documentFlags,
   DOCUMENT_FLAG_KIND,
   inboundDocuments,
@@ -20,10 +22,12 @@ import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
+  buildableCreditTypes,
   documentPolicy,
   IGNORE_REASON,
   type PolicyResult,
 } from "./document-policy";
+import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
@@ -109,7 +113,7 @@ export async function flagCancelled(
 
 /**
  * What a cancellation at the tax authority does to a linked target. An
- * external invoice is a copy of a document issued elsewhere and is not ours
+ * external invoice or credit note is a copy of a document issued elsewhere and is not ours
  * to keep, so it becomes CANCELLED (and drops out of revenue and VAT). Any
  * other target, an invoice issued here, an expense or a credit note, is the user's own
  * record: it is only flagged `cancelled_in_source` and left as it is. Safe to
@@ -139,6 +143,32 @@ export async function applyCancelledTarget(
               eq(invoices.id, target.invoiceId),
               eq(invoices.orgId, orgId),
               eq(invoices.origin, "external"),
+            ),
+          );
+      }
+      return;
+    }
+  }
+  if (target.creditNoteId) {
+    const [cn] = await db
+      .select({ origin: creditNotes.origin, status: creditNotes.status })
+      .from(creditNotes)
+      .where(
+        and(
+          eq(creditNotes.id, target.creditNoteId),
+          eq(creditNotes.orgId, orgId),
+        ),
+      );
+    if (cn?.origin === "external") {
+      if (cn.status !== CREDIT_NOTE_STATUS.CANCELLED) {
+        await db
+          .update(creditNotes)
+          .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
+          .where(
+            and(
+              eq(creditNotes.id, target.creditNoteId),
+              eq(creditNotes.orgId, orgId),
+              eq(creditNotes.origin, "external"),
             ),
           );
       }
@@ -188,6 +218,7 @@ function tally(
   switch (outcome.kind) {
     case "created":
     case "created_invoice":
+    case "created_credit_note":
       counts.created++;
       break;
     case "linked":
@@ -231,15 +262,22 @@ function dryRunRecord(
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
-function hasCancellableTarget(
-  outcome: IngestOutcome,
-): outcome is Extract<
+function hasCancellableTarget(outcome: IngestOutcome): outcome is Extract<
   IngestOutcome,
-  { kind: "created" | "created_invoice" | "linked" | "unmatched" | "flagged" }
+  {
+    kind:
+      | "created"
+      | "created_invoice"
+      | "created_credit_note"
+      | "linked"
+      | "unmatched"
+      | "flagged";
+  }
 > {
   return (
     outcome.kind === "created" ||
     outcome.kind === "created_invoice" ||
+    outcome.kind === "created_credit_note" ||
     outcome.kind === "linked" ||
     outcome.kind === "unmatched" ||
     outcome.kind === "flagged"
@@ -265,7 +303,13 @@ export async function dispatchInvoice(
     sourceForDirection(direction),
     invoice.mark,
   );
-  const creates = createsAction(direction);
+  // An issued credit note of a buildable type becomes a credit note.
+  const creates =
+    direction === "transmitted" &&
+    policy.action === "credit" &&
+    buildableCreditTypes().includes(header.invoiceType)
+      ? policy.action
+      : createsAction(direction);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
@@ -309,6 +353,7 @@ export async function dispatchInvoice(
       afterLink: fillMissingVat,
       build: (row) => buildReceivedExpense(orgId, row, invoice),
       buildInvoice: (row) => buildExternalInvoice(orgId, row, invoice),
+      buildCreditNote: (row) => buildExternalCreditNote(orgId, row, invoice),
     },
   );
   tally(

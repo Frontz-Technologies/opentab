@@ -106,11 +106,18 @@ export type IngestOutcome =
   | { kind: "created"; inboundDocumentId: string; expenseId: string }
   // An external invoice made from an issued record. Never numbered or sent.
   | { kind: "created_invoice"; inboundDocumentId: string; invoiceId: string }
+  // An external credit note made from an issued credit note record.
+  | {
+      kind: "created_credit_note";
+      inboundDocumentId: string;
+      creditNoteId: string;
+    }
   | {
       kind: "linked";
       inboundDocumentId: string;
       expenseId?: string;
       invoiceId?: string;
+      creditNoteId?: string;
     }
   | { kind: "flagged"; inboundDocumentId: string; flagIds: string[] }
   | { kind: "duplicate"; inboundDocumentId: string }
