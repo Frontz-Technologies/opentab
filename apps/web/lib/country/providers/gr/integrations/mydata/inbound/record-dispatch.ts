@@ -284,6 +284,22 @@ function hasCancellableTarget(outcome: IngestOutcome): outcome is Extract<
   );
 }
 
+/**
+ * The policy action that becomes a record for this document: the direction's
+ * own, or `credit` for an issued credit note of a buildable type.
+ */
+function creatingAction(
+  direction: MydataDirection,
+  policy: PolicyResult,
+  invoiceType: string,
+): PolicyResult["action"] {
+  const buildsCredit =
+    direction === "transmitted" &&
+    policy.action === "credit" &&
+    buildableCreditTypes().includes(invoiceType);
+  return buildsCredit ? "credit" : createsAction(direction);
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -303,13 +319,7 @@ export async function dispatchInvoice(
     sourceForDirection(direction),
     invoice.mark,
   );
-  // An issued credit note of a buildable type becomes a credit note.
-  const creates =
-    direction === "transmitted" &&
-    policy.action === "credit" &&
-    buildableCreditTypes().includes(header.invoiceType)
-      ? policy.action
-      : createsAction(direction);
+  const creates = creatingAction(direction, policy, header.invoiceType);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);

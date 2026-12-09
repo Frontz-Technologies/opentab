@@ -383,18 +383,8 @@ export async function settleStoredRow(
 ): Promise<IngestOutcome> {
   // A credit note reverses an invoice: it is kept for review and never
   // compared with, linked to, or drafted as an expense.
-  // Only an issued one, in euro, may become a credit note of its own.
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    const { buildCreditNote } = options;
-    if (
-      options.manualOnly ||
-      !buildCreditNote ||
-      row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED ||
-      !isEuroOrUnstated(row.currency)
-    ) {
-      return { kind: "unmatched", inboundDocumentId: row.id };
-    }
-    return settleCreditNote(orgId, row, { ...options, buildCreditNote });
+    return settleCreditNote(orgId, row, options);
   }
 
   // A draft made for this row by an earlier try whose link failed: link it,

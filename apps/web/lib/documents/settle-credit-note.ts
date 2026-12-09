@@ -1,5 +1,9 @@
 import { eq } from "drizzle-orm";
-import { organisations, type InboundDocument } from "@opentab/db/schema";
+import {
+  INBOUND_DOCUMENT_SOURCE,
+  organisations,
+  type InboundDocument,
+} from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToCreditNote } from "./link";
@@ -12,13 +16,23 @@ import type { IngestOutcome } from "./types";
  * user typed in or imported (same number, tax ID and total), leave it for a
  * person when a credit note has the same number or looks like a copy, ignore
  * it when it was cancelled before it was seen, and otherwise build the
- * external credit note. The caller has checked that building is allowed.
+ * external credit note. Only an issued one, in euro, may become a credit note
+ * of its own; any other stays unmatched.
  */
 export async function settleCreditNote(
   orgId: string,
   row: InboundDocument,
-  options: IngestOptions & Required<Pick<IngestOptions, "buildCreditNote">>,
+  options: IngestOptions,
 ): Promise<IngestOutcome> {
+  const { buildCreditNote } = options;
+  if (
+    options.manualOnly ||
+    !buildCreditNote ||
+    row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED ||
+    (row.currency !== null && row.currency.toUpperCase() !== "EUR")
+  ) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
+  }
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -53,7 +67,7 @@ export async function settleCreditNote(
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 
-  const { creditNoteId } = await options.buildCreditNote(row);
+  const { creditNoteId } = await buildCreditNote(row);
   return {
     kind: "created_credit_note",
     inboundDocumentId: row.id,

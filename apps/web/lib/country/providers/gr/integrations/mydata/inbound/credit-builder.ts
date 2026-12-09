@@ -20,8 +20,13 @@ import {
 import { db } from "@/lib/db";
 import { linkDocumentToCreditNote } from "@/lib/documents";
 import { clientContactFor } from "./contacts";
-import { computeExternalTotals, externalExtrasNote } from "./external-totals";
-import { addressOf, assertEuroOrganisation, itemsOf } from "./issued-builder";
+import { computeExternalTotals } from "./external-totals";
+import {
+  addressOf,
+  assertEuroOrganisation,
+  itemsOf,
+  notesOf,
+} from "./issued-builder";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals } from "./vat-groups";
@@ -65,19 +70,6 @@ async function correlatedInvoiceId(
     if (hit) return hit.id;
   }
   return null;
-}
-
-function notesOf(
-  invoice: ParsedInvoice,
-  totals: ReturnType<typeof computeExternalTotals>,
-): string {
-  const parts = [`myDATA MARK ${invoice.mark}`];
-  const note = externalExtrasNote(
-    totals.extras,
-    invoice.invoiceSummary.totalWithheldAmount,
-  );
-  if (note) parts.push(note);
-  return parts.join("\n");
 }
 
 /**

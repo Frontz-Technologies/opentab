@@ -65,7 +65,7 @@ export async function assertEuroOrganisation(orgId: string): Promise<void> {
   }
 }
 
-function notesOf(
+export function notesOf(
   invoice: ParsedInvoice,
   totals: ReturnType<typeof computeExternalTotals>,
 ): string {
