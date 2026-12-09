@@ -1545,6 +1545,7 @@
     "failed": "Fallidos",
     "errorAmountMissing": "{field}: falta el importe",
     "errorAmountUnreadable": "{field}: \"{value}\" no es un importe en su formato de números (hasta {decimals} decimales, sin negativos)",
+    "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
     "downloadErrorCsv": "Descargar CSV de errores",

@@ -1,10 +1,11 @@
 import { readMoneyText, SEPARATORS } from "@/lib/validation";
 import type { NumberFormat } from "@/lib/validation";
 
-// Texts for the two ways an amount can fail, so the caller can translate them.
+// Texts for the ways an amount can fail, so the caller can translate them.
 export interface AmountMessages {
   missing(field: string): string;
   unreadable(field: string, value: string, decimals: number): string;
+  ambiguous(field: string, value: string): string;
   tooHigh(field: string, value: string, max: number): string;
 }
 
@@ -26,15 +27,31 @@ function stripNoise(text: string): string {
     .replace(/(?<=\d)[\s'\u2019](?=\d{3}(?!\d))/gu, "");
 }
 
+// One separator with exactly three digits after it, where the digits before it
+// could be a group of thousands ("1.500", never "0.500" or "1234.567").
+const THOUSANDS_OR_DECIMAL = /^[1-9]\d{0,2}([.,])\d{3}$/;
+
 /**
- * Reads an amount from a CSV cell in the user's own number format and returns
- * it with "." as the decimal sign ("1.234,56" in "eu" gives "1234.56"), or
- * `null` when it is not a number that fits `decimals` places. Never guesses:
- * "1.234" is 1234 in "eu" and not an amount in "us" (three decimals).
- *
- * In a quantity or rate column (4 decimals) a lone separator that is not the
- * format's decimal sign, with exactly three digits after it ("1.500" in "eu"),
- * could be a thousands mark or a decimal part: it is refused, not guessed.
+ * True when a quantity (4 decimals) could be read two ways: "1.500" in "eu" or
+ * "1,500" in "us" is either 1.5 or 1500. Such a value is refused, not guessed.
+ */
+export function isAmbiguousQuantity(
+  text: string,
+  decimals: 2 | 4,
+  format: NumberFormat,
+): boolean {
+  if (decimals !== 4) return false;
+  const match = THOUSANDS_OR_DECIMAL.exec(stripNoise(text));
+  return match !== null && match[1] !== SEPARATORS[format].decimal;
+}
+
+/**
+ * Reads an amount from a CSV cell in the user's number format and returns it
+ * with "." as the decimal sign ("1.234,56" in "eu" gives "1234.56"), or `null`
+ * when it is not a number with at most `decimals` places. It never guesses:
+ * - money (2 decimals): "1.234" is 1234 in "eu" and refused in "us";
+ * - quantity (4 decimals): "1.500" in "eu" or "1,500" in "us" could be 1.5 or
+ *   1500, so it is refused; "0.500" and "1,5" are read as decimals.
  */
 export function readImportAmount(
   text: string,
@@ -43,9 +60,8 @@ export function readImportAmount(
 ): string | null {
   const cleaned = stripNoise(text);
   if (!SHAPE.test(cleaned)) return null;
+  if (isAmbiguousQuantity(text, decimals, format)) return null;
   const decimalSign = SEPARATORS[format].decimal;
-  const lone = /^\d+([.,])\d{3}$/.exec(cleaned);
-  if (decimals === 4 && lone && lone[1] !== decimalSign) return null;
   const dotDecimal = readMoneyText(cleaned, format, decimals).replace(
     decimalSign,
     ".",

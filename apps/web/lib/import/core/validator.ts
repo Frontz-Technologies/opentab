@@ -1,6 +1,10 @@
 import type { ImporterDescriptor, RowResult } from "./types";
 import { computeIdempotencyKey } from "./idempotency";
-import { readImportAmount, type AmountMessages } from "./amount";
+import {
+  isAmbiguousQuantity,
+  readImportAmount,
+  type AmountMessages,
+} from "./amount";
 import type { NumberFormat } from "@/lib/validation";
 
 // Rewrites each amount column in `projected` to dot-decimal text
@@ -26,7 +30,11 @@ function readAmounts(
     }
     const read = readImportAmount(text, decimals, format);
     if (read === null) {
-      errors.push(texts.unreadable(field, text, decimals));
+      errors.push(
+        isAmbiguousQuantity(text, decimals, format)
+          ? texts.ambiguous(field, text)
+          : texts.unreadable(field, text, decimals),
+      );
     } else if (
       descriptor.amountMax?.[field] !== undefined &&
       Number(read) > descriptor.amountMax[field]

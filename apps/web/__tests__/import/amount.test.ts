@@ -69,7 +69,7 @@ describe("four decimals", () => {
   });
 });
 
-describe("quantity and rate: an ambiguous lone separator is refused", () => {
+describe("quantity (4 decimals): a separator that could be thousands or decimals", () => {
   it.each([
     ["1.000", "eu"],
     ["2.500", "eu"],
@@ -86,6 +86,10 @@ describe("quantity and rate: an ambiguous lone separator is refused", () => {
     ["1,5", "eu", "1.5"],
     ["1.5", "us", "1.5"],
     ["1.234,5", "eu", "1234.5"],
+    ["0.500", "eu", "0.500"],
+    ["0,250", "us", "0.250"],
+    ["1234.567", "eu", "1234.567"],
+    ["1234,567", "us", "1234.567"],
     ["1,234.5", "us", "1234.5"],
   ] as const)("reads %s (%s) as %s", (text, format, expected) => {
     expect(readImportAmount(text, 4, format)).toBe(expected);
