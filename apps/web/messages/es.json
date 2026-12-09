@@ -114,7 +114,8 @@
         "get_vat_position": "Posición de IVA",
         "get_sync_status": "Estado de sincronización de conexiones",
         "search_documents": "Buscar documentos",
-        "get_tax_set_aside": "Estimación de impuestos a reservar"
+        "get_tax_set_aside": "Estimación de impuestos a reservar",
+        "get_accountant_checklist": "Lista de control del contable"
       },
       "card": {
         "unnamedClient": "Cliente sin nombre",
