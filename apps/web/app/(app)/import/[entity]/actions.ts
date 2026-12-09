@@ -33,13 +33,13 @@ import {
   getAiColumnMatches,
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
-import { limitSamplesForHeaders } from "@/lib/import/core/samples";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
   documentSettler,
+  limitSamplesForHeaders,
   resolveExpenseRows,
   resolveRates,
 } from "@/lib/import";
