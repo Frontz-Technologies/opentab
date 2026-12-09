@@ -57,9 +57,14 @@ export function isPublicIp(ip: string): boolean {
 }
 
 // Cloud metadata endpoints that sit inside ranges private mode would open
-// (the AWS IPv6 endpoint is a unique-local address). The IPv4 ones are
+// (the IPv6 endpoints of the large cloud providers are unique-local
+// addresses). The IPv4 ones are
 // link-local or carrier-grade NAT, which private mode never opens.
-const METADATA_ADDRESSES = new Set(["fd00:ec2::254"]);
+const METADATA_ADDRESSES = new Set([
+  "fd00:ec2::254",
+  "fd20:ce::254",
+  "fd00:c1::a9fe:a9fe",
+]);
 
 // Ranges a self-hosted deployment may opt in to. Link-local (169.254.0.0/16,
 // fe80::/10), carrier-grade NAT, multicast and the rest stay blocked.

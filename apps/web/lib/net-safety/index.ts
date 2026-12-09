@@ -21,6 +21,14 @@ export {
   UnsafeAddressError,
 } from "./assert-public-address";
 export type { PublicAddress } from "./assert-public-address";
+export {
+  ALLOWLIST_ENV,
+  AllowlistError,
+  isListed,
+  outboundAllowlist,
+  parseAllowlist,
+} from "./allowlist";
+export type { Allowlist } from "./allowlist";
 export { safeFetch, safeFetchStream, SafeFetchError } from "./safe-fetch";
 export type {
   SafeFetchOptions,

@@ -6,6 +6,12 @@ import {
   assertPublicAddresses,
   type PublicAddress,
 } from "./assert-public-address";
+import {
+  effectivePort,
+  isListed,
+  outboundAllowlist,
+  type Allowlist,
+} from "./allowlist";
 
 export class SafeFetchError extends Error {
   name = "SafeFetchError";
@@ -36,6 +42,15 @@ export interface SafeFetchOptions {
    * Not set: any port is allowed.
    */
   allowedPorts?: readonly number[];
+  /**
+   * Honour the operator's `OUTBOUND_ALLOWED_HOSTS` list: a URL whose exact
+   * `host:port` is listed may use http and private or loopback addresses.
+   * Set it only for a URL taken from deployment config, never for one that
+   * comes from a user, a mail or a provider. Metadata and link-local
+   * addresses stay blocked. A redirect into a listed host is followed only
+   * when the previous hop was listed too.
+   */
+  allowListedHosts?: boolean;
 }
 
 export interface SafeFetchResponse {
@@ -222,30 +237,52 @@ interface RequestState {
   headers: Record<string, string>;
 }
 
+interface ParsedHop {
+  url: URL;
+  /** The URL is an allowlist entry and the chain so far was listed too. */
+  listed: boolean;
+}
+
+interface ParseRules {
+  allowPrivate: boolean;
+  allowedPorts?: readonly number[];
+  /** Set when the caller opted in; a hop may only be listed if it is. */
+  allowlist?: Allowlist;
+  /** The previous hop was listed (always true for the first hop). */
+  chainListed: boolean;
+}
+
 /** Parses a URL and enforces the https-only, no-credentials rules. */
 function parseSafeUrl(
   raw: string,
-  base?: URL,
-  allowPrivate = false,
-  allowedPorts?: readonly number[],
-): URL {
+  base: URL | undefined,
+  rules: ParseRules,
+): ParsedHop {
   let parsed: URL;
   try {
     parsed = new URL(raw, base);
   } catch {
     throw new SafeFetchError("Invalid URL");
   }
-  const httpAllowed = allowPrivate && parsed.protocol === "http:";
+  const listed =
+    rules.allowlist !== undefined &&
+    rules.chainListed &&
+    isListed(rules.allowlist, parsed);
+  const httpAllowed =
+    (rules.allowPrivate || listed) && parsed.protocol === "http:";
   if (parsed.protocol !== "https:" && !httpAllowed) {
     throw new SafeFetchError("Only https URLs are allowed");
   }
   if (parsed.username || parsed.password) {
     throw new SafeFetchError("URL credentials are not allowed");
   }
-  if (allowedPorts && !allowedPorts.includes(Number(parsed.port || 443))) {
+  if (
+    rules.allowedPorts &&
+    !rules.allowedPorts.includes(effectivePort(parsed))
+  ) {
     throw new SafeFetchError("URL port is not allowed");
   }
-  return parsed;
+  return { url: parsed, listed };
 }
 
 /** State for the next hop: credentials leave on a new origin, POST becomes GET. */
@@ -291,18 +328,20 @@ async function openResponse(
     body: opts.body,
     headers: { ...opts.headers },
   };
+  const allowlist = opts.allowListedHosts ? outboundAllowlist() : undefined;
+  const rules = (chainListed: boolean): ParseRules => ({
+    allowPrivate,
+    allowedPorts: opts.allowedPorts,
+    allowlist,
+    chainListed,
+  });
   let current = url;
+  let { url: parsed, listed } = parseSafeUrl(url, undefined, rules(true));
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const parsed = parseSafeUrl(
-      current,
-      undefined,
-      allowPrivate,
-      opts.allowedPorts,
-    );
     const hostname = stripBrackets(parsed.hostname);
     const targets = await untilAborted(
-      assertPublicAddresses(hostname, { allowPrivate }),
+      assertPublicAddresses(hostname, { allowPrivate: allowPrivate || listed }),
       signal,
     );
     const res = await requestFirstReachable(
@@ -327,14 +366,11 @@ async function openResponse(
         maxRedirects === 0 ? "Redirects are not allowed" : "Too many redirects",
       );
     }
-    const next = parseSafeUrl(
-      location,
-      parsed,
-      allowPrivate,
-      opts.allowedPorts,
-    );
-    state = stateAfterRedirect(state, parsed, next, status);
-    current = next.toString();
+    const next = parseSafeUrl(location, parsed, rules(listed));
+    state = stateAfterRedirect(state, parsed, next.url, status);
+    parsed = next.url;
+    current = next.url.toString();
+    listed = next.listed;
   }
   throw new SafeFetchError("Too many redirects");
 }
