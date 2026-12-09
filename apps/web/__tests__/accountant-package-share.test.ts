@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
@@ -169,6 +169,9 @@ describe("share links", () => {
     const second = (await createShare(input(a, pkg.id)))!;
     const row = await rowOf(pkg.id);
     expect(row.shareAccessCount).toBe(0);
+    expect(row.shareExpiresAt!.getTime()).toBeGreaterThan(
+      Date.now() + 6 * 86400_000,
+    );
     expect(row.shareFailedAttempts).toBe(0);
     expect(row.shareLockedUntil).toBeNull();
     expect(row.shareRevokedAt).toBeNull();
@@ -227,6 +230,56 @@ describe("share links", () => {
     expect(await attemptUnlock(share.token, "wrong")).toEqual({
       kind: "failed",
     });
+  });
+
+  it("sets the share expiry from expiryDays, capped at the package expiry", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    await createShare(input(a, pkg.id, { expiryDays: 7 }));
+    const res = await db.execute(
+      sql.raw(
+        `SELECT extract(epoch FROM (share_expires_at - (now() AT TIME ZONE 'UTC'))) AS s FROM accountant_package WHERE id = '${pkg.id}'`,
+      ),
+    );
+    const secs = Number((res.rows[0] as { s: string }).s);
+    expect(secs).toBeGreaterThan(7 * 86400 - 60);
+    expect(secs).toBeLessThanOrEqual(7 * 86400);
+  });
+
+  it("writes share_opened only for the right password on an active link", async () => {
+    const pkg = await seedReadyPackage(db, a);
+    const share = (await createShare(input(a, pkg.id)))!;
+    for (let i = 0; i < 4; i++) await attemptUnlock(share.token, "nope");
+    expect((await listShareEvents(a.orgId, pkg.id)).map((e) => e.type)).toEqual(
+      ["accountant_package.share_created"],
+    );
+    expect((await attemptUnlock(share.token, share.password)).kind).toBe(
+      "unlocked",
+    );
+    expect(
+      (
+        await attemptUnlock(
+          share.token,
+          `  ${share.password}
+`,
+        )
+      ).kind,
+    ).toBe("unlocked");
+    expect(
+      (await listShareEvents(a.orgId, pkg.id)).map((e) => e.type).sort(),
+    ).toEqual([
+      "accountant_package.share_created",
+      "accountant_package.share_opened",
+      "accountant_package.share_opened",
+    ]);
+    await setShareColumns(db, pkg.id, { share_revoked_at: DB_UTC_NOW });
+    expect((await attemptUnlock(share.token, share.password)).kind).toBe(
+      "gone",
+    );
+    expect(
+      (await listShareEvents(a.orgId, pkg.id)).filter(
+        (e) => e.type === "accountant_package.share_opened",
+      ),
+    ).toHaveLength(2);
   });
 
   it("labels live shares by the database clock", async () => {

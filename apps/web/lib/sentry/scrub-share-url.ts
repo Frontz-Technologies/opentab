@@ -9,14 +9,37 @@ export function scrubShareUrl(url: string): string {
 }
 
 interface ScrubbableEvent {
-  request?: { url?: string };
+  request?: {
+    url?: string;
+    data?: unknown;
+    cookies?: unknown;
+    headers?: Record<string, unknown>;
+  };
   transaction?: string;
   breadcrumbs?: Array<{ data?: Record<string, unknown>; message?: string }>;
 }
 
-/** Scrubs the request URL, transaction name and breadcrumbs in place. */
+/**
+ * Scrubs the request URL, transaction name and breadcrumbs in place. On a
+ * share request the body (the password), cookies and headers go too: Sentry
+ * attaches them to an error raised while the request is handled.
+ */
 export function scrubShareEventUrls<T extends ScrubbableEvent>(event: T): T {
-  if (event.request?.url) event.request.url = scrubShareUrl(event.request.url);
+  const request = event.request;
+  if (request?.url) {
+    const scrubbed = scrubShareUrl(request.url);
+    if (scrubbed !== request.url) {
+      delete request.data;
+      delete request.cookies;
+      if (request.headers) {
+        delete request.headers.cookie;
+        delete request.headers.Cookie;
+        delete request.headers.referer;
+        delete request.headers.Referer;
+      }
+    }
+    request.url = scrubbed;
+  }
   if (event.transaction) event.transaction = scrubShareUrl(event.transaction);
   for (const crumb of event.breadcrumbs ?? []) {
     if (crumb.message) crumb.message = scrubShareUrl(crumb.message);
