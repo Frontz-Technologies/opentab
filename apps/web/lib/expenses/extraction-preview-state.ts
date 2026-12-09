@@ -50,6 +50,8 @@ interface AcceptInput {
   supplierMatch: { contactId: string } | null;
   data: ExtractedData;
   builtItems: LineItem[];
+  /** Date and currency the user changed. Both start with a value, so an empty check cannot tell whether the user set them. */
+  userSet?: { date?: boolean; currency?: boolean };
 }
 
 interface AcceptOutput {
@@ -59,37 +61,60 @@ interface AcceptOutput {
   snapshot: Snapshot;
 }
 
+type UserSet = NonNullable<AcceptInput["userSet"]>;
+
+function canFillDate(state: CurrentFormState, userSet: UserSet): boolean {
+  return !userSet.date || !state.expenseDate;
+}
+
+function canFillCurrency(
+  state: CurrentFormState,
+  defaultCurrency: string,
+  userSet: UserSet,
+): boolean {
+  return state.currencyCode === defaultCurrency && !userSet.currency;
+}
+
 export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
   const { state, defaultCurrency, supplierMatch, data, builtItems } = input;
+  const userSet = input.userSet ?? {};
 
   const next: CurrentFormState = { ...state };
   const previewFields = new Set<PreviewableFieldName>();
   const previewLineItems = new Set<string>();
   const snapshot: Snapshot = {};
 
-  if (supplierMatch) {
-    snapshot.contactId = state.contactId;
-    next.contactId = supplierMatch.contactId;
-    previewFields.add("contactId");
-  } else if (data.vendorName && !state.contactId) {
-    snapshot.supplierName = state.supplierName;
-    next.supplierName = data.vendorName;
-    previewFields.add("supplierName");
+  // Contact, name and VAT are one unit: a value in any of them means the
+  // user already named the supplier, so the read changes none of the three.
+  const supplierEmpty =
+    !state.contactId && !state.supplierName && !state.supplierVat;
+
+  if (supplierEmpty) {
+    if (supplierMatch) {
+      snapshot.contactId = state.contactId;
+      next.contactId = supplierMatch.contactId;
+      previewFields.add("contactId");
+    } else {
+      if (data.vendorName) {
+        snapshot.supplierName = state.supplierName;
+        next.supplierName = data.vendorName;
+        previewFields.add("supplierName");
+      }
+      if (data.vendorVat) {
+        snapshot.supplierVat = state.supplierVat;
+        next.supplierVat = data.vendorVat;
+        previewFields.add("supplierVat");
+      }
+    }
   }
 
-  if (data.vendorVat && !state.contactId && !state.supplierVat) {
-    snapshot.supplierVat = state.supplierVat;
-    next.supplierVat = data.vendorVat;
-    previewFields.add("supplierVat");
-  }
-
-  if (data.date) {
+  if (data.date && canFillDate(state, userSet)) {
     snapshot.expenseDate = state.expenseDate;
     next.expenseDate = data.date;
     previewFields.add("expenseDate");
   }
 
-  if (data.currency && state.currencyCode === defaultCurrency) {
+  if (data.currency && canFillCurrency(state, defaultCurrency, userSet)) {
     snapshot.currencyCode = state.currencyCode;
     next.currencyCode = data.currency;
     previewFields.add("currencyCode");
@@ -194,4 +219,171 @@ export function exitItemPreview(input: ExitItemInput): ExitItemOutput {
   const previewLineItems = new Set(input.previewLineItems);
   previewLineItems.delete(input.id);
   return { previewLineItems };
+}
+
+const SUPPLIER_FIELDS: readonly PreviewableFieldName[] = [
+  "contactId",
+  "supplierName",
+  "supplierVat",
+];
+
+interface ReleaseSupplierInput {
+  state: CurrentFormState;
+  edited: PreviewableFieldName | null;
+  previewFields: Set<PreviewableFieldName>;
+  snapshot: Snapshot;
+}
+
+/**
+ * Takes name, VAT and contact out of the receipt preview when the user edits
+ * one. They are one unit: the other two go back to their pre-read values and
+ * `edited` keeps its value. `null` (a contact picked or cleared) reverts all three.
+ */
+export function releaseSupplierPreview(input: ReleaseSupplierInput): {
+  nextState: CurrentFormState;
+  previewFields: Set<PreviewableFieldName>;
+  snapshot: Snapshot;
+} {
+  const nextState: CurrentFormState = { ...input.state };
+  const previewFields = new Set(input.previewFields);
+  const snapshot: Snapshot = { ...input.snapshot };
+  for (const name of SUPPLIER_FIELDS) {
+    if (!previewFields.has(name)) continue;
+    const key = name as "contactId" | "supplierName" | "supplierVat";
+    if (name !== input.edited) nextState[key] = snapshot[key] ?? "";
+    previewFields.delete(name);
+    delete snapshot[key];
+  }
+  return { nextState, previewFields, snapshot };
+}
+
+/**
+ * What the attached receipt filled, as it wrote it, with the values from
+ * before the read. Kept until the attachment is removed or the form is cleared.
+ */
+export interface ReceiptOrigin {
+  fields: Set<PreviewableFieldName>;
+  /** Value the read left in each filled field. */
+  written: Snapshot;
+  /** Value each filled field had before the read. */
+  snapshot: Snapshot;
+  lineItems: LineItem[];
+}
+
+export function emptyReceiptOrigin(): ReceiptOrigin {
+  return { fields: new Set(), written: {}, snapshot: {}, lineItems: [] };
+}
+
+/** Add what a read filled. The first read of a field wins: its snapshot is what the user had. */
+export function recordReceiptOrigin(
+  origin: ReceiptOrigin,
+  accepted: Pick<
+    AcceptOutput,
+    "nextState" | "previewFields" | "previewLineItems" | "snapshot"
+  >,
+): ReceiptOrigin {
+  const written: Snapshot = {};
+  for (const name of accepted.previewFields) {
+    written[name] = accepted.nextState[name];
+  }
+  const known = new Set(origin.lineItems.map((it) => it.id));
+  const added = accepted.nextState.items.filter(
+    (it) => accepted.previewLineItems.has(it.id) && !known.has(it.id),
+  );
+  return {
+    fields: new Set([...origin.fields, ...accepted.previewFields]),
+    written: { ...written, ...origin.written },
+    snapshot: { ...accepted.snapshot, ...origin.snapshot },
+    lineItems: [...origin.lineItems, ...added],
+  };
+}
+
+/**
+ * The attachment is gone: clear what it filled while the value is still the
+ * one the read wrote. Supplier name, VAT and contact go together, and only
+ * when none of the three was changed.
+ */
+export function removeReceiptValues(input: {
+  state: CurrentFormState;
+  origin: ReceiptOrigin;
+}): CurrentFormState {
+  const { state, origin } = input;
+  const next: CurrentFormState = { ...state };
+  const unchanged = (name: PreviewableFieldName) =>
+    state[name] === (origin.fields.has(name) ? origin.written[name] : "");
+
+  const supplierIntact = SUPPLIER_FIELDS.every((name) =>
+    unchanged(name as PreviewableFieldName),
+  );
+  for (const name of origin.fields) {
+    const key = name as PreviewableFieldName;
+    const isSupplier = SUPPLIER_FIELDS.includes(name);
+    if (isSupplier ? !supplierIntact : !unchanged(key)) continue;
+    next[key] = origin.snapshot[key] ?? "";
+  }
+
+  // Only the receipt's own lines, and only while untouched; rows the user
+  // added or edited stay.
+  const written = new Map(origin.lineItems.map((it) => [it.id, it]));
+  next.items = state.items.filter((it) => {
+    const mine = written.get(it.id);
+    return !mine || typedFieldsChanged(mine, it);
+  });
+  return next;
+}
+
+/** What the user types in a row. Totals are recalculated, e.g. when "inclusive tax" is ticked. */
+const TYPED_ITEM_FIELDS = [
+  "name",
+  "description",
+  "quantity",
+  "unitPrice",
+  "unit",
+  "taxRate",
+  "taxCategory",
+  "productId",
+] as const;
+
+function typedFieldsChanged(a: LineItem, b: LineItem): boolean {
+  return TYPED_ITEM_FIELDS.some((key) => a[key] !== b[key]);
+}
+
+/**
+ * The form switched to a saved contact because of the receipt's VAT. If the
+ * supplier was still the receipt's, that contact is the receipt's too.
+ */
+export function recordVatMatch(
+  origin: ReceiptOrigin,
+  input: {
+    before: { supplierName: string; supplierVat: string };
+    match: { contactId: string; supplierName: string; supplierVat: string };
+  },
+): ReceiptOrigin {
+  const { before, match } = input;
+  const wrote = (name: "supplierName" | "supplierVat") =>
+    origin.fields.has(name) ? origin.written[name] : "";
+  if (
+    !origin.fields.has("supplierVat") ||
+    origin.fields.has("contactId") ||
+    wrote("supplierName") !== before.supplierName ||
+    wrote("supplierVat") !== before.supplierVat
+  ) {
+    return origin;
+  }
+  return {
+    ...origin,
+    fields: new Set([
+      ...origin.fields,
+      "contactId",
+      "supplierName",
+      "supplierVat",
+    ]),
+    written: {
+      ...origin.written,
+      contactId: match.contactId,
+      supplierName: match.supplierName,
+      supplierVat: match.supplierVat,
+    },
+    snapshot: { contactId: "", ...origin.snapshot },
+  };
 }
