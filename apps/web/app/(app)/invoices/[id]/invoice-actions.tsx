@@ -98,7 +98,7 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
   }
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       {invoice.status === INVOICE_STATUS.DRAFT && (
         <>
           <Button

@@ -29,6 +29,7 @@ function meta(over: Record<string, unknown> = {}) {
   return {
     currency: "EUR",
     timeZone: "Europe/Athens",
+    asOfDate: "2026-07-15",
     basis: { dateField: "issue_date", amounts: "gross_incl_vat" },
     sources: [],
     sourceCount: 3,
@@ -61,6 +62,48 @@ const revenue = {
       },
     ],
   }),
+};
+
+const clients = (names: string[]) => ({
+  period: revenue.period,
+  total: 1000,
+  clients: names.map((name, i) => ({
+    contactId: i === 0 ? ID : `not-a-uuid-${i}`,
+    name,
+    total: 100,
+    share: 10,
+  })),
+  otherTotal: 0,
+  top1Share: 10,
+  top3Share: 30,
+  meta: meta({
+    sources: names.map((label, i) => ({
+      type: "contact",
+      id: i === 0 ? ID : `not-a-uuid-${i}`,
+      label,
+    })),
+  }),
+});
+
+const unpaid = {
+  totals: { outstanding: 500, overdue: 200, count: 2, overdueCount: 1 },
+  ageing: [
+    { bucket: "not_due", total: 300, count: 1 },
+    { bucket: "overdue_1_30", total: 200, count: 1 },
+    { bucket: "overdue_over_90", total: 0, count: 0 },
+  ],
+  invoices: [
+    {
+      id: ID,
+      number: null,
+      client: "",
+      dueDate: "2026-07-10",
+      daysOverdue: 5,
+      balance: 200,
+    },
+  ],
+  page: { total: 2 },
+  meta: meta({ sources: [{ type: "invoice", id: ID, label: "" }] }),
 };
 
 function show(
@@ -170,6 +213,126 @@ describe("tool result cards", () => {
     expect(container.textContent).toContain("No connected source has synced");
   });
 
+  it("clients card prints the tool's total, shares and one bar row per client", () => {
+    const { container } = show("list_top_clients", clients(["A", "B"]));
+    const text = container.textContent ?? "";
+    expect(text).toContain("1.000,00");
+    expect(text).toContain("10,0%");
+    expect(text).toContain("30,0%");
+    expect(
+      container.querySelectorAll("[data-testid='tool-bar-rows'] li"),
+    ).toHaveLength(2);
+  });
+
+  it("clients card shows the rest as one row and hides it when it is zero", () => {
+    const base = clients(["A"]);
+    const withOther = show("list_top_clients", { ...base, otherTotal: 250 });
+    expect(withOther.container.textContent).toContain("Other clients");
+    expect(withOther.container.textContent).toContain("250,00");
+    const without = show("list_top_clients", base);
+    expect(without.container.textContent).not.toContain("Other clients");
+  });
+
+  it("shows shares in the user's number format", () => {
+    const { container } = show("list_top_clients", {
+      ...clients(["A"]),
+      top1Share: 12.5,
+    });
+    expect(container.textContent).toContain("12,5%");
+  });
+
+  it("gives a client name that cleaned to nothing a fallback label", () => {
+    const { container } = show("list_top_clients", clients(["", "​  "]));
+    const rows = container.querySelectorAll("[data-testid='tool-bar-rows'] li");
+    expect([...rows].map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Unnamed client"),
+      expect.stringContaining("Unnamed client"),
+    ]);
+    expect(container.textContent).toContain("Unnamed client");
+    expect(container.querySelector("a")?.textContent).toBe("Unnamed client");
+  });
+
+  it("shows hostile names as plain text and links only a real contact id", () => {
+    const hostile = '<img src=x onerror="alert(1)"> javascript:alert(2)';
+    const { container } = show("list_top_clients", clients([hostile, "B"]));
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    const hrefs = [...container.querySelectorAll("a")].map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(hrefs).toEqual([`/contacts/${ID}`]);
+    expect(container.textContent).toContain(hostile.slice(0, 20));
+  });
+
+  it("unpaid card prints the tool's totals and the ageing bucket names", () => {
+    const { container } = show("list_unpaid_invoices", unpaid);
+    const text = container.textContent ?? "";
+    expect(text).toContain("As of Jul 15, 2026");
+    expect(text).toContain("500,00");
+    expect(text).toContain("200,00");
+    expect(text).toContain("Not due");
+    expect(text).toContain("300,00");
+  });
+
+  it("unpaid card says 'on' in Greek, not 'until', and never cuts a client name, due date or bucket", () => {
+    const long = "Μεγάλη Εταιρεία ".repeat(8).trim();
+    const { container } = show(
+      "list_unpaid_invoices",
+      {
+        ...unpaid,
+        ageing: [{ bucket: "overdue_over_90", total: 200, count: 1 }],
+        invoices: [{ ...unpaid.invoices[0], client: long }],
+      },
+      { messages: el, locale: "el" },
+    );
+    expect(container.textContent).toContain("Στις 15 Ιουλ 2026");
+    expect(container.textContent).not.toContain("Έως 15");
+    expect(container.querySelector("[class*=truncate]")).toBeNull();
+    const li = container.querySelectorAll("ul")[1].querySelector("li")!;
+    const lines = Array.from(li.querySelectorAll("span.block"));
+    expect(lines[0].textContent).toContain(long);
+    expect(lines[1].textContent).toMatch(/10 Ιουλ 2026/);
+  });
+
+  it("unpaid card shows at most 5 rows and says how many are left", () => {
+    const { container } = show("list_unpaid_invoices", {
+      ...unpaid,
+      totals: { ...unpaid.totals, count: 7 },
+      invoices: Array.from({ length: 7 }, (_, i) => ({
+        ...unpaid.invoices[0],
+        id: `00000000-0000-4000-8000-00000000000${i}`,
+        number: `INV-${i}`,
+      })),
+    });
+    const shown = [...container.querySelectorAll("a")].filter((l) =>
+      (l.textContent ?? "").startsWith("INV-"),
+    );
+    expect(shown).toHaveLength(5);
+    expect(container.textContent).toContain("2 more invoices not shown");
+  });
+
+  it("unpaid card counts the invoices not shown from the total, not the page", () => {
+    const { container } = show("list_unpaid_invoices", {
+      ...unpaid,
+      totals: { ...unpaid.totals, count: 9 },
+      page: { total: 2 },
+    });
+    expect(container.textContent).toContain("8 more invoices not shown");
+  });
+
+  it("unpaid card shows ageing bars, rows with fallbacks and a link by uuid", () => {
+    const { container } = show("list_unpaid_invoices", unpaid);
+    const text = container.textContent ?? "";
+    expect(has(container, "tool-bar-rows")).toBe(true);
+    expect(text).toContain("No number");
+    expect(text).toContain("Unnamed client");
+    expect(text).toContain("1 more invoice not shown");
+    expect(text).not.toContain("Over 90 days");
+    expect(
+      [...container.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+    ).toEqual([`/invoices/${ID}`, `/invoices/${ID}`]);
+  });
+
   it.each([
     ["Greek", el, "el", "Έσοδα"],
     ["Spanish", es, "es", "Ingresos"],
@@ -196,8 +359,8 @@ describe("tool result cards", () => {
         "get_revenue_summary",
         { ...revenue, series: "x" },
       ],
-      ["no output", "get_revenue_summary", null],
-      ["a string output", "get_revenue_summary", "boom"],
+      ["no output", "list_top_clients", null],
+      ["a string output", "list_unpaid_invoices", "boom"],
     ];
     it.each(cases)("for %s", (_n, tool, output) => {
       const { container } = show(tool, output);
@@ -222,6 +385,11 @@ describe("labels", () => {
     ["", "Unnamed"],
     ["  ", "Unnamed"],
     ["​‏", "Unnamed"],
+    ["\u3164", "Unnamed"],
+    ["\u00ad", "Unnamed"],
+    ["\u034f", "Unnamed"],
+    ["\u180e", "Unnamed"],
+    [" \u3164 \u034f ", "Unnamed"],
     [null, "Unnamed"],
     [" Acme ", "Acme"],
   ])("labelOrFallback(%j)", (name, expected) => {

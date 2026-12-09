@@ -15,7 +15,7 @@ const DUPLICATE_WINDOW_DAYS = 7;
 const CANDIDATE_LIMIT = 1000;
 const AMOUNT = /^\d{1,13}(\.\d{1,2})?$/;
 
-const cents = (value: string | null | undefined) =>
+export const cents = (value: string | null | undefined) =>
   Math.round(Number(value ?? "0") * 100);
 
 /**
@@ -24,7 +24,7 @@ const cents = (value: string | null | undefined) =>
  * invoice typed in here or imported by CSV may hold the amount after it, so
  * both count. Read defensively: the payload is data from outside.
  */
-function acceptedTotals(row: InboundDocument): number[] {
+export function acceptedTotals(row: InboundDocument): number[] {
   const own = cents(row.amount);
   const summary = (
     row.rawPayloadJson as { invoiceSummary?: { totalWithheldAmount?: unknown } }
@@ -39,7 +39,7 @@ function acceptedTotals(row: InboundDocument): number[] {
 }
 
 /** The printed number, and the bare number (the series is not always part of it). */
-function acceptedNumbers(row: InboundDocument): string[] {
+export function acceptedNumbers(row: InboundDocument): string[] {
   const aa = (row.rawPayloadJson as { invoiceHeader?: { aa?: unknown } })
     ?.invoiceHeader?.aa;
   return [
