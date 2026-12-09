@@ -1,0 +1,310 @@
+import { test, expect, type Page } from "@playwright/test";
+import {
+  registerTestUser,
+  TEST_USER,
+  createContact,
+  pickClient,
+  chooseSelectOption,
+  fillLineItem,
+} from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+
+const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
+import { seedMydataStatus } from "./mydata-sync-rows";
+
+// Own user: the seed below switches the organisation to Greece.
+const USER = {
+  ...TEST_USER,
+  name: "E2E Phone Layout",
+  email: `e2e-phone-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}@opentab.dev`,
+};
+const CLIENT = "Phone Layout Client";
+// invoices.addItem in each locale.
+const ADD_ITEM: Record<string, string> = {
+  el: "Προσθήκη είδους",
+  es: "Agregar partida",
+};
+const LONG_EMAIL =
+  "accounts.payable.department@a-very-long-company-name.example";
+const LONG_ITEM =
+  "A very long line item name that must wrap or shrink and never push the page sideways";
+
+async function setLocale(page: Page, locale: string) {
+  await page
+    .context()
+    .addCookies([{ name: "locale", value: locale, url: BASE_URL }]);
+}
+
+async function expectNoSidewaysScroll(page: Page, label: string) {
+  const { scrollWidth, clientWidth, wide } = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    // The widest elements that stick out, to name the culprit on failure.
+    const wide = Array.from(document.body.querySelectorAll("*"))
+      .filter((el) => el.getBoundingClientRect().right > width + 1)
+      .slice(0, 6)
+      .map(
+        (el) =>
+          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} ` +
+          `right=${Math.round(el.getBoundingClientRect().right)}`,
+      );
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: width,
+      wide,
+    };
+  });
+  // Allow 1px sub-pixel rounding drift.
+  expect(
+    scrollWidth,
+    `${label}: scrollWidth ${scrollWidth} > clientWidth ${clientWidth}; ` +
+      `sticking out: ${wide.join(" | ")}`,
+  ).toBeLessThanOrEqual(clientWidth + 1);
+}
+
+test.describe("Phone and tablet layout", () => {
+  let page: Page;
+  let invoiceUrl: string;
+  let creditNoteUrl: string;
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
+    await registerTestUser(page, USER);
+    await setLocale(page, "en");
+    await createContact(page, { company: CLIENT, email: LONG_EMAIL });
+    await page.goto("/invoices/new");
+    await pickClient(page, CLIENT);
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
+    await page.getByRole("button", { name: /Save|Draft/i }).click();
+    await page.waitForURL("**/invoices", { timeout: 15000 });
+    await page.getByText(CLIENT).first().click();
+    await page.waitForURL("**/invoices/**");
+    invoiceUrl = page.url();
+    // A credit note for the same client (long email): the form picks the only contact.
+    await page.goto("/credit-notes/new");
+    await page.locator("#cn-item-name-0").fill("Phone credit");
+    await page.getByRole("button", { name: "Save credit note" }).click();
+    await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
+    creditNoteUrl = page.url();
+    // A Greek organisation with myDATA credentials: the VAT report and the
+    // myDATA settings (with "Save date") exist only then.
+    await seedMydataStatus(USER.email, {
+      neverSynced: true,
+      environment: "production",
+      lastError: null,
+      received: null,
+      unmatchedDocuments: 0,
+    });
+  });
+
+  test.afterAll(async () => {
+    await page.close();
+  });
+
+  test("no sideways scroll at 375 px", async () => {
+    await setLocale(page, "en");
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    await page.goto("/invoices/new");
+    await pickClient(page, CLIENT);
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
+    await expectNoSidewaysScroll(page, "/invoices/new");
+
+    for (const path of [
+      invoiceUrl,
+      "/expenses/categories",
+      "/reports/vat",
+      "/expenses/new",
+    ]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(path);
+      await expect(page.locator("main").first()).toBeVisible();
+      await expectNoSidewaysScroll(page, path);
+    }
+  });
+
+  for (const locale of ["en", "el", "es"]) {
+    test(`no sideways scroll on Reports > P&L at 375 px in ${locale}`, async () => {
+      await setLocale(page, locale);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("/reports/pnl");
+      await expect(page.locator("main").first()).toBeVisible();
+      await expectNoSidewaysScroll(page, `/reports/pnl ${locale}`);
+    });
+  }
+
+  for (const locale of ["el", "es"]) {
+    for (const width of [320, 360, 375]) {
+      for (const path of ["/expenses/new", "/invoices/new"]) {
+        test(`no sideways scroll on ${path} at ${width} px in ${locale}`, async () => {
+          await setLocale(page, locale);
+          await page.setViewportSize({ width, height: 812 });
+          await page.goto(path);
+          await expect(page).toHaveURL(path);
+          await expect(page.locator("main").first()).toBeVisible();
+          if (path === "/invoices/new") {
+            // A client and one line row: the form as a user fills it.
+            await expect(
+              page.getByRole("heading", {
+                name: locale === "el" ? "Λεπτομέρειες" : "Detalles",
+              }),
+            ).toBeVisible();
+            await chooseSelectOption(
+              page,
+              page.getByRole("combobox").first(),
+              CLIENT,
+            );
+            await page
+              .getByRole("button", { name: ADD_ITEM[locale], exact: true })
+              .click();
+          }
+          await expectNoSidewaysScroll(page, `${path} ${locale} ${width}`);
+        });
+      }
+    }
+  }
+
+  for (const locale of ["en", "el", "es"]) {
+    for (const width of [320, 360]) {
+      test(`no sideways scroll on /credit-notes/new at ${width} px in ${locale}`, async () => {
+        await setLocale(page, locale);
+        await page.setViewportSize({ width, height: 812 });
+        await page.goto("/credit-notes/new");
+        await expect(page).toHaveURL("/credit-notes/new");
+        // The form starts with one line row: fill it as a user would.
+        await page.locator("#cn-item-name-0").fill(LONG_ITEM);
+        await page.locator("#cn-item-qty-0").fill("1");
+        await page.locator("#cn-item-price-0").fill("100");
+        await expectNoSidewaysScroll(
+          page,
+          `/credit-notes/new ${locale} ${width}`,
+        );
+      });
+    }
+  }
+
+  test("a credit note price is fully visible at 320 px in Greek", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/credit-notes/new");
+    const price = page.locator("#cn-item-price-0");
+    await price.fill("1250.50");
+    await price.blur();
+    const cut = await price.evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(cut, "the price is cut off inside its input").toBe(false);
+  });
+
+  for (const [name, url] of [
+    ["invoice", () => invoiceUrl],
+    ["credit note", () => creditNoteUrl],
+  ] as const) {
+    test(`the ${name} issue date does not break across lines at 320 px in Greek`, async () => {
+      await setLocale(page, "el");
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(url());
+      const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
+      await expect(date).toBeVisible();
+      const lines = await date.evaluate((el) => el.getClientRects().length);
+      expect(lines, "the date wraps onto a second line").toBe(1);
+    });
+  }
+
+  test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
+    await setLocale(page, "en");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await setLocale(page, "el");
+    await page.goto("/credit-notes");
+    const card = page.locator("main table").first().locator("..");
+    await expect(card).toBeVisible();
+    // overflow-x auto: a wide table scrolls inside the card, not clipped.
+    expect(await card.evaluate((el) => getComputedStyle(el).overflowX)).toBe(
+      "auto",
+    );
+    await expectNoSidewaysScroll(page, "/credit-notes el 375");
+  });
+
+  for (const locale of ["en", "el", "es"]) {
+    for (const width of [320, 360, 375]) {
+      test(`no sideways scroll on a credit note at ${width} px in ${locale}`, async () => {
+        await setLocale(page, locale);
+        await page.setViewportSize({ width, height: 812 });
+        await page.goto(creditNoteUrl);
+        await expect(page.getByText(LONG_EMAIL)).toBeVisible();
+        await expectNoSidewaysScroll(page, `credit note ${locale} ${width}`);
+      });
+    }
+  }
+
+  test("a long customer email stays inside its column on the invoice page", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(invoiceUrl);
+    const email = page.getByText(LONG_EMAIL);
+    await expect(email).toBeVisible();
+    const fits = await email.evaluate(
+      (el) =>
+        el.getBoundingClientRect().right <=
+        el.parentElement!.getBoundingClientRect().right + 1,
+    );
+    expect(fits, "email sticks out of its column").toBe(true);
+  });
+
+  test("no sideways scroll on the documents page at 768 px", async () => {
+    await setLocale(page, "en");
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/documents");
+    await expect(page.locator("main").first()).toBeVisible();
+    await expectNoSidewaysScroll(page, "/documents");
+  });
+
+  test("Greek buttons and menu labels fit at 320 px", async () => {
+    await setLocale(page, "el");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/settings/integrations/mydata");
+    await expect(page).toHaveURL(/\/settings\/integrations\/mydata/);
+    await expect(page.locator("main").first()).toBeVisible();
+    await expect(
+      page.getByTestId("sync-status").filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expectNoSidewaysScroll(page, "mydata settings");
+
+    // Every button stays inside its row, so Greek text wraps instead of
+    // running past the card, and none cuts its own text.
+    const buttons = page.locator("main button:visible");
+    expect(await buttons.count()).toBeGreaterThan(1);
+    const misfits = await buttons.evaluateAll((els) =>
+      els.flatMap((el) => {
+        const box = el.getBoundingClientRect();
+        const parent = el.parentElement!.getBoundingClientRect();
+        const problems: string[] = [];
+        if (box.right > parent.right + 1) problems.push("outside its row");
+        if (el.scrollWidth > el.clientWidth) problems.push("text cut");
+        return problems.length ? [`${el.textContent}: ${problems}`] : [];
+      }),
+    );
+    expect(misfits, misfits.join("; ")).toEqual([]);
+
+    // Each bottom-menu label (More included) stays inside its cell, and all five share one size. Below 360 px a cell is about 54 px wide.
+    const labels = page.locator("nav .font-label:visible");
+    await expect(labels).toHaveCount(5);
+    const sizes = await labels.evaluateAll((els) =>
+      els.map((el) => ({
+        text: el.textContent,
+        font: getComputedStyle(el).fontSize,
+        cut:
+          el.getBoundingClientRect().width >
+          el.parentElement!.getBoundingClientRect().width,
+      })),
+    );
+    expect(
+      sizes.filter((s) => s.cut).map((s) => s.text),
+      "menu labels that overflow their cell",
+    ).toEqual([]);
+    expect(
+      new Set(sizes.map((s) => s.font)).size,
+      `label sizes: ${sizes.map((s) => s.font)}`,
+    ).toBe(1);
+  });
+});

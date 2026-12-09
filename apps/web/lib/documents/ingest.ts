@@ -23,6 +23,7 @@ import {
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
+import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
 import {
@@ -31,6 +32,7 @@ import {
   type MatchTarget,
 } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { settleCreditNote } from "./settle-credit-note";
 import {
   SOURCE_RECORD_KIND,
   sourceRecordSchema,
@@ -225,6 +227,12 @@ export interface IngestOptions {
    */
   buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
   /**
+   * Creates the external credit note for an issued credit note record that
+   * matches nothing. Without it a credit note stays unmatched. Same rules as
+   * `buildInvoice`.
+   */
+  buildCreditNote?: (row: InboundDocument) => Promise<{ creditNoteId: string }>;
+  /**
    * Runs in the transaction of an automatic link to an expense, with the
    * expense locked, so a source can fill in what the expense lacks.
    */
@@ -373,10 +381,10 @@ export async function settleStoredRow(
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
-  // A credit note reverses an invoice: it is kept for review and never
-  // compared with, linked to, or drafted as an expense.
+  // A credit note is never matched with expenses: an issued one is matched with
+  // credit notes or built as one, a received one becomes a negative expense.
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    return { kind: "unmatched", inboundDocumentId: row.id };
+    return settleCreditNote(orgId, row, options);
   }
 
   // A draft made for this row by an earlier try whose link failed: link it,
@@ -435,20 +443,7 @@ export async function settleStoredRow(
   }
 
   if (options.ignoreIfUnmatched) {
-    await db
-      .update(inboundDocuments)
-      .set({
-        status: INBOUND_DOCUMENT_STATUS.IGNORED,
-        ignoreReason: options.ignoreIfUnmatched,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(inboundDocuments.id, row.id),
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        ),
-      );
+    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 

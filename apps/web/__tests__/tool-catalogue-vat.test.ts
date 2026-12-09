@@ -386,10 +386,10 @@ describe("get_vat_position", () => {
     }
   });
 
-  it("states that supplier credit notes are not modelled", async () => {
+  it("states that supplier credit notes are subtracted only when synced", async () => {
     const out = await run({ which: "previous" });
     expect(out.meta.caveats.map((c: any) => c.code)).toContain(
-      "supplier_credit_notes_not_modelled",
+      "supplier_credit_notes_partial",
     );
   });
 

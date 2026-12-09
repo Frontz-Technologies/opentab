@@ -126,7 +126,8 @@
         },
         "dateField": {
           "issue_date": "issue date",
-          "due_date": "due date"
+          "due_date": "due date",
+          "expense_date": "expense date"
         },
         "source": "Source: {count, plural, one {# record} other {# records}}",
         "lastSynced": "Last synced {time}",
@@ -159,6 +160,104 @@
             "overdue_over_90": "Over 90 days late",
             "no_due_date": "No due date"
           }
+        },
+        "unnamed": "Unnamed",
+        "unnamedCategory": "Unnamed category",
+        "estimate": "rough estimate",
+        "more": "{count, plural, one {# more row} other {# more rows}} not shown",
+        "expenses": {
+          "title": "Expenses by category",
+          "count": "{count, plural, one {# expense} other {# expenses}}",
+          "uncategorised": "No category",
+          "other": "Other categories"
+        },
+        "exceptions": {
+          "title": "Expenses to check",
+          "expenses": "Expenses with a problem",
+          "kind": {
+            "missing_receipt": "no receipt",
+            "missing_category": "no category",
+            "missing_vat": "VAT missing",
+            "received_missing_pdf": "no PDF",
+            "open_flag": "open flag"
+          }
+        },
+        "vat": {
+          "title": "VAT position",
+          "output": "VAT on sales",
+          "input": "VAT on purchases",
+          "net": {
+            "payable": "To pay",
+            "credit": "Credit",
+            "zero": "Balance"
+          },
+          "status": {
+            "not_vat_registered": "This business is not VAT registered, so there is no VAT position.",
+            "unsupported_country": "VAT is not set up for this country yet."
+          },
+          "gapMissingVat": "{count, plural, one {# expense is} other {# expenses are}} flagged for missing VAT.",
+          "gapRecords": "{count, plural, one {# record from the tax office or mailbox is} other {# records from the tax office or mailbox are}} not processed yet.",
+          "gapFlags": "{count, plural, one {# document dated in this period has an open flag} other {# documents dated in this period have open flags}}."
+        },
+        "sync": {
+          "title": "Connector sync",
+          "configured": "Connectors",
+          "errors": "With errors",
+          "never": "Never synced",
+          "kind": {
+            "mydata_received": "Tax office, received",
+            "mydata_transmitted": "Tax office, transmitted",
+            "mailbox": "Mailbox"
+          },
+          "state": {
+            "ok": "Last run finished",
+            "error": "Last run failed",
+            "never_synced": "Not synced yet"
+          }
+        },
+        "search": {
+          "title": "Documents found",
+          "type": {
+            "expense": "Expense",
+            "invoice": "Invoice",
+            "source": "Unmatched record"
+          }
+        },
+        "tax": {
+          "title": "Tax set-aside estimate",
+          "profit": "Profit this year so far",
+          "setAsideToDate": "To set aside, so far",
+          "setAsideYear": "To set aside, full-year scenario",
+          "status": {
+            "needs_settings": "Fill in your tax profile in settings to get an estimate.",
+            "entity_not_supported": "The estimate covers freelancers only.",
+            "rules_not_available": "No tax rules are available for this year yet.",
+            "currency_not_supported": "The estimate needs the business currency to be euro.",
+            "unsupported_country": "Tax estimates are not set up for this country yet."
+          },
+          "estimateNote": "A rough estimate, not tax advice. Check it with your accountant."
+        },
+        "caveat": {
+          "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
+          "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
+          "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
+          "never_synced": "A connector has not synced yet, so some documents may be missing.",
+          "sync_error": "A connector failed its last sync, so some documents may be missing.",
+          "period_open": "The period has not ended yet, so these figures can still change.",
+          "vat_period_assumed": "No VAT filing period is set, so monthly is assumed.",
+          "carry_forward_not_modelled": "VAT credit carried forward and VAT already paid are not included.",
+          "tax_freelancer_only": "The estimate is for a freelancer (sole trader) only.",
+          "tax_rules_unreviewed": "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
+          "tax_income_basis": "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
+          "tax_expenses_all": "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
+          "tax_efka_not_deducted": "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",
+          "tax_youth_relief_not_applied": "Reduced rates for young freelancers are not applied, so the income tax is overstated for them.",
+          "tax_no_allowances": "Allowances, tax credits, other income, losses carried forward, and trade or municipal fees are not included.",
+          "tax_withheld_not_offset": "Tax already withheld and advance payments already made are not subtracted, so the amount still to set aside may be lower.",
+          "tax_annualised_straight_line": "The full-year scenario scales the year to date in a straight line by days, with no seasonality.",
+          "tax_set_aside_not_tracked": "OpenTab does not know how much money has already been set aside.",
+          "tax_minimum_income_not_modelled": "The minimum income the tax office presumes for the self-employed is not modelled, so with a low profit the real tax can be higher.",
+          "tax_contributions_double_counted": "Social security contributions that were also entered as expenses are counted twice."
         }
       },
       "state": {
@@ -782,6 +881,7 @@
     "client": "Client",
     "issueDate": "Issue date",
     "dueDate": "Due date",
+    "details": "Details",
     "total": "Total",
     "balance": "Balance",
     "status": "Status",
@@ -1454,11 +1554,13 @@
         "headlineNever": "Never synced. The first run is queued.",
         "headlineRunning": "Syncing now",
         "headlineOk": "Last synced {when}",
+        "headlineUnread": "Last synced {when}. Some documents could not be read. Press Sync now to try again.",
+        "headlineUnreadMember": "Last synced {when}. Some documents could not be read. Ask an owner or admin to press Sync now.",
         "headlineError": "Sync stopped",
         "startDate": "OpenTab reads documents issued on or after {date}.",
         "moreHistory": "More history to load. The next batch follows within a few minutes.",
-        "lastRunTitle": "What the last run did",
-        "lastRunHelp": "These numbers are for the last run only. The total is everything stored since connecting.",
+        "lastRunTitle": "What the last sync did",
+        "lastRunHelp": "These numbers are for the last sync (a long sync runs in several steps). The total is everything stored since connecting.",
         "received": "Purchases",
         "transmitted": "Sales",
         "nothingNew": "Nothing new.",

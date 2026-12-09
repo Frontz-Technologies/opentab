@@ -344,6 +344,8 @@ describe("parseRequestedDoc: per-record validation", () => {
         index: 0,
         mark: "999000000040",
         paths: ["invoiceSummary.totalGrossValue"],
+        reasons: ["not_number"],
+        issueDate: "2025-06-02",
       },
     ]);
   });
@@ -352,7 +354,14 @@ describe("parseRequestedDoc: per-record validation", () => {
     const page = parseRequestedDoc(fixture("bad-missing-mark.xml"));
     expect(page.invoices.map((i) => i.mark)).toEqual(["999000000041"]);
     expect(page.rejected).toEqual([
-      { list: "invoices", index: 0, mark: null, paths: ["mark"] },
+      {
+        list: "invoices",
+        index: 0,
+        mark: null,
+        paths: ["mark"],
+        reasons: [null],
+        issueDate: "2025-06-02",
+      },
     ]);
   });
 

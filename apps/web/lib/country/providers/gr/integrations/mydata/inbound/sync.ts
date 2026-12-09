@@ -7,7 +7,7 @@
 
 import { createLogger } from "@/lib/logging";
 import type { MyDataConfig } from "../types";
-import { emptyCounts, type SyncCounts } from "./counts";
+import { emptyCounts, mergeCounts, type SyncCounts } from "./counts";
 import {
   accountKeyFor,
   cursorForIdentity,
@@ -15,7 +15,11 @@ import {
   usableContinuation,
   type MydataCursor,
 } from "./cursor";
-import { nextCursorAfterPage, restartFromGivenUp } from "./cursor-advance";
+import {
+  catchUpFromStart,
+  nextCursorAfterPage,
+  restartFromGivenUp,
+} from "./cursor-advance";
 import { loadMydataConfig } from "./credentials";
 import { MydataInboundError } from "./errors";
 import { processPage } from "./page-processor";
@@ -27,6 +31,7 @@ import {
   isAuthBlocked,
   markRunStarted,
   MYDATA_CONNECTOR,
+  readLastCounts,
   readSyncState,
   saveCursor,
   type MydataConnector,
@@ -227,13 +232,27 @@ async function runDirection(
     environment: config.environment,
     accountKey: accountKeyFor(config.aadeUserId, config.environment),
   });
-  await markRunStarted(orgId, dir.connector);
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
-  // Sync now gives every record that gave up a fresh set of attempts, and
-  // reads again from just below the smallest of them.
-  let cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
+  // Sync now gives given-up records fresh attempts and reads again from just
+  // below the smallest MARK that gave up or could not be read. A cursor saved
+  // before `replayFrom` existed reads the whole history once instead.
+  let cursor =
+    stored.replayFrom === undefined
+      ? catchUpFromStart(stored)
+      : trigger === "manual"
+        ? restartFromGivenUp(stored)
+        : stored;
+  // A run that resumes a saved continuation adds its counts to the chain's
+  // stored counts. Otherwise the run that ends the chain hides a record an
+  // earlier run set aside. A run that starts a new chain starts from zero.
+  const earlierInChain = usableContinuation(cursor, Date.now())
+    ? await readLastCounts(orgId, dir.connector)
+    : null;
+  await markRunStarted(orgId, dir.connector);
+  const chainCounts = () =>
+    earlierInChain ? mergeCounts(earlierInChain, counts) : counts;
   const ctx: RecordContext = {
     orgId,
     direction: dir.direction,
@@ -246,22 +265,29 @@ async function runDirection(
     if (!dryRun) {
       cursor = await completeUnfinished(orgId, cursor, counts, dir.direction);
     }
-    const result = await runPages({
+    let result = await runPages({
       orgId,
       dir,
       ctx,
       cursor,
       expectedRev: state?.rev ?? null,
     });
+    // Records that could not be read are not a clean run.
+    if (result.status === "completed" && counts.rejectedTotal > 0) {
+      result = { ...result, status: "partial" };
+    }
     if (result.status === "completed" || result.status === "partial") {
-      await finishRun(orgId, dir.connector, counts, null);
+      await finishRun(orgId, dir.connector, chainCounts(), null);
     }
     return result;
   } catch (err) {
     // Keep what this run did visible; the cursor stays where it was saved.
-    await finishRun(orgId, dir.connector, counts, errorCodeOf(err)).catch(
-      () => undefined,
-    );
+    await finishRun(
+      orgId,
+      dir.connector,
+      chainCounts(),
+      errorCodeOf(err),
+    ).catch(() => undefined);
     throw err;
   }
 }

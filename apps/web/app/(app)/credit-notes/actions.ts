@@ -12,10 +12,10 @@ import {
   updateCreditNoteSchema,
   ACTIVITY_TYPE,
   ENTITY_TYPE,
-  activities,
 } from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
 import {
+  deleteCreditNoteRow,
   EXTERNAL_CREDIT_NOTE_CODE,
   EXTERNAL_CREDIT_NOTE_REFUSAL,
   EXTERNAL_INVOICE_CODE,
@@ -549,21 +549,8 @@ export async function deleteCreditNote(id: string) {
     };
   }
 
-  // Activities-cascade + invoice-delete in one transaction.
-  // Tombstone activity outside the tx, best-effort.
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(activities)
-      .where(
-        and(
-          eq(activities.entityType, ENTITY_TYPE.CREDIT_NOTE),
-          eq(activities.entityId, id),
-        ),
-      );
-    await tx
-      .delete(creditNotes)
-      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
-  });
+  // Tombstone activity outside the delete transaction, best-effort.
+  await deleteCreditNoteRow(orgId, id);
 
   await recordActivity({
     orgId,
