@@ -394,6 +394,7 @@ async function pushSchema(pglite: PGlite) {
       "notes" text,
       "terms" text,
       "sent_at" timestamp,
+      "origin" varchar(20) NOT NULL DEFAULT 'opentab',
       "import_idempotency_key" varchar(64),
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
@@ -719,6 +720,7 @@ async function pushSchema(pglite: PGlite) {
       "status" integer NOT NULL DEFAULT 1,
       "matched_expense_id" uuid REFERENCES "expense"("id") ON DELETE SET NULL,
       "matched_invoice_id" uuid REFERENCES "invoice"("id") ON DELETE SET NULL,
+      "matched_credit_note_id" uuid REFERENCES "credit_note"("id") ON DELETE SET NULL,
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )`,
