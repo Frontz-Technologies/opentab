@@ -1,0 +1,116 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { runCatalogueTool } from "@/lib/tool-catalogue";
+import type { SessionContext } from "@/lib/session";
+import {
+  setupToolDb,
+  ctxFor,
+  addContact,
+  addInvoice,
+  INVOICE_STATUS as S,
+  ORG_A,
+  ORG_B,
+  type TestDb,
+} from "./helpers/tool-catalogue-db";
+
+const state = vi.hoisted(() => ({
+  ctx: null as unknown,
+  broken: null as string | null,
+}));
+
+// The widgets build their context from the session; tests hand them one on
+// the PGlite database. A broken tool name makes that tool throw.
+vi.mock("@/lib/tool-catalogue", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
+  return {
+    ...actual,
+    getToolContext: async () => state.ctx,
+    getCatalogueTool: (name: string) =>
+      name === state.broken
+        ? {
+            ...actual.getCatalogueTool(name)!,
+            handler: async () => {
+              throw new Error("boom: select * from secret");
+            },
+          }
+        : actual.getCatalogueTool(name),
+  };
+});
+
+import { loadPinnedWidgets } from "@/lib/dashboard-widgets";
+
+const session = { org: { id: ORG_A } } as unknown as SessionContext;
+
+// Today is 2026-07-15. Revenue this year (issue dates in 2026) and the same
+// dates in 2025; one unpaid invoice is overdue.
+describe("loadPinnedWidgets", () => {
+  let db: TestDb;
+  let teardown: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ db, teardown } = await setupToolDb());
+    const a = await addContact(db, ORG_A, "Client A");
+    const b = await addContact(db, ORG_B, "Client B");
+    const inv = (
+      contactId: string,
+      orgId: string,
+      issueDate: string,
+      total: string,
+      dueDate: string | null,
+      status: (typeof S)[keyof typeof S] = S.SENT,
+    ) =>
+      addInvoice(db, { orgId, contactId, issueDate, status, total, dueDate });
+    await inv(a, ORG_A, "2026-03-01", "620.00", "2026-04-01");
+    await inv(a, ORG_A, "2026-06-01", "124.00", "2026-08-01");
+    await inv(a, ORG_A, "2025-03-01", "310.00", "2025-04-01", S.PAID);
+    await inv(b, ORG_B, "2026-03-01", "9999.00", "2026-04-01");
+    state.ctx = ctxFor(db, ORG_A);
+  }, 60_000);
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("shows the figures the tools give for the same organisation and day", async () => {
+    const ctx = state.ctx as ReturnType<typeof ctxFor>;
+    const rev = (await runCatalogueTool("get_revenue_summary", ctx, {
+      period: "ytd",
+    })) as Record<string, any>;
+    const unpaid = (await runCatalogueTool("list_unpaid_invoices", ctx, {
+      limit: 1,
+    })) as Record<string, any>;
+
+    const [revenue, unpaidWidget] = await loadPinnedWidgets(session);
+    expect(revenue).toMatchObject({
+      id: "revenue",
+      state: "ok",
+      total: rev.total,
+      comparison: {
+        total: rev.comparison.total,
+        deltaPercent: rev.comparison.deltaPercent,
+      },
+    });
+    expect(unpaidWidget).toMatchObject({
+      id: "unpaid",
+      state: "ok",
+      outstanding: unpaid.totals.outstanding,
+      overdue: unpaid.totals.overdue,
+      overdueCount: unpaid.totals.overdueCount,
+    });
+    // Sanity: the seeded rows really are in the figures, other org's are not.
+    expect(rev.total).toBeGreaterThan(0);
+    expect(unpaid.totals.outstanding).toBe(744);
+    expect(unpaid.totals.overdueCount).toBe(1);
+  });
+
+  it("one failing tool leaves the other widget and gives a neutral error card", async () => {
+    state.broken = "list_unpaid_invoices";
+    try {
+      const widgets = await loadPinnedWidgets(session);
+      expect(widgets[0]).toMatchObject({ id: "revenue", state: "ok" });
+      expect(widgets[1]).toEqual({ id: "unpaid", state: "error" });
+      expect(JSON.stringify(widgets)).not.toMatch(/boom|secret/);
+    } finally {
+      state.broken = null;
+    }
+  });
+});

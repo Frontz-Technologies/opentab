@@ -352,6 +352,26 @@
     "marginLabel": "{value}% margen",
     "comparedWith": "frente a las mismas fechas del año pasado",
     "comparedWithSoFar": "frente a las mismas fechas del año pasado, el periodo no ha terminado",
+    "widgets": {
+      "ask": "Pregunta sobre esto",
+      "error": "No se pudo cargar este panel",
+      "lastSynced": "Última sincronización: {time}",
+      "basedOnEntered": "Según lo que has introducido",
+      "revenue": {
+        "title": "Ingresos",
+        "period": "En lo que va de año",
+        "comparison": "{total} el año pasado",
+        "noComparison": "Nada con qué comparar",
+        "comparedWith": "frente a {start} – {end}",
+        "question": "¿Cómo van mis ingresos de este año hasta hoy frente a las mismas fechas del año pasado?"
+      },
+      "unpaid": {
+        "title": "Facturas sin pagar",
+        "period": "Ahora",
+        "overdue": "{count, plural, =0 {Nada vencido} other {# vencidas}} ({total})",
+        "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
+      }
+    },
     "insights": {
       "overdueTitle": "{count, plural, one {# factura vencida} other {# facturas vencidas}}",
       "overdueDescription": "{amount} está vencido.",
