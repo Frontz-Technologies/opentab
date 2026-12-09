@@ -46,7 +46,7 @@ export default async function AccountantPage({
     session.role === "owner" || session.role === "admin"
       ? getMailboxAccountView(session.org.id)
       : null,
-    getUserFormatPrefs(session.user.id),
+    getUserFormatPrefs(session),
   ]);
   const building = packages.some((p) => p.status === "building");
 
