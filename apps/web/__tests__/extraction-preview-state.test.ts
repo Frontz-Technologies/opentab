@@ -4,6 +4,10 @@ import {
   discardPreview,
   exitFieldPreview,
   exitItemPreview,
+  releaseSupplierPreview,
+  recordReceiptOrigin,
+  emptyReceiptOrigin,
+  removeReceiptValues,
   type CurrentFormState,
   type ExtractedData,
   type PreviewableFieldName,
@@ -480,5 +484,60 @@ describe("exitItemPreview", () => {
 
     expect(result.previewLineItems.has("a")).toBe(true);
     expect(result.previewLineItems.size).toBe(1);
+  });
+});
+
+describe("supplier name, VAT and contact stay one unit", () => {
+  const applied = acceptExtractionPreview({
+    state: baseState,
+    defaultCurrency: "EUR",
+    defaultTaxRate: "24.00",
+    usesInclusiveTax: false,
+    supplierMatch: null,
+    data: { ...baseExtraction, vendorName: "Receipt Shop", vendorVat: "EL1" },
+    builtItems: [],
+  });
+
+  it("typing a name drops the receipt's VAT from the preview", () => {
+    const result = releaseSupplierPreview({
+      state: { ...applied.nextState, supplierName: "Typed" },
+      edited: "supplierName",
+      previewFields: applied.previewFields,
+      snapshot: applied.snapshot,
+    });
+    expect(result.nextState.supplierName).toBe("Typed");
+    expect(result.nextState.supplierVat).toBe("");
+    expect(result.previewFields.size).toBe(0);
+  });
+});
+
+describe("removing the attachment", () => {
+  it("clears applied values the user did not change, keeps edited ones", () => {
+    const a = acceptExtractionPreview({
+      state: baseState,
+      defaultCurrency: "EUR",
+      defaultTaxRate: "24.00",
+      usesInclusiveTax: false,
+      supplierMatch: null,
+      data: {
+        ...baseExtraction,
+        vendorName: "Shop A",
+        description: "From receipt",
+      },
+      builtItems: [],
+    });
+    let origin = recordReceiptOrigin(emptyReceiptOrigin(), a);
+    // The user edits the description after Apply.
+    const exited = exitFieldPreview({
+      name: "description",
+      previewFields: origin.fields,
+      snapshot: origin.snapshot,
+    });
+    origin = { ...origin, ...exited };
+    const state = { ...a.nextState, description: "Mine" };
+
+    const next = removeReceiptValues({ state, origin });
+    expect(next.supplierName).toBe("");
+    expect(next.description).toBe("Mine");
   });
 });

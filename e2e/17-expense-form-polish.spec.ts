@@ -241,6 +241,51 @@ test.describe("Expense form polish", () => {
     await expect(page.locator("textarea").first()).toHaveValue("");
   });
 
+  test("a name typed while the preview is open leaves the receipt's VAT out", async () => {
+    await mockReceiptExtraction(page, readData);
+    await page.goto("/expenses/new");
+    await readReceipt();
+    await expect(vatInput()).toHaveValue("EL123456789");
+
+    await supplierInput().fill("Typed After Read");
+    await expect(vatInput()).toHaveValue("");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+
+    await expect(supplierInput()).toHaveValue("Typed After Read");
+    await expect(vatInput()).toHaveValue("");
+  });
+
+  test("a second receipt after removing the first does not mix with it", async () => {
+    await mockReceiptExtraction(page, readData);
+    await page.goto("/expenses/new");
+    await readReceipt();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(supplierInput()).toHaveValue("Receipt Shop");
+
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(supplierInput()).toHaveValue("");
+    await expect(vatInput()).toHaveValue("");
+    await expect(page.locator("textarea").first()).toHaveValue("");
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await mockReceiptExtraction(page, {
+      ...readData,
+      vendorName: "Second Shop",
+      vendorVat: "EL999999999",
+      currency: "USD",
+      description: "Second description",
+    });
+    await readReceipt();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+
+    await expect(supplierInput()).toHaveValue("Second Shop");
+    await expect(vatInput()).toHaveValue("EL999999999");
+    await expect(page.locator("textarea").first()).toHaveValue(
+      "Second description",
+    );
+    await expect(currencyButton("USD")).toBeVisible();
+  });
+
   test("values typed while the receipt is being read are kept", async () => {
     await mockReceiptExtraction(page, readData, { delayMs: 1500 });
     await page.goto("/expenses/new");

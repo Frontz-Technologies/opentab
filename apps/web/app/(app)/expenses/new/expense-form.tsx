@@ -41,6 +41,10 @@ import {
   discardPreview,
   exitFieldPreview,
   exitItemPreview,
+  emptyReceiptOrigin,
+  recordReceiptOrigin,
+  releaseSupplierPreview,
+  removeReceiptValues,
   type PreviewableFieldName,
   type Snapshot,
 } from "@/lib/expenses/extraction-preview-state";
@@ -167,6 +171,9 @@ export function ExpenseForm({
   const [preExtractionSnapshot, setPreExtractionSnapshot] = useState<Snapshot>(
     {},
   );
+  // Values that came from the attached receipt and that the user has not
+  // changed since. Outlives Apply, so removing the file can undo them.
+  const [receiptOrigin, setReceiptOrigin] = useState(emptyReceiptOrigin);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -326,6 +333,7 @@ export function ExpenseForm({
     setPreviewFields(accepted.previewFields);
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
+    setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
   }
 
   function handleApplyPanel() {
@@ -365,7 +373,48 @@ export function ExpenseForm({
     setShowAutofillPrompt(false);
   }
 
+  function exitReceiptOrigin(names: PreviewableFieldName[]) {
+    setReceiptOrigin((o) => {
+      const fields = new Set(o.fields);
+      const snapshot = { ...o.snapshot };
+      for (const name of names) {
+        fields.delete(name);
+        delete snapshot[name];
+      }
+      return { ...o, fields, snapshot };
+    });
+  }
+
+  // Supplier name, VAT and contact are one unit: once the user gives one a
+  // value, the receipt's other two leave the preview and revert.
+  function handleSupplierEdit(edited: PreviewableFieldName | null) {
+    const r = releaseSupplierPreview({
+      state: {
+        contactId,
+        supplierName,
+        supplierVat,
+        expenseDate,
+        currencyCode,
+        description,
+        categoryId,
+        items,
+      },
+      edited,
+      previewFields,
+      snapshot: preExtractionSnapshot,
+    });
+    setContactId(r.nextState.contactId);
+    setSupplierName(r.nextState.supplierName);
+    setSupplierVat(r.nextState.supplierVat);
+    setPreviewFields(r.previewFields);
+    setPreExtractionSnapshot(r.snapshot);
+    exitReceiptOrigin(
+      edited ? [edited] : ["contactId", "supplierName", "supplierVat"],
+    );
+  }
+
   function handleExitFieldPreview(name: PreviewableFieldName) {
+    exitReceiptOrigin([name]);
     if (!previewFields.has(name)) return;
     const result = exitFieldPreview({
       name,
@@ -377,6 +426,11 @@ export function ExpenseForm({
   }
 
   function handleExitItemPreview(id: string) {
+    setReceiptOrigin((o) => {
+      const lineItems = new Set(o.lineItems);
+      lineItems.delete(id);
+      return { ...o, lineItems };
+    });
     if (!previewLineItems.has(id)) return;
     const result = exitItemPreview({ id, previewLineItems });
     setPreviewLineItems(result.previewLineItems);
@@ -449,10 +503,32 @@ export function ExpenseForm({
 
   async function handleRemoveAttachment() {
     if (uploadedFile) {
-      // Values still on preview came from this receipt: drop them with it.
-      if (previewFields.size > 0 || previewLineItems.size > 0) {
-        handleDiscardPanel();
-      }
+      // Values from this receipt that the user did not change go with it.
+      const next = removeReceiptValues({
+        state: {
+          contactId,
+          supplierName,
+          supplierVat,
+          expenseDate,
+          currencyCode,
+          description,
+          categoryId,
+          items,
+        },
+        origin: receiptOrigin,
+      });
+      setContactId(next.contactId);
+      setSupplierName(next.supplierName);
+      setSupplierVat(next.supplierVat);
+      setExpenseDate(next.expenseDate);
+      setCurrencyCode(next.currencyCode);
+      setDescription(next.description);
+      setCategoryId(next.categoryId);
+      setItems(next.items);
+      setPreviewFields(new Set());
+      setPreviewLineItems(new Set());
+      setPreExtractionSnapshot({});
+      setReceiptOrigin(emptyReceiptOrigin());
       await cleanupTempAttachment(uploadedFile.filePath);
       setUploadedFile(null);
       setExtractResult(null);
@@ -530,6 +606,10 @@ export function ExpenseForm({
     setDescription("");
     setNotes("");
     setItems([]);
+    setPreviewFields(new Set());
+    setPreviewLineItems(new Set());
+    setPreExtractionSnapshot({});
+    setReceiptOrigin(emptyReceiptOrigin());
     setError(null);
     setUploadedFile(null);
     setExtractResult(null);
@@ -756,7 +836,7 @@ export function ExpenseForm({
             <button
               type="button"
               onClick={() => {
-                handleExitFieldPreview("contactId");
+                handleSupplierEdit(null);
                 setContactId("");
                 setSupplierName("");
                 setSupplierVat("");
@@ -773,10 +853,11 @@ export function ExpenseForm({
               <SupplierCombobox
                 value={supplierName}
                 onChange={(v) => {
-                  handleExitFieldPreview("supplierName");
+                  handleSupplierEdit("supplierName");
                   setSupplierName(v);
                 }}
                 onSelect={(c) => {
+                  handleSupplierEdit(null);
                   setContactId(c.id);
                   setSupplierName(c.displayName);
                   setSupplierVat(c.vatNumber ?? "");
@@ -793,7 +874,7 @@ export function ExpenseForm({
                 <Input
                   value={supplierVat}
                   onChange={(e) => {
-                    handleExitFieldPreview("supplierVat");
+                    handleSupplierEdit("supplierVat");
                     setSupplierVat(e.target.value);
                   }}
                   onFocus={() => handleExitFieldPreview("supplierVat")}
