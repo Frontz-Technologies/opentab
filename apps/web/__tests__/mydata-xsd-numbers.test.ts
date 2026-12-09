@@ -47,3 +47,18 @@ describe("parseXsdAmount", () => {
     expect(parseXsdAmount(input)).toEqual({ ok: false, reason });
   });
 });
+
+describe("parseXsdAmount on long input", () => {
+  it("answers a very long refused input quickly", () => {
+    const started = Date.now();
+    expect(parseXsdAmount(`1.${"0".repeat(200_000)}1`)).toEqual({
+      ok: false,
+      reason: "decimals",
+    });
+    expect(parseXsdAmount(`1${" ".repeat(200_000)}x`)).toEqual({
+      ok: false,
+      reason: "not_number",
+    });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

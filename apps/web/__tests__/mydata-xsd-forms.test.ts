@@ -20,7 +20,7 @@ describe("number forms the official schema allows", () => {
     ["5.", "5"],
     ["-0.00", "0.00"],
     [" 2.40 ", "2.40"],
-  ])("stores a line VAT written %j as %j", (written, stored) => {
+  ])("reads a line VAT written %j as %j", (written, stored) => {
     const page = parseRequestedDoc(
       withEdit(
         "<vatAmount>2.40</vatAmount>",
@@ -31,7 +31,7 @@ describe("number forms the official schema allows", () => {
     expect(page.invoices[0]!.invoiceDetails[0]!.vatAmount).toBe(stored);
   });
 
-  it("stores a summary total written with extra zeros, without rounding", () => {
+  it("reads a summary total written with extra zeros, without rounding", () => {
     const page = parseRequestedDoc(
       withEdit(
         "<totalGrossValue>12.40</totalGrossValue>",
@@ -91,6 +91,7 @@ describe("values the schema forbids are still skipped", () => {
     const secret = parseRequestedDoc(
       withEdit("<vatAmount>2.40</vatAmount>", "<vatAmount>9.9999</vatAmount>"),
     );
+    expect(secret.rejected[0]!.reasons).toEqual(["decimals"]);
     expect(JSON.stringify(secret.rejected)).not.toContain("9.9999");
   });
 

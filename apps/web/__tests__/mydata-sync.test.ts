@@ -662,7 +662,7 @@ describe("runMydataSync", () => {
             index: 1,
             mark: mark(9),
             paths: ["/a/b"],
-            reasons: [],
+            reasons: ["decimals"],
           },
           { list: "invoices", index: 2, mark: null, paths: [], reasons: [] },
         ],
@@ -672,7 +672,11 @@ describe("runMydataSync", () => {
     expect(r.status).toBe("partial");
     const c = await counts();
     expect(c.rejectedTotal).toBe(2);
-    expect(c.rejected[0]).toEqual({ mark: mark(9), path: "/a/b" });
+    expect(c.rejected[0]).toEqual({
+      mark: mark(9),
+      path: "/a/b",
+      reason: "decimals",
+    });
     expect((await cursor())?.baselineMark).toBe("0");
     expect(await expenseRows()).toHaveLength(1);
   });

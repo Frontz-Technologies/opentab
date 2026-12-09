@@ -1,6 +1,8 @@
 // Per-run counters stored in connector_sync_state.last_counts_json. Lists are
 // capped so a bad feed cannot grow the row without bound; totals stay exact.
 
+import type { AmountReason } from "./xsd-numbers";
+
 export interface SyncCounts {
   created: number;
   linked: number;
@@ -17,7 +19,7 @@ export interface SyncCounts {
     mark: string | null;
     path: string;
     /** Reason code for a number that was refused; never the value. */
-    reason?: string;
+    reason?: AmountReason;
   }[];
   failed: { mark: string | null; code: string }[];
   failedTotal: number;
@@ -53,7 +55,7 @@ export function addRejected(
   c: SyncCounts,
   mark: string | null,
   path: string,
-  reason?: string | null,
+  reason?: AmountReason | null,
 ): void {
   c.rejectedTotal++;
   if (c.rejected.length < MAX_REJECTED) {

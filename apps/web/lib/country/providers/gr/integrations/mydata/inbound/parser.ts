@@ -38,7 +38,8 @@ function pathOf(issuePath: PropertyKey[]): string {
     .replace(/\.\[/g, "[");
 }
 
-function reasonOf(issue: z.core.$ZodIssue): AmountReason | null {
+/** The amount reason code an issue carries, or null for any other failure. */
+function amountReasonOf(issue: z.core.$ZodIssue): AmountReason | null {
   if (issue.code !== "custom") return null;
   return AMOUNT_REASONS.find((r) => r === issue.message) ?? null;
 }
@@ -105,7 +106,8 @@ function readList<S extends z.ZodType>(
       const byPath = new Map<string, AmountReason | null>();
       for (const issue of parsed.error.issues) {
         const path = pathOf(issue.path);
-        if (!byPath.get(path)) byPath.set(path, reasonOf(issue));
+        // One entry per path; a reason code replaces a null from an earlier issue.
+        if (!byPath.get(path)) byPath.set(path, amountReasonOf(issue));
       }
       rejected.push({
         list: spec.list,

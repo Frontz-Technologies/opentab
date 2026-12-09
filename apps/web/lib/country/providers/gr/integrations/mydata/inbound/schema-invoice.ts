@@ -33,7 +33,7 @@ const addressSchema = z.object({
 export const partySchema = z.object({
   vatNumber: text.min(1).max(30),
   country: z.string().regex(/^[A-Z]{2}$/),
-  /** Not read by the sync. */
+  /** Not read by the sync, so any text is kept and never skips the record. */
   branch: text.optional(),
   name: text.optional(),
   address: addressSchema.optional(),
