@@ -18,3 +18,4 @@ export {
   isExternalCreditNote,
 } from "./assert-credit-note-not-external";
 export { paidActivityPayload, paidColumns } from "./mark-paid";
+export { isExternalParent } from "./is-external-parent";
