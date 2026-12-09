@@ -9,8 +9,8 @@ const MAX_SAMPLES_PER_COLUMN = 3;
 // 95% empty, we'll still find ≥3 non-empty samples in expectation.
 const MAX_ROWS_SCANNED_FOR_SAMPLES = 200;
 
-// The server applies the same limits to whatever the browser sends, so the
-// provider never gets more than the AI settings page states.
+// The server applies the same sample limits to whatever the browser sends, so the
+// provider never gets more samples than the AI settings page states.
 export function limitSamplesForHeaders(
   samplesByHeader: Record<string, string[]>,
   headers: string[],
