@@ -7,7 +7,7 @@ export interface KpiData {
   previousValue: number | null;
   changePercent: number | null;
   secondary: string;
-  /** The query failed: `value` is a placeholder zero that must not be shown. */
+  /** The query failed: `value` is not a real figure: never show or use it. */
   unavailable?: boolean;
 }
 

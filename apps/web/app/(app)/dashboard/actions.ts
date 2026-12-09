@@ -173,9 +173,11 @@ export async function hasAnyData(): Promise<boolean> {
   const orgId = session.org.id;
   const farPast = new Date(2000, 0, 1);
   const farFuture = new Date(2100, 0, 1);
-  const [rev, exp] = await Promise.all([
+  // A query that fails counts as "has data": the cards then show their own
+  // error state, not the empty-account page.
+  const results = await Promise.allSettled([
     getRevenue(orgId, farPast, farFuture),
     getExpenseTotal(orgId, farPast, farFuture),
   ]);
-  return rev.count > 0 || exp.count > 0;
+  return results.some((r) => r.status === "rejected" || r.value.count > 0);
 }

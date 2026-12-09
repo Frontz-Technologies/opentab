@@ -6,6 +6,12 @@ import en from "../messages/en.json";
 import { DashboardClient } from "../app/(app)/dashboard/dashboard-client";
 import type { DashboardData } from "@/lib/reports/types";
 
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),
@@ -49,7 +55,7 @@ const WORKING: Cards = {
 // The numbers a failed query's zero would produce downstream must stay hidden.
 const FAILED = { value: 0, unavailable: true, changePercent: -100 };
 
-function renderCards(overrides: Partial<Cards>) {
+function renderCards(overrides: Partial<DashboardData>) {
   const data: DashboardData = {
     period: "month",
     expensesExcludeVat: true,
@@ -84,7 +90,7 @@ describe("a dashboard card whose query failed", () => {
       { netProfit: { ...WORKING.netProfit, ...FAILED, marginPercent: 100 } },
     ],
   ] as const)("%s shows a dash and the error line, no amount", (name, bad) => {
-    const cards = renderCards(bad as Partial<Cards>);
+    const cards = renderCards(bad as Partial<DashboardData>);
     const failed = cards[name];
     expect(failed.getByText(ERROR)).toBeTruthy();
     expect(failed.getByTestId("kpi-value").textContent).toBe("–");
@@ -108,6 +114,33 @@ describe("a dashboard card whose query failed", () => {
       (c.getByTestId("kpi-value") as HTMLElement).style.fontSize;
     expect(size(cards.outstanding)).toBe(size(cards.expenses));
     expect(size(cards.expenses)).toBe(size(cards.netProfit));
+  });
+});
+
+describe("the expenses donut when the expense total failed", () => {
+  it("shows the sum of the categories, not a zero", () => {
+    renderCards({
+      expenses: { ...WORKING.expenses, ...FAILED },
+      expensesByCategory: [
+        {
+          categoryId: "c1",
+          category: "Rent",
+          total: 700,
+          count: 1,
+          percentage: 70,
+        },
+        {
+          categoryId: "c2",
+          category: "Tools",
+          total: 300,
+          count: 1,
+          percentage: 30,
+        },
+      ],
+    });
+    expect(screen.getByTestId("donut-total").getAttribute("title")).toMatch(
+      /1[.,\s\u00a0]?000/,
+    );
   });
 });
 

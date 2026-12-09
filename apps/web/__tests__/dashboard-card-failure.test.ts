@@ -62,7 +62,7 @@ vi.mock("@/lib/reports/queries", async (importOriginal) => {
   };
 });
 
-import { getDashboardData } from "@/app/(app)/dashboard/actions";
+import { getDashboardData, hasAnyData } from "@/app/(app)/dashboard/actions";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -178,5 +178,15 @@ describe("dashboard data when a card's query fails", () => {
     const data = await getDashboardData("30days");
     expect(data.revenue.unavailable).toBe(true);
     expect(data.insights.map((i) => i.id)).not.toContain("revenue-trend");
+  });
+
+  it("still says there is data when revenue keeps failing", async () => {
+    failing.add("revenue");
+    await expect(hasAnyData()).resolves.toBe(true);
+  });
+
+  it("still says there is data when expenses keep failing", async () => {
+    failing.add("expenses");
+    await expect(hasAnyData()).resolves.toBe(true);
   });
 });
