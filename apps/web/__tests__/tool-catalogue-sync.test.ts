@@ -273,10 +273,18 @@ describe("get_sync_status", () => {
         lastSuccessAt: new Date("2026-07-15T08:00:00Z"),
       })),
     );
+    await db.insert(mailboxAccounts).values({
+      orgId: ORG_B,
+      preset: "custom",
+      host: "imap.example.test",
+      port: 993,
+      username: "box-user",
+      passwordEncrypted: "encrypted-secret",
+    });
     const out = await run(ORG_B);
-    // 20 mailbox rows plus the two myDATA kinds that have no row.
-    expect(out.connectors).toHaveLength(22);
-    expect(out.summary.neverSynced).toBe(2);
+    // 20 mailbox rows, the two myDATA kinds and the account, none with a row.
+    expect(out.connectors).toHaveLength(23);
+    expect(out.summary.neverSynced).toBe(3);
   });
 
   describe("a mailbox account", () => {
@@ -387,8 +395,12 @@ describe("get_sync_status", () => {
       await db
         .delete(connectorSyncStates)
         .where(eq(connectorSyncStates.orgId, ORG_A));
+      await db
+        .delete(countryIntegrationCredentials)
+        .where(eq(countryIntegrationCredentials.orgId, ORG_A));
       const out = await run(ORG_A);
-      expect(out.connectors.map((c: any) => c.kind)).not.toContain("mailbox");
+      expect(out.connectors).toEqual([]);
+      expect(caveatCodes(out)).toEqual(["no_connectors"]);
     });
   });
 });
