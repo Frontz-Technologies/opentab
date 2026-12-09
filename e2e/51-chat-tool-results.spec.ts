@@ -2,7 +2,12 @@
 // database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
 // a marker in the prompt and quotes its headline number.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
+import {
+  ensureLoggedIn,
+  loginTestUser,
+  registerTestUser,
+  saveDummyAiKey,
+} from "./helpers";
 
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
 
@@ -26,6 +31,7 @@ test.describe("AI chat tool results", () => {
     } catch {
       await loginTestUser(page);
     }
+    await saveDummyAiKey(page);
     session = await page.context().cookies();
     await page.close();
   });
@@ -72,6 +78,9 @@ test.describe("AI chat tool results", () => {
     const box = await card.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
   });
 
   test("an unpaid-invoices card shows", async ({ page }) => {

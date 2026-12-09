@@ -129,7 +129,8 @@ describe("tool result cards", () => {
     expect(text).toContain("3 invoices");
     expect(text).toContain("Source: 3 records");
     expect(text).toContain("Last synced");
-    expect(text).toContain("23.5% change");
+    expect(text).toContain("23,5% change");
+    expect(text).toContain("Jan 1, 2025 to Mar 31, 2025");
     expect(container.querySelector("a")).toBeNull();
   });
 

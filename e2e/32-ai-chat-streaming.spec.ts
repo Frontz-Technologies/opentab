@@ -4,7 +4,12 @@
 // marker in the prompt picks the script. No real model key is involved: the
 // spec saves a dummy key for its own organisation on the AI settings page.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
+import {
+  ensureLoggedIn,
+  loginTestUser,
+  registerTestUser,
+  saveDummyAiKey,
+} from "./helpers";
 
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
 
@@ -20,19 +25,6 @@ async function openChat(page: Page) {
 async function send(page: Page, text: string) {
   await page.getByPlaceholder(/Ask about revenue/).fill(text);
   await page.getByRole("button", { name: "Send message" }).click();
-}
-
-// The chat needs the assistant switched on and a key stored for the org. The
-// model comes from AI_MODEL_CHAT and the answers from the scripted mock, so
-// the key is never sent anywhere.
-async function saveDummyAiKey(page: Page) {
-  await page.goto("/settings/integrations/ai");
-  // "Enable AI assistant". The settings layout renders the form twice (desktop
-  // and mobile), so an id matches two elements; a role skips the hidden copy.
-  await page.getByRole("checkbox").first().check();
-  await page.getByLabel("API key").fill("e2e-dummy");
-  await page.getByRole("button", { name: "Save AI settings" }).click();
-  await expect(page.getByText("Settings saved.")).toBeVisible();
 }
 
 const assistantBubbles = (page: Page) =>
