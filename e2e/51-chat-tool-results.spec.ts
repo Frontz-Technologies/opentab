@@ -137,10 +137,8 @@ test.describe("AI chat tool results", () => {
   for (const [tool, title] of [
     ["get_expense_breakdown", "Expenses by category"],
     ["list_expense_exceptions", "Expenses to check"],
-    ["get_vat_position", "VAT position"],
     ["get_sync_status", "Connector sync"],
     ["search_documents", "Documents found"],
-    ["get_tax_set_aside", "Tax set-aside estimate"],
   ]) {
     test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 700 });

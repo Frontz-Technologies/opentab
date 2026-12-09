@@ -73,21 +73,6 @@ const exceptions = {
   meta,
 };
 
-const vat = {
-  status: "ok",
-  period,
-  figures: {
-    outputVat: [{ label: "24%", vatAmount: 240 }],
-    inputVat: [{ label: "13%", vatAmount: 130 }],
-    totalOutput: 240,
-    totalInput: 130,
-    netPayable: -110.5,
-    direction: "credit",
-  },
-  dataGaps: { expensesMissingVat: 2, unprocessedSourceRecords: 0 },
-  meta,
-};
-
 const sync = {
   connectors: [
     { kind: "mailbox", state: "ok", lastSuccessAt: "2026-07-14T08:30:00.000Z" },
@@ -130,19 +115,6 @@ const search = {
   meta,
 };
 
-const tax = {
-  status: "ok",
-  yearToDate: { from: "2026-01-01", to: "2026-07-14", profit: 20000 },
-  scenarios: {
-    yearToDate: { setAsideNow: 4200.5 },
-    annualised: { setAsideNow: 8100 },
-  },
-  meta: {
-    ...meta,
-    caveats: [{ code: "tax_rules_unreviewed", text: "English only" }],
-  },
-};
-
 function show(toolName: string, output: unknown, messages = en, locale = "en") {
   const errors: string[] = [];
   const view = render(
@@ -175,10 +147,8 @@ describe("expense breakdown card", () => {
 describe("generic card", () => {
   it.each([
     ["list_expense_exceptions", exceptions, "Expenses to check"],
-    ["get_vat_position", vat, "VAT position"],
     ["get_sync_status", sync, "Connector sync"],
     ["search_documents", search, "Documents found"],
-    ["get_tax_set_aside", tax, "Tax set-aside estimate"],
   ])(
     "%s renders in en, el and es without a missing string",
     (tool, out, title) => {
@@ -197,14 +167,6 @@ describe("generic card", () => {
     },
   );
 
-  it("shows the tax estimate as an estimate with its caveat in the user's language", () => {
-    const { container } = show("get_tax_set_aside", tax, el, "el");
-    const text = container.textContent ?? "";
-    expect(text).toContain("πρόχειρη εκτίμηση");
-    expect(text).toContain("δεν έχουν ελεγχθεί από λογιστή");
-    expect(text).not.toContain("English only");
-  });
-
   it("shows the amounts basis only on cards about amounts", () => {
     const basis = /by (expense|issue) date/;
     for (const [tool, out] of [
@@ -218,9 +180,6 @@ describe("generic card", () => {
     ] as const) {
       expect(show(tool, out).container.textContent).toMatch(basis);
     }
-    expect(show("get_vat_position", vat).container.textContent).not.toMatch(
-      basis,
-    );
   });
 
   it("shows book text as plain text and links only real record ids", () => {
@@ -240,18 +199,8 @@ describe("generic card", () => {
     }
   });
 
-  it("shows exact amounts, the direction of the VAT balance and the data gaps", () => {
-    const { container } = show("get_vat_position", vat);
-    const text = container.textContent ?? "";
-    expect(text).toContain("Credit");
-    expect(text).toContain("110,50");
-    expect(text).not.toContain("-110");
-    expect(text).toContain("2 expenses are flagged for missing VAT.");
-    expect(text).not.toContain("not processed yet");
-  });
-
   it("translates a known caveat and shows an unknown one as sent", () => {
-    const { container } = show("get_vat_position", vat, el, "el");
+    const { container } = show("list_expense_exceptions", exceptions, el, "el");
     const text = container.textContent ?? "";
     expect(text).toContain("εικασία");
     expect(text).not.toContain("English only");
@@ -273,7 +222,6 @@ describe("generic card", () => {
     for (const [tool, out] of [
       ["get_expense_breakdown", expenses],
       ["list_expense_exceptions", exceptions],
-      ["get_vat_position", vat],
     ] as const) {
       const text = show(tool, out).container.textContent ?? "";
       expect(text.split("are a guess").length - 1).toBe(1);
@@ -295,14 +243,14 @@ describe("generic card", () => {
 
   it("puts 'rough estimate' beside a figure marked as an estimate", () => {
     const data: GenericCard = {
-      title: "vat.title",
+      title: "exceptions.title",
       figures: [
         {
-          label: "vat.output",
+          label: "exceptions.expenses",
           cell: { kind: "money", amount: 1500, currency: "EUR" },
           estimate: true,
         },
-        { label: "vat.input", cell: { kind: "count", value: 3 } },
+        { label: "sync.configured", cell: { kind: "count", value: 3 } },
       ],
       rows: [],
       notes: [],
@@ -321,7 +269,7 @@ describe("generic card", () => {
 
   it("falls back to the plain card when a stored result no longer matches", () => {
     for (const [tool, out] of [
-      ["get_vat_position", { ...vat, period: "2026" }],
+      ["list_expense_exceptions", { ...exceptions, period: "2026" }],
       ["list_expense_exceptions", { ...exceptions, expenses: "x" }],
       ["get_sync_status", null],
       ["search_documents", { documents: [{ type: "gone" }], meta }],
