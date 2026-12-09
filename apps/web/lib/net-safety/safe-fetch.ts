@@ -147,6 +147,9 @@ function requestOnce(
         method,
         headers,
         signal,
+        // A fresh connection per request: a pooled socket is keyed by name and
+        // port, so it could be reused for an address this request did not check.
+        agent: false,
         // SNI and certificate checks stay bound to the original host name.
         servername: isIP(hostname) ? undefined : hostname,
         // Connect to the address we validated, never resolve again.
