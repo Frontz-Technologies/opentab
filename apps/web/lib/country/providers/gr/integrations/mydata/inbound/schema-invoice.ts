@@ -14,9 +14,10 @@ const text = z.string();
 export const classificationSchema = z.object({
   classificationType: text.optional(),
   classificationCategory: text.optional(),
-  amount: amountString,
-  /** Expenses classifications may also carry the VAT split. */
-  vatAmount: amountString.optional(),
+  /** Not read by the sync: any text, so an odd form never skips the record. */
+  amount: text.optional(),
+  /** Expenses classifications may also carry the VAT split. Not read either. */
+  vatAmount: text.optional(),
   vatCategory: intString.optional(),
   vatExemptionCategory: intString.optional(),
   id: intString.optional(),
@@ -32,7 +33,8 @@ const addressSchema = z.object({
 export const partySchema = z.object({
   vatNumber: text.min(1).max(30),
   country: z.string().regex(/^[A-Z]{2}$/),
-  branch: intString,
+  /** Not read by the sync, so any text is kept and never skips the record. */
+  branch: text.optional(),
   name: text.optional(),
   address: addressSchema.optional(),
   documentIdNo: text.optional(),
@@ -57,9 +59,10 @@ const headerSchema = z.object({
 
 export const paymentDetailSchema = z.object({
   type: intString,
-  amount: amountString,
+  /** Only `type` is read; the amounts are kept as any text. */
+  amount: text.optional(),
   paymentMethodInfo: text.optional(),
-  tipAmount: amountString.optional(),
+  tipAmount: text.optional(),
   transactionId: text.optional(),
   tid: text.optional(),
 });

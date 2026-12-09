@@ -112,6 +112,11 @@ export function creditInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter((t) => ROWS[t]!.group === "credit");
 }
 
+/** Issued credit types built as credit notes. 8.5 would subtract the sale twice; the buyer transmits 13.31 and 14.31. */
+export function buildableCreditTypes(): string[] {
+  return ["5.1", "5.2", "11.4"];
+}
+
 /** The invoice types a received document of which becomes an expense. */
 export function expenseInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter(
