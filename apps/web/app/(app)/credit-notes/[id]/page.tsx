@@ -115,7 +115,9 @@ export default async function CreditNoteDetailPage({
               <span className="font-label text-sm text-on-surface/60">
                 {t("issueDate")}:
               </span>{" "}
-              <span className="text-on-surface text-sm">{cn.issueDate}</span>
+              <span className="text-on-surface text-sm whitespace-nowrap">
+                {cn.issueDate}
+              </span>
             </div>
             <div>
               <span className="font-label text-sm text-on-surface/60">

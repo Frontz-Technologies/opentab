@@ -196,15 +196,20 @@ test.describe("Phone and tablet layout", () => {
     expect(cut, "the price is cut off inside its input").toBe(false);
   });
 
-  test("the issue date does not break across lines at 320 px in Greek", async () => {
-    await setLocale(page, "el");
-    await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto(invoiceUrl);
-    const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
-    await expect(date).toBeVisible();
-    const lines = await date.evaluate((el) => el.getClientRects().length);
-    expect(lines, "the date wraps onto a second line").toBe(1);
-  });
+  for (const [name, url] of [
+    ["invoice", () => invoiceUrl],
+    ["credit note", () => creditNoteUrl],
+  ] as const) {
+    test(`the ${name} issue date does not break across lines at 320 px in Greek`, async () => {
+      await setLocale(page, "el");
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(url());
+      const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
+      await expect(date).toBeVisible();
+      const lines = await date.evaluate((el) => el.getClientRects().length);
+      expect(lines, "the date wraps onto a second line").toBe(1);
+    });
+  }
 
   test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
     await setLocale(page, "en");
