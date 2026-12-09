@@ -47,27 +47,30 @@ async function seedExpense(page: Page) {
   await page.waitForURL("**/expenses", { timeout: 15000 });
 }
 
-// A Greek tax number gives the organisation a country; with VAT registration
-// and a freelancer profile set, the VAT and tax cards show figures instead
-// of only a status note. The database outlives a run: a second run keeps it.
+// Sets a Greek country, VAT registered and a freelancer profile so the VAT
+// and tax cards show figures. Other specs share this organisation (one sets it
+// to not VAT registered), so every value is set whatever it is now.
 async function seedCountry(page: Page) {
   await page.goto("/settings/organisation");
   const entityType = page.locator('[data-testid="entity-type"]:visible');
   if ((await entityType.count()) === 0) {
+    // A tax number sets the country, which unlocks the tax profile fields.
     const taxId = page.locator('input[name="taxId"]:visible');
     await taxId.fill("EL123456789");
     await taxId.blur();
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(page.getByText("Changes saved successfully")).toBeVisible();
+    await page.reload();
   }
-  const vatStatus = page
-    .getByRole("combobox")
-    .filter({ hasText: "Detect automatically" });
-  if ((await vatStatus.count()) > 0) {
-    await chooseSelectOption(
-      page,
-      vatStatus,
-      "VAT registered, I reclaim VAT on purchases",
-    );
-  }
+  await chooseSelectOption(
+    page,
+    page
+      .getByRole("combobox")
+      .filter({ hasText: /Detect automatically|VAT registered/ }),
+    "VAT registered, I reclaim VAT on purchases",
+  );
   await chooseSelectOption(page, entityType, "Freelancer (sole trader)");
   await chooseSelectOption(
     page,
@@ -212,9 +215,14 @@ test.describe("AI chat tool results", () => {
       if (tool === "get_vat_position") {
         await expect(card).toContainText("VAT on sales");
         await expect(card).not.toContainText("not VAT registered");
+        await expect(card).toContainText("has not ended yet");
+        await expect(card).toContainText("carried forward");
       }
       if (tool === "get_tax_set_aside") {
-        await expect(card).toContainText("To set aside, so far");
+        // The set-aside figures need the tax rules of the current year, so
+        // only what holds every year is asserted here.
+        await expect(card).toContainText("Profit this year so far");
+        await expect(card).toContainText("not tax advice");
       }
       const box = await card.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(375);
