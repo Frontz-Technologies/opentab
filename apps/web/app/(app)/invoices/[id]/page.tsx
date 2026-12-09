@@ -148,6 +148,7 @@ export default async function InvoiceDetailPage({
               <span className="font-label text-sm text-on-surface/60">
                 {t("issueDate")}:
               </span>{" "}
+              {/* Browsers can break an ISO date after a hyphen. */}
               <span className="text-on-surface text-sm whitespace-nowrap">
                 {invoice.issueDate}
               </span>

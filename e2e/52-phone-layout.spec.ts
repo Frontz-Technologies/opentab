@@ -184,12 +184,26 @@ test.describe("Phone and tablet layout", () => {
     await page.goto(invoiceUrl);
     const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
     await expect(date).toBeVisible();
-    const lines = await date.evaluate(
-      (el) =>
-        el.getBoundingClientRect().height /
-        parseFloat(getComputedStyle(el).lineHeight),
+    const lines = await date.evaluate((el) => el.getClientRects().length);
+    expect(lines, "the date wraps onto a second line").toBe(1);
+  });
+
+  test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
+    await setLocale(page, "en");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/credit-notes/new");
+    await page.locator("#cn-item-name-0").fill("Phone credit");
+    await page.getByRole("button", { name: "Save credit note" }).click();
+    await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
+    await setLocale(page, "el");
+    await page.goto("/credit-notes");
+    const card = page.locator("main table").first().locator("..");
+    await expect(card).toBeVisible();
+    // overflow-x auto: a wide table scrolls inside the card, not clipped.
+    expect(await card.evaluate((el) => getComputedStyle(el).overflowX)).toBe(
+      "auto",
     );
-    expect(lines, "the date wraps onto a second line").toBeLessThan(1.5);
+    await expectNoSidewaysScroll(page, "/credit-notes el 375");
   });
 
   test("a long customer email stays inside its column on the invoice page", async () => {
