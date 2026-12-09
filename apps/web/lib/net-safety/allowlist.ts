@@ -67,7 +67,7 @@ let cached: { raw: string | undefined; list: Allowlist } | undefined;
 
 /** The deployment's allowlist, parsed once per distinct env value. */
 export function outboundAllowlist(
-  env: NodeJS.ProcessEnv = process.env,
+  env: Record<string, string | undefined> = process.env,
 ): Allowlist {
   const raw = env[ALLOWLIST_ENV];
   if (!cached || cached.raw !== raw) {
