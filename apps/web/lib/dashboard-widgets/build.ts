@@ -27,9 +27,42 @@ export type PinnedWidget =
       lastSynced: string | null;
       timeZone: string;
     }
-  | { id: "revenue" | "unpaid"; state: "error" };
+  | {
+      id: "vat";
+      state: "ok";
+      currency: string;
+      netPayable: number;
+      direction: "payable" | "credit" | "zero";
+      periodStart: string;
+      periodEnd: string;
+      /** False until the last day of the VAT period has passed. */
+      periodComplete: boolean;
+      lastSynced: string | null;
+      timeZone: string;
+    }
+  | {
+      id: "tax";
+      state: "ok";
+      currency: string;
+      /** Tax and pension to put aside from the year's profit so far. */
+      setAside: number;
+      lastSynced: string | null;
+      timeZone: string;
+    }
+  /** The user has to fill in a setting first; `href` is where. */
+  | {
+      id: "vat" | "tax";
+      state: "needs_setup";
+      reason: "not_vat_registered" | "tax_profile_missing";
+      href: string;
+    }
+  /** The tool has no rules for this country, business type or currency yet. */
+  | { id: "vat" | "tax"; state: "unavailable" }
+  | { id: PinnedWidgetId; state: "error" };
 
-export type PinnedWidgetId = PinnedWidget["id"];
+export type PinnedWidgetId = "revenue" | "unpaid" | "vat" | "tax";
+
+const SETTINGS_HREF = "/settings/organisation";
 
 const meta = z.object({
   currency: z.string().length(3),
