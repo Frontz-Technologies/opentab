@@ -89,8 +89,8 @@ describe("outboundAllowlist", () => {
   });
 
   it("throws on a malformed value instead of ignoring it", () => {
-    expect(() =>
-      outboundAllowlist({ OUTBOUND_ALLOWED_HOSTS: "nope" }),
-    ).toThrow(AllowlistError);
+    expect(() => outboundAllowlist({ OUTBOUND_ALLOWED_HOSTS: "nope" })).toThrow(
+      AllowlistError,
+    );
   });
 });
