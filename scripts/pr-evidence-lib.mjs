@@ -120,8 +120,8 @@ function findOptOut(lines) {
       .replace(/^(?:[-*+]|\d+[.)]) {1,4}/, "")
       .replace(/^(\*\*|__)evidence:\1/, "evidence:");
     // Unwrap one matching pair around the whole line, never stray characters.
-    const wrapped = /^(`+|\*\*?|__?)(.+)\1$/.exec(rest);
-    if (wrapped) rest = wrapped[2].trim();
+    const wrapped = /^(`{1,3}|\*\*?|__?)(.+)\1$/.exec(rest);
+    if (wrapped && !wrapped[2].includes(wrapped[1])) rest = wrapped[2].trim();
     if (!rest.startsWith("evidence:")) continue;
     const value = rest.slice("evidence:".length).trim();
     if (!value.startsWith("none")) continue;

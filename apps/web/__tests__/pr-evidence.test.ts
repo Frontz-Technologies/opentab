@@ -209,6 +209,8 @@ describe("checkPrEvidence", () => {
     for (const line of [
       "- `Evidence: none (docs only)` is now accepted (was rejected)",
       "**Evidence: none (docs only)** would be wrong here (screens changed)",
+      "`Evidence: none (docs only)` now passes, and so does `Evidence: none (ci only)`",
+      "**Evidence: none (a)** and **Evidence: none (b)**",
       "-     Evidence: none (docs only)",
       "1.     Evidence: none (docs only)",
     ]) {
