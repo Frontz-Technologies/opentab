@@ -526,17 +526,15 @@ describe("MyDataClient read methods and sandbox base", () => {
   });
 
   it("checkCredentials uses the sandbox base without /myDATA", async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
+    safeFetchMock.mockResolvedValue({
       status: 200,
-      statusText: "OK",
-      text: async () => "",
-    }));
-    vi.stubGlobal("fetch", fetchMock);
+      headers: {},
+      body: Buffer.from(""),
+      url: "",
+    });
     await new MyDataClient(sandbox).checkCredentials();
     await new MyDataClient(config).checkCredentials();
-    vi.unstubAllGlobals();
-    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
       "https://mydataapidev.aade.gr/RequestTransmittedDocs?mark=0",
       "https://mydatapi.aade.gr/myDATA/RequestTransmittedDocs?mark=0",
     ]);
