@@ -1,31 +1,51 @@
 import { readMoneyText, SEPARATORS } from "@/lib/validation";
 import type { NumberFormat } from "@/lib/validation";
 
-// Currency signs, currency words ("EUR", "kr.") and every kind of space are
-// not part of the number.
-const NOISE = /[\p{Sc}\s  '’]|\p{L}{2,}\.?/gu;
+// Texts for the two ways an amount can fail, so the caller can translate them.
+export interface AmountMessages {
+  missing(field: string): string;
+  unreadable(field: string, value: string, decimals: number): string;
+}
 
 // What is left must be plain digits with at most one decimal part, or digits
 // in groups of exactly three with one separator kind, then an optional decimal
 // part that uses the other kind. Anything else ("1.2.3", "12a", "1e5",
-// "(12.50)", "-5") is not an amount.
+// "(12.50)", "-5", "12 34") is not an amount.
 const SHAPE = /^(?:\d+(?:[.,]\d+)?|\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d+)?)$/;
+
+// Currency signs, a "%" and a currency word at either end ("EUR 12", "12 EUR",
+// "kr. 500") are not part of the number. Spaces and apostrophes count only as
+// thousands marks, between a digit and exactly three digits ("1 234", "1'234").
+function stripNoise(text: string): string {
+  return text
+    .replace(/[\p{Sc}%]/gu, "")
+    .trim()
+    .replace(/^\p{L}{2,3}\.?\s*/u, "")
+    .replace(/\s+\p{L}{2,3}\.?$/u, "")
+    .replace(/(?<=\d)[\s'\u2019](?=\d{3}(?!\d))/gu, "");
+}
 
 /**
  * Reads an amount from a CSV cell in the user's own number format and returns
  * it with "." as the decimal sign ("1.234,56" in "eu" gives "1234.56"), or
  * `null` when it is not a number that fits `decimals` places. Never guesses:
- * "1.234" is 1234 in "eu" and not an amount in "us" (three decimals).
+ * "1.234" is 1234 in "eu" and not an amount in "us" (three decimals). The
+ * separator rule is the one for money in every column, so a quantity of
+ * "1.500" in "eu" is 1500, not 1.5.
  */
 export function readImportAmount(
   text: string,
   decimals: 2 | 4,
   format: NumberFormat,
 ): string | null {
-  const cleaned = text.replace(NOISE, "");
+  const cleaned = stripNoise(text);
   if (!SHAPE.test(cleaned)) return null;
-  const own = SEPARATORS[format].decimal;
-  const read = readMoneyText(cleaned, format, decimals).replace(own, ".");
-  const allowed = new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`);
-  return allowed.test(read) ? read : null;
+  const decimalSign = SEPARATORS[format].decimal;
+  const dotDecimal = readMoneyText(cleaned, format, 2).replace(
+    decimalSign,
+    ".",
+  );
+  return new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`).test(dotDecimal)
+    ? dotDecimal
+    : null;
 }

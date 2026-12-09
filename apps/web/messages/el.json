@@ -1543,6 +1543,8 @@
     "skippedDup": "Παράληψη (διπλότυπο)",
     "skippedByUser": "Παράληψη (από χρήστη)",
     "failed": "Απέτυχαν",
+    "errorAmountMissing": "{field}: λείπει το ποσό",
+    "errorAmountUnreadable": "{field}: το «{value}» δεν είναι ποσό στη μορφή αριθμών σας (έως {decimals} δεκαδικά, χωρίς αρνητικούς)",
     "downloadErrorCsv": "Λήψη CSV σφαλμάτων",
     "import": "Εισαγωγή",
     "autoCreateContactToggle": "Αυτόματη δημιουργία επαφών που λείπουν (προτείνεται για μετάβαση)",

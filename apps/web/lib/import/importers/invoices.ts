@@ -28,7 +28,10 @@ export const invoiceRowSchema = z.object({
   itemName: z.string().min(1),
   quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
   unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/)
+    .refine((v) => Number(v) <= 100, "must be 100 or less"),
   unit: z
     .string()
     .optional()
@@ -89,8 +92,9 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
           "nonum",
           row.contactName.toLowerCase(),
           row.issueDate,
-          // "100.00" and "100" are the same key, as before amounts were
-          // read strictly, so a re-import of an older file still dedupes.
+          // Number() drops trailing zeros so "100.00" and "100" give one
+          // key: the form already stored for earlier imports. Changing it
+          // would import old files again as duplicates.
           Number(row.total).toString(),
         ],
 };

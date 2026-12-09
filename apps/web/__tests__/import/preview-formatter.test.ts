@@ -159,19 +159,17 @@ describe("formatCard", () => {
 });
 
 describe("formatCard amounts in the user's number format", () => {
-  const row = {
-    supplierName: "Hetzner",
-    total: "1.234,56",
-    expenseDate: "2026-04-27",
-  };
+  const row = { supplierName: "Hetzner", expenseDate: "2026-04-27" };
 
-  it("shows 1.234,56 as 1.234,56 in eu format", () => {
-    expect(formatCard("expenses", row, "eu").secondary[0]).toBe("1.234,56");
+  it("shows 1234,5 as 1.234,50 in eu format", () => {
+    expect(
+      formatCard("expenses", { ...row, total: "1234,5" }, "eu").secondary[0],
+    ).toBe("1.234,50");
   });
 
-  it("shows 1,234.56 as 1,234.56 in us format", () => {
+  it("shows 1.234,56 as 1,234.56 in us format", () => {
     expect(
-      formatCard("expenses", { ...row, total: "1,234.56" }, "us").secondary[0],
+      formatCard("expenses", { ...row, total: "1.234,56" }, "us").secondary[0],
     ).toBe("1,234.56");
   });
 

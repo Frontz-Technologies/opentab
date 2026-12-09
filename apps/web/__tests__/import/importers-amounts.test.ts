@@ -4,6 +4,12 @@ import { invoicesImporter } from "@/lib/import/importers/invoices";
 import { creditNotesImporter } from "@/lib/import/importers/credit-notes";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 
+const texts = {
+  missing: (field: string) => `${field}: the amount is missing`,
+  unreadable: (field: string, value: string) =>
+    `${field}: "${value}" is not an amount`,
+};
+
 const invoiceBase = {
   issueDate: "2026-04-26",
   contactName: "Acme Co",
@@ -24,7 +30,7 @@ function run(
   row: Record<string, string>,
   format: "us" | "eu" | "fr" = "us",
 ) {
-  return validateRows([row], mapping(row), importer, "org-1", format)[0];
+  return validateRows([row], mapping(row), importer, "org-1", format, texts)[0];
 }
 
 const importers = [
@@ -34,16 +40,13 @@ const importers = [
 ] as const;
 
 describe.each(importers)("%s importer amounts", (_name, importer, base) => {
-  it.each(["100.00", "0.10", "1234.5"])(
-    "keeps %s as it was saved before",
-    (total) => {
-      const r = run(importer as never, { ...base, total });
-      expect(r.kind).toBe("ok");
-      if (r.kind === "ok") {
-        expect((r.data as { total: string }).total).toBe(total);
-      }
-    },
-  );
+  it.each(["100.00", "0.10", "1234.5"])("saves %s unchanged", (total) => {
+    const r = run(importer as never, { ...base, total });
+    expect(r.kind).toBe("ok");
+    if (r.kind === "ok") {
+      expect((r.data as { total: string }).total).toBe(total);
+    }
+  });
 
   it("reads 1.234,56 (eu) and 1,234.56 (us) as the same amount", () => {
     const eu = run(importer as never, { ...base, total: "1.234,56" }, "eu");
@@ -100,5 +103,68 @@ describe("invoices importer lines", () => {
     );
     const eu = run(invoicesImporter, { ...invoiceBase, total: "1.234" }, "eu");
     expect(eu.kind === "ok" && eu.data.total).toBe("1234");
+  });
+});
+
+// Every amount column, not only the total, reads 1.234,56 (eu) and
+// 1,234.56 (us) as the same number.
+const amountColumns = [
+  ["invoices", invoicesImporter, invoiceBase],
+  ["credit notes", creditNotesImporter, creditBase],
+  [
+    "expenses",
+    expensesImporter,
+    { ...expenseBase, subtotal: "1", taxAmount: "1" },
+  ],
+] as const;
+
+describe.each(amountColumns)("%s amount columns", (_n, importer, base) => {
+  const fields = Object.keys(
+    (importer as { amountFields?: Record<string, number> }).amountFields ?? {},
+  );
+  it("declares its amount columns", () => {
+    expect(fields.length).toBeGreaterThan(0);
+  });
+
+  it.each(fields.filter((f) => f !== "taxRate" && f !== "quantity"))(
+    "reads %s in eu and us format",
+    (field) => {
+      const eu = run(importer as never, { ...base, [field]: "1.234,56" }, "eu");
+      const us = run(importer as never, { ...base, [field]: "1,234.56" }, "us");
+      expect(eu.kind).toBe("ok");
+      if (eu.kind === "ok" && us.kind === "ok") {
+        expect((eu.data as Record<string, string>)[field]).toBe("1234.56");
+        expect(us.data).toEqual(eu.data);
+      } else {
+        throw new Error("both rows should pass");
+      }
+    },
+  );
+
+  it.each(fields)("blocks an unreadable %s", (field) => {
+    expect(run(importer as never, { ...base, [field]: "12a" }).kind).toBe(
+      "blocked",
+    );
+  });
+});
+
+describe("quantity and tax rate", () => {
+  it("reads a quantity separator the way money is read, never as 1.5", () => {
+    const r = run(
+      invoicesImporter,
+      { ...invoiceBase, quantity: "1.500" },
+      "eu",
+    );
+    expect(r.kind === "ok" && r.data.quantity).toBe("1500");
+    const us = run(invoicesImporter, { ...invoiceBase, quantity: "1.5" });
+    expect(us.kind === "ok" && us.data.quantity).toBe("1.5");
+  });
+
+  it("accepts 24% as 24 and blocks a rate over 100", () => {
+    const ok = run(invoicesImporter, { ...invoiceBase, taxRate: "24%" });
+    expect(ok.kind === "ok" && ok.data.taxRate).toBe("24");
+    expect(
+      run(invoicesImporter, { ...invoiceBase, taxRate: "1.234" }, "eu").kind,
+    ).toBe("blocked");
   });
 });

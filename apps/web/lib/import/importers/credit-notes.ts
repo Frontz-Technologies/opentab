@@ -37,7 +37,10 @@ export const creditNoteRowSchema = z.object({
   itemName: z.string().min(1),
   quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
   unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/)
+    .refine((v) => Number(v) <= 100, "must be 100 or less"),
   unit: z
     .string()
     .optional()

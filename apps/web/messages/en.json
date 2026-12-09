@@ -1543,6 +1543,8 @@
     "skippedDup": "Skipped (duplicate)",
     "skippedByUser": "Skipped (by user)",
     "failed": "Failed",
+    "errorAmountMissing": "{field}: the amount is missing",
+    "errorAmountUnreadable": "{field}: \"{value}\" is not an amount in your number format (up to {decimals} decimals, no negative numbers)",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",
     "autoCreateContactToggle": "Create missing contacts automatically (recommended for migrations)",
