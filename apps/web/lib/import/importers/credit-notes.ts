@@ -22,7 +22,7 @@ export const creditNoteRowSchema = z.object({
     .or(z.literal(""))
     .transform((v) => v || undefined),
   total: z.string().regex(/^\d+(\.\d{1,2})?$/),
-  currencyCode: z.string().length(3).default("EUR"),
+  currencyCode: z.string().length(3).optional(),
   reason: z.enum(["return", "correction", "discount", "other"]),
   reasonNote: z
     .string()
@@ -71,6 +71,8 @@ export const creditNotesImporter: ImporterDescriptor<CreditNoteRow> = {
     { name: "taxRate", required: true, type: "string" },
     { name: "unit", required: false, type: "string" },
   ],
+  amountFields: { total: 2, quantity: 4, unitPrice: 2, taxRate: 2 },
+  amountMax: { taxRate: 100 },
   aliases: {
     creditNoteNumber: [
       "credit note number",

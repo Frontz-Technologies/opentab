@@ -101,7 +101,45 @@
       "created": "Borrador creado. Puede encontrarlo en la lista.",
       "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
+      "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
       "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
+      "names": {
+        "createDraftExpense": "Crear borrador de gasto",
+        "createDraftInvoice": "Crear borrador de factura",
+        "get_revenue_summary": "Resumen de ingresos",
+        "list_top_clients": "Principales clientes por ingresos",
+        "list_unpaid_invoices": "Facturas sin pagar",
+        "get_expense_breakdown": "Desglose de gastos por categoría",
+        "list_expense_exceptions": "Gastos que requieren atención",
+        "get_vat_position": "Posición de IVA",
+        "get_sync_status": "Estado de sincronización de conexiones",
+        "search_documents": "Buscar documentos",
+        "get_tax_set_aside": "Estimación de impuestos a reservar"
+      },
+      "card": {
+        "unnamedClient": "Cliente sin nombre",
+        "noNumber": "Sin número",
+        "basis": "{amounts}, por {field}",
+        "amounts": {
+          "gross_incl_vat": "importes con IVA",
+          "net_excl_vat": "importes sin IVA"
+        },
+        "dateField": {
+          "issue_date": "fecha de emisión",
+          "due_date": "fecha de vencimiento"
+        },
+        "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
+        "lastSynced": "Última sincronización {time}",
+        "noSync": "Ninguna fuente conectada se ha sincronizado todavía",
+        "revenue": {
+          "title": "Ingresos",
+          "invoices": "{count, plural, one {# factura} other {# facturas}}",
+          "comparison": "Mismas fechas un año antes ({start} a {end}): {total}.",
+          "delta": "Variación del {percent}%.",
+          "noComparison": "No hay con qué comparar.",
+          "lastMonths": "El gráfico muestra los últimos {count} meses."
+        }
+      },
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",
@@ -594,7 +632,7 @@
     "description": "Conecte servicios externos a su organización.",
     "backToIntegrations": "Integraciones",
     "mydataName": "myDATA (AADE)",
-    "mydataDescription": "Facturación electrónica griega. Transmite facturas a AADE automáticamente.",
+    "mydataDescription": "Facturación electrónica griega (myDATA). Sincroniza las facturas y los gastos registrados allí.",
     "aiName": "Asistente de IA",
     "aiDescription": "Información financiera e historial de chat con IA",
     "connected": "Conectado",
@@ -1324,6 +1362,7 @@
     "invoiceCount": "Facturas",
     "client": "Cliente",
     "category": "Categoría",
+    "uncategorized": "Sin categoría",
     "amount": "Monto",
     "percentage": "%"
   },
@@ -1543,6 +1582,13 @@
     "skippedDup": "Omitidos (duplicado)",
     "skippedByUser": "Omitidos (por usuario)",
     "failed": "Fallidos",
+    "errorAmountMissing": "{field}: falta el importe",
+    "errorAmountUnreadable": "{field}: \"{value}\" no es un importe en su formato de números (hasta {decimals} decimales, sin negativos)",
+    "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
+    "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
+    "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
+    "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
+    "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",
@@ -1685,5 +1731,13 @@
     "invalidBody": "Vuelve a la aplicación e inicia la conexión de nuevo.",
     "forbiddenTitle": "Tu rol no permite conectar aplicaciones",
     "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización."
+  },
+  "accountantShare": {
+    "email": {
+      "subject": "Documentos compartidos por {company} para {period}",
+      "intro": "{company} ha compartido con usted los documentos de {period}.",
+      "validUntil": "El enlace funciona hasta el {date}.",
+      "passwordNote": "La contraseña se le envió por separado."
+    }
   }
 }

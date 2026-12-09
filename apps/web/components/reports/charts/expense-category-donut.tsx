@@ -1,10 +1,13 @@
 "use client";
 
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
+import { useTranslations } from "next-intl";
 import { useChartTheme } from "@/hooks/use-chart-theme";
 import { useChartMoney } from "./use-chart-money";
+import { useCategoryLabel } from "../use-category-label";
 
 interface CategoryData {
+  categoryId: string;
   category: string;
   total: number;
   percentage: number;
@@ -32,7 +35,7 @@ function CustomTooltip({
 }
 
 export function ExpenseCategoryDonut({
-  data,
+  data: rawData,
   totalExpenses,
   currency,
 }: {
@@ -40,6 +43,9 @@ export function ExpenseCategoryDonut({
   totalExpenses: number;
   currency: string;
 }) {
+  const t = useTranslations("reports");
+  const categoryLabel = useCategoryLabel();
+  const data = rawData.map((d) => ({ ...d, category: categoryLabel(d) }));
   const theme = useChartTheme();
   const { full: formatCurrency, axis: short } = useChartMoney(currency);
   if (!data.length) return null;
@@ -80,14 +86,14 @@ export function ExpenseCategoryDonut({
           >
             {short(totalExpenses)}
           </p>
-          <p className="text-xs text-on-surface-variant">Total</p>
+          <p className="text-xs text-on-surface-variant">{t("total")}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-3 justify-center mt-2">
         {data
           .sort((a, b) => b.total - a.total)
           .map((d, i) => (
-            <div key={d.category} className="flex items-center gap-1.5">
+            <div key={d.categoryId} className="flex items-center gap-1.5">
               <span
                 className="size-2.5 rounded-full"
                 style={{
