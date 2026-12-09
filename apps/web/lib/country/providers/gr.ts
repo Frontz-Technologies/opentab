@@ -84,6 +84,17 @@ export const GREEK_INCOME_TAX_BRACKETS_2026 = [
   { min: 60001, max: Infinity, rate: 0.44 },
 ];
 
+/** "0k-10k 9%, 10k-20k 20%, ..., 60k+ 44%", built from the table above. */
+function describeBrackets(): string {
+  return GREEK_INCOME_TAX_BRACKETS_2026.map((b, i) => {
+    const from = i === 0 ? 0 : GREEK_INCOME_TAX_BRACKETS_2026[i - 1].max;
+    const rate = `${Math.round(b.rate * 100)}%`;
+    return b.max === Infinity
+      ? `${from / 1000}k+ ${rate}`
+      : `${from / 1000}k-${b.max / 1000}k ${rate}`;
+  }).join(", ");
+}
+
 export const GREEK_CORPORATE_TAX = {
   corporateRate: 0.22,
   dividendRate: 0.05,
@@ -200,6 +211,7 @@ const GREEK_GROUP_TAX_MAP: Record<string, TaxCodeMapping> = {
 export const greeceProvider: CountryProvider = {
   code: "GR",
   name: "Greece",
+  defaultTimeZone: "Europe/Athens",
 
   capabilities: {
     taxOfficeList: true,
@@ -239,6 +251,8 @@ export const greeceProvider: CountryProvider = {
   incomeTaxBrackets: GREEK_INCOME_TAX_BRACKETS_2026,
   corporateTax: GREEK_CORPORATE_TAX,
   socialSecurity: GREEK_EFKA_2026,
+  // Rates are 2026 and no accountant has checked them yet.
+  taxRules: { year: 2026, reviewedOn: null },
 
   integrations: [MydataIntegration],
   documentTypes: [],
@@ -251,7 +265,7 @@ export const greeceProvider: CountryProvider = {
     [
       "Greek Tax Context",
       "- VAT rates: Standard 24%, Reduced 13%, Super-reduced 6%",
-      "- Income tax brackets (2026): 0-10k 9%, 10k-20k 22%, 20k-30k 28%, 30k-40k 36%, 40k+ 44%",
+      `- Income tax brackets (2026): ${describeBrackets()}`,
       "- Tax prepayment may apply to freelancers and companies.",
     ].join("\n"),
 };

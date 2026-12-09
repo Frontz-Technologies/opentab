@@ -306,7 +306,7 @@ Breaking changes: append `!` after the type and explain in the body:
 feat!: change org membership to support multiple roles
 
 BREAKING CHANGE: org_memberships.role is now an enum.
-The docker entrypoints run `pnpm db:push` automatically on start — no manual migration step.
+The production entrypoint runs `pnpm db:migrate` (the committed migrations) on start, the dev entrypoint runs `pnpm db:push`. Run `pnpm db:generate` after a schema change and commit the migration.
 ```
 
 ---
@@ -519,7 +519,7 @@ const t = useTranslations("invoices");
 - **Branch off `main`**, rebase onto `main` before opening a PR.
 - **Squash or clean up commits** before merging — the `main` history should read like a changelog of features, not a stream of WIP saves.
 - **PR titles** follow the same Conventional Commits format as commit messages.
-- **Small PRs.** One PR makes one change, in about 300 lines of code and 500 at most (tests, translations, migrations and generated files don't count). Split a bigger feature so that `main` works after every merge: make room, then schema, then logic, then the screen.
+- **Small PRs.** One PR makes one change, in about 300 lines of code and 500 at most (tests, translations, migrations and generated files don't count). Split a bigger feature so that `main` works after every merge: make room, then schema, then logic, then the screen. A PR built on another PR uses that PR's branch as its base. A fix that would take a PR past 500 lines goes in a follow-up PR. `scripts/pr-size.sh` counts the lines, and CI fails above 500 unless the owner adds the `size-approved` label.
 - **Short text, full evidence.** A PR description, plan or comment fits on one screen, with a diagram where it explains faster than words. The evidence table with its screenshots is always complete and doesn't count. Logs and long lists go in a `<details>` block.
 
 **Commit granularity:** commit at logical checkpoints, not at save points. A commit should represent a complete, coherent change that could be reverted independently without breaking the app.

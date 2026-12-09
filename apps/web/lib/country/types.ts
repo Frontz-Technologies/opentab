@@ -301,12 +301,21 @@ export interface Integration {
   settingsPage?: IntegrationSettingsPage;
   syncInbound?: IntegrationInboundSync;
 
+  /**
+   * Called after credentials were saved or removed, from the generic
+   * settings actions. Must not throw: a failure here never fails a save.
+   */
+  onCredentialsSaved?: (orgId: string) => Promise<void>;
+  onCredentialsRemoved?: (orgId: string) => Promise<void>;
+
   aiTools?: AiTool[];
 }
 
 export interface CountryProvider {
   code: string;
   name: string;
+  /** IANA zone used for "today" when a user has not saved a time zone. */
+  defaultTimeZone?: string;
 
   capabilities: {
     taxOfficeList: boolean;
@@ -339,6 +348,9 @@ export interface CountryProvider {
   incomeTaxBrackets?: TaxBracket[];
   corporateTax?: CorporateTaxRates;
   socialSecurity?: SocialSecurityConfig;
+
+  /** The one tax year the rates above are for, and when an accountant last checked them. */
+  taxRules?: { year: number; reviewedOn: string | null };
 
   // Country plugin surface (Phase 1 foundation — populated per-provider in Phase 2+)
   integrations: Integration[];

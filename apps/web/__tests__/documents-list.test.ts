@@ -67,14 +67,16 @@ describe("listDocuments paging", () => {
         amount: "10.00",
         issueDate: dates[n % 3],
       })),
-      // Source rows with no issue date: they sort last, still once each.
+      // Source rows with no issue date count on the day they were fetched (old here), so they sort last, still once each.
       ...Array.from({ length: 10 }, (_, n) => ({
         orgId,
         countryCode: "GR",
         kind: "invoice",
         externalRef: `S-NODATE-${n}`,
+        source: "mailbox",
         amount: "10.00",
         issueDate: null,
+        fetchedAt: new Date("2020-01-01T10:00:00Z"),
       })),
     ]);
     await ctx.db.insert(expenses).values({
@@ -110,14 +112,14 @@ describe("listDocuments paging", () => {
     expect(whole.map((r) => `${r.type}:${r.id}`)).toEqual(await allPages(7));
   });
 
-  it("sorts by date descending with undated source rows last", async () => {
+  it("sorts by date descending with rows that have no issue date by their fetch day", async () => {
     const rows = await listDocuments(orgId, { limit: 200 });
     const dates = rows.map((r) => r.date);
 
     expect(dates.slice(0, 160)).toEqual(
       [...dates.slice(0, 160)].sort().reverse(),
     );
-    expect(dates.slice(160)).toEqual(Array(10).fill(""));
+    expect(dates.slice(160)).toEqual(Array(10).fill("2020-01-01"));
   });
 
   it("never shows another organisation's rows", async () => {

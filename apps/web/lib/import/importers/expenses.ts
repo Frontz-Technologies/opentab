@@ -36,7 +36,7 @@ export const expenseRowSchema = z.object({
     .optional()
     .or(z.literal(""))
     .transform((v) => v || undefined),
-  currencyCode: z.string().length(3).default("EUR"),
+  currencyCode: z.string().length(3).optional(),
   paymentDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -72,6 +72,7 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     { name: "expenseNumber", required: false, type: "string" },
     { name: "notes", required: false, type: "string" },
   ],
+  amountFields: { total: 2, subtotal: 2, taxAmount: 2 },
   aliases: {
     expenseDate: ["date", "expense date", "expense_date", "issue date"],
     total: ["total", "amount", "total amount", "gross"],

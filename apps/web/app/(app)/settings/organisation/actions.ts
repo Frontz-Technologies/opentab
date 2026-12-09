@@ -8,6 +8,7 @@ import { detectCountryFromTaxId } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { z } from "zod";
+import { mergedTaxSettings, taxSettingsSchema } from "@/lib/reports";
 
 const companySettingsSchema = z.object({
   name: z.string().min(1).max(255),
@@ -25,7 +26,18 @@ const companySettingsSchema = z.object({
   region: z.string().max(100).optional().default(""),
   phone: z.string().max(50).optional().default(""),
   email: z.string().email().max(255).optional().or(z.literal("")),
+  vatStatus: z.enum(["auto", "yes", "no"]).optional(),
+  vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
+  entityType: z.enum(["unset", "freelancer", "ike", "epe", "ae"]).optional(),
+  efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
+  firstYear: z.enum(["unset", "yes", "no"]).optional(),
 });
+
+const VAT_STATUS_TO_REGISTERED = {
+  auto: null,
+  yes: true,
+  no: false,
+} as const;
 
 export async function updateCompanySettings(formData: FormData) {
   const session = await getSession();
@@ -49,6 +61,11 @@ export async function updateCompanySettings(formData: FormData) {
     region: formData.get("region"),
     phone: formData.get("phone"),
     email: formData.get("email"),
+    vatStatus: formData.get("vatStatus") ?? undefined,
+    vatPeriod: formData.get("vatPeriod") ?? undefined,
+    entityType: formData.get("entityType") ?? undefined,
+    efkaCategory: formData.get("efkaCategory") ?? undefined,
+    firstYear: formData.get("firstYear") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -69,7 +86,22 @@ export async function updateCompanySettings(formData: FormData) {
     region,
     phone,
     email,
+    vatStatus,
+    vatPeriod,
+    entityType,
+    efkaCategory,
+    firstYear,
   } = parsed.data;
+
+  // Absent fields leave the stored key alone; "unset" removes it.
+  const taxPatch: Record<string, string | number | boolean | null> = {};
+  if (vatPeriod) taxPatch.vatPeriod = vatPeriod === "unset" ? null : vatPeriod;
+  if (entityType)
+    taxPatch.entityType = entityType === "unset" ? null : entityType;
+  if (efkaCategory)
+    taxPatch.efkaCategory = efkaCategory === "unset" ? null : +efkaCategory;
+  if (firstYear)
+    taxPatch.isFirstYear = firstYear === "unset" ? null : firstYear === "yes";
 
   const detectedCountry = taxId ? detectCountryFromTaxId(taxId) : null;
   const countryCode = detectedCountry || countryManual || null;
@@ -100,6 +132,14 @@ export async function updateCompanySettings(formData: FormData) {
       region: region || null,
       phone: phone || null,
       email: email || null,
+      // Absent field leaves the stored setting alone.
+      ...(vatStatus && { vatRegistered: VAT_STATUS_TO_REGISTERED[vatStatus] }),
+      // Merged in SQL, so the other stored keys stay even if another save
+      // changes them at the same moment. Two saves of the same key still end
+      // with the last one.
+      ...(Object.keys(taxPatch).length > 0 && {
+        taxSettings: mergedTaxSettings(taxPatch),
+      }),
       setupCompletedSteps: completedSteps,
       updatedAt: new Date(),
     })
@@ -109,13 +149,6 @@ export async function updateCompanySettings(formData: FormData) {
   revalidatePath("/settings/company");
   return { success: true };
 }
-
-const taxSettingsSchema = z.object({
-  entityType: z.enum(["freelancer", "ike", "epe", "ae"]).optional(),
-  efkaCategory: z.number().int().min(1).max(6).optional(),
-  ownerBirthDate: z.string().date().optional(),
-  isFirstYear: z.boolean().optional(),
-});
 
 export async function updateOrgTaxSettings(
   settings: z.infer<typeof taxSettingsSchema>,
@@ -134,7 +167,7 @@ export async function updateOrgTaxSettings(
   await db
     .update(organisations)
     .set({
-      taxSettings: parsed.data,
+      taxSettings: mergedTaxSettings(parsed.data),
       updatedAt: new Date(),
     })
     .where(eq(organisations.id, session.org.id));

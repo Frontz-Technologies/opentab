@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormError } from "@/components/auth/form-error";
+import { useOAuthContinue } from "@/hooks/use-oauth-continue";
 import { getDemoCredentialsAction } from "./actions";
 
 const DEMO_ENABLED =
@@ -25,6 +26,7 @@ interface LoginFormProps {
 
 export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
   const router = useRouter();
+  const oauth = useOAuthContinue();
   const t = useTranslations("auth");
   const tDemo = useTranslations("demo");
   const [email, setEmail] = useState("");
@@ -43,7 +45,10 @@ export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
       if (result.error) {
         setError(result.error.message ?? t("invalidCredentials"));
       } else {
-        router.push("/dashboard");
+        // An outside app's authorize request continues where the server says.
+        const next = oauth.nextUrl(result.data);
+        if (next) window.location.href = next;
+        else router.push("/dashboard");
       }
     } catch {
       setError(t("somethingWentWrong"));
@@ -182,7 +187,7 @@ export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
         <p className="mt-6 text-center text-on-surface-variant text-sm">
           {t("noAccount")}{" "}
           <Link
-            href="/register"
+            href={`/register${oauth.search}`}
             className="text-primary hover:text-primary-container transition-colors font-medium"
           >
             {t("register")}

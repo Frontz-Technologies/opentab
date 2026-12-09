@@ -1,9 +1,15 @@
 // AI chat: streamed replies, stream errors and the approve/reject card for
 // write tools. The server answers from a scripted mock model
 // (OPENTAB_E2E_MOCK_MODEL=1, set in playwright.config.ts and e2e.yml); the
-// marker in the prompt picks the script. No real model key is involved.
+// marker in the prompt picks the script. No real model key is involved: the
+// spec saves a dummy key for its own organisation on the AI settings page.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
+import {
+  ensureLoggedIn,
+  loginTestUser,
+  registerTestUser,
+  saveDummyAiKey,
+} from "./helpers";
 
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
 
@@ -43,6 +49,7 @@ test.describe("AI chat streaming", () => {
     } catch {
       await loginTestUser(page);
     }
+    await saveDummyAiKey(page);
     session = await page.context().cookies();
     await page.close();
   });

@@ -1,7 +1,18 @@
 import { z } from "zod";
+import { parseXsdAmount } from "./xsd-numbers";
 
-/** AADE `AmountType`: non-negative, at most 2 fraction digits, 15 digits. */
-export const amountString = z.string().regex(/^\d{1,13}(\.\d{1,2})?$/);
+/**
+ * AADE `AmountType`, read as the official schema defines it (see
+ * `xsd-numbers.ts`). A failure carries only a reason code in its message,
+ * never the value. Starts from `z.unknown()` so an absent element gets the
+ * `missing` reason instead of a type error. Add `.optional()` where the element may be absent.
+ */
+export const amountString = z.unknown().transform((value, ctx) => {
+  const result = parseXsdAmount(value);
+  if (result.ok) return result.value;
+  ctx.addIssue({ code: "custom", message: result.reason });
+  return z.NEVER;
+});
 
 /** Quantities and exchange rates: decimal, kept as the exact text. */
 export const decimalString = z.string().regex(/^\d{1,15}(\.\d{1,8})?$/);

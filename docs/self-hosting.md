@@ -1,7 +1,8 @@
 # Self-host OpenTab
 
 Use the root `docker-compose.yml`. It starts PostgreSQL, Redis and the PDF
-renderer (Gotenberg), then runs a one-shot `db-sync` to apply the schema. The web
+renderer (Gotenberg), then runs a one-shot `db-sync` to apply the database
+migrations. The web
 service and background worker use the same OpenTab image.
 
 ## Configure the stack
@@ -153,8 +154,10 @@ root `docker-compose.yml`:
 - GlitchTip runs only with `--profile monitoring`, and its port is published on
   `127.0.0.1:8000`. After the upgrade, remove the old container, which the new
   file no longer manages: `docker compose rm -sf glitchtip`.
-- Schema sync has no force path. A change that would lose data stops
-  `db-sync` with an error and the stack does not start. See
+- `db-sync` applies the committed migrations in one transaction. A migration
+  that fails leaves the schema as it was and the stack does not start. A
+  database first created by the old `db:push` setup has no migration history:
+  `db-sync` refuses it with an "already exists" error. See
   [Upgrade and rollback](#upgrade-and-rollback).
 - `OPENTAB_PULL_POLICY` is new (default `always`).
 - The old production files in `docker/` are gone (`Dockerfile`,
@@ -187,9 +190,9 @@ root `docker-compose.yml`:
    Check sign-in, a known invoice and its PDF, and an existing receipt.
 3. If the database is still compatible with the previous release, restore the
    previous Compose files and image digest, then run `docker compose up -d --wait`.
-   If `db-sync` refuses a schema change, inspect its logs before retrying: it
-   stops within seconds at a prompt it cannot answer, prints what would be lost,
-   and exits with an error. Do not force a destructive schema change to roll back. Restore the pre-upgrade
+   If `db-sync` fails, inspect its logs before retrying: the failing migration
+   is rolled back and the schema is as it was. If a migration already applied
+   changed the schema, the earlier image cannot run on it: restore the pre-upgrade
    backup into a **fresh** instance using the earlier image and original keys,
    verify it, and switch the proxy when ready. Changes after the backup will
    be absent from that instance. Keep the upgraded volumes for diagnosis.

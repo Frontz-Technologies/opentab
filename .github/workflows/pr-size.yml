@@ -1,0 +1,33 @@
+name: PR Size
+
+# Its own workflow so that a label or a new base re-runs only this check,
+# not the lint, test and e2e jobs.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, edited]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    name: PR size
+    runs-on: ubuntu-latest
+    # Skipped only for the size-approved label. Older pull requests are checked
+    # too: a stack can reuse an old number. Every edit runs it: a skipped run
+    # would hide a failed one.
+    if: >-
+      !contains(github.event.pull_request.labels.*.name, 'size-approved')
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Count lines of code against the base
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash scripts/pr-size.sh "origin/$BASE_REF"

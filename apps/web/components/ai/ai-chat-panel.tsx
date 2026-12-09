@@ -32,14 +32,14 @@ export function AiChatPanel() {
           className={cn(
             "border-on-surface/10 bg-surface-container/90 p-0 backdrop-blur-[24px]",
             isMobile
-              ? "h-[80vh] rounded-t-2xl border-t"
+              ? "rounded-t-2xl border-t data-[side=bottom]:h-[80dvh] data-[side=bottom]:max-h-dvh"
               : "w-full border-l sm:max-w-[420px]",
           )}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t("title")}</SheetTitle>
           </SheetHeader>
-          <div className="flex h-full flex-col">
+          <div className="flex h-full min-h-0 flex-col">
             <AiChatHeader />
             <AiChatMessages />
             <AiChatInput />

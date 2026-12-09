@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   BarChart3,
+  FileStack,
   FileText,
+  FolderArchive,
   MoreHorizontal,
   Package,
   RefreshCw,
@@ -27,10 +29,12 @@ type MoreItem =
   | { icon: LucideIcon; literalLabel: string; href: string };
 
 const baseItems: MoreItem[] = [
+  { icon: FileStack, labelKey: "documents", href: "/documents" },
   { icon: Package, labelKey: "products", href: "/products" },
   { icon: Undo2, labelKey: "creditNotes", href: "/credit-notes" },
   { icon: FileText, labelKey: "quotes", href: "/quotes" },
   { icon: BarChart3, labelKey: "reports", href: "/reports" },
+  { icon: FolderArchive, labelKey: "accountant", href: "/accountant" },
   { icon: Settings, labelKey: "settings", href: "/settings" },
 ];
 
@@ -69,7 +73,7 @@ export function MobileMoreSheet({ integrationNav }: MobileMoreSheetProps) {
       >
         <MoreHorizontal className="h-[22px] w-[22px]" />
         <span
-          className={`font-label text-[10px] uppercase tracking-wider leading-none ${
+          className={`font-label text-[10px] max-[359px]:text-[9px] max-[359px]:tracking-tight uppercase tracking-wider leading-none ${
             isActive ? "font-bold" : ""
           }`}
         >
