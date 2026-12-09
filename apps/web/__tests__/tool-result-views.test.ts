@@ -1,4 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import {
+  connectorSyncStates,
+  expenseCategories,
+  organisations,
+} from "@opentab/db/schema";
+import { seedExpense } from "./helpers/documents-fixtures";
 import { catalogueTools, runCatalogueTool } from "@/lib/tool-catalogue";
 import { TOOL_CARDS } from "@/components/ai/tool-results";
 import {
@@ -38,6 +45,36 @@ describe("result card contract", () => {
       total: "120.00",
       dueDate: "2026-07-10",
     });
+    // Rows for the list fields of the cards: a categorised expense, an
+    // expense with a problem (no receipt), a connector, a registered business.
+    await db
+      .update(organisations)
+      .set({
+        countryCode: "GR",
+        vatRegistered: true,
+        taxSettings: {
+          entityType: "freelancer",
+          efkaCategory: 3,
+          isFirstYear: false,
+        },
+      })
+      .where(eq(organisations.id, ORG_A));
+    const [category] = await db
+      .insert(expenseCategories)
+      .values({
+        orgId: ORG_A,
+        groupCode: "software",
+        code: "sw",
+        name: "Software",
+      })
+      .returning();
+    await seedExpense(db, ORG_A, { categoryId: category.id });
+    await seedExpense(db, ORG_A, {});
+    await db.insert(connectorSyncStates).values({
+      orgId: ORG_A,
+      connector: "mailbox:box-1",
+      lastSuccessAt: new Date("2026-07-14T12:00:00Z"),
+    });
   });
 
   afterAll(async () => {
@@ -49,7 +86,7 @@ describe("result card contract", () => {
     for (const name of Object.keys(TOOL_CARDS)) expect(names).toContain(name);
   });
 
-  // The VAT and tax set-aside cards come in the next PR.
+  // These tools have no card yet; their results show the plain card.
   const WITHOUT_CARD = ["get_vat_position", "get_tax_set_aside"];
   const withCard = catalogueTools
     .map((t) => t.name)
@@ -59,6 +96,23 @@ describe("result card contract", () => {
     const missing = withCard.filter((name) => !Object.hasOwn(TOOL_CARDS, name));
     expect(missing).toEqual([]);
   });
+
+  it.each([
+    ["get_expense_breakdown", "categories"],
+    ["list_expense_exceptions", "expenses"],
+    ["get_sync_status", "connectors"],
+  ])(
+    "%s has rows in %s, so the card reads real row fields",
+    async (name, key) => {
+      const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {
+        period: "this_year",
+      });
+      expect((output as Record<string, unknown[]>)[key].length).toBeGreaterThan(
+        0,
+      );
+      expect(TOOL_CARDS[name].view.safeParse(output).success).toBe(true);
+    },
+  );
 
   it.each(withCard)("%s output parses with its card view", async (name) => {
     const output = await runCatalogueTool(name, ctxFor(db, ORG_A), {

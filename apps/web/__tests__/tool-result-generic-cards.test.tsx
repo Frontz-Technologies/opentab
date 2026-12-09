@@ -207,6 +207,22 @@ describe("generic card", () => {
     expect(text).toContain("Shown as sent");
   });
 
+  it("prints the tool's figures: counts, row amounts and search amounts", () => {
+    const sy = show("get_sync_status", sync).container;
+    const figure = (c: HTMLElement, label: string) =>
+      [...c.querySelectorAll("dt")].find((dt) => dt.textContent === label)
+        ?.nextElementSibling?.textContent;
+    expect(figure(sy, "Connectors")).toBe("2");
+    expect(figure(sy, "With errors")).toBe("0");
+    expect(figure(sy, "Never synced")).toBe("1");
+    const ex = show("list_expense_exceptions", exceptions).container;
+    expect(figure(ex, "Expenses with a problem")).toBe("12");
+    expect(ex.textContent).toContain("50,50");
+    expect(show("search_documents", search).container.textContent).toContain(
+      "1.234,50",
+    );
+  });
+
   it("shows a document without an amount as a row with no figure", () => {
     const { container, errors } = show("search_documents", search);
     expect(errors).toEqual([]);
