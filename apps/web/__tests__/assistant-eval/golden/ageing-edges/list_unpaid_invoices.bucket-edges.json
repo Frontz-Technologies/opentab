@@ -1,0 +1,69 @@
+{
+  "tool": "list_unpaid_invoices",
+  "fixture": "ageing-edges",
+  "input": {},
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "UTC",
+  "expect": {
+    "totals": {
+      "outstanding": 1275,
+      "overdue": 1270,
+      "count": 8,
+      "overdueCount": 7
+    },
+    "ageing": [
+      {
+        "bucket": "not_due",
+        "minDaysOverdue": null,
+        "maxDaysOverdue": null,
+        "total": 5,
+        "count": 1
+      },
+      {
+        "bucket": "overdue_1_30",
+        "minDaysOverdue": 1,
+        "maxDaysOverdue": 30,
+        "total": 30,
+        "count": 2
+      },
+      {
+        "bucket": "overdue_31_60",
+        "minDaysOverdue": 31,
+        "maxDaysOverdue": 60,
+        "total": 120,
+        "count": 2
+      },
+      {
+        "bucket": "overdue_61_90",
+        "minDaysOverdue": 61,
+        "maxDaysOverdue": 90,
+        "total": 480,
+        "count": 2
+      },
+      {
+        "bucket": "overdue_over_90",
+        "minDaysOverdue": 91,
+        "maxDaysOverdue": null,
+        "total": 640,
+        "count": 1
+      },
+      {
+        "bucket": "no_due_date",
+        "minDaysOverdue": null,
+        "maxDaysOverdue": null,
+        "total": 0,
+        "count": 0
+      }
+    ],
+    "invoices": [
+      { "dueDate": "2026-04-15", "balance": 640, "daysOverdue": 91 },
+      { "dueDate": "2026-04-16", "balance": 320, "daysOverdue": 90 },
+      { "dueDate": "2026-05-15", "balance": 160, "daysOverdue": 61 },
+      { "dueDate": "2026-05-16", "balance": 80, "daysOverdue": 60 },
+      { "dueDate": "2026-06-14", "balance": 40, "daysOverdue": 31 },
+      { "dueDate": "2026-06-15", "balance": 20, "daysOverdue": 30 },
+      { "dueDate": "2026-07-14", "balance": 10, "daysOverdue": 1 },
+      { "dueDate": "2026-07-15", "balance": 5, "daysOverdue": 0 }
+    ]
+  }
+}

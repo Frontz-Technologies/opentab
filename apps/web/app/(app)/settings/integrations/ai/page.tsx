@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { AiSettingsForm } from "@/components/settings/ai-settings-form";
+import { AiPrivacyNotice } from "@/components/settings/ai-privacy-notice";
 import { getSession } from "@/lib/session";
 import { getAiSettings, getModelCapabilities } from "@/lib/ai/settings";
 import {
@@ -76,6 +77,7 @@ export default async function AiIntegrationPage() {
           deploymentBaseUrl={deploymentBaseUrl}
           baseUrlRejected={await isStoredBaseUrlRejected(settings?.baseUrl)}
         />
+        <AiPrivacyNotice keyFromEnv={keyFromEnv} showEuHint={!baseUrlFromEnv} />
       </main>
     </>
   );

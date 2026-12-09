@@ -241,6 +241,15 @@ describe("tool result cards", () => {
     expect(container.textContent).toContain("12,5%");
   });
 
+  it("leaves out the share line when the shares are null", () => {
+    const { container } = show("list_top_clients", {
+      ...clients(["A"]),
+      top1Share: null,
+      top3Share: null,
+    });
+    expect(container.textContent).not.toContain("Largest client");
+  });
+
   it("gives a client name that cleaned to nothing a fallback label", () => {
     const { container } = show("list_top_clients", clients(["", "​  "]));
     const rows = container.querySelectorAll("[data-testid='tool-bar-rows'] li");
