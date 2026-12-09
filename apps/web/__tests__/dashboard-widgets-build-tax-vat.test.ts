@@ -11,7 +11,10 @@ const vat = (over: Record<string, unknown> = {}) => ({
   status: "ok",
   period: { start: "2026-04-01", end: "2026-06-30", complete: false },
   figures: { netPayable: -120.5, direction: "credit" },
-  meta,
+  meta: {
+    ...meta,
+    caveats: [{ code: "carry_forward_not_modelled" }],
+  },
   ...over,
 });
 
@@ -26,6 +29,7 @@ describe("buildVatWidget", () => {
       periodStart: "2026-04-01",
       periodEnd: "2026-06-30",
       periodComplete: false,
+      carryForward: true,
       lastSynced: null,
       timeZone: "Europe/Athens",
     });
@@ -45,7 +49,7 @@ describe("buildVatWidget", () => {
   it("an unsupported country is unavailable", () => {
     expect(
       buildVatWidget(vat({ status: "unsupported_country", figures: null })),
-    ).toEqual({ id: "vat", state: "unavailable" });
+    ).toEqual({ id: "vat", state: "unavailable", reason: "unsupported" });
   });
 
   it.each([null, vat({ figures: null }), vat({ period: {} })])(
@@ -84,16 +88,20 @@ describe("buildTaxWidget", () => {
   });
 
   it.each([
-    "entity_not_supported",
-    "rules_not_available",
-    "currency_not_supported",
-    "unsupported_country",
-  ])("%s is unavailable, never a number", (status) => {
-    expect(buildTaxWidget(tax({ status, scenarios: null }))).toEqual({
-      id: "tax",
-      state: "unavailable",
-    });
-  });
+    ["entity_not_supported", "entity"],
+    ["rules_not_available", "no_rules"],
+    ["currency_not_supported", "currency"],
+    ["unsupported_country", "unsupported"],
+  ])(
+    "%s is unavailable with its own reason, never a number",
+    (status, reason) => {
+      expect(buildTaxWidget(tax({ status, scenarios: null }))).toEqual({
+        id: "tax",
+        state: "unavailable",
+        reason,
+      });
+    },
+  );
 
   it.each([null, tax({ scenarios: null }), tax({ status: "other" })])(
     "an unreadable result is an error card (%j)",

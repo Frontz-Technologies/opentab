@@ -386,7 +386,12 @@
         "overdue": "{count, plural, =0 {Nothing overdue} other {# overdue}} ({total})",
         "question": "Which invoices are unpaid, and which of them are overdue?"
       },
-      "unavailable": "Not available for your country or business type yet",
+      "unavailable": {
+        "unsupported": "Not available for your country yet",
+        "entity": "The estimate covers freelancers only",
+        "no_rules": "No tax rules for this year are available yet",
+        "currency": "The estimate needs your books in euro"
+      },
       "setup": {
         "not_vat_registered": "You are not set as VAT registered. Set your VAT status to see your VAT position.",
         "tax_profile_missing": "Add your tax profile to see an estimate.",
@@ -399,12 +404,12 @@
         "credit": "Credit for {start} to {end}",
         "zero": "Nothing to pay for {start} to {end}",
         "open": "Period still open",
-        "question": "What is my VAT position for the current period, and what is it based on?"
+        "question": "What is my VAT position for the current period, and what is it based on?",
+        "carryForward": "Credit carried forward from earlier periods and VAT already paid are not included"
       },
       "tax": {
         "title": "Tax and pension",
-        "period": "Estimate",
-        "statement": "Year to date. Rough planning figure, not tax advice",
+        "statement": "Estimate, year to date. A rough planning figure, not tax advice. It uses tax rules not reviewed by an accountant and only what is recorded in OpenTab. Check it with your accountant before you move money",
         "question": "How much should I set aside for tax and pension so far this year, and how is it worked out?"
       }
     },

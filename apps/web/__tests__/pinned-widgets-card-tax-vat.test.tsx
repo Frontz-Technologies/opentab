@@ -28,12 +28,14 @@ describe("PinnedWidgets, tax and VAT", () => {
         periodStart: "2026-04-01",
         periodEnd: "2026-06-30",
         periodComplete: false,
+        carryForward: true,
         lastSynced: null,
         timeZone: "UTC",
       },
     ]);
     expect(screen.getByText(/Credit for/)).toBeTruthy();
     expect(screen.getByText("Period still open")).toBeTruthy();
+    expect(screen.getByText(/Credit carried forward/)).toBeTruthy();
     expect(screen.getByTestId("kpi-value").textContent).not.toContain("-");
   });
 
@@ -48,8 +50,8 @@ describe("PinnedWidgets, tax and VAT", () => {
         timeZone: "UTC",
       },
     ]);
-    expect(screen.getByText(/Tax and pension · Estimate/)).toBeTruthy();
-    expect(screen.getByText(/not tax advice/)).toBeTruthy();
+    expect(screen.getByText(/^Estimate, year to date/)).toBeTruthy();
+    expect(screen.getByText(/not reviewed by an accountant/)).toBeTruthy();
   });
 
   it("setup states give the reason and a link to settings, with no number", () => {
@@ -76,7 +78,7 @@ describe("PinnedWidgets, tax and VAT", () => {
   });
 
   it("an unavailable widget says so", () => {
-    show([{ id: "tax", state: "unavailable" }]);
-    expect(screen.getByText(/Not available for your country/)).toBeTruthy();
+    show([{ id: "tax", state: "unavailable", reason: "currency" }]);
+    expect(screen.getByText(/needs your books in euro/)).toBeTruthy();
   });
 });

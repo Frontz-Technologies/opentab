@@ -45,7 +45,9 @@ function PinnedWidgetCard({ widget }: { widget: PinnedWidget }) {
         <p className="mt-4 text-sm text-on-surface-variant">
           {widget.state === "needs_setup"
             ? t(`setup.${widget.reason}`)
-            : t(widget.state === "unavailable" ? "unavailable" : "error")}
+            : widget.state === "unavailable"
+              ? t(`unavailable.${widget.reason}`)
+              : t("error")}
         </p>
         {widget.state === "needs_setup" && (
           <Link
@@ -122,6 +124,11 @@ function PinnedWidgetCard({ widget }: { widget: PinnedWidget }) {
                   {t("vat.open")}
                 </p>
               )}
+              {widget.carryForward && (
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  {t("vat.carryForward")}
+                </p>
+              )}
               {footer}
             </>
           }
@@ -134,7 +141,7 @@ function PinnedWidgetCard({ widget }: { widget: PinnedWidget }) {
     return (
       <div data-testid="widget-tax" className="min-w-0">
         <KpiCard
-          label={`${t("tax.title")} · ${t("tax.period")}`}
+          label={t("tax.title")}
           value={money(widget.setAside)}
           icon={PiggyBank}
           changePercent={null}

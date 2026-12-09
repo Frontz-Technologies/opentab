@@ -58,7 +58,7 @@ test("the dashboard shows the revenue and unpaid widgets with their basis", asyn
   await expect(unpaid).toContainText("Nothing overdue");
 });
 
-test("a new account sees tax and VAT set-up lines, never a made-up number", async ({
+test("a new account sees no tax or VAT figure, only why", async ({
   page,
   account,
   gotoReady,
@@ -66,14 +66,15 @@ test("a new account sees tax and VAT set-up lines, never a made-up number", asyn
   await setUp(page, account);
   await gotoReady("/dashboard");
   const tax = page.getByTestId("widget-tax");
-  // No business type is set, so the estimate is never given. Which line
-  // shows depends on the tax rules held for the current year.
-  await expect(tax).toContainText(
-    /Add your tax profile|Not available for your country/,
-    { timeout: 15000 },
-  );
+  // A new account has no country yet, so there is no tax or VAT estimate
+  // for it. The set-up lines are covered in unit tests.
+  await expect(tax).toContainText("Not available for your country", {
+    timeout: 15000,
+  });
   await expect(tax.getByTestId("kpi-value")).toHaveCount(0);
-  await expect(page.getByTestId("widget-vat")).toBeVisible();
+  const vat = page.getByTestId("widget-vat");
+  await expect(vat).toContainText("Not available for your country");
+  await expect(vat.getByTestId("kpi-value")).toHaveCount(0);
 });
 
 test("no sideways scroll at 375 px", async ({ page, account, gotoReady }) => {

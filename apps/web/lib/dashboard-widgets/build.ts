@@ -37,6 +37,8 @@ export type PinnedWidget =
       periodEnd: string;
       /** False until the last day of the VAT period has passed. */
       periodComplete: boolean;
+      /** Credit from earlier periods is not subtracted from the amount. */
+      carryForward: boolean;
       lastSynced: string | null;
       timeZone: string;
     }
@@ -57,7 +59,11 @@ export type PinnedWidget =
       href: string;
     }
   /** The tool has no rules for this country, business type or currency yet. */
-  | { id: "vat" | "tax"; state: "unavailable" }
+  | {
+      id: "vat" | "tax";
+      state: "unavailable";
+      reason: "unsupported" | "entity" | "no_rules" | "currency";
+    }
   | { id: PinnedWidgetId; state: "error" };
 
 export type PinnedWidgetId = "revenue" | "unpaid" | "vat" | "tax";
@@ -136,7 +142,7 @@ const vatOutput = z.object({
       direction: z.enum(["payable", "credit", "zero"]),
     })
     .nullable(),
-  meta,
+  meta: meta.extend({ caveats: z.array(z.object({ code: z.string() })) }),
 });
 
 /** VAT widget from a `get_vat_position` result. */
@@ -153,7 +159,7 @@ export function buildVatWidget(output: unknown): PinnedWidget {
     };
   }
   if (status === "unsupported_country") {
-    return { id: "vat", state: "unavailable" };
+    return { id: "vat", state: "unavailable", reason: "unsupported" };
   }
   if (!figures) return { id: "vat", state: "error" };
   return {
@@ -165,6 +171,9 @@ export function buildVatWidget(output: unknown): PinnedWidget {
     periodStart: period.start,
     periodEnd: period.end,
     periodComplete: period.complete,
+    carryForward: m.caveats.some(
+      (c) => c.code === "carry_forward_not_modelled",
+    ),
     lastSynced: m.lastSynced,
     timeZone: m.timeZone,
   };
@@ -185,6 +194,13 @@ const taxOutput = z.object({
   meta,
 });
 
+const UNAVAILABLE_REASON = {
+  unsupported_country: "unsupported",
+  entity_not_supported: "entity",
+  rules_not_available: "no_rules",
+  currency_not_supported: "currency",
+} as const;
+
 /** Tax set-aside widget from a `get_tax_set_aside` result; always an estimate. */
 export function buildTaxWidget(output: unknown): PinnedWidget {
   const parsed = taxOutput.safeParse(output);
@@ -198,7 +214,13 @@ export function buildTaxWidget(output: unknown): PinnedWidget {
       href: SETTINGS_HREF,
     };
   }
-  if (status !== "ok") return { id: "tax", state: "unavailable" };
+  if (status !== "ok") {
+    return {
+      id: "tax",
+      state: "unavailable",
+      reason: UNAVAILABLE_REASON[status],
+    };
+  }
   if (!scenarios) return { id: "tax", state: "error" };
   return {
     id: "tax",
