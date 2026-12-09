@@ -43,6 +43,9 @@ const trustedProxies = readTrustedProxies(process.env.TRUSTED_PROXIES);
 // Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
 const mcpOptions = mcpAuthOptions();
 
+const mcpDisabledPaths: string[] =
+  "disabledPaths" in mcpOptions ? (mcpOptions.disabledPaths as string[]) : [];
+
 export const auth = betterAuth({
   // APP_URL is set at container runtime and is also used for reset links
   // created by the owner provisioning command, which has no HTTP request.
@@ -52,8 +55,11 @@ export const auth = betterAuth({
   trustedOrigins: deriveTrustedOrigins,
   // Disable the HTTP endpoint while keeping auth.api.signUpEmail available
   // to the in-process owner provisioning command.
-  disabledPaths:
-    process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : undefined,
+  // Keeps the paths MCP turns off (`/token`) instead of replacing them.
+  disabledPaths: [
+    ...mcpDisabledPaths,
+    ...(process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : []),
+  ],
   advanced: {
     ipAddress: {
       // In local-only mode no request headers are trusted. Better Auth uses

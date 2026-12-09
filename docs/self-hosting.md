@@ -106,7 +106,8 @@ books.example.com {
 }
 ```
 
-Set `APP_URL=https://books.example.com` in `.env`, then run
+Set `APP_URL=https://books.example.com` and `TRUSTED_PROXIES=127.0.0.1` in
+`.env` (without it, every visitor shares one sign-in rate limit), then run
 `docker compose up -d --wait` to apply the change. Browser auth requests use the
 browser's origin; OpenTab uses `APP_URL` for password-reset links and to set
 Secure session cookies. From another device, verify that the HTTPS site opens
