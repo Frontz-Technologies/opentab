@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isPackageExpired } from "@/lib/accountant-package";
 import {
   formatFileSize,
+  formatUserDate,
   formatUserDateTime,
   type UserFormatPrefs,
 } from "@/lib/user-format";
@@ -62,7 +63,7 @@ function RowActions({
       <div className="flex flex-col gap-1">
         <p className="text-xs text-on-surface-variant">
           {t("expiredHint", {
-            date: pkg.expiresAt ? pkg.expiresAt.toISOString().slice(0, 10) : "",
+            date: pkg.expiresAt ? formatUserDate(pkg.expiresAt, format) : "",
           })}
         </p>
         <BuildButton
