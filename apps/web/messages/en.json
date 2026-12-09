@@ -145,6 +145,7 @@
         },
         "unpaid": {
           "title": "Unpaid invoices",
+          "asOf": "As of {date}",
           "summary": "{count, plural, one {# invoice} other {# invoices}}, {overdueCount} overdue ({overdue})",
           "due": "due {date}",
           "noDue": "no due date",

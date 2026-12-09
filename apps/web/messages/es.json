@@ -145,6 +145,7 @@
         },
         "unpaid": {
           "title": "Facturas impagadas",
+          "asOf": "A fecha de {date}",
           "summary": "{count, plural, one {# factura} other {# facturas}}, {overdueCount} vencidas ({overdue})",
           "due": "vence {date}",
           "noDue": "sin fecha de vencimiento",

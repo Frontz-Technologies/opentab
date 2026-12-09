@@ -17,7 +17,7 @@ export function ClientsCard({ data }: { data: z.output<typeof clientsView> }) {
     label: labelOrFallback(c.name, t("unnamedClient")),
     value: c.total,
   }));
-  if (data.otherTotal > 0) {
+  if (data.otherTotal !== 0) {
     rows.push({ label: t("clients.other"), value: data.otherTotal });
   }
 

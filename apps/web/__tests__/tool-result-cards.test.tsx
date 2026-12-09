@@ -28,6 +28,7 @@ function meta(over: Record<string, unknown> = {}) {
   return {
     currency: "EUR",
     timeZone: "Europe/Athens",
+    asOfDate: "2026-07-15",
     basis: { dateField: "issue_date", amounts: "gross_incl_vat" },
     sources: [],
     sourceCount: 3,
@@ -150,6 +151,26 @@ describe("tool result cards", () => {
     expect(container.textContent).toContain("No connected source has synced");
   });
 
+  it("clients card prints the tool's total, shares and one bar row per client", () => {
+    const { container } = show("list_top_clients", clients(["A", "B"]));
+    const text = container.textContent ?? "";
+    expect(text).toContain("1.000,00");
+    expect(text).toContain("10%");
+    expect(text).toContain("30%");
+    expect(
+      container.querySelectorAll("[data-testid='tool-bar-rows'] li"),
+    ).toHaveLength(2);
+  });
+
+  it("clients card shows the rest as one row and hides it when it is zero", () => {
+    const base = clients(["A"]);
+    const withOther = show("list_top_clients", { ...base, otherTotal: 250 });
+    expect(withOther.container.textContent).toContain("Other clients");
+    expect(withOther.container.textContent).toContain("250,00");
+    const without = show("list_top_clients", base);
+    expect(without.container.textContent).not.toContain("Other clients");
+  });
+
   it("gives a client name that cleaned to nothing a fallback label", () => {
     const { container } = show("list_top_clients", clients(["", "​  "]));
     expect(container.textContent).toContain("Unnamed client");
@@ -166,6 +187,25 @@ describe("tool result cards", () => {
     );
     expect(hrefs).toEqual([`/contacts/${ID}`]);
     expect(container.textContent).toContain(hostile.slice(0, 20));
+  });
+
+  it("unpaid card prints the tool's totals and the ageing bucket names", () => {
+    const { container } = show("list_unpaid_invoices", unpaid);
+    const text = container.textContent ?? "";
+    expect(text).toContain("As of Jul 15, 2026");
+    expect(text).toContain("500,00");
+    expect(text).toContain("200,00");
+    expect(text).toContain("Not due");
+    expect(text).toContain("300,00");
+  });
+
+  it("unpaid card counts the invoices not shown from the total, not the page", () => {
+    const { container } = show("list_unpaid_invoices", {
+      ...unpaid,
+      totals: { ...unpaid.totals, count: 9 },
+      page: { total: 2 },
+    });
+    expect(container.textContent).toContain("8 more invoices not shown");
   });
 
   it("unpaid card shows ageing bars, rows with fallbacks and a link by uuid", () => {
@@ -233,6 +273,11 @@ describe("labels", () => {
     ["", "Unnamed"],
     ["  ", "Unnamed"],
     ["​‏", "Unnamed"],
+    ["\u3164", "Unnamed"],
+    ["\u00ad", "Unnamed"],
+    ["\u034f", "Unnamed"],
+    ["\u180e", "Unnamed"],
+    [" \u3164 \u034f ", "Unnamed"],
     [null, "Unnamed"],
     [" Acme ", "Acme"],
   ])("labelOrFallback(%j)", (name, expected) => {
