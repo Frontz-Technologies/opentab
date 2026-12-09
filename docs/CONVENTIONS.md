@@ -516,8 +516,10 @@ const t = useTranslations("invoices");
 - **Never force push.** If you need to rewrite history, discuss first.
 - **Never push to `main` directly** (during initial development this may be relaxed, but feature work should use branches).
 - **Feature branches:** `feature/<N>-<short-description>` where `N` is the issue number.
-- **Branch off `main`**, rebase onto `main` before opening a PR.
-- **Squash or clean up commits** before merging — the `main` history should read like a changelog of features, not a stream of WIP saves.
+- **Branch off `main`.** Bring a branch up to date by merging `main` into it, never by rebasing and force pushing.
+- **Merge through the queue.** Press "Merge when ready" on a green PR. The queue combines it with the latest `main` and the PRs ahead of it, runs the required checks on that result, and merges it with a merge commit, so a PR that passed alone but breaks on the new `main` never lands. A PR that fails in the queue leaves it; fix it and queue it again.
+- **Stacked PRs.** A PR built on another PR uses that PR's branch as its base. When the parent changes, run `scripts/sync-stack.sh <pr>...` with the stack's PR numbers, bottom first: GitHub merges each base into its PR and the script waits for each one to catch up. It stops at the first conflict. After `main` changed `.github/workflows`, the token needs the `workflow` scope once: `gh auth refresh -s workflow`.
+- **Migrations.** New migration files are named with a timestamp, so two branches no longer claim the same number. CI runs `pnpm --filter @opentab/db db:check`, which fails when two migrations share one parent snapshot.
 - **PR titles** follow the same Conventional Commits format as commit messages.
 - **Small PRs.** One PR makes one change, in about 300 lines of code and 500 at most (tests, translations, migrations and generated files don't count). Split a bigger feature so that `main` works after every merge: make room, then schema, then logic, then the screen. A PR built on another PR uses that PR's branch as its base. A fix that would take a PR past 500 lines goes in a follow-up PR. `scripts/pr-size.sh` counts the lines, and CI fails above 500 unless the owner adds the `size-approved` label.
 - **Short text, full evidence.** A PR description, plan or comment fits on one screen, with a diagram where it explains faster than words. The evidence table with its screenshots is always complete and doesn't count. Logs and long lists go in a `<details>` block.
