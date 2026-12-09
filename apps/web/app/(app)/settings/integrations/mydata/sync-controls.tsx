@@ -94,7 +94,7 @@ export function SyncControls({ startDate, today }: Props) {
             type="button"
             variant="outline"
             disabled={pending || !valid || date === startDate}
-            className="h-auto whitespace-normal text-wrap"
+            className="h-auto max-w-full whitespace-normal"
             onClick={() => run(() => saveStartDate(date), t("startDateSaved"))}
           >
             {t("startDateSave")}

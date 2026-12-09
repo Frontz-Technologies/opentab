@@ -56,14 +56,14 @@ export function CategoryList({ groups, categories }: CategoryListProps) {
                   <div className="flex min-w-0 items-center gap-3">
                     {cat.color && (
                       <div
-                        className="w-3 h-3 rounded-full"
+                        className="w-3 h-3 shrink-0 rounded-full"
                         style={{ backgroundColor: cat.color }}
                       />
                     )}
                     <span className="min-w-0 truncate text-on-surface text-sm font-medium">
                       {cat.name}
                     </span>
-                    <span className="text-on-surface/40 text-xs font-mono">
+                    <span className="hidden text-on-surface/40 text-xs font-mono sm:inline">
                       {cat.code}
                     </span>
                     {cat.isDefault && (

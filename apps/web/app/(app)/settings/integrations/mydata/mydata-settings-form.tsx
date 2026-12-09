@@ -266,7 +266,7 @@ export function MyDataSettingsForm({
           <Button
             type="submit"
             disabled={isPending}
-            className="h-auto whitespace-normal text-wrap"
+            className="h-auto max-w-full whitespace-normal"
           >
             {t("save")}
           </Button>
