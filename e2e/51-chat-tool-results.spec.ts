@@ -232,6 +232,33 @@ test.describe("AI chat tool results", () => {
     });
   }
 
+  // The chat panel is narrow even on a wide screen: a figure and its "rough
+  // estimate" tag must each stay on one line there, never split mid-number.
+  for (const tool of ["get_vat_position", "get_tax_set_aside"]) {
+    test(`${tool} keeps every figure on one line at desktop width`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openChat(page);
+      await send(page, `[e2e:tool:${tool}] x`);
+
+      const card = page
+        .getByTestId("ai-assistant-message")
+        .last()
+        .getByTestId("tool-card");
+      await expect(card).toContainText("Source:");
+      const lines = await card.locator("dd span").evaluateAll((els) =>
+        els.map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        }),
+      );
+      expect(lines.length).toBeGreaterThan(0);
+      for (const n of lines) expect(n).toBe(1);
+    });
+  }
+
   test("a failing tool shows one neutral line and no error text", async ({
     page,
   }) => {
