@@ -1685,5 +1685,13 @@
     "invalidBody": "Go back to the app and start the connection again.",
     "forbiddenTitle": "Your role cannot connect apps",
     "forbiddenBody": "Only owners, admins and accountants can connect an app. Ask an owner of your organisation."
+  },
+  "accountantShare": {
+    "email": {
+      "subject": "Documents shared by {company} for {period}",
+      "intro": "{company} shared the documents for {period} with you.",
+      "validUntil": "The link works until {date}.",
+      "passwordNote": "The password was sent to you separately."
+    }
   }
 }
