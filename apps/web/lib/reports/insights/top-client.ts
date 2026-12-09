@@ -9,7 +9,9 @@ export function topClientInsight(ctx: InsightContext): InsightCard | null {
     id: "top-client",
     type: "info",
     icon: "User",
-    title: "High client concentration",
-    description: `${top.displayName} accounts for ${pct.toFixed(0)}% of your revenue.`,
+    titleKey: "topClientTitle",
+    descriptionKey: "topClientDescription",
+    values: { client: top.displayName },
+    percent: { percent: pct },
   };
 }

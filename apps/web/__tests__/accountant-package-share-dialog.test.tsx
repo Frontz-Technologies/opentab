@@ -10,7 +10,8 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-const { createMock, revokeMock, refreshMock } = vi.hoisted(() => ({
+const { createMock, revokeMock, refreshMock, emailMock } = vi.hoisted(() => ({
+  emailMock: vi.fn(),
   createMock: vi.fn(),
   revokeMock: vi.fn(),
   refreshMock: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/accountant/share-actions", () => ({
   createShareLink: createMock,
   revokeShareLink: revokeMock,
-  emailShareLink: vi.fn(),
+  emailShareLink: emailMock,
   getShareActivity: vi.fn().mockResolvedValue({ success: true, events: [] }),
 }));
 
@@ -38,10 +39,16 @@ const created = {
   privateHost: false,
 };
 
+const format = {
+  dateFormat: "DD/MM/YYYY",
+  numberFormat: "eu",
+  timeZone: "Europe/Athens",
+} as const;
+
 function renderDialog(sharedUntil: string | null = null) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <ShareDialog packageId="p-1" sharedUntil={sharedUntil} />
+      <ShareDialog packageId="p-1" sharedUntil={sharedUntil} format={format} />
     </NextIntlClientProvider>,
   );
   fireEvent.click(screen.getByTestId("share-open"));
@@ -117,5 +124,56 @@ describe("ShareDialog keeps the one-time password", () => {
   it("warns that a new link stops the old one", () => {
     renderDialog("2026-04-10T10:00:00.000Z");
     expect(document.body.textContent).toContain("stops the old link");
+  });
+
+  it("writes the end of the link in the user's date format and time zone", () => {
+    // 22:30 UTC on 10 April is already 11 April in Athens.
+    renderDialog("2026-04-10T22:30:00.000Z");
+    expect(screen.getByTestId("share-open").textContent).toContain(
+      "11/04/2026",
+    );
+  });
+
+  it("sends the email only after a second, explicit confirmation", async () => {
+    createMock.mockResolvedValue({ ...created, emailAvailable: true });
+    emailMock.mockResolvedValue({ success: true });
+    renderDialog();
+    fireEvent.click(screen.getByTestId("share-create"));
+    await screen.findByTestId("share-password-value");
+
+    fireEvent.change(screen.getByTestId("share-email-input"), {
+      target: { value: "acc@example.test" },
+    });
+    fireEvent.click(screen.getByTestId("share-email-send"));
+    expect(emailMock).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(
+      "Send the link to acc@example.test?",
+    );
+
+    fireEvent.click(screen.getByTestId("share-email-confirm"));
+    await screen.findByText(en.accountantShare.dialog.emailSent);
+    expect(emailMock).toHaveBeenCalledTimes(1);
+    expect(emailMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipient: "acc@example.test",
+        confirmed: true,
+      }),
+    );
+  });
+
+  it("shows the limit text when the email is refused", async () => {
+    createMock.mockResolvedValue({ ...created, emailAvailable: true });
+    emailMock.mockResolvedValue({ success: false, error: "packageLimit" });
+    renderDialog();
+    fireEvent.click(screen.getByTestId("share-create"));
+    await screen.findByTestId("share-password-value");
+    fireEvent.change(screen.getByTestId("share-email-input"), {
+      target: { value: "acc@example.test" },
+    });
+    fireEvent.click(screen.getByTestId("share-email-send"));
+    fireEvent.click(screen.getByTestId("share-email-confirm"));
+    expect(
+      await screen.findByText(en.accountantShare.dialog.error.packageLimit),
+    ).toBeTruthy();
   });
 });

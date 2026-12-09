@@ -8,8 +8,35 @@
 export {
   createDraftExpense,
   createDraftExpenseInputSchema,
+  insertDraftExpense,
+  prepareDraftExpense,
+  replaceExpenseLines,
 } from "./draft-expenses";
-export type { CreateDraftExpenseInput } from "./draft-expenses";
-export { storeSourceFile, getFile, isMissingFileError } from "./file-storage";
+export type {
+  CreateDraftExpenseInput,
+  DraftExpenseOptions,
+  PreparedDraftExpense,
+} from "./draft-expenses";
+export { negatePreparedExpense } from "./negate-draft";
+export { matchSupplier } from "./supplier-matching";
+export {
+  storeSourceFile,
+  getFile,
+  deleteSourceFile,
+  isMissingFileError,
+} from "./file-storage";
+export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
+export type {
+  ExtractedExpenseData,
+  ExtractedDocumentType,
+} from "./ai-extraction";
 export { lockExpense } from "./lock-expense";
 export type { ExpenseTx } from "./lock-expense";
+export {
+  addFileToExpense,
+  attachStoredFile,
+  removeFileFromExpense,
+} from "./expense-files";
+export type { AddFileResult } from "./expense-files";
+export { MAX_RECEIPT_BYTES, checkReceiptFile } from "./file-checks";
+export { ensureCategoriesSeeded } from "./category-seed";

@@ -10,11 +10,11 @@ description: Runs the project's checks (format, lint, typecheck, unit tests) bef
 ```
 pnpm format:check
 pnpm check
-pnpm lint:count --exact
+pnpm lint:count
 node scripts/quality-gate.mjs
 ```
 
-`pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. `pnpm lint:count --exact` is the lint ratchet: it fails when warnings drop below the `--max-warnings` ceiling and prints the number to set. `node scripts/quality-gate.mjs` is the CI gate on changed files (see "Quality reports"): it compares your commits with `origin/main`, so commit first and fetch if `origin/main` is old. If formatting fails, run `pnpm format` and run all four again.
+`pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. `pnpm lint:count` fails when warnings go above the `--max-warnings` ceiling. `node scripts/quality-gate.mjs` is the CI gate on changed files (see "Quality reports"): it compares your commits with `origin/main`, so commit first and fetch if `origin/main` is old. If formatting fails, run `pnpm format` and run all four again.
 
 ## Workflow
 
@@ -22,7 +22,7 @@ node scripts/quality-gate.mjs
 2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
 3. Run again until all pass. Work is only done when they pass.
 
-`pnpm lint:count` prints one line with the warning and error counts against the `--max-warnings` ceiling (`--by-rule` adds counts per rule) and exits 1 when over. Use it to see how close lint is to the ceiling. CI runs it with `--exact` (`pnpm lint:count --exact`), which also fails when warnings are below the ceiling: a change that removes warnings lowers `--max-warnings` in `apps/web/package.json` to the printed number in the same PR.
+`pnpm lint:count` prints one line with the warning and error counts against the `--max-warnings` ceiling (`--by-rule` adds counts per rule) and exits 1 when over. Use it to see how close lint is to the ceiling. CI runs it the same way. Don't lower `--max-warnings` in a feature PR, even when it removes warnings: every open PR would then edit the same line and conflict after each merge. Lower it in a separate `chore:` PR, using the number `pnpm lint:count --exact` prints.
 
 ## Quality reports
 
@@ -32,7 +32,7 @@ node scripts/quality-gate.mjs
 
 - Unit tests use in-process PGlite and are slow on small machines. Stop dev servers and builds on the same machine before running them.
 - Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
-- CI skips "Lint, Test & Build" and "Playwright e2e" on pull requests that only change markdown or `docs/` (the `changes` job in `pr-check.yml` and `e2e.yml`, using `dorny/paths-filter`). Format and the docs-reference test always run.
+- CI skips "Lint, Test & Build" and "Playwright e2e" on pull requests that only change markdown or `docs/` (the `changes` job in `pr-check.yml` and `e2e.yml`, using `dorny/paths-filter`). Format and the docs-reference test always run. Both jobs also run on `main` after every merge, docs-only ones included.
 - CI runs `pnpm test -- --coverage` and fails below the thresholds in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts`; `pnpm check` does not measure coverage. After adding schema files or new modules, run `pnpm test -- --coverage` (slow, so not every time) and compare with the thresholds.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
 - Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.

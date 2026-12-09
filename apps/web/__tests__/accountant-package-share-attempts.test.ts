@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
@@ -187,7 +187,7 @@ describe("share password attempts", () => {
   });
 
   it("does not depend on the database session time zone", async () => {
-    await db.execute(`SET TIME ZONE 'Pacific/Auckland'` as never);
+    await db.execute(sql.raw("SET TIME ZONE 'America/Los_Angeles'"));
     try {
       expect((await attemptUnlock(token, password)).kind).toBe("unlocked");
       for (let i = 0; i < 5; i++) await attemptUnlock(token, "nope");
@@ -197,7 +197,7 @@ describe("share password attempts", () => {
       });
       expect((await attemptUnlock(token, password)).kind).toBe("unlocked");
     } finally {
-      await db.execute(`SET TIME ZONE 'UTC'` as never);
+      await db.execute(sql.raw("SET TIME ZONE 'UTC'"));
     }
   });
 });

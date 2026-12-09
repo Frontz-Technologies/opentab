@@ -3,6 +3,9 @@
 // `apps/web/lib/import/importers/*.ts`. The contract test in
 // `__tests__/import/preview-formatter-contract.test.ts` enforces this.
 
+import { localizeSeparators, type NumberFormat } from "@/lib/validation";
+import { readImportAmount } from "./core/amount";
+
 export interface CardShape {
   primary: string;
   secondary: string[];
@@ -32,23 +35,36 @@ export const PREVIEW_FIELD_TABLES = {
   AMOUNT_FIELDS,
 };
 
-function formatAmount(value: string, currencyCode?: string): string {
-  const num = Number(value);
-  if (Number.isNaN(num)) return value;
-  const formatted = num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+// Shows the number the import will save, in the user's number format. Text
+// that cannot be read as an amount is shown as typed: the import refuses it.
+function formatAmount(
+  value: string,
+  numberFormat: NumberFormat,
+  currencyCode?: string,
+): string {
+  const read = readImportAmount(value, 2, numberFormat);
+  if (read === null) return value;
+  const formatted = localizeSeparators(
+    Number(read).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+    numberFormat,
+  );
   return currencyCode ? `${formatted} ${currencyCode}` : formatted;
 }
 
-function pick(row: MappedRow, fields: string[]): string[] {
+function pick(
+  row: MappedRow,
+  fields: string[],
+  numberFormat: NumberFormat,
+): string[] {
   const out: string[] = [];
   for (const f of fields) {
     const v = row[f];
     if (!v) continue;
     if (AMOUNT_FIELDS.has(f)) {
-      out.push(formatAmount(v, row.currencyCode));
+      out.push(formatAmount(v, numberFormat, row.currencyCode));
     } else {
       out.push(v);
     }
@@ -66,7 +82,11 @@ function formatContactPrimary(row: MappedRow): string {
   return `${first} ${last}`.trim() || "(empty row)";
 }
 
-export function formatCard(entityKey: string, row: MappedRow): CardShape {
+export function formatCard(
+  entityKey: string,
+  row: MappedRow,
+  numberFormat: NumberFormat,
+): CardShape {
   const primaryFields = PRIMARY_FIELDS[entityKey];
   const secondaryFields = SECONDARY_FIELDS[entityKey];
 
@@ -83,9 +103,9 @@ export function formatCard(entityKey: string, row: MappedRow): CardShape {
   const primary =
     entityKey === "contacts"
       ? formatContactPrimary(row)
-      : pick(row, primaryFields).join(" · ") || "(empty row)";
+      : pick(row, primaryFields, numberFormat).join(" · ") || "(empty row)";
 
-  const secondary = pick(row, secondaryFields);
+  const secondary = pick(row, secondaryFields, numberFormat);
 
   return { primary, secondary };
 }

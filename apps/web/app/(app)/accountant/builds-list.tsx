@@ -2,6 +2,12 @@ import { getTranslations } from "next-intl/server";
 import type { AccountantPackage } from "@opentab/db/schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isPackageExpired } from "@/lib/accountant-package";
+import {
+  formatFileSize,
+  formatUserDate,
+  formatUserDateTime,
+  type UserFormatPrefs,
+} from "@/lib/user-format";
 import { BuildButton } from "./build-button";
 import { ShareDialog } from "./share-dialog";
 
@@ -18,17 +24,6 @@ const STATUS_KEY: Record<string, string> = {
   failed: "statusFailed",
   expired: "statusExpired",
 };
-
-function formatSize(bytes: number | null): string {
-  if (bytes === null) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function formatCreated(date: Date): string {
-  return date.toISOString().slice(0, 16).replace("T", " ");
-}
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
@@ -54,19 +49,21 @@ function RowActions({
   t,
   sharedUntil,
   canShare,
+  format,
 }: {
   pkg: AccountantPackage;
   status: string;
   t: Translate;
   sharedUntil: string | null;
   canShare: boolean;
+  format: UserFormatPrefs;
 }) {
   if (status === "expired") {
     return (
       <div className="flex flex-col gap-1">
         <p className="text-xs text-on-surface-variant">
           {t("expiredHint", {
-            date: pkg.expiresAt ? pkg.expiresAt.toISOString().slice(0, 10) : "",
+            date: pkg.expiresAt ? formatUserDate(pkg.expiresAt, format) : "",
           })}
         </p>
         <BuildButton
@@ -88,7 +85,11 @@ function RowActions({
           {t("download")}
         </a>
         {canShare && (
-          <ShareDialog packageId={pkg.id} sharedUntil={sharedUntil} />
+          <ShareDialog
+            packageId={pkg.id}
+            sharedUntil={sharedUntil}
+            format={format}
+          />
         )}
       </div>
     );
@@ -113,11 +114,13 @@ export async function BuildsList({
   packages,
   liveShares,
   canShare,
+  format,
 }: {
   packages: AccountantPackage[];
   /** Package id to the end of its live share link (ISO). */
   liveShares: Record<string, string>;
   canShare: boolean;
+  format: UserFormatPrefs;
 }) {
   const t = await getTranslations("accountant.builds");
   const now = new Date();
@@ -140,7 +143,7 @@ export async function BuildsList({
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-container px-4 py-3 text-sm"
               >
                 <span className="whitespace-nowrap text-on-surface">
-                  {formatCreated(pkg.createdAt)}
+                  {formatUserDateTime(pkg.createdAt, format)}
                 </span>
                 <StatusBadge status={status} t={t} />
                 <dl className="flex flex-wrap gap-x-4 gap-y-1 text-on-surface-variant">
@@ -157,7 +160,9 @@ export async function BuildsList({
                   <div className="flex gap-1">
                     <dt>{t("size")}</dt>
                     <dd className="text-on-surface">
-                      {formatSize(pkg.fileSize)}
+                      {pkg.fileSize === null
+                        ? ""
+                        : formatFileSize(pkg.fileSize, format.numberFormat)}
                     </dd>
                   </div>
                 </dl>
@@ -168,6 +173,7 @@ export async function BuildsList({
                     t={t}
                     sharedUntil={liveShares[pkg.id] ?? null}
                     canShare={canShare}
+                    format={format}
                   />
                 </div>
               </li>

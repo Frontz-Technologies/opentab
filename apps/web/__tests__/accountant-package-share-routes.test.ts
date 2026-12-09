@@ -332,6 +332,17 @@ describe("share routes", () => {
       expect(await count()).toBe(0);
     });
 
+    it("HEAD answers 410 like GET after revoke, 401 without a cookie", async () => {
+      const headReq = () =>
+        head(new Request("https://x.test/d", { method: "HEAD" }), ctx(token));
+      expect((await headReq()).status).toBe(401);
+      cookieJar.value = validCookie();
+      await revokeShare({ orgId: org.orgId, userId: org.userId, packageId });
+      expect((await headReq()).status).toBe(410);
+      expect((await get(token)).status).toBe(410);
+      expect(await count()).toBe(0);
+    });
+
     it("gives the download back when the stored file can not be read", async () => {
       cookieJar.value = validCookie();
       getFileStreamMock.mockRejectedValue(new Error("disk gone"));

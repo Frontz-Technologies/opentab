@@ -7,13 +7,14 @@ import {
   updateAiSettings,
   testAiConnection,
   deleteApiKey,
-  getModelCapabilities,
-  type ModelCapabilities,
+  checkModelCapabilities,
 } from "@/lib/actions/ai-settings";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AiProviderFields } from "@/components/settings/ai-provider-fields";
+import type { AiPreset, ModelCapabilities } from "@/lib/ai";
 
 interface AiSettingsFormProps {
   orgId: string;
@@ -27,8 +28,42 @@ interface AiSettingsFormProps {
     apiKeyOverriddenByEnv: boolean;
     chatModelOverriddenByEnv: boolean;
     extractionModelOverriddenByEnv: boolean;
+    baseUrl: string | null;
+    baseUrlOverriddenByEnv: boolean;
   };
   initialCapabilities?: ModelCapabilities | null;
+  presets: readonly AiPreset[];
+  initialPresetId: string;
+  /** Endpoint the deployment uses when it controls the base URL, else null. */
+  deploymentBaseUrl: string | null;
+  /** The saved base URL would be refused on this server now. */
+  baseUrlRejected: boolean;
+}
+
+/** URL a preset fills in; the custom preset has none. */
+function presetUrl(presets: readonly AiPreset[], id: string): string {
+  return presets.find((p) => p.id === id)?.baseUrl ?? "";
+}
+
+/** OpenRouter is the default and is stored as "no base URL". */
+function requestedUrl(presetId: string, baseUrl: string): string | null {
+  return presetId === "openrouter" ? null : baseUrl.trim() || null;
+}
+
+/** `settingsAi` key for a connection test result. */
+function testMessageKey(result: {
+  success: boolean;
+  errorCode?: string;
+}): string {
+  return result.success
+    ? "testSuccess"
+    : `testError.${result.errorCode ?? "failed"}`;
+}
+
+/** Only message keys from the server are shown; anything else is "invalid". */
+function baseUrlErrorKey(code: string | undefined): string | null {
+  if (!code) return null;
+  return code.startsWith("baseUrlError") ? code : "baseUrlErrorInvalid";
 }
 
 function CapabilityBadge({
@@ -79,10 +114,25 @@ export function AiSettingsForm({
   orgId,
   initialData,
   initialCapabilities,
+  presets,
+  initialPresetId,
+  deploymentBaseUrl,
+  baseUrlRejected,
 }: AiSettingsFormProps) {
   const t = useTranslations("settingsAi");
   const [isPending, startTransition] = useTransition();
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  // Controlled, because React resets uncontrolled fields after a form action:
+  // a refused save would otherwise empty them and the next save would store
+  // nothing.
+  const [chatModel, setChatModel] = useState(initialData.chatModel ?? "");
+  const [extractionModel, setExtractionModel] = useState(
+    initialData.extractionModel ?? "",
+  );
+  const [apiKey, setApiKey] = useState("");
   const [capabilities, setCapabilities] = useState<ModelCapabilities | null>(
     initialCapabilities ?? null,
   );
@@ -91,33 +141,68 @@ export function AiSettingsForm({
   const [receiptExtractionEnabled, setReceiptExtractionEnabled] =
     useState<boolean>(initialData.receiptExtractionEnabled);
 
-  const fetchCapabilities = useCallback((model: string) => {
-    if (!model.trim()) return;
-    setIsLoadingCaps(true);
-    getModelCapabilities(model.trim()).then((caps) => {
-      setCapabilities(caps);
-      setIsLoadingCaps(false);
-    });
-  }, []);
+  const [presetId, setPresetId] = useState<string>(initialPresetId);
+  const [baseUrl, setBaseUrl] = useState<string>(
+    initialData.baseUrl ?? presetUrl(presets, initialPresetId),
+  );
+  const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
+  const [showRejectedNotice, setShowRejectedNotice] =
+    useState<boolean>(baseUrlRejected);
+  const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+
+  // OpenRouter is the default and is stored as "no base URL".
+  const requestedBaseUrl = requestedUrl(presetId, baseUrl);
+  const capabilityBaseUrl = initialData.baseUrlOverriddenByEnv
+    ? deploymentBaseUrl
+    : requestedBaseUrl;
+
+  const fetchCapabilities = useCallback(
+    (model: string) => {
+      if (!model.trim()) return;
+      setIsLoadingCaps(true);
+      checkModelCapabilities(model.trim(), capabilityBaseUrl).then((caps) => {
+        setCapabilities(caps);
+        setIsLoadingCaps(false);
+      });
+    },
+    [capabilityBaseUrl],
+  );
+
+  function handlePresetChange(id: string) {
+    setPresetId(id);
+    setBaseUrl(presetUrl(presets, id));
+    setBaseUrlError(null);
+  }
 
   function handleSubmit(formData: FormData) {
+    const submittedKey = apiKey;
     startTransition(async () => {
       const result = await updateAiSettings({
         enabled: formData.get("enabled") === "on",
-        chatModel: (formData.get("chatModel") as string | null) || null,
-        extractionModel:
-          (formData.get("extractionModel") as string | null) || null,
-        apiKey: formData.get("apiKey") ?? "",
+        chatModel: chatModel || null,
+        extractionModel: extractionModel || null,
+        apiKey: submittedKey,
         receiptExtractionEnabled:
           formData.get("receiptExtractionEnabled") === "on",
+        // Left out when the deployment fixes the endpoint.
+        ...(initialData.baseUrlOverriddenByEnv
+          ? {}
+          : { baseUrl: requestedBaseUrl }),
       });
 
+      setBaseUrlError(null);
       if (result.success) {
-        setStatus(t("saved"));
+        setShowRejectedNotice(false);
+        setApiKey("");
+        setStatus({
+          text: result.keyCleared ? t("keyClearedNotice") : t("saved"),
+          isError: false,
+        });
       } else {
         const errObj = result.error as Record<string, string[]> | undefined;
+        setBaseUrlError(baseUrlErrorKey(errObj?.baseUrl?.[0]));
         const msg = errObj?._ ? errObj._[0] : t("saveFailed");
-        setStatus(msg);
+        setStatus({ text: msg, isError: true });
       }
     });
   }
@@ -125,16 +210,14 @@ export function AiSettingsForm({
   function handleTest() {
     startTransition(async () => {
       const result = await testAiConnection(orgId);
-      setStatus(
-        result.success ? t("testSuccess") : (result.error ?? t("testFailed")),
-      );
+      setStatus({ text: t(testMessageKey(result)), isError: !result.success });
     });
   }
 
   function handleDelete() {
     startTransition(async () => {
       await deleteApiKey(orgId);
-      setStatus(t("deleted"));
+      setStatus({ text: t("deleted"), isError: false });
     });
   }
 
@@ -164,6 +247,25 @@ export function AiSettingsForm({
         </label>
       </div>
 
+      {showRejectedNotice && (
+        <div
+          role="alert"
+          className="rounded-xl bg-error/10 px-4 py-3 text-sm text-error"
+        >
+          {t("baseUrlRejectedNotice")}
+        </div>
+      )}
+
+      <AiProviderFields
+        presets={presets}
+        presetId={presetId}
+        baseUrl={baseUrl}
+        overriddenByEnv={initialData.baseUrlOverriddenByEnv}
+        errorKey={baseUrlError}
+        onPresetChange={handlePresetChange}
+        onBaseUrlChange={setBaseUrl}
+      />
+
       <section className="space-y-3">
         <h3 className="text-sm font-medium text-on-surface">
           {t("chatSection")}
@@ -184,9 +286,13 @@ export function AiSettingsForm({
             <Input
               id="chatModel"
               name="chatModel"
-              defaultValue={initialData.chatModel ?? ""}
+              value={chatModel}
+              onChange={(e) => setChatModel(e.target.value)}
               placeholder="openai/gpt-4o-mini"
             />
+            <p className="text-xs text-on-surface/50">
+              {t(preset.modelHintKey)}
+            </p>
           </div>
         )}
       </section>
@@ -211,10 +317,14 @@ export function AiSettingsForm({
             <Input
               id="extractionModel"
               name="extractionModel"
-              defaultValue={initialData.extractionModel ?? ""}
+              value={extractionModel}
+              onChange={(e) => setExtractionModel(e.target.value)}
               placeholder="openai/gpt-4o"
               onBlur={(e) => fetchCapabilities(e.target.value)}
             />
+            <p className="text-xs text-on-surface/50">
+              {t(preset.modelHintKey)}
+            </p>
             <div className="flex items-center gap-2 min-h-[24px]">
               {isLoadingCaps ? (
                 <span className="text-xs text-on-surface/40">
@@ -252,6 +362,8 @@ export function AiSettingsForm({
             id="apiKey"
             name="apiKey"
             type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
             placeholder={
               initialData.hasApiKey
                 ? t("apiKeyStored", {
@@ -285,8 +397,15 @@ export function AiSettingsForm({
       </div>
 
       {status && (
-        <div className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">
-          {status}
+        <div
+          role={status.isError ? "alert" : "status"}
+          className={`rounded-xl px-4 py-3 text-sm ${
+            status.isError
+              ? "bg-error/10 text-error"
+              : "bg-primary/10 text-primary"
+          }`}
+        >
+          {status.text}
         </div>
       )}
 

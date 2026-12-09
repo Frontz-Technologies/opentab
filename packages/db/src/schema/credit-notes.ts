@@ -73,9 +73,12 @@ export const creditNotes = pgTable(
     notes: text("notes"),
     terms: text("terms"),
     sentAt: timestamp("sent_at"),
-    // Per-org dedup key for CSV imports. Null for any credit note
-    // not created via /import/credit-notes; partial unique index
-    // below.
+    // opentab = issued here; external = a read-only copy of a credit note
+    // issued in another system (synced from the tax authority), never
+    // numbered, sent, cancelled or submitted here.
+    origin: varchar("origin", { length: 20 }).notNull().default("opentab"),
+    // Per-org dedup key for CSV imports and synced credit notes. Null
+    // for any other credit note; partial unique index below.
     importIdempotencyKey: varchar("import_idempotency_key", { length: 64 }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -84,7 +87,13 @@ export const creditNotes = pgTable(
     index("credit_note_org_id_idx").on(t.orgId),
     index("credit_note_org_status_idx").on(t.orgId, t.status),
     index("credit_note_invoice_id_idx").on(t.invoiceId),
-    uniqueIndex("credit_note_org_number_idx").on(t.orgId, t.creditNoteNumber),
+    // A cancelled copy from the tax authority gives up its number, so a
+    // reissue under the same number can be built.
+    uniqueIndex("credit_note_org_number_idx")
+      .on(t.orgId, t.creditNoteNumber)
+      .where(
+        sql`NOT (${t.origin} = 'external' AND ${t.status} = ${sql.raw(String(CREDIT_NOTE_STATUS.CANCELLED))})`,
+      ),
     uniqueIndex("credit_note_import_idempotency_idx")
       .on(t.orgId, t.importIdempotencyKey)
       .where(sql`${t.importIdempotencyKey} IS NOT NULL`),

@@ -52,8 +52,16 @@ function pkg(fields: Partial<AccountantPackage>): AccountantPackage {
   };
 }
 
+const format = {
+  dateFormat: "DD/MM/YYYY",
+  numberFormat: "us",
+  timeZone: "Europe/Athens",
+} as const;
+
 async function renderList(packages: AccountantPackage[]) {
-  render(await BuildsList({ packages, liveShares: {}, canShare: true }));
+  render(
+    await BuildsList({ packages, liveShares: {}, canShare: true, format }),
+  );
   return within(screen.getByTestId("accountant-builds"));
 }
 
@@ -88,7 +96,7 @@ describe("BuildsList expired packages", () => {
     expect(list.queryByText("Download")).toBeNull();
     expect(list.queryByTestId("share-open")).toBeNull();
     expect(
-      list.getByText(/This package expired on \d{4}-\d{2}-\d{2}/),
+      list.getByText(/This package expired on \d{2}\/\d{2}\/\d{4}/),
     ).toBeTruthy();
   });
 

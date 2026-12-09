@@ -20,7 +20,10 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
-import { DIRECT_SUBMISSION_DISABLED_CODE } from "@/lib/config";
+import {
+  DIRECT_SUBMISSION_DISABLED_CODE,
+  EXTERNAL_INVOICE_CODE,
+} from "@/lib/config";
 import {
   publishInvoice,
   sendInvoice,
@@ -40,6 +43,7 @@ interface InvoiceActionsProps {
 
 export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
   const t = useTranslations("invoices");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -54,11 +58,47 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
       if (result.success && redirectTo) {
         router.push(redirectTo);
       }
+      if (!result.success && result.error === EXTERNAL_INVOICE_CODE) {
+        toast.error(tCommon("externalInvoiceRefused"));
+      }
     });
   }
 
+  // An invoice issued elsewhere is a read-only copy: the only action left is
+  // to record that it was paid.
+  if (invoice.origin === "external") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-on-surface-variant">
+          {t("importedReadOnly")}
+        </span>
+        {(invoice.status === INVOICE_STATUS.SENT ||
+          invoice.status === INVOICE_STATUS.PARTIAL) && (
+          <Button
+            size="sm"
+            onClick={() => handleAction(markAsPaid, t("paidConfirm"))}
+            disabled={isPending}
+          >
+            <CheckCircle2 className="h-4 w-4 mr-1" />
+            {t("markAsPaid")}
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            window.open(`/api/invoices/${invoice.id}/activity.csv`, "_blank")
+          }
+        >
+          <History className="h-4 w-4 mr-1" />
+          {t("downloadActivityCsv")}
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       {invoice.status === INVOICE_STATUS.DRAFT && (
         <>
           <Button

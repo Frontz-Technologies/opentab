@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -31,7 +31,7 @@ export const TEST_USER = {
  * cookie. Right after sign-up the session cookie is already stored, so the
  * next sign-in POST got a 403 without it. Always send the app origin.
  */
-async function postAuth(
+export async function postAuth(
   page: Page,
   path: string,
   data: Record<string, string>,
@@ -54,11 +54,14 @@ async function postAuth(
  * fails when the user exists and the login still runs. Call it in `beforeAll`
  * of any spec that may run on its own.
  */
-export async function registerTestUser(page: Page): Promise<void> {
+export async function registerTestUser(
+  page: Page,
+  user: typeof TEST_USER = TEST_USER,
+): Promise<void> {
   const response = await postAuth(page, "/api/auth/sign-up/email", {
-    name: TEST_USER.name,
-    email: TEST_USER.email,
-    password: TEST_USER.password,
+    name: user.name,
+    email: user.email,
+    password: user.password,
   });
 
   // 2xx = created successfully. Non-2xx usually means "user already
@@ -68,12 +71,12 @@ export async function registerTestUser(page: Page): Promise<void> {
   // a precise 4xx status.
   if (!response.ok()) {
     console.info(
-      `[e2e helpers] sign-up returned ${response.status()} for ${TEST_USER.email} ` +
+      `[e2e helpers] sign-up returned ${response.status()} for ${user.email} ` +
         `(expected 'already exists' on repeat calls; proceeding to login)`,
     );
   }
 
-  await loginTestUser(page);
+  await loginTestUser(page, user);
 }
 
 /**
@@ -81,16 +84,17 @@ export async function registerTestUser(page: Page): Promise<void> {
  * if the credentials are rejected, for example when the user was never
  * registered.
  */
-export async function loginTestUser(page: Page): Promise<void> {
+export async function loginTestUser(
+  page: Page,
+  user: typeof TEST_USER = TEST_USER,
+): Promise<void> {
   const response = await postAuth(page, "/api/auth/sign-in/email", {
-    email: TEST_USER.email,
-    password: TEST_USER.password,
+    email: user.email,
+    password: user.password,
   });
 
   if (!response.ok()) {
-    throw new Error(
-      `Login API failed: ${response.status()} for ${TEST_USER.email}`,
-    );
+    throw new Error(`Login API failed: ${response.status()} for ${user.email}`);
   }
 
   // Navigate to dashboard with session cookie set.
@@ -205,4 +209,67 @@ export async function pickFirstCategory(page: Page): Promise<void> {
     .first()
     .click();
   await page.getByRole("option").first().click();
+}
+
+/** A 1x1 PNG, small enough to upload as a receipt. */
+export const RECEIPT_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=",
+  "base64",
+);
+
+/**
+ * Make the receipt upload on /expenses/new return `data` as its extraction,
+ * so no AI provider is called. The real upload still runs (attachment
+ * metadata stays real); only `"extractedData":null` is swapped. The e2e
+ * stack has no AI key, which is why the real response carries `null`.
+ */
+export async function mockReceiptExtraction(
+  page: Page,
+  data: Record<string, unknown>,
+  options: { delayMs?: number } = {},
+): Promise<void> {
+  const handler = async (route: Route) => {
+    const request = route.request();
+    if (
+      request.method() !== "POST" ||
+      !request.headers()["next-action"] ||
+      !request.headers()["content-type"]?.startsWith("multipart/form-data")
+    ) {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.text();
+    expect(body, "receipt upload should return an empty extraction").toContain(
+      '"extractedData":null',
+    );
+    expect(body).toContain(`"fileSize":${RECEIPT_PNG.length}`);
+    if (options.delayMs)
+      await new Promise((r) => setTimeout(r, options.delayMs));
+    const headers = response.headers();
+    delete headers["content-length"];
+    delete headers["content-encoding"];
+    await route.fulfill({
+      response,
+      headers,
+      body: body.replace(
+        '"extractedData":null',
+        `"extractedData":${JSON.stringify(data)}`,
+      ),
+    });
+  };
+  await page.route("**/expenses/new", handler);
+}
+
+// The chat needs the assistant switched on and a key stored for the org. The
+// model comes from AI_MODEL_CHAT and the answers from the scripted mock, so
+// the key is never sent anywhere.
+export async function saveDummyAiKey(page: Page) {
+  await page.goto("/settings/integrations/ai");
+  // "Enable AI assistant". The settings layout renders the form twice (desktop
+  // and mobile), so an id matches two elements; a role skips the hidden copy.
+  await page.getByRole("checkbox").first().check();
+  await page.getByLabel("API key").fill("e2e-dummy");
+  await page.getByRole("button", { name: "Save AI settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
 }

@@ -43,7 +43,7 @@ vi.mock("@/lib/invoicing", () => ({
   renderCreditNotePdf: renderCreditNoteMock,
 }));
 
-import { buildPackage, getMonthChecklist } from "@/lib/accountant-package";
+import { buildPackage } from "@/lib/accountant-package";
 
 const PERIOD = "2026-03";
 
@@ -210,7 +210,7 @@ describe("accountant package build", () => {
       "external 0",
     );
     const missing = zip.get("MISSING.txt")!.toString("utf8");
-    expect(missing).toContain("Documents without a file");
+    expect(missing).toContain("Documents to look at");
     expect(missing).toContain("Received | 2026-03-15 | No File Ltd | S-4");
     expect(missing).not.toContain("Alpha");
   });
@@ -246,7 +246,7 @@ describe("accountant package build", () => {
       .where(eq(accountantPackages.id, pkg.id));
     const zip = await zipOf(row.filePath!);
     const text = zip.get("MISSING.txt")!.toString("utf8");
-    expect(text).toContain("Έγγραφα χωρίς αρχείο");
+    expect(text).toContain("Έγγραφα προς εξέταση");
     expect(text).toContain("Ληφθέντα | 2026-03-15 | Χωρίς αρχείο | G-1");
   });
 
@@ -324,63 +324,5 @@ describe("accountant package build", () => {
     await expect(buildPackage(a.orgId, pkg.id)).rejects.toThrow(
       "Accountant package not found",
     );
-  });
-});
-
-describe("getMonthChecklist", () => {
-  let teardown: () => Promise<void>;
-  let db: Awaited<ReturnType<typeof createTestDb>>["db"];
-  let org: Awaited<ReturnType<typeof seedOrgWithUser>>;
-  let other: Awaited<ReturnType<typeof seedOrgWithUser>>;
-
-  beforeAll(async () => {
-    const ctx = await createTestDb();
-    dbHolder.current = ctx.db;
-    db = ctx.db;
-    teardown = ctx.teardown;
-    org = await seedOrgWithUser(db, "check-a");
-    other = await seedOrgWithUser(db, "check-b");
-
-    await seedInvoice(db, org, { contactName: "Own" });
-    await seedInvoice(db, org, {
-      origin: "external",
-      contactName: "NoFile",
-      invoiceNumber: "EXT-9",
-    });
-    await seedCreditNote(db, org);
-    await seedInvoice(db, org, { issueDate: "2026-05-01" });
-    const received = await seedReceived(db, org.orgId, {
-      contactName: "Has file",
-    });
-    await attachToExpense(db, received.id, `${org.orgId}/expenses/x.pdf`);
-    await seedReceived(db, org.orgId, { contactName: "No receipt" });
-
-    await seedInvoice(db, other, { origin: "external" });
-    await seedReceived(db, other.orgId);
-  });
-
-  afterAll(async () => {
-    await teardown();
-  });
-
-  it("counts documents, lists missing files and filters duplicate kinds", async () => {
-    const checklist = await getMonthChecklist(org.orgId, PERIOD);
-
-    expect(checklist.counts).toEqual({ issued: 3, received: 2, missing: 2 });
-    expect(checklist.missing.map((m) => m.counterparty).sort()).toEqual([
-      "No receipt",
-      "NoFile",
-    ]);
-    const kinds = checklist.exceptions.map((e) => e.kind);
-    expect(kinds).not.toContain("issued_missing_pdf");
-    expect(kinds).not.toContain("expense_missing_receipt");
-    expect(kinds).not.toContain("received_missing_pdf");
-    expect(kinds).toContain("expense_missing_category");
-  });
-
-  it("returns nothing from another org", async () => {
-    const checklist = await getMonthChecklist(other.orgId, "2026-06");
-    expect(checklist.counts).toEqual({ issued: 0, received: 0, missing: 0 });
-    expect(checklist.missing).toEqual([]);
   });
 });

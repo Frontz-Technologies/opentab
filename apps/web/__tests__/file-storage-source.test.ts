@@ -97,3 +97,49 @@ describe("storeSourceFile", () => {
     expect(second).toBe(first);
   });
 });
+
+describe("deleteSourceFile", () => {
+  const ORG = "test-org-del";
+  const content = Buffer.from("old file bytes");
+  const sha = createHash("sha256").update(content).digest("hex");
+  let uploadsDir: string;
+
+  beforeEach(async () => {
+    uploadsDir = await mkdtemp(join(tmpdir(), "opentab-sources-del-"));
+    vi.stubEnv("UPLOADS_DIR", uploadsDir);
+    vi.stubEnv("S3_ENDPOINT", "");
+    vi.resetModules();
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(uploadsDir, { recursive: true, force: true });
+  });
+
+  it("removes the organisation's own source file, and a missing one is not an error", async () => {
+    const { storeSourceFile, deleteSourceFile } =
+      await import("../lib/expenses/file-storage");
+    const key = await storeSourceFile(ORG, sha, content, "a.pdf");
+    await deleteSourceFile(ORG, key);
+    await expect(
+      readFile(join(uploadsDir, ORG, "sources", `${sha}.pdf`)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(deleteSourceFile(ORG, key)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["another organisation's folder", "other-org/sources/x.pdf"],
+    ["the organisation's expense folder", `${ORG}/expenses/x.pdf`],
+    ["a path that climbs out", `${ORG}/sources/../../other-org/sources/x.pdf`],
+    ["a bare name", "x.pdf"],
+  ])("refuses a key in %s and touches nothing", async (_label, key) => {
+    const { storeSourceFile, deleteSourceFile } =
+      await import("../lib/expenses/file-storage");
+    const own = await storeSourceFile(ORG, sha, content, "a.pdf");
+    await expect(deleteSourceFile(ORG, key)).rejects.toThrow(
+      "not in the organisation's folder",
+    );
+    const still = await readFile(join(uploadsDir, own));
+    expect(still.equals(content)).toBe(true);
+  });
+});

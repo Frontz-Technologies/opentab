@@ -2,6 +2,7 @@ import { Readable } from "stream";
 import { cookies } from "next/headers";
 import {
   claimDownload,
+  getShareView,
   hashShareToken,
   isWellFormedToken,
   recordShareEvent,
@@ -26,13 +27,16 @@ async function authorise(token: string): Promise<string | null> {
   return verifyShareCookie(value, tokenHash) ? tokenHash : null;
 }
 
-// HEAD answers the headers a download would have and takes no download from
-// the count: mail scanners and link previews must not use up the link.
+// HEAD answers like GET (404, 401, 410 or the headers of the download) but
+// takes no download from the count: mail scanners and link previews must not
+// use up the link.
 export async function HEAD(_request: Request, { params }: Ctx) {
   const { token } = await params;
   if (!isWellFormedToken(token)) return new Response(null, { status: 404 });
-  if (!(await authorise(token))) {
-    return new Response(null, { status: 401 });
+  const tokenHash = await authorise(token);
+  if (!tokenHash) return new Response(null, { status: 401 });
+  if (!(await getShareView(tokenHash))) {
+    return new Response(null, { status: 410 });
   }
   return new Response(null, {
     status: 200,

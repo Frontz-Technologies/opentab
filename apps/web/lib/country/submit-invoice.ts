@@ -15,6 +15,7 @@ import {
 } from "@/lib/config";
 import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
 import { createLogger } from "@/lib/logging";
+import { refuseExternalCancel } from "./external-invoice-refusal";
 import {
   loadContactLocation,
   type ContactLocation,
@@ -433,6 +434,8 @@ export async function cancelInvoiceOnPlugins(
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
+  const refusal = await refuseExternalCancel(invoiceId, orgCtx.id);
+  if (refusal) return refusal;
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
   if (!isDirectSubmissionEnabled()) {

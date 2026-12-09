@@ -1,24 +1,39 @@
 import type { InsightCard, InsightContext } from "./types";
 import { getCountryProvider } from "@/lib/country";
 
+/**
+ * The VAT so far in the current period and the previous period's amount.
+ * Shown while either period has an amount. No deadline: none is known.
+ */
 export function vatFilingInsight(ctx: InsightContext): InsightCard | null {
-  const provider = getCountryProvider(ctx.countryCode);
-  if (!provider.capabilities.vatReport) return null;
-  const now = new Date();
-  const month = now.getMonth();
-  // Quarter ends: Mar 31, Jun 30, Sep 30, Dec 31
-  const quarterEndMonth = Math.floor(month / 3) * 3 + 2;
-  const quarterEnd = new Date(now.getFullYear(), quarterEndMonth + 1, 0);
-  const daysUntil = Math.ceil(
-    (quarterEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-  );
-  if (daysUntil > 20) return null;
+  const { vat } = ctx;
+  if (!ctx.vatRegistered || !vat) return null;
+  if (!getCountryProvider(ctx.countryCode).capabilities.vatReport) return null;
+  if (vat.current.net === 0 && vat.previous.net === 0) return null;
   return {
     id: "vat-filing",
     type: "info",
     icon: "Calendar",
-    title: "VAT filing deadline approaching",
-    description: `${daysUntil} day${daysUntil !== 1 ? "s" : ""} until quarter end. Prepare your VAT report.`,
-    action: { label: "View VAT report", href: "/reports/vat" },
+    titleKey: vat.current.net < 0 ? "vatCreditTitle" : "vatPayableTitle",
+    descriptionKey:
+      vat.previous.net < 0 ? "vatPreviousCredit" : "vatPreviousPayable",
+    values: {
+      kind: vat.kind === "quarterly" ? "quarter" : "month",
+      month: vat.current.month,
+      quarter: vat.current.quarter,
+      year: vat.current.year,
+      previousMonth: vat.previous.monthHead,
+      previousQuarter: vat.previous.quarter,
+      previousYear: vat.previous.year,
+      days: vat.daysLeft,
+    },
+    money: {
+      amount: { amount: Math.abs(vat.current.net), currency: vat.currency },
+      previousAmount: {
+        amount: Math.abs(vat.previous.net),
+        currency: vat.currency,
+      },
+    },
+    action: { labelKey: "vatAction", href: "/reports/vat" },
   };
 }

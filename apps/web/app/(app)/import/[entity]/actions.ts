@@ -26,15 +26,23 @@ import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
+import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
+import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
 import {
   getAiColumnMatches,
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
-import { getAiSettingsSecret } from "@/lib/actions/ai-settings";
+import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
+import {
+  documentSettler,
+  resolveExpenseRows,
+  resolveRates,
+} from "@/lib/import";
+
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -140,6 +148,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         expenseDate: row.expenseDate,
         paymentDate: row.paymentDate ?? null,
         currencyCode: row.currencyCode ?? "EUR",
+        exchangeRate: row.__exchangeRate ?? "1.000000",
+        categoryId: row.__categoryId ?? null,
         subtotal: row.subtotal ?? row.total,
         taxAmount: row.taxAmount ?? "0.00",
         total: row.total,
@@ -164,7 +174,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         invoiceNumber: row.invoiceNumber ?? null,
         issueDate: row.issueDate,
         dueDate: row.dueDate ?? null,
-        currencyCode: row.currencyCode ?? "EUR",
+        currencyCode: row.currencyCode,
+        exchangeRate: row.__exchangeRate,
         subtotal: row.total,
         taxAmount: "0.00",
         total: row.total,
@@ -182,7 +193,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         status: row.creditNoteNumber ? 3 : 1,
         creditNoteNumber: row.creditNoteNumber ?? null,
         issueDate: row.issueDate,
-        currencyCode: row.currencyCode ?? "EUR",
+        currencyCode: row.currencyCode,
+        exchangeRate: row.__exchangeRate,
         subtotal: row.total,
         taxAmount: "0.00",
         total: row.total,
@@ -194,6 +206,46 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
     default:
       throw new Error(`unknown entity: ${entityKey}`);
   }
+}
+
+type CommitRows = RowResult<Record<string, unknown>>[];
+
+// The steps that can block a row, in order. `settle` runs after each one.
+async function resolveCommitRows(
+  args: CommitArgs,
+  orgId: string,
+  fileRows: Record<string, string>[],
+  settled: CommitRows,
+  settle: (rows: CommitRows) => CommitRows,
+  noRateText: (currency: string, base: string, date: string) => string,
+): Promise<CommitRows> {
+  let resolved = settled;
+  // Invoice + credit-note rows need a real contactId (notNull at DB
+  // level). Pre-resolve via a single batch lookup over distinct
+  // contactNames; rows whose contact isn't found get demoted to
+  // "blocked" so the batch insert doesn't trip the FK. For credit
+  // notes we ALSO opportunistically link parent invoices by number
+  // (link-only, never auto-create the parent).
+  if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
+    // Rates first, so a document without a rate creates no contact.
+    resolved = settle(
+      await resolveRates(orgId, resolved, fileRows, "issueDate", noRateText),
+    );
+    // autoCreateToggles.contact defaults to true — most imports want
+    // the auto-create-on-the-fly behaviour. Set to false in the
+    // wizard for strict mode.
+    const autoCreateContact = args.autoCreateToggles.contact !== false;
+    resolved = settle(
+      await resolveInvoiceContactIds(orgId, resolved, autoCreateContact),
+    );
+  }
+  if (args.entityKey === "credit-notes") {
+    resolved = settle(await linkParentInvoiceIds(orgId, resolved));
+  }
+  if (args.entityKey === "expenses") {
+    resolved = await resolveExpenseRows(orgId, resolved, fileRows, noRateText);
+  }
+  return resolved;
 }
 
 export async function commitImport(args: CommitArgs) {
@@ -253,38 +305,57 @@ export async function commitImport(args: CommitArgs) {
     };
   }
 
-  const validated = validateRows(parsed.rows, args.mapping, importer, orgId);
+  // Amounts are read the way this user writes numbers, as in the money input.
+  const t = await getTranslations("import");
+  const numberFormat = (await getUserNumberFormat(session.user.id)) ?? "eu";
+  const validated = validateRows(
+    parsed.rows,
+    args.mapping,
+    importer,
+    orgId,
+    numberFormat,
+    {
+      missing: (field) => t("errorAmountMissing", { field }),
+      unreadable: (field, value, decimals) =>
+        t("errorAmountUnreadable", { field, value, decimals }),
+      ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
+      tooHigh: (field, value, max) =>
+        t("errorAmountTooHigh", { field, value, max }),
+    },
+  );
 
-  // Invoice + credit-note rows need a real contactId (notNull at DB
-  // level). Pre-resolve via a single batch lookup over distinct
-  // contactNames; rows whose contact isn't found get demoted to
-  // "blocked" so the batch insert doesn't trip the FK. For credit
-  // notes we ALSO opportunistically link parent invoices by number
-  // (link-only, never auto-create the parent).
-  let resolved = validated;
-  if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
-    // autoCreateToggles.contact defaults to true — most imports want
-    // the auto-create-on-the-fly behaviour. Set to false in the
-    // wizard for strict mode.
-    const autoCreateContact = args.autoCreateToggles.contact !== false;
-    resolved = await resolveInvoiceContactIds(
-      orgId,
-      resolved,
-      autoCreateContact,
-    );
-  }
-  if (args.entityKey === "credit-notes") {
-    resolved = await linkParentInvoiceIds(orgId, resolved);
-  }
+  // A numbered invoice or credit note is imported whole or not at all, and a
+  // row the user unticked is never imported. Settle after every step that can
+  // block a row, so a refused document makes no stub contact and no lines.
+  const settle = documentSettler(
+    args.entityKey,
+    parsed.rows,
+    args.mapping,
+    new Set(args.skippedByUser),
+    (number, row) => t("errorDocumentRefused", { number, row }),
+    (number, rows) => t("errorMixedCurrencies", { number, rows }),
+  );
+  const settled = settle(validated);
+  const unticked = validated.length - settled.length;
+
+  const resolved = await resolveCommitRows(
+    args,
+    orgId,
+    parsed.rows,
+    settled,
+    settle,
+    (currency, base, date) => t("errorNoRate", { currency, base, date }),
+  );
 
   const result = await runImport({
     orgId,
     descriptor: importer,
     rows: resolved,
-    skippedByUser: new Set(args.skippedByUser),
+    skippedByUser: new Set<number>(),
     table: TABLE_BY_ENTITY[args.entityKey],
     buildInsert: buildInsertForEntity(args.entityKey, orgId),
   });
+  result.skippedByUser += unticked;
 
   // Line-item insertion for invoices + credit notes. The runner
   // handles only the header rows; without this post-pass, multi-row
@@ -518,6 +589,33 @@ function sumTaxByHeader(
   return new Map([...cents].map(([id, c]) => [id, (c / 100).toFixed(2)]));
 }
 
+async function invoiceIdsWithLines(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: invoiceItems.invoiceId })
+    .from(invoiceItems)
+    .where(inArray(invoiceItems.invoiceId, ids));
+  return new Set(rows.map((r) => r.id));
+}
+
+async function creditNoteIdsWithLines(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: creditNoteItems.creditNoteId })
+    .from(creditNoteItems)
+    .where(inArray(creditNoteItems.creditNoteId, ids));
+  return new Set(rows.map((r) => r.id));
+}
+
+// Keeps only the headers that have no lines yet, so a re-import adds none.
+async function headersWithoutLines(
+  idByKey: Map<string, string>,
+  idsWithLines: (ids: string[]) => Promise<Set<string>>,
+): Promise<Map<string, string>> {
+  const withLines = await idsWithLines([...idByKey.values()]);
+  return new Map([...idByKey].filter(([, id]) => !withLines.has(id)));
+}
+
 // Inserts the line-item rows for invoice + credit-note imports.
 // Called AFTER the header runImport step. Steps:
 //   1. Group source rows by their natural key (invoiceNumber or
@@ -527,9 +625,10 @@ function sumTaxByHeader(
 //      number → header id.
 //   3. Bulk-INSERT one items row per source row, with line totals
 //      computed via calculateLineTotal().
-// On a re-import where every header row is a duplicate, every group
-// finds no header id and the items insert is a no-op — same as the
-// runner's ON-CONFLICT-DO-NOTHING contract for header rows.
+// On a re-import the headers already exist and already have lines, so
+// lines are added only to headers that have none: the second run of the
+// same file changes nothing, and a run that stopped before its lines were
+// written gets them on the next run.
 async function insertLineItemsForHeaderImport(
   entityKey: "invoices" | "credit-notes",
   orgId: string,
@@ -585,19 +684,22 @@ async function insertLineItemsForHeaderImport(
           ),
         ),
       );
-    const keyToId = new Map(
-      headerRows
-        .filter((h): h is { id: string; importIdempotencyKey: string } =>
-          Boolean(h.importIdempotencyKey),
-        )
-        .map((h) => [h.importIdempotencyKey, h.id]),
+    const keyToId = await headersWithoutLines(
+      new Map(
+        headerRows
+          .filter((h): h is { id: string; importIdempotencyKey: string } =>
+            Boolean(h.importIdempotencyKey),
+          )
+          .map((h) => [h.importIdempotencyKey, h.id]),
+      ),
+      invoiceIdsWithLines,
     );
 
     const itemRows: (typeof invoiceItems.$inferInsert)[] = [];
     for (const g of grouped) {
       const idempotencyKey = keyForGroup(g);
       const invoiceId = keyToId.get(idempotencyKey);
-      if (!invoiceId) continue; // header was a duplicate / not landed
+      if (!invoiceId) continue; // header was a duplicate, or already has lines
       let sortOrder = 0;
       for (const line of g.lines) {
         const totals = calculateLineTotal({
@@ -663,12 +765,15 @@ async function insertLineItemsForHeaderImport(
         ),
       ),
     );
-  const keyToId = new Map(
-    headerRows
-      .filter((h): h is { id: string; importIdempotencyKey: string } =>
-        Boolean(h.importIdempotencyKey),
-      )
-      .map((h) => [h.importIdempotencyKey, h.id]),
+  const keyToId = await headersWithoutLines(
+    new Map(
+      headerRows
+        .filter((h): h is { id: string; importIdempotencyKey: string } =>
+          Boolean(h.importIdempotencyKey),
+        )
+        .map((h) => [h.importIdempotencyKey, h.id]),
+    ),
+    creditNoteIdsWithLines,
   );
 
   const itemRows: (typeof creditNoteItems.$inferInsert)[] = [];
@@ -749,11 +854,17 @@ export async function getAiSuggestions(
   const importer = getImporter(entityKey);
   if (!importer) return [];
 
+  // The organisation's AI switch overrides a deployment key, as in mail
+  // reading: off means no suggestions. No settings row: the key applies.
+  const settings = await getAiSettings(session.org.id);
+  if (settings && !settings.enabled) return [];
+
   const aiSecrets = await getAiSettingsSecret(session.org.id, "extraction");
   if (!aiSecrets?.apiKey) return [];
 
   return getAiColumnMatches({
     apiKey: aiSecrets.apiKey,
+    baseUrl: aiSecrets.baseUrl,
     model: aiSecrets.model,
     entityKey,
     fields: importer.fields.map((f) => ({
