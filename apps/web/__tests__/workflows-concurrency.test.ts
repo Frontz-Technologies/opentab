@@ -16,9 +16,9 @@ const files = fs
 const read = (file: string) =>
   fs.readFileSync(path.join(workflowsDir, file), "utf8");
 
-// Deploys and releases run one at a time and never cancel the running one.
-// Their shared fixed group only drops a queued run that a newer one replaces,
-// and each deploys the latest main.
+// deploy.yml and release.yml share one fixed group on purpose: one run at a
+// time, and a dropped pending run is fine because the newer run works on the
+// latest main.
 const FIXED_GROUP_ON_MAIN = new Set(["deploy.yml", "release.yml"]);
 
 const CANCEL_ONLY_FOR_PULL_REQUESTS =
@@ -62,10 +62,13 @@ describe("workflow concurrency", () => {
   );
 
   it.each(files.filter((file) => !FIXED_GROUP_ON_MAIN.has(file)))(
-    "%s does not key its concurrency group on github.ref",
+    "%s gives each main and merge-queue run its own concurrency group",
     (file) => {
-      const group = groupOf(read(file)) ?? "";
-      expect(group, "concurrency group").not.toContain("github.ref");
+      const source = read(file);
+      const group = groupOf(source);
+      if (group === undefined || triggersOf(source).join() === "pull_request")
+        return;
+      expect(group, "concurrency group").toContain("github.run_id");
     },
   );
 });
