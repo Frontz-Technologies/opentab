@@ -170,11 +170,11 @@ describe("client share: dashboard insight, chart and chat tool agree", () => {
         revenueByClient: rows,
       } as never),
     ).toBeNull();
-    // Control: the same rows with positive net revenue do show the card.
+    // Control: with a smaller credit note the net is positive and the card shows.
     expect(
       topClientInsight({
-        revenue: { total: 100, previousTotal: null },
-        revenueByClient: rows,
+        revenue: { total: 50, previousTotal: null },
+        revenueByClient: [rows[0], { ...rows[1], total: -50 }],
       } as never)?.percent,
     ).toEqual({ percent: 100 });
   });
