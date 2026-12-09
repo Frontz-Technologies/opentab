@@ -38,13 +38,19 @@ const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
 ];
 
+type ParkReason = typeof import("@/lib/country").creditParkReason;
+
 /** Why a stored record can never be drafted, judged from the row alone. */
 function blockedBy(
   doc: InboundDocument,
   readState: ReadState | null,
+  parkReason: ParkReason,
 ): NotDraftableReason | null {
+  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    const why = parkReason(doc);
+    return why ? `credit_${why}` : "credit_note";
+  }
   if (!canBecomeExpense(doc.source)) return "issued";
-  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return "credit_note";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.
     if (doc.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return "incomplete";
@@ -121,6 +127,12 @@ export async function describeExceptions(
       },
     ]),
   );
+  // Loaded on demand: lib/country imports this module back.
+  const parkReason: ParkReason = docRows.some(
+    (d) => d.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
+  )
+    ? (await import("@/lib/country")).creditParkReason
+    : () => null;
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
@@ -131,7 +143,7 @@ export async function describeExceptions(
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
-        draftBlockedBy: blockedBy(d, readStateOf(d, new Date())),
+        draftBlockedBy: blockedBy(d, readStateOf(d, new Date()), parkReason),
         readState: readStateOf(d, new Date()),
         recordSource: d.source,
       },

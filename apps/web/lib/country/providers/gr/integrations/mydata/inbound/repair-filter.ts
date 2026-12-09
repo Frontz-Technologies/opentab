@@ -7,7 +7,6 @@ import {
   eq,
   inArray,
   isNull,
-  ne,
   notExists,
   notInArray,
   or,
@@ -24,7 +23,7 @@ import { db } from "@/lib/db";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import type { MydataCursor } from "./cursor";
 import { isExhausted } from "./cursor-advance";
-import { expenseInvoiceTypes } from "./document-policy";
+import { buildableCreditTypes, expenseInvoiceTypes } from "./document-policy";
 import type { MydataDirection } from "./mapper";
 
 /** MARKs that failed five times and are left for the user. */
@@ -34,7 +33,7 @@ function gaveUpMarks(cursor: MydataCursor): string[] {
 
 /**
  * Rows of this direction that are still UNMATCHED with no target and are
- * created: not credit notes, only the types that become records (so rows that
+ * created: only the types that become records (so rows that
  * stay unmatched on purpose cannot fill a batch and starve the others), a
  * currency that can be created (an issued document only becomes an invoice in
  * euro), no flag of any status for a person to deal with, and not a MARK that
@@ -59,10 +58,9 @@ export function repairableRows(
     isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.matchedInvoiceId),
     isNull(inboundDocuments.matchedCreditNoteId),
-    ne(inboundDocuments.kind, "credit_note"),
     inArray(
       sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
-      expenseInvoiceTypes(),
+      [...expenseInvoiceTypes(), ...buildableCreditTypes()],
     ),
     or(
       isNull(inboundDocuments.currency),

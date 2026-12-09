@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Landmark } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
+import { authErrorMessage, trackRetryAfter } from "@/lib/auth-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,9 +42,14 @@ export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
     setLoading(true);
 
     try {
-      const result = await signIn.email({ email, password });
+      const wait = trackRetryAfter();
+      const result = await signIn.email({
+        email,
+        password,
+        fetchOptions: wait.fetchOptions,
+      });
       if (result.error) {
-        setError(result.error.message ?? t("invalidCredentials"));
+        setError(authErrorMessage(t, result.error, wait.seconds()));
       } else {
         // An outside app's authorize request continues where the server says.
         const next = oauth.nextUrl(result.data);
@@ -68,12 +74,14 @@ export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
       }
       setEmail(result.email);
       setPassword(result.password);
+      const wait = trackRetryAfter();
       const signInResult = await signIn.email({
         email: result.email,
         password: result.password,
+        fetchOptions: wait.fetchOptions,
       });
       if (signInResult.error) {
-        setError(signInResult.error.message ?? t("invalidCredentials"));
+        setError(authErrorMessage(t, signInResult.error, wait.seconds()));
       } else {
         // router.replace (not push) so Next.js's auto-revalidation of
         // the /login route triggered by the earlier getDemoCredentials

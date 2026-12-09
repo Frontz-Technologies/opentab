@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registerTestUser, TEST_USER } from "./helpers";
 import {
@@ -8,14 +9,28 @@ import {
 
 // Marks seeded imported invoices as paid through the UI. The seeded key cannot
 // be decrypted and nothing here starts a sync, so AADE is never reached.
-const USER = {
+// A fresh user per attempt: a retry must not meet the invoices or batch of the
+// first attempt.
+const newUser = () => ({
   ...TEST_USER,
   name: "E2E Mark Paid",
-  email: `e2e-mark-paid-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}@opentab.dev`,
-};
+  email: `e2e-mark-paid-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}-${randomUUID().slice(0, 8)}@opentab.dev`,
+});
 
 // The settings layout renders the page twice (desktop and mobile, one hidden).
 const shown = (l: Locator) => l.filter({ visible: true });
+
+// Fills the date and waits for Preview to enable: a fill before the page has
+// hydrated is lost, so it is repeated.
+async function pickDate(page: Page, value: string) {
+  const date = shown(page.getByLabel("Issued before"));
+  await expect(async () => {
+    await date.fill(value);
+    await expect(
+      shown(page.getByRole("button", { name: "Preview" })),
+    ).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+}
 
 // The dashboard card that carries `label`.
 const card = (page: Page, label: string) =>
@@ -25,12 +40,14 @@ const card = (page: Page, label: string) =>
     .last();
 
 let page: Page;
+let USER: ReturnType<typeof newUser>;
 
 test.beforeAll(async ({ browser, baseURL }, testInfo) => {
   page = await browser.newPage({
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
+  USER = newUser();
   await registerTestUser(page, USER);
   await seedMydataStatus(USER.email, {
     environment: "production",
@@ -82,7 +99,7 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
     shown(page.getByRole("button", { name: "Preview" })),
   ).toBeDisabled();
 
-  await date.fill("2026-03-01");
+  await pickDate(page, "2026-03-01");
   await shown(page.getByRole("button", { name: "Preview" })).click();
   const preview = shown(page.getByTestId("mark-paid-preview"));
   await expect(preview).toContainText("2 invoices");
@@ -123,12 +140,12 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
 
   // A second preview finds nothing left before that date.
   await page.goto("/settings/integrations/mydata");
-  await date.fill("2026-03-01");
+  await pickDate(page, "2026-03-01");
   await shown(page.getByRole("button", { name: "Preview" })).click();
   await expect(shown(page.getByText("Nothing to change"))).toBeVisible();
 
   // The invoice made in OpenTab and the later one stay unpaid.
-  await date.fill("2026-07-01");
+  await pickDate(page, "2026-07-01");
   await shown(page.getByRole("button", { name: "Preview" })).click();
   await expect(shown(page.getByTestId("mark-paid-preview"))).toContainText(
     "1 invoice",
