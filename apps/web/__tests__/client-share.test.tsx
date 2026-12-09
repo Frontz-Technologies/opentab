@@ -157,4 +157,25 @@ describe("client share: dashboard insight, chart and chat tool agree", () => {
       } as never),
     ).toBeNull();
   });
+
+  it("shows no insight when total net revenue is not positive", () => {
+    // Alpha has a small invoice, Gamma only a larger credit note: net is -200.
+    const rows = [
+      { contactId: "a", displayName: "Alpha", total: 100, invoiceCount: 1 },
+      { contactId: "g", displayName: "Gamma", total: -300, invoiceCount: 0 },
+    ];
+    expect(
+      topClientInsight({
+        revenue: { total: -200, previousTotal: null },
+        revenueByClient: rows,
+      } as never),
+    ).toBeNull();
+    // Control: the same rows with positive net revenue do show the card.
+    expect(
+      topClientInsight({
+        revenue: { total: 100, previousTotal: null },
+        revenueByClient: rows,
+      } as never)?.percent,
+    ).toEqual({ percent: 100 });
+  });
 });
