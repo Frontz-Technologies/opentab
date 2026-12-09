@@ -20,6 +20,7 @@ import {
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
+import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
 import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
 import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
@@ -161,7 +162,22 @@ async function main() {
     : [
         new Worker(
           QUEUE.CLEANUP_TEMP_FILES,
-          async (job) => processCleanupTempFiles(job.data),
+          async (job) => {
+            // Each step runs even if the other fails; the first error is
+            // rethrown so BullMQ still shows the job as failed.
+            let firstError: unknown;
+            try {
+              await processCleanupTempFiles(job.data);
+            } catch (err) {
+              firstError = err;
+            }
+            try {
+              await processExpirePackages();
+            } catch (err) {
+              firstError ??= err;
+            }
+            if (firstError) throw firstError;
+          },
           { connection: getRedisConnection() },
         ),
         new Worker(
