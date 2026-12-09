@@ -26,9 +26,9 @@ vi.mock("@/lib/db", () => ({
 import {
   deriveSyncPhase,
   getSyncStatus,
-  okHeadlineKey,
 } from "@/lib/country/providers/gr/integrations/mydata/inbound/status";
 import { describeSyncError } from "@/lib/country/providers/gr/integrations/mydata/inbound/describe-error";
+import { okHeadlineKey } from "../app/(app)/settings/integrations/mydata/headline-key";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import type { MydataInboundErrorCode } from "@/lib/country/providers/gr/integrations/mydata/inbound/errors";
 
