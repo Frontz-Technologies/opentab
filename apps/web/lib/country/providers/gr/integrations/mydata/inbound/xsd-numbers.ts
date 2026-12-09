@@ -27,20 +27,8 @@ const PLAIN = /^\d{1,13}(\.\d{1,2})?$/;
 const LEXICAL = /^([+-]?)(\d*)(?:\.(\d*))?$/;
 const MAX_DIGITS = 15;
 
-/**
- * Returns the amount as `d+` or `d+.d{1,2}` text, or the reason it is not one.
- * Text that was already plain stays byte-identical. The reason never holds
- * the value.
- */
-export function parseXsdAmount(input: unknown): AmountResult {
-  if (input === undefined || input === null) {
-    return { ok: false, reason: "missing" };
-  }
-  if (typeof input !== "string") return { ok: false, reason: "not_number" };
-  const text = input.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
-  if (text === "") return { ok: false, reason: "empty" };
-  if (PLAIN.test(text)) return { ok: true, value: text };
-
+/** The checks for a decimal that is not already in plain form. */
+function parseLexical(text: string): AmountResult {
   const m = LEXICAL.exec(text);
   const intRaw = m?.[2] ?? "";
   const frac = m?.[3] ?? "";
@@ -61,4 +49,20 @@ export function parseXsdAmount(input: unknown): AmountResult {
     ok: true,
     value: (int === "" ? "0" : int) + (fracOut ? `.${fracOut}` : ""),
   };
+}
+
+/**
+ * Returns the amount as `d+` or `d+.d{1,2}` text, or the reason it is not one.
+ * Text that was already plain stays byte-identical. The reason never holds
+ * the value.
+ */
+export function parseXsdAmount(input: unknown): AmountResult {
+  if (input === undefined || input === null) {
+    return { ok: false, reason: "missing" };
+  }
+  if (typeof input !== "string") return { ok: false, reason: "not_number" };
+  const text = input.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
+  if (text === "") return { ok: false, reason: "empty" };
+  if (PLAIN.test(text)) return { ok: true, value: text };
+  return parseLexical(text);
 }
