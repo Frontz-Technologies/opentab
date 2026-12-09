@@ -302,7 +302,7 @@ describe("replayFrom", () => {
     expect(noteReplay(noteReplay(a, BIG), BIGGER).replayFrom).toBe(BIG);
   });
 
-  it("the catch-up reads from zero once and saves replayFrom null", () => {
+  it("the catch-up starts at MARK 0 and its first page save carries replayFrom: null", () => {
     const { replayFrom: _unused, ...legacy } = base();
     const stored = parseCursor({ ...legacy, baselineMark: "50" })!;
     const c = catchUpFromStart(stored);
@@ -326,6 +326,24 @@ describe("replayFrom", () => {
     expect(r.baselineMark).toBe("39");
     expect(r.replayFrom).toBeNull();
     expect(r.continuation).toBeNull();
+  });
+
+  it("Sync now goes below the smaller of a given-up MARK and replayFrom", () => {
+    const gaveUp = { "30": 5 };
+    const a = {
+      ...base(),
+      baselineMark: "90",
+      replayFrom: "40",
+      attempts: gaveUp,
+    };
+    expect(restartFromGivenUp(a).baselineMark).toBe("29");
+    const b = {
+      ...base(),
+      baselineMark: "90",
+      replayFrom: "20",
+      attempts: gaveUp,
+    };
+    expect(restartFromGivenUp(b).baselineMark).toBe("19");
   });
 
   it("Sync now with a replay point above the baseline leaves the baseline", () => {

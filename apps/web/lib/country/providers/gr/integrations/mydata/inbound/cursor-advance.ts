@@ -92,7 +92,7 @@ export function recordAttempt(
 /**
  * Cursor for a manual run: every record gets fresh attempts, and the baseline
  * moves back to just below the smallest MARK that had given up or could not
- * be read (`replayFrom`). The baseline
+ * be read (`replayFrom`), unless that MARK is above the baseline. The baseline
  * has already passed such a record, which may have no stored row, so without
  * this it would never be fetched again. Ingest is idempotent, so reading the
  * window again is safe. The saved token is dropped because the chain restarts.
@@ -108,8 +108,9 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   );
   if (smallest === null) return cleared;
   const below = (BigInt(smallest) - BigInt(1)).toString();
-  // The baseline does not move (a chain is still going), so the chain will
-  // reach the record later: keep the point until it has.
+  // The MARK is above the baseline, so the baseline stays. Keep the point: the
+  // next chain from the baseline reads it, or, if this chain already passed
+  // it, the next Sync now goes below it.
   if (compareMark(below, cursor.baselineMark) >= 0) {
     return { ...cleared, replayFrom: cursor.replayFrom ?? null };
   }

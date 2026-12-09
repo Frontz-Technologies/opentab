@@ -273,6 +273,28 @@ describe.each(["received", "transmitted"] as const)(
 );
 
 describe("replay point details", () => {
+  it("a skipped record issued on the start date is unreadable, not before start", async () => {
+    m.received.mockResolvedValueOnce(
+      page([doc(1)], {
+        rejected: [rejected(2, { issueDate: `${YEAR}-01-01` })],
+      }),
+    );
+    const r = await sync();
+    expect(r.status).toBe("partial");
+    expect((await countsOf("received")).rejectedTotal).toBe(1);
+    expect((await cursorOf("received")).replayFrom).toBe(mark(2));
+  });
+
+  it("a skipped cancellation sets a replay point", async () => {
+    m.received.mockResolvedValueOnce(
+      page([doc(1)], {
+        rejected: [{ ...rejected(2), list: "cancelledInvoices" as const }],
+      }),
+    );
+    await sync();
+    expect((await cursorOf("received")).replayFrom).toBe(mark(2));
+  });
+
   it("an unreadable event record does not set a replay point", async () => {
     m.received.mockResolvedValueOnce(
       page([doc(1)], { rejected: [eventRecord(2)] }),
