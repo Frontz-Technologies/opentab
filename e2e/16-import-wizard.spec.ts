@@ -6,10 +6,11 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("Import wizard happy path", () => {
   let page: Page;
+  let email: string;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await signUp(page);
+    ({ email } = await signUp(page));
   });
 
   test.afterAll(async () => {
@@ -125,7 +126,11 @@ test.describe("Import wizard happy path", () => {
     await page.getByRole("button", { name: /continue/i }).click();
     await expect(page.getByText(/Import complete/i)).toBeVisible();
 
-    const saved = await invoicesByNumber(["CUR-0001", "CUR-0002", "CUR-0003"]);
+    const saved = await invoicesByNumber(email, [
+      "CUR-0001",
+      "CUR-0002",
+      "CUR-0003",
+    ]);
     const byNumber = Object.fromEntries(saved.map((r) => [r.number, r]));
     expect(byNumber["CUR-0001"]).toMatchObject({ currency: "USD" });
     expect(Number(byNumber["CUR-0001"].rate)).toBeCloseTo(0.9, 6);

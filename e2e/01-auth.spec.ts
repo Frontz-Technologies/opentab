@@ -185,10 +185,10 @@ test.describe("Changing the password", () => {
         email: user.email,
         password: user.password,
       });
-      await pageB.goto("/settings/account");
+      await goReady(pageB, "/settings/account");
       await expect(pageB).toHaveURL(/\/settings\/account/);
 
-      await pageA.goto("/settings/account");
+      await goReady(pageA, "/settings/account");
       await pageA.locator('input[name="currentPassword"]').fill(user.password);
       await pageA.locator('input[name="newPassword"]').fill(newPassword);
       await pageA.locator('input[name="confirmPassword"]').fill(newPassword);

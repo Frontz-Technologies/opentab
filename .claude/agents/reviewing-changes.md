@@ -44,7 +44,7 @@ Cross-module imports through `index.ts` (the `boundaries/dependencies` rule). En
 
 ### Tests
 
-Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. A test that something is refused, hidden or not logged needs a control that shows it otherwise happens: the same download gives 200 before it gives 404. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs import `test` from `e2e/fixtures.ts`, ask for the `account` fixture (a new user and organisation per test, no shared user, no sign-up in `beforeAll`) and load pages with `gotoReady`, so they pass when run alone and when repeated three times with no retries. No skipped or weakened tests.
+Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. A test that something is refused, hidden or not logged needs a control that shows it otherwise happens: the same download gives 200 before it gives 404. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs import `test` from `e2e/fixtures.ts`, ask for the `account` fixture (a new user and organisation per test), or for a serial group sign up one new user in `beforeAll` with `signUp`; no user shared between specs or runs, no `retries` in `describe.configure`; pages load with `gotoReady` or `goReady`, so they pass when run alone and when repeated three times with no retries. No skipped or weakened tests.
 
 ### Size
 

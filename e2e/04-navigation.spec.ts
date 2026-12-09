@@ -9,6 +9,7 @@ test.describe("Navigation", () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
     await signUp(page);
+    await goReady(page, "/dashboard");
     // Expand the sidebar so nav-link labels are in the accessible name
     // tree. The sidebar defaults to icon-collapsed, which strips label
     // spans (`group-data-[collapsible=icon]:hidden`) and breaks
@@ -150,6 +151,7 @@ test.describe("Sidebar / nav i18n + IA (PR-B)", () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
     await signUp(page);
+    await goReady(page, "/dashboard");
     // Expand the sidebar so group labels and the footer Settings label
     // are in the accessible name tree.
     await page

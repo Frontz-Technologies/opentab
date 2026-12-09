@@ -9,6 +9,7 @@ test.describe("Reports", () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
     await signUp(page);
+    await goReady(page, "/dashboard");
     // Expand the sidebar so nav-link labels enter the accessible-name
     // tree; the first test clicks the Reports link via `getByRole`.
     // Same pattern used in 04-navigation.spec.ts.
