@@ -7,54 +7,24 @@ import {
   buildShareEmail,
   buildShareLink,
   createShare,
-  DEFAULT_DOWNLOADS,
   getShareBaseUrl,
   isPrivateHost,
   listShareEvents,
-  MAX_DOWNLOADS,
-  MIN_DOWNLOADS,
   releaseEmailSlot,
   reserveEmailSlot,
   revokeShare,
-  SHARE_EXPIRY_DAYS,
   shareMatchesToken,
   type ShareLocale,
 } from "@/lib/accountant-package";
+import {
+  accountantPackageIdSchema,
+  createAccountantShareSchema,
+  emailAccountantShareSchema,
+} from "@/lib/entities";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("accountant-share-actions");
-
-const packageIdSchema = z.string().uuid();
-
-const createSchema = z.object({
-  packageId: packageIdSchema,
-  expiryDays: z
-    .number()
-    .refine((n) => (SHARE_EXPIRY_DAYS as readonly number[]).includes(n)),
-  maxDownloads: z
-    .number()
-    .int()
-    .min(MIN_DOWNLOADS)
-    .max(MAX_DOWNLOADS)
-    .default(DEFAULT_DOWNLOADS),
-});
-
-// One address only: no comma, semicolon, whitespace or control character.
-const recipientSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(254)
-  .email()
-  .refine((v) => !/[\s,;<>\u0000-\u001F\u007F]/.test(v));
-
-const emailSchema = z.object({
-  packageId: packageIdSchema,
-  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  recipient: recipientSchema,
-  confirmed: z.literal(true),
-});
 
 export type ShareActionError =
   | "forbidden"
@@ -92,11 +62,11 @@ export type CreateShareResult =
  * any, stops working. The password is returned here and shown once.
  */
 export async function createShareLink(
-  input: z.input<typeof createSchema>,
+  input: z.input<typeof createAccountantShareSchema>,
 ): Promise<CreateShareResult> {
   const session = await getSharer();
   if (!session) return { success: false, error: "forbidden" };
-  const parsed = createSchema.safeParse(input);
+  const parsed = createAccountantShareSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
 
   try {
@@ -137,7 +107,7 @@ export async function revokeShareLink(
 ): Promise<SimpleShareResult> {
   const session = await getSharer();
   if (!session) return { success: false, error: "forbidden" };
-  const id = packageIdSchema.safeParse(packageId);
+  const id = accountantPackageIdSchema.safeParse(packageId);
   if (!id.success) return { success: false, error: "invalid" };
 
   const revoked = await revokeShare({
@@ -156,11 +126,11 @@ export async function revokeShareLink(
  * mail is the owner's own action: `confirmed` must be true.
  */
 export async function emailShareLink(
-  input: z.input<typeof emailSchema>,
+  input: z.input<typeof emailAccountantShareSchema>,
 ): Promise<SimpleShareResult> {
   const session = await getSharer();
   if (!session) return { success: false, error: "forbidden" };
-  const parsed = emailSchema.safeParse(input);
+  const parsed = emailAccountantShareSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
   const { packageId, token, recipient } = parsed.data;
 
@@ -219,7 +189,7 @@ export async function getShareActivity(
 ): Promise<ShareActivityResult> {
   const session = await getSharer();
   if (!session) return { success: false, error: "forbidden" };
-  const id = packageIdSchema.safeParse(packageId);
+  const id = accountantPackageIdSchema.safeParse(packageId);
   if (!id.success) return { success: false, error: "invalid" };
 
   const rows = await listShareEvents(session.org.id, id.data);

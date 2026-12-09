@@ -44,6 +44,13 @@ describe("share secrets", () => {
     }
   });
 
+  it("makes unique passwords that use the whole 31 character set", () => {
+    const passwords = Array.from({ length: 400 }, generateSharePassword);
+    expect(new Set(passwords).size).toBe(400);
+    const used = new Set(passwords.join("").replaceAll("-", ""));
+    expect(used.size).toBe(31);
+  });
+
   it.each(["", "short", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}.`])(
     "rejects the malformed token %j",
     (value) => {
@@ -233,5 +240,24 @@ describe("sentry share scrubbing", () => {
     const out = beforeSend(event, {})!;
     expect(JSON.stringify(out)).not.toContain(token);
     expect(out.request?.url).toContain("[token]");
+  });
+
+  it("drops the body, cookies and cookie header of a share request only", () => {
+    const share = {
+      request: {
+        url: `https://x.test/share/package/${token}/unlock`,
+        data: "password=ABCD",
+        cookies: { ap_share: "x" },
+        headers: { cookie: "ap_share=x", accept: "*/*" },
+      },
+    } as unknown as ErrorEvent;
+    const other = {
+      request: { url: "https://x.test/invoices", data: "a=1" },
+    } as unknown as ErrorEvent;
+    const out = beforeSend(share, {})!;
+    expect(out.request?.data).toBeUndefined();
+    expect(out.request?.cookies).toBeUndefined();
+    expect(out.request?.headers).toEqual({ accept: "*/*" });
+    expect(beforeSend(other, {})!.request?.data).toBe("a=1");
   });
 });
