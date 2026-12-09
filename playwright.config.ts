@@ -90,6 +90,10 @@ export default defineConfig({
         env: {
           DATABASE_URL: LOCAL_E2E_DB_URL,
           BETTER_AUTH_SECRET: "e2e-test-secret-at-least-32-chars!",
+          // The app listens on localhost behind no proxy. Trusting it makes the
+          // X-Forwarded-For header count, so each test account (e2e/fixtures.ts)
+          // signs up from its own address.
+          TRUSTED_PROXIES: "127.0.0.1",
           NEXT_PUBLIC_APP_URL: LOCAL_E2E_BASE_URL,
           PORT: String(LOCAL_E2E_PORT),
           // Own build dir: `next build` into .next would break a running `next dev`.
