@@ -150,11 +150,11 @@ Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Sou
 **Share link.** An owner or admin shares one ready package through a link and a separate generated password (`share-*.ts` in the module; routes under `app/share/package/[token]/`). It is the one part of the app a stranger can reach without a session, so:
 
 - The token (256 bits) and the password (about 79 bits, scrypt) are stored only as hashes. Both are shown once; a lost password means a new link, which also ends the old one.
-- The page, `POST .../unlock` and `GET .../download` are matched by exact paths in `middleware.ts` (`lib/share-paths.ts`), never by prefix, and carry no-referrer, no-store, noindex, no-frame and a CSP with `script-src 'none'`. The page needs no script and reads no session; its language comes from `Accept-Language`.
+- The page, `POST .../unlock` and `GET .../download` are matched by exact paths in `middleware.ts` (`lib/share-paths.ts`), never by prefix, and carry no-referrer, no-store, noindex, no-frame and a CSP with `script-src 'none'`. The page needs no script, and its component reads no session (the root layout still does, for the theme); its language comes from `Accept-Language`.
 - Five wrong passwords lock that one link for 15 minutes. One atomic UPDATE claims each attempt before any password check, so parallel requests run at most five checks. Nothing is counted per address.
 - A right password sets a 5 minute HttpOnly cookie, signed with a key derived from `BETTER_AUTH_SECRET` and scoped to the link's path. Every download is a single UPDATE that checks revoke, expiry, package status and the download limit.
 - All share timestamps are written and compared with the database clock in UTC (`share-clock.ts`), because the columns have no time zone.
-- Audit rows go to `activities` (`accountant_package.share_*`), without addresses or user agents. Reverse proxy access logs contain the token path: the password is the second factor, and the token alone opens nothing.
+- Audit rows go to `activities` (`accountant_package.share_*`), without IP addresses or user agents (an emailed recipient is kept). Reverse proxy access logs contain the token path: the password is the second factor, and the token alone opens nothing.
 - The link base comes from `NEXT_PUBLIC_APP_URL`, never from the request's Host header. If the app URL changes, links already sent stop working and must be created again.
 
 ### Outbound requests to untrusted URLs
