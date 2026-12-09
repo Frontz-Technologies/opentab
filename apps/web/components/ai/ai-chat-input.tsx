@@ -53,9 +53,13 @@ export function AiChatInput() {
   // waits in the store until the input exists, so a closed panel still gets it.
   const draft = useAiChatStore((s) => s.draft);
   const clearDraft = useAiChatStore((s) => s.clearDraft);
+  const [draftSeen, setDraftSeen] = useState(0);
+  if (draft && draft.n !== draftSeen) {
+    setDraftSeen(draft.n);
+    setValue(draft.text);
+  }
   useEffect(() => {
     if (!draft) return;
-    setValue(draft.text);
     clearDraft();
     textarea.current?.focus();
   }, [draft, clearDraft]);
