@@ -172,7 +172,13 @@ export async function seedSentInvoices(
  * expense linked to its stored document, and a read-only external credit note.
  * Nothing here submits anything.
  */
-export async function seedSyncedCreditNotes(email: string): Promise<void> {
+export async function seedSyncedCreditNotes(
+  email: string,
+): Promise<{ expenseNumber: string; creditNoteNumber: string }> {
+  // Fresh numbers per call: a project or a retry seeds the same organisation again.
+  const tag = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const expenseNumber = `E2E-CN-EXP-${tag}`;
+  const creditNoteNumber = `E2E-CN-SALE-${tag}`;
   const postgres = loadPostgres();
   const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
   try {
@@ -187,7 +193,7 @@ export async function seedSyncedCreditNotes(email: string): Promise<void> {
       insert into expense
         (org_id, expense_number, supplier_invoice_number, expense_date,
          subtotal, tax_amount, total, contact_name, source)
-      values (${orgId}, 'E2E-CN-EXP', 'E2E-CN-5', ${today}, '-806.45',
+      values (${orgId}, ${expenseNumber}, ${`E2E-CN-${tag}`}, ${today}, '-806.45',
         '-193.55', '-1000.00', 'E2E credit supplier', 'mydata')
       returning id`;
     await sql`
@@ -202,7 +208,7 @@ export async function seedSyncedCreditNotes(email: string): Promise<void> {
          counterparty_name, amount, currency, issue_date, status,
          matched_expense_id)
       values (${orgId}, 'GR', 'credit_note', 'mydata_received',
-        'E2E-CN-MARK-1', 'E2E-CN-5', 'E2E credit supplier', '1000.00', 'EUR',
+        ${`E2E-CN-MARK-${tag}`}, ${`E2E-CN-${tag}`}, 'E2E credit supplier', '1000.00', 'EUR',
         ${today}, 2, ${expense.id})`;
     const [contact] = await sql`
       insert into contact (org_id, display_name)
@@ -211,7 +217,7 @@ export async function seedSyncedCreditNotes(email: string): Promise<void> {
       insert into credit_note
         (org_id, contact_id, credit_note_number, status, issue_date, subtotal,
          tax_amount, total, contact_name, reason, origin)
-      values (${orgId}, ${contact.id}, 'E2E-CN-SALE-1', 3, ${today}, '806.45',
+      values (${orgId}, ${contact.id}, ${creditNoteNumber}, 3, ${today}, '806.45',
         '193.55', '1000.00', 'E2E credited client', 'other', 'external')
       returning id`;
     await sql`
@@ -220,6 +226,7 @@ export async function seedSyncedCreditNotes(email: string): Promise<void> {
          line_total)
       values (${note.id}, 'E2E credited client', '1', '806.45', '24.00',
         '193.55', '1000.00')`;
+    return { expenseNumber, creditNoteNumber };
   } finally {
     await sql.end();
   }

@@ -13,6 +13,7 @@ const USER = {
 };
 
 let page: Page;
+let numbers: Awaited<ReturnType<typeof seedSyncedCreditNotes>>;
 
 test.beforeAll(async ({ browser, baseURL }, testInfo) => {
   page = await browser.newPage({
@@ -20,7 +21,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     viewport: testInfo.project.use.viewport,
   });
   await registerTestUser(page, USER);
-  await seedSyncedCreditNotes(USER.email);
+  numbers = await seedSyncedCreditNotes(USER.email);
 });
 
 test.afterAll(async () => {
@@ -29,7 +30,10 @@ test.afterAll(async () => {
 
 test("a supplier credit note shows as a negative expense with read-only amounts", async () => {
   await page.goto("/expenses");
-  const row = page.getByText("E2E-CN-5").filter({ visible: true }).first();
+  const row = page
+    .getByText(numbers.expenseNumber)
+    .filter({ visible: true })
+    .first();
   await expect(row).toBeVisible();
   await row.click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
@@ -48,7 +52,7 @@ test("a supplier credit note shows as a negative expense with read-only amounts"
 test("an external credit note says it is read-only", async () => {
   await page.goto("/credit-notes");
   await page
-    .getByText("E2E-CN-SALE-1")
+    .getByText(numbers.creditNoteNumber)
     .filter({ visible: true })
     .first()
     .click();

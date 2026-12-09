@@ -1108,7 +1108,9 @@
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",
-      "credit_note": "Las notas de crédito no se convierten en gastos.",
+      "credit_note": "OpenTab no puede convertir esta nota de crédito en un registro por sí solo.",
+      "credit_currency": "Esta nota de crédito no está en euros, por lo que OpenTab no puede guardarla.",
+      "credit_totals": "Las líneas de esta nota de crédito no suman sus totales, por lo que OpenTab no puede guardarla.",
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
       "flagged": "Resuelve primero la alerta abierta de este registro.",
@@ -1444,6 +1446,7 @@
         "nothingNew": "Nada nuevo.",
         "createdReceived": "{count, plural, one {# gasto nuevo} other {# gastos nuevos}}",
         "createdTransmitted": "{count, plural, one {# factura nueva} other {# facturas nuevas}}",
+        "createdCredit": "{count, plural, one {# nota de crédito nueva} other {# notas de crédito nuevas}}",
         "wouldCreateReceived": "{count, plural, one {# gasto se añadiría} other {# gastos se añadirían}}",
         "wouldCreateTransmitted": "{count, plural, one {# factura se añadiría} other {# facturas se añadirían}}",
         "linked": "{count, plural, one {# coincide con uno que ya tenías} other {# coinciden con los que ya tenías}}",

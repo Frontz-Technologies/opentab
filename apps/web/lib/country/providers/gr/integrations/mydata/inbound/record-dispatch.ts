@@ -202,11 +202,15 @@ function tally(
   counts: SyncCounts,
   outcome: IngestOutcome,
   reason: string | null,
+  credit: boolean,
 ) {
   switch (outcome.kind) {
     case "created":
-    case "created_invoice":
     case "created_credit_note":
+      if (credit) counts.createdCredit++;
+      else counts.created++;
+      break;
+    case "created_invoice":
       counts.created++;
       break;
     case "linked":
@@ -336,6 +340,7 @@ export async function dispatchInvoice(
     counts,
     outcome,
     ignoreReason ?? (cancelledNew ? IGNORE_REASON.CANCELLED_IN_SOURCE : null),
+    policy.kind === "credit_note",
   );
 
   if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {

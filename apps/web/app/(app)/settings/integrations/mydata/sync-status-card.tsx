@@ -34,6 +34,7 @@ function sentences(t: T, d: DirectionStatus): string[] {
   const dir = d.direction === "received" ? "Received" : "Transmitted";
   const parts: [number, string][] = [
     [d.created, `created${dir}`],
+    [d.createdCredit, "createdCredit"],
     [d.wouldCreate, `wouldCreate${dir}`],
     [d.linked, "linked"],
     [d.wouldLink, "wouldLink"],

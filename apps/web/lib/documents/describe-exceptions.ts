@@ -7,6 +7,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { creditParkReason } from "@/lib/country";
 import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
@@ -43,8 +44,11 @@ function blockedBy(
   doc: InboundDocument,
   readState: ReadState | null,
 ): NotDraftableReason | null {
+  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    const why = creditParkReason(doc);
+    return why ? `credit_${why}` : "credit_note";
+  }
   if (!canBecomeExpense(doc.source)) return "issued";
-  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return "credit_note";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.
     if (doc.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return "incomplete";

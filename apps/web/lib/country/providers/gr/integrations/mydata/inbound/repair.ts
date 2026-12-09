@@ -31,15 +31,21 @@ import { repairableRows } from "./repair-filter";
 const REPAIR_BATCH = 500;
 
 /** Counts what a repaired row turned into. */
-function tallyRepair(counts: SyncCounts, outcome: IngestOutcome): void {
+function tallyRepair(
+  counts: SyncCounts,
+  outcome: IngestOutcome,
+  credit: boolean,
+): void {
   if (outcome.kind === "ignored") {
     addIgnored(counts, IGNORE_REASON.CANCELLED_IN_SOURCE);
+  } else if (outcome.kind === "created_invoice") {
+    counts.created++;
   } else if (
     outcome.kind === "created" ||
-    outcome.kind === "created_invoice" ||
     outcome.kind === "created_credit_note"
   ) {
-    counts.created++;
+    if (credit) counts.createdCredit++;
+    else counts.created++;
   } else if (outcome.kind === "linked") counts.linked++;
   else if (outcome.kind === "flagged") counts.flagged++;
 }
@@ -99,7 +105,7 @@ export async function completeUnfinished(
       });
       if (!outcome) continue;
       next = clearAttempt(next, mark);
-      tallyRepair(counts, outcome);
+      tallyRepair(counts, outcome, policy.kind === "credit_note");
       if (
         invoice.cancelledByMark &&
         (outcome.kind === "created" ||
