@@ -2,6 +2,13 @@ import { getTranslations } from "next-intl/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Scorecard } from "@/lib/documents";
 
+/** Whole percent, but never 0 or 100 unless the share is exactly that. */
+function percent(share: number): number {
+  const rounded = Math.round(share * 100);
+  if (share > 0 && share < 1) return Math.min(99, Math.max(1, rounded));
+  return rounded;
+}
+
 export async function ScorecardSection({
   scorecard,
 }: {
@@ -44,9 +51,7 @@ export async function ScorecardSection({
                       </td>
                       <td className="py-1 pr-4">{m.total - m.arrived}</td>
                       <td className="py-1 pr-4">
-                        {m.share === null
-                          ? "-"
-                          : `${Math.round(m.share * 100)}%`}
+                        {m.share === null ? "-" : `${percent(m.share)}%`}
                       </td>
                       <td className="py-1">{m.open}</td>
                     </tr>

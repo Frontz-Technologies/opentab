@@ -56,6 +56,26 @@ describe("ScorecardSection", () => {
     const cells = rows[2].querySelectorAll("td");
     expect(cells[3].textContent).toBe("-");
     expect(rows[2].textContent).not.toContain("%");
+    cleanup();
+    await show({
+      months: [month("2026-11", 201, 1), month("2026-12", 201, 200)],
+      openFlagsWithoutMonth: 0,
+      streak: 0,
+    });
+    expect(screen.getByTestId("scorecard-2026-11").textContent).toContain("1%");
+    expect(screen.getByTestId("scorecard-2026-12").textContent).toContain(
+      "99%",
+    );
+    cleanup();
+    await show({
+      months: [
+        month("2026-10", 0, 0),
+        month("2026-11", 10, 9),
+        month("2026-12", 6, 4, true),
+      ],
+      openFlagsWithoutMonth: 3,
+      streak: 1,
+    });
     expect(screen.getByTestId("scorecard-streak").textContent).toBe("streak:1");
     expect(screen.getByText("openFlags:3")).toBeTruthy();
     expect(screen.getByText("openHelp")).toBeTruthy();
