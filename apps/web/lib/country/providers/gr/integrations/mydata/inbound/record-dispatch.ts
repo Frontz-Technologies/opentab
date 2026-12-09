@@ -251,26 +251,10 @@ function dryRunRecord(
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
-function hasCancellableTarget(outcome: IngestOutcome): outcome is Extract<
-  IngestOutcome,
-  {
-    kind:
-      | "created"
-      | "created_invoice"
-      | "created_credit_note"
-      | "linked"
-      | "unmatched"
-      | "flagged";
-  }
-> {
-  return (
-    outcome.kind === "created" ||
-    outcome.kind === "created_invoice" ||
-    outcome.kind === "created_credit_note" ||
-    outcome.kind === "linked" ||
-    outcome.kind === "unmatched" ||
-    outcome.kind === "flagged"
-  );
+function hasCancellableTarget(
+  outcome: IngestOutcome,
+): outcome is Exclude<IngestOutcome, { kind: "duplicate" | "ignored" }> {
+  return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
 }
 
 /** The policy action that becomes a record: the direction's, or `credit` for a buildable issued one. */
