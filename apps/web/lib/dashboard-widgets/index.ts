@@ -7,5 +7,10 @@
  *   const widgets = await loadPinnedWidgets(session);
  */
 export { loadPinnedWidgets } from "./load";
-export { buildRevenueWidget, buildUnpaidWidget } from "./build";
+export {
+  buildRevenueWidget,
+  buildTaxWidget,
+  buildUnpaidWidget,
+  buildVatWidget,
+} from "./build";
 export type { PinnedWidget, PinnedWidgetId } from "./build";

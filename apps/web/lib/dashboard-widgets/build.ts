@@ -122,3 +122,90 @@ export function buildUnpaidWidget(output: unknown): PinnedWidget {
     timeZone: m.timeZone,
   };
 }
+
+const vatOutput = z.object({
+  status: z.enum(["ok", "not_vat_registered", "unsupported_country"]),
+  period: z.object({
+    start: z.iso.date(),
+    end: z.iso.date(),
+    complete: z.boolean(),
+  }),
+  figures: z
+    .object({
+      netPayable: z.number(),
+      direction: z.enum(["payable", "credit", "zero"]),
+    })
+    .nullable(),
+  meta,
+});
+
+/** VAT widget from a `get_vat_position` result. */
+export function buildVatWidget(output: unknown): PinnedWidget {
+  const parsed = vatOutput.safeParse(output);
+  if (!parsed.success) return { id: "vat", state: "error" };
+  const { status, period, figures, meta: m } = parsed.data;
+  if (status === "not_vat_registered") {
+    return {
+      id: "vat",
+      state: "needs_setup",
+      reason: "not_vat_registered",
+      href: SETTINGS_HREF,
+    };
+  }
+  if (status === "unsupported_country") {
+    return { id: "vat", state: "unavailable" };
+  }
+  if (!figures) return { id: "vat", state: "error" };
+  return {
+    id: "vat",
+    state: "ok",
+    currency: m.currency,
+    netPayable: figures.netPayable,
+    direction: figures.direction,
+    periodStart: period.start,
+    periodEnd: period.end,
+    periodComplete: period.complete,
+    lastSynced: m.lastSynced,
+    timeZone: m.timeZone,
+  };
+}
+
+const taxOutput = z.object({
+  status: z.enum([
+    "ok",
+    "needs_settings",
+    "entity_not_supported",
+    "rules_not_available",
+    "currency_not_supported",
+    "unsupported_country",
+  ]),
+  scenarios: z
+    .object({ yearToDate: z.object({ setAsideNow: z.number() }) })
+    .nullable(),
+  meta,
+});
+
+/** Tax set-aside widget from a `get_tax_set_aside` result; always an estimate. */
+export function buildTaxWidget(output: unknown): PinnedWidget {
+  const parsed = taxOutput.safeParse(output);
+  if (!parsed.success) return { id: "tax", state: "error" };
+  const { status, scenarios, meta: m } = parsed.data;
+  if (status === "needs_settings") {
+    return {
+      id: "tax",
+      state: "needs_setup",
+      reason: "tax_profile_missing",
+      href: SETTINGS_HREF,
+    };
+  }
+  if (status !== "ok") return { id: "tax", state: "unavailable" };
+  if (!scenarios) return { id: "tax", state: "error" };
+  return {
+    id: "tax",
+    state: "ok",
+    currency: m.currency,
+    setAside: scenarios.yearToDate.setAsideNow,
+    lastSynced: m.lastSynced,
+    timeZone: m.timeZone,
+  };
+}

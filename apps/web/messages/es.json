@@ -385,6 +385,27 @@
         "period": "Ahora",
         "overdue": "{count, plural, =0 {Nada vencido} one {# vencida} other {# vencidas}} ({total})",
         "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
+      },
+      "unavailable": "Aún no está disponible para tu país o tipo de negocio",
+      "setup": {
+        "not_vat_registered": "No figuras como registrado en el IVA. Indica tu estado de IVA para ver tu posición.",
+        "tax_profile_missing": "Añade tu perfil fiscal para ver una estimación.",
+        "action": "Abrir ajustes"
+      },
+      "vat": {
+        "title": "IVA",
+        "period": "Periodo actual",
+        "payable": "A pagar del {start} al {end}",
+        "credit": "A favor del {start} al {end}",
+        "zero": "Nada que pagar del {start} al {end}",
+        "open": "El periodo sigue abierto",
+        "question": "¿Cuál es mi posición de IVA en el periodo actual y en qué se basa?"
+      },
+      "tax": {
+        "title": "Impuestos y pensión",
+        "period": "Estimación",
+        "statement": "En lo que va de año. Cifra orientativa, no es asesoramiento fiscal",
+        "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
       }
     },
     "insights": {

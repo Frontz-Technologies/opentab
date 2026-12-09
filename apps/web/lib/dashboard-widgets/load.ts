@@ -8,7 +8,9 @@ import {
 } from "@/lib/tool-catalogue";
 import {
   buildRevenueWidget,
+  buildTaxWidget,
   buildUnpaidWidget,
+  buildVatWidget,
   type PinnedWidget,
 } from "./build";
 
@@ -34,6 +36,18 @@ export async function loadPinnedWidgets(
       tool: "list_unpaid_invoices",
       input: { limit: 1 },
       build: buildUnpaidWidget,
+    },
+    {
+      id: "tax" as const,
+      tool: "get_tax_set_aside",
+      input: {},
+      build: buildTaxWidget,
+    },
+    {
+      id: "vat" as const,
+      tool: "get_vat_position",
+      input: { which: "current" },
+      build: buildVatWidget,
     },
   ];
   let ctx;

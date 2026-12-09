@@ -385,6 +385,27 @@
         "period": "Now",
         "overdue": "{count, plural, =0 {Nothing overdue} other {# overdue}} ({total})",
         "question": "Which invoices are unpaid, and which of them are overdue?"
+      },
+      "unavailable": "Not available for your country or business type yet",
+      "setup": {
+        "not_vat_registered": "You are not set as VAT registered. Set your VAT status to see your VAT position.",
+        "tax_profile_missing": "Add your tax profile to see an estimate.",
+        "action": "Open settings"
+      },
+      "vat": {
+        "title": "VAT",
+        "period": "Current period",
+        "payable": "To pay for {start} to {end}",
+        "credit": "Credit for {start} to {end}",
+        "zero": "Nothing to pay for {start} to {end}",
+        "open": "Period still open",
+        "question": "What is my VAT position for the current period, and what is it based on?"
+      },
+      "tax": {
+        "title": "Tax and pension",
+        "period": "Estimate",
+        "statement": "Year to date. Rough planning figure, not tax advice",
+        "question": "How much should I set aside for tax and pension so far this year, and how is it worked out?"
       }
     },
     "insights": {

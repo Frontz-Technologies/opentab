@@ -103,6 +103,40 @@ describe("loadPinnedWidgets", () => {
     expect(unpaid.totals.overdueCount).toBe(1);
   });
 
+  it("tax and VAT widgets follow what the tools say, and never show a number the tool refused", async () => {
+    const ctx = ctxFor(db, ORG_A);
+    const taxOut = (await runCatalogueTool(
+      "get_tax_set_aside",
+      ctx,
+      {},
+    )) as Record<string, any>;
+    const vatOut = (await runCatalogueTool("get_vat_position", ctx, {
+      which: "current",
+    })) as Record<string, any>;
+    const widgets = await loadPinnedWidgets(session);
+    const tax = widgets.find((w) => w.id === "tax")!;
+    const vat = widgets.find((w) => w.id === "vat")!;
+    if (taxOut.status === "ok") {
+      expect(tax).toMatchObject({
+        state: "ok",
+        setAside: taxOut.scenarios.yearToDate.setAsideNow,
+      });
+    } else {
+      expect(tax.state).not.toBe("ok");
+      expect(tax).not.toHaveProperty("setAside");
+    }
+    if (vatOut.status === "ok") {
+      expect(vat).toMatchObject({
+        state: "ok",
+        netPayable: vatOut.figures.netPayable,
+        periodStart: vatOut.period.start,
+      });
+    } else {
+      expect(vat.state).not.toBe("ok");
+      expect(vat).not.toHaveProperty("netPayable");
+    }
+  });
+
   it("each organisation gets its own figures", async () => {
     const [, a] = await loadPinnedWidgets(session);
     const [revB, b] = await loadPinnedWidgets({
