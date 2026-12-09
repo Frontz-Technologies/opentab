@@ -38,10 +38,11 @@ async function registration(flag: "off" | "on") {
   vi.stubEnv("EMAIL_SMTP_USER", "test-user");
   vi.stubEnv("EMAIL_SMTP_PASSWORD", "test-password");
   vi.stubEnv("EMAIL_FROM_ADDRESS", "mail@example.com");
-  const { POST } = await import("@/app/api/auth/[...all]/route");
+  const { POST, GET } = await import("@/app/api/auth/[...all]/route");
   const { auth } = await import("@/lib/auth-server");
   return {
     auth,
+    token: () => GET(new Request(`${origin}/api/auth/token`)),
     signup: (email: string) =>
       POST(
         new Request(`${origin}/api/auth/sign-up/email`, {
@@ -110,5 +111,11 @@ describe("public registration", { timeout: 30_000 }, () => {
       .from(users)
       .where(eq(users.email, email));
     expect(user?.email).toBe(email);
+  });
+
+  it("keeps the MCP-disabled token path off while registration is closed", async () => {
+    vi.stubEnv("FEATURE_MCP", "on");
+    const { token } = await registration("off");
+    expect((await token()).status).toBe(404);
   });
 });
