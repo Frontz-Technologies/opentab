@@ -1733,6 +1733,7 @@
     "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
+    "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "downloadErrorCsv": "Descargar CSV de errores",

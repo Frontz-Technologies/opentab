@@ -22,7 +22,12 @@ import {
   creditNoteItems,
 } from "@opentab/db/schema";
 import { recordActivity } from "@/lib/activities/record";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import {
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  aiSuggestionsInputSchema,
+  type AiSuggestionsInput,
+} from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
@@ -835,14 +840,6 @@ export async function getSampleCsv(entityKey: string): Promise<string> {
   return [...required, ...optional].join(",") + "\n";
 }
 
-export interface AiSuggestionsInput {
-  unmappedHeaders: string[];
-  // Pre-trimmed by the client via `buildSamplesByHeader` from
-  // `lib/import/core/ai-match.ts`. Sending only samples (≤ 3 × 32
-  // chars per header) keeps the RSC payload bounded for large CSVs.
-  samplesByHeader: Record<string, string[]>;
-}
-
 export async function getAiSuggestions(
   entityKey: string,
   input: AiSuggestionsInput,
@@ -850,6 +847,12 @@ export async function getAiSuggestions(
   const session = await getSession();
   if (!session) return [];
   if (session.role !== "owner" && session.role !== "admin") return [];
+
+  const parsed = aiSuggestionsInputSchema.safeParse(input);
+  if (!parsed.success) {
+    const t = await getTranslations("import");
+    throw new Error(t("errorInvalidAiInput"));
+  }
 
   const importer = getImporter(entityKey);
   if (!importer) return [];
@@ -871,7 +874,7 @@ export async function getAiSuggestions(
       name: f.name,
       required: f.required,
     })),
-    unmappedHeaders: input.unmappedHeaders,
-    samplesByHeader: input.samplesByHeader,
+    unmappedHeaders: parsed.data.unmappedHeaders,
+    samplesByHeader: parsed.data.samplesByHeader,
   });
 }
