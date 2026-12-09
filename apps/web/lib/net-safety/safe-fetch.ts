@@ -80,6 +80,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 // caller set (credentials, API keys, custom headers) is dropped there.
 const CROSS_ORIGIN_KEPT = [
   "accept",
+  "accept-encoding",
   "accept-language",
   "content-type",
   "user-agent",

@@ -240,6 +240,7 @@ describe("safeFetch with an allowlist", () => {
       headers: {
         Accept: "application/json",
         "User-Agent": "t",
+        "Accept-Encoding": "identity",
         "Ocp-Apim-Subscription-Key": "secret",
         "X-Api-Key": "secret",
         Authorization: "Bearer t",
@@ -248,12 +249,17 @@ describe("safeFetch with an allowlist", () => {
     const [first, second] = m.https.mock.calls.map((c) => c[0].headers);
     expect(Object.keys(first).sort()).toEqual([
       "Accept",
+      "Accept-Encoding",
       "Authorization",
       "Ocp-Apim-Subscription-Key",
       "User-Agent",
       "X-Api-Key",
     ]);
-    expect(Object.keys(second).sort()).toEqual(["Accept", "User-Agent"]);
+    expect(Object.keys(second).sort()).toEqual([
+      "Accept",
+      "Accept-Encoding",
+      "User-Agent",
+    ]);
   });
 
   it("keeps every header on a same-origin redirect", async () => {

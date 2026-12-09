@@ -56,10 +56,10 @@ export function isPublicIp(ip: string): boolean {
   return addr.range() === "unicast" && !isMetadataAddress(addr);
 }
 
-// Cloud metadata endpoints that sit inside ranges private mode would open
-// (the IPv6 endpoints of the large cloud providers are unique-local
-// addresses). The IPv4 ones are
-// link-local or carrier-grade NAT, which private mode never opens.
+// Known cloud metadata endpoints, refused in every mode. Most IPv4 ones are
+// link-local or carrier-grade NAT, which are blocked by range; the IPv6 ones
+// are unique-local addresses that private mode would otherwise open, and one
+// IPv4 endpoint sits in ordinary public space, so all are listed here.
 const METADATA_PREFIX_V6 = ipaddr.IPv6.parse("fd00:ec2::");
 const METADATA_ADDRESSES = new Set([
   "fd00:ec2::254",
