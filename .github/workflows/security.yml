@@ -2,6 +2,8 @@ name: Security
 
 on:
   pull_request:
+  # The merge queue tests each pull request combined with the latest main.
+  merge_group:
   push:
     branches: [main]
   schedule:
@@ -24,11 +26,15 @@ jobs:
             | tar -xz -C /usr/local/bin gitleaks
           gitleaks version
       - name: Scan
-        # On PRs scan only the PR's commits; elsewhere scan full history.
+        # On PRs and in the merge queue scan only the new commits; elsewhere
+        # scan full history.
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             gitleaks git --redact --verbose \
               --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          elif [ "${{ github.event_name }}" = "merge_group" ]; then
+            gitleaks git --redact --verbose \
+              --log-opts="${{ github.event.merge_group.base_sha }}..${{ github.event.merge_group.head_sha }}"
           else
             gitleaks git --redact --verbose
           fi
