@@ -13,6 +13,7 @@ let base: string;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
+    req.resume();
     const path = req.url ?? "";
     if (path === "/sse") {
       res.writeHead(200, { "content-type": "text/event-stream" });

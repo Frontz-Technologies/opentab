@@ -10,6 +10,8 @@ vi.mock("@/lib/net-safety/assert-public-address", () => ({
   ]),
 }));
 
+const { assertPublicAddresses } =
+  await import("@/lib/net-safety/assert-public-address");
 const { safeFetch } = await import("@/lib/net-safety/safe-fetch");
 
 function fakeResponse(
@@ -58,5 +60,28 @@ describe("safeFetch", () => {
     expect(res.body.toString()).toBe("ok");
     expect(redirect.destroy).toHaveBeenCalledTimes(1);
     expect(redirect.resume).not.toHaveBeenCalled();
+  });
+
+  it("opens one connection per request, each to the address its own check approved", async () => {
+    const first = fakeResponse(200, {}, "a");
+    const second = fakeResponse(200, {}, "b");
+    answerWith(first, second);
+    vi.mocked(assertPublicAddresses)
+      .mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }])
+      .mockResolvedValueOnce([{ address: "93.184.216.99", family: 4 }]);
+
+    await safeFetch("https://example.test/a");
+    await safeFetch("https://example.test/b");
+
+    expect(m.request).toHaveBeenCalledTimes(2);
+    const connectedTo = m.request.mock.calls.map(([opts]) => {
+      expect(opts.agent).toBe(false);
+      let address: unknown;
+      opts.lookup("example.test", {}, (_e: unknown, a: unknown) => {
+        address = a;
+      });
+      return address;
+    });
+    expect(connectedTo).toEqual(["93.184.216.34", "93.184.216.99"]);
   });
 });
