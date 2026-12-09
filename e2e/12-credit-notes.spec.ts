@@ -50,10 +50,15 @@ test.describe("Credit notes happy path", () => {
     // Move the invoice to SENT so the "Issue Credit Note" button shows.
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: /^Publish$/i }).click();
-    await page.waitForLoadState("networkidle");
+    // Each step waits for the button the previous one reveals, so a click that
+    // did nothing shows up here and not as a missing button later.
+    const send = page.getByRole("button", { name: /^Send Invoice$/i });
+    await expect(send).toBeVisible();
     page.once("dialog", (d) => d.accept());
-    await page.getByRole("button", { name: /^Send Invoice$/i }).click();
-    await page.waitForLoadState("networkidle");
+    await send.click();
+    await expect(
+      page.getByRole("button", { name: /Issue Credit Note/i }),
+    ).toBeVisible();
   });
 
   test.afterAll(async () => {
