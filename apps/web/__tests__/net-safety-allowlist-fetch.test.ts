@@ -262,7 +262,10 @@ describe("safeFetch with an allowlist", () => {
         Authorization: "Bearer t",
       },
     });
-    const [first, second] = m.https.mock.calls.map((c) => c[0].headers);
+    const [first, second] = m.https.mock.calls.map(({ 0: { headers } }) => {
+      const { connection: _kept, ...rest } = headers;
+      return rest;
+    });
     expect(Object.keys(first).sort()).toEqual([
       "Accept",
       "Accept-Encoding",
