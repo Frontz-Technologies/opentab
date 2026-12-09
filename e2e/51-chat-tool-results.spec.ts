@@ -77,7 +77,9 @@ test.describe("AI chat tool results", () => {
     await expect(
       card.locator(".recharts-xAxis .recharts-cartesian-axis-tick").first(),
     ).toBeVisible();
-    await expect(bubble).not.toContainText("get_revenue_summary");
+    await expect(bubble).not.toContainText(
+      /get_revenue_summary|revenue summary/i,
+    );
     await expect(bubble.locator("pre")).toHaveCount(0);
   });
 
@@ -144,7 +146,7 @@ test.describe("AI chat tool results", () => {
     await expect(bubble).toContainText("The data could not be loaded.");
     await expect(bubble).toContainText("This action failed.");
     await expect(bubble).not.toContainText(
-      /get_revenue_summary|invalid_input|never|period/i,
+      /get_revenue_summary|revenue summary|invalid_input|never|period/i,
     );
   });
 });

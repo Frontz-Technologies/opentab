@@ -135,6 +135,30 @@ describe("tool result cards", () => {
     expect(container.querySelector("a")).toBeNull();
   });
 
+  it("links single sources by id, with fallback labels and hostile labels as text", () => {
+    const ID2 = "22222222-2222-4222-8222-222222222222";
+    const { container } = show("get_revenue_summary", {
+      ...revenue,
+      meta: {
+        ...revenue.meta,
+        sources: [
+          { type: "invoice", id: ID, label: "" },
+          { type: "contact", id: ID2, label: "[x](https://x.test)" },
+          { type: "contact", id: "not-a-uuid", label: "No link" },
+        ],
+      },
+    });
+    const links = [...container.querySelectorAll("a")];
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      `/invoices/${ID}`,
+      `/contacts/${ID2}`,
+    ]);
+    expect(links[0].textContent).toBe("No number");
+    expect(links[1].textContent).toBe("[x](https://x.test)");
+    expect(container.innerHTML).not.toMatch(/href="[^"]*x\.test/);
+    expect(container.textContent).not.toContain("No link");
+  });
+
   it("says there is nothing to compare when the earlier period was empty", () => {
     const { container } = show("get_revenue_summary", {
       ...revenue,
