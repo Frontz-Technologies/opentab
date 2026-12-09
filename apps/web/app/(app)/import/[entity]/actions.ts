@@ -31,7 +31,7 @@ import {
   getAiColumnMatches,
   type AiSuggestion,
 } from "@/lib/import/core/ai-match";
-import { getAiSettingsSecret } from "@/lib/ai/settings";
+import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
@@ -788,6 +788,11 @@ export async function getAiSuggestions(
 
   const importer = getImporter(entityKey);
   if (!importer) return [];
+
+  // The organisation's AI switch overrides a deployment key, as in mail
+  // reading: off means no suggestions. No settings row: the key applies.
+  const settings = await getAiSettings(session.org.id);
+  if (settings && !settings.enabled) return [];
 
   const aiSecrets = await getAiSettingsSecret(session.org.id, "extraction");
   if (!aiSecrets?.apiKey) return [];
