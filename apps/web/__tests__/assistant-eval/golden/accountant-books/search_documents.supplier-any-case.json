@@ -1,0 +1,35 @@
+{
+  "tool": "search_documents",
+  "fixture": "accountant-books",
+  "input": {
+    "query": "ANEMOS"
+  },
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "query": {
+      "applied": "anemos"
+    },
+    "documents": [
+      {
+        "type": "expense",
+        "date": "2026-02-10",
+        "counterparty": "Kafe Anemos",
+        "amount": "200.00",
+        "currency": "EUR"
+      },
+      {
+        "type": "expense",
+        "date": "2026-02-03",
+        "counterparty": "Kafe Anemos",
+        "amount": "300.00",
+        "currency": "EUR"
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "hasMore": false,
+      "nextCursor": null
+    }
+  }
+}

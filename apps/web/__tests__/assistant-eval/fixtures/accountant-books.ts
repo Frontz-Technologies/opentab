@@ -49,6 +49,7 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     seedInvoice(db, org, {
       issueDate,
       status,
+      contactName: "Nea Techni IKE",
       subtotal: amount.toFixed(2),
       total: amount.toFixed(2),
       taxAmount: "0.00",
@@ -63,6 +64,7 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
   // Never counted: a draft.
   await invoice("2026-02-12", 1000, S.DRAFT);
   await seedCreditNote(db, org, {
+    contactName: "Nea Techni IKE",
     issueDate: "2026-02-01",
     status: CN.PUBLISHED,
     subtotal: "500.00",
@@ -87,7 +89,12 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
   const expense = async (
     expenseDate: string,
     amount: number,
-    over: { receipt?: boolean; category?: boolean; taxRate?: string } = {},
+    over: {
+      receipt?: boolean;
+      category?: boolean;
+      taxRate?: string;
+      contactName?: string;
+    } = {},
   ) => {
     const { receipt = true, category: hasCategory = true, ...rest } = over;
     const e = await seedExpense(db, ORG_BOOKS, {
@@ -110,14 +117,26 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     }
     return e;
   };
-  await expense("2025-12-31", 999);
-  await expense("2026-01-20", 400);
-  const x1 = await expense("2026-02-03", 300);
-  await expense("2026-02-10", 200, { receipt: false });
-  await expense("2026-02-14", 100, { taxRate: "0.00" });
-  await expense("2026-02-18", 150, { category: false });
-  await expense("2026-03-14", 250);
-  await expense("2026-03-15", 999, { receipt: false });
+  await expense("2025-12-31", 999, { contactName: "Papyros Stationery" });
+  await expense("2026-01-20", 400, { contactName: "Hellas Hosting" });
+  const x1 = await expense("2026-02-03", 300, { contactName: "Kafe Anemos" });
+  await expense("2026-02-10", 200, {
+    receipt: false,
+    contactName: "Kafe Anemos",
+  });
+  await expense("2026-02-14", 100, {
+    taxRate: "0.00",
+    contactName: "Fos Energy",
+  });
+  await expense("2026-02-18", 150, {
+    category: false,
+    contactName: "Taxi Express",
+  });
+  await expense("2026-03-14", 250, { contactName: "Hellas Hosting" });
+  await expense("2026-03-15", 999, {
+    receipt: false,
+    contactName: "Papyros Stationery",
+  });
   await db
     .insert(documentFlags)
     .values({ orgId: ORG_BOOKS, kind: "amount_mismatch", expenseId: x1.id });

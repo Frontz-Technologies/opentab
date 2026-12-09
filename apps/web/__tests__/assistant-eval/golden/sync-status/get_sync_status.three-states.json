@@ -1,0 +1,54 @@
+{
+  "tool": "get_sync_status",
+  "fixture": "sync-status",
+  "input": {},
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "connectors": [
+      {
+        "kind": "mailbox",
+        "state": "never_synced",
+        "lastSuccessAt": null,
+        "hoursSinceSuccess": null,
+        "lastError": null,
+        "counts": {}
+      },
+      {
+        "kind": "mydata_received",
+        "state": "ok",
+        "lastSuccessAt": "2026-03-14T08:30:00.000Z",
+        "hoursSinceSuccess": 3.5,
+        "lastError": null,
+        "counts": {
+          "fetched": 12,
+          "created": 9
+        }
+      },
+      {
+        "kind": "mydata_transmitted",
+        "state": "error",
+        "lastSuccessAt": "2026-03-13T12:00:00.000Z",
+        "hoursSinceSuccess": 24,
+        "lastError": "auth_failed",
+        "counts": {}
+      }
+    ],
+    "summary": {
+      "configured": 3,
+      "neverSynced": 1,
+      "withErrors": 1,
+      "oldestSuccess": "2026-03-13T12:00:00.000Z"
+    },
+    "meta": {
+      "caveats": [
+        {
+          "code": "never_synced"
+        },
+        {
+          "code": "sync_error"
+        }
+      ]
+    }
+  }
+}

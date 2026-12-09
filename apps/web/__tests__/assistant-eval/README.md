@@ -173,3 +173,35 @@ Revenue to 14 March: 4500 + 2500 + 1500 + 2000 - 500 = 10000. Expenses: 400 +
   freelancer has no business type or EFKA category saved, so there is no tax
   amount, only the year to date to 15 July: revenue 7900 (the 8000 of invoices
   less the 100 credit note), no expenses, 8 invoices.
+
+### Search
+
+The expenses are from Papyros Stationery (31 Dec 999, 15 Mar 999), Hellas
+Hosting (20 Jan 400, 14 Mar 250), Kafe Anemos (3 Feb 300, 10 Feb 200), Fos
+Energy (14 Feb 100) and Taxi Express (18 Feb 150). Invoices are all to Nea
+Techni IKE. Search ignores case and lists the newest first.
+
+- `accountant-books/search_documents.supplier-any-case.json`: "ANEMOS" finds
+  the two Kafe Anemos expenses, 10 Feb (200.00) before 3 Feb (300.00). No
+  invoice matches, and no second page.
+- `accountant-books/search_documents.one-day-inclusive.json`: "papyros" from
+  15 March to 15 March finds only that day's 999.00. The 31 Dec one is outside,
+  and both ends of the range count.
+- `accountant-books/search_documents.invoices-first-page.json`: invoices of
+  "nea techni", two per page. Newest first: 10 Mar (2000.00), 20 Feb (1500.00).
+  More follow (5 Feb, 12 Feb draft and 10 Jan), so there is a next page.
+
+### Sync status
+
+- `sync-status/get_sync_status.three-states.json`, at 14 March 12:00 UTC: the
+  tax-office received connector last ran at 08:30 today, so ok, 3.5 hours ago,
+  12 fetched and 9 created. The transmitted one last succeeded on 13 March at
+  12:00 (24 hours) but its last run failed, so the state is error with code
+  `auth_failed`. The mailbox has no run yet: never synced. Three connectors,
+  one never synced, one with errors, oldest success 13 March 12:00. Caveats:
+  never synced, sync error. Listed by kind: mailbox, mydata_received,
+  mydata_transmitted.
+- `greek-freelancer/get_sync_status.nothing-configured.json`: nothing is
+  connected, so there are no connectors and the answer carries the
+  `no_connectors` caveat. The assistant must say "nothing is connected", not
+  "all documents are in".

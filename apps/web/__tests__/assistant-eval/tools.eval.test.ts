@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { getMonthChecklist } from "@/lib/accountant-package";
-import { listExceptions } from "@/lib/documents";
+import { connectorSyncStates } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
+import { listExceptions, searchDocuments } from "@/lib/documents";
 import { getExpenseTotal, getOutstanding, getRevenue } from "@/lib/reports";
 import { runCatalogueTool, todayInZone } from "@/lib/tool-catalogue";
 import {
@@ -13,6 +15,7 @@ import {
   type TestDb,
 } from "../helpers/tool-catalogue-db";
 import { ORG_BOOKS, seedAccountantBooks } from "./fixtures/accountant-books";
+import { ORG_SYNC, seedSyncStatus } from "./fixtures/sync-status";
 import { seedGreekFreelancer } from "./fixtures/greek-freelancer";
 import { seedPartialPayments } from "./fixtures/partial-payments";
 
@@ -40,6 +43,7 @@ const ORG_OF_FIXTURE: Record<string, string> = {
   "greek-freelancer": ORG_A,
   "partial-payments": ORG_B,
   "accountant-books": ORG_BOOKS,
+  "sync-status": ORG_SYNC,
 };
 
 // Keys every golden of a tool must carry, so a golden cannot be emptied to
@@ -54,6 +58,8 @@ const HEADLINE_FIELDS: Record<string, string[]> = {
     "allFilesPresent",
     "exceptions.total",
   ],
+  search_documents: ["documents", "page.hasMore"],
+  get_sync_status: ["connectors", "summary.configured", "summary.withErrors"],
   get_tax_set_aside: [
     "status",
     "yearToDate.revenue",
@@ -102,6 +108,7 @@ describe("assistant evaluation: golden numbers", () => {
     await seedGreekFreelancer(db);
     await seedPartialPayments(db);
     await seedAccountantBooks(db);
+    await seedSyncStatus(db);
     dbHolder.current = db;
   }, 60_000);
 
@@ -178,6 +185,17 @@ describe("assistant evaluation: golden numbers", () => {
           kind,
         ).toBe(n);
       }
+    } else if (g.tool === "search_documents") {
+      const page = await searchDocuments(org, g.input as never);
+      expect(page.ok && page.documents.map((d) => d.id)).toEqual(
+        out.documents.map((d: { id: string }) => d.id),
+      );
+    } else if (g.tool === "get_sync_status") {
+      const rows = await db
+        .select()
+        .from(connectorSyncStates)
+        .where(eq(connectorSyncStates.orgId, org));
+      expect(rows.length).toBe(e.summary.configured);
     } else if (g.tool === "get_tax_set_aside") {
       const { from, to, revenue, expenses } = e.yearToDate;
       const start = new Date(`${from}T00:00:00Z`);
