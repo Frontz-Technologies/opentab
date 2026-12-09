@@ -105,7 +105,6 @@ export async function getScorecard(
           eq(expenses.orgId, orgId),
           between(expenses.expenseDate, from, to),
           ne(expenses.source, EXPENSE_SOURCE.RECURRING),
-
         ),
       )
       .groupBy(monthKey),
