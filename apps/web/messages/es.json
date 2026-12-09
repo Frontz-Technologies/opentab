@@ -196,7 +196,8 @@
             "unsupported_country": "El IVA aún no está disponible para este país."
           },
           "gapMissingVat": "{count, plural, one {# gasto está marcado} other {# gastos están marcados}} por IVA que falta.",
-          "gapRecords": "{count, plural, one {# registro de la agencia tributaria o del correo aún no está procesado} other {# registros de la agencia tributaria o del correo aún no están procesados}}."
+          "gapRecords": "{count, plural, one {# registro de la agencia tributaria o del correo aún no está procesado} other {# registros de la agencia tributaria o del correo aún no están procesados}}.",
+          "gapFlags": "{count, plural, one {# documento de este período tiene una alerta abierta} other {# documentos de este período tienen alertas abiertas}}."
         },
         "sync": {
           "title": "Sincronización de conexiones",

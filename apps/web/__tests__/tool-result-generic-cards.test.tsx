@@ -84,7 +84,11 @@ const vat = {
     netPayable: -110.5,
     direction: "credit",
   },
-  dataGaps: { expensesMissingVat: 2, unprocessedSourceRecords: 0 },
+  dataGaps: {
+    expensesMissingVat: 2,
+    unprocessedSourceRecords: 0,
+    openFlags: 3,
+  },
   meta,
 };
 
@@ -271,6 +275,21 @@ describe("generic card", () => {
     expect(text).not.toContain("-110");
     expect(text).toContain("2 expenses are flagged for missing VAT.");
     expect(text).not.toContain("not processed yet");
+    expect(text).toContain("3 documents dated in this period have open flags.");
+  });
+
+  it("prints the VAT and tax figures from the tool output", () => {
+    const figure = (c: HTMLElement, label: string) =>
+      [...c.querySelectorAll("dt")].find((dt) => dt.textContent === label)
+        ?.nextElementSibling?.textContent ?? "";
+    const v = show("get_vat_position", vat).container;
+    expect(figure(v, "VAT on sales")).toContain("240,00");
+    expect(figure(v, "VAT on purchases")).toContain("130,00");
+    expect(figure(v, "Credit")).toContain("110,50");
+    const x = show("get_tax_set_aside", tax).container;
+    expect(figure(x, "Profit this year so far")).toContain("20.000,00");
+    expect(figure(x, "To set aside, so far")).toContain("4.200,50");
+    expect(figure(x, "To set aside, full-year scenario")).toContain("8.100,00");
   });
 
   it("translates a known caveat and shows an unknown one as sent", () => {

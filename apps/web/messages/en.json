@@ -196,7 +196,8 @@
             "unsupported_country": "VAT is not set up for this country yet."
           },
           "gapMissingVat": "{count, plural, one {# expense is} other {# expenses are}} flagged for missing VAT.",
-          "gapRecords": "{count, plural, one {# record from the tax office or mailbox is} other {# records from the tax office or mailbox are}} not processed yet."
+          "gapRecords": "{count, plural, one {# record from the tax office or mailbox is} other {# records from the tax office or mailbox are}} not processed yet.",
+          "gapFlags": "{count, plural, one {# document dated in this period has an open flag} other {# documents dated in this period have open flags}}."
         },
         "sync": {
           "title": "Connector sync",

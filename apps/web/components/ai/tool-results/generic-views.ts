@@ -113,6 +113,7 @@ export const vatView = z
       .object({
         expensesMissingVat: z.number().int(),
         unprocessedSourceRecords: z.number().int(),
+        openFlags: z.number().int(),
       })
       .nullable(),
     meta: metaView,
@@ -143,6 +144,9 @@ export const vatView = z
           : []),
         ...(gaps?.unprocessedSourceRecords
           ? [{ key: "vat.gapRecords", count: gaps.unprocessedSourceRecords }]
+          : []),
+        ...(gaps?.openFlags
+          ? [{ key: "vat.gapFlags", count: gaps.openFlags }]
           : []),
       ],
       meta: d.meta,

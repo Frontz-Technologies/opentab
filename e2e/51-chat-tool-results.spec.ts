@@ -3,6 +3,7 @@
 // a marker in the prompt and quotes its headline number.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import {
+  chooseSelectOption,
   createContact,
   ensureLoggedIn,
   fillLineItem,
@@ -45,6 +46,37 @@ async function seedExpense(page: Page) {
   await page.waitForURL("**/expenses", { timeout: 15000 });
 }
 
+// A Greek tax number gives the organisation a country; with VAT registration
+// and a freelancer profile set, the VAT and tax cards show figures instead
+// of only a status note. The database outlives a run: a second run keeps it.
+async function seedCountry(page: Page) {
+  await page.goto("/settings/organisation");
+  const entityType = page.locator('[data-testid="entity-type"]:visible');
+  if ((await entityType.count()) === 0) {
+    const taxId = page.locator('input[name="taxId"]:visible');
+    await taxId.fill("EL123456789");
+    await taxId.blur();
+  }
+  const vatStatus = page
+    .getByRole("combobox")
+    .filter({ hasText: "Detect automatically" });
+  if ((await vatStatus.count()) > 0) {
+    await chooseSelectOption(
+      page,
+      vatStatus,
+      "VAT registered, I reclaim VAT on purchases",
+    );
+  }
+  await chooseSelectOption(page, entityType, "Freelancer (sole trader)");
+  await chooseSelectOption(
+    page,
+    page.locator('[data-testid="efka-category"]:visible'),
+    /^Category 3:/,
+  );
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Changes saved successfully")).toBeVisible();
+}
+
 type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
 
 async function openChat(page: Page) {
@@ -70,6 +102,7 @@ test.describe("AI chat tool results", () => {
     await saveDummyAiKey(page);
     await seedInvoice(page);
     await seedExpense(page);
+    await seedCountry(page);
     session = await page.context().cookies();
     await page.close();
   });
@@ -174,6 +207,13 @@ test.describe("AI chat tool results", () => {
       await expect(bubble).not.toContainText(tool);
       if (tool === "get_expense_breakdown") {
         await expect(card.getByTestId("tool-bar-rows")).toBeVisible();
+      }
+      if (tool === "get_vat_position") {
+        await expect(card).toContainText("VAT on sales");
+        await expect(card).not.toContainText("not VAT registered");
+      }
+      if (tool === "get_tax_set_aside") {
+        await expect(card).toContainText("To set aside, so far");
       }
       const box = await card.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(375);
