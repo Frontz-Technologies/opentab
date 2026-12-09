@@ -43,18 +43,23 @@ const trustedProxies = readTrustedProxies(process.env.TRUSTED_PROXIES);
 // Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
 const mcpOptions = mcpAuthOptions();
 
+const mcpDisabledPaths: string[] =
+  "disabledPaths" in mcpOptions ? (mcpOptions.disabledPaths as string[]) : [];
+
 export const auth = betterAuth({
-  // When unset, Better Auth derives the base URL from the incoming request
-  // (apps/.../utils/url.mjs:getBaseURL → request origin). That is what we
-  // want in production where the env may not propagate from Coolify into
-  // the container — falling back to localhost would silently bake the
-  // wrong origin into password-reset email links. Keeping `undefined`
-  // here means a misconfigured env still produces correct, request-based
-  // URLs.
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // APP_URL is set at container runtime and is also used for reset links
+  // created by the owner provisioning command, which has no HTTP request.
+  baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,
   // Last, so that with MCP on its pinned base URL wins.
   ...mcpOptions,
   trustedOrigins: deriveTrustedOrigins,
+  // Disable the HTTP endpoint while keeping auth.api.signUpEmail available
+  // to the in-process owner provisioning command.
+  // Keeps the paths MCP turns off (`/token`) instead of replacing them.
+  disabledPaths: [
+    ...mcpDisabledPaths,
+    ...(process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : []),
+  ],
   advanced: {
     ipAddress: {
       // In local-only mode no request headers are trusted. Better Auth uses

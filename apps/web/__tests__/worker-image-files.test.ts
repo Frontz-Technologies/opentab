@@ -98,7 +98,6 @@ function copiedPaths(dockerfile: string, stage: string): string[] {
 }
 
 const STAGES = [
-  { dockerfile: "docker/Dockerfile", stage: "runner" },
   { dockerfile: "apps/web/Dockerfile", stage: "runner" },
   { dockerfile: "apps/web/Dockerfile", stage: "backup-runner" },
 ];
