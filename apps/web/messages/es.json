@@ -182,6 +182,23 @@
             "open_flag": "aviso abierto"
           }
         },
+        "vat": {
+          "title": "Posición de IVA",
+          "output": "IVA de ventas",
+          "input": "IVA de compras",
+          "net": {
+            "payable": "A pagar",
+            "credit": "A favor",
+            "zero": "Saldo"
+          },
+          "status": {
+            "not_vat_registered": "Este negocio no está registrado en el IVA, así que no hay posición de IVA.",
+            "unsupported_country": "El IVA aún no está disponible para este país."
+          },
+          "gapMissingVat": "{count, plural, one {# gasto está marcado} other {# gastos están marcados}} por IVA que falta.",
+          "gapRecords": "{count, plural, one {# registro de la agencia tributaria o del correo aún no está procesado} other {# registros de la agencia tributaria o del correo aún no están procesados}}.",
+          "gapFlags": "{count, plural, one {# documento de este período tiene una alerta abierta} other {# documentos de este período tienen alertas abiertas}}."
+        },
         "sync": {
           "title": "Sincronización de conexiones",
           "configured": "Conexiones",
@@ -205,6 +222,20 @@
             "invoice": "Factura",
             "source": "Registro sin emparejar"
           }
+        },
+        "tax": {
+          "title": "Estimación de impuestos a reservar",
+          "profit": "Beneficio del año hasta hoy",
+          "setAsideToDate": "A reservar, hasta hoy",
+          "setAsideYear": "A reservar, escenario del año completo",
+          "status": {
+            "needs_settings": "Rellene su perfil fiscal en los ajustes para obtener una estimación.",
+            "entity_not_supported": "La estimación cubre solo a autónomos.",
+            "rules_not_available": "Todavía no hay normas fiscales disponibles para este año.",
+            "currency_not_supported": "La estimación requiere que la moneda del negocio sea el euro.",
+            "unsupported_country": "Las estimaciones de impuestos aún no están disponibles para este país."
+          },
+          "estimateNote": "Una estimación aproximada, no asesoramiento fiscal. Compruébela con su contable."
         },
         "caveat": {
           "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
