@@ -1687,6 +1687,12 @@
     "forbiddenBody": "Solo los propietarios, administradores y contables pueden conectar una aplicación. Pídeselo a un propietario de tu organización."
   },
   "accountantShare": {
+    "email": {
+      "subject": "Documentos compartidos por {company} para {period}",
+      "intro": "{company} ha compartido con usted los documentos de {period}.",
+      "validUntil": "El enlace funciona hasta el {date}.",
+      "passwordNote": "La contraseña se le envió por separado."
+    },
     "public": {
       "title": "Documentos compartidos con usted",
       "intro": "Introduzca la contraseña que recibió por separado para abrirlos.",

@@ -125,8 +125,8 @@ describe("share email", () => {
     expiresAt: new Date("2026-04-10T10:00:00Z"),
   };
 
-  it("strips CR and LF from the subject", () => {
-    const mail = buildShareEmail({
+  it("strips CR and LF from the subject", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: "Acme\r\nBcc: evil@example.test",
       locale: "en",
@@ -134,8 +134,8 @@ describe("share email", () => {
     expect(mail.subject).not.toMatch(/[\r\n]/);
   });
 
-  it("escapes the company name in the HTML", () => {
-    const mail = buildShareEmail({
+  it("escapes the company name in the HTML", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: `<script>alert("x")</script>`,
       locale: "en",
@@ -144,8 +144,8 @@ describe("share email", () => {
     expect(mail.html).toContain("&lt;script&gt;");
   });
 
-  it("holds the link and no password, in Greek too", () => {
-    const mail = buildShareEmail({
+  it("holds the link and no password, in Greek too", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: "Δοκιμή ΕΠΕ",
       locale: "el",
@@ -156,8 +156,8 @@ describe("share email", () => {
     expect(mail.text).toContain("2026-04-10");
   });
 
-  it("caps a very long company name in the subject", () => {
-    const mail = buildShareEmail({
+  it("caps a very long company name in the subject", async () => {
+    const mail = await buildShareEmail({
       ...base,
       company: "X".repeat(500),
       locale: "es",
