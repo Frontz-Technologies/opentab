@@ -23,7 +23,6 @@ import {
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
-import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
 import {
@@ -443,7 +442,20 @@ export async function settleStoredRow(
   }
 
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
+    await db
+      .update(inboundDocuments)
+      .set({
+        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        ignoreReason: options.ignoreIfUnmatched,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundDocuments.id, row.id),
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        ),
+      );
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 

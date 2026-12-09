@@ -1,12 +1,13 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
+  inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
   organisations,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToCreditNote } from "./link";
 import { matchIssuedCreditNote } from "./match-credit-note";
 import type { IngestOptions } from "./ingest";
@@ -69,7 +70,20 @@ export async function settleCreditNote(
   }
 
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
+    await db
+      .update(inboundDocuments)
+      .set({
+        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        ignoreReason: options.ignoreIfUnmatched,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundDocuments.id, row.id),
+          eq(inboundDocuments.orgId, orgId),
+          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        ),
+      );
     return { kind: "ignored", inboundDocumentId: row.id };
   }
 
