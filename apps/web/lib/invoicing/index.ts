@@ -11,4 +11,10 @@ export {
   ExternalInvoiceError,
   isExternalInvoice,
 } from "./assert-not-external";
+export {
+  assertCreditNoteNotExternal,
+  EXTERNAL_CREDIT_NOTE_CODE,
+  ExternalCreditNoteError,
+  isExternalCreditNote,
+} from "./assert-credit-note-not-external";
 export { paidActivityPayload, paidColumns } from "./mark-paid";

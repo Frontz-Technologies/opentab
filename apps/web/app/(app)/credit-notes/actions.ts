@@ -15,7 +15,12 @@ import {
   activities,
 } from "@/lib/entities";
 import { contacts, invoices } from "@opentab/db/schema";
-import { EXTERNAL_INVOICE_CODE, isExternalInvoice } from "@/lib/invoicing";
+import {
+  EXTERNAL_CREDIT_NOTE_CODE,
+  EXTERNAL_INVOICE_CODE,
+  isExternalCreditNote,
+  isExternalInvoice,
+} from "@/lib/invoicing";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
@@ -240,6 +245,9 @@ export async function updateCreditNote(id: string, formData: FormData) {
   if (!existing) {
     return { success: false, error: { _: ["Credit note not found"] } };
   }
+  if (isExternalCreditNote(existing)) {
+    return { success: false, error: { _: [EXTERNAL_CREDIT_NOTE_CODE] } };
+  }
   if (existing.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
@@ -403,6 +411,9 @@ export async function publishCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) {
+    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  }
   if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,
@@ -448,6 +459,9 @@ export async function sendCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) {
+    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  }
   if (
     cn.status !== CREDIT_NOTE_STATUS.DRAFT &&
     cn.status !== CREDIT_NOTE_STATUS.PUBLISHED
@@ -508,6 +522,9 @@ export async function cancelCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) {
+    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  }
   if (cn.status === CREDIT_NOTE_STATUS.CANCELLED) {
     return { success: false, error: "Already cancelled" };
   }
@@ -541,6 +558,9 @@ export async function deleteCreditNote(id: string) {
     .from(creditNotes)
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
+  if (isExternalCreditNote(cn)) {
+    return { success: false, error: EXTERNAL_CREDIT_NOTE_CODE };
+  }
   if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
     return {
       success: false,

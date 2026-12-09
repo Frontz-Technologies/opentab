@@ -164,6 +164,7 @@ async function issuedCreditNoteEntries(
       date: creditNotes.issueDate,
       number: creditNotes.creditNoteNumber,
       counterparty: creditNotes.contactName,
+      origin: creditNotes.origin,
     })
     .from(creditNotes)
     .where(
@@ -184,7 +185,10 @@ async function issuedCreditNoteEntries(
     date: r.date,
     counterparty: r.counterparty,
     number: r.number,
-    source: { kind: "credit-note-render" as const, id: r.id },
+    source:
+      r.origin === "external"
+        ? { kind: "unavailable" as const }
+        : { kind: "credit-note-render" as const, id: r.id },
   }));
 }
 

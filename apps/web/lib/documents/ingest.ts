@@ -287,12 +287,15 @@ export async function isLegitimatelyUnmatched(
       source: inboundDocuments.source,
       currency: inboundDocuments.currency,
       issueDate: inboundDocuments.issueDate,
+      matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
     })
     .from(inboundDocuments)
     .where(
       and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
     );
   if (!row || row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return true;
+  // Already has its credit note: nothing is left to repair.
+  if (row.matchedCreditNoteId) return true;
   if (await hasOpenFlag(orgId, rowId)) return true;
   if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
     return !isEuroOrUnstated(row.currency);
@@ -511,7 +514,8 @@ async function resumeLocked(
     !row ||
     row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
     row.matchedExpenseId ||
-    row.matchedInvoiceId
+    row.matchedInvoiceId ||
+    row.matchedCreditNoteId
   ) {
     return null;
   }
