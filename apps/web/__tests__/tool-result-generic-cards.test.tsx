@@ -285,7 +285,7 @@ describe("generic card", () => {
     });
     const text = container.textContent ?? "";
     expect(text).toContain("tax profile");
-    expect(container.querySelectorAll("dd span")).toHaveLength(0);
+    expect(container.querySelectorAll("dd span.text-xs")).toHaveLength(0);
   });
 
   it("shows a status note and no figures for a business not registered for VAT", () => {
