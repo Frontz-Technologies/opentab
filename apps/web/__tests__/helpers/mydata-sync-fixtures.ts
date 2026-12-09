@@ -23,6 +23,8 @@ export interface InvoiceSpec {
   cancelledByMark?: string;
   aa?: string;
   series?: string;
+  /** MARKs of the invoices a credit note is correlated with. */
+  correlated?: string[];
   /** The client of an issued document; `null` for a retail receipt. */
   counterpartVat?: string | null;
   counterpartName?: string;
@@ -79,7 +81,7 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
       issueDate: spec.date ?? `${new Date().getUTCFullYear()}-03-10`,
       invoiceType: spec.type ?? "1.1",
       currency: spec.currency ?? "EUR",
-      correlatedInvoices: [],
+      correlatedInvoices: spec.correlated ?? [],
     },
     invoiceDetails: lines.map((l, i) => ({
       lineNumber: String(i + 1),
