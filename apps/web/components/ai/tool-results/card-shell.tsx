@@ -11,7 +11,9 @@ type CardShellProps = {
   /** Inclusive dates the figures cover. */
   period?: { start: string; end: string };
   meta: CardMeta;
-  /** Estimates and caveats, shown above the footer. */
+  /** Show the "amounts exclude VAT, by issue date" line. Default true. */
+  showBasis?: boolean;
+  /** Extra notes of this card, shown above the caveats and the footer. */
   notes?: ReactNode;
   children: ReactNode;
 };
@@ -30,6 +32,7 @@ export function CardShell({
   title,
   period,
   meta,
+  showBasis = true,
   notes,
   children,
 }: CardShellProps) {
@@ -43,9 +46,12 @@ export function CardShell({
   const amounts = `amounts.${meta.basis.amounts}`;
   const field = `dateField.${meta.basis.dateField}`;
   const basis =
-    t.has(amounts) && t.has(field)
+    showBasis && t.has(amounts) && t.has(field)
       ? t("basis", { amounts: t(amounts), field: t(field) })
       : null;
+  const caveats = meta.caveats.map((c) =>
+    t.has(`caveat.${c.code}`) ? t(`caveat.${c.code}`) : c.text,
+  );
   const linked = meta.sources.flatMap((s) => {
     const href = safeHref(s);
     return href ? [{ href, id: s.id, type: s.type, label: s.label }] : [];
@@ -66,6 +72,13 @@ export function CardShell({
       </header>
       {children}
       {notes}
+      {caveats.length > 0 ? (
+        <ul className="space-y-1 text-xs text-on-surface/70">
+          {caveats.map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
+      ) : null}
       <footer className="space-y-1 border-t border-on-surface/10 pt-2 text-xs text-on-surface/60">
         {linked.length > 0 ? (
           <details>

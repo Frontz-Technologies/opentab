@@ -90,3 +90,54 @@ describe("middleware publicPaths", () => {
     expect(res.headers.get("location")).toContain("/login");
   });
 });
+
+const TOKEN = "A".repeat(43);
+
+describe("middleware accountant share paths", () => {
+  it.each([
+    `/share/package/${TOKEN}`,
+    `/share/package/${TOKEN}/unlock`,
+    `/share/package/${TOKEN}/download`,
+    `/share/package/${"a-_Z9".repeat(8)}abc`,
+  ])("lets %s through without a session, with the share headers", (path) => {
+    const res = middleware(makeRequest(path));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-robots-tag")).toBe(
+      "noindex, nofollow, noarchive",
+    );
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain(
+      "script-src 'none'",
+    );
+  });
+
+  it.each([
+    "/share",
+    "/share/",
+    "/share/package",
+    "/share/package/",
+    "/share/packages",
+    `/share/packages/${TOKEN}`,
+    `/share/package/${TOKEN}/`,
+    `/share/package/${TOKEN}/other`,
+    `/share/package/${TOKEN}/unlock/extra`,
+    `/share/package/${TOKEN}x`,
+    `/share/package/${TOKEN.slice(1)}`,
+    `/share/package/${TOKEN}%2f..`,
+    `/share/package/${"é".repeat(43)}`,
+    `/share/package/${TOKEN}/Unlock`,
+    `/api/share/package/${TOKEN}`,
+    "/api/share",
+    "/api/sharefoo",
+    "/accountant",
+  ])("redirects %s to /login without a session", (path) => {
+    const res = middleware(makeRequest(path));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/login");
+    expect(res.headers.get("content-security-policy")).toBeNull();
+  });
+});

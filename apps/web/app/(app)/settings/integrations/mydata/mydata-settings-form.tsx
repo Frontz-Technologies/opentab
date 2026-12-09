@@ -263,7 +263,11 @@ export function MyDataSettingsForm({
         </p>
 
         <div className="flex flex-wrap gap-2 pt-2">
-          <Button type="submit" disabled={isPending}>
+          <Button
+            type="submit"
+            disabled={isPending}
+            className="h-auto max-w-full whitespace-normal"
+          >
             {t("save")}
           </Button>
           {credentials && (

@@ -48,3 +48,14 @@ export { hashShareToken, isWellFormedToken } from "./share-secrets";
 export { attemptUnlock } from "./share-unlock";
 export type { UnlockOutcome } from "./share-unlock";
 export { recordShareEvent, SHARE_EVENT } from "./share-audit";
+export {
+  SHARE_COOKIE_NAME,
+  SHARE_COOKIE_TTL_SECONDS,
+  signShareCookie,
+  verifyShareCookie,
+} from "./share-cookie";
+export { getShareTranslator, pickShareLocale } from "./share-i18n";
+export { buildShareEmail } from "./share-email";
+export type { ShareLocale } from "./share-email";
+export { claimDownload, getShareView, releaseDownload } from "./share-public";
+export { buildShareLink, getShareBaseUrl, isPrivateHost } from "./share-url";

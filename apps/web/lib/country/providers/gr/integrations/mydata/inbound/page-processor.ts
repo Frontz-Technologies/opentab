@@ -133,7 +133,7 @@ export async function processPage(
 
   // Rejected by the parser: counted with MARK and schema path only.
   for (const r of page.rejected) {
-    addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list);
+    addRejected(ctx.counts, r.mark, r.paths[0] ?? r.list, r.reasons[0]);
     noteEventMark(state, r.mark ?? undefined);
   }
   return state;
