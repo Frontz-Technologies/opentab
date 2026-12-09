@@ -21,7 +21,14 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+// Geist, Space Grotesk and JetBrains Mono have no Greek file here. Their
+// generated "Fallback" face is a local Arial copy without a letter range, so it
+// would win over Inter for Greek. It is off; globals.css puts Inter next.
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+  adjustFontFallback: false,
+});
 
 const manrope = Manrope({
   subsets: ["latin", "greek"],
@@ -37,13 +44,15 @@ const inter = Inter({
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  variable: "--font-label",
+  variable: "--font-space-grotesk",
+  adjustFontFallback: false,
   display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains-mono",
+  adjustFontFallback: false,
   display: "swap",
 });
 
