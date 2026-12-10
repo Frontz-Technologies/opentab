@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
+import { seedSentInvoices } from "./mydata-sync-rows";
 
 // Regression guard for the dashboard insight icon serialization.
 // InsightCard.icon is a `LucideIcon` (a function reference); the
@@ -19,7 +20,16 @@ test.describe("Dashboard insights — RSC regression guard", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await signUp(page);
+    const account = await signUp(page);
+    // One overdue invoice, so the overdue insight card is always produced.
+    await seedSentInvoices(account.email, [
+      {
+        number: "E2E-INSIGHT-1",
+        issueDate: "2026-01-10",
+        total: "100.00",
+        origin: "opentab",
+      },
+    ]);
   });
 
   test.afterAll(async () => {
@@ -41,20 +51,13 @@ test.describe("Dashboard insights — RSC regression guard", () => {
     await page.waitForLoadState("networkidle");
 
     const cards = page.locator("[data-testid='insight-card']");
+    await expect(cards.first()).toBeVisible();
     const count = await cards.count();
-    if (count === 0) {
-      // A fresh demo org with no transactions yet may produce zero
-      // insights — that's an acceptable empty-state, not a regression.
-      // Confirm the dashboard heading rendered to prove the page loaded
-      // through the RSC pipeline successfully.
-      await expect(
-        page.getByRole("heading", { level: 1 }).first(),
-      ).toBeVisible();
-      return;
-    }
     for (let i = 0; i < count; i++) {
       const card = cards.nth(i);
       await expect(card.locator("svg").first()).toBeVisible();
+      // An icon name the lookup does not know renders a placeholder svg.
+      await expect(card.locator("[data-icon-missing]")).toHaveCount(0);
     }
   });
 
