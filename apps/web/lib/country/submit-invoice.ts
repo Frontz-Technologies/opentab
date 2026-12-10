@@ -22,7 +22,7 @@ import {
 } from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { NO_ERROR, openAttempt } from "./retry-check";
+import { NO_ERROR, openAttempt, refuseIfConfirmed } from "./retry-check";
 
 const log = createLogger("country-submit");
 
@@ -190,6 +190,16 @@ export async function submitInvoiceThroughPlugins(
       }
       credentials = cred.configJson;
       credId = cred.id;
+    }
+
+    const refused = await refuseIfConfirmed(
+      orgCtx.id,
+      invoiceId,
+      integration.kind,
+    );
+    if (refused) {
+      results.push(refused);
+      continue;
     }
 
     if (integration.validate) {

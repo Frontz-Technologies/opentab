@@ -352,6 +352,36 @@ describe("Retry after an unclear send", () => {
     expect(await rows(inv.id)).toHaveLength(before.length);
   });
 
+  it("a confirmed invoice whose preflight would fail writes no row", async () => {
+    const validate = vi
+      .fn()
+      .mockResolvedValue({ ok: false, errors: ["Organisation has no tax ID"] });
+    getProviderMock.mockReturnValueOnce({
+      code: "GR",
+      integrations: [
+        {
+          kind: "mydata",
+          label: "myDATA stub",
+          requiresCredentials: false,
+          validate,
+          submit,
+          findSent,
+        },
+      ],
+    });
+    const inv = await invoiceWith({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000201",
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_ALREADY_CONFIRMED" },
+    ]);
+    expect(validate).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(await rows(inv.id)).toHaveLength(1);
+  });
+
   it("another organisation's invoice is not found and not checked", async () => {
     const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
     const results = await submitInvoiceThroughPlugins(inv.id, org(otherOrgId));

@@ -212,8 +212,40 @@ export async function resolveClaimed(args: {
 }
 
 /**
+ * A confirmed invoice is never sent again, even when a newer failed row
+ * follows it. Gives the refusal result, or null when nothing is confirmed.
+ * Runs before preflight so a refused call writes no row at all.
+ */
+export async function refuseIfConfirmed(
+  orgId: string,
+  invoiceId: string,
+  kind: string,
+): Promise<SubmitInvoiceResult | null> {
+  const [confirmed] = await db
+    .select({ id: submissions.id })
+    .from(submissions)
+    .where(
+      and(
+        eq(submissions.orgId, orgId),
+        eq(submissions.invoiceId, invoiceId),
+        eq(submissions.kind, kind),
+        eq(submissions.status, STATUS.CONFIRMED),
+      ),
+    )
+    .limit(1);
+  if (!confirmed) return null;
+  log.info("send refused: already confirmed", { invoiceId, kind });
+  return {
+    kind,
+    ok: false,
+    errorCode: SEND_ALREADY_CONFIRMED_CODE,
+    error: "This invoice is already confirmed",
+  };
+}
+
+/**
  * Opens the row for a send. `done` is the result when nothing is to be sent
- * (already confirmed, found at the authority, another send running, or the check failed); otherwise
+ * (found at the authority, another send running, or the check failed); otherwise
  * `submissionId` is the claimed unclear row, or a new pending row.
  */
 export async function openAttempt(args: {
@@ -230,30 +262,6 @@ export async function openAttempt(args: {
 > {
   const { integration, orgId, invoiceId } = args;
   const kind = integration.kind;
-  // A confirmed invoice is never sent again, even when a newer failed row follows it.
-  const [confirmed] = await db
-    .select({ id: submissions.id })
-    .from(submissions)
-    .where(
-      and(
-        eq(submissions.orgId, orgId),
-        eq(submissions.invoiceId, invoiceId),
-        eq(submissions.kind, kind),
-        eq(submissions.status, STATUS.CONFIRMED),
-      ),
-    )
-    .limit(1);
-  if (confirmed) {
-    log.info("send refused: already confirmed", { invoiceId, kind });
-    return {
-      done: {
-        kind,
-        ok: false,
-        errorCode: SEND_ALREADY_CONFIRMED_CODE,
-        error: "This invoice is already confirmed",
-      },
-    };
-  }
   const gate = integration.findSent
     ? await gateRetry(orgId, invoiceId, kind)
     : ({ action: "send" } as const);
