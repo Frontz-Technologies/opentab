@@ -2,7 +2,9 @@
 // TypeScript parser of apps/web; the root has neither).
 //
 // Specs take `test` from ./fixtures, so each test gets its own account and
-// waits for hydration. Importing `test` from "@playwright/test" is an error.
+// waits for hydration. Importing `test` from "@playwright/test" is an error,
+// and so is `page.goto` / `page.reload`: a fill right after them can reach a
+// page that has not hydrated yet.
 import { createRequire } from "node:module";
 
 const require = createRequire(
@@ -11,49 +13,8 @@ const require = createRequire(
 // Block 1 of eslint-config-next is the TypeScript parser setup.
 const tsParser = require("eslint-config-next")[1];
 
-// Shrink-only: delete a line when its spec moves to ./fixtures, never add one.
-// fixtures.ts itself builds on the base `test`.
-const LEGACY_SPECS = [
-  "18-dashboard-insights.spec.ts",
-  "19-multi-currency-expense.spec.ts",
-  "20-expenses-create-like-this.spec.ts",
-  "21-business-lookup.spec.ts",
-  "22-supplier-combobox.spec.ts",
-  "23-asterisk-hint.spec.ts",
-  "24-password-reveal.spec.ts",
-  "25-last-year-preset.spec.ts",
-  "26-org-email.spec.ts",
-  "27-line-items-insecure-context.spec.ts",
-  "28-insecure-connection-banner.spec.ts",
-  "29-mobile-nav.spec.ts",
-  "30-form-fields.spec.ts",
-  "31-expense-receipt-vat.spec.ts",
-  "32-ai-chat-streaming.spec.ts",
-  "33-auth-rate-limit.spec.ts",
-  "33-dashboard-cards-fit.spec.ts",
-  "33-mcp-discovery.spec.ts",
-  "33-money-input.spec.ts",
-  "34-documents-exceptions.spec.ts",
-  "35-accountant-package.spec.ts",
-  "36-mailbox-settings.spec.ts",
-  "39-reports-net-of-vat.spec.ts",
-  "40-report-date-buttons-zones.spec.ts",
-  "41-ai-provider-settings.spec.ts",
-  "44-vat-period-setting.spec.ts",
-  "45-expense-edit.spec.ts",
-  "45-tax-profile-setting.spec.ts",
-  "46-expense-pdf-status.spec.ts",
-  "46-one-number-per-fact.spec.ts",
-  "47-mydata-sync-status.spec.ts",
-  "48-documents-unread-mail.spec.ts",
-  "48-mydata-sync-controls.spec.ts",
-  "50-mcp-flow.spec.ts",
-  "51-chat-tool-results.spec.ts",
-  "51-greek-label-font.spec.ts",
-  "52-mydata-credit-notes.spec.ts",
-  "52-phone-layout.spec.ts",
-  "fixtures.ts",
-];
+// Only fixtures.ts is allowed: it builds on the base `test`. Never add a spec.
+const LEGACY_SPECS = ["fixtures.ts"];
 
 export default [
   { ...tsParser, files: ["**/*.ts"] },
@@ -69,6 +30,21 @@ export default [
             message:
               'Import `test` from "./fixtures": it gives every test its own account and waits for hydration.',
           })),
+        },
+      ],
+    },
+  },
+  {
+    files: ["**/*.ts"],
+    ignores: ["fixtures.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(goto|reload)$/]",
+          message:
+            "Use goReady(page, path) or reloadHydrated(page) (or the gotoReady / reloadReady fixtures): they wait until React has hydrated the page's controls.",
         },
       ],
     },

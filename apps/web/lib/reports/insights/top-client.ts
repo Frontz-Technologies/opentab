@@ -1,10 +1,17 @@
+import { clientShare, isPositiveTotal, positiveTotalOf } from "../client-share";
 import type { InsightCard, InsightContext } from "./types";
 
 export function topClientInsight(ctx: InsightContext): InsightCard | null {
-  if (!ctx.revenueByClient.length || ctx.revenue.total <= 0) return null;
+  // The card says "of your revenue": nothing to say when revenue is not positive.
+  if (!isPositiveTotal(ctx.revenue.total)) return null;
+  // revenueByClient holds every client, largest first, so the base is whole.
   const top = ctx.revenueByClient[0];
-  const pct = (top.total / ctx.revenue.total) * 100;
-  if (pct < 50) return null;
+  if (!top) return null;
+  const pct = clientShare(
+    top.total,
+    positiveTotalOf(ctx.revenueByClient.map((c) => c.total)),
+  );
+  if (pct === null || pct < 50) return null;
   return {
     id: "top-client",
     type: "info",

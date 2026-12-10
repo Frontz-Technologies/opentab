@@ -1,7 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
-  registerTestUser,
-  TEST_USER,
   createContact,
   pickClient,
   chooseSelectOption,
@@ -13,12 +12,6 @@ test.describe.configure({ mode: "serial" });
 const BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 import { seedMydataStatus } from "./mydata-sync-rows";
 
-// Own user: the seed below switches the organisation to Greece.
-const USER = {
-  ...TEST_USER,
-  name: "E2E Phone Layout",
-  email: `e2e-phone-${process.env.OPENTAB_E2E_RUN_ID ?? "local"}@opentab.dev`,
-};
 const CLIENT = "Phone Layout Client";
 // invoices.addItem in each locale.
 const ADD_ITEM: Record<string, string> = {
@@ -69,10 +62,10 @@ test.describe("Phone and tablet layout", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await registerTestUser(page, USER);
+    const account = await signUp(page);
     await setLocale(page, "en");
     await createContact(page, { company: CLIENT, email: LONG_EMAIL });
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, CLIENT);
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
@@ -82,14 +75,14 @@ test.describe("Phone and tablet layout", () => {
     await page.waitForURL("**/invoices/**");
     invoiceUrl = page.url();
     // A credit note for the same client (long email): the form picks the only contact.
-    await page.goto("/credit-notes/new");
+    await goReady(page, "/credit-notes/new");
     await page.locator("#cn-item-name-0").fill("Phone credit");
     await page.getByRole("button", { name: "Save credit note" }).click();
     await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
     creditNoteUrl = page.url();
     // A Greek organisation with myDATA credentials: the VAT report and the
     // myDATA settings (with "Save date") exist only then.
-    await seedMydataStatus(USER.email, {
+    await seedMydataStatus(account.email, {
       neverSynced: true,
       environment: "production",
       lastError: null,
@@ -106,7 +99,7 @@ test.describe("Phone and tablet layout", () => {
     await setLocale(page, "en");
     await page.setViewportSize({ width: 375, height: 812 });
 
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, CLIENT);
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
@@ -118,7 +111,7 @@ test.describe("Phone and tablet layout", () => {
       "/reports/vat",
       "/expenses/new",
     ]) {
-      await page.goto(path);
+      await goReady(page, path);
       await expect(page).toHaveURL(path);
       await expect(page.locator("main").first()).toBeVisible();
       await expectNoSidewaysScroll(page, path);
@@ -129,7 +122,7 @@ test.describe("Phone and tablet layout", () => {
     test(`no sideways scroll on Reports > P&L at 375 px in ${locale}`, async () => {
       await setLocale(page, locale);
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.goto("/reports/pnl");
+      await goReady(page, "/reports/pnl");
       await expect(page.locator("main").first()).toBeVisible();
       await expectNoSidewaysScroll(page, `/reports/pnl ${locale}`);
     });
@@ -141,7 +134,7 @@ test.describe("Phone and tablet layout", () => {
         test(`no sideways scroll on ${path} at ${width} px in ${locale}`, async () => {
           await setLocale(page, locale);
           await page.setViewportSize({ width, height: 812 });
-          await page.goto(path);
+          await goReady(page, path);
           await expect(page).toHaveURL(path);
           await expect(page.locator("main").first()).toBeVisible();
           if (path === "/invoices/new") {
@@ -171,7 +164,7 @@ test.describe("Phone and tablet layout", () => {
       test(`no sideways scroll on /credit-notes/new at ${width} px in ${locale}`, async () => {
         await setLocale(page, locale);
         await page.setViewportSize({ width, height: 812 });
-        await page.goto("/credit-notes/new");
+        await goReady(page, "/credit-notes/new");
         await expect(page).toHaveURL("/credit-notes/new");
         // The form starts with one line row: fill it as a user would.
         await page.locator("#cn-item-name-0").fill(LONG_ITEM);
@@ -188,7 +181,7 @@ test.describe("Phone and tablet layout", () => {
   test("a credit note price is fully visible at 320 px in Greek", async () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/credit-notes/new");
+    await goReady(page, "/credit-notes/new");
     const price = page.locator("#cn-item-price-0");
     await price.fill("1250.50");
     await price.blur();
@@ -203,7 +196,7 @@ test.describe("Phone and tablet layout", () => {
     test(`the ${name} issue date does not break across lines at 320 px in Greek`, async () => {
       await setLocale(page, "el");
       await page.setViewportSize({ width: 320, height: 640 });
-      await page.goto(url());
+      await goReady(page, url());
       const date = page.getByText(/^\d{4}-\d{2}-\d{2}$/).first();
       await expect(date).toBeVisible();
       const lines = await date.evaluate((el) => el.getClientRects().length);
@@ -215,7 +208,7 @@ test.describe("Phone and tablet layout", () => {
     await setLocale(page, "en");
     await page.setViewportSize({ width: 375, height: 812 });
     await setLocale(page, "el");
-    await page.goto("/credit-notes");
+    await goReady(page, "/credit-notes");
     const card = page.locator("main table").first().locator("..");
     await expect(card).toBeVisible();
     // overflow-x auto: a wide table scrolls inside the card, not clipped.
@@ -230,7 +223,7 @@ test.describe("Phone and tablet layout", () => {
       test(`no sideways scroll on a credit note at ${width} px in ${locale}`, async () => {
         await setLocale(page, locale);
         await page.setViewportSize({ width, height: 812 });
-        await page.goto(creditNoteUrl);
+        await goReady(page, creditNoteUrl);
         await expect(page.getByText(LONG_EMAIL)).toBeVisible();
         await expectNoSidewaysScroll(page, `credit note ${locale} ${width}`);
       });
@@ -240,7 +233,7 @@ test.describe("Phone and tablet layout", () => {
   test("a long customer email stays inside its column on the invoice page", async () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(invoiceUrl);
+    await goReady(page, invoiceUrl);
     const email = page.getByText(LONG_EMAIL);
     await expect(email).toBeVisible();
     const fits = await email.evaluate(
@@ -254,7 +247,7 @@ test.describe("Phone and tablet layout", () => {
   test("no sideways scroll on the documents page at 768 px", async () => {
     await setLocale(page, "en");
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto("/documents");
+    await goReady(page, "/documents");
     await expect(page.locator("main").first()).toBeVisible();
     await expectNoSidewaysScroll(page, "/documents");
   });
@@ -262,7 +255,7 @@ test.describe("Phone and tablet layout", () => {
   test("Greek buttons and menu labels fit at 320 px", async () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/settings/integrations/mydata");
+    await goReady(page, "/settings/integrations/mydata");
     await expect(page).toHaveURL(/\/settings\/integrations\/mydata/);
     await expect(page.locator("main").first()).toBeVisible();
     await expect(

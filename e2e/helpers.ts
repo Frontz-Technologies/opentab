@@ -1,18 +1,13 @@
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { goReady } from "./fixtures";
 
 /**
- * Test user fixture.
+ * Run tag source for seeded row numbers (see seed.ts). Specs get their users
+ * from the `account` fixture in ./fixtures, never from this one.
  *
- * `email` uses `OPENTAB_E2E_RUN_ID`, which Playwright's config
- * generates once per invocation and exports to every worker via
- * process env. This gives every spec in the same `pnpm e2e` run the
- * same email (so cross-spec `loginTestUser` hits the user that
- * `registerTestUser` just created) while still rotating between runs
- * (so yesterday's leftover `e2e-*` rows never collide).
- *
- * A local fallback UUID is used if the env var is unset — e.g. when
- * running a helper import outside Playwright for ad-hoc scripts.
+ * `email` uses `OPENTAB_E2E_RUN_ID`, which Playwright's config generates once
+ * per invocation. A local fallback UUID is used if it is unset.
  */
 const RUN_ID = process.env.OPENTAB_E2E_RUN_ID ?? randomUUID().slice(0, 8);
 export const TEST_USER = {
@@ -50,76 +45,6 @@ export async function postAuth(
 }
 
 /**
- * Creates the shared test user and signs in. Safe to call again: sign-up
- * fails when the user exists and the login still runs. Call it in `beforeAll`
- * of any spec that may run on its own.
- */
-export async function registerTestUser(
-  page: Page,
-  user: typeof TEST_USER = TEST_USER,
-): Promise<void> {
-  const response = await postAuth(page, "/api/auth/sign-up/email", {
-    name: user.name,
-    email: user.email,
-    password: user.password,
-  });
-
-  // 2xx = created successfully. Non-2xx usually means "user already
-  // exists" (expected when multiple specs call registerTestUser within
-  // the same run — only the first succeeds). Log but do not throw —
-  // loginTestUser below will surface any real credentials problem with
-  // a precise 4xx status.
-  if (!response.ok()) {
-    console.info(
-      `[e2e helpers] sign-up returned ${response.status()} for ${user.email} ` +
-        `(expected 'already exists' on repeat calls; proceeding to login)`,
-    );
-  }
-
-  await loginTestUser(page, user);
-}
-
-/**
- * Signs the shared test user in through the API and opens /dashboard. Throws
- * if the credentials are rejected, for example when the user was never
- * registered.
- */
-export async function loginTestUser(
-  page: Page,
-  user: typeof TEST_USER = TEST_USER,
-): Promise<void> {
-  const response = await postAuth(page, "/api/auth/sign-in/email", {
-    email: user.email,
-    password: user.password,
-  });
-
-  if (!response.ok()) {
-    throw new Error(`Login API failed: ${response.status()} for ${user.email}`);
-  }
-
-  // Navigate to dashboard with session cookie set.
-  await page.goto("/dashboard", { timeout: 15000 });
-
-  // Use URL stability as the post-auth marker rather than a heading
-  // assertion. Middleware redirects unauthenticated requests to /login,
-  // so staying on /dashboard proves the session is live. The dashboard
-  // hero is a time-based greeting ("Good morning, {name}"), so coupling
-  // helpers to a specific heading string would be brittle.
-  await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 10000 });
-}
-
-/**
- * Opens /dashboard and signs in if redirected to /login. Does not create the
- * user: call registerTestUser first when the spec can run on its own.
- */
-export async function ensureLoggedIn(page: Page): Promise<void> {
-  await page.goto("/dashboard", { timeout: 15000 });
-  if (page.url().includes("/login")) {
-    await loginTestUser(page);
-  }
-}
-
-/**
  * Open a Radix `Select` (shadcn) via its trigger and pick an option.
  * The trigger is a `role="combobox"` button; the options render in a
  * portal as `role="option"`. Native `<select>` helpers do not work here.
@@ -153,7 +78,7 @@ export async function createContact(
     type?: "client" | "supplier" | "both";
   },
 ): Promise<void> {
-  await page.goto("/contacts/new");
+  await goReady(page, "/contacts/new");
   const form = page.locator("form");
   await expect(form.locator('input[name="company"]')).toBeVisible();
   if (opts.type && opts.type !== "client") {
@@ -265,7 +190,7 @@ export async function mockReceiptExtraction(
 // model comes from AI_MODEL_CHAT and the answers from the scripted mock, so
 // the key is never sent anywhere.
 export async function saveDummyAiKey(page: Page) {
-  await page.goto("/settings/integrations/ai");
+  await goReady(page, "/settings/integrations/ai");
   // "Enable AI assistant". The settings layout renders the form twice (desktop
   // and mobile), so an id matches two elements; a role skips the hidden copy.
   await page.getByRole("checkbox").first().check();

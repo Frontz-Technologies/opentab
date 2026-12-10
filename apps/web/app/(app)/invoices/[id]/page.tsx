@@ -15,6 +15,7 @@ import { eq, and, asc, desc, sql } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
+import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
@@ -352,6 +353,10 @@ export default async function InvoiceDetailPage({
               </div>
             )}
           </div>
+          <MydataQr
+            qrUrl={latestTransmission?.qrUrl ?? null}
+            status={mydataStatus}
+          />
         </div>
       )}
     </div>

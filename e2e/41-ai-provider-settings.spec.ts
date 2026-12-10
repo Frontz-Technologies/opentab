@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -13,11 +13,7 @@ test.describe("AI provider settings", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -30,7 +26,7 @@ test.describe("AI provider settings", () => {
   }
 
   test("a preset fills in its base URL", async () => {
-    await page.goto("/settings/integrations/ai");
+    await goReady(page, "/settings/integrations/ai");
     await choosePreset("Mistral");
     await expect(page.getByLabel("Base URL")).toHaveValue(
       "https://api.mistral.ai/v1",
@@ -38,7 +34,7 @@ test.describe("AI provider settings", () => {
   });
 
   test("a private custom URL is rejected with a translated message", async () => {
-    await page.goto("/settings/integrations/ai");
+    await goReady(page, "/settings/integrations/ai");
     await choosePreset("Custom (OpenAI-compatible)");
     await page.getByLabel("Base URL").fill(PRIVATE_CUSTOM_URL);
     await page.getByRole("button", { name: "Save AI settings" }).click();
@@ -46,13 +42,13 @@ test.describe("AI provider settings", () => {
   });
 
   test("a public custom URL is saved and survives a reload", async () => {
-    await page.goto("/settings/integrations/ai");
+    await goReady(page, "/settings/integrations/ai");
     await choosePreset("Custom (OpenAI-compatible)");
     await page.getByLabel("Base URL").fill(PUBLIC_CUSTOM_URL);
     await page.getByRole("button", { name: "Save AI settings" }).click();
     await expect(page.getByText("Settings saved.")).toBeVisible();
 
-    await page.reload();
+    await reloadHydrated(page);
     await expect(
       page.getByRole("combobox", { name: "Provider" }),
     ).toContainText("Custom");
@@ -60,19 +56,19 @@ test.describe("AI provider settings", () => {
   });
 
   test("switching back to OpenRouter restores the default", async () => {
-    await page.goto("/settings/integrations/ai");
+    await goReady(page, "/settings/integrations/ai");
     await choosePreset("OpenRouter (default)");
     await page.getByRole("button", { name: "Save AI settings" }).click();
     await expect(page.getByText("Settings saved.")).toBeVisible();
 
-    await page.reload();
+    await reloadHydrated(page);
     await expect(
       page.getByRole("combobox", { name: "Provider" }),
     ).toContainText("OpenRouter");
   });
 
   test("the page says what goes to the AI provider", async () => {
-    await page.goto("/settings/integrations/ai");
+    await goReady(page, "/settings/integrations/ai");
     const box = page.getByRole("region", {
       name: "What goes to the AI provider",
     });

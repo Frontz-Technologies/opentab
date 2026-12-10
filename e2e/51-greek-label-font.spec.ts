@@ -1,5 +1,5 @@
-import { test, expect, type Page, type CDPSession } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page, CDPSession } from "@playwright/test";
+import { test, expect, goReady } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.skip(
@@ -85,24 +85,16 @@ async function openCdp(page: Page) {
 }
 
 test.describe("Label fonts draw Greek with Inter", () => {
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } finally {
-      await page.close();
-    }
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await loginTestUser(page);
+  // Each test signs up its own account and starts on a signed-in page.
+  test.beforeEach(async ({ account }) => {
+    void account;
   });
 
   test("Greek letters use Inter or JetBrains Mono, never Arial or a serif", async ({
     page,
   }) => {
     await setLocale(page, "el");
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await addSamples(page, GREEK);
     const cdp = await openCdp(page);
     for (const s of SAMPLES) {
@@ -121,7 +113,7 @@ test.describe("Label fonts draw Greek with Inter", () => {
 
   test("Latin letters and digits keep their own font", async ({ page }) => {
     await setLocale(page, "en");
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await addSamples(page, LATIN);
     const cdp = await openCdp(page);
     const expected: Record<string, RegExp> = {
@@ -149,7 +141,7 @@ test.describe("Label fonts draw Greek with Inter", () => {
     // CI has no Arial: if a Fallback face sat before Inter, CI would still draw
     // Inter, so check the stack itself.
     await setLocale(page, "el");
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await addSamples(page, GREEK);
     for (const s of SAMPLES) {
       const families = await page.evaluate(
@@ -173,7 +165,7 @@ test.describe("Label fonts draw Greek with Inter", () => {
   test("the phone menu labels use Inter in Greek", async ({ page }) => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const label = page.locator("nav .font-label").first();
     await expect(label).toBeVisible();
     await label.evaluate((el) => el.setAttribute("id", "menu-label"));
@@ -185,7 +177,7 @@ test.describe("Label fonts draw Greek with Inter", () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
     for (const path of ["/dashboard", "/invoices"]) {
-      await page.goto(path);
+      await goReady(page, path);
       await expect(page.locator("main").first()).toBeVisible();
       const { scrollWidth, clientWidth } = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,

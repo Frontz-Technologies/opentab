@@ -21,11 +21,14 @@ const scenario = z.object({
       tax: z.number(),
     }),
   ),
+  /** EFKA for the months counted (efkaMonths), not always a full year. */
   efkaForYear: z.number(),
+  /** Monthly contributions counted: months begun so far, or 12. */
+  efkaMonths: z.number().int().min(1).max(12),
   efkaMonthly: z.number(),
   /** Next year's advance on this year's tax. Shown, never added to setAsideNow. */
   advanceDueNextYear: z.number(),
-  /** incomeTaxForYear + efkaForYear. */
+  /** incomeTaxForYear + efkaForYear (the EFKA of efkaMonths). */
   setAsideNow: z.number(),
 });
 
@@ -47,6 +50,8 @@ export const outputSchema = z.object({
   currency: z.string().length(3),
   rules: z.object({
     year: z.number().int().nullable(),
+    /** True when the rules are from an earlier year than taxYear. */
+    fallback: z.boolean(),
     reviewStatus: z.enum(["unreviewed", "reviewed"]).nullable(),
     reviewedOn: z.iso.date().nullable(),
   }),

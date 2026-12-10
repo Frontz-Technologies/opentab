@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { registerTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
 
 // The documents page: one list with "found in" badges, and a To do tab where
@@ -17,8 +17,8 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
-  await seedDocuments();
+  const account = await signUp(page);
+  await seedDocuments(account.email);
 });
 
 test.afterAll(async () => {
@@ -42,7 +42,7 @@ const cardIn = (group: string, number: string) =>
     .filter({ hasText: number });
 
 test("lists documents once each with their badges", async () => {
-  await page.goto(all);
+  await goReady(page, all);
   await expect(listed(SEEDED.linked)).toHaveCount(1);
   await expect(listed(SEEDED.linked).getByText("myDATA")).toBeVisible();
   await expect(listed(SEEDED.noVat)).toHaveCount(1);
@@ -50,16 +50,17 @@ test("lists documents once each with their badges", async () => {
 });
 
 test("the direction filter narrows the list", async () => {
-  await page.goto(`/documents?tab=all&direction=issued&${period}`);
+  await goReady(page, `/documents?tab=all&direction=issued&${period}`);
   await expect(listed(SEEDED.issuedRecord)).toHaveCount(1);
   await expect(listed(SEEDED.noVat)).toHaveCount(0);
-  await page.goto(`/documents?tab=all&direction=received&${period}`);
+  await goReady(page, `/documents?tab=all&direction=received&${period}`);
   await expect(listed(SEEDED.issuedRecord)).toHaveCount(0);
   await expect(listed(SEEDED.noVat)).toHaveCount(1);
 });
 
 test("an invalid query falls back to defaults", async () => {
-  const response = await page.goto(
+  const response = await goReady(
+    page,
     "/documents?tab=bogus&direction=sideways&from=nope&page=-4",
   );
   expect(response?.status()).toBe(200);
@@ -67,18 +68,18 @@ test("an invalid query falls back to defaults", async () => {
 });
 
 test("use the source values on an amount mismatch", async () => {
-  await page.goto(todo);
+  await goReady(page, todo);
   const row = card(SEEDED.mismatch);
   await expect(row.getByText("Yours:")).toBeVisible();
   await expect(row.getByText("Source:")).toBeVisible();
   await row.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
-  await page.reload();
+  await reloadHydrated(page);
   await expect(page.getByText("Amount differs from the source")).toHaveCount(0);
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {
-  await page.goto(todo);
+  await goReady(page, todo);
   const row = card(SEEDED.duplicate);
   await expect(
     row.getByRole("button", { name: "Use myDATA values" }),
@@ -87,12 +88,12 @@ test("a possible duplicate can be kept as its own expense", async () => {
   await expect(
     page.getByRole("heading", { name: "Possible duplicate" }),
   ).toHaveCount(0);
-  await page.goto(all);
+  await goReady(page, all);
   await expect(listed(SEEDED.duplicateSource)).toHaveCount(1);
 });
 
 test("a cancelled-at-source flag can be marked as done after a confirm", async () => {
-  await page.goto(todo);
+  await goReady(page, todo);
   const heading = page.getByRole("heading", {
     name: "Cancelled at the source",
   });
@@ -115,39 +116,39 @@ test("a cancelled-at-source flag can be marked as done after a confirm", async (
 });
 
 test("a filter that matches nothing says so, and a page past the end shows the last page", async () => {
-  await page.goto("/documents?tab=all&from=2000-01-01&to=2000-01-31");
+  await goReady(page, "/documents?tab=all&from=2000-01-01&to=2000-01-31");
   await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
   await expect(page.getByText("No documents yet.")).toHaveCount(0);
 
-  await page.goto(`${all}&page=99`);
+  await goReady(page, `${all}&page=99`);
   await expect(listed(SEEDED.linked)).toHaveCount(1);
   await expect(page.getByText("No documents yet.")).toHaveCount(0);
 });
 
 test("mark as no VAT removes the row for good", async () => {
-  await page.goto(todo);
+  await goReady(page, todo);
   await cardIn("Missing VAT", SEEDED.noVat)
     .getByRole("button", { name: "Mark as no VAT" })
     .click();
   await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
-  await page.reload();
+  await reloadHydrated(page);
   await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
 });
 
 test("a received record becomes an expense once", async () => {
-  await page.goto(todo);
+  await goReady(page, todo);
   await cardIn("Unprocessed source record", SEEDED.receivedRecord)
     .getByRole("button", { name: "Create expense" })
     .click();
   await expect(
     cardIn("Unprocessed source record", SEEDED.receivedRecord),
   ).toHaveCount(0);
-  await page.goto(all);
+  await goReady(page, all);
   await expect(listed(SEEDED.receivedRecord)).toHaveCount(1);
 });
 
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {
-  await page.goto(todo);
+  await goReady(page, todo);
   for (const number of [
     SEEDED.creditNote,
     SEEDED.issuedRecord,
@@ -185,7 +186,7 @@ test("credit notes, issued and unconvertible records say why and can be ignored"
 
 test("offers no way to issue or submit an invoice", async () => {
   for (const url of [all, todo]) {
-    await page.goto(url);
+    await goReady(page, url);
     await expect(page.getByRole("link", { name: /new invoice/i })).toHaveCount(
       0,
     );
@@ -199,7 +200,7 @@ test("a long number and a 255-character name fit phone and desktop screens", asy
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     for (const url of [all, todo]) {
-      await page.goto(url);
+      await goReady(page, url);
       await expect(
         page.getByRole("heading", { name: "Documents" }),
       ).toBeVisible();

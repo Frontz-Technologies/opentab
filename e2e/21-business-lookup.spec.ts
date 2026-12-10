@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -8,11 +8,7 @@ test.describe("Business Lookup", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -41,7 +37,7 @@ test.describe("Business Lookup", () => {
       },
     );
 
-    await page.goto("/contacts/new");
+    await goReady(page, "/contacts/new");
 
     const vatInput = page.locator('input[name="vatNumber"]');
     await vatInput.fill("BE0123456789");
@@ -56,14 +52,14 @@ test.describe("Business Lookup", () => {
   });
 
   test("contacts/new — button hidden for unrecognized format", async () => {
-    await page.goto("/contacts/new");
+    await goReady(page, "/contacts/new");
 
     await page.locator('input[name="vatNumber"]').fill("US12-3456789");
     await expect(page.getByRole("button", { name: "Lookup" })).toHaveCount(0);
   });
 
   test("expenses/new — button shown only with EU VAT in free-text mode", async () => {
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
 
     await expect(page.getByRole("button", { name: "Lookup" })).toHaveCount(0);
 
@@ -107,7 +103,7 @@ test.describe("Business Lookup", () => {
       },
     );
 
-    await page.goto("/contacts/new");
+    await goReady(page, "/contacts/new");
     await page.locator('input[name="vatNumber"]').fill("123456783");
     await page.getByRole("button", { name: "Lookup" }).click();
 
@@ -117,7 +113,7 @@ test.describe("Business Lookup", () => {
   });
 
   test("integrations page shows Business Lookup card", async () => {
-    await page.goto("/settings/integrations");
+    await goReady(page, "/settings/integrations");
 
     await expect(page.getByText("Business Lookup").first()).toBeVisible();
 

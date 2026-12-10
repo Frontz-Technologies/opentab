@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { chooseSelectOption, registerTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
+import { chooseSelectOption } from "./helpers";
 
 // The mailbox settings page, with no mail server. CI runs a real worker, so
 // the spec never saves an account that is switched on and never presses Test
@@ -20,7 +21,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
+  await signUp(page);
   page.on("response", async (res) => {
     if (res.request().method() !== "POST") return;
     bodies.push(await res.text().catch(() => ""));
@@ -37,7 +38,7 @@ const field = (name: string) => page.getByLabel(name, { exact: true });
 const provider = () => page.getByRole("combobox", { name: "Mail provider" });
 
 test("the page says what is read, kept and sent", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   const privacy = page.getByRole("region", {
     name: "What is read, kept and sent",
   });
@@ -52,7 +53,7 @@ test("the page says what is read, kept and sent", async () => {
 });
 
 test("a preset fills the server, port and security", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await expect(
     page.getByRole("heading", { name: "Invoice mailbox" }),
   ).toBeVisible();
@@ -65,7 +66,7 @@ test("a preset fills the server, port and security", async () => {
 });
 
 test("a private host is refused with its own text", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await chooseSelectOption(page, provider(), "Other (IMAP)");
   await field("Server").fill("127.0.0.1");
   await field("User name").fill(USER);
@@ -75,7 +76,7 @@ test("a private host is refused with its own text", async () => {
 });
 
 test("a non-standard port is refused before any connection", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await chooseSelectOption(page, provider(), "Other (IMAP)");
   await field("Server").fill(PUBLIC_HOST);
   await field("Port").fill("1143");
@@ -87,7 +88,7 @@ test("a non-standard port is refused before any connection", async () => {
 });
 
 test("saved paused: the password never comes back", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await chooseSelectOption(page, provider(), "Other (IMAP)");
   await field("Server").fill(PUBLIC_HOST);
   await field("User name").fill(USER);
@@ -101,7 +102,7 @@ test("saved paused: the password never comes back", async () => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Mailbox saved")).toBeVisible();
 
-  await page.reload();
+  await reloadHydrated(page);
   await expect(field("Server")).toHaveValue(PUBLIC_HOST);
   await expect(field("Password")).toHaveValue("");
   // A saved mailbox has no switch: Pause and Resume own the flag.
@@ -112,7 +113,7 @@ test("saved paused: the password never comes back", async () => {
 });
 
 test("a paused mailbox offers Resume and cannot be read now", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await expect(page.getByText(/Reading is paused/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Read now" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
@@ -122,26 +123,26 @@ test("a paused mailbox offers Resume and cannot be read now", async () => {
 });
 
 test("the list card shows the account as paused", async () => {
-  await page.goto("/settings/integrations");
+  await goReady(page, "/settings/integrations");
   await expect(
     page.getByRole("link", { name: /Invoice mailbox/ }),
   ).toContainText("Paused");
 });
 
 test("a changed server needs the password again, and nothing changes", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await field("Server").fill("1.1.1.1");
   await expect(page.getByText(/Enter the password again/)).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByText(/Enter the password\. The saved one/),
   ).toBeVisible();
-  await page.reload();
+  await reloadHydrated(page);
   await expect(field("Server")).toHaveValue(PUBLIC_HOST);
 });
 
 test("disconnect asks first, then returns to the empty state", async () => {
-  await page.goto("/settings/integrations/mailbox");
+  await goReady(page, "/settings/integrations/mailbox");
   await page.getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByText("Disconnect this mailbox?")).toBeVisible();
   await page
@@ -149,7 +150,7 @@ test("disconnect asks first, then returns to the empty state", async () => {
     .getByRole("button", { name: "Disconnect" })
     .click();
   await expect(page.getByText("Mailbox disconnected")).toBeVisible();
-  await page.reload();
+  await reloadHydrated(page);
   await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
   await expect(provider()).toContainText("Gmail");
 });

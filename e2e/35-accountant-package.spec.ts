@@ -1,5 +1,12 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser, TEST_USER } from "./helpers";
+import type { Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  signUp,
+  goReady,
+  gotoNoScript,
+  type Account,
+} from "./fixtures";
 import {
   closeSeed,
   getTestOrg,
@@ -13,10 +20,11 @@ import {
 
 // Happy path: open the month checklist, build a package and download it.
 // Needs the worker running, because the ZIP is built by a background job.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Accountant package", () => {
   let page: Page;
+  let owner: Account;
   // Rows made straight in the database, removed in afterAll.
   const seeded = {
     packages: [] as string[],
@@ -26,11 +34,7 @@ test.describe("Accountant package", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    owner = await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -41,7 +45,7 @@ test.describe("Accountant package", () => {
 
   test("builds a month package and downloads the ZIP", async () => {
     const period = new Date().toISOString().slice(0, 7);
-    await page.goto(`/accountant?period=${period}`);
+    await goReady(page, `/accountant?period=${period}`);
 
     await expect(page.getByTestId("accountant-build")).toBeEnabled();
     await page.getByTestId("accountant-build").click();
@@ -70,7 +74,7 @@ test.describe("Accountant package", () => {
     browser,
   }) => {
     const period = new Date().toISOString().slice(0, 7);
-    await page.goto(`/accountant?period=${period}`);
+    await goReady(page, `/accountant?period=${period}`);
     const ready = page
       .getByTestId("accountant-builds")
       .locator('li[data-status="ready"]')
@@ -112,7 +116,7 @@ test.describe("Accountant package", () => {
     });
     try {
       const guest = await visitor.newPage();
-      const first = await guest.goto(path);
+      const first = await gotoNoScript(guest, path);
       expect(first!.status()).toBe(200);
       const headers = first!.headers();
       expect(headers["referrer-policy"]).toBe("no-referrer");
@@ -164,14 +168,14 @@ test.describe("Accountant package", () => {
       });
       try {
         const ownerView = await ownerContext.newPage();
-        await ownerView.goto(path);
+        await gotoNoScript(ownerView, path);
         await expect(ownerView.getByTestId("share-password")).toBeVisible();
       } finally {
         await ownerContext.close();
       }
 
       // Stop sharing: the visitor's next download is gone at once.
-      await page.goto(`/accountant?period=${period}`);
+      await goReady(page, `/accountant?period=${period}`);
       await expect(ready.getByTestId("share-open")).toContainText(
         /\d{2}\/\d{2}\/\d{4}/,
       );
@@ -189,7 +193,7 @@ test.describe("Accountant package", () => {
       );
 
       // The audit list outlives the link: it shows what happened.
-      await page.goto(`/accountant?period=${period}`);
+      await goReady(page, `/accountant?period=${period}`);
       await ready.getByTestId("share-open").click();
       const activity = page.getByTestId("share-activity");
       for (const type of ["created", "opened", "downloaded", "revoked"]) {
@@ -236,7 +240,7 @@ test.describe("Accountant package", () => {
         await page
           .context()
           .addCookies([{ name: "locale", value: locale, url: origin }]);
-        await page.goto(`/accountant?period=${period}`);
+        await goReady(page, `/accountant?period=${period}`);
         // The ready build from the test above has its Download link inside
         // the screen.
         const download = page
@@ -280,8 +284,8 @@ test.describe("Accountant package", () => {
   });
 
   test("answers 404 for another organisation's package", async () => {
-    const owner = await getTestOrg(TEST_USER.email);
-    const id = await seedPackage(owner.orgId, owner.userId);
+    const org = await getTestOrg(owner.email);
+    const id = await seedPackage(org.orgId, org.userId);
     seeded.packages.push(id);
     const url = `/api/accountant/packages/${id}/download`;
 
@@ -299,8 +303,8 @@ test.describe("Accountant package", () => {
   });
 
   test("shows a package past its end date as expired, with no download or share", async () => {
-    const owner = await getTestOrg(TEST_USER.email);
-    const id = await seedPackage(owner.orgId, owner.userId);
+    const org = await getTestOrg(owner.email);
+    const id = await seedPackage(org.orgId, org.userId);
     seeded.packages.push(id);
     const url = `/api/accountant/packages/${id}/download`;
 
@@ -309,7 +313,7 @@ test.describe("Accountant package", () => {
     await expirePackage(id);
 
     const period = new Date().toISOString().slice(0, 7);
-    await page.goto(`/accountant?period=${period}`);
+    await goReady(page, `/accountant?period=${period}`);
     const row = page
       .getByTestId("accountant-builds")
       .locator('li[data-status="expired"]')
@@ -326,12 +330,12 @@ test.describe("Accountant package", () => {
   });
 
   test("lists a myDATA expense without a PDF in the checklist", async () => {
-    const owner = await getTestOrg(TEST_USER.email);
-    const expense = await seedMydataExpenseWithoutPdf(owner.orgId);
+    const org = await getTestOrg(owner.email);
+    const expense = await seedMydataExpenseWithoutPdf(org.orgId);
     seeded.expenses.push(expense.id);
 
     const period = new Date().toISOString().slice(0, 7);
-    await page.goto(`/accountant?period=${period}`);
+    await goReady(page, `/accountant?period=${period}`);
     await expect(page.getByTestId("accountant-missing")).toContainText(
       expense.supplier,
     );
@@ -340,11 +344,11 @@ test.describe("Accountant package", () => {
   });
 
   test("shows the documents scorecard with the month in progress", async () => {
-    const owner = await getTestOrg(TEST_USER.email);
-    const expense = await seedMydataExpenseWithoutPdf(owner.orgId);
+    const org = await getTestOrg(owner.email);
+    const expense = await seedMydataExpenseWithoutPdf(org.orgId);
     seeded.expenses.push(expense.id);
 
-    await page.goto("/accountant");
+    await goReady(page, "/accountant");
     const card = page.getByTestId("accountant-scorecard");
     await expect(card).toBeVisible();
     await expect(card).toContainText("as of today");
@@ -361,7 +365,7 @@ test.describe("Accountant package", () => {
     try {
       for (const width of [768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto(`/accountant?period=${period}`);
+        await goReady(page, `/accountant?period=${period}`);
         const list = page.getByTestId("accountant-builds");
         await expect(list.locator("li").first()).toBeVisible();
         // The list and every row fit their own box, so nothing is cut off.

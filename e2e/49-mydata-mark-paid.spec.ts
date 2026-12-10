@@ -11,16 +11,12 @@ import {
 // The settings layout renders the page twice (desktop and mobile, one hidden).
 const shown = (l: Locator) => l.filter({ visible: true });
 
-// Fills the date and waits for Preview to enable: a fill before the page has
-// hydrated is lost, so it is repeated.
+// Fills the date and waits for Preview to enable.
 async function pickDate(page: Page, value: string) {
-  const date = shown(page.getByLabel("Issued before"));
-  await expect(async () => {
-    await date.fill(value);
-    await expect(
-      shown(page.getByRole("button", { name: "Preview" })),
-    ).toBeEnabled({ timeout: 1000 });
-  }).toPass();
+  await shown(page.getByLabel("Issued before")).fill(value);
+  await expect(
+    shown(page.getByRole("button", { name: "Preview" })),
+  ).toBeEnabled();
 }
 
 // The dashboard card that carries `label`.

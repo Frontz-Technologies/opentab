@@ -1,0 +1,21 @@
+{
+  "tool": "get_tax_set_aside",
+  "fixture": "greek-freelancer",
+  "input": {},
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "status": "needs_settings",
+    "missingSettings": ["entityType", "efkaCategory"],
+    "yearToDate": {
+      "from": "2026-01-01",
+      "to": "2026-07-15",
+      "revenue": 7900,
+      "expenses": 0,
+      "profit": 7900,
+      "invoiceCount": 8,
+      "expenseCount": 0
+    },
+    "scenarios": null
+  }
+}
