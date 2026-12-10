@@ -21,7 +21,8 @@ function findIntegrationBySlug(
   const integration = provider.integrations.find(
     (i) => i.settingsPage?.slug === slug || i.kind === slug,
   );
-  if (!integration) return null;
+  // Integrations with their own settings page are not served by the generic form.
+  if (!integration || integration.settingsPage) return null;
   return { integration, countryCode: provider.code };
 }
 
@@ -123,7 +124,7 @@ export async function saveIntegrationCredentials(
     });
   }
 
-  // Lets an integration react to a save (the myDATA sync schedule).
+  // Lets an integration react to a save.
   await integration.onCredentialsSaved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
