@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { enqueueMydataSync } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
+import { MYDATA_SETTINGS_PATH } from "./paths";
 import {
   confirmMarkPaid,
   listBatchInvoices,
@@ -68,7 +69,7 @@ export async function syncNow(): Promise<SyncActionResult> {
   if ("error" in who) return { ok: false, error: who.error };
   await enqueueMydataSync(who.orgId, "manual");
   log.info("sync requested", { orgId: who.orgId });
-  revalidatePath("/settings/integrations/mydata");
+  revalidatePath(MYDATA_SETTINGS_PATH);
   return { ok: true };
 }
 
@@ -86,7 +87,7 @@ export async function rescan(): Promise<SyncActionResult> {
   if (!reset.ok) return { ok: false, error: "busy" };
   await enqueueMydataSync(who.orgId, "manual");
   log.info("history rescan requested", { orgId: who.orgId });
-  revalidatePath("/settings/integrations/mydata");
+  revalidatePath(MYDATA_SETTINGS_PATH);
   return { ok: true };
 }
 
@@ -104,7 +105,7 @@ export async function saveStartDate(date: string): Promise<SyncActionResult> {
       error: result.reason === "busy" ? "busy" : "invalidDate",
     };
   }
-  revalidatePath("/settings/integrations/mydata");
+  revalidatePath(MYDATA_SETTINGS_PATH);
   return { ok: true };
 }
 
@@ -183,7 +184,7 @@ export async function confirmMarkImportedPaid(
   if (result.status === "done") {
     revalidatePath("/invoices");
     revalidatePath("/dashboard");
-    revalidatePath("/settings/integrations/mydata");
+    revalidatePath(MYDATA_SETTINGS_PATH);
     return { ok: true, count: result.count };
   }
   return result.status === "nothing"

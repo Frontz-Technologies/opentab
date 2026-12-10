@@ -146,7 +146,7 @@ export async function updateCompanySettings(formData: FormData) {
     .where(eq(organisations.id, session.org.id));
 
   revalidatePath("/dashboard");
-  revalidatePath("/settings/company");
+  revalidatePath("/settings/organisation");
   return { success: true };
 }
 
@@ -173,6 +173,6 @@ export async function updateOrgTaxSettings(
     .where(eq(organisations.id, session.org.id));
 
   revalidatePath("/reports/tax-projection");
-  revalidatePath("/settings/company");
+  revalidatePath("/settings/organisation");
   return { success: true };
 }
