@@ -13,7 +13,6 @@ export async function MydataQr({ qrUrl }: { qrUrl: string | null }) {
   return (
     <div className="flex items-center gap-3">
       <div className="rounded-lg bg-white p-2">
-        {/* eslint-disable-next-line @next/next/no-img-element -- server-generated data URL */}
         <img
           src={dataUrl}
           alt={t("mydataQrAlt")}
