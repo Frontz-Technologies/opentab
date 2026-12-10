@@ -7,6 +7,8 @@ import { CAVEAT_TEXT } from "@/lib/tool-catalogue/meta";
 // The card falls back to the English text when a key is missing.
 const messagesDir = path.resolve(__dirname, "../messages");
 const codes = Object.keys(CAVEAT_TEXT);
+// Codes no tool returns now. Their lines stay for tool results saved in old threads.
+const RETIRED = ["supplier_credit_notes_not_modelled"];
 
 function cardCaveats(locale: string): Record<string, unknown> {
   const tree = JSON.parse(
@@ -26,15 +28,21 @@ describe.each(["en", "el", "es"])("caveat messages (%s)", (locale) => {
   });
 
   it("has no line for a code the tools no longer return", () => {
-    expect(Object.keys(messages).filter((k) => !codes.includes(k))).toEqual([]);
+    expect(
+      Object.keys(messages).filter(
+        (k) => !codes.includes(k) && !RETIRED.includes(k),
+      ),
+    ).toEqual([]);
   });
 });
 
 describe("caveat messages in el and es", () => {
   it.each(["el", "es"])("do not repeat the English text (%s)", (locale) => {
     const messages = cardCaveats(locale);
+    const en = cardCaveats("en");
     const same = codes.filter(
       (code) =>
+        messages[code] === en[code] ||
         messages[code] === CAVEAT_TEXT[code as keyof typeof CAVEAT_TEXT],
     );
     expect(same).toEqual([]);

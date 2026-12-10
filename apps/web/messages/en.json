@@ -253,6 +253,7 @@
         },
         "caveat": {
           "month_open": "The month has not ended yet, so the checklist can still change.",
+          "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
           "supplier_credit_notes_partial": "Supplier credit notes are subtracted only when they were synced from the tax office. One that was not sent there is not recorded.",
           "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
           "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
