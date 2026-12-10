@@ -612,7 +612,9 @@ describe("get_tax_set_aside", () => {
       expect(jan.yearToDate.efkaMonths).toBe(1);
       expect(jan.yearToDate.efkaForYear).toBe(370.63);
       expect(jan.yearToDate.setAsideNow).toBe(
-        jan.yearToDate.incomeTaxForYear + 370.63,
+        jan.yearToDate.incomeTaxForYear +
+          jan.yearToDate.advanceDueNextYear +
+          370.63,
       );
       const dec = await ytd("2026-12-31T12:00:00Z");
       expect(dec.yearToDate.efkaMonths).toBe(12);
