@@ -301,6 +301,28 @@ describe("generic card", () => {
     }
   });
 
+  it("translates the prior-year rules caveat in el and es", () => {
+    const fallback = {
+      ...tax,
+      taxYear: 2027,
+      rules: { year: 2026 },
+      meta: {
+        ...tax.meta,
+        caveats: [{ code: "tax_rules_prior_year", text: "English only" }],
+      },
+    };
+    for (const [locale, messages, part] of [
+      ["el", el, "πιο πρόσφατοι προηγούμενοι"],
+      ["es", es, "más recientes anteriores"],
+    ] as const) {
+      const text =
+        show("get_tax_set_aside", fallback, messages, locale).container
+          .textContent ?? "";
+      expect(text).toContain(part);
+      expect(text).not.toContain("English only");
+    }
+  });
+
   it("adds no rules note in the rules year, without amounts, or for older outputs", () => {
     const same = { ...tax, taxYear: 2026, rules: { year: 2026 } };
     expect(show("get_tax_set_aside", same).container.textContent).not.toContain(

@@ -1,28 +1,23 @@
 // AI chat with the tool catalogue: a read tool runs for real on the e2e
 // database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
 // a marker in the prompt and quotes its headline number.
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import type { BrowserContext, Page } from "@playwright/test";
+import { expect, goReady, signUp, test } from "./fixtures";
 import {
-  TEST_USER,
   chooseSelectOption,
   createContact,
-  ensureLoggedIn,
   fillLineItem,
-  loginTestUser,
   pickClient,
   pickFirstCategory,
   pickSupplier,
-  registerTestUser,
   saveDummyAiKey,
 } from "./helpers";
 
 const CLIENT = "Chat Cards Client";
 const SUPPLIER = "Chat Cards Supplier";
 
-// One large published invoice dated today (large so it stays in the top 10 of
-// a shared e2e user), so the clients and unpaid cards have a
-// row. The database outlives a run: a second run keeps the first seed.
+// One large published invoice dated today, so the clients and unpaid cards
+// have a row.
 async function seedInvoice(page: Page) {
   await page.goto("/invoices");
   if ((await page.getByText(CLIENT).count()) > 0) return;
@@ -50,8 +45,7 @@ async function seedExpense(page: Page) {
 }
 
 // Sets a Greek country, VAT registered and a freelancer profile so the VAT
-// and tax cards show figures. Other specs share this organisation (one sets it
-// to not VAT registered), so every value is set whatever it is now.
+// and tax cards show figures.
 async function seedCountry(page: Page) {
   await page.goto("/settings/organisation");
   const entityType = page.locator('[data-testid="entity-type"]:visible');
@@ -99,20 +93,10 @@ test.describe("AI chat tool results", () => {
   let session: Cookies = [];
 
   // The chat allows 20 requests a minute per organisation, and this spec sends
-  // about that many. CI runs a changed spec three times in a row
-  // (--repeat-each=3), so each run gets its own user and organisation, or the
-  // later runs are refused with a 429.
+  // about that many, so every run (and every CI repeat) signs up its own user.
   test.beforeAll(async ({ browser }) => {
-    const user = {
-      ...TEST_USER,
-      email: `e2e-chat-cards-${randomUUID().slice(0, 8)}@opentab.dev`,
-    };
     const page = await browser.newPage();
-    try {
-      await registerTestUser(page, user);
-    } catch {
-      await loginTestUser(page, user);
-    }
+    await signUp(page);
     await saveDummyAiKey(page);
     await seedInvoice(page);
     await seedExpense(page);
@@ -123,7 +107,7 @@ test.describe("AI chat tool results", () => {
 
   test.beforeEach(async ({ page }) => {
     await page.context().addCookies(session);
-    await ensureLoggedIn(page);
+    await goReady(page, "/dashboard");
   });
 
   test("a catalogue tool runs and the answer quotes its number", async ({
