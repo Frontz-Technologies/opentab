@@ -71,6 +71,35 @@ const lastYearTotal = (
 const ALL_CLIENTS = 10_000;
 const CHART_CLIENTS = 10;
 
+/** Runs every card query at once, so one failed query cannot crash the dashboard. */
+function runQueries(
+  orgId: string,
+  q: {
+    start: Date;
+    end: Date;
+    prevRange: ReturnType<typeof comparisonRange> | null;
+    bucket: ReturnType<typeof timeBucket>;
+    today: string;
+  },
+) {
+  const { start, end, prevRange } = q;
+  return Promise.allSettled([
+    getRevenue(orgId, start, end),
+    getExpenseTotal(orgId, start, end),
+    getOutstanding(orgId, undefined, { today: q.today }),
+    prevRange
+      ? getRevenue(orgId, prevRange.start, prevRange.end)
+      : Promise.resolve(null),
+    prevRange
+      ? getExpenseTotal(orgId, prevRange.start, prevRange.end)
+      : Promise.resolve(null),
+    getCashFlowData(orgId, start, end, q.bucket),
+    getRevenueByClient(orgId, start, end, undefined, { limit: ALL_CLIENTS }),
+    getExpensesByCategory(orgId, start, end),
+    resolveReclaimsVat(orgId),
+  ]);
+}
+
 export async function getDashboardData(
   period: PeriodKey,
 ): Promise<DashboardData & { insights: InsightCard[] }> {
@@ -100,25 +129,13 @@ export async function getDashboardData(
     async () => {
       const bucket = timeBucket(period);
 
-      // Use Promise.allSettled to prevent one failed query from crashing the dashboard
-      const results = await Promise.allSettled([
-        getRevenue(orgId, start, end),
-        getExpenseTotal(orgId, start, end),
-        getOutstanding(orgId, undefined, { today }),
-        prevRange
-          ? getRevenue(orgId, prevRange.start, prevRange.end)
-          : Promise.resolve(null),
-        prevRange
-          ? getExpenseTotal(orgId, prevRange.start, prevRange.end)
-          : Promise.resolve(null),
-        getCashFlowData(orgId, start, end, bucket),
-        getRevenueByClient(orgId, start, end, undefined, {
-          limit: ALL_CLIENTS,
-        }),
-        getExpensesByCategory(orgId, start, end),
-        resolveReclaimsVat(orgId),
-      ]);
-
+      const results = await runQueries(orgId, {
+        start,
+        end,
+        prevRange,
+        bucket,
+        today,
+      });
       const failed = logFailures(orgId, results);
       const rev = settled(results[0], { total: 0, count: 0 });
       const exp = settled(results[1], { total: 0, count: 0 });
