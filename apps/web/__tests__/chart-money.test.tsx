@@ -72,7 +72,7 @@ describe("chart money", () => {
       <NumberFormatProvider value="eu">
         <RevenueByClientBar
           currency="GBP"
-          data={[{ displayName: "Acme", total: 1234.5 }]}
+          data={[{ displayName: "Acme", total: 1234.5, share: 100 }]}
         />
       </NumberFormatProvider>,
     );

@@ -69,6 +69,7 @@ export interface InsightContext {
     overdueTotal: number;
     overdueCount: number;
   };
+  /** Every client of the period, largest first (not only the ones the chart shows). */
   revenueByClient: RevenueByCientRow[];
   countryCode: string | null;
   /** The organisation's currency, for the amounts the insights name. */
