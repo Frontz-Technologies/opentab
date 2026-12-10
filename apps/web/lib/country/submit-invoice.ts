@@ -23,6 +23,9 @@ import {
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { NO_ERROR, openAttempt, refuseIfConfirmed } from "./retry-check";
+import { persistPreflightFailure } from "./preflight-failure";
+
+export { persistPreflightFailure };
 
 const log = createLogger("country-submit");
 
@@ -421,31 +424,6 @@ export async function submitInvoiceThroughPlugins(
   }
 
   return results;
-}
-
-export async function persistPreflightFailure(
-  input: {
-    invoiceId: string;
-    orgId: string;
-    countryCode: string;
-    kind: string;
-    errorMessage: string;
-  },
-  dbInstance: Db = db,
-) {
-  const [row] = await dbInstance
-    .insert(countryIntegrationSubmissions)
-    .values({
-      orgId: input.orgId,
-      countryCode: input.countryCode,
-      kind: input.kind,
-      invoiceId: input.invoiceId,
-      status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
-      errorMessage: input.errorMessage,
-      attemptCount: 0,
-    })
-    .returning();
-  return row;
 }
 
 export async function cancelInvoiceOnPlugins(
