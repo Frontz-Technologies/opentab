@@ -53,13 +53,42 @@ export function isPublicIp(ip: string): boolean {
       return false;
     }
   }
-  return addr.range() === "unicast";
+  return addr.range() === "unicast" && !isMetadataAddress(addr);
 }
 
-// Cloud metadata endpoints that sit inside ranges private mode would open
-// (the AWS IPv6 endpoint is a unique-local address). The IPv4 ones are
-// link-local or carrier-grade NAT, which private mode never opens.
-const METADATA_ADDRESSES = new Set(["fd00:ec2::254"]);
+// Known cloud metadata endpoints, refused in every mode. Most IPv4 ones are
+// link-local or carrier-grade NAT, which are blocked by range; the IPv6 ones
+// are unique-local addresses that private mode would otherwise open, and one
+// IPv4 endpoint sits in ordinary public space, so all are listed here.
+// The local-use NAT64 range (RFC 8215) is blocked next to the well-known
+// 64:ff9b::/96. Other network-specific NAT64 prefixes cannot be known here;
+// the exact-host allowlist covers them.
+const METADATA_PREFIX_V6 = ipaddr.IPv6.parse("fd00:ec2::");
+const LOCAL_NAT64_PREFIX = ipaddr.IPv6.parse("64:ff9b:1::");
+const METADATA_ADDRESSES = new Set([
+  "fd00:ec2::254",
+  "fd20:ce::254",
+  "fd00:c1::a9fe:a9fe",
+  // IPv4 platform endpoint that sits in ordinary public address space.
+  "168.63.129.16",
+]);
+
+/** `isMetadataAddress` for a string; exported so a test can reach it. */
+export function isMetadataIp(ip: string): boolean {
+  try {
+    return isMetadataAddress(ipaddr.parse(ip));
+  } catch {
+    return false;
+  }
+}
+
+/** A known metadata endpoint: never reachable, in any mode. */
+function isMetadataAddress(addr: ipaddr.IPv4 | ipaddr.IPv6): boolean {
+  if (METADATA_ADDRESSES.has(addr.toString())) return true;
+  if (addr.kind() !== "ipv6") return false;
+  const v6 = addr as ipaddr.IPv6;
+  return v6.match(METADATA_PREFIX_V6, 32) || v6.match(LOCAL_NAT64_PREFIX, 48);
+}
 
 // Ranges a self-hosted deployment may opt in to. Link-local (169.254.0.0/16,
 // fe80::/10), carrier-grade NAT, multicast and the rest stay blocked.
@@ -95,7 +124,7 @@ export function isAllowedInPrivateMode(ip: string): boolean {
       return false;
     }
   }
-  if (METADATA_ADDRESSES.has(addr.toString())) return false;
+  if (isMetadataAddress(addr)) return false;
   return PRIVATE_MODE_RANGES.has(addr.range());
 }
 

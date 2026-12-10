@@ -4,7 +4,9 @@
  *
  * Public surface: `safeFetch` (https only, every hop re-validated, pinned
  * connection address, size and time caps) and `assertPublicAddress` (all DNS
- * answers must be public unicast addresses). Internal to the module: the IP
+ * answers must be public unicast addresses). The exact-host allowlist
+ * (`OUTBOUND_ALLOWED_HOSTS`) is exported too.
+ * Internal to the module: the IP
  * range check and the redirect loop.
  *
  * @example
@@ -21,6 +23,14 @@ export {
   UnsafeAddressError,
 } from "./assert-public-address";
 export type { PublicAddress } from "./assert-public-address";
+export {
+  ALLOWLIST_ENV,
+  AllowlistError,
+  isListed,
+  outboundAllowlist,
+  parseAllowlist,
+} from "./allowlist";
+export type { Allowlist } from "./allowlist";
 export { safeFetch, safeFetchStream, SafeFetchError } from "./safe-fetch";
 export type {
   SafeFetchOptions,
