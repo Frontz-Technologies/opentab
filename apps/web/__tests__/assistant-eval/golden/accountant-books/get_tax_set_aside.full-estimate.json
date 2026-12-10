@@ -25,9 +25,9 @@
       "yearToDate": {
         "taxableIncome": 8600,
         "incomeTaxForYear": 774,
-        "efkaForYear": 4126.56,
+        "efkaForYear": 4447.56,
         "advanceDueNextYear": 425.7,
-        "setAsideNow": 4900.56
+        "setAsideNow": 5221.56
       },
       "annualised": {
         "revenue": 50000,
@@ -51,9 +51,9 @@
             "tax": 1170
           }
         ],
-        "efkaForYear": 4126.56,
+        "efkaForYear": 4447.56,
         "advanceDueNextYear": 5538.5,
-        "setAsideNow": 14196.56
+        "setAsideNow": 14517.56
       },
       "annualisedUnavailable": null
     }

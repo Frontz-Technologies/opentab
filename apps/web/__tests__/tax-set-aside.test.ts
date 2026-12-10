@@ -54,7 +54,7 @@ const STATEMENT_START = "Rough planning estimate, not tax advice.";
 // Today is 2026-03-14: day 73 of 365, so the year is 365 / 73 = 5 times the
 // year to date. Greek 2026 brackets: 9% to 10,000, 20% to 20,000, 26% to
 // 30,000, 34% to 40,000, 39% to 60,000, 44% above. EFKA category 3 is
-// 343.88 a month, category 6 is 644.77.
+// 370.63 a month, category 6 is 685.87.
 //
 // Organisation A (freelancer, category 3, not the first year, VAT reclaimed):
 //   revenue, no VAT: 4,500 (01-10) + 2,000 (03-10) - credit note 500 (02-01)
@@ -62,20 +62,20 @@ const STATEMENT_START = "Rough planning estimate, not tax advice.";
 //   expenses, no VAT: 1,500 (01-20) + 900 (03-14) = 2,400. Not counted:
 //     2025-12-31 and 2026-03-15.
 //   profit 3,600.
-//   Year to date: tax 3,600 x 9% = 324.00. EFKA 343.88 x 12 = 4,126.56.
-//     advance 324 x 55% = 178.20. set aside 324 + 4,126.56 = 4,450.56.
+//   Year to date: tax 3,600 x 9% = 324.00. EFKA 370.63 x 12 = 4,447.56.
+//     advance 324 x 55% = 178.20. set aside 324 + 4,447.56 = 4,771.56.
 //   Full year: revenue 30,000, expenses 12,000, profit 18,000.
 //     tax 10,000 x 9% + 8,000 x 20% = 900 + 1,600 = 2,500.
-//     advance 2,500 x 55% = 1,375. set aside 2,500 + 4,126.56 = 6,626.56.
+//     advance 2,500 x 55% = 1,375. set aside 2,500 + 4,447.56 = 6,947.56.
 //
 // Organisation C (freelancer, category 6, first year, born 1990-05-05):
 //   revenue 12,000, expenses 3,000, profit 9,000.
-//   Year to date: tax 9,000 x 9% = 810. EFKA 644.77 x 12 = 7,737.24.
-//     advance 810 x 50% = 405. set aside 810 + 7,737.24 = 8,547.24.
+//   Year to date: tax 9,000 x 9% = 810. EFKA 685.87 x 12 = 8,230.44.
+//     advance 810 x 50% = 405. set aside 810 + 8,230.44 = 9,040.44.
 //   Full year: revenue 60,000, expenses 15,000, profit 45,000.
 //     tax 900 + 10,000 x 20% + 10,000 x 26% + 10,000 x 34% + 5,000 x 39%
 //       = 900 + 2,000 + 2,600 + 3,400 + 1,950 = 10,850.
-//     advance 10,850 x 50% = 5,425. set aside 10,850 + 7,737.24 = 18,587.24.
+//     advance 10,850 x 50% = 5,425. set aside 10,850 + 8,230.44 = 19,080.44.
 describe("get_tax_set_aside", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
@@ -228,10 +228,10 @@ describe("get_tax_set_aside", () => {
       taxableIncome: 3600,
       incomeTaxForYear: 324,
       brackets: [{ from: 0, to: 10000, rate: 0.09, tax: 324 }],
-      efkaForYear: 4126.56,
-      efkaMonthly: 343.88,
+      efkaForYear: 4447.56,
+      efkaMonthly: 370.63,
       advanceDueNextYear: 178.2,
-      setAsideNow: 4450.56,
+      setAsideNow: 4771.56,
     });
   });
 
@@ -247,10 +247,10 @@ describe("get_tax_set_aside", () => {
         { from: 0, to: 10000, rate: 0.09, tax: 900 },
         { from: 10001, to: 20000, rate: 0.2, tax: 1600 },
       ],
-      efkaForYear: 4126.56,
-      efkaMonthly: 343.88,
+      efkaForYear: 4447.56,
+      efkaMonthly: 370.63,
       advanceDueNextYear: 1375,
-      setAsideNow: 6626.56,
+      setAsideNow: 6947.56,
     });
   });
 
@@ -260,10 +260,10 @@ describe("get_tax_set_aside", () => {
     expect(out.scenarios.yearToDate).toMatchObject({
       taxableIncome: 9000,
       incomeTaxForYear: 810,
-      efkaForYear: 7737.24,
-      efkaMonthly: 644.77,
+      efkaForYear: 8230.44,
+      efkaMonthly: 685.87,
       advanceDueNextYear: 405,
-      setAsideNow: 8547.24,
+      setAsideNow: 9040.44,
     });
     expect(out.scenarios.annualised).toEqual({
       revenue: 60000,
@@ -277,10 +277,10 @@ describe("get_tax_set_aside", () => {
         { from: 30001, to: 40000, rate: 0.34, tax: 3400 },
         { from: 40001, to: 60000, rate: 0.39, tax: 1950 },
       ],
-      efkaForYear: 7737.24,
-      efkaMonthly: 644.77,
+      efkaForYear: 8230.44,
+      efkaMonthly: 685.87,
       advanceDueNextYear: 5425,
-      setAsideNow: 18587.24,
+      setAsideNow: 19080.44,
     });
   });
 
@@ -447,7 +447,7 @@ describe("get_tax_set_aside", () => {
       expect(out.rules.year).toBe(2026);
       expect(out.rules.fallback).toBe(true);
       expect(out.yearToDate.from).toBe("2027-01-01");
-      expect(out.scenarios.yearToDate.efkaForYear).toBe(4126.56);
+      expect(out.scenarios.yearToDate.efkaForYear).toBe(4447.56);
       const codes = out.meta.caveats.map((c: { code: string }) => c.code);
       expect(codes).toContain("tax_rules_prior_year");
     });
@@ -511,10 +511,10 @@ describe("get_tax_set_aside", () => {
       const early = await run(id, "2026-02-28T12:00:00Z");
       expect(early.scenarios.annualised).toBeNull();
       expect(early.scenarios.annualisedUnavailable).toBe("too_early_in_year");
-      expect(early.scenarios.yearToDate.setAsideNow).toBe(2640.96);
+      expect(early.scenarios.yearToDate.setAsideNow).toBe(3129.24);
       // 6,000 sold on day 60 scales to 6,000 x 365 / 60 = 36,500. Tax:
       // 900 + 2,000 + 2,600 + 6,500 x 34% (2,210) = 7,710. EFKA category 1
-      // is 220.08 x 12 = 2,640.96. Set aside 7,710 + 2,640.96 = 10,350.96.
+      // is 260.77 x 12 = 3,129.24. Set aside 7,710 + 3,129.24 = 10,839.24.
       const client = await addContact(db, id, "Client 7");
       await addInvoice(db, {
         orgId: id,
@@ -527,7 +527,7 @@ describe("get_tax_set_aside", () => {
       expect(day60.scenarios.annualisedUnavailable).toBeNull();
       expect(day60.scenarios.annualised.revenue).toBe(36500);
       expect(day60.scenarios.annualised.incomeTaxForYear).toBe(7710);
-      expect(day60.scenarios.annualised.setAsideNow).toBe(10350.96);
+      expect(day60.scenarios.annualised.setAsideNow).toBe(10839.24);
     });
 
     it("counts days with the leap year", () => {
