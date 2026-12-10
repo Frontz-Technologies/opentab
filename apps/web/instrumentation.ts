@@ -22,6 +22,11 @@ export async function register() {
       throw new Error("ENCRYPTION_KEY must be a 32-byte hex string (64 chars)");
     }
 
+    // Exits on a bad allowlist or an override that is not listed. Dynamic
+    // import keeps node:dns out of the edge bundle.
+    const { checkOutboundConfigOrExit } = await import("./lib/net-safety");
+    checkOutboundConfigOrExit();
+
     const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
     if (isInsecureAppUrl(appUrl)) {
       console.warn(

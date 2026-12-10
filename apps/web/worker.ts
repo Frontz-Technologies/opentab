@@ -30,9 +30,13 @@ import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
+import { assertOutboundConfig } from "./lib/net-safety";
 import { beforeSend } from "./lib/sentry/before-send";
 
 const log = createLogger("worker");
+
+// Refuse to start on a bad outbound setting, before any job can run.
+for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
 
 async function registerRepeatables(
   backupEnabled: boolean,
