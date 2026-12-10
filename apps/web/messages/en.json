@@ -415,6 +415,7 @@
       "tax": {
         "title": "Tax and pension",
         "statement": "Estimate, year to date. A rough planning figure, not tax advice. It uses tax rules not reviewed by an accountant and only what is recorded in OpenTab. Check it with your accountant before you move money",
+        "fallback": "Based on {year} tax rules",
         "question": "How much should I set aside for tax and pension so far this year, and how is it worked out?"
       }
     },

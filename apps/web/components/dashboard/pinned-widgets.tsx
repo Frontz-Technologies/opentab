@@ -146,7 +146,16 @@ function PinnedWidgetCard({ widget }: { widget: PinnedWidget }) {
           icon={PiggyBank}
           changePercent={null}
           secondary={t("tax.statement")}
-          footer={footer}
+          footer={
+            <>
+              {widget.fallbackYear !== null && (
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  {t("tax.fallback", { year: widget.fallbackYear })}
+                </p>
+              )}
+              {footer}
+            </>
+          }
         />
       </div>
     );

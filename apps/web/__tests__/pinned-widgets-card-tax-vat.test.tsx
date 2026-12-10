@@ -3,16 +3,32 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import el from "../messages/el.json";
+import es from "../messages/es.json";
 import { PinnedWidgets } from "../components/dashboard/pinned-widgets";
 import type { PinnedWidget } from "../lib/dashboard-widgets";
 
-function show(widgets: PinnedWidget[]) {
+function show(
+  widgets: PinnedWidget[],
+  locale = "en",
+  messages: typeof en = en,
+) {
   render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={messages}>
       <PinnedWidgets widgets={widgets} />
     </NextIntlClientProvider>,
   );
 }
+
+const taxOk = (fallbackYear: number | null): PinnedWidget => ({
+  id: "tax",
+  state: "ok",
+  currency: "EUR",
+  setAside: 4321,
+  fallbackYear,
+  lastSynced: null,
+  timeZone: "UTC",
+});
 
 describe("PinnedWidgets, tax and VAT", () => {
   afterEach(cleanup);
@@ -46,12 +62,29 @@ describe("PinnedWidgets, tax and VAT", () => {
         state: "ok",
         currency: "EUR",
         setAside: 4321,
+        fallbackYear: null,
         lastSynced: null,
         timeZone: "UTC",
       },
     ]);
     expect(screen.getByText(/^Estimate, year to date/)).toBeTruthy();
     expect(screen.getByText(/not reviewed by an accountant/)).toBeTruthy();
+  });
+
+  it("rules from the current year show no fallback line", () => {
+    show([taxOk(null)]);
+    expect(screen.getByTestId("widget-tax").textContent).not.toContain(
+      "Based on",
+    );
+  });
+
+  it.each([
+    ["en", en, "Based on 2026 tax rules"],
+    ["el", el, "Με βάση τους φορολογικούς κανόνες του 2026"],
+    ["es", es, "Basado en reglas fiscales de 2026"],
+  ])("older rules show the year in %s", (locale, messages, text) => {
+    show([taxOk(2026)], locale, messages as typeof en);
+    expect(screen.getByTestId("widget-tax").textContent).toContain(text);
   });
 
   it("setup states give the reason and a link to settings, with no number", () => {

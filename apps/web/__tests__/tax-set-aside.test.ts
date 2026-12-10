@@ -47,6 +47,7 @@ import es from "../messages/es.json";
 import { CAVEAT_TEXT } from "@/lib/tool-catalogue/meta";
 import { getTaxSetAside } from "@/lib/tool-catalogue/tools/get-tax-set-aside";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
+import { buildTaxWidget } from "@/lib/dashboard-widgets/build";
 import {
   annualise,
   dayOfYear,
@@ -476,6 +477,17 @@ describe("get_tax_set_aside", () => {
       expect(out.scenarios.yearToDate.efkaForYear).toBe(343.88);
       const codes = out.meta.caveats.map((c: { code: string }) => c.code);
       expect(codes).toContain("tax_rules_prior_year");
+    });
+
+    it("the dashboard widget names the rules year only when it is a fallback", async () => {
+      // Same tool output feeds the widget, so it and the assistant share one year rule.
+      expect(
+        buildTaxWidget(await run(ORG_A, "2027-01-02T12:00:00Z")),
+      ).toMatchObject({ state: "ok", fallbackYear: 2026 });
+      expect(buildTaxWidget(await run(ORG_A, NOW))).toMatchObject({
+        state: "ok",
+        fallbackYear: null,
+      });
     });
 
     it("tells the model to name the rules year, after the status rules", () => {
