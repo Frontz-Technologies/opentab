@@ -425,13 +425,14 @@ export const MydataIntegration: Integration = {
       return { state: "unknown" };
     }
     const { documentType } = resolveInvoiceKind(input);
-    return findSentInvoice(config, {
+    const found = await findSentInvoice(config, {
       series: invoiceSeries(input.invoice.invoiceNumber),
       aa: input.invoice.invoiceNumber,
       issueDate: input.invoice.issueDate,
       invoiceType: documentType,
       issuerVatNumber: input.orgTaxId,
     });
+    return found.state === "found" ? { ...found, documentType } : found;
   },
 
   async submitCreditNote(

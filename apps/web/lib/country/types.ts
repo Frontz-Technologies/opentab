@@ -230,7 +230,13 @@ export const SEND_UNCLEAR_CODE = "SEND_UNCLEAR";
 
 /** Answer of `findSent`: is this invoice already at the authority? */
 export type FindSentResult =
-  | { state: "found"; externalId: string; qrUrl?: string }
+  | {
+      state: "found";
+      externalId: string;
+      qrUrl?: string;
+      /** Document type the integration would have sent, for the stored row. */
+      documentType?: string;
+    }
   | { state: "not_found" }
   | { state: "unknown" };
 

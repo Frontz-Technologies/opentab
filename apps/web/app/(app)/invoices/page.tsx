@@ -8,9 +8,10 @@ import { db } from "@/lib/db";
 import {
   invoices,
   countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
-import { eq, desc, count, and, inArray } from "drizzle-orm";
+import { eq, desc, count, and, inArray, sql } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
@@ -100,7 +101,11 @@ export default async function InvoicesPage({
           ),
         ),
       )
-      .orderBy(desc(countryIntegrationSubmissions.createdAt));
+      // A confirmed row wins over a newer failed one.
+      .orderBy(
+        sql`${countryIntegrationSubmissions.status} = ${COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED} desc`,
+        desc(countryIntegrationSubmissions.createdAt),
+      );
 
     for (const s of submissions) {
       if (s.invoiceId && mydataStatusByInvoice[s.invoiceId] === undefined) {
