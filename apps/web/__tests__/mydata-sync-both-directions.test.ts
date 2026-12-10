@@ -100,7 +100,7 @@ const countsFor = async (connector: string) => {
     );
   return row?.c as Record<string, number>;
 };
-const pick = (c: Record<string, number>) => ({
+const coreCounts = (c: Record<string, number>) => ({
   created: c.created,
   linked: c.linked,
   skipped: c.skipped,
@@ -123,7 +123,7 @@ beforeEach(async () => {
 });
 
 describe("one myDATA sync run covers both directions (mocked feed)", () => {
-  it("AC-10: counts created, linked and skipped for received and issued, and a rerun skips", async () => {
+  it("counts created, linked and skipped for both directions, and a rerun of the same feed only skips", async () => {
     // An invoice issued here and already sent: the issued feed links it.
     const [contact] = await db()
       .insert(contacts)
@@ -153,7 +153,7 @@ describe("one myDATA sync run covers both directions (mocked feed)", () => {
         status: 2,
       });
 
-    const feeds = () => {
+    const queueBothFeeds = () => {
       m.received.mockResolvedValueOnce(
         page([invoice(mark(1)), invoice(mark(2))]),
       );
@@ -165,32 +165,33 @@ describe("one myDATA sync run covers both directions (mocked feed)", () => {
       );
     };
 
-    feeds();
+    queueBothFeeds();
     await expect(runMydataSync(orgId, { trigger: "manual" })).resolves.toEqual({
       status: "completed",
       more: false,
     });
     expect(m.received).toHaveBeenCalledTimes(1);
     expect(m.transmitted).toHaveBeenCalledTimes(1);
-    expect(pick(await countsFor(MYDATA_CONNECTOR.received))).toEqual({
+    expect(coreCounts(await countsFor(MYDATA_CONNECTOR.received))).toEqual({
       created: 2,
       linked: 0,
       skipped: 0,
     });
-    expect(pick(await countsFor(MYDATA_CONNECTOR.transmitted))).toEqual({
+    expect(coreCounts(await countsFor(MYDATA_CONNECTOR.transmitted))).toEqual({
       created: 1,
       linked: 1,
       skipped: 0,
     });
 
     // Same feed again: nothing is made twice.
-    feeds();
+    queueBothFeeds();
     await runMydataSync(orgId, { trigger: "manual" });
-    const received = pick(await countsFor(MYDATA_CONNECTOR.received));
-    const issued = pick(await countsFor(MYDATA_CONNECTOR.transmitted));
+    const received = coreCounts(await countsFor(MYDATA_CONNECTOR.received));
+    const issued = coreCounts(await countsFor(MYDATA_CONNECTOR.transmitted));
     expect(received.created).toBe(0);
     expect(received.skipped).toBe(2);
     expect(issued.created).toBe(0);
+    expect(issued.linked).toBe(0);
     expect(issued.skipped).toBe(2);
   });
 });
