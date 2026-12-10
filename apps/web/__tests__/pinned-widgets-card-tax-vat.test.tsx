@@ -74,7 +74,7 @@ describe("PinnedWidgets, tax and VAT", () => {
   it("rules from the current year show no fallback line", () => {
     show([taxOk(null)]);
     expect(screen.getByTestId("widget-tax").textContent).not.toMatch(
-      /Based on \d{4}/,
+      /Based on \S*\s*tax rules/,
     );
   });
 
