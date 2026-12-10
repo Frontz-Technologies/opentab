@@ -36,4 +36,5 @@ node scripts/quality-gate.mjs
 - CI runs `pnpm test -- --coverage` and fails below the thresholds in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts`; `pnpm check` does not measure coverage. After adding schema files or new modules, run `pnpm test -- --coverage` (slow, so not every time) and compare with the thresholds.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
 - Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.
+- `git push` runs `.husky/pre-push`: `pnpm lint:count` (warning ceiling, ESLint cache) and the web typecheck, plus the db typecheck when `packages/` changed. It is skipped when the push changes nothing under `apps/web` or `packages/`. Fix what it reports; don't skip it.
 - In Claude Code, a Stop hook already lints and typechecks changed files. It doesn't replace this full run.
