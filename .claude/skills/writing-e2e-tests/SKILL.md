@@ -33,7 +33,7 @@ Every user-visible feature PR ships a happy-path Playwright spec. Do not defer i
 - Native `<select name="...">` elements still use `locator('select[name="type"]').selectOption(...)`.
 - Next.js adds a route announcer with `role="alert"`, so a bare `getByRole("alert")` hits two elements and fails strict mode. Scope it: `page.getByRole("alert").filter({ hasText: /\S/ })` (see the auth spec in `e2e/`).
 - After auth, assert the URL: `await expect(page).toHaveURL(/dashboard/)`. Do not assert a heading; the dashboard greeting is time-based.
-- Specs never branch on the real date: pin the clock with `page.clock`. Tax rules change every year, and a check on the real year fails on 1 January. ESLint bans comparing the current year or month to a number.
+- Specs never branch on the real date: pin the clock with `page.clock`, or assert text that holds in any year (`page.clock` does not reach the server). Tax rules change every year, and a check on the real year fails on 1 January. Lint flags direct comparisons of today's year or month with a number.
 - Keep assertions on user-visible text through i18n strings in `apps/web/messages/en.json`; do not hardcode copy you have not checked there.
 
 ## New auth-gated routes
