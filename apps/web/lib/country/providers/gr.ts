@@ -75,6 +75,8 @@ const greekTaxOffices: TaxOffice[] = [
   { code: "1172", name: "Χολαργού" },
 ];
 
+type IncomeTaxBand = { min: number; max: number; rate: number };
+
 export const GREEK_INCOME_TAX_BRACKETS_2026 = [
   { min: 0, max: 10000, rate: 0.09 },
   { min: 10001, max: 20000, rate: 0.2 },
@@ -83,6 +85,20 @@ export const GREEK_INCOME_TAX_BRACKETS_2026 = [
   { min: 40001, max: 60000, rate: 0.39 },
   { min: 60001, max: Infinity, rate: 0.44 },
 ];
+
+// 2025 scale, before the 2026 reform: five bands, no youth bands.
+export const GREEK_INCOME_TAX_BRACKETS_2025: IncomeTaxBand[] = [
+  { min: 0, max: 10000, rate: 0.09 },
+  { min: 10001, max: 20000, rate: 0.22 },
+  { min: 20001, max: 30000, rate: 0.28 },
+  { min: 30001, max: 40000, rate: 0.36 },
+  { min: 40001, max: Infinity, rate: 0.44 },
+];
+
+/** Advance on next year's tax as a share of this year's tax: 55% up to tax year 2026, 50% from 2027. */
+export function greekAdvanceRate(taxYear: number): number {
+  return taxYear <= 2026 ? 0.55 : 0.5;
+}
 
 /** "0k-10k 9%, 10k-20k 20%, ..., 60k+ 44%", built from the table above. */
 function describeBrackets(): string {

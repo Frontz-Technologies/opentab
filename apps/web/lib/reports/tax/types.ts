@@ -7,6 +7,8 @@ export interface TaxProjectionInput {
   birthDate?: string;
   efkaCategory: number;
   isFirstYear: boolean;
+  /** Tax year the figures are for. Defaults to the latest rules year (2026). */
+  taxYear?: number;
 }
 
 export interface BracketBreakdown {
