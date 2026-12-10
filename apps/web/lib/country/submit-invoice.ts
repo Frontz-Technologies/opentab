@@ -22,6 +22,11 @@ import {
 } from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import {
+  SEND_CHECK_FAILED_CODE,
+  SEND_IN_PROGRESS_CODE,
+} from "@/lib/country/types";
+import { gateRetry, resolveClaimed } from "./retry-check";
 
 const log = createLogger("country-submit");
 
@@ -230,16 +235,68 @@ export async function submitInvoiceThroughPlugins(
       }
     }
 
-    const [submission] = await db
-      .insert(countryIntegrationSubmissions)
-      .values({
-        orgId: orgCtx.id,
-        countryCode: provider.code,
-        kind: integration.kind,
-        invoiceId,
-        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-      })
-      .returning();
+    // An integration that can look a document up asks first when the last
+    // attempt may have reached the authority (no second send in that case).
+    let claimedId: string | null = null;
+    if (integration.findSent) {
+      const gate = await gateRetry(orgCtx.id, invoiceId, integration.kind);
+      if (gate.action === "refuse") {
+        log.info("submit: another send is in progress", ctx);
+        results.push({
+          kind: integration.kind,
+          ok: false,
+          errorCode: SEND_IN_PROGRESS_CODE,
+          error: "A send of this invoice is already in progress",
+        });
+        continue;
+      }
+      if (gate.action === "check") {
+        const checked = await resolveClaimed({
+          integration,
+          input: buildInput(orgCtx, invoice, items, contact, credentials),
+          submissionId: gate.submissionId,
+          orgId: orgCtx.id,
+          invoiceId,
+          credId,
+          userId,
+        });
+        if (checked.outcome === "confirmed") {
+          results.push({
+            kind: integration.kind,
+            ok: true,
+            submissionId: gate.submissionId,
+            externalId: checked.externalId,
+          });
+          continue;
+        }
+        if (checked.outcome === "unknown") {
+          results.push({
+            kind: integration.kind,
+            ok: false,
+            submissionId: gate.submissionId,
+            errorCode: SEND_CHECK_FAILED_CODE,
+            error: "Could not check whether the invoice was already sent",
+          });
+          continue;
+        }
+        claimedId = gate.submissionId;
+      }
+    }
+
+    const submission = claimedId
+      ? { id: claimedId }
+      : (
+          await db
+            .insert(countryIntegrationSubmissions)
+            .values({
+              orgId: orgCtx.id,
+              countryCode: provider.code,
+              kind: integration.kind,
+              invoiceId,
+              status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
+            })
+            .returning()
+        )[0];
 
     // Audit log: only myDATA in v1; future country plugins get their
     // own activity types when they land. The kind check keeps
@@ -399,6 +456,7 @@ export async function submitInvoiceThroughPlugins(
       submissionId: submission.id,
       externalId: result.externalId,
       error: result.errorMessage,
+      errorCode: result.errorCode,
     });
   }
 

@@ -26,6 +26,10 @@ import {
   EXTERNAL_INVOICE_CODE,
 } from "@/lib/config";
 import {
+  SEND_CHECK_FAILED_CODE,
+  SEND_IN_PROGRESS_CODE,
+} from "@/lib/country/types";
+import {
   publishInvoice,
   sendInvoice,
   markAsPaid,
@@ -207,6 +211,10 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
                   result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE
                 ) {
                   toast.error(t("directSubmissionOff"));
+                } else if (result.errorCode === SEND_CHECK_FAILED_CODE) {
+                  toast.error(t("sendCheckFailed"));
+                } else if (result.errorCode === SEND_IN_PROGRESS_CODE) {
+                  toast.error(t("sendInProgress"));
                 } else if (result.error) {
                   toast.error(storedErrorText(result.error, t));
                 }

@@ -228,9 +228,21 @@ export interface IntegrationSubmitResult {
  */
 export const SEND_UNCLEAR_CODE = "SEND_UNCLEAR";
 
+/** Retry stopped because the check at the authority could not be completed. */
+export const SEND_CHECK_FAILED_CODE = "SEND_CHECK_FAILED";
+
+/** Retry refused because another send of this invoice is running. */
+export const SEND_IN_PROGRESS_CODE = "SEND_IN_PROGRESS";
+
 /** Answer of `findSent`: is this invoice already at the authority? */
 export type FindSentResult =
-  | { state: "found"; externalId: string; qrUrl?: string }
+  | {
+      state: "found";
+      externalId: string;
+      qrUrl?: string;
+      /** Document type the integration would have sent, for the stored row. */
+      documentType?: string;
+    }
   | { state: "not_found" }
   | { state: "unknown" };
 

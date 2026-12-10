@@ -1026,6 +1026,8 @@
     "transportRedirect": "The tax authority address answered with a redirect, which is not followed.",
     "transportSetup": "The tax authority address is not set up correctly. Check the server settings.",
     "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
+    "sendCheckFailed": "Could not check with the tax authority whether this invoice was already sent, so nothing was sent. Try again later.",
+    "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
     "issueCreditNote": "Issue Credit Note",
     "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
   },
