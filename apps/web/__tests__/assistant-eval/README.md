@@ -161,12 +161,14 @@ Revenue to 14 March: 4500 + 2500 + 1500 + 2000 - 500 = 10000. Expenses: 400 +
 300 + 200 + 100 + 150 + 250 = 1400. Profit 8600, from 4 invoices (the credit note is not counted) and 6 expenses.
 
 - `accountant-books/get_tax_set_aside.full-estimate.json`, year to date: tax
-  8600 x 9 % = 774. EFKA 343.88 x 12 = 4126.56. Advance 774 x 55 % = 425.70.
-  Set aside 774 + 4126.56 = 4900.56.
+  8600 x 9 % = 774. EFKA counts the months begun: 14 March is in month 3, so
+  343.88 x 3 = 1031.64 (not x 12). Advance 774 x 55 % = 425.70. Set aside
+  774 + 1031.64 = 1805.64.
 - Full year: 14 March is day 73 of 365, so everything x 5: revenue 50000,
   expenses 7000, profit 43000. Tax 10000 x 9 % + 10000 x 20 % + 10000 x 26 % +
   10000 x 34 % + 3000 x 39 % = 900 + 2000 + 2600 + 3400 + 1170 = 10070.
-  Advance 10070 x 55 % = 5538.50. Set aside 10070 + 4126.56 = 14196.56.
+  Advance 10070 x 55 % = 5538.50. EFKA stays 12 months: 343.88 x 12 = 4126.56.
+  Set aside 10070 + 4126.56 = 14196.56.
 - `greek-freelancer/get_tax_set_aside.needs-settings.json`: the Greek
   freelancer has no business type or EFKA category saved, so there is no tax
   amount, only the year to date to 15 July: revenue 7900 (the 8000 of invoices
