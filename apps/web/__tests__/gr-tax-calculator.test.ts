@@ -275,14 +275,21 @@ describe("calculateGreekTax", () => {
 
     it("2025 has no youth discount", () => {
       // 900 + 2200 + 2800 = 5900, whatever the birth date
-      const input = { annualRevenue: 30000, taxYear: 2025 };
-      const young = calculateGreekTax(
-        makeInput({ ...input, birthDate: "2002-06-15" }),
-      );
-      expect(young.incomeTax).toBe(5900);
-      expect(young.incomeTax).toBe(
-        calculateGreekTax(makeInput(input)).incomeTax,
-      );
+      // Fixed clock: in 2026 the same person (24) would pay 2,600.
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+      try {
+        const input = { annualRevenue: 30000, taxYear: 2025 };
+        const young = calculateGreekTax(
+          makeInput({ ...input, birthDate: "2002-06-15" }),
+        );
+        expect(young.incomeTax).toBe(5900);
+        expect(young.incomeTax).toBe(
+          calculateGreekTax(makeInput(input)).incomeTax,
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("a year before 2025 is an error", () => {
