@@ -236,6 +236,7 @@
             "currency_not_supported": "The estimate needs the business currency to be euro.",
             "unsupported_country": "Tax estimates are not set up for this country yet."
           },
+          "rulesFallback": "Based on the {rulesYear} rules: the {taxYear} rules are not in OpenTab yet.",
           "estimateNote": "A rough estimate, not tax advice. Check it with your accountant."
         },
         "checklist": {
@@ -254,6 +255,7 @@
         "caveat": {
           "month_open": "The month has not ended yet, so the checklist can still change.",
           "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
+          "supplier_credit_notes_partial": "Supplier credit notes are subtracted only when they were synced from the tax office. One that was not sent there is not recorded.",
           "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
           "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
           "never_synced": "A connector has not synced yet, so some documents may be missing.",
@@ -263,6 +265,7 @@
           "carry_forward_not_modelled": "VAT credit carried forward and VAT already paid are not included.",
           "tax_freelancer_only": "The estimate is for a freelancer (sole trader) only.",
           "tax_rules_unreviewed": "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
+          "tax_rules_prior_year": "The tax rules for this year are not in OpenTab yet, so the latest earlier rules are used.",
           "tax_income_basis": "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
           "tax_expenses_all": "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
           "tax_efka_not_deducted": "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",

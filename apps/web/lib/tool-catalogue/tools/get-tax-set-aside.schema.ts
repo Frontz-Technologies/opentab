@@ -47,6 +47,8 @@ export const outputSchema = z.object({
   currency: z.string().length(3),
   rules: z.object({
     year: z.number().int().nullable(),
+    /** True when the rules are from an earlier year than taxYear. */
+    fallback: z.boolean(),
     reviewStatus: z.enum(["unreviewed", "reviewed"]).nullable(),
     reviewedOn: z.iso.date().nullable(),
   }),
