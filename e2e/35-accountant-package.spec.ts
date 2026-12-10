@@ -337,11 +337,11 @@ test.describe("Accountant package", () => {
   });
 
   test("shows the documents scorecard with the month in progress", async () => {
-    const owner = await getTestOrg(TEST_USER.email);
-    const expense = await seedMydataExpenseWithoutPdf(owner.orgId);
+    const org = await getTestOrg(owner.email);
+    const expense = await seedMydataExpenseWithoutPdf(org.orgId);
     seeded.expenses.push(expense.id);
 
-    await page.goto("/accountant");
+    await goReady(page, "/accountant");
     const card = page.getByTestId("accountant-scorecard");
     await expect(card).toBeVisible();
     await expect(card).toContainText("as of today");

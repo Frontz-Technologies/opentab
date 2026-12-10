@@ -264,7 +264,7 @@ test.describe("Form fields", () => {
   test("account profile save shows the saved message", async () => {
     await goReady(page, "/settings/account");
     await expect(page.locator('form input[name="name"]')).toBeVisible();
-    // Save without changing the name so other specs keep the user they expect.
+    // Save without changing the name.
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Profile updated")).toBeVisible();
   });

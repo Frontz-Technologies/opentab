@@ -15,9 +15,9 @@ test("line items can be added when crypto.randomUUID is missing", async ({
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
   await signUp(page);
-  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
 
   await goReady(page, "/invoices/new");
+  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   const addItem = page.getByRole("button", { name: "Add item" });
   const itemNames = page.getByPlaceholder("Item", { exact: true });
 
