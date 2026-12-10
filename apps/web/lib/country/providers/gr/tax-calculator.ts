@@ -27,8 +27,10 @@ type IncomeTaxBracket = (typeof GREEK_INCOME_TAX_BRACKETS_2026)[number];
 function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
   if (age === null) return bracket.rate;
   // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
+  // age 25 gets no youth discount: owner decision, #352
   if (age < 25) return bracket.max <= 20000 ? 0 : bracket.rate;
-  // 26 to 30: second bracket at 9% instead of 20%. Age 25 gets no discount.
+  // 26 to 30: second bracket at 9% instead of 20%.
+  // age 25 gets no youth discount: owner decision, #352
   if (age >= 26 && age <= 30 && bracket.min === 10001) return 0.09;
   return bracket.rate;
 }
