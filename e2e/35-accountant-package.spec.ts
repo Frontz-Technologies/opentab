@@ -109,7 +109,7 @@ test.describe("Accountant package", () => {
     });
     try {
       const guest = await visitor.newPage();
-      const first = await guest.goto(path);
+      const first = await goReady(guest, path);
       expect(first!.status()).toBe(200);
       const headers = first!.headers();
       expect(headers["referrer-policy"]).toBe("no-referrer");
@@ -161,7 +161,7 @@ test.describe("Accountant package", () => {
       });
       try {
         const ownerView = await ownerContext.newPage();
-        await ownerView.goto(path);
+        await goReady(ownerView, path);
         await expect(ownerView.getByTestId("share-password")).toBeVisible();
       } finally {
         await ownerContext.close();

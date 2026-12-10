@@ -2,7 +2,7 @@
 // database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
 // a marker in the prompt and quotes its headline number.
 import type { BrowserContext, Page } from "@playwright/test";
-import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import {
   chooseSelectOption,
   createContact,
@@ -56,8 +56,7 @@ async function seedCountry(page: Page) {
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(page.getByText("Changes saved successfully")).toBeVisible();
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
   }
   await chooseSelectOption(
     page,

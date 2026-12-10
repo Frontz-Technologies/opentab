@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -48,8 +48,7 @@ test.describe("AI provider settings", () => {
     await page.getByRole("button", { name: "Save AI settings" }).click();
     await expect(page.getByText("Settings saved.")).toBeVisible();
 
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await expect(
       page.getByRole("combobox", { name: "Provider" }),
     ).toContainText("Custom");
@@ -62,8 +61,7 @@ test.describe("AI provider settings", () => {
     await page.getByRole("button", { name: "Save AI settings" }).click();
     await expect(page.getByText("Settings saved.")).toBeVisible();
 
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await expect(
       page.getByRole("combobox", { name: "Provider" }),
     ).toContainText("OpenRouter");

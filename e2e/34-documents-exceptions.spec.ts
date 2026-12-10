@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
 
 // The documents page: one list with "found in" badges, and a To do tab where
@@ -74,8 +74,7 @@ test("use the source values on an amount mismatch", async () => {
   await expect(row.getByText("Source:")).toBeVisible();
   await row.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(page.getByText("Amount differs from the source")).toHaveCount(0);
 });
 
@@ -132,8 +131,7 @@ test("mark as no VAT removes the row for good", async () => {
     .getByRole("button", { name: "Mark as no VAT" })
     .click();
   await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
 });
 

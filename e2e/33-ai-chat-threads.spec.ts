@@ -3,7 +3,8 @@
 // be started, switched and deleted. The server answers from the scripted mock
 // model (OPENTAB_E2E_MOCK_MODEL=1); the marker in the prompt picks the script.
 import type { Page } from "@playwright/test";
-import { test, expect, waitForHydration } from "./fixtures";
+import { test, expect, goReady } from "./fixtures";
+import { saveDummyAiKey } from "./helpers";
 
 const DEFAULT_TEXT = "Hello from the mock model.";
 const EXPENSE_DESCRIPTION = "E2E mock expense";
@@ -25,8 +26,7 @@ const assistantBubbles = (page: Page) =>
 
 // Draft expenses the mock tool created, as listed on /expenses.
 async function countMockExpenses(page: Page): Promise<number> {
-  await page.goto("/expenses");
-  await waitForHydration(page);
+  await goReady(page, "/expenses");
   await page.getByPlaceholder(/Search/i).fill(EXPENSE_DESCRIPTION);
   return page
     .locator(":is(tbody tr, .md\\:hidden a[href^='/expenses/']):visible")
@@ -37,20 +37,10 @@ test.describe("AI chat threads", () => {
   // Makes this test's titles distinct from each other.
   const tag = Date.now().toString(36);
 
-  // The chat needs the assistant switched on and a key stored for the org. Each
-  // test has a new org, so each one saves its own (the settings page hydrates
-  // late, so the step repeats until the save shows).
+  // The chat needs the assistant switched on and a key stored for the org.
   test.beforeEach(async ({ page, account, gotoReady }) => {
     void account;
-    await gotoReady("/settings/integrations/ai");
-    await expect(async () => {
-      await page.getByRole("checkbox").first().check();
-      await page.getByLabel("API key").fill("e2e-dummy");
-      await page.getByRole("button", { name: "Save AI settings" }).click();
-      await expect(page.getByText("Settings saved.")).toBeVisible({
-        timeout: 3_000,
-      });
-    }).toPass();
+    await saveDummyAiKey(page);
     await gotoReady("/dashboard");
   });
 

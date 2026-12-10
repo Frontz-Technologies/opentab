@@ -35,14 +35,10 @@ test("the start date warns before an earlier or a later date, and refuses a futu
   await expect(date).toHaveValue("2026-01-01");
   await expect(save).toBeDisabled();
 
-  // The page hydrates after the layout, so a fill can be lost: repeat it.
-  await expect(async () => {
-    await date.fill("2025-06-01");
-    await expect(shown(page.getByRole("status"))).toContainText(
-      "read your history again from this date",
-      { timeout: 2_000 },
-    );
-  }).toPass();
+  await date.fill("2025-06-01");
+  await expect(shown(page.getByRole("status"))).toContainText(
+    "read your history again from this date",
+  );
   await expect(save).toBeEnabled();
 
   await date.fill("2026-02-01");

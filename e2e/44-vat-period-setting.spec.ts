@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
 let page: Page;
@@ -53,8 +53,7 @@ async function savePeriod(label: string) {
 
 test("the VAT report opens on the period the business files for", async () => {
   await savePeriod("Monthly");
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(
     page.locator('[data-testid="vat-period"]:visible'),
   ).toContainText("Monthly");
@@ -75,8 +74,7 @@ test("the VAT report opens on the period the business files for", async () => {
 
 test("setting it back to not set keeps the page on the assumed month", async () => {
   await savePeriod("Not set (monthly is assumed)");
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(
     page.locator('[data-testid="vat-period"]:visible'),
   ).toContainText("Not set");

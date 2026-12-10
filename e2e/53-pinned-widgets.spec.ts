@@ -2,7 +2,7 @@
 // invoices, and "Ask about this" opening the chat with a question that is not
 // sent. The server answers from a scripted mock model, so no key is real.
 import type { Account } from "./fixtures";
-import { expect, test } from "./fixtures";
+import { expect, goReady, test } from "./fixtures";
 import {
   createContact,
   fillLineItem,
@@ -18,7 +18,7 @@ async function setUp(page: Page, account: Account) {
   expect(account.email).toContain("@");
   await saveDummyAiKey(page);
   await createContact(page, { company: CLIENT });
-  await page.goto("/invoices/new");
+  await goReady(page, "/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price: "200" });

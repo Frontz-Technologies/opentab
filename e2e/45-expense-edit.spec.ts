@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, goReady, waitForHydration } from "./fixtures";
+import { expect, test, goReady } from "./fixtures";
 import { SEED_PERIOD, SEEDED, seedDocuments, setTestUserRole } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose

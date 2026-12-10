@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -91,8 +91,7 @@ test.describe("Navigation", () => {
         .addCookies([
           { name: "sidebar_state", value: "false", url: page.url() },
         ]);
-      await page.reload();
-      await waitForHydration(page);
+      await reloadHydrated(page);
       await expect(sidebar).toHaveAttribute("data-state", "collapsed");
     }
 
@@ -123,7 +122,7 @@ test.describe("Navigation", () => {
     await goReady(page, "/contacts");
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
 
-    await page.reload();
+    await reloadHydrated(page);
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
   });
 

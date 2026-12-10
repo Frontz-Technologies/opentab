@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { goReady } from "./fixtures";
 
 /**
  * Run tag source for seeded row numbers (see seed.ts). Specs get their users
@@ -77,7 +78,7 @@ export async function createContact(
     type?: "client" | "supplier" | "both";
   },
 ): Promise<void> {
-  await page.goto("/contacts/new");
+  await goReady(page, "/contacts/new");
   const form = page.locator("form");
   await expect(form.locator('input[name="company"]')).toBeVisible();
   if (opts.type && opts.type !== "client") {
@@ -189,7 +190,7 @@ export async function mockReceiptExtraction(
 // model comes from AI_MODEL_CHAT and the answers from the scripted mock, so
 // the key is never sent anywhere.
 export async function saveDummyAiKey(page: Page) {
-  await page.goto("/settings/integrations/ai");
+  await goReady(page, "/settings/integrations/ai");
   // "Enable AI assistant". The settings layout renders the form twice (desktop
   // and mobile), so an id matches two elements; a role skips the hidden copy.
   await page.getByRole("checkbox").first().check();

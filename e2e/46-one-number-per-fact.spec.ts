@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { createContact, fillLineItem, pickClient } from "./helpers";
 
 const CLIENT = "Single Number Client";
@@ -121,8 +121,7 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
     // None of the three invoices is paid, draft or sent-and-not-overdue.
     await expect(rows()).toHaveCount(0);
 
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
     // Back pressed before the page has hydrated is lost.
     await page.waitForLoadState("networkidle");
