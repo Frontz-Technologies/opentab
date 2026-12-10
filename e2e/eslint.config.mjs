@@ -2,7 +2,9 @@
 // TypeScript parser of apps/web; the root has neither).
 //
 // Specs take `test` from ./fixtures, so each test gets its own account and
-// waits for hydration. Importing `test` from "@playwright/test" is an error.
+// waits for hydration. Importing `test` from "@playwright/test" is an error,
+// and so is `page.goto` / `page.reload`: a fill right after them can reach a
+// page that has not hydrated yet.
 import { createRequire } from "node:module";
 
 const require = createRequire(
@@ -28,6 +30,21 @@ export default [
             message:
               'Import `test` from "./fixtures": it gives every test its own account and waits for hydration.',
           })),
+        },
+      ],
+    },
+  },
+  {
+    files: ["**/*.ts"],
+    ignores: ["fixtures.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(goto|reload)$/]",
+          message:
+            "Use goReady(page, path) or reloadHydrated(page) (or the gotoReady / reloadReady fixtures): they wait until React has hydrated the page's controls.",
         },
       ],
     },

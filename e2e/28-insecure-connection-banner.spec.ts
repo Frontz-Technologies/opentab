@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, goReady, waitForHydration } from "./fixtures";
+import { test, expect, goReady, reloadHydrated } from "./fixtures";
 
 // The banner keys off window.isSecureContext, which is false on plain HTTP
 // to any host other than localhost. Force the value before page scripts run
@@ -23,8 +23,7 @@ test.describe("Insecure connection banner", () => {
     await page.getByRole("button", { name: "Dismiss warning" }).click();
     await expect(banner).toBeHidden();
 
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await page.waitForLoadState("networkidle");
     await expect(banner).toBeHidden();
   });

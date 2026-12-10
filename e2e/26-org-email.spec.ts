@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -22,8 +22,7 @@ test.describe("Organisation contact email", () => {
     await page.getByRole("button", { name: /save/i }).click();
     // Wait for the server action to finish before reloading.
     await expect(page.getByText(/saved successfully/i)).toBeVisible();
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await expect(emailInput).toHaveValue("ops@example-org.test");
   });
 });

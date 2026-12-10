@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
 // The tests build on each other: one failure reruns the whole group.
@@ -30,19 +30,14 @@ test("the tax profile shows for a Greek business and is saved with the VAT perio
   await goReady(page, "/settings/organisation");
 
   // A Greek tax number sets the country, which unlocks the tax profile.
-  // The page hydrates after the layout, so a fill can be lost: repeat it until
-  // the tax profile shows.
   const taxId = page.locator('input[name="taxId"]:visible');
-  await expect(async () => {
-    await taxId.fill("EL123456789");
-    await taxId.blur();
-    await expect(trigger("vat-period")).toBeVisible({ timeout: 2_000 });
-  }).toPass();
+  await taxId.fill("EL123456789");
+  await taxId.blur();
+  await expect(trigger("vat-period")).toBeVisible();
   await chooseSelectOption(page, trigger("vat-period"), "Monthly");
   await save();
 
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await chooseSelectOption(
     page,
     trigger("entity-type"),
@@ -52,8 +47,7 @@ test("the tax profile shows for a Greek business and is saved with the VAT perio
   await chooseSelectOption(page, trigger("first-year"), "Yes");
   await save();
 
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(trigger("entity-type")).toContainText("Freelancer");
   await expect(trigger("efka-category")).toContainText("Category 3");
   await expect(trigger("first-year")).toContainText("Yes");
@@ -65,8 +59,7 @@ test("setting a field back to not set clears it", async () => {
   await goReady(page, "/settings/organisation");
   await chooseSelectOption(page, trigger("efka-category"), "Not set");
   await save();
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(trigger("efka-category")).toContainText("Not set");
   await expect(trigger("entity-type")).toContainText("Freelancer");
 });
@@ -104,8 +97,7 @@ test("a save from an older tab does not undo what another tab saved", async () =
   await expect(stale.getByText("Changes saved successfully")).toBeVisible();
   await staleContext.close();
 
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(trigger("vat-period")).toContainText("Quarterly");
   await expect(trigger("efka-category")).toContainText("Category 3");
   await expect(trigger("entity-type")).toContainText("Freelancer");
@@ -117,8 +109,7 @@ test("emptying the tax ID keeps the country", async () => {
   await taxId.fill("");
   await taxId.blur();
   await save();
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   // The tax profile only shows for a business with a country.
   await expect(trigger("entity-type")).toBeVisible();
 });

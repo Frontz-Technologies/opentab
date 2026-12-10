@@ -5,6 +5,7 @@
 // spec saves a dummy key for its own organisation on the AI settings page.
 import type { Page } from "@playwright/test";
 import { test, expect, goReady } from "./fixtures";
+import { saveDummyAiKey } from "./helpers";
 
 const SLOW_TEXT = "alpha bravo charlie delta echo foxtrot golf hotel";
 const DEFAULT_TEXT = "Hello from the mock model.";
@@ -33,20 +34,10 @@ async function countMockExpenses(page: Page): Promise<number> {
 }
 
 test.describe("AI chat streaming", () => {
-  // The chat needs the assistant switched on and a key stored for the org. Each
-  // test has a new org, so each one saves its own (the settings page hydrates
-  // late, so the step repeats until the save shows).
+  // The chat needs the assistant switched on and a key stored for the org.
   test.beforeEach(async ({ page, account, gotoReady }) => {
     void account;
-    await gotoReady("/settings/integrations/ai");
-    await expect(async () => {
-      await page.getByRole("checkbox").first().check();
-      await page.getByLabel("API key").fill("e2e-dummy");
-      await page.getByRole("button", { name: "Save AI settings" }).click();
-      await expect(page.getByText("Settings saved.")).toBeVisible({
-        timeout: 3_000,
-      });
-    }).toPass();
+    await saveDummyAiKey(page);
     await gotoReady("/dashboard");
   });
 
