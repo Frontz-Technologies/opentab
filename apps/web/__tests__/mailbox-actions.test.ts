@@ -15,6 +15,7 @@ import {
   connectorSyncStates,
 } from "@opentab/db/schema";
 import { resetServer, server } from "./helpers/fake-imap";
+import { seedMailboxSync } from "./helpers/mailbox-sync";
 
 // The settings page actions: owner or admin only, the org from the session,
 // and the password never in a result.
@@ -262,9 +263,7 @@ describe("mailbox settings actions", () => {
     asRole("owner", mine);
     await saveMailbox(form);
     const [account] = await rows(mine);
-    await dbHolder.current
-      .insert(connectorSyncStates)
-      .values({ orgId: mine, connector: `mailbox:${account.id}` });
+    await seedMailboxSync(dbHolder.current, mine, { accountId: account.id });
 
     expect(await disconnectMailbox()).toEqual({ ok: true });
     expect(await rows(mine)).toHaveLength(0);

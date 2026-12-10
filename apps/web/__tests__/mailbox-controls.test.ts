@@ -16,6 +16,7 @@ import {
   connectorSyncStates,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedMailboxSync } from "./helpers/mailbox-sync";
 
 // Read now, Re-read, Pause and Resume, and Import anyway: owner or admin
 // only, always inside the session's organisation.
@@ -215,9 +216,8 @@ describe("mailbox controls", () => {
     expect(await readMailboxNow()).toEqual({ ok: true });
     expect(queued).toEqual([orgId]);
     const acc = await account(orgId);
-    await dbHolder.current.insert(connectorSyncStates).values({
-      orgId,
-      connector: `mailbox:${acc.id}`,
+    await seedMailboxSync(dbHolder.current, orgId, {
+      accountId: acc.id,
       lastStartedAt: new Date(),
     });
     expect(await readMailboxNow()).toEqual({ ok: false, code: "too_soon" });
@@ -249,9 +249,8 @@ describe("mailbox controls", () => {
   it("does not re-read a paused mailbox, and keeps its cursor", async () => {
     const orgId = await newOrgWithMailbox();
     const acc = await account(orgId);
-    await dbHolder.current.insert(connectorSyncStates).values({
-      orgId,
-      connector: `mailbox:${acc.id}`,
+    await seedMailboxSync(dbHolder.current, orgId, {
+      accountId: acc.id,
       cursorJson: { uid: 9 },
     });
     asRole("owner", orgId);
@@ -274,9 +273,8 @@ describe("mailbox controls", () => {
     const theirs = await newOrgWithMailbox();
     const seed = async (orgId: string) => {
       const acc = await account(orgId);
-      await dbHolder.current.insert(connectorSyncStates).values({
-        orgId,
-        connector: `mailbox:${acc.id}`,
+      await seedMailboxSync(dbHolder.current, orgId, {
+        accountId: acc.id,
         cursorJson: { uid: 9 },
         lastCountsJson: { received: 1, givenUp: [{ reason: "x", name: "" }] },
       });

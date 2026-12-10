@@ -9,8 +9,9 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
+import { mailboxAccounts } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedMailboxAccount, seedMailboxSync } from "./helpers/mailbox-sync";
 
 const { dbHolder, queued, failFor } = vi.hoisted(() => ({
   dbHolder: {
@@ -129,23 +130,18 @@ describe("processMailboxTick and requestMailboxPoll", () => {
     n++;
     const db = dbHolder.current;
     const orgId = await seedOrg(db, `tick-${n}`);
-    const [acct] = await db
-      .insert(mailboxAccounts)
-      .values({
-        orgId,
-        preset: "custom",
-        host: "mail.example.test",
-        port: 993,
-        username: "u",
-        passwordEncrypted: "x",
-        enabled: over.enabled ?? true,
-        updatedAt: new Date(Date.now() - (over.savedMsAgo ?? 100 * H)),
-      })
-      .returning();
-    if (over.startedMsAgo !== undefined) {
-      await db.insert(connectorSyncStates).values({
-        orgId,
-        connector: `mailbox:${acct.id}`,
+    const account = {
+      host: "mail.example.test",
+      username: "u",
+      passwordEncrypted: "x",
+      enabled: over.enabled ?? true,
+      updatedAt: new Date(Date.now() - (over.savedMsAgo ?? 100 * H)),
+    };
+    if (over.startedMsAgo === undefined) {
+      await seedMailboxAccount(db, orgId, account);
+    } else {
+      await seedMailboxSync(db, orgId, {
+        account,
         lastStartedAt:
           over.startedMsAgo === null
             ? null

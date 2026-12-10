@@ -1,13 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { toScenario } from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
-import {
-  connectorSyncStates,
-  expenses,
-  mailboxAccounts,
-  organisations,
-  EXPENSE_SOURCE,
-} from "@opentab/db/schema";
+import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
 import {
   setupToolDb,
   ctxFor,
@@ -46,6 +40,7 @@ import el from "../messages/el.json";
 import es from "../messages/es.json";
 import { CAVEAT_TEXT } from "@/lib/tool-catalogue/meta";
 import { getTaxSetAside } from "@/lib/tool-catalogue/tools/get-tax-set-aside";
+import { seedMailboxSync } from "./helpers/mailbox-sync";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import { buildTaxWidget } from "@/lib/dashboard-widgets/build";
 import {
@@ -542,22 +537,7 @@ describe("get_tax_set_aside", () => {
       const id = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
       await newOrg(id, { entityType: "freelancer", efkaCategory: 1 });
       // A sync row counts only while its mailbox account exists.
-      const [account] = await db
-        .insert(mailboxAccounts)
-        .values({
-          orgId: id,
-          preset: "custom",
-          host: "imap.example.test",
-          port: 993,
-          username: "box-user",
-          passwordEncrypted: "encrypted-secret",
-        })
-        .returning({ id: mailboxAccounts.id });
-      await db.insert(connectorSyncStates).values({
-        orgId: id,
-        connector: `mailbox:${account.id}`,
-        lastError: "failed",
-      });
+      await seedMailboxSync(db, id, { lastError: "failed" });
       const out = await run(id, "2027-01-02T12:00:00Z");
       const codes = out.meta.caveats.map((c: { code: string }) => c.code);
       expect(codes).toEqual(
