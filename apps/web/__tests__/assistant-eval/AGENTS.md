@@ -7,6 +7,6 @@
 - Every golden carries the tool's `HEADLINE_FIELDS` (in the test). Arrays must match in length; objects match partly.
 - The report page query (`getRevenue`, `getOutstanding`, `getMonthChecklist`) must give the same number.
 - Seed mailboxes with `seedMailboxSync` (`__tests__/helpers/mailbox-sync.ts`). A raw `mailbox:` sync insert is a lint error.
-- Tax goldens stay "unverified" until `taxRules.reviewedOn` is set in `lib/country/providers/gr.ts`.
+- Tax goldens stay "unverified" (`reviewStatus: "unreviewed"` in the golden) until `taxRules.reviewedOn` is set in `lib/country/providers/gr.ts`.
 
 Run: `pnpm --filter @opentab/web exec vitest run __tests__/assistant-eval`

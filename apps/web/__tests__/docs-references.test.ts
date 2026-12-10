@@ -13,6 +13,8 @@ const IGNORED = new Set<string>([
   "docker/.env",
   // Created locally from apps/web/.env.example; gitignored.
   "apps/web/.env.local",
+  // Generic name for any skill file, used in prose in .claude/skills/AGENTS.md.
+  "SKILL.md",
 ]);
 
 const PREFIXES = [
@@ -84,7 +86,8 @@ function folderGuides(rel: string): string[] {
   })) {
     const child = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) {
-      if (/^(node_modules|\.git|\.turbo|\.next.*)$/.test(e.name)) continue;
+      if (/^(node_modules|\.git|\.turbo|\.research|\.next.*)$/.test(e.name))
+        continue;
       if (child === ".claude/worktrees") continue;
       out.push(...folderGuides(child));
     } else if (rel && e.name === "AGENTS.md") {
@@ -131,12 +134,22 @@ describe("docs and skills references", () => {
     for (const rel of mdFiles()) {
       const text = fs.readFileSync(path.join(root, rel), "utf-8");
       const dir = path.dirname(path.join(root, rel));
+      const nested = rel.endsWith("/AGENTS.md");
       const prose = text.replace(/```[\s\S]*?```/g, "");
       const raws = [
         ...[...prose.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]),
         ...[...prose.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]),
       ];
       for (const raw of raws) {
+        // Folder guides also name files bare ("meta.ts") or from apps/web.
+        if (
+          nested &&
+          !IGNORED.has(raw) &&
+          /^[\w@./()-]+\.(ts|tsx|mjs|md|json)$/.test(raw) &&
+          ![dir, path.join(root, "apps/web"), root].some((b) => exists(b, raw))
+        ) {
+          missing.push(`${rel}: ${raw}`);
+        }
         const c = cleanCandidate(raw);
         if (!c || IGNORED.has(c)) continue;
         if (!exists(root, c) && !exists(dir, c)) {
