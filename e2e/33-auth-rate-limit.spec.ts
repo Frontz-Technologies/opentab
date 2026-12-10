@@ -1,21 +1,17 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, goReady, testAddress } from "./fixtures";
 
-// Sign-in allows 3 attempts per 10 seconds. With no trusted proxy set, every
-// client shares that one limit, so this spec waits out the window before and
-// after, to leave the specs around it alone.
-const WINDOW_MS = 11_000;
-
+// Sign-in allows 3 attempts per 10 seconds per address. The page signs in from
+// its own test address, so its attempts leave the specs around it alone.
 test.describe("Sign-in rate limit message", () => {
   test("is shown in Greek with the wait time", async ({
     page,
     context,
     baseURL,
   }) => {
-    test.setTimeout(90_000);
+    await context.setExtraHTTPHeaders({ "x-forwarded-for": testAddress() });
     await context.addCookies([{ name: "locale", value: "el", url: baseURL! }]);
-    await page.waitForTimeout(WINDOW_MS);
 
-    await page.goto("/login");
+    await goReady(page, "/login");
     await page
       .getByRole("textbox", { name: "Email" })
       .fill("nobody@example.com");
@@ -44,7 +40,5 @@ test.describe("Sign-in rate limit message", () => {
     await expect(alert).toHaveText(
       /^Πολλές προσπάθειες\. Δοκιμάστε ξανά σε \d+ δευτερόλεπτ(ο|α)\.$/,
     );
-
-    await page.waitForTimeout(WINDOW_MS);
   });
 });

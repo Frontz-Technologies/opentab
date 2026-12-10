@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { registerTestUser } from "./helpers";
+import { expect, test, signUp, goReady } from "./fixtures";
 
 // The date buttons ask the server for the period, so the browser's own time
 // zone must not change which days they pick.
@@ -19,8 +18,8 @@ for (const path of PAGES) {
       const context = await browser.newContext({ baseURL, timezoneId });
       const page = await context.newPage();
       try {
-        await registerTestUser(page);
-        await page.goto(path);
+        await signUp(page);
+        await goReady(page, path);
         const picker = page.getByRole("button", { name: "Date range" });
         await expect(picker).toBeVisible();
         const ranges: string[] = [];

@@ -65,11 +65,13 @@ export const SEEDED = {
 };
 
 /**
- * Inserts the documents-page rows for the e2e user's organisation. Call it
- * after the user is registered. Reruns never collide: every number carries
+ * Inserts the documents-page rows for a user's organisation (the shared e2e
+ * user's by default). Call it after the user is registered. Reruns never collide: every number carries
  * the run tag, and earlier seeded rows are removed first.
  */
-export async function seedDocuments(): Promise<void> {
+export async function seedDocuments(
+  email: string = TEST_USER.email,
+): Promise<void> {
   const postgres = loadPostgres();
   const sql = postgres(resolveSeedDatabaseUrl(), {
     max: 1,
@@ -79,7 +81,7 @@ export async function seedDocuments(): Promise<void> {
     const [member] = await sql`
       SELECT m.org_id AS "orgId"
       FROM "user" u JOIN org_membership m ON m.user_id = u.id
-      WHERE u.email = ${TEST_USER.email}`;
+      WHERE u.email = ${email}`;
     if (!member) throw new Error("[e2e seed] test user has no organisation");
     const orgId: string = member.orgId;
 

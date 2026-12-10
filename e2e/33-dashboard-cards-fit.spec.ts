@@ -1,7 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
-  registerTestUser,
-  loginTestUser,
   createContact,
   pickClient,
   pickSupplier,
@@ -27,7 +26,7 @@ const FORMAT_TRIGGER = /\(US\)|\(European\)|\(French/;
 
 async function setNumberFormat(page: Page, format: string | RegExp) {
   await setLocale(page, "en");
-  await page.goto("/settings/general");
+  await goReady(page, "/settings/general");
   await chooseSelectOption(
     page,
     page.getByRole("combobox").filter({ hasText: FORMAT_TRIGGER }),
@@ -46,27 +45,10 @@ async function setLocale(page: Page, locale: string) {
 
 test.describe("Dashboard summary cards never cut an amount", () => {
   let page: Page;
-  // The shared e2e user keeps its own number format after this spec.
-  let originalFormat: RegExp;
-
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
     await setLocale(page, "en");
-    await page.goto("/settings/general");
-    const current = await page
-      .getByRole("combobox")
-      .filter({ hasText: FORMAT_TRIGGER })
-      .innerText();
-    originalFormat = /\(US\)/.test(current)
-      ? /\(US\)/
-      : /\(European\)/.test(current)
-        ? /\(European\)/
-        : /\(French/;
     await createContact(page, { company: "Cards Fit Client" });
     await createContact(page, {
       company: "Cards Fit Supplier",
@@ -75,7 +57,7 @@ test.describe("Dashboard summary cards never cut an amount", () => {
 
     // Eight-digit revenue. Whole numbers: the form reads "." as a thousands
     // separator in the default number format.
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, "Cards Fit Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {
@@ -99,7 +81,7 @@ test.describe("Dashboard summary cards never cut an amount", () => {
     ).toBeVisible({ timeout: 10000 });
 
     // Expenses above revenue, so the net profit is negative.
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
     await pickSupplier(page, "Cards Fit Supplier");
     await pickFirstCategory(page);
     await page.getByRole("button", { name: "Add item" }).click();
@@ -113,7 +95,6 @@ test.describe("Dashboard summary cards never cut an amount", () => {
   });
 
   test.afterAll(async () => {
-    await setNumberFormat(page, originalFormat);
     await page.close();
   });
 
@@ -126,7 +107,7 @@ test.describe("Dashboard summary cards never cut an amount", () => {
       for (const theme of THEMES) {
         for (const width of WIDTHS) {
           await page.setViewportSize({ width, height: 900 });
-          await page.goto("/dashboard?period=year");
+          await goReady(page, "/dashboard?period=year");
           await page.evaluate(
             (t) => document.documentElement.classList.toggle("dark", t),
             theme === "dark",
