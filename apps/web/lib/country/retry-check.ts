@@ -6,12 +6,9 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
 } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
-import { recordActivity } from "@/lib/activities/record";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import { SEND_CHECK_FAILED_CODE, SEND_IN_PROGRESS_CODE } from "@/lib/config";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
-  SEND_CHECK_FAILED_CODE,
-  SEND_IN_PROGRESS_CODE,
   SEND_UNCLEAR_CODE,
   type FindSentResult,
   type Integration,
@@ -112,7 +109,8 @@ export async function resolveClaimed(args: {
   orgId: string;
   invoiceId: string;
   credId: string | undefined;
-  userId: string | null;
+  /** Writes the activity entry for a confirmed send. */
+  recordConfirmed: (submissionId: string, externalId: string) => Promise<void>;
 }): Promise<CheckOutcome> {
   const { integration, submissionId, orgId, invoiceId } = args;
   let found: FindSentResult;
@@ -172,20 +170,7 @@ export async function resolveClaimed(args: {
         ),
       );
   }
-  if (integration.kind === "mydata") {
-    await recordActivity({
-      orgId,
-      entityType: ENTITY_TYPE.INVOICE,
-      entityId: invoiceId,
-      userId: args.userId,
-      type: ACTIVITY_TYPE.MYDATA_CONFIRMED,
-      payload: {
-        kind: integration.kind,
-        submissionId,
-        externalId: found.externalId,
-      },
-    });
-  }
+  await args.recordConfirmed(submissionId, found.externalId);
   return { outcome: "confirmed", externalId: found.externalId };
 }
 
@@ -201,7 +186,7 @@ export async function openAttempt(args: {
   countryCode: string;
   invoiceId: string;
   credId: string | undefined;
-  userId: string | null;
+  recordConfirmed: (submissionId: string, externalId: string) => Promise<void>;
 }): Promise<
   { done: SubmitInvoiceResult } | { done?: undefined; submissionId: string }
 > {

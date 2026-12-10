@@ -240,7 +240,16 @@ export async function submitInvoiceThroughPlugins(
       countryCode: provider.code,
       invoiceId,
       credId,
-      userId,
+      recordConfirmed: async (submissionId, externalId) => {
+        await recordActivity({
+          orgId: orgCtx.id,
+          entityType: ENTITY_TYPE.INVOICE,
+          entityId: invoiceId,
+          userId,
+          type: ACTIVITY_TYPE.MYDATA_CONFIRMED,
+          payload: { kind: integration.kind, submissionId, externalId },
+        });
+      },
     });
     if (opened.done) {
       results.push(opened.done);

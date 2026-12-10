@@ -24,11 +24,9 @@ import { Button } from "@/components/ui/button";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
-} from "@/lib/config";
-import {
   SEND_CHECK_FAILED_CODE,
   SEND_IN_PROGRESS_CODE,
-} from "@/lib/country/types";
+} from "@/lib/config";
 import {
   publishInvoice,
   sendInvoice,
