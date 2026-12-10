@@ -1,9 +1,9 @@
 import {
-  GREEK_INCOME_TAX_BRACKETS_2025,
-  GREEK_INCOME_TAX_BRACKETS_2026,
+  GREEK_INCOME_TAX_BRACKETS_BY_YEAR,
   GREEK_CORPORATE_TAX,
   GREEK_EFKA_2026,
   greekAdvanceRate,
+  type IncomeTaxBand,
 } from "@/lib/country/providers/gr";
 import type {
   TaxProjectionInput,
@@ -24,12 +24,25 @@ function getAge(birthDate: string, atDate: Date): number {
   return age;
 }
 
-type IncomeTaxBracket = (typeof GREEK_INCOME_TAX_BRACKETS_2026)[number];
-
 const RULES_YEAR = 2026;
 const FIRST_SUPPORTED_YEAR = 2025;
+// The 2025 scale has no youth bands.
+const YOUTH_BANDS_FROM_YEAR = 2026;
 
-function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
+/** Bands of the latest table year at or before `taxYear`. */
+export function pickBrackets(
+  table: Record<number, IncomeTaxBand[]>,
+  taxYear: number,
+): IncomeTaxBand[] {
+  const keys = Object.keys(table).map(Number);
+  const best = keys.filter((k) => k <= taxYear).sort((a, b) => b - a)[0];
+  if (best === undefined) {
+    throw new Error(`No Greek tax rules for tax year ${taxYear}`);
+  }
+  return table[best];
+}
+
+function getBracketRate(bracket: IncomeTaxBand, age: number | null): number {
   if (age === null) return bracket.rate;
   // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
   if (age < 25) return bracket.max <= 20000 ? 0 : bracket.rate;
@@ -43,7 +56,7 @@ function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
 function sumBracketTax(
   taxableIncome: number,
   age: number | null,
-  brackets: IncomeTaxBracket[],
+  brackets: IncomeTaxBand[],
 ): { incomeTax: number; bracketBreakdown: BracketBreakdown[] } {
   let incomeTax = 0;
   let taxed = 0;
@@ -87,15 +100,12 @@ export function calculateGreekTax(
   let bracketBreakdown: BracketBreakdown[];
 
   if (input.entityType === "freelancer") {
-    // Progressive brackets. The 2025 scale has no youth bands.
+    // Youth bands use the age on 31 December of the tax year.
     const age =
-      input.birthDate && taxYear >= RULES_YEAR
-        ? getAge(input.birthDate, new Date(new Date().getFullYear(), 11, 31))
+      input.birthDate && taxYear >= YOUTH_BANDS_FROM_YEAR
+        ? getAge(input.birthDate, new Date(taxYear, 11, 31))
         : null;
-    const brackets =
-      taxYear === 2025
-        ? GREEK_INCOME_TAX_BRACKETS_2025
-        : GREEK_INCOME_TAX_BRACKETS_2026;
+    const brackets = pickBrackets(GREEK_INCOME_TAX_BRACKETS_BY_YEAR, taxYear);
 
     ({ incomeTax, bracketBreakdown } = sumBracketTax(
       taxableIncome,
