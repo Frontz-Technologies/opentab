@@ -63,6 +63,7 @@ describe("buildVatWidget", () => {
 const tax = (over: Record<string, unknown> = {}) => ({
   status: "ok",
   scenarios: { yearToDate: { setAsideNow: 4321 } },
+  rules: { year: 2026, fallback: false },
   meta,
   ...over,
 });
@@ -74,6 +75,34 @@ describe("buildTaxWidget", () => {
       state: "ok",
       setAside: 4321,
     });
+  });
+
+  it("a fallback rules year reaches the widget", () => {
+    expect(
+      buildTaxWidget(tax({ rules: { year: 2026, fallback: true } })),
+    ).toMatchObject({ fallbackYear: 2026 });
+  });
+
+  it("rules from the current year give no fallback year", () => {
+    expect(buildTaxWidget(tax())).toMatchObject({ fallbackYear: null });
+  });
+
+  it("no rules ignores the year and stays unavailable", () => {
+    expect(
+      buildTaxWidget(
+        tax({
+          status: "rules_not_available",
+          scenarios: null,
+          rules: { year: null, fallback: false },
+        }),
+      ),
+    ).toEqual({ id: "tax", state: "unavailable", reason: "no_rules" });
+  });
+
+  it("a result without rules is an error card", () => {
+    const { rules, ...rest } = tax();
+    void rules;
+    expect(buildTaxWidget(rest)).toEqual({ id: "tax", state: "error" });
   });
 
   it("a missing tax profile asks for it and shows no figure", () => {

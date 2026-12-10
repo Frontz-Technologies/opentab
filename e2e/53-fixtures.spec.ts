@@ -1,7 +1,7 @@
 // The fixtures themselves: every test gets its own account and organisation,
 // pages are hydrated after gotoReady, and a second account sees nothing of the
 // first. Safe to repeat (`--repeat-each`), because nothing is shared.
-import { test, expect } from "./fixtures";
+import { test, expect, goReady } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const COMPANY = "Isolation Check Ltd";
@@ -71,7 +71,7 @@ test.describe("test fixtures", () => {
 
     const other = await makeAccount();
     expect(other.account.email).not.toBe(account.email);
-    await other.page.goto("/contacts");
+    await goReady(other.page, "/contacts");
     await expect(other.page).toHaveURL(/\/contacts/);
     await expect(other.page.getByText(COMPANY)).toHaveCount(0);
   });

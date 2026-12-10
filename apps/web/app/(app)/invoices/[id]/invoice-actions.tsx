@@ -24,6 +24,9 @@ import { Button } from "@/components/ui/button";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
   EXTERNAL_INVOICE_CODE,
+  SEND_ALREADY_CONFIRMED_CODE,
+  SEND_CHECK_FAILED_CODE,
+  SEND_IN_PROGRESS_CODE,
 } from "@/lib/config";
 import {
   publishInvoice,
@@ -36,6 +39,20 @@ import {
   retryIntegrationSubmission,
   cancelIntegrationSubmission,
 } from "../integration-actions";
+
+const RETRY_ERROR_KEYS = {
+  [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
+  [SEND_CHECK_FAILED_CODE]: "sendCheckFailed",
+  [SEND_IN_PROGRESS_CODE]: "sendInProgress",
+  [SEND_ALREADY_CONFIRMED_CODE]: "sendAlreadyConfirmed",
+} as const;
+
+/** Message key for a Retry failure that has its own translated text. */
+function retryErrorKey(code: string | undefined) {
+  return code && Object.hasOwn(RETRY_ERROR_KEYS, code)
+    ? RETRY_ERROR_KEYS[code as keyof typeof RETRY_ERROR_KEYS]
+    : null;
+}
 
 interface InvoiceActionsProps {
   invoice: Invoice;
@@ -203,10 +220,8 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
                 const result = await retryIntegrationSubmission(invoice.id);
                 if (result.success) {
                   toast.success(t("mydataRetrySuccess"));
-                } else if (
-                  result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE
-                ) {
-                  toast.error(t("directSubmissionOff"));
+                } else if (retryErrorKey(result.errorCode)) {
+                  toast.error(t(retryErrorKey(result.errorCode)!));
                 } else if (result.error) {
                   toast.error(storedErrorText(result.error, t));
                 }

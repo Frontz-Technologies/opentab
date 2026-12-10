@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import {
   chooseSelectOption,
   createContact,
@@ -53,8 +53,7 @@ test("saying the business is not VAT registered changes the note", async () => {
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByText("Changes saved successfully")).toBeVisible();
 
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(
     page.getByRole("combobox").filter({ hasText: "Not VAT registered" }),
   ).toBeVisible();

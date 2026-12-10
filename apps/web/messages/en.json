@@ -416,6 +416,7 @@
       "tax": {
         "title": "Tax and pension",
         "statement": "Estimate, year to date. A rough planning figure, not tax advice. It uses tax rules not reviewed by an accountant and only what is recorded in OpenTab. Check it with your accountant before you move money",
+        "fallback": "Based on {year} tax rules",
         "question": "How much should I set aside for tax and pension so far this year, and how is it worked out?"
       }
     },
@@ -1060,6 +1061,9 @@
     "transportRedirect": "The tax authority address answered with a redirect, which is not followed.",
     "transportSetup": "The tax authority address is not set up correctly. Check the server settings.",
     "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
+    "sendCheckFailed": "Could not check with the tax authority whether this invoice was already sent, so nothing was sent. Try again later.",
+    "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
+    "sendAlreadyConfirmed": "This invoice is already confirmed with the tax authority, so nothing was sent.",
     "issueCreditNote": "Issue Credit Note",
     "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
   },

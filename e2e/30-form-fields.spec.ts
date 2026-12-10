@@ -1,12 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  test,
-  expect,
-  signUp,
-  goReady,
-  waitForHydration,
-  testAddress,
-} from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import { createContact } from "./helpers";
 
 // Characterisation spec for the shared form field helpers (#350). It must
@@ -159,11 +152,6 @@ test.describe("Form fields", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    // Changing a password is rate limited per address (3 per 10 s). Without an
-    // address of its own, runs of this spec in a row share one bucket.
-    await page
-      .context()
-      .setExtraHTTPHeaders({ "x-forwarded-for": testAddress() });
     await signUp(page);
   });
 
@@ -241,8 +229,7 @@ test.describe("Form fields", () => {
     await page.locator('input[name="email"]').fill("after@field-check.test");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Contact saved successfully")).toBeVisible();
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await expect(page.locator('input[name="email"]')).toHaveValue(
       "after@field-check.test",
     );
@@ -266,8 +253,7 @@ test.describe("Form fields", () => {
       .fill("Edited by the form fields spec");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Product saved successfully")).toBeVisible();
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await expect(page.locator('textarea[name="description"]')).toHaveValue(
       "Edited by the form fields spec",
     );

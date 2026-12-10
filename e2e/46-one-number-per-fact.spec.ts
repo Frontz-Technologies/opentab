@@ -1,10 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import {
-  createContact,
-  fillLineItem,
-  pickClient,
-  registerTestUser,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
+import { createContact, fillLineItem, pickClient } from "./helpers";
 
 const CLIENT = "Single Number Client";
 
@@ -51,7 +47,7 @@ async function pickDueDate(daysAgo: number) {
 }
 
 async function publishInvoice(price: string, dueDaysAgo: number | null) {
-  await page.goto("/invoices/new");
+  await goReady(page, "/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price });
@@ -61,7 +57,7 @@ async function publishInvoice(price: string, dueDaysAgo: number | null) {
 }
 
 // One per invoice of this spec's client: a table row on desktop, a card on
-// mobile. Other specs share the organisation, so the list holds more.
+// mobile.
 const rows = () =>
   page
     .locator("tbody tr:visible, a[href^='/invoices/']:visible")
@@ -72,13 +68,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
-  // The database outlives a run: a second run on it keeps the first seed.
-  await page.goto("/invoices");
-  const seeded = await rows().count();
-  if (seeded === 3) return;
-  if (seeded !== 0) throw new Error(`Found ${seeded} seeded invoices, not 0/3`);
-
+  await signUp(page);
   await createContact(page, { company: CLIENT });
   // Two invoices past their due date, one with no due date.
   await publishInvoice("100", 45);
@@ -91,13 +81,13 @@ test.afterAll(async () => {
 });
 
 test("the dashboard overdue count is the number of rows in the overdue list", async () => {
-  await page.goto("/dashboard");
+  await goReady(page, "/dashboard");
   const line = page.getByText(/\d+ overdue/).first();
   await expect(line).toBeVisible({ timeout: 15000 });
   const count = Number((await line.innerText()).match(/(\d+) overdue/)![1]);
   expect(count).toBe(2);
 
-  await page.goto("/invoices?filter=overdue");
+  await goReady(page, "/invoices?filter=overdue");
   await expect(rows()).toHaveCount(count, { timeout: 15000 });
   await expect(
     page.getByRole("button", { name: "Overdue", exact: true }),
@@ -105,7 +95,7 @@ test("the dashboard overdue count is the number of rows in the overdue list", as
 });
 
 test("the Overdue chip opens the same filtered list and All brings the rest back", async () => {
-  await page.goto("/invoices");
+  await goReady(page, "/invoices");
   await expect(rows()).toHaveCount(3, { timeout: 15000 });
 
   await page.getByRole("button", { name: "Overdue", exact: true }).click();
@@ -121,7 +111,7 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
   const chip = (name: string) =>
     page.getByRole("button", { name, exact: true });
   for (const name of ["Paid", "Draft", "Sent"]) {
-    await page.goto("/invoices?filter=overdue");
+    await goReady(page, "/invoices?filter=overdue");
     await expect(rows()).toHaveCount(2, { timeout: 15000 });
 
     await chip(name).click();
@@ -131,7 +121,7 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
     // None of the three invoices is paid, draft or sent-and-not-overdue.
     await expect(rows()).toHaveCount(0);
 
-    await page.reload();
+    await reloadHydrated(page);
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
     // Back pressed before the page has hydrated is lost.
     await page.waitForLoadState("networkidle");
@@ -148,7 +138,7 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
 });
 
 test("the overdue badge is on the same two invoices", async () => {
-  await page.goto("/invoices");
+  await goReady(page, "/invoices");
   await expect(rows()).toHaveCount(3, { timeout: 15000 });
   // A table row on desktop, a card on mobile; the chip is neither.
   const marked = rows().filter({ hasText: "Overdue" });

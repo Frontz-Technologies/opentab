@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { test, expect, goReady } from "./fixtures";
+import { test, expect, goReady, reloadHydrated } from "./fixtures";
 import { postAuth } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -125,7 +125,7 @@ test.describe("Authentication", () => {
     await page
       .context()
       .addCookies([{ name: "sidebar_state", value: "true", url: page.url() }]);
-    await page.reload();
+    await reloadHydrated(page);
     // Scope to the sidebar's org-name slot via data-testid and check
     // DOM text content — `truncate` on the span can confuse a plain
     // `getByText(...).toBeVisible()` when the container is narrow.
@@ -198,9 +198,9 @@ test.describe("Changing the password", () => {
       ).toBeVisible();
       await expect(pageA).toHaveURL(/\/settings\/account/);
 
-      await pageA.reload();
+      await reloadHydrated(pageA);
       await expect(pageA).toHaveURL(/\/settings\/account/);
-      await pageB.reload();
+      await reloadHydrated(pageB);
       await expect(pageB).toHaveURL(/\/login/);
     } finally {
       await a.close();

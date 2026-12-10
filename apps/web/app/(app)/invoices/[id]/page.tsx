@@ -11,7 +11,7 @@ import {
   INVOICE_STATUS,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
-import { eq, and, asc, desc } from "drizzle-orm";
+import { eq, and, asc, desc, sql } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
@@ -78,7 +78,11 @@ export default async function InvoiceDetailPage({
           eq(countryIntegrationSubmissions.kind, "mydata"),
         ),
       )
-      .orderBy(desc(countryIntegrationSubmissions.createdAt))
+      // A confirmed row wins over a newer failed one.
+      .orderBy(
+        sql`${countryIntegrationSubmissions.status} = ${COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED} desc`,
+        desc(countryIntegrationSubmissions.createdAt),
+      )
       .limit(1);
     latestTransmission = tx ?? null;
   }

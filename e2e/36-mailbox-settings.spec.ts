@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
 // The mailbox settings page, with no mail server. CI runs a real worker, so
@@ -102,8 +102,7 @@ test("saved paused: the password never comes back", async () => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Mailbox saved")).toBeVisible();
 
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(field("Server")).toHaveValue(PUBLIC_HOST);
   await expect(field("Password")).toHaveValue("");
   // A saved mailbox has no switch: Pause and Resume own the flag.
@@ -138,8 +137,7 @@ test("a changed server needs the password again, and nothing changes", async () 
   await expect(
     page.getByText(/Enter the password\. The saved one/),
   ).toBeVisible();
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(field("Server")).toHaveValue(PUBLIC_HOST);
 });
 
@@ -152,8 +150,7 @@ test("disconnect asks first, then returns to the empty state", async () => {
     .getByRole("button", { name: "Disconnect" })
     .click();
   await expect(page.getByText("Mailbox disconnected")).toBeVisible();
-  await page.reload();
-  await waitForHydration(page);
+  await reloadHydrated(page);
   await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
   await expect(provider()).toContainText("Gmail");
 });

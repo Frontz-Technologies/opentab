@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady, waitForHydration } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import { seedSentInvoices } from "./mydata-sync-rows";
 
 // Regression guard for the dashboard insight icon serialization.
@@ -66,8 +66,7 @@ test.describe("Dashboard insights — RSC regression guard", () => {
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
     });
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     await page.waitForLoadState("networkidle");
 
     const rscErrors = errors.filter((e) =>
