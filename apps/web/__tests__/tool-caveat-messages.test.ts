@@ -21,7 +21,7 @@ describe.each(["en", "el", "es"])("caveat messages (%s)", (locale) => {
   const messages = cardCaveats(locale);
 
   it("has a line for every caveat code", () => {
-    const missing = codes.filter(
+    const missing = [...codes, ...RETIRED].filter(
       (code) => typeof messages[code] !== "string" || !messages[code],
     );
     expect(missing).toEqual([]);

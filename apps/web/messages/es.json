@@ -254,7 +254,7 @@
         "caveat": {
           "month_open": "El mes no ha terminado todavía, así que la lista aún puede cambiar.",
           "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
-          "supplier_credit_notes_partial": "Las notas de crédito de proveedores solo se restan si se sincronizaron desde Hacienda. Las que no se enviaron allí no se registran.",
+          "supplier_credit_notes_partial": "Las notas de crédito de proveedores solo se restan si se sincronizaron desde la agencia tributaria. Las que no se enviaron allí no se registran.",
           "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
           "no_connectors": "No hay ninguna conexión, así que las cifras cubren solo lo escrito o importado aquí.",
           "never_synced": "Una conexión aún no se ha sincronizado, así que pueden faltar documentos.",
