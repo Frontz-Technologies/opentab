@@ -1043,6 +1043,8 @@
     "mydataFailed": "Απέτυχε",
     "mydataCancelled": "Ακυρωμένο",
     "mydataDocumentType": "Τύπος παραστατικού",
+    "mydataQrCaption": "Σαρώστε για επαλήθευση στο myDATA",
+    "mydataQrAlt": "Κωδικός QR myDATA",
     "mydataRetry": "Επανάληψη myDATA",
     "mydataCancel": "Ακύρωση στο myDATA",
     "mydataCancelConfirm": "Ακύρωση αυτού του τιμολογίου στο myDATA; Θα σταλεί ακύρωση στην AADE.",

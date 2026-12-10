@@ -1043,6 +1043,8 @@
     "mydataFailed": "Failed",
     "mydataCancelled": "Cancelled",
     "mydataDocumentType": "Document type",
+    "mydataQrCaption": "Scan to verify on myDATA",
+    "mydataQrAlt": "myDATA QR code",
     "mydataRetry": "Retry myDATA",
     "mydataCancel": "Cancel on myDATA",
     "mydataCancelConfirm": "Cancel this invoice on myDATA? This will send a cancellation to AADE.",
