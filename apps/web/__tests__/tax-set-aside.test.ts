@@ -530,23 +530,7 @@ describe("get_tax_set_aside", () => {
         efkaCategory: 1,
         isFirstYear: true,
       });
-      // A sync row counts only while its mailbox account exists.
-      const [account] = await db
-        .insert(mailboxAccounts)
-        .values({
-          orgId: id,
-          preset: "custom",
-          host: "imap.example.test",
-          port: 993,
-          username: "box-user",
-          passwordEncrypted: "encrypted-secret",
-        })
-        .returning({ id: mailboxAccounts.id });
-      await db.insert(connectorSyncStates).values({
-        orgId: id,
-        connector: `mailbox:${account.id}`,
-        lastError: "failed",
-      });
+      await seedMailboxSync(db, id, { lastError: "failed" });
       const out = await run(id, "2027-01-02T12:00:00Z");
       const codes = out.meta.caveats.map((c: { code: string }) => c.code);
       expect(codes).toEqual(
