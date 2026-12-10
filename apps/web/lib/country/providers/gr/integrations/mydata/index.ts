@@ -13,6 +13,10 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
 import { MyDataClient, MyDataApiError } from "./client";
+import {
+  classifyTransportError,
+  MyDataTransportError,
+} from "./transport-error";
 import { decryptCredentials } from "./inbound/credentials";
 import { resolveDocumentType } from "./document-types";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
@@ -254,15 +258,16 @@ export const MydataIntegration: Integration = {
           errors: [`myDATA returned HTTP ${error.statusCode}`],
         };
       }
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
-      log.error("validateCredentials: network error", {
+      const code = classifyTransportError(error);
+      log.error("validateCredentials: transport error", {
         orgId: ctx.orgId,
-        errorMessage,
+        code,
       });
-      // Don't surface raw fetch error messages to the browser — they may
-      // include endpoint URLs, DNS names, etc. Log detail server-side.
-      return { ok: false, errors: ["Network error"] };
+      // Only a fixed text goes to the browser: raw errors can name hosts.
+      return {
+        ok: false,
+        errors: [code === "too_large" ? "Reply too large" : "Network error"],
+      };
     }
   },
 
@@ -364,9 +369,11 @@ export const MydataIntegration: Integration = {
       const errorMsg =
         error instanceof MyDataApiError
           ? `HTTP ${error.statusCode}: ${error.message}`
-          : error instanceof Error
-            ? error.message
-            : "Unknown error";
+          : error instanceof MyDataTransportError
+            ? error.storedMessage
+            : error instanceof Error
+              ? error.message
+              : "Unknown error";
       return { ok: false, errorMessage: errorMsg };
     }
   },
@@ -482,9 +489,11 @@ export const MydataIntegration: Integration = {
       const errorMsg =
         error instanceof MyDataApiError
           ? `HTTP ${error.statusCode}: ${error.message}`
-          : error instanceof Error
-            ? error.message
-            : "Unknown error";
+          : error instanceof MyDataTransportError
+            ? error.storedMessage
+            : error instanceof Error
+              ? error.message
+              : "Unknown error";
       return { ok: false, errorMessage: errorMsg };
     }
   },
@@ -524,7 +533,12 @@ export const MydataIntegration: Integration = {
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
       return { ok: false, errorMessage: errorMsg };
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      const errorMsg =
+        error instanceof MyDataTransportError
+          ? error.storedMessage
+          : error instanceof Error
+            ? error.message
+            : "Unknown error";
       return { ok: false, errorMessage: errorMsg };
     }
   },

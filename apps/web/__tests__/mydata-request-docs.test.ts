@@ -320,6 +320,15 @@ describe("requestPage: status mapping and retries", () => {
         .code,
     ).toBe("redirect");
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    safeFetchMock.mockReset();
+    safeFetchMock.mockRejectedValue(
+      new SafeFetchError("Redirects are not allowed"),
+    );
+    expect(
+      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
+        .code,
+    ).toBe("redirect");
+    expect(safeFetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("waits for Retry-After in seconds and as an HTTP date", async () => {

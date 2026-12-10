@@ -70,7 +70,10 @@ function transportError(err: unknown): MydataInboundError {
     if (err.message === "Response too large") {
       return new MydataInboundError("too_large");
     }
-    if (err.message === "Too many redirects") {
+    if (
+      err.message === "Too many redirects" ||
+      err.message === "Redirects are not allowed"
+    ) {
       return new MydataInboundError("redirect");
     }
   }

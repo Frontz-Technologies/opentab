@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MyDataClient } from "@/lib/country/providers/gr/integrations/mydata/client";
+import type { MyDataTransportError } from "@/lib/country/providers/gr/integrations/mydata/transport-error";
+import { storedTransportCode } from "@/lib/country/stored-transport-error";
 
 // Real local servers, dummy keys. The first server is the configured myDATA
 // address and answers with a redirect to the second one, a different origin.
@@ -102,7 +104,9 @@ describe("myDATA client transport", () => {
         location: `http://${secondAddress}/collect`,
       };
 
-      await expect(calls[name](new MyDataClient(config))).rejects.toThrow();
+      await expect(calls[name](new MyDataClient(config))).rejects.toMatchObject(
+        { code: "redirect" },
+      );
 
       expect(firstSeen).toHaveLength(1);
       expect(secondSeen).toHaveLength(0);
@@ -140,9 +144,37 @@ describe("myDATA client transport", () => {
   it("refuses to build a client for an override that is not listed", () => {
     configure(firstAddress, secondAddress);
 
-    expect(() => new MyDataClient(config)).toThrow();
+    expect(() => new MyDataClient(config)).toThrow(
+      expect.objectContaining({ code: "setup" }),
+    );
     expect(firstSeen).toHaveLength(0);
     expect(secondSeen).toHaveLength(0);
+  });
+
+  it("gives a fixed code, not the host, when the connection fails", async () => {
+    const closed = createServer();
+    const address = await listen(closed);
+    await new Promise((r) => closed.close(r));
+    configure(address, address);
+
+    const error = await new MyDataClient(config)
+      .checkCredentials()
+      .catch((e: Error) => e);
+
+    expect(error).toMatchObject({ code: "network" });
+    expect((error as Error).message).not.toContain("127.0.0.1");
+    expect(
+      storedTransportCode((error as MyDataTransportError).storedMessage),
+    ).toBe("network");
+  });
+
+  it("gives its own code for a reply over the size cap", async () => {
+    configure(firstAddress, firstAddress);
+    firstReply = { status: 200, body: "x".repeat(17 * 1024 * 1024) };
+
+    await expect(
+      new MyDataClient(config).checkCredentials(),
+    ).rejects.toMatchObject({ code: "too_large" });
   });
 
   it("reports an error status as an API error with the status code", async () => {

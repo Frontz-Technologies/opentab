@@ -15,6 +15,10 @@ import { buildInvoicesDoc } from "./xml-builder";
 import { parseResponse } from "./xml-parser";
 import { createLogger } from "@/lib/logging";
 import { safeFetch } from "@/lib/net-safety";
+import {
+  classifyTransportError,
+  MyDataTransportError,
+} from "./transport-error";
 
 const log = createLogger("mydata-client");
 
@@ -40,7 +44,12 @@ export class MyDataClient {
 
   constructor(config: MyDataConfig) {
     this.config = config;
-    this.baseUrl = mydataBaseUrl(config.environment);
+    try {
+      this.baseUrl = mydataBaseUrl(config.environment);
+    } catch (error) {
+      log.warn("base url refused", { code: classifyTransportError(error) });
+      throw new MyDataTransportError(classifyTransportError(error));
+    }
     this.aadeUserId = config.aadeUserId;
     this.subscriptionKey = config.subscriptionKey;
   }
@@ -63,15 +72,23 @@ export class MyDataClient {
     method: "GET" | "POST",
     body?: string,
   ): Promise<MyDataReply> {
-    const res = await safeFetch(endpoint, {
-      method,
-      headers: { ...this.getHeaders(), "Accept-Encoding": "identity" },
-      body,
-      maxRedirects: 0,
-      allowListedHosts: true,
-      timeoutMs: REQUEST_TIMEOUT_MS,
-      maxBytes: REQUEST_LIMITS.maxBytes,
-    });
+    let res: Awaited<ReturnType<typeof safeFetch>>;
+    try {
+      res = await safeFetch(endpoint, {
+        method,
+        headers: { ...this.getHeaders(), "Accept-Encoding": "identity" },
+        body,
+        maxRedirects: 0,
+        allowListedHosts: true,
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        maxBytes: REQUEST_LIMITS.maxBytes,
+      });
+    } catch (error) {
+      // The original text can name a host or an address: keep only a code.
+      const code = classifyTransportError(error);
+      log.warn("call failed", { method, code });
+      throw new MyDataTransportError(code);
+    }
     return { status: res.status, text: res.body.toString("utf8") };
   }
 
