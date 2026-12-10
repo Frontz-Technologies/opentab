@@ -128,6 +128,18 @@ describe("submit error codes", () => {
     });
   });
 
+  it("an error reply without an AADE code is unclear", async () => {
+    sendInvoicesMock.mockResolvedValue({
+      results: [{ statusCode: "Error", invoiceMark: "400000000009" }],
+      requestXml: "<x/>",
+      responseXml: "<y/>",
+    });
+    expect(await MydataIntegration.submit!(input())).toMatchObject({
+      ok: false,
+      errorCode: "SEND_UNCLEAR",
+    });
+  });
+
   it("no tax ID and a bad credential blob are clear, and send nothing", async () => {
     expect(
       await MydataIntegration.submit!(input({ orgTaxId: null })),

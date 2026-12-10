@@ -375,7 +375,8 @@ export const MydataIntegration: Integration = {
 
       const errorMsg =
         result.errors?.map((e) => e.message).join("; ") ?? "Unknown error";
-      const errorCode = result.errors?.[0]?.code ?? "UNKNOWN";
+      // A reply with no AADE error code says nothing clear: it may have been accepted.
+      const errorCode = result.errors?.[0]?.code ?? SEND_UNCLEAR_CODE;
       return {
         ok: false,
         errorCode,

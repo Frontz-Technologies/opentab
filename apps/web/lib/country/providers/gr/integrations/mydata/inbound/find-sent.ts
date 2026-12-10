@@ -67,7 +67,9 @@ export function matchSent(
   }
   const last = pages[pages.length - 1];
   const incomplete =
-    !last || last.continuation !== null || pages.some((p) => p.rejected.length);
+    !last ||
+    last.continuation !== null ||
+    pages.some((p) => p.rejected.some((r) => r.list === "invoices"));
   return typeDiffers || incomplete
     ? { state: "unknown" }
     : { state: "not_found" };

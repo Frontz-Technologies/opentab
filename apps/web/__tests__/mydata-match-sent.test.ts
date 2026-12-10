@@ -76,7 +76,9 @@ describe("matchSent", () => {
   });
 
   it("is unknown when a record was unreadable and nothing matches", () => {
-    const p = page([inv("999", { invoiceHeader: other })], { rejected: [{}] });
+    const p = page([inv("999", { invoiceHeader: other })], {
+      rejected: [{ list: "invoices" }],
+    });
     expect(matchSent([p], expected)).toEqual({ state: "unknown" });
   });
 
@@ -106,7 +108,19 @@ describe("matchSent", () => {
   });
 
   it("still finds a match next to an unreadable record", () => {
-    const p = page([inv("123")], { rejected: [{}] });
+    const p = page([inv("123")], { rejected: [{ list: "invoices" }] });
+    expect(matchSent([p], expected)).toMatchObject({ state: "found" });
+  });
+
+  it("ignores an unreadable record of another list", () => {
+    const p = page([inv("999", { invoiceHeader: other })], {
+      rejected: [{ list: "paymentMethods" }],
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "not_found" });
+  });
+
+  it("finds a record that carries no issuer", () => {
+    const p = page([inv("123", { issuer: undefined })]);
     expect(matchSent([p], expected)).toMatchObject({ state: "found" });
   });
 });
