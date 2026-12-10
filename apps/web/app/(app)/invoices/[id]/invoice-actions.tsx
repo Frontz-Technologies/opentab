@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { storedErrorText } from "@/lib/stored-transport-error";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -207,7 +208,7 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
                 ) {
                   toast.error(t("directSubmissionOff"));
                 } else if (result.error) {
-                  toast.error(result.error);
+                  toast.error(storedErrorText(result.error, t));
                 }
                 router.refresh();
               });
@@ -231,7 +232,7 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
               } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
                 toast.error(t("directSubmissionOff"));
               } else if (result.error) {
-                toast.error(result.error);
+                toast.error(storedErrorText(result.error, t));
               }
               router.refresh();
             });

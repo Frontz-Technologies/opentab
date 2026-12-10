@@ -1054,6 +1054,11 @@
     "mydataRetrySuccess": "Reintento enviado",
     "mydataCancelSuccess": "Cancelación enviada",
     "mydataFailedTooltip": "Último error: {error}",
+    "transportNetwork": "No se pudo contactar con la autoridad tributaria. Inténtelo de nuevo más tarde.",
+    "transportTimeout": "La autoridad tributaria tardó demasiado en responder.",
+    "transportTooLarge": "La respuesta de la autoridad tributaria era demasiado grande para leerla.",
+    "transportRedirect": "La dirección de la autoridad tributaria respondió con una redirección, que no se sigue.",
+    "transportSetup": "La dirección de la autoridad tributaria no está bien configurada. Revise los ajustes del servidor.",
     "directSubmissionOff": "El envío directo a la administración tributaria está desactivado en esta instalación.",
     "issueCreditNote": "Emitir nota de crédito",
     "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema."
