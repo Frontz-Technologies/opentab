@@ -274,7 +274,8 @@
           "tax_withheld_not_offset": "No se restan los impuestos ya retenidos ni los pagos a cuenta ya realizados, por lo que lo que queda por reservar puede ser menor.",
           "tax_annualised_straight_line": "El escenario del año completo escala el año hasta hoy de forma lineal por días, sin estacionalidad.",
           "tax_set_aside_not_tracked": "OpenTab no sabe cuánto dinero se ha reservado ya.",
-          "tax_minimum_income_not_modelled": "No se modela el ingreso mínimo que la administración presume para los autónomos, por lo que con un beneficio bajo el impuesto real puede ser mayor.",
+          "tax_minimum_income_not_modelled": "El ingreso mínimo que la administración presume para los autónomos se aplica desde el 4.º año de actividad. No se modela, por lo que con un beneficio bajo el impuesto real y el anticipo pueden ser mayores.",
+          "tax_first_year_advance_halved": "El anticipo del año siguiente se reduce a la mitad porque se establece como primer año de actividad. Solo se aplica el primer año con ingresos de actividad; después se debe el anticipo completo.",
           "tax_contributions_double_counted": "Las cotizaciones a la seguridad social que también se registraron como gastos se cuentan dos veces."
         }
       },

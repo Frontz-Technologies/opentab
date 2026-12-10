@@ -28,7 +28,7 @@
         "efkaMonths": 3,
         "efkaForYear": 1111.89,
         "advanceDueNextYear": 425.7,
-        "setAsideNow": 1885.89
+        "setAsideNow": 2311.59
       },
       "annualised": {
         "revenue": 50000,
@@ -55,7 +55,7 @@
         "efkaMonths": 12,
         "efkaForYear": 4447.56,
         "advanceDueNextYear": 5538.5,
-        "setAsideNow": 14517.56
+        "setAsideNow": 20056.06
       },
       "annualisedUnavailable": null
     }
