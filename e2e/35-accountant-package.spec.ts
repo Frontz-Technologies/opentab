@@ -1,5 +1,12 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady, type Account } from "./fixtures";
+import {
+  test,
+  expect,
+  signUp,
+  goReady,
+  gotoNoScript,
+  type Account,
+} from "./fixtures";
 import {
   closeSeed,
   getTestOrg,
@@ -109,7 +116,7 @@ test.describe("Accountant package", () => {
     });
     try {
       const guest = await visitor.newPage();
-      const first = await goReady(guest, path);
+      const first = await gotoNoScript(guest, path);
       expect(first!.status()).toBe(200);
       const headers = first!.headers();
       expect(headers["referrer-policy"]).toBe("no-referrer");
@@ -161,7 +168,7 @@ test.describe("Accountant package", () => {
       });
       try {
         const ownerView = await ownerContext.newPage();
-        await goReady(ownerView, path);
+        await gotoNoScript(ownerView, path);
         await expect(ownerView.getByTestId("share-password")).toBeVisible();
       } finally {
         await ownerContext.close();

@@ -65,7 +65,9 @@ export async function signUp(page: Page): Promise<Account> {
  */
 export async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator("html[data-hydrated='true']")).toBeAttached();
-  await page.waitForFunction(controlsHydrated);
+  await page.waitForFunction(controlsHydrated, undefined, {
+    timeout: 20_000,
+  });
 }
 
 /** `page.reload` that waits for hydration. For specs that keep one page. */
@@ -93,6 +95,15 @@ export async function goReady(
     await waitForHydration(page);
   }
   return response;
+}
+
+/**
+ * `page.goto` for a page that runs no scripts (the share link page sets
+ * `script-src 'none'`), so nothing can hydrate and `goReady` would wait in
+ * vain. Returns the response.
+ */
+export async function gotoNoScript(page: Page, path: string) {
+  return page.goto(path);
 }
 
 type Fixtures = {

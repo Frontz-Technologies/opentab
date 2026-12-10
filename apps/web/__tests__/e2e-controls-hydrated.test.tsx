@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { act } from "react";
+import { act, Suspense } from "react";
 import { controlsHydrated } from "../../../e2e/hydration";
 
 (
@@ -32,6 +32,30 @@ describe("controlsHydrated (e2e)", () => {
       hydrateRoot(document.getElementById("root")!, <Form />);
     });
     expect(controlsHydrated()).toBe(true);
+  });
+
+  it("is false while a Suspense boundary is still dehydrated", async () => {
+    const never = new Promise<never>(() => {});
+    function Pending(): never {
+      throw never;
+    }
+    function Page() {
+      return (
+        <div>
+          <button type="button">Root</button>
+          <Suspense fallback={null}>
+            <Pending />
+          </Suspense>
+        </div>
+      );
+    }
+    // The boundary's server HTML holds a control that React has not taken over.
+    document.body.innerHTML =
+      '<div id="root"><div><button type="button">Root</button><!--$--><input name="late"><!--/$--></div></div>';
+    await act(async () => {
+      hydrateRoot(document.getElementById("root")!, <Page />);
+    });
+    expect(controlsHydrated()).toBe(false);
   });
 
   it("is true for a page without controls", () => {
