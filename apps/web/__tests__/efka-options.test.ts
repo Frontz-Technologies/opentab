@@ -10,8 +10,8 @@ const category3 = (format: "eu" | "us" | "fr") =>
 
 describe("efkaOptions amounts", () => {
   it("follow the user's number format", () => {
-    expect(category3("us")).toBe("3: €343.88");
-    expect(category3("eu")).toBe("3: €343,88");
-    expect(category3("fr")).toBe("3: €343,88");
+    expect(category3("us")).toBe("3: €370.63");
+    expect(category3("eu")).toBe("3: €370,63");
+    expect(category3("fr")).toBe("3: €370,63");
   });
 });
