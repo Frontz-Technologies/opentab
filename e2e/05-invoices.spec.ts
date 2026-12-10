@@ -1,28 +1,15 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  createContact,
-  pickClient,
-  fillLineItem,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact, pickClient, fillLineItem } from "./helpers";
 
-// retries:1 mitigates a dev-server instability class (socket hang-up
-// / page-closed mid-navigation on the auth redirect chain).
-// Short-term — the real fix is a separate investigation into HMR
-// recompile / shared apiRequestContext keep-alive.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Invoices", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     // Ensure a client contact exists for invoice creation
     await createContact(page, {
@@ -31,7 +18,7 @@ test.describe("Invoices", () => {
     });
 
     // Ensure a product exists for line items
-    await page.goto("/products/new");
+    await goReady(page, "/products/new");
     await page.locator('input[name="name"]').fill("Test Service");
     await page.getByLabel("Unit price", { exact: true }).fill("100");
     await page
@@ -45,7 +32,7 @@ test.describe("Invoices", () => {
   });
 
   test("invoices list page shows empty state", async () => {
-    await page.goto("/invoices");
+    await goReady(page, "/invoices");
     await expect(
       page.getByRole("heading", { name: "Invoices", exact: true }),
     ).toBeVisible();
@@ -103,7 +90,7 @@ test.describe("Invoices", () => {
 
   test("created invoice appears in list with draft status", async () => {
     if (!page.url().endsWith("/invoices")) {
-      await page.goto("/invoices");
+      await goReady(page, "/invoices");
     }
     await expect(page.getByText("Invoice Test Client").first()).toBeVisible({
       timeout: 10000,
@@ -175,7 +162,7 @@ test.describe("Invoices", () => {
 
   test("invoice list toolbar stacks search above filter chips at 360px", async () => {
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto("/invoices");
+    await goReady(page, "/invoices");
 
     // The search input — shadcn input or plain html input — gets a placeholder.
     const search = page.getByPlaceholder(/search|αναζήτη|buscar/i).first();
@@ -200,7 +187,7 @@ test.describe("Invoices", () => {
 
   test("new-invoice form action row stacks vertically at 360px", async () => {
     await page.setViewportSize({ width: 360, height: 900 });
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     const draftBtn = page.getByRole("button", {
       name: /save draft|αποθήκευση πρόχειρου|guardar borrador/i,
     });
@@ -227,7 +214,7 @@ test.describe("Invoices", () => {
   });
 
   test("new-invoice form: inclusive-tax toggle lives in the line-items section header", async () => {
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     const toggleLabel = page.getByText(
       /Prices include VAT|Οι τιμές περιλαμβάνουν ΦΠΑ|Los precios incluyen IVA/i,
     );

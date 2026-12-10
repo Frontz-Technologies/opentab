@@ -1,0 +1,57 @@
+{
+  "tool": "list_unpaid_invoices",
+  "fixture": "foreign-clients",
+  "input": {},
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "UTC",
+  "expect": {
+    "totals": {
+      "outstanding": 2900,
+      "overdue": 2300,
+      "count": 4,
+      "overdueCount": 3
+    },
+    "ageing": [
+      { "bucket": "not_due", "total": 600, "count": 1 },
+      { "bucket": "overdue_1_30", "total": 920, "count": 1 },
+      { "bucket": "overdue_31_60", "total": 900, "count": 1 },
+      { "bucket": "overdue_61_90", "total": 0, "count": 0 },
+      { "bucket": "overdue_over_90", "total": 480, "count": 1 },
+      { "bucket": "no_due_date", "total": 0, "count": 0 }
+    ],
+    "invoices": [
+      {
+        "client": "Thames Studio Ltd",
+        "dueDate": "2025-03-01",
+        "balance": 480,
+        "balanceOriginal": 400,
+        "currencyCode": "GBP",
+        "daysOverdue": 501
+      },
+      {
+        "client": "Acme Design LLC",
+        "dueDate": "2026-06-01",
+        "balance": 900,
+        "balanceOriginal": 1000,
+        "currencyCode": "USD",
+        "daysOverdue": 44
+      },
+      {
+        "client": "Thames Studio Ltd",
+        "dueDate": "2026-07-01",
+        "balance": 920,
+        "balanceOriginal": 800,
+        "currencyCode": "GBP",
+        "daysOverdue": 14
+      },
+      {
+        "client": "Rhein GmbH",
+        "dueDate": "2026-08-15",
+        "balance": 600,
+        "balanceOriginal": 600,
+        "currencyCode": "EUR",
+        "daysOverdue": 0
+      }
+    ]
+  }
+}

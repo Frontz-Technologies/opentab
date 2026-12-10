@@ -1,22 +1,14 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
-// retries:1 mitigates a dev-server instability class (socket hang-up
-// / page-closed mid-navigation on the auth redirect chain).
-// Short-term — the real fix is a separate investigation into HMR
-// recompile / shared apiRequestContext keep-alive.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Settings", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -24,19 +16,19 @@ test.describe("Settings", () => {
   });
 
   test("settings root redirects to organisation", async () => {
-    await page.goto("/settings");
+    await goReady(page, "/settings");
     await page.waitForURL("**/settings/organisation");
     expect(page.url()).toContain("/settings/organisation");
   });
 
   test("old /settings/company redirects to /settings/organisation", async () => {
-    await page.goto("/settings/company");
+    await goReady(page, "/settings/company");
     await page.waitForURL("**/settings/organisation");
     expect(page.url()).toContain("/settings/organisation");
   });
 
   test("organisation settings page renders", async () => {
-    await page.goto("/settings/organisation");
+    await goReady(page, "/settings/organisation");
     await expect(
       page.getByRole("heading", { name: /Organisation Settings/i }),
     ).toBeVisible();
@@ -46,21 +38,21 @@ test.describe("Settings", () => {
   });
 
   test("general settings page renders", async () => {
-    await page.goto("/settings/general");
+    await goReady(page, "/settings/general");
     await expect(
       page.getByRole("heading", { name: /General/i }).first(),
     ).toBeVisible();
   });
 
   test("account settings page renders", async () => {
-    await page.goto("/settings/account");
+    await goReady(page, "/settings/account");
     await expect(
       page.getByRole("heading", { name: /Account/i }).first(),
     ).toBeVisible();
   });
 
   test("appearance settings page renders", async () => {
-    await page.goto("/settings/appearance");
+    await goReady(page, "/settings/appearance");
     await expect(
       page.getByRole("heading", { name: /Appearance/i }).first(),
     ).toBeVisible();
@@ -72,14 +64,14 @@ test.describe("Settings", () => {
   });
 
   test("integrations page renders", async () => {
-    await page.goto("/settings/integrations");
+    await goReady(page, "/settings/integrations");
     await expect(
       page.getByRole("heading", { name: /Integrations/i }).first(),
     ).toBeVisible();
   });
 
   test("myDATA integration redirects for non-GR orgs", async () => {
-    await page.goto("/settings/integrations/mydata");
+    await goReady(page, "/settings/integrations/mydata");
     const url = page.url();
     if (url.includes("/settings/integrations/mydata")) {
       // GR org — myDATA settings page renders
@@ -94,12 +86,12 @@ test.describe("Settings", () => {
   test("settings nav is visible in sidebar", async () => {
     // The previous test ends on a redirecting page; let it settle so goto is not aborted.
     await page.waitForLoadState("networkidle");
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await expect(page.locator('a[href^="/settings"]').first()).toBeVisible();
   });
 
   test("general settings has language selector with 3 options", async () => {
-    await page.goto("/settings/general");
+    await goReady(page, "/settings/general");
     // Language is a Radix Select (role=combobox), not a native <select>.
     const localeSelect = page
       .getByRole("combobox")
@@ -113,13 +105,13 @@ test.describe("Settings", () => {
   });
 
   test("settings secondary nav highlights active tab", async () => {
-    await page.goto("/settings/general");
+    await goReady(page, "/settings/general");
     const generalLink = page.locator('a[href="/settings/general"]').first();
     await expect(generalLink).toBeVisible();
   });
 
   test("Appearance → Light removes the dark class on <html>", async () => {
-    await page.goto("/settings/appearance");
+    await goReady(page, "/settings/appearance");
     const root = page.locator("html");
     // Dark is the default; ensure starting state
     await expect(root).toHaveClass(/(^| )dark( |$)/);
@@ -132,14 +124,14 @@ test.describe("Settings", () => {
   });
 
   test("Light preference persists across reload", async () => {
-    await page.goto("/settings/appearance");
+    await goReady(page, "/settings/appearance");
     await expect(page.locator("html")).not.toHaveClass(/(^| )dark( |$)/);
     await page.reload();
     await expect(page.locator("html")).not.toHaveClass(/(^| )dark( |$)/);
   });
 
   test("Appearance → Dark re-adds the dark class", async () => {
-    await page.goto("/settings/appearance");
+    await goReady(page, "/settings/appearance");
     await page.getByRole("button", { name: /Dark/i }).first().click();
     await page.getByRole("button", { name: /^Save changes$/i }).click();
     await expect(page.locator("html")).toHaveClass(/(^| )dark( |$)/, {
@@ -151,12 +143,12 @@ test.describe("Settings", () => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
 
-      await page.goto("/settings/organisation");
+      await goReady(page, "/settings/organisation");
       await expect(page.locator("main form")).toHaveCount(1);
       await expect(page.locator('form input[name="taxId"]')).toHaveCount(1);
       await expect(page.locator('form input[name="email"]')).toHaveCount(1);
 
-      await page.goto("/settings/account");
+      await goReady(page, "/settings/account");
       await expect(page.locator("main form")).toHaveCount(2);
       await expect(page.locator('form input[name="name"]')).toHaveCount(1);
       await expect(

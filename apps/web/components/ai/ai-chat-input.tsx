@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { isToolUIPart } from "ai";
 import { Send, Square } from "lucide-react";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
+import { useAiChatStore } from "@/hooks/use-ai-chat-store";
 import { hasVisibleText } from "@/lib/visible-text";
 
 /** Lets the thread picker give the input focus back when its dialog closes. */
@@ -47,6 +48,21 @@ export function AiChatInput() {
   useEffect(() => {
     if (restoredText) clearRestoredText();
   }, [restoredText, clearRestoredText]);
+
+  // A question sent here from a dashboard widget replaces what is typed. It
+  // waits in the store until the input exists, so a closed panel still gets it.
+  const draft = useAiChatStore((s) => s.draft);
+  const clearDraft = useAiChatStore((s) => s.clearDraft);
+  const [draftSeen, setDraftSeen] = useState(0);
+  if (draft && draft.n !== draftSeen) {
+    setDraftSeen(draft.n);
+    setValue(draft.text);
+  }
+  useEffect(() => {
+    if (!draft) return;
+    clearDraft();
+    textarea.current?.focus();
+  }, [draft, clearDraft]);
 
   // After picking a thread from the history menu, typing continues here.
   useEffect(() => {

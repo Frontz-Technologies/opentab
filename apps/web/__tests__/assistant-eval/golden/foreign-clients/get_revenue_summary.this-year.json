@@ -1,0 +1,18 @@
+{
+  "tool": "get_revenue_summary",
+  "fixture": "foreign-clients",
+  "input": { "period": "this_year" },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "UTC",
+  "expect": {
+    "currency": "EUR",
+    "total": 2880,
+    "invoiceCount": 4,
+    "comparison": {
+      "total": 480,
+      "invoiceCount": 1,
+      "deltaAmount": 2400,
+      "deltaPercent": 500
+    }
+  }
+}

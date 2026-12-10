@@ -1,13 +1,22 @@
-import { test, expect, type Page } from "@playwright/test";
-import { TEST_USER, postAuth } from "./helpers";
+import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { test, expect, goReady } from "./fixtures";
+import { postAuth } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
 test.describe("Authentication", () => {
   let page: Page;
+  // A new user for every run of this group, so a repeat registers again.
+  let TEST_USER: { name: string; email: string; password: string };
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
+    TEST_USER = {
+      name: "E2E Auth User",
+      email: `e2e-auth-${randomUUID()}@example.test`,
+      password: "E2eTestPass123!",
+    };
   });
 
   test.afterAll(async () => {
@@ -15,7 +24,7 @@ test.describe("Authentication", () => {
   });
 
   test("login page renders correctly", async () => {
-    await page.goto("/login");
+    await goReady(page, "/login");
     await expect(
       page.getByRole("heading", { name: "Welcome back" }),
     ).toBeVisible();
@@ -31,7 +40,7 @@ test.describe("Authentication", () => {
   });
 
   test("sign-in button is disabled until both fields have content", async () => {
-    await page.goto("/login");
+    await goReady(page, "/login");
     const submit = page.getByRole("button", { name: "Sign in" });
     await expect(submit).toBeDisabled();
 
@@ -49,7 +58,7 @@ test.describe("Authentication", () => {
   });
 
   test("login error banner has alert role and visible text", async () => {
-    await page.goto("/login");
+    await goReady(page, "/login");
     await page
       .getByRole("textbox", { name: "Email" })
       .fill("nobody@example.com");
@@ -64,7 +73,7 @@ test.describe("Authentication", () => {
   });
 
   test("register page renders correctly", async () => {
-    await page.goto("/register");
+    await goReady(page, "/register");
     await expect(
       page.getByRole("heading", { name: "Create your account" }),
     ).toBeVisible();
@@ -76,7 +85,7 @@ test.describe("Authentication", () => {
   });
 
   test("forgot password page renders correctly", async () => {
-    await page.goto("/forgot-password");
+    await goReady(page, "/forgot-password");
     await expect(
       page.getByRole("heading", { name: "Reset password" }),
     ).toBeVisible();
@@ -87,7 +96,7 @@ test.describe("Authentication", () => {
   });
 
   test("unauthenticated user is redirected to login", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await page.waitForURL("**/login");
     await expect(
       page.getByRole("heading", { name: "Welcome back" }),
@@ -95,7 +104,7 @@ test.describe("Authentication", () => {
   });
 
   test("register a new user", async () => {
-    await page.goto("/register");
+    await goReady(page, "/register");
     await page.getByRole("textbox", { name: "Full name" }).fill(TEST_USER.name);
     await page.getByRole("textbox", { name: "Email" }).fill(TEST_USER.email);
     await page.getByLabel("Password", { exact: true }).fill(TEST_USER.password);
@@ -145,7 +154,7 @@ test.describe("Authentication", () => {
   });
 
   test("wrong password shows error", async () => {
-    await page.goto("/login");
+    await goReady(page, "/login");
     await page.getByRole("textbox", { name: "Email" }).fill(TEST_USER.email);
     await page
       .getByRole("textbox", { name: "Password" })
@@ -176,10 +185,10 @@ test.describe("Changing the password", () => {
         email: user.email,
         password: user.password,
       });
-      await pageB.goto("/settings/account");
+      await goReady(pageB, "/settings/account");
       await expect(pageB).toHaveURL(/\/settings\/account/);
 
-      await pageA.goto("/settings/account");
+      await goReady(pageA, "/settings/account");
       await pageA.locator('input[name="currentPassword"]').fill(user.password);
       await pageA.locator('input[name="newPassword"]').fill(newPassword);
       await pageA.locator('input[name="confirmPassword"]').fill(newPassword);

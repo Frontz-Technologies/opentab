@@ -1,22 +1,15 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser, chooseSelectOption } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { chooseSelectOption } from "./helpers";
 
-// retries:1 mitigates a dev-server instability class (socket hang-up
-// / page-closed mid-navigation on the auth redirect chain).
-// Short-term — the real fix is a separate investigation into HMR
-// recompile / shared apiRequestContext keep-alive.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Products", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -24,7 +17,7 @@ test.describe("Products", () => {
   });
 
   test("products list page shows empty state", async () => {
-    await page.goto("/products");
+    await goReady(page, "/products");
     await expect(
       page.getByRole("heading", { name: "Products & Services" }),
     ).toBeVisible();
@@ -92,7 +85,7 @@ test.describe("Products", () => {
 
   test("created product appears in list", async () => {
     if (!page.url().endsWith("/products")) {
-      await page.goto("/products");
+      await goReady(page, "/products");
     }
     await expect(
       page.getByRole("link", { name: "Web Development" }),
