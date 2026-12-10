@@ -131,7 +131,7 @@ test("a Greek freelancer with a tax profile sees a tax and a VAT figure", async 
     const tax = page.getByTestId("widget-tax");
     await expect(tax).toContainText("Tax and pension");
     // Later years fall back to the latest rules, so the estimate always shows.
-    // The widget itself carries no fallback caveat.
+    // The fallback line (#691) is covered by unit and component tests; this spec stays year-agnostic.
     await expect(tax.getByTestId("kpi-value")).toBeVisible();
     await expect(tax).toContainText("Estimate, year to date");
     await expect(tax).toContainText("not tax advice");
