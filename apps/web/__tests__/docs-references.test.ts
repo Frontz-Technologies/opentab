@@ -71,7 +71,27 @@ function mdFiles(): string[] {
       files.push(`.claude/skills/${e}/SKILL.md`);
     }
   }
+  files.push(...folderGuides(""));
   return files;
+}
+
+// Folder guides: every nested AGENTS.md, so the paths they name can't rot.
+// The root one is already listed; worktrees and dependencies are skipped.
+function folderGuides(rel: string): string[] {
+  const out: string[] = [];
+  for (const e of fs.readdirSync(path.join(root, rel), {
+    withFileTypes: true,
+  })) {
+    const child = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (/^(node_modules|\.git|\.turbo|\.next.*)$/.test(e.name)) continue;
+      if (child === ".claude/worktrees") continue;
+      out.push(...folderGuides(child));
+    } else if (rel && e.name === "AGENTS.md") {
+      out.push(child);
+    }
+  }
+  return out;
 }
 
 function cleanCandidate(raw: string): string | null {
