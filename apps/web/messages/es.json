@@ -367,6 +367,26 @@
     "marginLabel": "{value}% margen",
     "comparedWith": "frente a las mismas fechas del año pasado",
     "comparedWithSoFar": "frente a las mismas fechas del año pasado, el periodo no ha terminado",
+    "widgets": {
+      "ask": "Pregunta sobre esto",
+      "error": "No se pudo cargar este panel",
+      "lastSynced": "Última sincronización: {time}",
+      "basedOnEntered": "Según lo que has introducido",
+      "revenue": {
+        "title": "Ingresos",
+        "period": "En lo que va de año",
+        "comparison": "{total} el año pasado",
+        "noComparison": "Nada con qué comparar",
+        "comparedWith": "frente a {start} – {end}",
+        "question": "¿Cómo van mis ingresos de este año hasta hoy frente a las mismas fechas del año pasado?"
+      },
+      "unpaid": {
+        "title": "Facturas sin pagar",
+        "period": "Ahora",
+        "overdue": "{count, plural, =0 {Nada vencido} one {# vencida} other {# vencidas}} ({total})",
+        "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
+      }
+    },
     "insights": {
       "overdueTitle": "{count, plural, one {# factura vencida} other {# facturas vencidas}}",
       "overdueDescription": "{amount} está vencido.",
@@ -1819,6 +1839,23 @@
       "unmatchedTitle": "Documentos por revisar",
       "unavailable": "{count, plural, one {# documento emitido de la agencia tributaria no tiene archivo disponible.} other {# documentos emitidos de la agencia tributaria no tienen archivo disponible.}} No hay nada que añadir.",
       "unnamed": "Documento sin nombre"
+    },
+    "scorecard": {
+      "title": "Resumen de documentos",
+      "empty": "Aún no hay gastos en los últimos 6 meses. Los documentos que llegan de la administración tributaria o del buzón aparecen aquí.",
+      "month": "Mes",
+      "arrived": "Llegaron solos",
+      "entered": "Introducidos por usted",
+      "share": "Porcentaje",
+      "open": "Aún abiertos",
+      "arrivedOf": "{arrived} de {total}",
+      "streak": "{count, plural, one {# mes} other {# meses}} seguidos con al menos un documento llegado solo y ninguno sin su archivo (se revisan los últimos 5 meses completos).",
+      "openFlags": "{count, plural, one {# alerta abierta} other {# alertas abiertas}} sin relación con un mes. Vea Documentos.",
+      "arrivedHelp": "Llegaron solos: gastos creados a partir de un documento de la administración tributaria o del buzón. Los gastos recurrentes no se cuentan.",
+      "enteredHelp": "Introducidos por usted: gastos que escribió, subió o reenvió.",
+      "shareHelp": "Porcentaje: documentos llegados solos entre todos los gastos del mes. Un guion significa que no hay gastos.",
+      "openHelp": "Aún abiertos: tareas pendientes a día de hoy, la misma lista que la página Documentos.",
+      "inProgressHelp": "* El mes en curso. No cuenta para la racha."
     },
     "section": {
       "issued": "Emitidos",

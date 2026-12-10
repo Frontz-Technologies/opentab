@@ -3,6 +3,8 @@ import { getSession } from "@/lib/session";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickSetup } from "@/components/onboarding/quick-setup";
+import { PinnedWidgets } from "@/components/dashboard/pinned-widgets";
+import { loadPinnedWidgets } from "@/lib/dashboard-widgets";
 import { DashboardClient } from "./dashboard-client";
 import { EmptyKpiCards } from "./empty-kpi-cards";
 import { getDashboardData, hasAnyData } from "./actions";
@@ -75,11 +77,16 @@ async function DashboardWithData({
   period: PeriodKey;
   session: NonNullable<Awaited<ReturnType<typeof getSession>>>;
 }) {
-  const result = await getDashboardData(period);
+  // Widgets never reject: a failing tool shows as an error card.
+  const [result, widgets] = await Promise.all([
+    getDashboardData(period),
+    loadPinnedWidgets(session),
+  ]);
   const { insights, ...data } = result;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
       <div className="lg:col-span-3">
+        <PinnedWidgets widgets={widgets} />
         <DashboardClient
           initialData={data}
           initialInsights={insights}
