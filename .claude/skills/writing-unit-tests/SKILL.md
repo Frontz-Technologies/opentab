@@ -24,8 +24,8 @@ Read `references/tdd.md` before writing tests.
   - `docs-references.test.ts`: files and pnpm scripts named in the docs and skills exist.
   - `env-samples.test.ts`: every env var allow-listed in `turbo.json` is in a sample env file.
   - `route-literals-exist.test.ts`: every literal path in `revalidatePath` or `redirect` has a page.
-  - `e2e-controls-hydrated.test.tsx`: the `controlsHydrated` check in `e2e/hydration.ts` waits for controls to hydrate.
-  - `pr-evidence.test.ts`: the rules of `scripts/pr-evidence-lib.mjs` (the PR evidence table).
+  - `turbo-env`, `compose-env`, `e2e-port`, `workflows-concurrency`, `workflows-merge-group`: env, compose, port and workflow files agree with each other.
+  - `e2e-controls-hydrated.test.tsx` and `pr-evidence.test.ts` are unit tests of `e2e/hydration.ts` and `scripts/pr-evidence-lib.mjs`, not repo scans.
 
 ## Database tests with PGlite
 
@@ -35,7 +35,7 @@ Read `references/tdd.md` before writing tests.
 
 ### Mailbox sync rows
 
-Seed a `mailbox:<id>` sync row with `seedMailboxSync(db, orgId, options)` from `apps/web/__tests__/helpers/mailbox-sync.ts`. It inserts the mailbox account and the sync row together. The sync status counts such a row only while its account exists, so a row inserted without the account is ignored and the test silently checks `no_connectors`. A `no-restricted-syntax` rule for `__tests__` in `apps/web/eslint.config.mjs` fails a raw insert of a `mailbox:` connector key, also a concatenated or helper-built one.
+Seed a `mailbox:<id>` sync row with `seedMailboxSync(db, orgId, options)` from `apps/web/__tests__/helpers/mailbox-sync.ts`. It inserts the mailbox account and the sync row together. The sync status counts such a row only while its account exists, so a row inserted without the account is ignored and the test silently checks `no_connectors`. A `no-restricted-syntax` rule for `__tests__` in `apps/web/eslint.config.mjs` fails a raw insert of a `mailbox:` connector key, with a literal, template or concatenated key, or a direct `mailboxConnector(...)` call.
 
 ### Simulating a failed write
 

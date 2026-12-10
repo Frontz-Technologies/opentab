@@ -155,7 +155,7 @@ Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against mai
 
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - Small PRs and short descriptions: `docs/CONVENTIONS.md#git-workflow`
-- A ready PR, test-only ones too, passes `node scripts/pr-evidence.mjs --pr <n>`: an evidence table (`AC | Check | Result | Evidence`) with an `AC-n` row per criterion, or the line `Evidence: none (reason)`
+- A ready PR, test-only ones too, passes `node scripts/pr-evidence.mjs --pr <n>`: an evidence table (`AC | Check | Result | Evidence`) with an `AC-n` row per criterion, or the line `Evidence: none (docs only)`, with a real reason
 - Folders may carry their own `AGENTS.md` with local rules: `apps/web/__tests__`
 - File naming: kebab-case (`user-menu.tsx`), PascalCase components (`UserMenu`)
 - All user-facing strings through next-intl
