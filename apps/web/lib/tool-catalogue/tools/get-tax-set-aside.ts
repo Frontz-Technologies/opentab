@@ -58,6 +58,22 @@ const ESTIMATE_CAVEATS: CaveatCode[] = [
   "supplier_credit_notes_partial",
 ];
 
+/**
+ * A first-year business gets the halved-advance caveat in place of the
+ * minimum-income one (the minimum income applies from the 4th year), so the
+ * list never grows.
+ */
+function estimateCaveats(firstYear: boolean, fallback: boolean): CaveatCode[] {
+  return [
+    ...ESTIMATE_CAVEATS.map((c) =>
+      firstYear && c === "tax_minimum_income_not_modelled"
+        ? ("tax_first_year_advance_halved" as const)
+        : c,
+    ),
+    ...(fallback ? ["tax_rules_prior_year" as const] : []),
+  ];
+}
+
 async function readSettings(ctx: ToolContext) {
   const [org] = await (ctx.db ?? defaultDb)
     .select({ taxSettings: organisations.taxSettings })
@@ -139,16 +155,8 @@ export const getTaxSetAside = defineCatalogueTool({
     }
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
-    const firstYear = settings.isFirstYear === true;
     const caveats: CaveatCode[] = scenarios
-      ? [
-          ...ESTIMATE_CAVEATS.map((c) =>
-            firstYear && c === "tax_minimum_income_not_modelled"
-              ? ("tax_first_year_advance_halved" as const)
-              : c,
-          ),
-          ...(fallback ? ["tax_rules_prior_year" as const] : []),
-        ]
+      ? estimateCaveats(settings.isFirstYear === true, fallback)
       : [
           "tax_income_basis",
           "tax_expenses_all",
