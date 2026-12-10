@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/session", () => ({ getSession: mocks.getSession }));
 vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => `import.${key}`,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
 vi.mock("@/lib/ai/settings", () => ({
@@ -54,5 +57,72 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
   it("suggests columns from a deployment key when the organisation has no settings row", async () => {
     mocks.getAiSettings.mockResolvedValue(null);
     expect(await getAiSuggestions("contacts", input)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "headers that are not a list",
+      { unmappedHeaders: "x", samplesByHeader: {} },
+    ],
+    [
+      "samples that are not lists",
+      { unmappedHeaders: ["x"], samplesByHeader: { x: "1" } },
+    ],
+    ["no samples object", { unmappedHeaders: ["x"] }],
+    [
+      "too many samples",
+      { unmappedHeaders: ["x"], samplesByHeader: { x: ["1", "2", "3", "4"] } },
+    ],
+    [
+      "a sample that is too long",
+      { unmappedHeaders: ["x"], samplesByHeader: { x: ["a".repeat(33)] } },
+    ],
+    [
+      "too many headers",
+      { unmappedHeaders: Array(1001).fill("x"), samplesByHeader: {} },
+    ],
+    [
+      "a header over 500 characters",
+      { unmappedHeaders: ["h".repeat(501)], samplesByHeader: {} },
+    ],
+    [
+      "a sample key over 500 characters",
+      { unmappedHeaders: ["x"], samplesByHeader: { ["k".repeat(501)]: ["1"] } },
+    ],
+    [
+      "too many sample keys",
+      {
+        unmappedHeaders: ["x"],
+        samplesByHeader: Object.fromEntries(
+          Array.from({ length: 1001 }, (_, i) => [`h${i}`, ["1"]]),
+        ),
+      },
+    ],
+  ])(
+    "rejects %s with a translated error and calls no provider",
+    async (_n, bad) => {
+      await expect(getAiSuggestions("contacts", bad as never)).rejects.toThrow(
+        "import.errorInvalidAiInput",
+      );
+      expect(mocks.getAiColumnMatches).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["nope", "constructor", "__proto__", ""])(
+    "rejects the unknown import type %j with the same translated error",
+    async (key) => {
+      await expect(getAiSuggestions(key, input)).rejects.toThrow(
+        "import.errorInvalidAiInput",
+      );
+      expect(mocks.getAiColumnMatches).not.toHaveBeenCalled();
+    },
+  );
+
+  it("passes valid input to the provider as given", async () => {
+    await getAiSuggestions("contacts", input);
+    expect(mocks.getAiColumnMatches.mock.calls[0][0]).toMatchObject({
+      unmappedHeaders: ["x"],
+      samplesByHeader: { x: ["1"] },
+    });
   });
 });

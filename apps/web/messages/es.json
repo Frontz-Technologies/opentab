@@ -367,6 +367,53 @@
     "marginLabel": "{value}% margen",
     "comparedWith": "frente a las mismas fechas del año pasado",
     "comparedWithSoFar": "frente a las mismas fechas del año pasado, el periodo no ha terminado",
+    "widgets": {
+      "ask": "Pregunta sobre esto",
+      "error": "No se pudo cargar este panel",
+      "lastSynced": "Última sincronización: {time}",
+      "basedOnEntered": "Según lo que has introducido",
+      "revenue": {
+        "title": "Ingresos",
+        "period": "En lo que va de año",
+        "comparison": "{total} el año pasado",
+        "noComparison": "Nada con qué comparar",
+        "comparedWith": "frente a {start} – {end}",
+        "question": "¿Cómo van mis ingresos de este año hasta hoy frente a las mismas fechas del año pasado?"
+      },
+      "unpaid": {
+        "title": "Facturas sin pagar",
+        "period": "Ahora",
+        "overdue": "{count, plural, =0 {Nada vencido} one {# vencida} other {# vencidas}} ({total})",
+        "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
+      },
+      "unavailable": {
+        "unsupported": "Aún no está disponible para tu país",
+        "entity": "La estimación solo cubre autónomos",
+        "no_rules": "Aún no hay reglas fiscales para este año",
+        "currency": "La estimación necesita tu contabilidad en euros"
+      },
+      "setup": {
+        "not_vat_registered": "No figuras como registrado en el IVA. Indica tu estado de IVA para ver tu posición.",
+        "tax_profile_missing": "Añade tu perfil fiscal para ver una estimación.",
+        "country_missing": "Indica tu país para ver esta estimación.",
+        "action": "Abrir ajustes"
+      },
+      "vat": {
+        "title": "IVA",
+        "period": "Periodo actual",
+        "payable": "A pagar del {start} al {end}",
+        "credit": "A favor del {start} al {end}",
+        "zero": "Nada que pagar del {start} al {end}",
+        "open": "El periodo sigue abierto",
+        "question": "¿Cuál es mi posición de IVA en el periodo actual y en qué se basa?",
+        "carryForward": "No se incluyen el saldo a favor de periodos anteriores ni el IVA ya pagado"
+      },
+      "tax": {
+        "title": "Impuestos y pensión",
+        "statement": "Estimación en lo que va de año. Cifra orientativa, no es asesoramiento fiscal. Usa reglas fiscales no revisadas por un contable y solo lo registrado en OpenTab. Compruébala con tu contable antes de mover dinero",
+        "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
+      }
+    },
     "insights": {
       "overdueTitle": "{count, plural, one {# factura vencida} other {# facturas vencidas}}",
       "overdueDescription": "{amount} está vencido.",
@@ -648,6 +695,22 @@
     "modelHintMistral": "Use identificadores de modelo de Mistral, por ejemplo mistral-small-latest.",
     "modelHintRequestyEu": "Use identificadores de modelo que terminen en @eu para mantener el procesamiento en la UE.",
     "modelHintCustom": "Use el identificador de modelo que espera su punto de acceso.",
+    "privacy": {
+      "title": "Qué se envía al proveedor de IA",
+      "chatTitle": "Chat",
+      "chat": "Cada mensaje envía toda la conversación guardada al proveedor, con el nombre de tu organización, el país, la moneda, el mes de inicio del ejercicio fiscal, tu idioma y la fecha de hoy. También envía lo que el asistente consulta para responder, como nombres de clientes con totales, totales por categoría, totales de IVA y de importes impagados, datos de borradores, y las facturas y los gastos que encuentra, con sus números, nombres e importes.",
+      "receiptsTitle": "Recibos",
+      "receipts": "El archivo del recibo y los nombres de tus categorías de gastos.",
+      "mailTitle": "Documentos de correo",
+      "mail": "Solo el archivo adjunto. El texto del correo, los asuntos y los remitentes nunca se envían.",
+      "csvTitle": "Importación CSV",
+      "csv": "Los nombres de las columnas y el tipo de importación, con hasta 3 valores de muestra por columna, cada uno recortado a 32 caracteres, para hasta 25 columnas que no se pudieron emparejar. Las muestras pueden contener nombres, correos electrónicos o números de IVA. Los nombres de las columnas se envían tal como están escritos en la primera fila. Esto empieza solo, justo después de subir un archivo.",
+      "offTitle": "Cuando el interruptor está desactivado",
+      "offNoKey": "No se envía ningún dato tuyo mientras «Habilitar asistente de IA» esté desactivado.",
+      "offEnvKey": "Esta instalación define su propia clave de IA, así que el chat y la lectura de recibos la usan aunque el interruptor esté desactivado. Las sugerencias de columnas y la lectura del correo siguen el interruptor una vez guardados los ajustes de IA.",
+      "euTitle": "Procesamiento dentro de la UE",
+      "eu": "Elige el proveedor «Requesty EU» y usa IDs de modelo que terminen en @eu."
+    },
     "testError": {
       "unreachable": "No se pudo contactar con el punto de acceso. Compruebe la URL base y que el servidor esté en marcha.",
       "auth_failed": "El punto de acceso rechazó la clave API.",
@@ -1733,6 +1796,7 @@
     "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
+    "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "downloadErrorCsv": "Descargar CSV de errores",
@@ -1803,6 +1867,23 @@
       "unmatchedTitle": "Documentos por revisar",
       "unavailable": "{count, plural, one {# documento emitido de la agencia tributaria no tiene archivo disponible.} other {# documentos emitidos de la agencia tributaria no tienen archivo disponible.}} No hay nada que añadir.",
       "unnamed": "Documento sin nombre"
+    },
+    "scorecard": {
+      "title": "Resumen de documentos",
+      "empty": "Aún no hay gastos en los últimos 6 meses. Los documentos que llegan de la administración tributaria o del buzón aparecen aquí.",
+      "month": "Mes",
+      "arrived": "Llegaron solos",
+      "entered": "Introducidos por usted",
+      "share": "Porcentaje",
+      "open": "Aún abiertos",
+      "arrivedOf": "{arrived} de {total}",
+      "streak": "{count, plural, one {# mes} other {# meses}} seguidos con al menos un documento llegado solo y ninguno sin su archivo (se revisan los últimos 5 meses completos).",
+      "openFlags": "{count, plural, one {# alerta abierta} other {# alertas abiertas}} sin relación con un mes. Vea Documentos.",
+      "arrivedHelp": "Llegaron solos: gastos creados a partir de un documento de la administración tributaria o del buzón. Los gastos recurrentes no se cuentan.",
+      "enteredHelp": "Introducidos por usted: gastos que escribió, subió o reenvió.",
+      "shareHelp": "Porcentaje: documentos llegados solos entre todos los gastos del mes. Un guion significa que no hay gastos.",
+      "openHelp": "Aún abiertos: tareas pendientes a día de hoy, la misma lista que la página Documentos.",
+      "inProgressHelp": "* El mes en curso. No cuenta para la racha."
     },
     "section": {
       "issued": "Emitidos",

@@ -1,0 +1,23 @@
+{
+  "tool": "get_sync_status",
+  "fixture": "greek-freelancer",
+  "input": {},
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "connectors": [],
+    "summary": {
+      "configured": 0,
+      "neverSynced": 0,
+      "withErrors": 0,
+      "oldestSuccess": null
+    },
+    "meta": {
+      "caveats": [
+        {
+          "code": "no_connectors"
+        }
+      ]
+    }
+  }
+}

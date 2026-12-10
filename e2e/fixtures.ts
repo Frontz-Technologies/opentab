@@ -31,7 +31,7 @@ function appOrigin(): string {
 // Each test account signs up from its own address. The app only reads the header
 // when TRUSTED_PROXIES lists the connecting address (set in playwright.config.ts
 // and e2e.yml); otherwise all sign-ups share one bucket and get a 429.
-function testAddress(): string {
+export function testAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 }
 
@@ -39,7 +39,7 @@ function testAddress(): string {
  * Signs up a fresh user through the API. Sign-up creates the organisation and
  * signs the user in, and the page's cookie jar keeps the session.
  */
-async function signUp(page: Page): Promise<Account> {
+export async function signUp(page: Page): Promise<Account> {
   const id = randomUUID();
   const account: Account = {
     name: `E2E ${id.slice(0, 8)}`,
@@ -61,6 +61,26 @@ export async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator("html[data-hydrated='true']")).toBeAttached();
 }
 
+/**
+ * `page.goto` that waits for hydration when the answer is a page. For specs
+ * that keep one page across tests (serial groups) and so cannot use the
+ * `gotoReady` fixture. Returns the response, like `page.goto`.
+ */
+export async function goReady(
+  page: Page,
+  path: string,
+  options?: Parameters<Page["goto"]>[1],
+) {
+  const response = await page.goto(path, options);
+  if (
+    response?.ok() &&
+    response.headers()["content-type"]?.includes("text/html")
+  ) {
+    await waitForHydration(page);
+  }
+  return response;
+}
+
 type Fixtures = {
   account: Account;
   gotoReady: (path: string) => Promise<void>;
@@ -75,8 +95,7 @@ export const test = base.extend<Fixtures>({
 
   gotoReady: async ({ page }, use) => {
     await use(async (path) => {
-      await page.goto(path);
-      await waitForHydration(page);
+      await goReady(page, path);
     });
   },
 

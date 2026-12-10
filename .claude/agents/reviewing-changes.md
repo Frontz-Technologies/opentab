@@ -25,6 +25,8 @@ Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncom
 
 Read them in the issue and its comments (`gh issue view <n> --comments`). For each one this change should meet, name the code that does it and the test that proves it. Missing either is blocking, also when a note calls it a deviation or leaves it for later.
 
+In the pull request description (`gh pr view <n> --json body`): one evidence row per criterion the PR claims, keyed `AC-n`, and no image with a relative path (`./shot.png` never loads on GitHub). `node scripts/pr-evidence.mjs --pr <n>` checks both.
+
 ### Correctness
 
 Logic errors, unhandled cases, async/await misuse, wrong error handling, server actions without Zod validation, data access without auth or org scoping.
@@ -44,7 +46,7 @@ Cross-module imports through `index.ts` (the `boundaries/dependencies` rule). En
 
 ### Tests
 
-Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. A test that something is refused, hidden or not logged needs a control that shows it otherwise happens: the same download gives 200 before it gives 404. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs import `test` from `e2e/fixtures.ts`, ask for the `account` fixture (a new user and organisation per test, no shared user, no sign-up in `beforeAll`) and load pages with `gotoReady`, so they pass when run alone and when repeated three times with no retries. No skipped or weakened tests.
+Each acceptance criterion or behaviour change has a test that would fail without it. For each new assertion, name the old behaviour it would have failed on; an assertion that also passes on the old code proves nothing and is blocking. A test that something is refused, hidden or not logged needs a control that shows it otherwise happens: the same download gives 200 before it gives 404. Check every acceptance criterion is covered at the routes and viewports the plan names. E2E specs import `test` from `e2e/fixtures.ts`, ask for the `account` fixture (a new user and organisation per test), or for a serial group sign up one new user in `beforeAll` with `signUp`; no user shared between specs or runs, no `retries` in `describe.configure`; pages load with `gotoReady` or `goReady`, so they pass when run alone and when repeated three times with no retries. No skipped or weakened tests.
 
 ### Size
 

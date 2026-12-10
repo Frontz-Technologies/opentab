@@ -1,8 +1,11 @@
 // Client-safe: the import wizard imports this, so it must not pull in the
 // server-only AI modules that `ai-match.ts` uses.
 
-const MAX_SAMPLE_CHARS = 32;
-const MAX_SAMPLES_PER_COLUMN = 3;
+export const MAX_SAMPLE_CHARS = 32;
+export const MAX_SAMPLES_PER_COLUMN = 3;
+// Bounds on the headers sent with the samples; the server action checks the same.
+export const MAX_HEADERS = 1000;
+export const MAX_HEADER_CHARS = 500;
 // Bound the sample-collection scan to the first N rows. Without this,
 // a column that's mostly empty in a 50k-row CSV walks the entire array
 // looking for 3 non-empty values. 200 is generous: even if a column is
