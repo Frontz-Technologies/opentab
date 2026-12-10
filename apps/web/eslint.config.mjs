@@ -27,6 +27,7 @@ const STRICT_LIB_MODULES = [
   "mailbox",
   "mcp",
   "document-fetch",
+  "dashboard-widgets",
 ];
 
 const eslintConfig = [
@@ -170,6 +171,35 @@ const eslintConfig = [
               },
               message:
                 "Cross-module imports must go through the module's index.ts (strict module).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Widgets show what the tool catalogue returns; they never compute a figure
+  // from report queries themselves.
+  {
+    files: [
+      "components/dashboard/**/*.{ts,tsx}",
+      "lib/dashboard-widgets/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@/lib/reports",
+                "@/lib/reports/*",
+                "**/lib/reports",
+                "**/lib/reports/*",
+                "../reports",
+                "../reports/*",
+              ],
+              message:
+                "Dashboard widgets read tool-catalogue results; do not import report queries.",
             },
           ],
         },

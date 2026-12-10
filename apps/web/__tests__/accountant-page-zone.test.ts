@@ -42,6 +42,16 @@ vi.mock("@/lib/accountant-package", async (importOriginal) => ({
   listPackages: async () => [],
   listLiveShares: async () => [],
 }));
+const { scorecardDay } = vi.hoisted(() => ({ scorecardDay: { value: "" } }));
+vi.mock("@/lib/documents", () => ({
+  getScorecard: async (_org: string, today: string) => {
+    scorecardDay.value = today;
+    return null;
+  },
+}));
+vi.mock("@/app/(app)/accountant/scorecard-section", () => ({
+  ScorecardSection: () => null,
+}));
 vi.mock("@/lib/mailbox", () => ({ getMailboxAccountView: async () => null }));
 vi.mock("@/app/(app)/accountant/user-format-prefs", () => ({
   getUserFormatPrefs: async () => ({}),
@@ -129,6 +139,13 @@ describe("accountant page opens on the month of the user's own date", () => {
       period: "2026-05",
       max: "2026-06",
     });
+  });
+
+  it("gives the scorecard the user's own date", async () => {
+    await open("Europe/Athens");
+    expect(scorecardDay.value).toBe("2026-07-01");
+    await open("America/Los_Angeles");
+    expect(scorecardDay.value).toBe("2026-06-30");
   });
 
   it("keeps a requested July in Athens but not in Los Angeles", async () => {
