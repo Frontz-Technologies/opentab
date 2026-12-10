@@ -17,6 +17,7 @@ afterEach(() => {
   safeFetch.mockReset();
 });
 
+const { AllowlistError, SafeFetchError } = await import("@/lib/net-safety");
 const { encryptField } = await import("../lib/country/crypto");
 const { MydataIntegration: mydata } =
   await import("../lib/country/providers/gr/integrations/mydata");
@@ -72,6 +73,21 @@ describe("mydata validateCredentials", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors).toContain("Invalid credentials");
+  });
+
+  it.each([
+    [new Error("getaddrinfo ENOTFOUND fake.test"), "transport:network"],
+    [new SafeFetchError("Response too large"), "transport:too_large"],
+    [new SafeFetchError("Request timed out"), "transport:timeout"],
+    [new AllowlistError("bad list"), "transport:setup"],
+  ])("returns a fixed code for %s", async (failure, code) => {
+    safeFetch.mockRejectedValue(failure);
+
+    const result = await mydata.validateCredentials!(encryptedCreds(), {
+      orgId: "test-org",
+    });
+
+    expect(result).toEqual({ ok: false, errors: [code] });
   });
 
   it("returns ok:true on HTTP 200", async () => {

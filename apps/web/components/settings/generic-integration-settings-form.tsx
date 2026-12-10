@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { storedErrorText } from "@/lib/stored-transport-error";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
@@ -97,6 +98,7 @@ export function GenericIntegrationSettingsForm({
   lastValidatedAt,
 }: Props) {
   const t = useTranslations("integrations.common");
+  const tTransport = useTranslations("invoices");
   const [isPending, startTransition] = useTransition();
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -135,9 +137,11 @@ export function GenericIntegrationSettingsForm({
       if (result.success) {
         toast.success(t("testSuccess"));
       } else {
-        toast.error(
-          t("testFailed", { error: result.error ?? t("unknownError") }),
-        );
+        const shown = result.error
+          ?.split("; ")
+          .map((part) => storedErrorText(part, tTransport))
+          .join("; ");
+        toast.error(t("testFailed", { error: shown ?? t("unknownError") }));
       }
     });
   }

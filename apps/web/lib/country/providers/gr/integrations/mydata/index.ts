@@ -17,6 +17,7 @@ import {
   classifyTransportError,
   MyDataTransportError,
 } from "./transport-error";
+import { TRANSPORT_MESSAGE_PREFIX } from "@/lib/stored-transport-error";
 import { decryptCredentials } from "./inbound/credentials";
 import { resolveDocumentType } from "./document-types";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
@@ -263,11 +264,9 @@ export const MydataIntegration: Integration = {
         orgId: ctx.orgId,
         code,
       });
-      // Only a fixed text goes to the browser: raw errors can name hosts.
-      return {
-        ok: false,
-        errors: [code === "too_large" ? "Reply too large" : "Network error"],
-      };
+      // Only a fixed code goes to the browser (translated there): raw errors
+      // can name hosts.
+      return { ok: false, errors: [`${TRANSPORT_MESSAGE_PREFIX}${code}`] };
     }
   },
 
