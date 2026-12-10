@@ -28,7 +28,9 @@ function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
   if (age === null) return bracket.rate;
   // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
   if (age < 25) return bracket.max <= 20000 ? 0 : bracket.rate;
-  // 26 to 30: second bracket at 9% instead of 20%. Age 25 gets no discount.
+  // 26 to 30: second bracket at 9% instead of 20%.
+  // Age 25: art. 15 par. 1 case e (L. 5246/2025) says "up to 25" for 0%, but how age
+  // is counted is unconfirmed (#352). Safe default: no discount, it can only overstate tax.
   if (age >= 26 && age <= 30 && bracket.min === 10001) return 0.09;
   return bracket.rate;
 }
