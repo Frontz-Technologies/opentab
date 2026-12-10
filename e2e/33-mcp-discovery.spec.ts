@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, goReady } from "./fixtures";
 
 // The MCP endpoint is on in the e2e server (FEATURE_MCP=on). A full
 // sign-in and consent run is in 50-mcp-flow.spec.ts; this spec checks what
@@ -59,7 +59,7 @@ test.describe("MCP discovery", () => {
   test("a signed-out user is sent to sign in before the consent page", async ({
     page,
   }) => {
-    await page.goto("/consent?client_id=x");
+    await goReady(page, "/consent?client_id=x");
     await expect(page).toHaveURL(/\/login/);
   });
 });

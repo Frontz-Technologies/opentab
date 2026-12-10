@@ -1,9 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test, signUp, goReady } from "./fixtures";
 import {
   chooseSelectOption,
   mockReceiptExtraction,
   RECEIPT_PNG,
-  registerTestUser,
 } from "./helpers";
 
 const extractedData = {
@@ -33,8 +33,8 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
-  await page.goto("/settings/organisation");
+  await signUp(page);
+  await goReady(page, "/settings/organisation");
   await chooseSelectOption(
     page,
     page.getByRole("button", { name: "Country", exact: true }),
@@ -49,7 +49,7 @@ test.afterAll(async () => {
 });
 
 test("keeps explicit zero VAT after receipt upload and lets the user edit it", async () => {
-  await page.goto("/expenses/new");
+  await goReady(page, "/expenses/new");
   const rate = page.getByRole("textbox", { name: "Tax %", exact: true });
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(rate).toHaveValue("24");
