@@ -1013,6 +1013,8 @@
     "mydataFailed": "Fallida",
     "mydataCancelled": "Cancelada",
     "mydataDocumentType": "Tipo de documento",
+    "mydataQrCaption": "Escanea para verificar en myDATA",
+    "mydataQrAlt": "Código QR de myDATA",
     "mydataRetry": "Reintentar myDATA",
     "mydataCancel": "Cancelar en myDATA",
     "mydataCancelConfirm": "¿Cancelar esta factura en myDATA? Esto enviará una cancelación a AADE.",

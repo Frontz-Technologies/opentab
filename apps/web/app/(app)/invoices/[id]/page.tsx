@@ -15,6 +15,7 @@ import { eq, and, asc, desc } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
+import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
@@ -84,6 +85,10 @@ export default async function InvoiceDetailPage({
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
   const mydataError = latestTransmission?.errorMessage ?? null;
+  const mydataQrUrl =
+    mydataStatus === COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED
+      ? (latestTransmission?.qrUrl ?? null)
+      : null;
   const mydataDocumentType =
     (latestTransmission?.requestJson as { documentType?: string } | null)
       ?.documentType ?? null;
@@ -345,6 +350,7 @@ export default async function InvoiceDetailPage({
               </div>
             )}
           </div>
+          <MydataQr qrUrl={mydataQrUrl} />
         </div>
       )}
     </div>
