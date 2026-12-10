@@ -28,6 +28,17 @@ export const TRANSPORT_MESSAGE_KEYS = {
   setup: "transportSetup",
 } as const satisfies Record<StoredTransportCode, string>;
 
+/** `storedErrorText` for a list of messages joined with "; ". */
+export function storedErrorsText(
+  joined: string,
+  t: (key: (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]) => string,
+): string {
+  return joined
+    .split("; ")
+    .map((part) => storedErrorText(part, t))
+    .join("; ");
+}
+
 /** Text to show for a stored error: a transport code is translated, other text kept. */
 export function storedErrorText(
   message: string,

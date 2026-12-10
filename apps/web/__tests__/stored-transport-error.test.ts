@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   storedErrorText,
+  storedErrorsText,
   storedTransportCode,
 } from "@/lib/stored-transport-error";
 
@@ -11,6 +12,12 @@ describe("stored transport error", () => {
     expect(storedTransportCode("transport:too_large")).toBe("too_large");
     expect(storedErrorText("transport:timeout", t)).toBe(
       "translated:transportTimeout",
+    );
+  });
+
+  it("translates each part of a joined list", () => {
+    expect(storedErrorsText("transport:network; Invalid credentials", t)).toBe(
+      "translated:transportNetwork; Invalid credentials",
     );
   });
 

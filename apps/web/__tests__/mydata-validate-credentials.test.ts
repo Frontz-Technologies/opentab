@@ -79,6 +79,7 @@ describe("mydata validateCredentials", () => {
     [new Error("getaddrinfo ENOTFOUND fake.test"), "transport:network"],
     [new SafeFetchError("Response too large"), "transport:too_large"],
     [new SafeFetchError("Request timed out"), "transport:timeout"],
+    [new SafeFetchError("Too many redirects"), "transport:redirect"],
     [new AllowlistError("bad list"), "transport:setup"],
   ])("returns a fixed code for %s", async (failure, code) => {
     safeFetch.mockRejectedValue(failure);
