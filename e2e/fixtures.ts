@@ -89,6 +89,14 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  // Every test's browser contexts send their own client address (unless a
+  // context sets its own extraHTTPHeaders, which replaces this map), so the
+  // per-address limits on sign-in and change-password never carry over from
+  // another test or an earlier repeat.
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
+    await use({ ...extraHTTPHeaders, "x-forwarded-for": testAddress() });
+  },
+
   account: async ({ page }, use) => {
     await use(await signUp(page));
   },

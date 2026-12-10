@@ -1,14 +1,13 @@
-import { test, expect, goReady, testAddress } from "./fixtures";
+import { test, expect, goReady } from "./fixtures";
 
-// Sign-in allows 3 attempts per 10 seconds per address. The page signs in from
-// its own test address, so its attempts leave the specs around it alone.
+// Sign-in allows 3 attempts per 10 seconds per address. Each test has its own
+// address (see fixtures.ts), so its attempts leave the specs around it alone.
 test.describe("Sign-in rate limit message", () => {
   test("is shown in Greek with the wait time", async ({
     page,
     context,
     baseURL,
   }) => {
-    await context.setExtraHTTPHeaders({ "x-forwarded-for": testAddress() });
     await context.addCookies([{ name: "locale", value: "el", url: baseURL! }]);
 
     await goReady(page, "/login");

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { chooseSelectOption, registerTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
+import { chooseSelectOption } from "./helpers";
 
 let page: Page;
 
@@ -8,9 +9,9 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
+  await signUp(page);
   // The VAT report and its period setting exist for Greece only.
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   await chooseSelectOption(
     page,
     page.getByRole("button", { name: "Country", exact: true }),
@@ -40,7 +41,7 @@ function currentPeriod(length: 1 | 3) {
 }
 
 async function savePeriod(label: string) {
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   await chooseSelectOption(
     page,
     page.locator('[data-testid="vat-period"]:visible'),
@@ -53,12 +54,13 @@ async function savePeriod(label: string) {
 test("the VAT report opens on the period the business files for", async () => {
   await savePeriod("Monthly");
   await page.reload();
+  await waitForHydration(page);
   await expect(
     page.locator('[data-testid="vat-period"]:visible'),
   ).toContainText("Monthly");
 
   const month = currentPeriod(1);
-  await page.goto("/reports/vat");
+  await goReady(page, "/reports/vat");
   await expect(page).toHaveURL(/\/reports\/vat$/);
   const range = page.getByRole("button", { name: "Date range" });
   await expect(range).toContainText(month.start, { timeout: 15000 });
@@ -66,7 +68,7 @@ test("the VAT report opens on the period the business files for", async () => {
 
   await savePeriod("Quarterly");
   const quarter = currentPeriod(3);
-  await page.goto("/reports/vat");
+  await goReady(page, "/reports/vat");
   await expect(range).toContainText(quarter.start, { timeout: 15000 });
   await expect(range).toContainText(quarter.end);
 });
@@ -74,11 +76,12 @@ test("the VAT report opens on the period the business files for", async () => {
 test("setting it back to not set keeps the page on the assumed month", async () => {
   await savePeriod("Not set (monthly is assumed)");
   await page.reload();
+  await waitForHydration(page);
   await expect(
     page.locator('[data-testid="vat-period"]:visible'),
   ).toContainText("Not set");
   const month = currentPeriod(1);
-  await page.goto("/reports/vat");
+  await goReady(page, "/reports/vat");
   await expect(page).toHaveURL(/\/reports\/vat$/);
   await expect(page.getByRole("button", { name: "Date range" })).toContainText(
     month.start,
