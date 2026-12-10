@@ -8,7 +8,10 @@ import {
 import { createLogger } from "@/lib/logging";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
+  SEND_CHECK_FAILED_CODE,
+  SEND_IN_PROGRESS_CODE,
   SEND_UNCLEAR_CODE,
   type FindSentResult,
   type Integration,
@@ -184,4 +187,52 @@ export async function resolveClaimed(args: {
     });
   }
   return { outcome: "confirmed", externalId: found.externalId };
+}
+
+/**
+ * Start of a send for an integration that can look a document up. `done` is
+ * the result when nothing is to be sent (confirmed, refused or not
+ * checkable); otherwise `claimedId` is the unclear row to send on, or null
+ * for a normal first send or clear retry.
+ */
+export async function beginRetry(args: {
+  integration: Integration;
+  input: IntegrationInvoiceInput;
+  orgId: string;
+  invoiceId: string;
+  credId: string | undefined;
+  userId: string | null;
+}): Promise<{ done?: SubmitInvoiceResult; claimedId?: string }> {
+  const { integration, orgId, invoiceId } = args;
+  const kind = integration.kind;
+  const gate = await gateRetry(orgId, invoiceId, kind);
+  if (gate.action === "send") return {};
+  if (gate.action === "refuse") {
+    log.info("send refused: another one is in progress", { invoiceId, kind });
+    return {
+      done: {
+        kind,
+        ok: false,
+        errorCode: SEND_IN_PROGRESS_CODE,
+        error: "A send of this invoice is already in progress",
+      },
+    };
+  }
+  const submissionId = gate.submissionId;
+  const checked = await resolveClaimed({ ...args, submissionId });
+  if (checked.outcome === "send") return { claimedId: submissionId };
+  if (checked.outcome === "confirmed") {
+    return {
+      done: { kind, ok: true, submissionId, externalId: checked.externalId },
+    };
+  }
+  return {
+    done: {
+      kind,
+      ok: false,
+      submissionId,
+      errorCode: SEND_CHECK_FAILED_CODE,
+      error: "Could not check whether the invoice was already sent",
+    },
+  };
 }
