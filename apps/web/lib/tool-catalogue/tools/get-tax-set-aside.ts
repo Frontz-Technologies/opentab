@@ -41,6 +41,7 @@ const NOTES: Record<Exclude<SetAsideStatus, "ok">, string> = {
     "A tax estimate is not available for this country in OpenTab.",
 };
 
+// With the fallback caveat and two sync caveats the list reaches MAX_CAVEATS (meta.ts).
 const ESTIMATE_CAVEATS: CaveatCode[] = [
   "tax_freelancer_only",
   "tax_rules_unreviewed",
@@ -74,6 +75,7 @@ export const getTaxSetAside = defineCatalogueTool({
     "yearToDate is what is recorded from 1 January to today. scenarios.yearToDate taxes only that; scenarios.annualised scales it to a full year and is null early in the year. " +
     "setAsideNow is income tax plus EFKA for the year; advanceDueNextYear is shown but not included. " +
     "Only status ok has tax amounts: for another status say why (note, missingSettings) and give no amount. " +
+    "If rules.fallback is true, the rules of rules.year are used for taxYear: say which year's rules the figure is based on. " +
     describeBasis(REVENUE_BASIS),
   inputSchema,
   outputSchema,
@@ -95,9 +97,10 @@ export const getTaxSetAside = defineCatalogueTool({
     const revenue = roundMoney(rev.total);
     const expenses = roundMoney(exp.total);
     const calculate = provider.calculateTax;
+    const rulesYear = provider.taxRules?.year ?? null;
     const { status, missingSettings } = setAsideStatus({
       supportsTaxProjection: provider.capabilities.taxProjection && !!calculate,
-      rulesYear: provider.taxRules?.year ?? null,
+      rulesYear,
       taxYear,
       currency: ctx.baseCurrency,
       entityType: settings.entityType,
@@ -132,8 +135,12 @@ export const getTaxSetAside = defineCatalogueTool({
       };
     }
 
+    const fallback = rulesYear !== null && rulesYear < taxYear;
     const caveats: CaveatCode[] = scenarios
-      ? [...ESTIMATE_CAVEATS]
+      ? [
+          ...ESTIMATE_CAVEATS,
+          ...(fallback ? ["tax_rules_prior_year" as const] : []),
+        ]
       : [
           "tax_income_basis",
           "tax_expenses_all",
@@ -149,7 +156,8 @@ export const getTaxSetAside = defineCatalogueTool({
       taxYear,
       currency: ctx.baseCurrency,
       rules: {
-        year: provider.taxRules?.year ?? null,
+        year: rulesYear,
+        fallback,
         reviewStatus: provider.taxRules
           ? reviewedOn
             ? ("reviewed" as const)

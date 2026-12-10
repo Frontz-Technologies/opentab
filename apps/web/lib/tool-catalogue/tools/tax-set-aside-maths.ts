@@ -51,7 +51,10 @@ export function setAsideStatus(i: {
   ];
   const status = ((): SetAsideStatus => {
     if (!i.supportsTaxProjection) return "unsupported_country";
-    if (i.rulesYear !== i.taxYear) return "rules_not_available";
+    // Newer rules than this year, or none: nothing to fall back on.
+    if (i.rulesYear === null || i.rulesYear > i.taxYear) {
+      return "rules_not_available";
+    }
     if (i.currency !== "EUR") return "currency_not_supported";
     if (i.entityType && i.entityType !== "freelancer") {
       return "entity_not_supported";

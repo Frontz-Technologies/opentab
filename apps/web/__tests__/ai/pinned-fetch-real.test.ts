@@ -59,7 +59,7 @@ afterAll(async () => {
 
 afterEach(() => {
   delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
-  // End stalled responses so the shared keep-alive sockets stay healthy.
+  // End stalled responses so no connection stays open.
   for (const res of stalled.splice(0)) res.destroy();
 });
 

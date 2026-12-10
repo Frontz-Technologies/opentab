@@ -17,7 +17,11 @@ import {
   getRevenueByClient,
   getExpensesByCategory,
 } from "@/lib/reports/queries";
-import { percentChange, resolveReclaimsVat } from "@/lib/reports";
+import {
+  percentChange,
+  withClientShares,
+  resolveReclaimsVat,
+} from "@/lib/reports";
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
@@ -63,6 +67,10 @@ const lastYearTotal = (
   prev: { total: number } | null,
 ) => (currentFailed ? null : (prev?.total ?? null));
 
+/** Most clients read, so shares do not depend on how many the chart shows. Past it, the smallest drop out. */
+const ALL_CLIENTS = 10_000;
+const CHART_CLIENTS = 10;
+
 export async function getDashboardData(
   period: PeriodKey,
 ): Promise<DashboardData & { insights: InsightCard[] }> {
@@ -104,7 +112,9 @@ export async function getDashboardData(
           ? getExpenseTotal(orgId, prevRange.start, prevRange.end)
           : Promise.resolve(null),
         getCashFlowData(orgId, start, end, bucket),
-        getRevenueByClient(orgId, start, end),
+        getRevenueByClient(orgId, start, end, undefined, {
+          limit: ALL_CLIENTS,
+        }),
         getExpensesByCategory(orgId, start, end),
         resolveReclaimsVat(orgId),
       ]);
@@ -121,7 +131,7 @@ export async function getDashboardData(
       const prevRev = settled(results[3], null);
       const prevExp = settled(results[4], null);
       const cashFlow = settled(results[5], { revenue: [], expenses: [] });
-      const revenueByClient = settled(results[6], []);
+      const allClients = settled(results[6], []);
       const expensesByCategory = settled(results[7], []);
       const expensesExcludeVat = settled(results[8], false);
 
@@ -161,7 +171,7 @@ export async function getDashboardData(
           unavailable: failed[0] || failed[1],
         },
         cashFlow,
-        revenueByClient,
+        revenueByClient: withClientShares(allClients, CHART_CLIENTS),
         expensesByCategory,
         period,
         expensesExcludeVat,
@@ -183,7 +193,7 @@ export async function getDashboardData(
           overdueTotal: outstanding.overdueTotal,
           overdueCount: outstanding.overdueCount,
         },
-        revenueByClient,
+        revenueByClient: allClients,
         countryCode: session.org.countryCode,
         currency: session.org.defaultCurrency,
         vatRegistered: session.org.vatRegistered !== false,
