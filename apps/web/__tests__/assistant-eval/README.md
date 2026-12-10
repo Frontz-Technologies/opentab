@@ -195,7 +195,8 @@ Techni IKE. Search ignores case and lists the newest first.
 
 ## Sync status
 
-A company with myDATA connected and one mailbox.
+A company with myDATA connected and one mailbox (its account exists and its
+sync row shows a run that started but never finished).
 
 - `sync-status/get_sync_status.three-states.json`, at 14 March 12:00 UTC: the
   tax-office received connector last ran at 08:30 today, so ok, 3.5 hours ago,
@@ -205,6 +206,11 @@ A company with myDATA connected and one mailbox.
   one never synced, one with errors, oldest success 13 March 12:00. Caveats:
   never synced, sync error. Listed by kind: mailbox, mydata_received,
   mydata_transmitted.
+- `sync-new-mailbox/get_sync_status.mailbox-never-run.json`: a company whose
+  mailbox is connected but has no sync row at all. It is listed once as the
+  mailbox, never synced, with no time. One connector, one never synced, none
+  with errors, no oldest success. The caveat is never synced, not
+  `no_connectors`.
 - `greek-freelancer/get_sync_status.nothing-configured.json`: nothing is
   connected, so there are no connectors and the answer carries the
   `no_connectors` caveat. The assistant must say "nothing is connected", not

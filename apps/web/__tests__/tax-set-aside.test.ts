@@ -4,6 +4,7 @@ import { toScenario } from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
 import {
   connectorSyncStates,
   expenses,
+  mailboxAccounts,
   organisations,
   EXPENSE_SOURCE,
 } from "@opentab/db/schema";
@@ -510,9 +511,21 @@ describe("get_tax_set_aside", () => {
     it("fits the fallback and both sync caveats in the caveat cap", async () => {
       const id = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
       await newOrg(id, { entityType: "freelancer", efkaCategory: 1 });
+      // A sync row counts only while its mailbox account exists.
+      const [account] = await db
+        .insert(mailboxAccounts)
+        .values({
+          orgId: id,
+          preset: "custom",
+          host: "imap.example.test",
+          port: 993,
+          username: "box-user",
+          passwordEncrypted: "encrypted-secret",
+        })
+        .returning({ id: mailboxAccounts.id });
       await db.insert(connectorSyncStates).values({
         orgId: id,
-        connector: "mailbox:test",
+        connector: `mailbox:${account.id}`,
         lastError: "failed",
       });
       const out = await run(id, "2027-01-02T12:00:00Z");
