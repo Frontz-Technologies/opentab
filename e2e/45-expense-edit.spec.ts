@@ -1,35 +1,24 @@
-import { expect, test, type Page } from "@playwright/test";
-import { registerTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, goReady, waitForHydration } from "./fixtures";
 import { SEED_PERIOD, SEEDED, seedDocuments, setTestUserRole } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose
 // total comes from a received document. The seeded rows come from e2e/seed.ts:
 // they have no category, so the form must ask for one before it saves.
 
-let page: Page;
-
-test.beforeAll(async ({ browser, baseURL }, testInfo) => {
-  page = await browser.newPage({
-    baseURL,
-    viewport: testInfo.project.use.viewport,
-  });
-  await registerTestUser(page);
-  await seedDocuments();
-});
-
-test.afterAll(async () => {
-  await page.close();
+test.beforeEach(async ({ account }) => {
+  await seedDocuments(account.email);
 });
 
 /** Opens the detail page of the seeded expense with this supplier number. */
-async function openExpense(number: string) {
-  await page.goto("/expenses");
+async function openExpense(page: Page, number: string) {
+  await goReady(page, "/expenses");
   await page.getByText(number).filter({ visible: true }).first().click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
 }
 
 /** Picks the first category, unless the expense already has one. */
-async function pickCategory() {
+async function pickCategory(page: Page) {
   const empty = page
     .locator('button[aria-haspopup="listbox"]')
     .filter({ hasText: /select.*categor/i })
@@ -39,8 +28,10 @@ async function pickCategory() {
   await page.getByRole("option").first().click();
 }
 
-test("edits an expense and shows the change on the detail page", async () => {
-  await openExpense(SEEDED.mismatch);
+test("edits an expense and shows the change on the detail page", async ({
+  page,
+}) => {
+  await openExpense(page, SEEDED.mismatch);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
 
@@ -50,15 +41,17 @@ test("edits an expense and shows the change on the detail page", async () => {
     page.getByRole("alert").filter({ hasText: "Category is required" }),
   ).toBeVisible();
 
-  await pickCategory();
+  await pickCategory(page);
   await page.locator("textarea").last().fill("Checked with the supplier");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Checked with the supplier")).toBeVisible();
 });
 
-test("an expense linked to a received document keeps its total", async () => {
-  await openExpense(SEEDED.linked);
+test("an expense linked to a received document keeps its total", async ({
+  page,
+}) => {
+  await openExpense(page, SEEDED.linked);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
   await expect(
@@ -74,23 +67,27 @@ test("an expense linked to a received document keeps its total", async () => {
   ).toBeDisabled();
 });
 
-test("a note on a linked expense saves although its lines do not recompute", async () => {
-  await openExpense(SEEDED.linked);
+test("a note on a linked expense saves although its lines do not recompute", async ({
+  page,
+}) => {
+  await openExpense(page, SEEDED.linked);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
   // The seeded line is tax-inclusive with 24 % and no tax amount stored.
   await expect(
     page.getByRole("alert").filter({ hasText: "must stay" }),
   ).toHaveCount(0);
-  await pickCategory();
+  await pickCategory(page);
   await page.locator("textarea").last().fill("Note on a linked expense");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Note on a linked expense")).toBeVisible();
 });
 
-test("an imported expense without line items saves without retyping the money", async () => {
-  await openExpense(SEEDED.imported);
+test("an imported expense without line items saves without retyping the money", async ({
+  page,
+}) => {
+  await openExpense(page, SEEDED.imported);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
 
@@ -103,7 +100,7 @@ test("an imported expense without line items saves without retyping the money", 
     page.getByRole("button", { name: "Enter line items" }),
   ).toBeVisible();
 
-  await pickCategory();
+  await pickCategory(page);
   await page.locator("textarea").last().fill("Imported, checked");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
@@ -119,15 +116,17 @@ test("an imported expense without line items saves without retyping the money", 
   await expect(page.getByTestId("saved-amounts")).toContainText(/100[.,]00/);
 });
 
-test("an imported expense can switch to entering line items", async () => {
-  await openExpense(SEEDED.imported);
+test("an imported expense can switch to entering line items", async ({
+  page,
+}) => {
+  await openExpense(page, SEEDED.imported);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
   await page.getByRole("button", { name: "Enter line items" }).click();
   await expect(page.getByTestId("saved-amounts")).toHaveCount(0);
 
   // With no line typed yet, saving asks for one instead of wiping the amounts.
-  await pickCategory();
+  await pickCategory(page);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "At least one line item" }),
@@ -139,34 +138,34 @@ test("an imported expense can switch to entering line items", async () => {
 });
 
 /** True when the page is wider than the window, so it scrolls sideways. */
-const scrollsSideways = () =>
+const scrollsSideways = (page: Page) =>
   page.evaluate(
     () =>
       document.documentElement.scrollWidth >
       document.documentElement.clientWidth,
   );
 
-test("the edit and detail pages do not scroll sideways", async () => {
+test("the edit and detail pages do not scroll sideways", async ({ page }) => {
   const original = page.viewportSize();
-  await openExpense(SEEDED.mismatch);
+  await openExpense(page, SEEDED.mismatch);
   const detailUrl = page.url();
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(detailUrl);
-    expect(await scrollsSideways(), `detail at ${width}`).toBe(false);
-    await page.goto(`${detailUrl}/edit`);
+    await goReady(page, detailUrl);
+    expect(await scrollsSideways(page), `detail at ${width}`).toBe(false);
+    await goReady(page, `${detailUrl}/edit`);
     await expect(
       page.getByLabel("Unit price", { exact: true }).first(),
     ).toBeVisible();
-    expect(await scrollsSideways(), `edit at ${width}`).toBe(false);
+    expect(await scrollsSideways(page), `edit at ${width}`).toBe(false);
   }
   if (original) await page.setViewportSize(original);
 });
 
-test("edits and saves an expense on a phone", async () => {
+test("edits and saves an expense on a phone", async ({ page }) => {
   const original = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
-  await openExpense(SEEDED.mismatch);
+  await openExpense(page, SEEDED.mismatch);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
 
@@ -179,7 +178,7 @@ test("edits and saves an expense on a phone", async () => {
     .first()
     .fill("Phone-edited line");
 
-  await pickCategory();
+  await pickCategory(page);
   await page.locator("textarea").last().fill("Edited at 375");
   const save = page.getByRole("button", { name: "Save", exact: true });
   await save.scrollIntoViewIfNeeded();
@@ -199,28 +198,33 @@ test("edits and saves an expense on a phone", async () => {
   if (original) await page.setViewportSize(original);
 });
 
-test("an accountant sees no Edit button and cannot open the form", async () => {
-  await openExpense(SEEDED.mismatch);
+test("an accountant sees no Edit button and cannot open the form", async ({
+  page,
+  account,
+}) => {
+  await openExpense(page, SEEDED.mismatch);
   const detailUrl = page.url();
-  await setTestUserRole("accountant");
+  await setTestUserRole("accountant", account.email);
   try {
-    await page.goto(detailUrl);
+    await goReady(page, detailUrl);
     await expect(page.getByRole("heading").first()).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Edit", exact: true }),
     ).toHaveCount(0);
-    await page.goto(`${detailUrl}/edit`);
+    await goReady(page, `${detailUrl}/edit`);
     await expect(page).toHaveURL(detailUrl);
   } finally {
-    await setTestUserRole("owner");
+    await setTestUserRole("owner", account.email);
   }
 });
 
-test("a blank line name and price are named next to the field", async () => {
-  await openExpense(SEEDED.mismatch);
+test("a blank line name and price are named next to the field", async ({
+  page,
+}) => {
+  await openExpense(page, SEEDED.mismatch);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.waitForURL(/\/edit$/);
-  await pickCategory();
+  await pickCategory(page);
   await page.getByPlaceholder("Item", { exact: true }).first().fill("");
   await page.getByLabel("Unit price", { exact: true }).first().fill("");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -228,23 +232,25 @@ test("a blank line name and price are named next to the field", async () => {
   await expect(page.getByText("Enter a price for this line.")).toBeVisible();
 });
 
-test("an unknown or malformed id gives not found", async () => {
+test("an unknown or malformed id gives not found", async ({ page }) => {
   for (const id of ["not-a-uuid", "00000000-0000-4000-8000-000000000000"]) {
     for (const path of [`/expenses/${id}`, `/expenses/${id}/edit`]) {
-      const response = await page.goto(path);
+      const response = await goReady(page, path);
       expect(response?.status()).toBe(404);
     }
   }
 });
 
-test("a file of exactly 10 MiB is added, one byte more is refused", async () => {
+test("a file of exactly 10 MiB is added, one byte more is refused", async ({
+  page,
+}) => {
   const TEN_MIB = 10 * 1024 * 1024;
   const pdf = (size: number) => {
     const bytes = Buffer.alloc(size);
     bytes.write(`%PDF-1.4 e2e ${Date.now()}-${size}`);
     return bytes;
   };
-  await openExpense(SEEDED.mismatch);
+  await openExpense(page, SEEDED.mismatch);
 
   const choose = async (buffer: Buffer) => {
     const [chooser] = await Promise.all([
@@ -265,8 +271,11 @@ test("a file of exactly 10 MiB is added, one byte more is refused", async () => 
   await expect(page.getByText("File added.")).toBeVisible({ timeout: 30_000 });
 });
 
-test("adding a file on the To do row clears the missing receipt row", async () => {
-  await page.goto(
+test("adding a file on the To do row clears the missing receipt row", async ({
+  page,
+}) => {
+  await goReady(
+    page,
     `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
   );
   const addButtons = page
@@ -287,8 +296,11 @@ test("adding a file on the To do row clears the missing receipt row", async () =
   await expect(addButtons).toHaveCount(0);
 });
 
-test("choosing a category on the To do row clears the missing category row", async () => {
-  await page.goto(
+test("choosing a category on the To do row clears the missing category row", async ({
+  page,
+}) => {
+  await goReady(
+    page,
     `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
   );
   const rows = page.locator("li").filter({ hasText: SEEDED.cancelled });
@@ -301,8 +313,11 @@ test("choosing a category on the To do row clears the missing category row", asy
   await expect(picker).toHaveCount(0);
 });
 
-test("the missing VAT row has an Edit button that opens the form", async () => {
-  await page.goto(
+test("the missing VAT row has an Edit button that opens the form", async ({
+  page,
+}) => {
+  await goReady(
+    page,
     `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
   );
   await page
@@ -314,8 +329,10 @@ test("the missing VAT row has an Edit button that opens the form", async () => {
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}\/edit$/);
 });
 
-test("the new expense form refuses a wrong type and a large file with translated text", async () => {
-  await page.goto("/expenses/new");
+test("the new expense form refuses a wrong type and a large file with translated text", async ({
+  page,
+}) => {
+  await goReady(page, "/expenses/new");
   const input = page.locator('input[type="file"]');
 
   // An executable behind a .pdf name.

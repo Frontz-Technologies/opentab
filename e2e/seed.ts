@@ -226,7 +226,7 @@ export const UNREAD_FILES = {
  * still being read and one waiting for AI. They carry no document date, only
  * the mail date, so the page must place them by that day.
  */
-export async function seedUnreadMail(): Promise<void> {
+export async function seedUnreadMail(email: string): Promise<void> {
   const postgres = loadPostgres();
   const sql = postgres(resolveSeedDatabaseUrl(), {
     max: 1,
@@ -236,7 +236,7 @@ export async function seedUnreadMail(): Promise<void> {
     const [member] = await sql`
       SELECT m.org_id AS "orgId"
       FROM "user" u JOIN org_membership m ON m.user_id = u.id
-      WHERE u.email = ${TEST_USER.email}`;
+      WHERE u.email = ${email}`;
     if (!member) throw new Error("[e2e seed] test user has no organisation");
     const orgId: string = member.orgId;
 
@@ -270,6 +270,7 @@ export async function seedUnreadMail(): Promise<void> {
  */
 export async function setTestUserRole(
   role: "owner" | "accountant",
+  email: string,
 ): Promise<void> {
   const postgres = loadPostgres();
   const sql = postgres(resolveSeedDatabaseUrl(), {
@@ -279,7 +280,7 @@ export async function setTestUserRole(
   try {
     await sql`
       UPDATE org_membership SET role = ${role}
-      WHERE user_id = (SELECT id FROM "user" WHERE email = ${TEST_USER.email})`;
+      WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
   } finally {
     await sql.end();
   }

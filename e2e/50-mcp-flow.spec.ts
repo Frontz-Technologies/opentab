@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
-import { registerTestUser, TEST_USER } from "./helpers";
+import type { APIRequestContext } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // The whole MCP flow with a test client: authorize with PKCE, sign in, agree
 // on the consent page, get a token, list and call a tool, then Disconnect and
@@ -121,9 +121,10 @@ test("connect an app, use its tools, then disconnect it", async ({
   page,
   request,
   baseURL,
+  account,
+  gotoReady,
 }) => {
   await storeClient(`${baseURL}/api/mcp`);
-  await registerTestUser(page);
   // The app starts with no session: the sign-in happens inside the flow.
   await page.context().clearCookies();
   await page.route("http://127.0.0.1:47123/**", (route) =>
@@ -143,12 +144,10 @@ test("connect an app, use its tools, then disconnect it", async ({
     resource: `${baseURL}/api/mcp`,
   }).toString();
 
-  // The sign-in limit allows 3 sign-ins, then counts again after 10 s.
-  await page.waitForTimeout(11_000);
-  await page.goto(authorize.toString());
+  await gotoReady(authorize.toString());
   await expect(page).toHaveURL(/\/login/);
-  await page.getByRole("textbox", { name: "Email" }).fill(TEST_USER.email);
-  await page.getByLabel("Password", { exact: true }).fill(TEST_USER.password);
+  await page.getByRole("textbox", { name: "Email" }).fill(account.email);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/consent/);
   await expect(page.getByText(CLIENT_NAME)).toBeVisible();
@@ -204,7 +203,7 @@ test("connect an app, use its tools, then disconnect it", async ({
   expect(control.status()).toBe(200);
   const rotated = (await control.json()).refresh_token as string | undefined;
 
-  await page.goto("/settings/integrations/connected-apps");
+  await gotoReady("/settings/integrations/connected-apps");
   const row = page.getByRole("listitem").filter({ hasText: CLIENT_NAME });
   await expect(row).toContainText("e2e-client.example.test");
   await row.getByRole("button", { name: "Disconnect" }).click();
