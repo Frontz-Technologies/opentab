@@ -79,6 +79,7 @@ export async function gateRetry(
     .orderBy(desc(submissions.createdAt))
     .limit(1);
   if (!last) return { action: "send" };
+  if (last.status === STATUS.CONFIRMED) return { action: "refuse" };
 
   const unclearFailure =
     last.status === STATUS.FAILED &&
@@ -212,7 +213,7 @@ export async function resolveClaimed(args: {
 
 /**
  * Opens the row for a send. `done` is the result when nothing is to be sent
- * (confirmed at the authority, refused, or not checkable); otherwise
+ * (already confirmed, found at the authority, another send running, or the check failed); otherwise
  * `submissionId` is the claimed unclear row, or a new pending row.
  */
 export async function openAttempt(args: {
@@ -229,7 +230,7 @@ export async function openAttempt(args: {
 > {
   const { integration, orgId, invoiceId } = args;
   const kind = integration.kind;
-  // A confirmed invoice is never sent again, whatever came after it.
+  // A confirmed invoice is never sent again, even when a newer failed row follows it.
   const [confirmed] = await db
     .select({ id: submissions.id })
     .from(submissions)

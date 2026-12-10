@@ -1028,7 +1028,7 @@
     "directSubmissionOff": "El envío directo a la administración tributaria está desactivado en esta instalación.",
     "sendCheckFailed": "No se pudo comprobar con la administración tributaria si esta factura ya se envió, así que no se envió nada. Inténtalo de nuevo más tarde.",
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",
-    "sendAlreadyConfirmed": "Esta factura ya está confirmada por la autoridad fiscal, así que no se envió nada.",
+    "sendAlreadyConfirmed": "Esta factura ya está confirmada por la administración tributaria, así que no se envió nada.",
     "issueCreditNote": "Emitir nota de crédito",
     "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema."
   },
