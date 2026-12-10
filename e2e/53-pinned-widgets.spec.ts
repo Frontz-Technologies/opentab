@@ -130,14 +130,12 @@ test("a Greek freelancer with a tax profile sees a tax and a VAT figure", async 
     await expect(vat).not.toContainText("not set as VAT registered");
     const tax = page.getByTestId("widget-tax");
     await expect(tax).toContainText("Tax and pension");
-    if (new Date().getFullYear() === 2026) {
-      // Only 2026 has tax rules; later years show "no rules yet".
-      await expect(tax.getByTestId("kpi-value")).toBeVisible();
-      await expect(tax).toContainText("Estimate, year to date");
-      await expect(tax).toContainText("not tax advice");
-    } else {
-      await expect(tax).toContainText("No tax rules for this year");
-    }
+    // Later years fall back to the latest rules, so the estimate always shows.
+    // The fallback line (#691) is covered by unit and component tests; this spec stays year-agnostic.
+    await expect(tax.getByTestId("kpi-value")).toBeVisible();
+    await expect(tax).toContainText("Estimate, year to date");
+    await expect(tax).toContainText("not tax advice");
+    await expect(tax).not.toContainText("No tax rules for this year");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
