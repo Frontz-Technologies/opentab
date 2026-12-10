@@ -11,11 +11,13 @@ import {
 // The settings layout renders the page twice (desktop and mobile, one hidden).
 const shown = (l: Locator) => l.filter({ visible: true });
 
-// Fills the date and waits for Preview to enable: a fill before the page has
-// hydrated is lost, so it is repeated.
+// Fills the date and waits for Preview to enable. A fill that lands before the
+// panel hydrated leaves the same value in the input, and React then ignores a
+// repeat of it (no change to see), so each try clears the field first.
 async function pickDate(page: Page, value: string) {
   const date = shown(page.getByLabel("Issued before"));
   await expect(async () => {
+    await date.fill("");
     await date.fill(value);
     await expect(
       shown(page.getByRole("button", { name: "Preview" })),

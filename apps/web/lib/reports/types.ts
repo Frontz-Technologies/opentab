@@ -7,6 +7,8 @@ export interface KpiData {
   previousValue: number | null;
   changePercent: number | null;
   secondary: string;
+  /** The query failed: `value` is not a real figure: never show or use it. */
+  unavailable?: boolean;
 }
 
 export interface TimeBucketRow {
@@ -78,7 +80,8 @@ export interface DashboardData {
   };
   netProfit: Omit<KpiData, "secondary"> & { marginPercent: number | null };
   cashFlow: { revenue: TimeBucketRow[]; expenses: TimeBucketRow[] };
-  revenueByClient: RevenueByCientRow[];
+  /** The largest clients, for the chart, with their share of all clients. */
+  revenueByClient: (RevenueByCientRow & { share: number | null })[];
   expensesByCategory: ExpenseByCategoryRow[];
   period: PeriodKey;
   /** Expenses are shown without VAT (the business reclaims it). */
