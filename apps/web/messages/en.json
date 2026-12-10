@@ -1053,6 +1053,11 @@
     "mydataRetrySuccess": "Retry sent",
     "mydataCancelSuccess": "Cancellation sent",
     "mydataFailedTooltip": "Last error: {error}",
+    "transportNetwork": "The tax authority could not be reached. Try again later.",
+    "transportTimeout": "The tax authority took too long to answer.",
+    "transportTooLarge": "The tax authority's reply was too large to read.",
+    "transportRedirect": "The tax authority address answered with a redirect, which is not followed.",
+    "transportSetup": "The tax authority address is not set up correctly. Check the server settings.",
     "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
     "issueCreditNote": "Issue Credit Note",
     "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."

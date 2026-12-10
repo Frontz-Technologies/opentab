@@ -4,7 +4,8 @@ import type {
   IntegrationInvoiceInput,
 } from "../lib/country/types";
 
-const { sendInvoicesMock, findMarkMock } = vi.hoisted(() => ({
+const { sendInvoicesMock, findMarkMock, cancelMock } = vi.hoisted(() => ({
+  cancelMock: vi.fn(),
   sendInvoicesMock: vi.fn(),
   findMarkMock: vi.fn(),
 }));
@@ -27,10 +28,12 @@ vi.mock("../lib/country/providers/gr/integrations/mydata/client", () => ({
   MyDataApiError: class extends Error {},
   MyDataClient: class {
     sendInvoices = sendInvoicesMock;
+    cancelInvoice = cancelMock;
   },
 }));
 
 import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
+import { MyDataTransportError } from "../lib/country/providers/gr/integrations/mydata/transport-error";
 import type { MyDataInvoice } from "../lib/country/providers/gr/integrations/mydata/types";
 
 const CREDENTIALS = {
@@ -232,5 +235,36 @@ describe("MydataIntegration.submitCreditNote client country", () => {
       cnInput({ contactCountryCode: null }),
     );
     expect(sent().counterpart?.country).toBe("DE");
+  });
+});
+
+describe("MydataIntegration transport failures", () => {
+  const fail = () => new MyDataTransportError("network");
+
+  it("submit stores a fixed code", async () => {
+    sendInvoicesMock.mockRejectedValue(fail());
+    expect(await MydataIntegration.submit!(invoiceInput())).toMatchObject({
+      ok: false,
+      errorMessage: "transport:network",
+    });
+  });
+
+  it("submitCreditNote stores a fixed code", async () => {
+    sendInvoicesMock.mockRejectedValue(fail());
+    expect(await MydataIntegration.submitCreditNote!(cnInput())).toMatchObject({
+      ok: false,
+      errorMessage: "transport:network",
+    });
+  });
+
+  it("cancel stores a fixed code", async () => {
+    cancelMock.mockRejectedValue(fail());
+    expect(
+      await MydataIntegration.cancel!({
+        externalId: "400000000000000",
+        orgId: "org",
+        credentials: CREDENTIALS,
+      } as Parameters<NonNullable<typeof MydataIntegration.cancel>>[0]),
+    ).toMatchObject({ ok: false, errorMessage: "transport:network" });
   });
 });
