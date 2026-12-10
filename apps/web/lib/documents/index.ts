@@ -42,6 +42,8 @@ export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { taxIdSql } from "./tax-id-sql";
 export { listExceptions } from "./exceptions";
+export { getScorecard } from "./scorecard";
+export type { Scorecard, ScorecardMonth } from "./scorecard";
 export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";

@@ -34,8 +34,9 @@ export async function seedUsdRate(date: string, rate: string): Promise<void> {
   }
 }
 
-/** The saved currency and rate of the invoices with these numbers. */
+/** The saved currency and rate of this user's organisation's invoices with these numbers. */
 export async function invoicesByNumber(
+  email: string,
   numbers: string[],
 ): Promise<{ number: string; currency: string; rate: string }[]> {
   const postgres = loadPostgres();
@@ -43,7 +44,11 @@ export async function invoicesByNumber(
   try {
     const rows = await sql`
       select invoice_number, currency_code, exchange_rate from invoice
-      where invoice_number = any(${numbers})`;
+      where invoice_number = any(${numbers})
+        and org_id in (
+          select m.org_id from org_membership m
+          join "user" u on u.id = m.user_id
+          where u.email = ${email})`;
     return rows.map(
       (r: {
         invoice_number: string;

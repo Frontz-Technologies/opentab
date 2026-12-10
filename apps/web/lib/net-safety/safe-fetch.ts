@@ -47,8 +47,8 @@ export interface SafeFetchOptions {
    * `host:port` is listed may use http and private or loopback addresses.
    * Set it only for a URL taken from deployment config, never for one that
    * comes from a user, a mail or a provider. Metadata and link-local
-   * addresses stay blocked. A redirect into a listed host is followed only
-   * when the previous hop was listed too.
+   * addresses stay blocked. A redirect into a listed host gets no allowlist rights unless
+   * the previous hop was listed too.
    */
   allowListedHosts?: boolean;
 }

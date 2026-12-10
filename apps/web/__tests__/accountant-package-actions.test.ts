@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { accountantPackages } from "@opentab/db/schema";
+import { accountantPackages, users } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
 const { dbHolder, sessionMock, enqueueMock } = vi.hoisted(() => ({
@@ -55,8 +55,9 @@ describe("startBuild", () => {
 
   beforeEach(() => {
     sessionMock.mockReset().mockResolvedValue({
-      org: { id: org.orgId },
-      user: { id: org.userId },
+      org: { id: org.orgId, countryCode: "GR", defaultCurrency: "EUR" },
+      user: { id: org.userId, locale: "en" },
+      role: "owner",
     });
     enqueueMock.mockReset().mockResolvedValue({ id: "job-1" });
   });
@@ -84,6 +85,37 @@ describe("startBuild", () => {
     });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["Europe/Athens", false],
+    ["America/Los_Angeles", true],
+  ] as const)(
+    "judges 2026-07 by the user's own date in %s",
+    async (zone, rejected) => {
+      // 21:30 UTC on 30 June is already 1 July in Athens, still 30 June in Los Angeles.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-06-30T21:30:00Z"));
+      try {
+        await db
+          .update(users)
+          .set({ timezone: zone })
+          .where(eq(users.id, org.userId));
+        const result = await startBuild("2026-07");
+        if (rejected)
+          expect(result).toEqual({ success: false, error: "futurePeriod" });
+        else expect(result.success).toBe(true);
+      } finally {
+        vi.useRealTimers();
+        await db
+          .update(users)
+          .set({ timezone: "UTC" })
+          .where(eq(users.id, org.userId));
+        await db
+          .delete(accountantPackages)
+          .where(eq(accountantPackages.period, "2026-07"));
+      }
+    },
+  );
 
   it("creates a building row and enqueues the job for the session org", async () => {
     const result = await startBuild("2026-03");

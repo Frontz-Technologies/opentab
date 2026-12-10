@@ -20,15 +20,13 @@ export function effectivePort(url: URL): number {
 }
 
 function parseEntry(entry: string): string {
-  // Never print userinfo from a mistyped entry into logs.
-  const shown = entry.replace(/^.*@/, "***@");
   const match = ENTRY.exec(entry);
   if (!match) {
-    throw new AllowlistError(`${ALLOWLIST_ENV}: "${shown}" is not host:port`);
+    throw new AllowlistError(`${ALLOWLIST_ENV}: an entry is not host:port`);
   }
   const [, host, portText] = match;
   if (Number(portText) > 65535 || host.endsWith(".")) {
-    throw new AllowlistError(`${ALLOWLIST_ENV}: "${shown}" is not host:port`);
+    throw new AllowlistError(`${ALLOWLIST_ENV}: an entry is not host:port`);
   }
   // The host must already be in the form the URL parser produces, so that an
   // entry and a request URL for the same host always compare equal.
@@ -36,17 +34,17 @@ function parseEntry(entry: string): string {
   try {
     canonical = new URL(`http://${host}`).hostname;
   } catch {
-    throw new AllowlistError(`${ALLOWLIST_ENV}: "${shown}" is not host:port`);
+    throw new AllowlistError(`${ALLOWLIST_ENV}: an entry is not host:port`);
   }
   if (canonical !== host) {
     throw new AllowlistError(
-      `${ALLOWLIST_ENV}: "${shown}" is not in canonical form`,
+      `${ALLOWLIST_ENV}: an entry is not in canonical form`,
     );
   }
   const bare = host.startsWith("[") ? host.slice(1, -1) : host;
   if (ipaddr.isValid(bare) && !isAllowedInPrivateMode(bare)) {
     throw new AllowlistError(
-      `${ALLOWLIST_ENV}: "${shown}" is an address that is never allowed`,
+      `${ALLOWLIST_ENV}: an entry is an address that is never allowed`,
     );
   }
   return `${host}:${Number(portText)}`;

@@ -1,11 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  createContact,
-  pickClient,
-  fillLineItem,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact, pickClient, fillLineItem } from "./helpers";
 
 // Smoke test: change the prefix in Settings, then create + publish
 // an invoice, and assert the assigned number reflects the new
@@ -13,18 +8,14 @@ import {
 // validation) is in the unit tests:
 //   apps/web/__tests__/invoicing-numbering-pattern.test.ts
 //   apps/web/__tests__/invoicing-numbering-actions.test.ts
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice numbering settings", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -32,7 +23,7 @@ test.describe("Invoice numbering settings", () => {
   });
 
   test("changing the prefix in Settings flows through to a published invoice's number", async () => {
-    await page.goto("/settings/numbering");
+    await goReady(page, "/settings/numbering");
     // Labels are not linked to inputs; the Prefix input follows its label.
     await page
       .getByText("Prefix", { exact: true })
@@ -57,7 +48,7 @@ test.describe("Invoice numbering settings", () => {
       email: "numbering-client@test.com",
     });
 
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, "Numbering Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {
@@ -81,7 +72,7 @@ test.describe("Invoice numbering settings", () => {
     await expect(publishBtn).toBeHidden();
 
     // The list should now show a number starting with ACME-.
-    await page.goto("/invoices");
+    await goReady(page, "/invoices");
     await expect(page.getByText("Numbering Test Client").first()).toBeVisible();
     await expect(page.locator("text=/ACME-\\d+/").first()).toBeVisible({
       timeout: 10000,

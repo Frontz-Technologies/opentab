@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 
 // Safe upper bound for one character of a bold tabular figure, in em.
@@ -14,6 +15,8 @@ interface KpiCardProps {
   /** Length of the longest value in the row: cards in a row share one size. */
   sizeChars?: number;
   variant?: "default" | "hero";
+  /** Extra lines under the figures, e.g. when it was last synced. */
+  footer?: ReactNode;
 }
 
 export function KpiCard({
@@ -25,6 +28,7 @@ export function KpiCard({
   comparisonLabel,
   sizeChars = 0,
   variant = "default",
+  footer,
 }: KpiCardProps) {
   // Largest size per breakpoint; the inline font-size then shrinks the value
   // until it fits the card, whatever the amount or currency symbol.
@@ -78,6 +82,7 @@ export function KpiCard({
           {comparisonLabel}
         </p>
       )}
+      {footer}
     </div>
   );
 }

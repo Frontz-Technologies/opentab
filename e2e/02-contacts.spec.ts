@@ -1,10 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  chooseSelectOption,
-  TEST_USER,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { chooseSelectOption } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -13,11 +9,7 @@ test.describe("Contacts", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -25,7 +17,7 @@ test.describe("Contacts", () => {
   });
 
   test("contacts list page shows empty state", async () => {
-    await page.goto("/contacts");
+    await goReady(page, "/contacts");
     // `{ exact: true }` prevents the matcher from also picking up the
     // empty-state "No contacts yet" h3 (substring match includes the
     // word "Contacts").
@@ -101,7 +93,7 @@ test.describe("Contacts", () => {
   test("created contact appears in list", async () => {
     // Wait for redirect after save — may need explicit navigation
     if (!page.url().endsWith("/contacts")) {
-      await page.goto("/contacts");
+      await goReady(page, "/contacts");
     }
     await expect(page.getByRole("link", { name: "Acme Corp" })).toBeVisible({
       timeout: 10000,
