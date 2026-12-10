@@ -3,7 +3,10 @@ import {
   REVENUE_BASIS,
   describeBasis,
   getRevenue,
+  clientShare,
   getRevenueByClient,
+  isPositiveTotal,
+  positiveTotalOf,
 } from "@/lib/reports";
 import { metaSchema, buildMeta } from "../meta";
 import { sanitizeUntrusted, untrustedText } from "../sanitize";
@@ -80,16 +83,16 @@ export const listTopClients = defineCatalogueTool({
     const total = roundMoney(revenue.total);
     // Shares are of the revenue of clients with positive net revenue, so a
     // client with credit notes only does not push a share above 100.
-    const positive = (c: { total: number }) => roundMoney(c.total) > 0;
+    const positive = (c: { total: number }) => isPositiveTotal(c.total);
     const sum = (list: { total: number }[]) =>
       roundMoney(list.reduce((s, c) => s + c.total, 0));
-    const positiveTotal = sum(rows.filter(positive));
+    const positiveTotal = positiveTotalOf(rows.map((c) => c.total));
     const ranked = rows.map((c) => ({
       contactId: c.contactId,
       displayName: c.displayName,
       invoiceCount: c.invoiceCount,
       total: roundMoney(c.total),
-      share: positive(c) ? percentOf(c.total, positiveTotal) : null,
+      share: clientShare(c.total, positiveTotal),
     }));
     const clients = ranked
       .slice(0, input.limit)

@@ -11,7 +11,11 @@ import {
   getAiSuggestions,
   uploadImportCsv,
 } from "./actions";
-import { buildSamplesByHeader } from "@/lib/import/core/samples";
+import {
+  buildSamplesByHeader,
+  MAX_HEADERS,
+  MAX_HEADER_CHARS,
+} from "@/lib/import/core/samples";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
 import {
@@ -168,7 +172,11 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
       const mapping = autoMap(result.parsed.headers, importer.aliases);
       dispatch({ type: "PARSED", parsed: result.parsed, mapping });
 
-      const unmapped = result.parsed.headers.filter((h) => !mapping[h]);
+      // Same bounds the server checks; a longer header or a wider file just
+      // gets no suggestion for the extra columns instead of none at all.
+      const unmapped = result.parsed.headers
+        .filter((h) => !mapping[h] && h.length <= MAX_HEADER_CHARS)
+        .slice(0, MAX_HEADERS);
       if (unmapped.length > 0) {
         dispatch({ type: "AI_LOADING", loading: true });
         const samplesByHeader = buildSamplesByHeader(
@@ -181,6 +189,9 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
         })
           .then((suggestions) => {
             dispatch({ type: "AI_SUGGESTIONS", suggestions });
+          })
+          .catch(() => {
+            // Suggestions are optional: no toast, the mapping works without them.
           })
           .finally(() => {
             dispatch({ type: "AI_LOADING", loading: false });

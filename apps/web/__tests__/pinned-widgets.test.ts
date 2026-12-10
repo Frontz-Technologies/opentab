@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { organisations } from "@opentab/db/schema";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import type { SessionContext } from "@/lib/session";
 import {
@@ -15,6 +17,22 @@ import {
 const state = vi.hoisted(() => ({
   db: null as unknown as TestDb,
   broken: null as string | null,
+  country: undefined as string | null | undefined,
+}));
+
+// The VAT tool's exception list reads the global db; point it at the same
+// PGlite database.
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return state.db;
+  },
+}));
+vi.mock("@/lib/session", () => ({
+  getSession: async () => ({
+    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    org: { id: "11111111-1111-4111-8111-111111111111", countryCode: "GR" },
+    role: "owner",
+  }),
 }));
 
 // The widgets build their context from the session; tests hand them one on
@@ -23,8 +41,10 @@ vi.mock("@/lib/tool-catalogue", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/tool-catalogue")>();
   return {
     ...actual,
-    getToolContext: async (s: { org: { id: string } }) =>
-      ctxFor(state.db, s.org.id),
+    getToolContext: async (s: { org: { id: string } }) => ({
+      ...ctxFor(state.db, s.org.id),
+      ...(state.country === undefined ? {} : { countryCode: state.country }),
+    }),
     getCatalogueTool: (name: string) =>
       name === state.broken
         ? {
@@ -103,6 +123,63 @@ describe("loadPinnedWidgets", () => {
     expect(unpaid.totals.overdueCount).toBe(1);
   });
 
+  it("tax and VAT: set-up lines without settings, the tools' own figures with them", async () => {
+    const ctx = ctxFor(db, ORG_A);
+    const find = async (id: string) =>
+      (await loadPinnedWidgets(session)).find((w) => w.id === id)!;
+
+    // No tax profile and no VAT status: nothing to show but the way to fix it.
+    expect(await find("tax")).toMatchObject({
+      state: "needs_setup",
+      reason: "tax_profile_missing",
+    });
+    expect(await find("vat")).toMatchObject({
+      state: "needs_setup",
+      reason: "not_vat_registered",
+    });
+
+    await db
+      .update(organisations)
+      .set({
+        vatRegistered: true,
+        taxSettings: {
+          entityType: "freelancer",
+          efkaCategory: 3,
+          isFirstYear: false,
+        },
+      })
+      .where(eq(organisations.id, ORG_A));
+    try {
+      const taxOut = (await runCatalogueTool(
+        "get_tax_set_aside",
+        ctx,
+        {},
+      )) as Record<string, any>;
+      const vatOut = (await runCatalogueTool("get_vat_position", ctx, {
+        which: "current",
+      })) as Record<string, any>;
+      expect(taxOut.status).toBe("ok");
+      expect(vatOut.status).toBe("ok");
+      expect(taxOut.scenarios.yearToDate.setAsideNow).toBeGreaterThan(0);
+      expect(await find("tax")).toMatchObject({
+        state: "ok",
+        setAside: taxOut.scenarios.yearToDate.setAsideNow,
+      });
+      expect(await find("vat")).toMatchObject({
+        state: "ok",
+        netPayable: vatOut.figures.netPayable,
+        direction: vatOut.figures.direction,
+        periodStart: vatOut.period.start,
+        periodEnd: vatOut.period.end,
+      });
+    } finally {
+      await db
+        .update(organisations)
+        .set({ vatRegistered: null, taxSettings: null })
+        .where(eq(organisations.id, ORG_A));
+    }
+  });
+
   it("each organisation gets its own figures", async () => {
     const [, a] = await loadPinnedWidgets(session);
     const [revB, b] = await loadPinnedWidgets({
@@ -122,6 +199,44 @@ describe("loadPinnedWidgets", () => {
       expect(JSON.stringify(widgets)).not.toMatch(/boom|secret/);
     } finally {
       state.broken = null;
+    }
+  });
+
+  it("a failing VAT tool gives an error card and the other three still load", async () => {
+    state.broken = "get_vat_position";
+    try {
+      const widgets = await loadPinnedWidgets(session);
+      expect(widgets.find((w) => w.id === "vat")).toEqual({
+        id: "vat",
+        state: "error",
+      });
+      expect(widgets.filter((w) => w.state !== "error")).toHaveLength(3);
+      expect(JSON.stringify(widgets)).not.toMatch(/boom|secret/);
+    } finally {
+      state.broken = null;
+    }
+  });
+
+  it("no saved country asks for it; a country without rules says unsupported", async () => {
+    state.country = "DE";
+    try {
+      const noRules = await loadPinnedWidgets({
+        org: { id: ORG_A, countryCode: "DE" },
+      } as unknown as SessionContext);
+      expect(noRules.filter((w) => w.state === "unavailable")).toHaveLength(2);
+
+      const none = await loadPinnedWidgets({
+        org: { id: ORG_A, countryCode: null },
+      } as unknown as SessionContext);
+      for (const id of ["tax", "vat"]) {
+        expect(none.find((w) => w.id === id)).toMatchObject({
+          state: "needs_setup",
+          reason: "country_missing",
+          href: "/settings/organisation",
+        });
+      }
+    } finally {
+      state.country = undefined;
     }
   });
 });

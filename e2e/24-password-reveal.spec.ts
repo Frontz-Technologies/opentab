@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, goReady } from "./fixtures";
 
 test.describe("Password reveal", () => {
   let page: Page;
@@ -12,7 +13,7 @@ test.describe("Password reveal", () => {
   });
 
   test("login page reveal toggle flips input type", async () => {
-    await page.goto("/login");
+    await goReady(page, "/login");
     const pwInput = page.locator("#password");
     await pwInput.fill("hunter2");
     await expect(pwInput).toHaveAttribute("type", "password");
