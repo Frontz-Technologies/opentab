@@ -1,4 +1,7 @@
-import { TRANSPORT_MESSAGE_PREFIX } from "@/lib/stored-transport-error";
+import {
+  TRANSPORT_MESSAGE_PREFIX,
+  type StoredTransportCode,
+} from "@/lib/stored-transport-error";
 import {
   AllowlistError,
   OutboundConfigError,
@@ -6,12 +9,7 @@ import {
 } from "@/lib/net-safety";
 
 /** Why a myDATA call did not get an answer. Fixed set, safe to store and show. */
-export type MyDataTransportCode =
-  | "network"
-  | "timeout"
-  | "too_large"
-  | "redirect"
-  | "setup";
+export type MyDataTransportCode = StoredTransportCode;
 
 /**
  * A myDATA call failed before a usable answer arrived. It carries a code and

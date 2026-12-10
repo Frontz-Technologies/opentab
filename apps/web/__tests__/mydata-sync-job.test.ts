@@ -82,6 +82,7 @@ describe("processMydataSync", () => {
     "invalid_document",
     "pagination_loop",
     "aade_error",
+    "redirect",
   ] as const)("%s is unrecoverable and its code is stored", async (code) => {
     m.runMydataSync.mockRejectedValue(new MydataInboundError(code));
     await expect(processMydataSync(payload)).rejects.toBeInstanceOf(

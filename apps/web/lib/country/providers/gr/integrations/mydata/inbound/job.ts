@@ -15,13 +15,14 @@ const payloadSchema = z.object({
 });
 
 // A retry cannot fix these: a bad key, a wrong path, a document that does not
-// match the schema, a paging loop, or an operational error from AADE.
+// match the schema, a paging loop, a redirect, or an operational error from AADE.
 const UNRECOVERABLE = new Set([
   "auth",
   "endpoint_not_found",
   "invalid_document",
   "pagination_loop",
   "aade_error",
+  "redirect",
 ]);
 
 /** Delay before the follow-up run of a sync that stopped at its page cap. */
