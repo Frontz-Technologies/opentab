@@ -1,12 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import {
-  connectorSyncStates,
-  expenseCategories,
-  mailboxAccounts,
-  organisations,
-} from "@opentab/db/schema";
+import { expenseCategories, organisations } from "@opentab/db/schema";
 import { seedExpense } from "./helpers/documents-fixtures";
+import { seedMailboxSync } from "./helpers/mailbox-sync";
 import { catalogueTools, runCatalogueTool } from "@/lib/tool-catalogue";
 import { TOOL_CARDS } from "@/components/ai/tool-results";
 import {
@@ -71,20 +67,7 @@ describe("result card contract", () => {
       .returning();
     await seedExpense(db, ORG_A, { categoryId: category.id });
     await seedExpense(db, ORG_A, {});
-    const [mailbox] = await db
-      .insert(mailboxAccounts)
-      .values({
-        orgId: ORG_A,
-        preset: "custom",
-        host: "imap.example.test",
-        port: 993,
-        username: "box-user",
-        passwordEncrypted: "encrypted-secret",
-      })
-      .returning({ id: mailboxAccounts.id });
-    await db.insert(connectorSyncStates).values({
-      orgId: ORG_A,
-      connector: `mailbox:${mailbox.id}`,
+    await seedMailboxSync(db, ORG_A, {
       lastSuccessAt: new Date("2026-07-14T12:00:00Z"),
     });
   });

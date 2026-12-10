@@ -2,10 +2,13 @@
 import {
   connectorSyncStates,
   countryIntegrationCredentials,
-  mailboxAccounts,
   organisations,
 } from "@opentab/db/schema";
 import type { TestDb } from "../../helpers/tool-catalogue-db";
+import {
+  seedMailboxAccount,
+  seedMailboxSync,
+} from "../../helpers/mailbox-sync";
 
 export const ORG_SYNC = "88888888-8888-4888-8888-888888888888";
 /** Company whose mailbox is connected but has no sync row at all yet. */
@@ -13,9 +16,8 @@ export const ORG_SYNC_NEW_MAILBOX = "99999999-9999-4999-8999-999999999999";
 const MAILBOX_SYNC = "aaaaaaaa-0000-4000-8000-000000000001";
 const MAILBOX_NEW = "aaaaaaaa-0000-4000-8000-000000000002";
 
-const mailboxAccount = (id: string, orgId: string) => ({
+const mailboxAccount = (id: string) => ({
   id,
-  orgId,
   preset: "custom",
   host: "imap.example.test",
   port: 993,
@@ -38,9 +40,6 @@ export async function seedSyncStatus(db: TestDb): Promise<void> {
     kind: "mydata",
     configJson: {},
   });
-  await db
-    .insert(mailboxAccounts)
-    .values(mailboxAccount(MAILBOX_SYNC, ORG_SYNC));
   await db.insert(connectorSyncStates).values([
     {
       orgId: ORG_SYNC,
@@ -56,12 +55,11 @@ export async function seedSyncStatus(db: TestDb): Promise<void> {
       lastSuccessAt: new Date("2026-03-13T12:00:00Z"),
       lastError: "auth:101",
     },
-    {
-      orgId: ORG_SYNC,
-      connector: `mailbox:${MAILBOX_SYNC}`,
-      lastStartedAt: new Date("2026-03-14T11:00:00Z"),
-    },
   ]);
+  await seedMailboxSync(db, ORG_SYNC, {
+    account: mailboxAccount(MAILBOX_SYNC),
+    lastStartedAt: new Date("2026-03-14T11:00:00Z"),
+  });
 }
 
 /** Only a mailbox account, no sync row: the first run has not started. */
@@ -73,7 +71,9 @@ export async function seedNewMailbox(db: TestDb): Promise<void> {
     countryCode: "GR",
     defaultCurrency: "EUR",
   });
-  await db
-    .insert(mailboxAccounts)
-    .values(mailboxAccount(MAILBOX_NEW, ORG_SYNC_NEW_MAILBOX));
+  await seedMailboxAccount(
+    db,
+    ORG_SYNC_NEW_MAILBOX,
+    mailboxAccount(MAILBOX_NEW),
+  );
 }

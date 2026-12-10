@@ -16,6 +16,7 @@ import {
   connectorSyncStates,
 } from "@opentab/db/schema";
 import { resetServer, server } from "./helpers/fake-imap";
+import { seedMailboxSync } from "./helpers/mailbox-sync";
 
 // AC-4, AC-5, AC-6: the password is encrypted at rest, kept only for an
 // unchanged destination, and never appears in results or logs.
@@ -187,9 +188,8 @@ describe("mailbox credentials", () => {
       const orgId = await newOrg();
       const first = await saveMailboxAccount(orgId, base);
       if (first.kind !== "ok") throw new Error("setup failed");
-      await dbHolder.current.insert(connectorSyncStates).values({
-        orgId,
-        connector: `mailbox:${first.account.id}`,
+      await seedMailboxSync(dbHolder.current, orgId, {
+        accountId: first.account.id,
         cursorJson: { folder: "INBOX", uidValidity: "1", lastUid: 9 },
       });
       const result = await saveMailboxAccount(orgId, {
@@ -227,9 +227,8 @@ describe("mailbox credentials", () => {
       const a = await saveMailboxAccount(orgA, base);
       await saveMailboxAccount(orgB, base);
       if (a.kind !== "ok") throw new Error("setup failed");
-      await dbHolder.current.insert(connectorSyncStates).values({
-        orgId: orgA,
-        connector: `mailbox:${a.account.id}`,
+      await seedMailboxSync(dbHolder.current, orgA, {
+        accountId: a.account.id,
       });
       expect(await deleteMailboxAccount(orgA)).toBe(true);
       expect(await deleteMailboxAccount(orgA)).toBe(false);

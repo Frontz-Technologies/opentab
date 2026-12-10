@@ -206,6 +206,42 @@ const eslintConfig = [
       ],
     },
   },
+  // A `mailbox:<id>` sync row counts only while its mailbox account exists, so
+  // a test that inserts one without the account silently checks
+  // `no_connectors`. Seed both with `seedMailboxSync` instead.
+  {
+    files: ["__tests__/**/*.{ts,tsx}"],
+    ignores: ["__tests__/helpers/mailbox-sync.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Property[key.name='connector'][value.type='TemplateLiteral'][value.quasis.0.value.raw=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'][value.type='Literal'][value.value=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'] > BinaryExpression[left.value=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'] > CallExpression[callee.name='mailboxConnector']",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+      ],
+    },
+  },
   // "use server" files export async functions only. See the
   // adding-feature-page skill.
   {

@@ -7,6 +7,11 @@ import {
 } from "@opentab/db/schema";
 import { setupToolDb, ctxFor, ORG_A, ORG_B } from "./helpers/tool-catalogue-db";
 import type { TestDb } from "./helpers/tool-catalogue-db";
+import {
+  seedMailboxAccount,
+  seedMailboxSync,
+  seedOrphanMailboxSync,
+} from "./helpers/mailbox-sync";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import {
   normalizeConnectorRow,
@@ -26,10 +31,12 @@ const row = (over: Partial<SyncRowInput> = {}): SyncRowInput => ({
 describe("normalizeConnectorRow", () => {
   it("maps kinds from a fixed list and never returns a mailbox id", () => {
     expect(
+      // eslint-disable-next-line no-restricted-syntax -- a plain row, no database
       normalizeConnectorRow(row({ connector: "mailbox:abc-123" }), NOW),
     ).toMatchObject({ kind: "mailbox" });
     expect(
       JSON.stringify(
+        // eslint-disable-next-line no-restricted-syntax -- a plain row, no database
         normalizeConnectorRow(row({ connector: "mailbox:secret-host" }), NOW),
       ),
     ).not.toContain("secret-host");
@@ -130,17 +137,6 @@ describe("get_sync_status", () => {
   });
 
   it("shows the safe subset of the rows and nothing from another org", async () => {
-    const [account] = await db
-      .insert(mailboxAccounts)
-      .values({
-        orgId: ORG_A,
-        preset: "custom",
-        host: "imap.example.test",
-        port: 993,
-        username: "box-user",
-        passwordEncrypted: "encrypted-secret",
-      })
-      .returning({ id: mailboxAccounts.id });
     await db.insert(connectorSyncStates).values([
       {
         orgId: ORG_A,
@@ -152,18 +148,16 @@ describe("get_sync_status", () => {
         lastCountsJson: { fetched: 7, detail: { x: 1 }, note: "hi" },
       },
       {
-        orgId: ORG_A,
-        connector: `mailbox:${account.id}`,
-        lastSuccessAt: new Date("2026-07-15T10:00:00Z"),
-        lastCountsJson: { messages: 3 },
-      },
-      {
         orgId: ORG_B,
         connector: "mydata:transmitted",
         lastSuccessAt: new Date("2026-07-15T08:00:00Z"),
         lastError: "auth_failed",
       },
     ]);
+    const { account } = await seedMailboxSync(db, ORG_A, {
+      lastSuccessAt: new Date("2026-07-15T10:00:00Z"),
+      lastCountsJson: { messages: 3 },
+    });
     const out = await run();
     const byKind = Object.fromEntries(
       out.connectors.map((c: any) => [c.kind, c]),
@@ -287,18 +281,7 @@ describe("get_sync_status", () => {
         .where(eq(countryIntegrationCredentials.orgId, ORG_B));
       await db.delete(mailboxAccounts).where(eq(mailboxAccounts.orgId, ORG_B));
       if (!withAccount) return null;
-      const [account] = await db
-        .insert(mailboxAccounts)
-        .values({
-          orgId: ORG_B,
-          preset: "custom",
-          host: "imap.example.test",
-          port: 993,
-          username: "box-user",
-          passwordEncrypted: "encrypted-secret",
-        })
-        .returning({ id: mailboxAccounts.id });
-      return account.id;
+      return (await seedMailboxAccount(db, ORG_B)).id;
     }
 
     afterAll(async () => {
@@ -331,9 +314,8 @@ describe("get_sync_status", () => {
 
     it("is listed once with its real state when it has a sync row", async () => {
       const id = await resetOrgB(true);
-      await db.insert(connectorSyncStates).values({
-        orgId: ORG_B,
-        connector: `mailbox:${id}`,
+      await seedMailboxSync(db, ORG_B, {
+        accountId: id!,
         lastSuccessAt: new Date("2026-07-15T10:00:00Z"),
       });
       const out = await run(ORG_B);
@@ -359,14 +341,7 @@ describe("get_sync_status", () => {
         })),
       );
       expect(caveatCodes(await run(ORG_B))).toEqual([]);
-      await db.insert(mailboxAccounts).values({
-        orgId: ORG_B,
-        preset: "custom",
-        host: "imap.example.test",
-        port: 993,
-        username: "box-user",
-        passwordEncrypted: "encrypted-secret",
-      });
+      await seedMailboxAccount(db, ORG_B);
       const out = await run(ORG_B);
       expect(out.connectors.map((c: any) => [c.kind, c.state])).toEqual([
         ["mailbox", "never_synced"],
@@ -378,22 +353,22 @@ describe("get_sync_status", () => {
 
     it("never lists a leftover row of a deleted mailbox as a second line", async () => {
       const id = await resetOrgB(true);
-      const orphans = Array.from({ length: 25 }, (_, i) => ({
-        orgId: ORG_B,
-        connector: `mailbox:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      const orphanIds = Array.from(
+        { length: 25 },
+        (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      );
+      await seedOrphanMailboxSync(db, ORG_B, orphanIds, {
         lastSuccessAt: new Date("2026-07-15T08:00:00Z"),
         lastError: "auth_failed",
-      }));
-      await db.insert(connectorSyncStates).values(orphans);
+      });
       const none = await run(ORG_B);
       expect(none.connectors.map((c: any) => [c.kind, c.state])).toEqual([
         ["mailbox", "never_synced"],
       ]);
       expect(caveatCodes(none)).toEqual(["never_synced"]);
 
-      await db.insert(connectorSyncStates).values({
-        orgId: ORG_B,
-        connector: `mailbox:${id}`,
+      await seedMailboxSync(db, ORG_B, {
+        accountId: id!,
         lastSuccessAt: new Date("2026-07-15T10:00:00Z"),
       });
       const own = await run(ORG_B);
