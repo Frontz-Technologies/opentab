@@ -70,19 +70,19 @@ const STATEMENT_START = "Rough planning estimate, not tax advice.";
 //     2025-12-31 and 2026-03-15.
 //   profit 3,600.
 //   Year to date: tax 3,600 x 9% = 324.00. EFKA 370.63 x 3 = 1,111.89.
-//     advance 324 x 55% = 178.20. set aside 324 + 1,111.89 = 1,435.89.
+//     advance 324 x 55% = 178.20. set aside 324 + 178.20 + 1,111.89 = 1,614.09.
 //   Full year: revenue 30,000, expenses 12,000, profit 18,000.
 //     tax 10,000 x 9% + 8,000 x 20% = 900 + 1,600 = 2,500.
-//     advance 2,500 x 55% = 1,375. set aside 2,500 + 4,447.56 (370.63 x 12) = 6,947.56.
+//     advance 2,500 x 55% = 1,375. set aside 2,500 + 1,375 + 4,447.56 (370.63 x 12) = 8,322.56.
 //
 // Organisation C (freelancer, category 6, first year, born 1990-05-05):
 //   revenue 12,000, expenses 3,000, profit 9,000.
 //   Year to date: tax 9,000 x 9% = 810. EFKA 685.87 x 3 = 2,057.61.
-//     advance 810 x 27.5% = 222.75 (first year halves the 55%). set aside 810 + 2,057.61 = 2,867.61.
+//     advance 810 x 27.5% = 222.75 (first year halves the 55%). set aside 810 + 222.75 + 2,057.61 = 3,090.36.
 //   Full year: revenue 60,000, expenses 15,000, profit 45,000.
 //     tax 900 + 10,000 x 20% + 10,000 x 26% + 10,000 x 34% + 5,000 x 39%
 //       = 900 + 2,000 + 2,600 + 3,400 + 1,950 = 10,850.
-//     advance 10,850 x 27.5% = 2,983.75. set aside 10,850 + 8,230.44 (685.87 x 12) = 19,080.44.
+//     advance 10,850 x 27.5% = 2,983.75. set aside 10,850 + 2,983.75 + 8,230.44 (685.87 x 12) = 22,064.19.
 describe("get_tax_set_aside", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
@@ -239,7 +239,7 @@ describe("get_tax_set_aside", () => {
       efkaMonths: 3,
       efkaMonthly: 370.63,
       advanceDueNextYear: 178.2,
-      setAsideNow: 1435.89,
+      setAsideNow: 1614.09,
     });
   });
 
@@ -259,7 +259,7 @@ describe("get_tax_set_aside", () => {
       efkaMonths: 12,
       efkaMonthly: 370.63,
       advanceDueNextYear: 1375,
-      setAsideNow: 6947.56,
+      setAsideNow: 8322.56,
     });
   });
 
@@ -273,7 +273,7 @@ describe("get_tax_set_aside", () => {
       efkaMonths: 3,
       efkaMonthly: 685.87,
       advanceDueNextYear: 222.75,
-      setAsideNow: 2867.61,
+      setAsideNow: 3090.36,
     });
     expect(out.scenarios.annualised).toEqual({
       revenue: 60000,
@@ -291,7 +291,7 @@ describe("get_tax_set_aside", () => {
       efkaMonths: 12,
       efkaMonthly: 685.87,
       advanceDueNextYear: 2983.75,
-      setAsideNow: 19080.44,
+      setAsideNow: 22064.19,
     });
   });
 
@@ -390,7 +390,10 @@ describe("get_tax_set_aside", () => {
       expect(n).toBe(cents(n));
     }
     expect(s.taxableIncome).toBe(40000.13);
-    expect(s.setAsideNow).toBe(cents(s.incomeTaxForYear + s.efkaForYear));
+    // The total is the sum of its three lines, in cents.
+    expect(s.setAsideNow).toBe(
+      cents(s.incomeTaxForYear + s.advanceDueNextYear + s.efkaForYear),
+    );
   });
 
   describe("statuses without a tax amount", () => {
@@ -514,6 +517,8 @@ describe("get_tax_set_aside", () => {
       expect(out.taxYear).toBe(2027);
       expect(out.scenarios.yearToDate.incomeTaxForYear).toBe(540);
       expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(270);
+      // 540 + 270 + 260.77 x 12 (3,129.24) = 3,939.24
+      expect(out.scenarios.yearToDate.setAsideNow).toBe(3939.24);
     });
 
     it("does not flag the fallback in the rules year", async () => {
@@ -521,6 +526,43 @@ describe("get_tax_set_aside", () => {
       expect(out.rules.fallback).toBe(false);
       const codes = out.meta.caveats.map((c: { code: string }) => c.code);
       expect(codes).not.toContain("tax_rules_prior_year");
+    });
+
+    it("fits a first-year business, the fallback and both sync caveats in the cap", async () => {
+      const id = "dededede-dede-4ede-8ede-dededededede";
+      await newOrg(id, {
+        entityType: "freelancer",
+        efkaCategory: 1,
+        isFirstYear: true,
+      });
+      // A sync row counts only while its mailbox account exists.
+      const [account] = await db
+        .insert(mailboxAccounts)
+        .values({
+          orgId: id,
+          preset: "custom",
+          host: "imap.example.test",
+          port: 993,
+          username: "box-user",
+          passwordEncrypted: "encrypted-secret",
+        })
+        .returning({ id: mailboxAccounts.id });
+      await db.insert(connectorSyncStates).values({
+        orgId: id,
+        connector: `mailbox:${account.id}`,
+        lastError: "failed",
+      });
+      const out = await run(id, "2027-01-02T12:00:00Z");
+      const codes = out.meta.caveats.map((c: { code: string }) => c.code);
+      expect(codes).toEqual(
+        expect.arrayContaining([
+          "tax_rules_prior_year",
+          "tax_first_year_advance_halved",
+          "never_synced",
+          "sync_error",
+        ]),
+      );
+      expect(codes.length).toBeLessThanOrEqual(16);
     });
 
     it("takes the year from the user's own today", async () => {
@@ -571,6 +613,32 @@ describe("get_tax_set_aside", () => {
     });
   });
 
+  describe("first-year and minimum-income caveats", () => {
+    const codesOf = (out: Record<string, any>) =>
+      out.meta.caveats.map((c: { code: string }) => c.code);
+
+    it("says the advance is halved for a first-year business, not the minimum income", async () => {
+      const codes = codesOf(await run(ORG_C));
+      expect(codes).toContain("tax_first_year_advance_halved");
+      expect(codes).not.toContain("tax_minimum_income_not_modelled");
+    });
+
+    it("keeps the minimum-income caveat when it is not the first year", async () => {
+      const codes = codesOf(await run());
+      expect(codes).toContain("tax_minimum_income_not_modelled");
+      expect(codes).not.toContain("tax_first_year_advance_halved");
+    });
+
+    it("says in the caveat that it applies from the 4th year", async () => {
+      const out = await run();
+      const text = out.meta.caveats.find(
+        (c: { code: string }) => c.code === "tax_minimum_income_not_modelled",
+      ).text;
+      expect(text).toContain("4th year of activity");
+      expect(text).toContain("real tax and advance can be higher");
+    });
+  });
+
   describe("EFKA months in the year to date", () => {
     const ytd = async (now: string, timeZone = "UTC") =>
       (await run(ORG_A, now, {}, timeZone)).scenarios;
@@ -581,7 +649,9 @@ describe("get_tax_set_aside", () => {
       expect(jan.yearToDate.efkaMonths).toBe(1);
       expect(jan.yearToDate.efkaForYear).toBe(370.63);
       expect(jan.yearToDate.setAsideNow).toBe(
-        jan.yearToDate.incomeTaxForYear + 370.63,
+        jan.yearToDate.incomeTaxForYear +
+          jan.yearToDate.advanceDueNextYear +
+          370.63,
       );
       const dec = await ytd("2026-12-31T12:00:00Z");
       expect(dec.yearToDate.efkaMonths).toBe(12);
@@ -617,7 +687,8 @@ describe("get_tax_set_aside", () => {
       expect(early.scenarios.yearToDate.setAsideNow).toBe(521.54);
       // 6,000 sold on day 60 scales to 6,000 x 365 / 60 = 36,500. Tax:
       // 900 + 2,000 + 2,600 + 6,500 x 34% (2,210) = 7,710. EFKA category 1
-      // is 260.77 x 12 = 3,129.24. Set aside 7,710 + 3,129.24 = 10,839.24.
+      // is 260.77 x 12 = 3,129.24. Advance 7,710 x 55% = 4,240.50.
+      // Set aside 7,710 + 4,240.50 + 3,129.24 = 15,079.74.
       const client = await addContact(db, id, "Client 7");
       await addInvoice(db, {
         orgId: id,
@@ -630,7 +701,7 @@ describe("get_tax_set_aside", () => {
       expect(day60.scenarios.annualisedUnavailable).toBeNull();
       expect(day60.scenarios.annualised.revenue).toBe(36500);
       expect(day60.scenarios.annualised.incomeTaxForYear).toBe(7710);
-      expect(day60.scenarios.annualised.setAsideNow).toBe(10839.24);
+      expect(day60.scenarios.annualised.setAsideNow).toBe(15079.74);
     });
 
     it("counts days with the leap year", () => {

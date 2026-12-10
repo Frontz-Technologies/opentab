@@ -54,7 +54,9 @@ export const CAVEAT_TEXT = {
   tax_set_aside_not_tracked:
     "OpenTab does not know how much money has already been set aside.",
   tax_minimum_income_not_modelled:
-    "The minimum income the tax office presumes for the self-employed is not modelled, so with a low profit the real tax can be higher.",
+    "The minimum income the tax office presumes for the self-employed applies from the 4th year of activity. It is not modelled, so with a low profit the real tax and advance can be higher.",
+  tax_first_year_advance_halved:
+    "Next year's advance is halved because this is set as the first year of business. Only the first year with business income gets this; after that the full advance is due.",
   tax_contributions_double_counted:
     "Social security contributions that were also entered as expenses are counted twice.",
 } as const;

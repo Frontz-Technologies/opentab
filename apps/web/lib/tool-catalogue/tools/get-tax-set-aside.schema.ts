@@ -26,9 +26,9 @@ const scenario = z.object({
   /** Monthly contributions counted: months begun so far, or 12. */
   efkaMonths: z.number().int().min(1).max(12),
   efkaMonthly: z.number(),
-  /** Next year's advance on this year's tax. Shown, never added to setAsideNow. */
+  /** Next year's advance on this year's tax. Also part of setAsideNow. */
   advanceDueNextYear: z.number(),
-  /** incomeTaxForYear + efkaForYear (the EFKA of efkaMonths). */
+  /** incomeTaxForYear + advanceDueNextYear + efkaForYear (the EFKA of efkaMonths). */
   setAsideNow: z.number(),
 });
 

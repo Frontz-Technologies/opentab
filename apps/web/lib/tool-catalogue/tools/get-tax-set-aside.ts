@@ -58,6 +58,22 @@ const ESTIMATE_CAVEATS: CaveatCode[] = [
   "supplier_credit_notes_partial",
 ];
 
+/**
+ * A first-year business gets the halved-advance caveat in place of the
+ * minimum-income one (the minimum income applies from the 4th year), so the
+ * list never grows.
+ */
+function estimateCaveats(firstYear: boolean, fallback: boolean): CaveatCode[] {
+  return [
+    ...ESTIMATE_CAVEATS.map((c) =>
+      firstYear && c === "tax_minimum_income_not_modelled"
+        ? ("tax_first_year_advance_halved" as const)
+        : c,
+    ),
+    ...(fallback ? ["tax_rules_prior_year" as const] : []),
+  ];
+}
+
 async function readSettings(ctx: ToolContext) {
   const [org] = await (ctx.db ?? defaultDb)
     .select({ taxSettings: organisations.taxSettings })
@@ -73,7 +89,7 @@ export const getTaxSetAside = defineCatalogueTool({
     "A rough estimate of the income tax and social security (EFKA) to set aside for the current calendar year. " +
     "It is an estimate, not tax advice: always say so, with the figure. Quote statement and read meta.caveats before giving a number; never say 'you owe'. " +
     "yearToDate is what is recorded from 1 January to today. scenarios.yearToDate taxes only that; scenarios.annualised scales it to a full year and is null early in the year. " +
-    "setAsideNow is income tax plus EFKA for the efkaMonths counted (months begun so far in yearToDate, 12 in annualised); efkaForYear covers only those months; advanceDueNextYear is shown but not included. " +
+    "setAsideNow is income tax plus advanceDueNextYear plus EFKA for the efkaMonths counted (months begun so far in yearToDate, 12 in annualised); efkaForYear covers only those months; advanceDueNextYear is also shown on its own. " +
     "Only status ok has tax amounts: for another status say why (note, missingSettings) and give no amount. " +
     "If rules.fallback is true, the rules of rules.year are used for taxYear: say which year's rules the figure is based on. " +
     describeBasis(REVENUE_BASIS),
@@ -140,10 +156,7 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
     const caveats: CaveatCode[] = scenarios
-      ? [
-          ...ESTIMATE_CAVEATS,
-          ...(fallback ? ["tax_rules_prior_year" as const] : []),
-        ]
+      ? estimateCaveats(settings.isFirstYear === true, fallback)
       : [
           "tax_income_basis",
           "tax_expenses_all",
