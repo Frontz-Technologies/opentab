@@ -1,7 +1,9 @@
 import {
+  GREEK_INCOME_TAX_BRACKETS_2025,
   GREEK_INCOME_TAX_BRACKETS_2026,
   GREEK_CORPORATE_TAX,
   GREEK_EFKA_2026,
+  greekAdvanceRate,
 } from "@/lib/country/providers/gr";
 import type {
   TaxProjectionInput,
@@ -24,6 +26,9 @@ function getAge(birthDate: string, atDate: Date): number {
 
 type IncomeTaxBracket = (typeof GREEK_INCOME_TAX_BRACKETS_2026)[number];
 
+const RULES_YEAR = 2026;
+const FIRST_SUPPORTED_YEAR = 2025;
+
 function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
   if (age === null) return bracket.rate;
   // Under 25: first two brackets (0-10000 and 10001-20000) at 0%
@@ -36,11 +41,12 @@ function getBracketRate(bracket: IncomeTaxBracket, age: number | null): number {
 function sumBracketTax(
   taxableIncome: number,
   age: number | null,
+  brackets: IncomeTaxBracket[],
 ): { incomeTax: number; bracketBreakdown: BracketBreakdown[] } {
   let incomeTax = 0;
   let taxed = 0;
   const bracketBreakdown: BracketBreakdown[] = [];
-  for (const bracket of GREEK_INCOME_TAX_BRACKETS_2026) {
+  for (const bracket of brackets) {
     if (taxed >= taxableIncome) break;
     const bracketCeiling =
       bracket.max === Infinity ? taxableIncome : bracket.max;
@@ -69,17 +75,31 @@ export function calculateGreekTax(
     input.annualRevenue - input.deductibleExpenses,
   );
 
+  const taxYear = input.taxYear ?? RULES_YEAR;
+  if (taxYear < FIRST_SUPPORTED_YEAR) {
+    throw new Error(`No Greek tax rules for tax year ${taxYear}`);
+  }
+
   let incomeTax: number;
   let dividendTax: number | null = null;
   let bracketBreakdown: BracketBreakdown[];
 
   if (input.entityType === "freelancer") {
-    // Progressive brackets
-    const age = input.birthDate
-      ? getAge(input.birthDate, new Date(new Date().getFullYear(), 11, 31))
-      : null;
+    // Progressive brackets. The 2025 scale has no youth bands.
+    const age =
+      input.birthDate && taxYear >= RULES_YEAR
+        ? getAge(input.birthDate, new Date(new Date().getFullYear(), 11, 31))
+        : null;
+    const brackets =
+      taxYear === 2025
+        ? GREEK_INCOME_TAX_BRACKETS_2025
+        : GREEK_INCOME_TAX_BRACKETS_2026;
 
-    ({ incomeTax, bracketBreakdown } = sumBracketTax(taxableIncome, age));
+    ({ incomeTax, bracketBreakdown } = sumBracketTax(
+      taxableIncome,
+      age,
+      brackets,
+    ));
   } else {
     // Corporate: IKE, EPE, AE
     incomeTax =
@@ -96,9 +116,13 @@ export function calculateGreekTax(
     ];
   }
 
-  const prepaymentRate = input.isFirstYear
-    ? GREEK_CORPORATE_TAX.prepaymentFirstYear
-    : GREEK_CORPORATE_TAX.prepaymentRate;
+  // A freelancer's first year pays half the advance rate of that year.
+  const prepaymentRate =
+    input.entityType === "freelancer"
+      ? greekAdvanceRate(taxYear) * (input.isFirstYear ? 0.5 : 1)
+      : input.isFirstYear
+        ? GREEK_CORPORATE_TAX.prepaymentFirstYear
+        : GREEK_CORPORATE_TAX.prepaymentRate;
   const taxPrepayment = Math.round(incomeTax * prepaymentRate * 100) / 100;
 
   const efkaCategories = GREEK_EFKA_2026.selfEmployed.categories;

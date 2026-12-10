@@ -76,11 +76,11 @@ const STATEMENT_START = "Rough planning estimate, not tax advice.";
 // Organisation C (freelancer, category 6, first year, born 1990-05-05):
 //   revenue 12,000, expenses 3,000, profit 9,000.
 //   Year to date: tax 9,000 x 9% = 810. EFKA 685.87 x 3 = 2,057.61.
-//     advance 810 x 50% = 405. set aside 810 + 2,057.61 = 2,867.61.
+//     advance 810 x 27.5% = 222.75 (first year halves the 55%). set aside 810 + 2,057.61 = 2,867.61.
 //   Full year: revenue 60,000, expenses 15,000, profit 45,000.
 //     tax 900 + 10,000 x 20% + 10,000 x 26% + 10,000 x 34% + 5,000 x 39%
 //       = 900 + 2,000 + 2,600 + 3,400 + 1,950 = 10,850.
-//     advance 10,850 x 50% = 5,425. set aside 10,850 + 8,230.44 (685.87 x 12) = 19,080.44.
+//     advance 10,850 x 27.5% = 2,983.75. set aside 10,850 + 8,230.44 (685.87 x 12) = 19,080.44.
 describe("get_tax_set_aside", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
@@ -270,7 +270,7 @@ describe("get_tax_set_aside", () => {
       efkaForYear: 2057.61,
       efkaMonths: 3,
       efkaMonthly: 685.87,
-      advanceDueNextYear: 405,
+      advanceDueNextYear: 222.75,
       setAsideNow: 2867.61,
     });
     expect(out.scenarios.annualised).toEqual({
@@ -288,7 +288,7 @@ describe("get_tax_set_aside", () => {
       efkaForYear: 8230.44,
       efkaMonths: 12,
       efkaMonthly: 685.87,
-      advanceDueNextYear: 5425,
+      advanceDueNextYear: 2983.75,
       setAsideNow: 19080.44,
     });
   });
@@ -483,6 +483,24 @@ describe("get_tax_set_aside", () => {
       expect(d.indexOf("If rules.fallback")).toBeGreaterThan(
         d.indexOf("Only status ok has tax amounts"),
       );
+    });
+
+    it("uses the 50% advance rate in tax year 2027", async () => {
+      const id = "88888888-8888-4888-8888-888888888888";
+      await newOrg(id, { entityType: "freelancer", efkaCategory: 1 });
+      const client = await addContact(db, id, "Client 8");
+      await addInvoice(db, {
+        orgId: id,
+        contactId: client,
+        issueDate: "2027-03-01",
+        status: S.SENT,
+        total: "6000.00",
+      });
+      // Tax on 6,000: 6,000 x 9% = 540. Advance 540 x 50% = 270 (2026: 297).
+      const out = await run(id, "2027-12-31T12:00:00Z");
+      expect(out.taxYear).toBe(2027);
+      expect(out.scenarios.yearToDate.incomeTaxForYear).toBe(540);
+      expect(out.scenarios.yearToDate.advanceDueNextYear).toBe(270);
     });
 
     it("does not flag the fallback in the rules year", async () => {

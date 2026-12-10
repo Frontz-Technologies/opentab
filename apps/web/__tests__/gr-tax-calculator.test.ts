@@ -225,16 +225,68 @@ describe("calculateGreekTax", () => {
       // incomeTax = 900, prepayment = 900 * 0.55 = 495
       expect(result.taxPrepayment).toBe(495);
     });
+  });
 
-    it("uses 50% for first year", () => {
-      const result = calculateGreekTax(
-        makeInput({
-          annualRevenue: 10000,
-          isFirstYear: true,
-        }),
+  describe("tax year", () => {
+    const base = { annualRevenue: 18000 };
+
+    it("advance is 55% in 2026", () => {
+      // 10000 x 9% + 8000 x 20% = 2500; 2500 x 0.55 = 1375
+      const r = calculateGreekTax(makeInput({ ...base, taxYear: 2026 }));
+      expect(r.incomeTax).toBe(2500);
+      expect(r.taxPrepayment).toBe(1375);
+    });
+
+    it("advance is 50% in 2027", () => {
+      // 2500 x 0.50 = 1250
+      const r = calculateGreekTax(makeInput({ ...base, taxYear: 2027 }));
+      expect(r.taxPrepayment).toBe(1250);
+    });
+
+    it("first year halves the advance in 2026", () => {
+      // 2500 x 0.55 x 0.5 = 687.5
+      const r = calculateGreekTax(
+        makeInput({ ...base, taxYear: 2026, isFirstYear: true }),
       );
-      // incomeTax = 900, prepayment = 900 * 0.50 = 450
-      expect(result.taxPrepayment).toBe(450);
+      expect(r.taxPrepayment).toBe(687.5);
+    });
+
+    it("first year halves the advance in 2027", () => {
+      // 2500 x 0.50 x 0.5 = 625
+      const r = calculateGreekTax(
+        makeInput({ ...base, taxYear: 2027, isFirstYear: true }),
+      );
+      expect(r.taxPrepayment).toBe(625);
+    });
+
+    it("defaults to 2026", () => {
+      // 2500 x 0.55 = 1375
+      expect(calculateGreekTax(makeInput(base)).taxPrepayment).toBe(1375);
+    });
+
+    it("2025 scale gives 13,900 on 50,000", () => {
+      // 900 + 2200 + 2800 + 3600 + 4400 = 13900. The 2026 scale gives 12800.
+      const r2025 = calculateGreekTax(makeInput({ taxYear: 2025 }));
+      expect(r2025.incomeTax).toBe(13900);
+      expect(calculateGreekTax(makeInput({ taxYear: 2026 })).incomeTax).toBe(
+        12800,
+      );
+    });
+
+    it("2025 has no youth discount", () => {
+      // 900 + 2200 + 2800 = 5900, whatever the birth date
+      const input = { annualRevenue: 30000, taxYear: 2025 };
+      const young = calculateGreekTax(
+        makeInput({ ...input, birthDate: "2002-06-15" }),
+      );
+      expect(young.incomeTax).toBe(5900);
+      expect(young.incomeTax).toBe(
+        calculateGreekTax(makeInput(input)).incomeTax,
+      );
+    });
+
+    it("a year before 2025 is an error", () => {
+      expect(() => calculateGreekTax(makeInput({ taxYear: 2024 }))).toThrow();
     });
   });
 

@@ -117,6 +117,7 @@ export const getTaxSetAside = defineCatalogueTool({
             entityType: "freelancer",
             efkaCategory: settings.efkaCategory ?? 1,
             isFirstYear: settings.isFirstYear ?? false,
+            taxYear,
           }),
           r,
           e,
