@@ -2,7 +2,7 @@
 // invoices, and "Ask about this" opening the chat with a question that is not
 // sent. The server answers from a scripted mock model, so no key is real.
 import type { Account } from "./fixtures";
-import { expect, goReady, test } from "./fixtures";
+import { expect, goReady, reloadHydrated, test } from "./fixtures";
 import {
   chooseSelectOption,
   createContact,
@@ -81,7 +81,7 @@ test("a new account sees no tax or VAT figure, only why", async ({
 // shows after a save and a reload. VAT is set to registered, so the VAT tool
 // does not fall back to "detected from your invoices".
 async function seedGreekFreelancer(page: Page) {
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   const taxId = page.locator('input[name="taxId"]:visible');
   await taxId.fill("EL123456789");
   await taxId.blur();
@@ -92,7 +92,7 @@ async function seedGreekFreelancer(page: Page) {
     await expect(page.getByText("Changes saved successfully")).toBeVisible();
   };
   await save();
-  await page.reload();
+  await reloadHydrated(page);
   await chooseSelectOption(
     page,
     page
