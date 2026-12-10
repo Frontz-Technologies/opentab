@@ -65,7 +65,7 @@ export class MyDataClient {
   ): Promise<MyDataReply> {
     const res = await safeFetch(endpoint, {
       method,
-      headers: this.getHeaders(),
+      headers: { ...this.getHeaders(), "Accept-Encoding": "identity" },
       body,
       maxRedirects: 0,
       allowListedHosts: true,

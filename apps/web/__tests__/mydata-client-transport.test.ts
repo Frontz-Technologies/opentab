@@ -91,6 +91,7 @@ describe("myDATA client transport", () => {
       expect(firstSeen[0].headers["ocp-apim-subscription-key"]).toBe(
         "dummy-key",
       );
+      expect(firstSeen[0].headers["accept-encoding"]).toBe("identity");
     });
 
     it("does not follow a redirect to another origin, so no key header reaches it", async () => {
