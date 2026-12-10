@@ -1028,6 +1028,7 @@
     "directSubmissionOff": "Direct submission to the tax system is turned off for this deployment.",
     "sendCheckFailed": "Could not check with the tax authority whether this invoice was already sent, so nothing was sent. Try again later.",
     "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
+    "sendAlreadyConfirmed": "This invoice is already confirmed with the tax authority, so nothing was sent.",
     "issueCreditNote": "Issue Credit Note",
     "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
   },

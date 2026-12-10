@@ -7,7 +7,11 @@ import {
 } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { SEND_CHECK_FAILED_CODE, SEND_IN_PROGRESS_CODE } from "@/lib/config";
+import {
+  SEND_ALREADY_CONFIRMED_CODE,
+  SEND_CHECK_FAILED_CODE,
+  SEND_IN_PROGRESS_CODE,
+} from "@/lib/config";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
   SEND_UNCLEAR_CODE,
@@ -225,6 +229,30 @@ export async function openAttempt(args: {
 > {
   const { integration, orgId, invoiceId } = args;
   const kind = integration.kind;
+  // A confirmed invoice is never sent again, whatever came after it.
+  const [confirmed] = await db
+    .select({ id: submissions.id })
+    .from(submissions)
+    .where(
+      and(
+        eq(submissions.orgId, orgId),
+        eq(submissions.invoiceId, invoiceId),
+        eq(submissions.kind, kind),
+        eq(submissions.status, STATUS.CONFIRMED),
+      ),
+    )
+    .limit(1);
+  if (confirmed) {
+    log.info("send refused: already confirmed", { invoiceId, kind });
+    return {
+      done: {
+        kind,
+        ok: false,
+        errorCode: SEND_ALREADY_CONFIRMED_CODE,
+        error: "This invoice is already confirmed",
+      },
+    };
+  }
   const gate = integration.findSent
     ? await gateRetry(orgId, invoiceId, kind)
     : ({ action: "send" } as const);

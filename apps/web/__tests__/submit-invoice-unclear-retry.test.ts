@@ -324,6 +324,34 @@ describe("Retry after an unclear send", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("an already confirmed invoice is refused: nothing sent, no new row", async () => {
+    const inv = await invoiceWith({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000200",
+    });
+    // A newer failed row from another tab must not reopen the send.
+    await db()
+      .insert(submissions)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "mydata",
+        invoiceId: inv.id,
+        status: STATUS.FAILED,
+        attemptCount: 1,
+        errorCode: "HTTP_400",
+        responseJson: { xml: "<x/>" },
+      });
+    const before = await rows(inv.id);
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_ALREADY_CONFIRMED" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(await rows(inv.id)).toHaveLength(before.length);
+  });
+
   it("another organisation's invoice is not found and not checked", async () => {
     const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
     const results = await submitInvoiceThroughPlugins(inv.id, org(otherOrgId));
