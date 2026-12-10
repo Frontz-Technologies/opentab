@@ -17,6 +17,7 @@ import {
   onMydataCredentialsSaved,
 } from "@/lib/country/providers/gr/integrations/mydata";
 import { createLogger } from "@/lib/logging";
+import { MYDATA_SETTINGS_PATH } from "./paths";
 import { throttleTestConnection } from "@/lib/country/test-connection-throttle";
 
 const log = createLogger("country-integration-credentials");
@@ -133,7 +134,7 @@ export async function saveMyDataCredentials(formData: FormData) {
   // Never throws: Redis down must not fail the save.
   await onMydataCredentialsSaved(session.org.id);
 
-  revalidatePath("/settings/mydata");
+  revalidatePath(MYDATA_SETTINGS_PATH);
   return { success: true };
 }
 
@@ -209,7 +210,7 @@ export async function deleteMyDataCredentials() {
 
   await onMydataCredentialsRemoved(session.org.id);
 
-  revalidatePath("/settings/mydata");
+  revalidatePath(MYDATA_SETTINGS_PATH);
   return { success: true };
 }
 
