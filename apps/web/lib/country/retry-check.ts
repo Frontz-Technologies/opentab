@@ -85,7 +85,11 @@ export async function gateRetry(
 
   const claimed = await db
     .update(submissions)
-    .set({ status: STATUS.PENDING, updatedAt: sql`now()` })
+    .set({
+      status: STATUS.PENDING,
+      createdAt: sql`now()`,
+      updatedAt: sql`now()`,
+    })
     .where(
       and(
         eq(submissions.id, last.id),

@@ -167,6 +167,18 @@ describe("findSent", () => {
     );
   });
 
+  it("adds the document type to a found MARK", async () => {
+    findSentInvoiceMock.mockResolvedValue({
+      state: "found",
+      externalId: "400000000001",
+    });
+    expect(await MydataIntegration.findSent!(input())).toEqual({
+      state: "found",
+      externalId: "400000000001",
+      documentType: "2.2",
+    });
+  });
+
   it("is not_found without a tax ID and unknown when credentials do not decrypt", async () => {
     expect(
       await MydataIntegration.findSent!(input({ orgTaxId: null })),

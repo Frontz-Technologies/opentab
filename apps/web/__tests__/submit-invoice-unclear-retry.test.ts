@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
@@ -252,6 +252,15 @@ describe("Retry after an unclear send", () => {
     await submitInvoiceThroughPlugins(inv.id, org());
     expect(findSent).toHaveBeenCalledTimes(1);
     expect(submit).not.toHaveBeenCalled();
+    // The confirmed row is the newest attempt, so the invoice page shows it
+    // and the next click sends nothing blind.
+    const [newest] = await db()
+      .select()
+      .from(submissions)
+      .where(eq(submissions.invoiceId, inv.id))
+      .orderBy(desc(submissions.createdAt))
+      .limit(1);
+    expect(newest.status).toBe(STATUS.CONFIRMED);
   });
 
   it("AC-7: two clicks at once make one check and at most one send", async () => {
