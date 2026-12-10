@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { getTranslations } from "next-intl/server";
 import { generateMyDataQR } from "@/lib/country";
 
@@ -13,7 +14,8 @@ export async function MydataQr({ qrUrl }: { qrUrl: string | null }) {
   return (
     <div className="flex items-center gap-3">
       <div className="rounded-lg bg-white p-2">
-        <img
+        <Image
+          unoptimized
           src={dataUrl}
           alt={t("mydataQrAlt")}
           width={128}
