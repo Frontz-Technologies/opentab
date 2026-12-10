@@ -48,7 +48,6 @@ const LEGACY_SPECS = [
   "48-documents-unread-mail.spec.ts",
   "48-mydata-sync-controls.spec.ts",
   "50-mcp-flow.spec.ts",
-  "51-chat-tool-results.spec.ts",
   "51-greek-label-font.spec.ts",
   "52-mydata-credit-notes.spec.ts",
   "52-phone-layout.spec.ts",

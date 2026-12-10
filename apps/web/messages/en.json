@@ -369,6 +369,26 @@
     "marginLabel": "{value}% margin",
     "comparedWith": "vs same dates last year",
     "comparedWithSoFar": "vs same dates last year, period not over yet",
+    "widgets": {
+      "ask": "Ask about this",
+      "error": "Could not load this widget",
+      "lastSynced": "Last synced {time}",
+      "basedOnEntered": "Based on what you entered",
+      "revenue": {
+        "title": "Revenue",
+        "period": "Year to date",
+        "comparison": "{total} last year",
+        "noComparison": "Nothing to compare",
+        "comparedWith": "vs {start} – {end}",
+        "question": "How is my revenue this year so far compared with the same dates last year?"
+      },
+      "unpaid": {
+        "title": "Unpaid invoices",
+        "period": "Now",
+        "overdue": "{count, plural, =0 {Nothing overdue} other {# overdue}} ({total})",
+        "question": "Which invoices are unpaid, and which of them are overdue?"
+      }
+    },
     "insights": {
       "overdueTitle": "{count, plural, one {# overdue invoice} other {# overdue invoices}}",
       "overdueDescription": "{amount} is past due.",
@@ -1821,6 +1841,23 @@
       "unmatchedTitle": "Documents to check",
       "unavailable": "{count, plural, one {# issued document from the tax office has no file available. There is nothing to add for it.} other {# issued documents from the tax office have no file available. There is nothing to add for them.}}",
       "unnamed": "Unnamed document"
+    },
+    "scorecard": {
+      "title": "Documents scorecard",
+      "empty": "No expenses yet in the last 6 months. Documents that arrive from your tax authority or mailbox show up here.",
+      "month": "Month",
+      "arrived": "Arrived by themselves",
+      "entered": "Entered by you",
+      "share": "Share",
+      "open": "Still open",
+      "arrivedOf": "{arrived} of {total}",
+      "streak": "{count, plural, one {# month} other {# months}} in a row with at least one document that arrived by itself and none missing its file (the last 5 completed months are checked).",
+      "openFlags": "{count, plural, one {# open flag} other {# open flags}} not tied to a month. See Documents.",
+      "arrivedHelp": "Arrived by themselves: expenses created from a tax authority or mailbox document. Recurring expenses are left out.",
+      "enteredHelp": "Entered by you: expenses typed in, uploaded or forwarded by you.",
+      "shareHelp": "Share: documents that arrived by themselves divided by all expenses of the month. A dash means no expenses.",
+      "openHelp": "Still open: items to do as of today, the same list as the Documents page.",
+      "inProgressHelp": "* The month in progress. It does not count toward the streak."
     },
     "section": {
       "issued": "Issued",
