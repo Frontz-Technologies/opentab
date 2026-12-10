@@ -40,6 +40,10 @@ vi.mock("@/lib/session", () => ({
 
 import { getPnlReport } from "@/app/(app)/reports/actions";
 import { getCountryProvider } from "@/lib/country";
+import en from "../messages/en.json";
+import el from "../messages/el.json";
+import es from "../messages/es.json";
+import { CAVEAT_TEXT } from "@/lib/tool-catalogue/meta";
 import { getTaxSetAside } from "@/lib/tool-catalogue/tools/get-tax-set-aside";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import {
@@ -340,6 +344,20 @@ describe("get_tax_set_aside", () => {
         "no_connectors",
       ]),
     );
+  });
+
+  it("words the EFKA caveat by months counted, not by 12, in every language", () => {
+    const texts = [
+      CAVEAT_TEXT.tax_efka_not_deducted,
+      en.ai.tool.card.caveat.tax_efka_not_deducted,
+      el.ai.tool.card.caveat.tax_efka_not_deducted,
+      es.ai.tool.card.caveat.tax_efka_not_deducted,
+      en.settings.efkaCategoryHelp,
+      el.settings.efkaCategoryHelp,
+      es.settings.efkaCategoryHelp,
+    ];
+    for (const text of texts)
+      expect(text).not.toMatch(/times 12|επί 12|por 12/);
   });
 
   it("rounds every amount it returns to cents", () => {

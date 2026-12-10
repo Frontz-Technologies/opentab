@@ -596,7 +596,7 @@
     "entityAe": "Corporation (AE)",
     "efkaCategory": "Social security (EFKA) category",
     "efkaCategoryOption": "Category {level}: {amount} a month",
-    "efkaCategoryHelp": "The estimate uses this monthly amount times 12.",
+    "efkaCategoryHelp": "The estimate uses this monthly amount for each month begun this year, and for 12 months in the full-year scenario.",
     "firstYear": "First year of business",
     "address": "Address",
     "contact": "Contact",

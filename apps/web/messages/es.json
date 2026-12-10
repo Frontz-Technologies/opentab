@@ -596,7 +596,7 @@
     "entityAe": "Sociedad anónima (AE)",
     "efkaCategory": "Categoría de seguridad social (EFKA)",
     "efkaCategoryOption": "Categoría {level}: {amount} al mes",
-    "efkaCategoryHelp": "La estimación usa este importe mensual por 12.",
+    "efkaCategoryHelp": "La estimación usa este importe mensual por cada mes iniciado este año, y durante 12 meses en el escenario del año completo.",
     "firstYear": "Primer año de actividad",
     "address": "Dirección",
     "contact": "Contacto",

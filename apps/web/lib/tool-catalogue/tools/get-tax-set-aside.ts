@@ -73,7 +73,7 @@ export const getTaxSetAside = defineCatalogueTool({
     "A rough estimate of the income tax and social security (EFKA) to set aside for the current calendar year. " +
     "It is an estimate, not tax advice: always say so, with the figure. Quote statement and read meta.caveats before giving a number; never say 'you owe'. " +
     "yearToDate is what is recorded from 1 January to today. scenarios.yearToDate taxes only that; scenarios.annualised scales it to a full year and is null early in the year. " +
-    "setAsideNow is income tax plus EFKA for the efkaMonths counted (months begun so far in yearToDate, 12 in annualised); advanceDueNextYear is shown but not included. " +
+    "setAsideNow is income tax plus EFKA for the efkaMonths counted (months begun so far in yearToDate, 12 in annualised); efkaForYear covers only those months; advanceDueNextYear is shown but not included. " +
     "Only status ok has tax amounts: for another status say why (note, missingSettings) and give no amount. " +
     "If rules.fallback is true, the rules of rules.year are used for taxYear: say which year's rules the figure is based on. " +
     describeBasis(REVENUE_BASIS),
