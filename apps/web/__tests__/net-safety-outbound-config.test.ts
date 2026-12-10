@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assertOutboundConfig,
   checkOutboundConfigOrExit,
@@ -120,15 +120,62 @@ describe("assertOutboundConfig", () => {
     }
   });
 
-  it("runs at startup in the web app and the worker", () => {
-    const root = path.resolve(__dirname, "..");
-    const call = {
-      "instrumentation.ts": "checkOutboundConfigOrExit()",
-      "worker.ts": "assertOutboundConfig()",
-    };
-    for (const [file, text] of Object.entries(call)) {
-      expect(fs.readFileSync(path.join(root, file), "utf-8")).toContain(text);
-    }
+  describe("web boot (instrumentation register)", () => {
+    const KEYS = [
+      "NEXT_RUNTIME",
+      "ENCRYPTION_KEY",
+      "SENTRY_DSN",
+      NAME,
+      "OUTBOUND_ALLOWED_HOSTS",
+    ];
+    const saved: Record<string, string | undefined> = {};
+
+    beforeEach(() => {
+      for (const k of KEYS) saved[k] = process.env[k];
+      process.env.NEXT_RUNTIME = "nodejs";
+      process.env.ENCRYPTION_KEY = "a".repeat(64);
+      delete process.env.SENTRY_DSN;
+      delete process.env.OUTBOUND_ALLOWED_HOSTS;
+      delete process.env[NAME];
+      vi.spyOn(console, "info").mockImplementation(() => undefined);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      for (const k of KEYS) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+      vi.restoreAllMocks();
+    });
+
+    it("exits when an override is not listed and starts when it is", async () => {
+      const exit = vi
+        .spyOn(process, "exit")
+        .mockImplementation((() => undefined) as never);
+      const { register } = await import("@/instrumentation");
+
+      process.env[NAME] = "http://fake.test:8081";
+      await register();
+      expect(exit).toHaveBeenCalledWith(1);
+
+      exit.mockClear();
+      process.env.OUTBOUND_ALLOWED_HOSTS = "fake.test:8081";
+      await register();
+      expect(exit).not.toHaveBeenCalled();
+    });
+  });
+
+  it("runs before any job in the worker", () => {
+    const source = fs
+      .readFileSync(path.resolve(__dirname, "..", "worker.ts"), "utf-8")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("//"))
+      .join("\n");
+    const check = source.indexOf("assertOutboundConfig()");
+    expect(check).toBeGreaterThan(-1);
+    expect(source.indexOf("new Worker(")).toBeGreaterThan(check);
+    expect(source.indexOf("new Queue(")).toBeGreaterThan(check);
   });
 
   it("exits with code 1 on a bad web boot and not on a good one", () => {
