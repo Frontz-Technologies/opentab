@@ -73,6 +73,15 @@ const METADATA_ADDRESSES = new Set([
   "168.63.129.16",
 ]);
 
+/** `isMetadataAddress` for a string; exported so a test can reach it. */
+export function isMetadataIp(ip: string): boolean {
+  try {
+    return isMetadataAddress(ipaddr.parse(ip));
+  } catch {
+    return false;
+  }
+}
+
 /** A known metadata endpoint: never reachable, in any mode. */
 function isMetadataAddress(addr: ipaddr.IPv4 | ipaddr.IPv6): boolean {
   if (METADATA_ADDRESSES.has(addr.toString())) return true;

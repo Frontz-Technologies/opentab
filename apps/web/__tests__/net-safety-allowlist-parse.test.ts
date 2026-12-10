@@ -6,6 +6,23 @@ import {
   outboundAllowlist,
   parseAllowlist,
 } from "@/lib/net-safety/allowlist";
+import { isMetadataIp } from "@/lib/net-safety/assert-public-address";
+
+describe("isMetadataIp", () => {
+  it.each(["64:ff9b:1::a9fe:a9fe", "64:ff9b:1:ffff::1", "fd00:ec2::254"])(
+    "treats %s as a blocked range",
+    (ip) => {
+      expect(isMetadataIp(ip)).toBe(true);
+    },
+  );
+
+  it.each(["2001:db8::1", "64:ff9b:2::1", "8.8.8.8", "not an ip"])(
+    "does not block %s by this check",
+    (ip) => {
+      expect(isMetadataIp(ip)).toBe(false);
+    },
+  );
+});
 
 describe("parseAllowlist", () => {
   it.each([undefined, "", " , "])("gives an empty list for %j", (raw) => {
