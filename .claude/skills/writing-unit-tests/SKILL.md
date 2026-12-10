@@ -20,13 +20,22 @@ Read `references/tdd.md` before writing tests.
 - `apps/web` tests go in `apps/web/__tests__/` (glob `__tests__/**/*.test.{ts,tsx}`). Group tests in a subfolder by area, for example `cross-org/`, `jobs/`, `ai/` or `import/`. Name files kebab-case ending `.test.ts`. React component tests are `.test.tsx` and start with `// @vitest-environment jsdom`.
 - Db package tests go in `packages/db/src/__tests__/`, one file per entity (`products.test.ts`), plus `schema.test.ts` for structural checks.
 - Import app code with the `@/` alias. Import db helpers from `@opentab/db/test-utils` and `@opentab/db/schema`. Vitest globals are on, but existing tests import `describe`, `it`, `expect` and `vi` from `"vitest"`. Do the same.
-- Repo-guard tests check docs and config against the repo: `apps/web/__tests__/env-samples.test.ts` and `apps/web/__tests__/docs-references.test.ts`. Read them before adding a new guard.
+- Repo-guard tests check docs, config and code against the repo. Read the one that fails before you edit it, and never loosen it to get green. Read them before adding a new guard.
+  - `docs-references.test.ts`: files and pnpm scripts named in the docs and skills exist.
+  - `env-samples.test.ts`: every env var allow-listed in `turbo.json` is in a sample env file.
+  - `route-literals-exist.test.ts`: every literal path in `revalidatePath` or `redirect` has a page.
+  - `e2e-controls-hydrated.test.tsx`: the `controlsHydrated` check in `e2e/hydration.ts` waits for controls to hydrate.
+  - `pr-evidence.test.ts`: the rules of `scripts/pr-evidence-lib.mjs` (the PR evidence table).
 
 ## Database tests with PGlite
 
 - `createTestDb()` in `packages/db/src/test-utils.ts` returns `{ db, teardown }`. It starts an in-process PGlite and builds the schema from the raw SQL in `pushSchema()`, not from the Drizzle schema. A new table or column must be added there too (see the changing-db-schema skill).
 - Pattern: `createTestDb` in `beforeAll`, insert organisations (and users if needed), `teardown` in `afterAll`. Examples: `packages/db/src/__tests__/products.test.ts`, `apps/web/__tests__/cross-org/assert-row-in-org.test.ts`.
 - To run a server action against the test db, mock `@/lib/db` so its `db` getter returns a holder object (created with `vi.hoisted`). Also mock `@/lib/session` (`getSession`) and `next/cache` (`revalidatePath`). Import the action after the `vi.mock` calls. Example: `apps/web/__tests__/cross-org/products.test.ts`.
+
+### Mailbox sync rows
+
+Seed a `mailbox:<id>` sync row with `seedMailboxSync(db, orgId, options)` from `apps/web/__tests__/helpers/mailbox-sync.ts`. It inserts the mailbox account and the sync row together. The sync status counts such a row only while its account exists, so a row inserted without the account is ignored and the test silently checks `no_connectors`. A `no-restricted-syntax` rule for `__tests__` in `apps/web/eslint.config.mjs` fails a raw insert of a `mailbox:` connector key, also a concatenated or helper-built one.
 
 ### Simulating a failed write
 
@@ -50,6 +59,10 @@ Every server action that reads or writes org data needs a test in `apps/web/__te
 - `queues.test.ts` calls `vi.resetModules()` in `beforeEach` because the module caches state. Re-import after the reset.
 - For fetch use `vi.stubGlobal("fetch", fetchMock)`, as in `apps/web/__tests__/fx-frankfurter.test.ts`.
 - Mock at the boundary (db holder, session, SDK clients), not the code under test.
+
+## Assistant-eval goldens
+
+`apps/web/__tests__/assistant-eval/` locks the assistant tools' numbers in golden files. Read `apps/web/__tests__/assistant-eval/README.md` before you touch one: work every number by hand there, and never paste a tool's output into a golden. When a golden test fails, decide which side is wrong before you edit.
 
 ## Coverage
 
