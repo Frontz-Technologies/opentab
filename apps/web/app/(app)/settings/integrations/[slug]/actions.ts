@@ -21,7 +21,8 @@ function findIntegrationBySlug(
   const integration = provider.integrations.find(
     (i) => i.settingsPage?.slug === slug || i.kind === slug,
   );
-  if (!integration) return null;
+  // Integrations with their own settings page are not served by the generic form.
+  if (!integration || integration.settingsPage) return null;
   return { integration, countryCode: provider.code };
 }
 
