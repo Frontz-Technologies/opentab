@@ -209,7 +209,7 @@ export async function updateAiSettings(input: unknown) {
     keyCleared,
   });
 
-  revalidatePath("/settings/ai");
+  revalidatePath("/settings/integrations/ai");
   return { success: true, keyCleared };
 }
 
@@ -235,7 +235,7 @@ export async function deleteApiKey(orgId: string) {
 
   log.info("API key deleted", { orgId: session.org.id });
 
-  revalidatePath("/settings/ai");
+  revalidatePath("/settings/integrations/ai");
   return { success: true };
 }
 

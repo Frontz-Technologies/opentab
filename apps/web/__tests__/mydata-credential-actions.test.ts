@@ -136,4 +136,48 @@ describe("myDATA credential actions", () => {
       });
     });
   }
+
+  describe("revalidation", () => {
+    it("revalidates the myDATA settings page after a save", async () => {
+      const { revalidatePath } = await import("next/cache");
+      vi.mocked(revalidatePath).mockClear();
+
+      await mydata.saveMyDataCredentials(form());
+
+      expect(revalidatePath).toHaveBeenCalledWith(
+        "/settings/integrations/mydata",
+      );
+      expect(revalidatePath).not.toHaveBeenCalledWith("/settings/mydata");
+    });
+
+    it("revalidates the myDATA settings page after a good connection test", async () => {
+      const { MydataIntegration } =
+        await import("@/lib/country/providers/gr/integrations/mydata");
+      const spy = vi
+        .spyOn(MydataIntegration, "validateCredentials")
+        .mockResolvedValue({ ok: true });
+      await mydata.saveMyDataCredentials(form());
+      const { revalidatePath } = await import("next/cache");
+      vi.mocked(revalidatePath).mockClear();
+
+      expect(await mydata.testMyDataConnection()).toEqual({ success: true });
+
+      expect(revalidatePath).toHaveBeenCalledWith(
+        "/settings/integrations/mydata",
+      );
+      spy.mockRestore();
+    });
+
+    it("revalidates the myDATA settings page after a delete", async () => {
+      const { revalidatePath } = await import("next/cache");
+      vi.mocked(revalidatePath).mockClear();
+
+      await mydata.deleteMyDataCredentials();
+
+      expect(revalidatePath).toHaveBeenCalledWith(
+        "/settings/integrations/mydata",
+      );
+      expect(revalidatePath).not.toHaveBeenCalledWith("/settings/mydata");
+    });
+  });
 });
