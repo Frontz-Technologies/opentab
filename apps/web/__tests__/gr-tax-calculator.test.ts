@@ -4,7 +4,10 @@ import {
   getDefaultProjectionInput,
 } from "../lib/country/providers/gr/tax-calculator";
 import type { TaxProjectionInput } from "../lib/reports/tax/types";
-import { GREEK_EFKA_2026 } from "../lib/country/providers/gr";
+import {
+  GREEK_EFKA_2026,
+  GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY,
+} from "../lib/country/providers/gr";
 
 function makeInput(
   overrides: Partial<TaxProjectionInput> = {},
@@ -236,6 +239,21 @@ describe("calculateGreekTax", () => {
   });
 
   describe("EFKA categories", () => {
+    it("is the circular total plus the 10 EUR levy, per class", () => {
+      const circular = [250.77, 300.93, 360.63, 433.47, 519.45, 675.87];
+      expect(GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY).toBe(10);
+      GREEK_EFKA_2026.selfEmployed.categories.forEach((c, i) => {
+        expect(c.monthly).toBe(
+          Math.round(
+            (circular[i] + GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY) * 100,
+          ) / 100,
+        );
+      });
+      // Class 3: 370.63 x 12 = 4,447.56.
+      const r = calculateGreekTax(makeInput({ efkaCategory: 3 }));
+      expect(r.efkaAnnual).toBe(4447.56);
+    });
+
     it("calculates annual for all 6 categories", () => {
       const categories = GREEK_EFKA_2026.selfEmployed.categories;
       for (let i = 0; i < categories.length; i++) {

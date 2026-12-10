@@ -102,15 +102,18 @@ export const GREEK_CORPORATE_TAX = {
   prepaymentFirstYear: 0.5,
 };
 
+// Each `monthly` below is the e-EFKA circular total plus this monthly levy (EUR).
+export const GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY = 10;
+
 export const GREEK_EFKA_2026 = {
   selfEmployed: {
     categories: [
-      { level: 1, monthly: 220.08, label: "Κατηγορία 1 (ελάχιστη)" },
-      { level: 2, monthly: 275.1, label: "Κατηγορία 2" },
-      { level: 3, monthly: 343.88, label: "Κατηγορία 3" },
-      { level: 4, monthly: 412.65, label: "Κατηγορία 4" },
-      { level: 5, monthly: 515.82, label: "Κατηγορία 5" },
-      { level: 6, monthly: 644.77, label: "Κατηγορία 6 (μέγιστη)" },
+      { level: 1, monthly: 260.77, label: "Κατηγορία 1 (ελάχιστη)" },
+      { level: 2, monthly: 310.93, label: "Κατηγορία 2" },
+      { level: 3, monthly: 370.63, label: "Κατηγορία 3" },
+      { level: 4, monthly: 443.47, label: "Κατηγορία 4" },
+      { level: 5, monthly: 529.45, label: "Κατηγορία 5" },
+      { level: 6, monthly: 685.87, label: "Κατηγορία 6 (μέγιστη)" },
     ],
     defaultCategory: 1,
   },
