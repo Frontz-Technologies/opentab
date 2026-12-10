@@ -329,6 +329,8 @@ export async function submitInvoiceThroughPlugins(
           qrUrl: result.qrUrl,
           requestJson: result.requestPayload ?? null,
           responseJson: result.responsePayload ?? null,
+          errorCode: null,
+          errorMessage: null,
           attemptCount: 1,
           submittedAt: new Date(),
           updatedAt: new Date(),

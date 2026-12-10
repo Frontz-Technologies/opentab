@@ -180,7 +180,10 @@ describe("Retry after an unclear send", () => {
   });
 
   it("AC-4: no match sends once on the claimed row", async () => {
-    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      errorMessage: "transport:timeout",
+    });
     const results = await submitInvoiceThroughPlugins(inv.id, org());
     expect(results).toMatchObject([{ ok: true }]);
     expect(findSent).toHaveBeenCalledTimes(1);
@@ -190,6 +193,8 @@ describe("Retry after an unclear send", () => {
     expect(all[0]).toMatchObject({
       status: STATUS.CONFIRMED,
       externalId: "400000000099",
+      errorCode: null,
+      errorMessage: null,
     });
   });
 
