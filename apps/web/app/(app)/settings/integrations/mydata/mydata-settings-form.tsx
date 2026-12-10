@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { storedErrorsText } from "@/lib/stored-transport-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,6 +50,7 @@ export function MyDataSettingsForm({
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
   const tSync = useTranslations("integrations.mydata.sync");
+  const tTransport = useTranslations("invoices");
   const [isPending, startTransition] = useTransition();
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -87,7 +89,11 @@ export function MyDataSettingsForm({
 
   function handleTest() {
     startTransition(async () => {
-      const result = await testMyDataConnection();
+      const raw = await testMyDataConnection();
+      const result = {
+        ...raw,
+        error: raw.error ? storedErrorsText(raw.error, tTransport) : raw.error,
+      };
       setTestResult(result);
       if (result.success) {
         toast.success(t("testSuccess"));

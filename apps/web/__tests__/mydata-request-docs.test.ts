@@ -320,6 +320,15 @@ describe("requestPage: status mapping and retries", () => {
         .code,
     ).toBe("redirect");
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    safeFetchMock.mockReset();
+    safeFetchMock.mockRejectedValue(
+      new SafeFetchError("Redirects are not allowed"),
+    );
+    expect(
+      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
+        .code,
+    ).toBe("redirect");
+    expect(safeFetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("waits for Retry-After in seconds and as an HTTP date", async () => {
@@ -526,17 +535,15 @@ describe("MyDataClient read methods and sandbox base", () => {
   });
 
   it("checkCredentials uses the sandbox base without /myDATA", async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
+    safeFetchMock.mockResolvedValue({
       status: 200,
-      statusText: "OK",
-      text: async () => "",
-    }));
-    vi.stubGlobal("fetch", fetchMock);
+      headers: {},
+      body: Buffer.from(""),
+      url: "",
+    });
     await new MyDataClient(sandbox).checkCredentials();
     await new MyDataClient(config).checkCredentials();
-    vi.unstubAllGlobals();
-    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
       "https://mydataapidev.aade.gr/RequestTransmittedDocs?mark=0",
       "https://mydatapi.aade.gr/myDATA/RequestTransmittedDocs?mark=0",
     ]);
