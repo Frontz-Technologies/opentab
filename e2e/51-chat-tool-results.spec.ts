@@ -2,7 +2,9 @@
 // database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
 // a marker in the prompt and quotes its headline number.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import {
+  TEST_USER,
   chooseSelectOption,
   createContact,
   ensureLoggedIn,
@@ -96,12 +98,20 @@ async function send(page: Page, text: string) {
 test.describe("AI chat tool results", () => {
   let session: Cookies = [];
 
+  // The chat allows 20 requests a minute per organisation, and this spec sends
+  // about that many. CI runs a changed spec three times in a row
+  // (--repeat-each=3), so each run gets its own user and organisation, or the
+  // later runs are refused with a 429.
   test.beforeAll(async ({ browser }) => {
+    const user = {
+      ...TEST_USER,
+      email: `e2e-chat-cards-${randomUUID().slice(0, 8)}@opentab.dev`,
+    };
     const page = await browser.newPage();
     try {
-      await registerTestUser(page);
+      await registerTestUser(page, user);
     } catch {
-      await loginTestUser(page);
+      await loginTestUser(page, user);
     }
     await saveDummyAiKey(page);
     await seedInvoice(page);
