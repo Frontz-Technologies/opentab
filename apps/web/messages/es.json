@@ -236,6 +236,7 @@
             "currency_not_supported": "La estimación requiere que la moneda del negocio sea el euro.",
             "unsupported_country": "Las estimaciones de impuestos aún no están disponibles para este país."
           },
+          "rulesFallback": "Según las reglas de {rulesYear}: las reglas de {taxYear} aún no están en OpenTab.",
           "estimateNote": "Una estimación aproximada, no asesoramiento fiscal. Compruébela con su contable."
         },
         "checklist": {
@@ -254,6 +255,7 @@
         "caveat": {
           "month_open": "El mes no ha terminado todavía, así que la lista aún puede cambiar.",
           "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
+          "supplier_credit_notes_partial": "Las notas de crédito de proveedores solo se restan si se sincronizaron desde la agencia tributaria. Las que no se enviaron allí no se registran.",
           "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
           "no_connectors": "No hay ninguna conexión, así que las cifras cubren solo lo escrito o importado aquí.",
           "never_synced": "Una conexión aún no se ha sincronizado, así que pueden faltar documentos.",
@@ -263,6 +265,7 @@
           "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
           "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
           "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
+          "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
           "tax_expenses_all": "Todos los gastos registrados en OpenTab cuentan como deducibles, por fecha de gasto, sin límites por categoría. Los gastos van sin IVA solo cuando el negocio recupera el IVA.",
           "tax_efka_not_deducted": "EFKA es el importe mensual de la categoría elegida por 12. No se resta de la renta imponible, por lo que el impuesto sobre la renta está sobrestimado.",
@@ -385,6 +388,33 @@
         "period": "Ahora",
         "overdue": "{count, plural, =0 {Nada vencido} one {# vencida} other {# vencidas}} ({total})",
         "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
+      },
+      "unavailable": {
+        "unsupported": "Aún no está disponible para tu país",
+        "entity": "La estimación solo cubre autónomos",
+        "no_rules": "Aún no hay reglas fiscales para este año",
+        "currency": "La estimación necesita tu contabilidad en euros"
+      },
+      "setup": {
+        "not_vat_registered": "No figuras como registrado en el IVA. Indica tu estado de IVA para ver tu posición.",
+        "tax_profile_missing": "Añade tu perfil fiscal para ver una estimación.",
+        "country_missing": "Indica tu país para ver esta estimación.",
+        "action": "Abrir ajustes"
+      },
+      "vat": {
+        "title": "IVA",
+        "period": "Periodo actual",
+        "payable": "A pagar del {start} al {end}",
+        "credit": "A favor del {start} al {end}",
+        "zero": "Nada que pagar del {start} al {end}",
+        "open": "El periodo sigue abierto",
+        "question": "¿Cuál es mi posición de IVA en el periodo actual y en qué se basa?",
+        "carryForward": "No se incluyen el saldo a favor de periodos anteriores ni el IVA ya pagado"
+      },
+      "tax": {
+        "title": "Impuestos y pensión",
+        "statement": "Estimación en lo que va de año. Cifra orientativa, no es asesoramiento fiscal. Usa reglas fiscales no revisadas por un contable y solo lo registrado en OpenTab. Compruébala con tu contable antes de mover dinero",
+        "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
       }
     },
     "insights": {
@@ -1774,6 +1804,7 @@
     "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
+    "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "downloadErrorCsv": "Descargar CSV de errores",

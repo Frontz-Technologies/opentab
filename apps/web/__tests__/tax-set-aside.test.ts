@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { toScenario } from "@/lib/tool-catalogue/tools/tax-set-aside-maths";
-import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
+import {
+  connectorSyncStates,
+  expenses,
+  organisations,
+  EXPENSE_SOURCE,
+} from "@opentab/db/schema";
 import {
   setupToolDb,
   ctxFor,
@@ -35,6 +40,7 @@ vi.mock("@/lib/session", () => ({
 
 import { getPnlReport } from "@/app/(app)/reports/actions";
 import { getCountryProvider } from "@/lib/country";
+import { getTaxSetAside } from "@/lib/tool-catalogue/tools/get-tax-set-aside";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import {
   annualise,
@@ -301,6 +307,7 @@ describe("get_tax_set_aside", () => {
     expect(out.statement.startsWith(STATEMENT_START)).toBe(true);
     expect(out.rules).toEqual({
       year: 2026,
+      fallback: false,
       reviewStatus: "unreviewed",
       reviewedOn: null,
     });
@@ -400,7 +407,7 @@ describe("get_tax_set_aside", () => {
       expect(out.status).toBe("entity_not_supported");
       noAmounts(out);
       // A company type wins over a missing EFKA category.
-      const other = "88888888-8888-4888-8888-888888888888";
+      const other = "abababab-abab-4bab-8bab-abababababab";
       await newOrg(other, { entityType: "ae" });
       expect((await run(other)).status).toBe("entity_not_supported");
     });
@@ -411,22 +418,12 @@ describe("get_tax_set_aside", () => {
       expect(getCountryProvider("GR").taxRules?.reviewedOn).toBeNull();
     });
 
-    it("refuses a year without rules, by the user's own today", async () => {
-      const next = await run(ORG_A, "2027-01-05T12:00:00Z");
-      expect(next.status).toBe("rules_not_available");
-      expect(next.taxYear).toBe(2027);
-      noAmounts(next);
-      // 12:00 UTC on 31 December is already 1 January in Auckland.
-      const utc = await run(ORG_A, "2026-12-31T12:00:00Z");
-      const nz = await run(
-        ORG_A,
-        "2026-12-31T12:00:00Z",
-        {},
-        "Pacific/Auckland",
-      );
-      expect(utc.status).toBe("ok");
-      expect(nz.status).toBe("rules_not_available");
-      expect(nz.taxYear).toBe(2027);
+    it("refuses a year before the earliest rules", async () => {
+      const old = await run(ORG_A, "2025-12-31T12:00:00Z");
+      expect(old.status).toBe("rules_not_available");
+      expect(old.taxYear).toBe(2025);
+      expect(old.rules.fallback).toBe(false);
+      noAmounts(old);
     });
 
     it("refuses a currency other than euro", async () => {
@@ -439,6 +436,70 @@ describe("get_tax_set_aside", () => {
       const out = await run(ORG_A, NOW, { countryCode: null });
       expect(out.status).toBe("unsupported_country");
       noAmounts(out);
+    });
+  });
+
+  describe("a year after the latest rules", () => {
+    it("uses the latest rules on 2 January 2027 and says so", async () => {
+      const out = await run(ORG_A, "2027-01-02T12:00:00Z");
+      expect(out.status).toBe("ok");
+      expect(out.taxYear).toBe(2027);
+      expect(out.rules.year).toBe(2026);
+      expect(out.rules.fallback).toBe(true);
+      expect(out.yearToDate.from).toBe("2027-01-01");
+      expect(out.scenarios.yearToDate.efkaForYear).toBe(4126.56);
+      const codes = out.meta.caveats.map((c: { code: string }) => c.code);
+      expect(codes).toContain("tax_rules_prior_year");
+    });
+
+    it("tells the model to name the rules year, after the status rules", () => {
+      const d = getTaxSetAside.description;
+      expect(d).toContain("If rules.fallback is true");
+      expect(d.indexOf("If rules.fallback")).toBeGreaterThan(
+        d.indexOf("Only status ok has tax amounts"),
+      );
+    });
+
+    it("does not flag the fallback in the rules year", async () => {
+      const out = await run();
+      expect(out.rules.fallback).toBe(false);
+      const codes = out.meta.caveats.map((c: { code: string }) => c.code);
+      expect(codes).not.toContain("tax_rules_prior_year");
+    });
+
+    it("takes the year from the user's own today", async () => {
+      // 12:00 UTC on 31 December is already 1 January in Auckland.
+      const utc = await run(ORG_A, "2026-12-31T12:00:00Z");
+      const nz = await run(
+        ORG_A,
+        "2026-12-31T12:00:00Z",
+        {},
+        "Pacific/Auckland",
+      );
+      expect(utc.rules.fallback).toBe(false);
+      expect(nz.status).toBe("ok");
+      expect(nz.taxYear).toBe(2027);
+      expect(nz.rules.fallback).toBe(true);
+    });
+
+    it("fits the fallback and both sync caveats in the caveat cap", async () => {
+      const id = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+      await newOrg(id, { entityType: "freelancer", efkaCategory: 1 });
+      await db.insert(connectorSyncStates).values({
+        orgId: id,
+        connector: "mailbox:test",
+        lastError: "failed",
+      });
+      const out = await run(id, "2027-01-02T12:00:00Z");
+      const codes = out.meta.caveats.map((c: { code: string }) => c.code);
+      expect(codes).toEqual(
+        expect.arrayContaining([
+          "tax_rules_prior_year",
+          "never_synced",
+          "sync_error",
+        ]),
+      );
+      expect(codes).toHaveLength(16);
     });
   });
 

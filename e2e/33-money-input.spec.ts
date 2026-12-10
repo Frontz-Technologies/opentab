@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 // Typing 42.50 in a money field in the default (European) number format
 // must give 42.50, not 4250, and typing 1.000 gives the same as pasting it.
@@ -8,11 +8,7 @@ test.describe("Money input", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -20,7 +16,7 @@ test.describe("Money input", () => {
   });
 
   test("an invoice line reads 42.50 as 42,50 and keeps it after blur", async () => {
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await page.getByRole("button", { name: "Add item" }).click();
     const price = page.getByLabel("Unit price", { exact: true }).last();
 

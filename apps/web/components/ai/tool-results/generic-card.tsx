@@ -53,7 +53,9 @@ export function GenericToolCard({ data }: { data: GenericData }) {
   const rows = data.rows.slice(0, SHOWN_ROWS);
   const hidden = (data.totalRows ?? data.rows.length) - rows.length;
   const notes = data.notes
-    .map((n) => (t.has(n.key) ? t(n.key, { count: n.count ?? 0 }) : ""))
+    .map((n) =>
+      t.has(n.key) ? t(n.key, { count: n.count ?? 0, ...n.values }) : "",
+    )
     .filter(Boolean);
 
   return (

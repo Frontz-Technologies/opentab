@@ -1,5 +1,13 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser, createContact } from "./helpers";
+import type { Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  signUp,
+  goReady,
+  waitForHydration,
+  testAddress,
+} from "./fixtures";
+import { createContact } from "./helpers";
 
 // Characterisation spec for the shared form field helpers (#350). It must
 // pass on `main` before the refactor and stay green after it. Markers, hints,
@@ -151,11 +159,12 @@ test.describe("Form fields", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    // Changing a password is rate limited per address (3 per 10 s). Without an
+    // address of its own, runs of this spec in a row share one bucket.
+    await page
+      .context()
+      .setExtraHTTPHeaders({ "x-forwarded-for": testAddress() });
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -163,7 +172,7 @@ test.describe("Form fields", () => {
   });
 
   test("contact form marks type and company as required and shows the hint", async () => {
-    await page.goto("/contacts/new");
+    await goReady(page, "/contacts/new");
     const form = page.locator("form");
     await expect(form.locator('input[name="company"]')).toBeVisible();
     await expect(form.locator("label span.text-tertiary")).toHaveCount(2);
@@ -180,7 +189,7 @@ test.describe("Form fields", () => {
   });
 
   test("product form marks name and unit price as required and shows hints", async () => {
-    await page.goto("/products/new");
+    await goReady(page, "/products/new");
     const form = page.locator("form");
     await expect(form.locator('input[name="name"]')).toBeVisible();
     await expect(form.locator("label span.text-tertiary")).toHaveCount(2);
@@ -197,7 +206,7 @@ test.describe("Form fields", () => {
   });
 
   test("company settings form has no asterisks and no required hint", async () => {
-    await page.goto("/settings/organisation");
+    await goReady(page, "/settings/organisation");
     const form = page.locator("form").filter({
       has: page.locator('input[name="name"]'),
     });
@@ -208,7 +217,7 @@ test.describe("Form fields", () => {
   });
 
   test("empty contact submit shows the error banner and stays on the page", async () => {
-    await page.goto("/contacts/new");
+    await goReady(page, "/contacts/new");
     await expect(page.locator('form input[name="company"]')).toBeVisible();
     await page
       .getByRole("button", { name: "Add Contact", exact: true })
@@ -233,13 +242,14 @@ test.describe("Form fields", () => {
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Contact saved successfully")).toBeVisible();
     await page.reload();
+    await waitForHydration(page);
     await expect(page.locator('input[name="email"]')).toHaveValue(
       "after@field-check.test",
     );
   });
 
   test("edit and save a product shows the saved message", async () => {
-    await page.goto("/products/new");
+    await goReady(page, "/products/new");
     await page.locator('input[name="name"]').fill(PRODUCT_NAME);
     await page.getByLabel("Unit price", { exact: true }).fill("12");
     await page
@@ -257,21 +267,22 @@ test.describe("Form fields", () => {
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Product saved successfully")).toBeVisible();
     await page.reload();
+    await waitForHydration(page);
     await expect(page.locator('textarea[name="description"]')).toHaveValue(
       "Edited by the form fields spec",
     );
   });
 
   test("account profile save shows the saved message", async () => {
-    await page.goto("/settings/account");
+    await goReady(page, "/settings/account");
     await expect(page.locator('form input[name="name"]')).toBeVisible();
-    // Save without changing the name so other specs keep the user they expect.
+    // Save without changing the name.
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Profile updated")).toBeVisible();
   });
 
   test("account password change with a wrong password shows the error", async () => {
-    await page.goto("/settings/account");
+    await goReady(page, "/settings/account");
     await page
       .locator('input[name="currentPassword"]')
       .fill("Definitely-Wrong-1!");
@@ -284,7 +295,7 @@ test.describe("Form fields", () => {
   for (const theme of ["dark", "light"] as const) {
     for (const form of FORMS) {
       test(`${form.name} form styles in ${theme} theme`, async () => {
-        await page.goto(form.path);
+        await goReady(page, form.path);
         await expect(page.locator(form.input)).toBeVisible();
         const s = await readStyles(page, form, theme);
 

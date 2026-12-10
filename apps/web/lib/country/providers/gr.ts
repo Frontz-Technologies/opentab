@@ -251,7 +251,9 @@ export const greeceProvider: CountryProvider = {
   incomeTaxBrackets: GREEK_INCOME_TAX_BRACKETS_2026,
   corporateTax: GREEK_CORPORATE_TAX,
   socialSecurity: GREEK_EFKA_2026,
-  // Rates are 2026 and no accountant has checked them yet.
+  // Rates are 2026 and no accountant has checked them yet. Add each new year's
+  // rules before 1 January: until then the tax set-aside falls back to these
+  // and labels the figure.
   taxRules: { year: 2026, reviewedOn: null },
 
   integrations: [MydataIntegration],
