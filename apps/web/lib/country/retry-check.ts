@@ -190,23 +190,39 @@ export async function resolveClaimed(args: {
 }
 
 /**
- * Start of a send for an integration that can look a document up. `done` is
- * the result when nothing is to be sent (confirmed, refused or not
- * checkable); otherwise `claimedId` is the unclear row to send on, or null
- * for a normal first send or clear retry.
+ * Opens the row for a send. `done` is the result when nothing is to be sent
+ * (confirmed at the authority, refused, or not checkable); otherwise
+ * `submissionId` is the claimed unclear row, or a new pending row.
  */
-export async function beginRetry(args: {
+export async function openAttempt(args: {
   integration: Integration;
   input: IntegrationInvoiceInput;
   orgId: string;
+  countryCode: string;
   invoiceId: string;
   credId: string | undefined;
   userId: string | null;
-}): Promise<{ done?: SubmitInvoiceResult; claimedId?: string }> {
+}): Promise<
+  { done: SubmitInvoiceResult } | { done?: undefined; submissionId: string }
+> {
   const { integration, orgId, invoiceId } = args;
   const kind = integration.kind;
-  const gate = await gateRetry(orgId, invoiceId, kind);
-  if (gate.action === "send") return {};
+  const gate = integration.findSent
+    ? await gateRetry(orgId, invoiceId, kind)
+    : ({ action: "send" } as const);
+  if (gate.action === "send") {
+    const [row] = await db
+      .insert(submissions)
+      .values({
+        orgId,
+        countryCode: args.countryCode,
+        kind,
+        invoiceId,
+        status: STATUS.PENDING,
+      })
+      .returning({ id: submissions.id });
+    return { submissionId: row.id };
+  }
   if (gate.action === "refuse") {
     log.info("send refused: another one is in progress", { invoiceId, kind });
     return {
@@ -220,7 +236,7 @@ export async function beginRetry(args: {
   }
   const submissionId = gate.submissionId;
   const checked = await resolveClaimed({ ...args, submissionId });
-  if (checked.outcome === "send") return { claimedId: submissionId };
+  if (checked.outcome === "send") return { submissionId };
   if (checked.outcome === "confirmed") {
     return {
       done: { kind, ok: true, submissionId, externalId: checked.externalId },

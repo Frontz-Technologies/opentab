@@ -22,7 +22,7 @@ import {
 } from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { beginRetry } from "./retry-check";
+import { openAttempt } from "./retry-check";
 
 const log = createLogger("country-submit");
 
@@ -231,38 +231,22 @@ export async function submitInvoiceThroughPlugins(
       }
     }
 
-    // An integration that can look a document up asks first when the last
-    // attempt may have reached the authority (no second send in that case).
-    const begun = integration.findSent
-      ? await beginRetry({
-          integration,
-          input: buildInput(orgCtx, invoice, items, contact, credentials),
-          orgId: orgCtx.id,
-          invoiceId,
-          credId,
-          userId,
-        })
-      : null;
-    if (begun?.done) {
-      results.push(begun.done);
+    // Opens the attempt row. An integration that can look a document up asks
+    // first when the last attempt may have reached the authority.
+    const opened = await openAttempt({
+      integration,
+      input: buildInput(orgCtx, invoice, items, contact, credentials),
+      orgId: orgCtx.id,
+      countryCode: provider.code,
+      invoiceId,
+      credId,
+      userId,
+    });
+    if (opened.done) {
+      results.push(opened.done);
       continue;
     }
-    const claimedId = begun?.claimedId ?? null;
-
-    const submission = claimedId
-      ? { id: claimedId }
-      : (
-          await db
-            .insert(countryIntegrationSubmissions)
-            .values({
-              orgId: orgCtx.id,
-              countryCode: provider.code,
-              kind: integration.kind,
-              invoiceId,
-              status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-            })
-            .returning()
-        )[0];
+    const submission = { id: opened.submissionId };
 
     // Audit log: only myDATA in v1; future country plugins get their
     // own activity types when they land. The kind check keeps
