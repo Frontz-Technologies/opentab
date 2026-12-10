@@ -3,10 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  storedTransportCode,
-  TRANSPORT_MESSAGE_KEYS,
-} from "@/lib/country/stored-transport-error";
+import { storedErrorText } from "@/lib/stored-transport-error";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -50,12 +47,6 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-
-  /** A stored transport failure becomes a translated sentence. */
-  function shownError(message: string): string {
-    const code = storedTransportCode(message);
-    return code ? t(TRANSPORT_MESSAGE_KEYS[code]) : message;
-  }
 
   function handleAction(
     action: (id: string) => Promise<{ success: boolean; error?: string }>,
@@ -217,7 +208,7 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
                 ) {
                   toast.error(t("directSubmissionOff"));
                 } else if (result.error) {
-                  toast.error(shownError(result.error));
+                  toast.error(storedErrorText(result.error, t));
                 }
                 router.refresh();
               });
@@ -241,7 +232,7 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
               } else if (result.errorCode === DIRECT_SUBMISSION_DISABLED_CODE) {
                 toast.error(t("directSubmissionOff"));
               } else if (result.error) {
-                toast.error(shownError(result.error));
+                toast.error(storedErrorText(result.error, t));
               }
               router.refresh();
             });

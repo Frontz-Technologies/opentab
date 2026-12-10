@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MyDataClient } from "@/lib/country/providers/gr/integrations/mydata/client";
 import type { MyDataTransportError } from "@/lib/country/providers/gr/integrations/mydata/transport-error";
-import { storedTransportCode } from "@/lib/country/stored-transport-error";
+import { storedTransportCode } from "@/lib/stored-transport-error";
 
 // Real local servers, dummy keys. The first server is the configured myDATA
 // address and answers with a redirect to the second one, a different origin.

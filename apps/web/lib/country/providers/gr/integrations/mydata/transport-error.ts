@@ -1,4 +1,4 @@
-import { TRANSPORT_MESSAGE_PREFIX } from "@/lib/country/stored-transport-error";
+import { TRANSPORT_MESSAGE_PREFIX } from "@/lib/stored-transport-error";
 import {
   AllowlistError,
   OutboundConfigError,

@@ -18,10 +18,7 @@ import { InvoiceActions } from "./invoice-actions";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import {
-  storedTransportCode,
-  TRANSPORT_MESSAGE_KEYS,
-} from "@/lib/country/stored-transport-error";
+import { storedErrorText } from "@/lib/stored-transport-error";
 
 // Unified with the list-view map in ../invoice-list.tsx — same states,
 // same tokens (semantic, not raw Tailwind), same chips across detail
@@ -87,11 +84,9 @@ export default async function InvoiceDetailPage({
   const hasMyData = latestTransmission !== null;
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
-  const storedError = latestTransmission?.errorMessage ?? null;
-  const transportCode = storedTransportCode(storedError);
-  const mydataError = transportCode
-    ? t(TRANSPORT_MESSAGE_KEYS[transportCode])
-    : storedError;
+  const mydataError = latestTransmission?.errorMessage
+    ? storedErrorText(latestTransmission.errorMessage, t)
+    : null;
   const mydataDocumentType =
     (latestTransmission?.requestJson as { documentType?: string } | null)
       ?.documentType ?? null;

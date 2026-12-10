@@ -27,3 +27,12 @@ export const TRANSPORT_MESSAGE_KEYS = {
   redirect: "transportRedirect",
   setup: "transportSetup",
 } as const satisfies Record<StoredTransportCode, string>;
+
+/** Text to show for a stored error: a transport code is translated, other text kept. */
+export function storedErrorText(
+  message: string,
+  t: (key: (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]) => string,
+): string {
+  const code = storedTransportCode(message);
+  return code ? t(TRANSPORT_MESSAGE_KEYS[code]) : message;
+}
