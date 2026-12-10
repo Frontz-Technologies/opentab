@@ -12,6 +12,7 @@ const require = createRequire(
 );
 // Block 1 of eslint-config-next is the TypeScript parser setup.
 const tsParser = require("eslint-config-next")[1];
+const realDateSelectors = require("./eslint-rules/real-date-selectors.cjs");
 
 // Only fixtures.ts is allowed: it builds on the base `test`. Never add a spec.
 const LEGACY_SPECS = ["fixtures.ts"];
@@ -41,11 +42,11 @@ export default [
       "no-restricted-syntax": [
         "error",
         {
-          selector:
-            "CallExpression[callee.property.name=/^(goto|reload)$/]",
+          selector: "CallExpression[callee.property.name=/^(goto|reload)$/]",
           message:
             "Use goReady(page, path) or reloadHydrated(page) (or the gotoReady / reloadReady fixtures): they wait until React has hydrated the page's controls.",
         },
+        ...realDateSelectors,
       ],
     },
   },
