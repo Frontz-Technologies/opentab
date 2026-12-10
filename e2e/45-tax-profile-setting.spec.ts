@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, waitForHydration } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 
+// The tests build on each other: one failure reruns the whole group.
+test.describe.configure({ mode: "serial" });
+
 let page: Page;
 
 test.beforeAll(async ({ browser, baseURL }, testInfo) => {
@@ -27,9 +30,14 @@ test("the tax profile shows for a Greek business and is saved with the VAT perio
   await goReady(page, "/settings/organisation");
 
   // A Greek tax number sets the country, which unlocks the tax profile.
+  // The page hydrates after the layout, so a fill can be lost: repeat it until
+  // the tax profile shows.
   const taxId = page.locator('input[name="taxId"]:visible');
-  await taxId.fill("EL123456789");
-  await taxId.blur();
+  await expect(async () => {
+    await taxId.fill("EL123456789");
+    await taxId.blur();
+    await expect(trigger("vat-period")).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   await chooseSelectOption(page, trigger("vat-period"), "Monthly");
   await save();
 

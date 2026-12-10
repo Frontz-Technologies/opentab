@@ -226,7 +226,7 @@ pnpm e2e             # Playwright end-to-end suite (locally builds + starts the 
 ### E2E notes
 
 - `e2e/global-setup.ts` warms cold Next.js dev routes before tests run, so the first spec doesn't time out on first-compile cost.
-- `e2e/helpers.ts` exposes `TEST_USER` (email randomised per run to avoid cross-run state leakage) plus `registerTestUser` / `loginTestUser`.
+- `e2e/fixtures.ts` gives every test its own account (`account`) and a hydration-aware `gotoReady`; `e2e/helpers.ts` holds the shared page helpers.
 - `e2e/seed.ts` inserts rows the UI cannot create (source records, open flags) with plain SQL, for spec 34. It refuses to run unless the database host is `localhost`, `127.0.0.1` or `[::1]` and the run is a local Playwright run (`E2E_DATABASE_URL`) or CI. It is never imported by the app.
 - Specs share a single worker (`workers: 1` in `playwright.config.ts`) — rely on serial execution; tests are not parallel-safe.
 - Post-auth assertion style: prefer `expect(page).toHaveURL(/\/dashboard/)` over `getByRole("heading", …)` — URL stability is the stable post-auth marker.

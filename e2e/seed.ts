@@ -69,9 +69,7 @@ export const SEEDED = {
  * user's by default). Call it after the user is registered. Reruns never collide: every number carries
  * the run tag, and earlier seeded rows are removed first.
  */
-export async function seedDocuments(
-  email: string = TEST_USER.email,
-): Promise<void> {
+export async function seedDocuments(email: string): Promise<void> {
   const postgres = loadPostgres();
   const sql = postgres(resolveSeedDatabaseUrl(), {
     max: 1,
