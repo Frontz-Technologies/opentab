@@ -1,14 +1,23 @@
 import Image from "next/image";
 import { getTranslations } from "next-intl/server";
+import { COUNTRY_INTEGRATION_SUBMISSION_STATUS } from "@opentab/db/schema";
 import { generateMyDataQR } from "@/lib/country";
 
 /**
  * Scannable myDATA QR for a confirmed submission, drawn from the stored
  * link with the same generator the invoice PDF uses. Renders nothing when
- * there is no link.
+ * there is no link or the submission is not confirmed.
  */
-export async function MydataQr({ qrUrl }: { qrUrl: string | null }) {
-  if (!qrUrl) return null;
+export async function MydataQr({
+  qrUrl,
+  status,
+}: {
+  qrUrl: string | null;
+  status: number | null;
+}) {
+  if (!qrUrl || status !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED) {
+    return null;
+  }
   const t = await getTranslations("invoices");
   const dataUrl = await generateMyDataQR(qrUrl);
   return (
