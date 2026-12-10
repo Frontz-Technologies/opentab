@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
-import type {
-  Integration,
-  IntegrationCreditNoteInput,
-  IntegrationInvoiceInput,
-  IntegrationSubmitResult,
-  IntegrationValidateResult,
+import {
+  SEND_UNCLEAR_CODE,
+  type FindSentResult,
+  type Integration,
+  type IntegrationCreditNoteInput,
+  type IntegrationInvoiceInput,
+  type IntegrationSubmitResult,
+  type IntegrationValidateResult,
 } from "@/lib/country/types";
 import { db } from "@/lib/db";
 import {
@@ -19,6 +21,7 @@ import {
 } from "./transport-error";
 import { TRANSPORT_MESSAGE_PREFIX } from "@/lib/stored-transport-error";
 import { decryptCredentials } from "./inbound/credentials";
+import { findSentInvoice } from "./inbound/find-sent";
 import { resolveDocumentType } from "./document-types";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import {
@@ -150,6 +153,37 @@ function buildMyDataCreditNote(
   };
 }
 
+/** Series of an invoice number: the number without its trailing digits and dashes. */
+function invoiceSeries(invoiceNumber: string): string {
+  return invoiceNumber.replace(/[-\d]+$/, "") || "INV";
+}
+
+/**
+ * Document type, classification and counterpart country of an invoice. Send
+ * and `findSent` both use it, so the lookup asks for what was sent.
+ */
+function resolveInvoiceKind(input: IntegrationInvoiceInput) {
+  const isService = input.items.some(
+    (i) => i.unit === "hour" || i.unit === "day" || i.unit === "service",
+  );
+  const counterpartCountry = resolveCounterpartCountry(
+    input.invoice.contactCountryCode,
+    input.invoice.contactVatNumber,
+  );
+  const documentType = resolveDocumentType({
+    contactCountryCode: counterpartCountry,
+    contactVatNumber: input.invoice.contactVatNumber,
+    isService,
+    isCreditNote: false,
+    relatedInvoiceId: null,
+  });
+  return {
+    documentType,
+    counterpartCountry,
+    classification: resolveClassification(documentType, isService),
+  };
+}
+
 function buildMyDataInvoice(
   input: IntegrationInvoiceInput,
   documentType: string,
@@ -157,7 +191,7 @@ function buildMyDataInvoice(
   counterpartCountry: string,
 ): MyDataInvoice {
   const { invoice, items, orgTaxId, credentials: _c } = input;
-  const series = invoice.invoiceNumber.replace(/[-\d]+$/, "") || "INV";
+  const series = invoiceSeries(invoice.invoiceNumber);
 
   const invoiceDetails = buildInvoiceDetails(items, classification);
 
@@ -283,26 +317,16 @@ export const MydataIntegration: Integration = {
 
   async submit(input): Promise<IntegrationSubmitResult> {
     if (!input.orgTaxId) {
-      return { ok: false, errorMessage: "Organisation has no tax ID" };
+      return {
+        ok: false,
+        errorCode: "NO_TAX_ID",
+        errorMessage: "Organisation has no tax ID",
+      };
     }
 
-    const isService = input.items.some(
-      (i) => i.unit === "hour" || i.unit === "day" || i.unit === "service",
-    );
+    const { documentType, classification, counterpartCountry } =
+      resolveInvoiceKind(input);
 
-    const counterpartCountry = resolveCounterpartCountry(
-      input.invoice.contactCountryCode,
-      input.invoice.contactVatNumber,
-    );
-    const documentType = resolveDocumentType({
-      contactCountryCode: counterpartCountry,
-      contactVatNumber: input.invoice.contactVatNumber,
-      isService,
-      isCreditNote: false,
-      relatedInvoiceId: null,
-    });
-
-    const classification = resolveClassification(documentType, isService);
     const myDataInvoice = buildMyDataInvoice(
       input,
       documentType,
@@ -320,6 +344,7 @@ export const MydataIntegration: Integration = {
       });
       return {
         ok: false,
+        errorCode: "DECRYPT_FAILED",
         errorMessage: "Unable to decrypt credentials — contact support",
       };
     }
@@ -373,8 +398,39 @@ export const MydataIntegration: Integration = {
             : error instanceof Error
               ? error.message
               : "Unknown error";
-      return { ok: false, errorMessage: errorMsg };
+      // After the request left, a failure may still have been accepted: only
+      // an HTTP answer below 500 is a clear refusal.
+      const refusedStatus =
+        error instanceof MyDataApiError &&
+        typeof error.statusCode === "number" &&
+        error.statusCode < 500
+          ? error.statusCode
+          : null;
+      return {
+        ok: false,
+        errorCode:
+          refusedStatus === null ? SEND_UNCLEAR_CODE : `HTTP_${refusedStatus}`,
+        errorMessage: errorMsg,
+      };
     }
+  },
+
+  async findSent(input): Promise<FindSentResult> {
+    if (!input.orgTaxId) return { state: "not_found" };
+    let config: MyDataConfig;
+    try {
+      config = decryptCredentials(input.credentials);
+    } catch {
+      return { state: "unknown" };
+    }
+    const { documentType } = resolveInvoiceKind(input);
+    return findSentInvoice(config, {
+      series: invoiceSeries(input.invoice.invoiceNumber),
+      aa: input.invoice.invoiceNumber,
+      issueDate: input.invoice.issueDate,
+      invoiceType: documentType,
+      issuerVatNumber: input.orgTaxId,
+    });
   },
 
   async submitCreditNote(
