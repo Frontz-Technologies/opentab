@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { getMonthChecklist } from "@/lib/accountant-package";
-import { connectorSyncStates } from "@opentab/db/schema";
+import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { listExceptions } from "@/lib/documents";
 
@@ -37,7 +37,12 @@ import {
   type TestDb,
 } from "../helpers/tool-catalogue-db";
 import { ORG_BOOKS, seedAccountantBooks } from "./fixtures/accountant-books";
-import { ORG_SYNC, seedSyncStatus } from "./fixtures/sync-status";
+import {
+  ORG_SYNC,
+  ORG_SYNC_NEW_MAILBOX,
+  seedNewMailbox,
+  seedSyncStatus,
+} from "./fixtures/sync-status";
 import { ORG_AGEING, seedAgeingEdges } from "./fixtures/ageing-edges";
 import { ORG_FOREIGN, seedForeignClients } from "./fixtures/foreign-clients";
 import { seedGreekFreelancer } from "./fixtures/greek-freelancer";
@@ -58,6 +63,7 @@ const ORG_OF_FIXTURE: Record<string, string> = {
   "partial-payments": ORG_B,
   "accountant-books": ORG_BOOKS,
   "sync-status": ORG_SYNC,
+  "sync-new-mailbox": ORG_SYNC_NEW_MAILBOX,
   "foreign-clients": ORG_FOREIGN,
   "reverse-charge": ORG_REVERSE,
   "ageing-edges": ORG_AGEING,
@@ -145,6 +151,7 @@ describe("assistant evaluation: golden numbers", () => {
     await seedPartialPayments(db);
     await seedAccountantBooks(db);
     await seedSyncStatus(db);
+    await seedNewMailbox(db);
     dbHolder.current = db;
     await seedForeignClients(db);
     await seedReverseCharge(db);
@@ -233,9 +240,17 @@ describe("assistant evaluation: golden numbers", () => {
         .from(connectorSyncStates)
         .where(eq(connectorSyncStates.orgId, org));
       expect(rows.filter((r) => r.lastError).length).toBe(e.summary.withErrors);
-      expect(rows.filter((r) => !r.lastSuccessAt).length).toBe(
-        e.summary.neverSynced,
+      // A mailbox account with no row has not started a run: never synced too.
+      const accounts = await db
+        .select({ id: mailboxAccounts.id })
+        .from(mailboxAccounts)
+        .where(eq(mailboxAccounts.orgId, org));
+      const withoutRow = accounts.filter(
+        (a) => !rows.some((r) => r.connector === `mailbox:${a.id}`),
       );
+      expect(
+        rows.filter((r) => !r.lastSuccessAt).length + withoutRow.length,
+      ).toBe(e.summary.neverSynced);
     } else if (g.tool === "get_tax_set_aside") {
       const { from, to, revenue, expenses } = e.yearToDate;
       const start = new Date(`${from}T00:00:00Z`);

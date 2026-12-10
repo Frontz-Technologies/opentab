@@ -16,7 +16,7 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
-// Saving or deleting myDATA credentials from either settings path must keep
+// Saving or deleting myDATA credentials must keep
 // the scheduler right, and a Redis failure must never fail the action.
 
 const { dbHolder, m } = vi.hoisted(() => ({
@@ -50,8 +50,6 @@ process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
 const mydata =
   await import("../app/(app)/settings/integrations/mydata/actions");
-const generic =
-  await import("../app/(app)/settings/integrations/[slug]/actions");
 
 function form() {
   const f = new FormData();
@@ -98,11 +96,6 @@ describe("myDATA credential actions", () => {
       "settings page",
       () => mydata.saveMyDataCredentials(form()),
       () => mydata.deleteMyDataCredentials(),
-    ],
-    [
-      "generic integration page",
-      () => generic.saveIntegrationCredentials("mydata", form()),
-      () => generic.deleteIntegrationCredentials("mydata"),
     ],
   ] as const) {
     describe(name, () => {

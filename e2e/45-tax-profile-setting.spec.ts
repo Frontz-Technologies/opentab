@@ -1,5 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
-import { chooseSelectOption, registerTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
+import { chooseSelectOption } from "./helpers";
+
+// The tests build on each other: one failure reruns the whole group.
+test.describe.configure({ mode: "serial" });
 
 let page: Page;
 
@@ -8,7 +12,7 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await registerTestUser(page);
+  await signUp(page);
 });
 
 test.afterAll(async () => {
@@ -23,19 +27,17 @@ const save = async () => {
 const trigger = (id: string) => page.locator(`[data-testid="${id}"]:visible`);
 
 test("the tax profile shows for a Greek business and is saved with the VAT period", async () => {
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
 
   // A Greek tax number sets the country, which unlocks the tax profile.
-  // An earlier spec may have set it already.
-  if ((await trigger("entity-type").count()) === 0) {
-    const taxId = page.locator('input[name="taxId"]:visible');
-    await taxId.fill("EL123456789");
-    await taxId.blur();
-  }
+  const taxId = page.locator('input[name="taxId"]:visible');
+  await taxId.fill("EL123456789");
+  await taxId.blur();
+  await expect(trigger("vat-period")).toBeVisible();
   await chooseSelectOption(page, trigger("vat-period"), "Monthly");
   await save();
 
-  await page.reload();
+  await reloadHydrated(page);
   await chooseSelectOption(
     page,
     trigger("entity-type"),
@@ -45,7 +47,7 @@ test("the tax profile shows for a Greek business and is saved with the VAT perio
   await chooseSelectOption(page, trigger("first-year"), "Yes");
   await save();
 
-  await page.reload();
+  await reloadHydrated(page);
   await expect(trigger("entity-type")).toContainText("Freelancer");
   await expect(trigger("efka-category")).toContainText("Category 3");
   await expect(trigger("first-year")).toContainText("Yes");
@@ -54,10 +56,10 @@ test("the tax profile shows for a Greek business and is saved with the VAT perio
 });
 
 test("setting a field back to not set clears it", async () => {
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   await chooseSelectOption(page, trigger("efka-category"), "Not set");
   await save();
-  await page.reload();
+  await reloadHydrated(page);
   await expect(trigger("efka-category")).toContainText("Not set");
   await expect(trigger("entity-type")).toContainText("Freelancer");
 });
@@ -74,12 +76,12 @@ test("a save from an older tab does not undo what another tab saved", async () =
       viewport: page.viewportSize() ?? undefined,
     });
   const stale = await staleContext.newPage();
-  await stale.goto("/settings/organisation");
+  await goReady(stale, "/settings/organisation");
   await expect(
     stale.locator('[data-testid="vat-period"]:visible'),
   ).toBeVisible();
 
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   await chooseSelectOption(page, trigger("efka-category"), /^Category 3:/);
   await save();
 
@@ -95,19 +97,19 @@ test("a save from an older tab does not undo what another tab saved", async () =
   await expect(stale.getByText("Changes saved successfully")).toBeVisible();
   await staleContext.close();
 
-  await page.reload();
+  await reloadHydrated(page);
   await expect(trigger("vat-period")).toContainText("Quarterly");
   await expect(trigger("efka-category")).toContainText("Category 3");
   await expect(trigger("entity-type")).toContainText("Freelancer");
 });
 
 test("emptying the tax ID keeps the country", async () => {
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   const taxId = page.locator('input[name="taxId"]:visible');
   await taxId.fill("");
   await taxId.blur();
   await save();
-  await page.reload();
+  await reloadHydrated(page);
   // The tax profile only shows for a business with a country.
   await expect(trigger("entity-type")).toBeVisible();
 });

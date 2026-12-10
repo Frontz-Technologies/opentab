@@ -107,7 +107,7 @@ describe("calculateGreekTax", () => {
     });
   });
 
-  // Characterisation of current behaviour: these pass on the
+  // Characterisation (age 25 default is unconfirmed, see #352): these pass on the
   // code as it was before the bracket loop was split into helpers.
   describe("youth discount characterisation (fixed clock)", () => {
     // Age is measured at 31 Dec 2026. Mid-year birth dates avoid timezone
@@ -125,7 +125,7 @@ describe("calculateGreekTax", () => {
 
     it.each([
       ["age 24 gets 0% on the first two brackets", "2002-06-15", 2600],
-      ["age 25 gets no youth discount (current behaviour)", "2001-06-15", 5500],
+      ["age 25 gets no youth discount (unconfirmed, #352)", "2001-06-15", 5500],
       ["age 26 gets 9% on the second bracket", "2000-06-15", 4400],
       ["age 30 gets 9% on the second bracket", "1996-06-15", 4400],
       ["age 31 gets no youth discount", "1995-06-15", 5500],

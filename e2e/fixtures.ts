@@ -5,6 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { randomInt, randomUUID } from "node:crypto";
+import { controlsHydrated } from "./hydration";
 
 /**
  * Fixtures for specs. Import `test` and `expect` from here, not from
@@ -13,7 +14,7 @@ import { randomInt, randomUUID } from "node:crypto";
  * - `account`: a new user and organisation for every test, so a retry or a
  *   repeat never meets the rows of an earlier attempt. The page is signed in.
  * - `gotoReady` / `reloadReady`: load a page and wait until React has hydrated
- *   it, so a fill or click right after is not lost.
+ *   it (controls included), so a fill or click right after is not lost.
  * - `makeAccount`: a second user in a separate browser context.
  */
 export { expect };
@@ -56,13 +57,28 @@ export async function signUp(page: Page): Promise<Account> {
   return account;
 }
 
-/** Resolves once the root layout has hydrated (it sets data-hydrated on <html>). */
+/**
+ * Resolves once React has hydrated the page: the root layout has set
+ * data-hydrated on <html>, and every form control and button has been taken
+ * over by React. The second part matters under a `loading.tsx` or Suspense
+ * boundary, which hydrates after the root (see ./hydration).
+ */
 export async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator("html[data-hydrated='true']")).toBeAttached();
+  await page.waitForFunction(controlsHydrated, undefined, {
+    timeout: 20_000,
+  });
+}
+
+/** `page.reload` that waits for hydration. For specs that keep one page. */
+export async function reloadHydrated(page: Page): Promise<void> {
+  await page.reload();
+  await waitForHydration(page);
 }
 
 /**
- * `page.goto` that waits for hydration when the answer is a page. For specs
+ * `page.goto` that waits for hydration when the answer is a page (leave
+ * `waitUntil` at its default `load`: ./hydration needs the streamed HTML). For specs
  * that keep one page across tests (serial groups) and so cannot use the
  * `gotoReady` fixture. Returns the response, like `page.goto`.
  */
@@ -81,6 +97,15 @@ export async function goReady(
   return response;
 }
 
+/**
+ * `page.goto` for a page that runs no scripts (the share link page sets
+ * `script-src 'none'`), so nothing can hydrate and `goReady` would wait in
+ * vain. Returns the response.
+ */
+export async function gotoNoScript(page: Page, path: string) {
+  return page.goto(path);
+}
+
 type Fixtures = {
   account: Account;
   gotoReady: (path: string) => Promise<void>;
@@ -89,6 +114,14 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  // Every test's browser contexts send their own client address (unless a
+  // context sets its own extraHTTPHeaders, which replaces this map), so the
+  // per-address limits on sign-in and change-password never carry over from
+  // another test or an earlier repeat.
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
+    await use({ ...extraHTTPHeaders, "x-forwarded-for": testAddress() });
+  },
+
   account: async ({ page }, use) => {
     await use(await signUp(page));
   },
@@ -100,10 +133,7 @@ export const test = base.extend<Fixtures>({
   },
 
   reloadReady: async ({ page }, use) => {
-    await use(async () => {
-      await page.reload();
-      await waitForHydration(page);
-    });
+    await use(() => reloadHydrated(page));
   },
 
   makeAccount: async ({ browser, baseURL }, use) => {

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -126,7 +126,7 @@ test.describe("Settings", () => {
   test("Light preference persists across reload", async () => {
     await goReady(page, "/settings/appearance");
     await expect(page.locator("html")).not.toHaveClass(/(^| )dark( |$)/);
-    await page.reload();
+    await reloadHydrated(page);
     await expect(page.locator("html")).not.toHaveClass(/(^| )dark( |$)/);
   });
 

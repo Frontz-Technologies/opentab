@@ -2,7 +2,7 @@
 // pages that clear both the nav and the AI button at the end of the scroll.
 // CI runs desktop chromium only, so each test sets a phone viewport itself.
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, goReady, waitForHydration } from "./fixtures";
+import { test, expect, goReady, reloadHydrated } from "./fixtures";
 
 type Box = { x: number; y: number; width: number; height: number };
 const PHONES = [
@@ -76,8 +76,7 @@ test.describe("Mobile bottom nav", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.reload();
-    await waitForHydration(page);
+    await reloadHydrated(page);
     const nav = mobileNav(page);
     const items = [
       ...(await nav.getByRole("link").all()),

@@ -2,7 +2,7 @@
 // database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
 // a marker in the prompt and quotes its headline number.
 import type { BrowserContext, Page } from "@playwright/test";
-import { expect, goReady, signUp, test } from "./fixtures";
+import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
 import {
   chooseSelectOption,
   createContact,
@@ -19,10 +19,9 @@ const SUPPLIER = "Chat Cards Supplier";
 // One large published invoice dated today, so the clients and unpaid cards
 // have a row.
 async function seedInvoice(page: Page) {
-  await page.goto("/invoices");
-  if ((await page.getByText(CLIENT).count()) > 0) return;
+  await goReady(page, "/invoices");
   await createContact(page, { company: CLIENT });
-  await page.goto("/invoices/new");
+  await goReady(page, "/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price: "1000000" });
@@ -32,10 +31,9 @@ async function seedInvoice(page: Page) {
 
 // One categorised expense, so the breakdown card has a row on a phone.
 async function seedExpense(page: Page) {
-  await page.goto("/expenses");
-  if ((await page.getByText(SUPPLIER).count()) > 0) return;
+  await goReady(page, "/expenses");
   await createContact(page, { company: SUPPLIER, type: "supplier" });
-  await page.goto("/expenses/new");
+  await goReady(page, "/expenses/new");
   await pickSupplier(page, SUPPLIER);
   await pickFirstCategory(page);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
@@ -47,7 +45,7 @@ async function seedExpense(page: Page) {
 // Sets a Greek country, VAT registered and a freelancer profile so the VAT
 // and tax cards show figures.
 async function seedCountry(page: Page) {
-  await page.goto("/settings/organisation");
+  await goReady(page, "/settings/organisation");
   const entityType = page.locator('[data-testid="entity-type"]:visible');
   if ((await entityType.count()) === 0) {
     // A tax number sets the country, which unlocks the tax profile fields.
@@ -58,7 +56,7 @@ async function seedCountry(page: Page) {
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(page.getByText("Changes saved successfully")).toBeVisible();
-    await page.reload();
+    await reloadHydrated(page);
   }
   await chooseSelectOption(
     page,
@@ -96,18 +94,21 @@ test.describe("AI chat tool results", () => {
   // about that many, so every run (and every CI repeat) signs up its own user.
   test.beforeAll(async ({ browser }) => {
     const page = await browser.newPage();
-    await signUp(page);
-    await saveDummyAiKey(page);
-    await seedInvoice(page);
-    await seedExpense(page);
-    await seedCountry(page);
-    session = await page.context().cookies();
-    await page.close();
+    try {
+      await signUp(page);
+      await saveDummyAiKey(page);
+      await seedInvoice(page);
+      await seedExpense(page);
+      await seedCountry(page);
+      session = await page.context().cookies();
+    } finally {
+      await page.close();
+    }
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, gotoReady }) => {
     await page.context().addCookies(session);
-    await goReady(page, "/dashboard");
+    await gotoReady("/dashboard");
   });
 
   test("a catalogue tool runs and the answer quotes its number", async ({
