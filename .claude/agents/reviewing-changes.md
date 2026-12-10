@@ -25,6 +25,8 @@ Run `git fetch origin`, then review `git diff origin/main...HEAD` plus any uncom
 
 Read them in the issue and its comments (`gh issue view <n> --comments`). For each one this change should meet, name the code that does it and the test that proves it. Missing either is blocking, also when a note calls it a deviation or leaves it for later.
 
+In the pull request description (`gh pr view <n> --json body`): one evidence row per criterion the PR claims, keyed `AC-n`, and no image with a relative path (`./shot.png` never loads on GitHub). `node scripts/pr-evidence.mjs --pr <n>` checks both.
+
 ### Correctness
 
 Logic errors, unhandled cases, async/await misuse, wrong error handling, server actions without Zod validation, data access without auth or org scoping.

@@ -38,8 +38,9 @@ import { computeIdempotencyKey } from "@/lib/import/core/idempotency";
 import { groupRowsByInvoice } from "@/lib/import/importers/invoices";
 import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
+  aiSuggestionsInputSchema,
+  type AiSuggestionsInput,
   documentSettler,
-  limitSamplesForHeaders,
   resolveExpenseRows,
   resolveRates,
 } from "@/lib/import";
@@ -836,14 +837,6 @@ export async function getSampleCsv(entityKey: string): Promise<string> {
   return [...required, ...optional].join(",") + "\n";
 }
 
-export interface AiSuggestionsInput {
-  unmappedHeaders: string[];
-  // Pre-trimmed by the client via `buildSamplesByHeader` from
-  // `lib/import/core/ai-match.ts`. Sending only samples (≤ 3 × 32
-  // chars per header) keeps the RSC payload bounded for large CSVs.
-  samplesByHeader: Record<string, string[]>;
-}
-
 export async function getAiSuggestions(
   entityKey: string,
   input: AiSuggestionsInput,
@@ -852,8 +845,13 @@ export async function getAiSuggestions(
   if (!session) return [];
   if (session.role !== "owner" && session.role !== "admin") return [];
 
-  const importer = getImporter(entityKey);
-  if (!importer) return [];
+  const parsed = aiSuggestionsInputSchema.safeParse({ ...input, entityKey });
+  if (!parsed.success) {
+    const t = await getTranslations("import");
+    throw new Error(t("errorInvalidAiInput"));
+  }
+
+  const importer = getImporter(parsed.data.entityKey);
 
   // The organisation's AI switch overrides a deployment key, as in mail
   // reading: off means no suggestions. No settings row: the key applies.
@@ -867,15 +865,12 @@ export async function getAiSuggestions(
     apiKey: aiSecrets.apiKey,
     baseUrl: aiSecrets.baseUrl,
     model: aiSecrets.model,
-    entityKey,
+    entityKey: parsed.data.entityKey,
     fields: importer.fields.map((f) => ({
       name: f.name,
       required: f.required,
     })),
-    unmappedHeaders: input.unmappedHeaders,
-    samplesByHeader: limitSamplesForHeaders(
-      input.samplesByHeader,
-      input.unmappedHeaders,
-    ),
+    unmappedHeaders: parsed.data.unmappedHeaders,
+    samplesByHeader: parsed.data.samplesByHeader,
   });
 }
