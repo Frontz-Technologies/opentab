@@ -67,14 +67,20 @@ export function setAsideStatus(i: {
   };
 }
 
-/** The calculator's figures for one basis, plus what to set aside now. */
+/**
+ * The calculator's figures for one basis, plus what to set aside now. EFKA is
+ * charged per month, so only `months` monthly contributions are counted: the
+ * calendar months begun so far for the year to date, 12 for a full year.
+ */
 export function toScenario(
   result: TaxProjectionResult,
   revenue: number,
   expenses: number,
+  months: number,
 ) {
   const incomeTaxForYear = roundMoney(result.incomeTax);
-  const efkaForYear = roundMoney(result.efkaAnnual);
+  const efkaMonthly = roundMoney(result.efkaAnnual / 12);
+  const efkaForYear = roundMoney(efkaMonthly * months);
   return {
     revenue,
     expenses,
@@ -87,7 +93,8 @@ export function toScenario(
       tax: roundMoney(b.taxAmount),
     })),
     efkaForYear,
-    efkaMonthly: roundMoney(result.efkaAnnual / 12),
+    efkaMonths: months,
+    efkaMonthly,
     advanceDueNextYear: roundMoney(result.taxPrepayment),
     setAsideNow: roundMoney(incomeTaxForYear + efkaForYear),
   };

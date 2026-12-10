@@ -99,17 +99,27 @@ export function DashboardClient({
     data.cashFlow.expenses,
   );
 
-  const { outstanding, netProfit } = data;
-  const outstandingSecondary = `${
-    outstanding.overdueCount > 0
-      ? t("overdueCount", {
-          count: outstanding.overdueCount,
-          total: money(outstanding.overdueTotal),
-        })
-      : t("pendingCount", { count: outstanding.count })
-  } · ${t("outstandingVatHint")}`;
-  const marginSecondary =
-    netProfit.marginPercent === null
+  const { revenue, expenses, outstanding, netProfit } = data;
+  // A card whose query failed shows a dash and one line, never a zero.
+  const figure = (k: { value: number; unavailable?: boolean }) =>
+    k.unavailable ? "–" : money(k.value);
+  const percent = (k: {
+    changePercent: number | null;
+    unavailable?: boolean;
+  }) => (k.unavailable ? null : k.changePercent);
+  const outstandingSecondary = outstanding.unavailable
+    ? t("cardUnavailable")
+    : `${
+        outstanding.overdueCount > 0
+          ? t("overdueCount", {
+              count: outstanding.overdueCount,
+              total: money(outstanding.overdueTotal),
+            })
+          : t("pendingCount", { count: outstanding.count })
+      } · ${t("outstandingVatHint")}`;
+  const marginSecondary = netProfit.unavailable
+    ? t("cardUnavailable")
+    : netProfit.marginPercent === null
       ? ""
       : t("marginLabel", {
           value: formatPercent(netProfit.marginPercent, numberFormat),
@@ -117,9 +127,9 @@ export function DashboardClient({
 
   // The three smaller cards share the size the longest of them needs.
   const sharedChars = Math.max(
-    money(data.outstanding.value).length,
-    money(data.expenses.value).length,
-    money(data.netProfit.value).length,
+    figure(outstanding).length,
+    figure(expenses).length,
+    figure(netProfit).length,
   );
 
   return (
@@ -145,36 +155,40 @@ export function DashboardClient({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KpiCard
           label={t("revenue")}
-          value={money(data.revenue.value)}
+          value={figure(revenue)}
           icon={TrendingUp}
-          changePercent={data.revenue.changePercent}
-          secondary={data.revenue.secondary}
+          changePercent={percent(revenue)}
+          secondary={
+            revenue.unavailable ? t("cardUnavailable") : revenue.secondary
+          }
           comparisonLabel={data.comparisonLabel}
           variant="hero"
         />
         <KpiCard
           label={t("outstanding")}
-          value={money(data.outstanding.value)}
+          value={figure(outstanding)}
           sizeChars={sharedChars}
           icon={Clock}
-          changePercent={data.outstanding.changePercent}
+          changePercent={percent(outstanding)}
           secondary={outstandingSecondary}
         />
         <KpiCard
           label={t("expenses")}
-          value={money(data.expenses.value)}
+          value={figure(expenses)}
           sizeChars={sharedChars}
           icon={CreditCard}
-          changePercent={data.expenses.changePercent}
-          secondary={data.expenses.secondary}
+          changePercent={percent(expenses)}
+          secondary={
+            expenses.unavailable ? t("cardUnavailable") : expenses.secondary
+          }
           comparisonLabel={data.comparisonLabel}
         />
         <KpiCard
           label={t("netProfit")}
-          value={money(data.netProfit.value)}
+          value={figure(netProfit)}
           sizeChars={sharedChars}
           icon={PiggyBank}
-          changePercent={data.netProfit.changePercent}
+          changePercent={percent(netProfit)}
           secondary={marginSecondary}
           comparisonLabel={data.comparisonLabel}
         />
@@ -201,7 +215,11 @@ export function DashboardClient({
           {data.expensesByCategory.length > 0 ? (
             <ExpenseCategoryDonut
               data={data.expensesByCategory}
-              totalExpenses={data.expenses.value}
+              totalExpenses={
+                expenses.unavailable
+                  ? data.expensesByCategory.reduce((n, r) => n + r.total, 0)
+                  : expenses.value
+              }
               currency={currency}
             />
           ) : (

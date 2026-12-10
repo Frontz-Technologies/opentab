@@ -7,6 +7,8 @@ export interface KpiData {
   previousValue: number | null;
   changePercent: number | null;
   secondary: string;
+  /** The query failed: `value` is not a real figure: never show or use it. */
+  unavailable?: boolean;
 }
 
 export interface TimeBucketRow {

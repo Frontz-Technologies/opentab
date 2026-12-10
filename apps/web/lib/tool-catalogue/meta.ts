@@ -42,7 +42,7 @@ export const CAVEAT_TEXT = {
   tax_expenses_all:
     "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
   tax_efka_not_deducted:
-    "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",
+    "EFKA is the chosen category's monthly amount times the months counted: the months begun so far for the year to date, 12 for the full-year scenario. It is not subtracted from taxable income, so the income tax is overstated.",
   tax_youth_relief_not_applied:
     "Reduced rates for young freelancers are not applied, so the income tax is overstated for them.",
   tax_no_allowances:
