@@ -28,6 +28,17 @@ for (const viewport of [
     await expect(qr).toBeVisible();
     await expect(qr).toHaveAttribute("src", /^data:image\/png/);
     await expect(page.locator("a").filter({ has: qr })).toHaveCount(0);
+    // White tile behind the code (scans in the dark theme) and no sideways scroll.
+    await expect(qr.locator("..")).toHaveCSS(
+      "background-color",
+      "rgb(255, 255, 255)",
+    );
+    const overflows = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    );
+    expect(overflows).toBe(false);
   });
 }
 
@@ -51,5 +62,6 @@ test("invoice page shows no QR without a link or when not confirmed", async ({
     qrUrl: QR_URL,
   });
   await gotoReady(`/invoices/${failed}`);
+  await expect(page.getByText("400000000000001")).toBeVisible();
   await expect(page.getByAltText("myDATA QR code")).toHaveCount(0);
 });
