@@ -16,6 +16,9 @@ import {
   type IntegrationInvoiceInput,
 } from "@/lib/country/types";
 
+/** Clears the error of an earlier attempt when a row ends confirmed. */
+export const NO_ERROR = { errorCode: null, errorMessage: null } as const;
+
 const log = createLogger("country-retry-check");
 
 /** The activity writer, as far as this file uses it (injected by the caller). */

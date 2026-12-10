@@ -22,7 +22,7 @@ import {
 } from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { openAttempt } from "./retry-check";
+import { NO_ERROR, openAttempt } from "./retry-check";
 
 const log = createLogger("country-submit");
 
@@ -329,8 +329,7 @@ export async function submitInvoiceThroughPlugins(
           qrUrl: result.qrUrl,
           requestJson: result.requestPayload ?? null,
           responseJson: result.responsePayload ?? null,
-          errorCode: null,
-          errorMessage: null,
+          ...NO_ERROR,
           attemptCount: 1,
           submittedAt: new Date(),
           updatedAt: new Date(),
