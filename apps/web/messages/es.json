@@ -387,6 +387,33 @@
         "period": "Ahora",
         "overdue": "{count, plural, =0 {Nada vencido} one {# vencida} other {# vencidas}} ({total})",
         "question": "¿Qué facturas están sin pagar y cuáles de ellas están vencidas?"
+      },
+      "unavailable": {
+        "unsupported": "Aún no está disponible para tu país",
+        "entity": "La estimación solo cubre autónomos",
+        "no_rules": "Aún no hay reglas fiscales para este año",
+        "currency": "La estimación necesita tu contabilidad en euros"
+      },
+      "setup": {
+        "not_vat_registered": "No figuras como registrado en el IVA. Indica tu estado de IVA para ver tu posición.",
+        "tax_profile_missing": "Añade tu perfil fiscal para ver una estimación.",
+        "country_missing": "Indica tu país para ver esta estimación.",
+        "action": "Abrir ajustes"
+      },
+      "vat": {
+        "title": "IVA",
+        "period": "Periodo actual",
+        "payable": "A pagar del {start} al {end}",
+        "credit": "A favor del {start} al {end}",
+        "zero": "Nada que pagar del {start} al {end}",
+        "open": "El periodo sigue abierto",
+        "question": "¿Cuál es mi posición de IVA en el periodo actual y en qué se basa?",
+        "carryForward": "No se incluyen el saldo a favor de periodos anteriores ni el IVA ya pagado"
+      },
+      "tax": {
+        "title": "Impuestos y pensión",
+        "statement": "Estimación en lo que va de año. Cifra orientativa, no es asesoramiento fiscal. Usa reglas fiscales no revisadas por un contable y solo lo registrado en OpenTab. Compruébala con tu contable antes de mover dinero",
+        "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
       }
     },
     "insights": {
@@ -1771,6 +1798,7 @@
     "errorAmountAmbiguous": "{field}: \"{value}\" puede ser un decimal o un millar. Escríbalo con decimales o sin separador",
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
+    "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "downloadErrorCsv": "Descargar CSV de errores",
