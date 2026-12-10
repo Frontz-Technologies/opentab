@@ -366,6 +366,7 @@
     "overdueCount": "{count, plural, one {# vencida} other {# vencidas}} ({total})",
     "basisNote": "Los ingresos, gastos y ganancias no incluyen IVA. Los importes pendientes incluyen IVA.",
     "basisNoteVatNotReclaimed": "Los ingresos no incluyen IVA. Los gastos incluyen IVA, que su negocio no puede recuperar. Los importes pendientes incluyen IVA.",
+    "cardUnavailable": "No se pudo cargar esta cifra",
     "outstandingVatHint": "con IVA",
     "marginLabel": "{value}% margen",
     "comparedWith": "frente a las mismas fechas del año pasado",

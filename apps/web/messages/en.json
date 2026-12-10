@@ -366,6 +366,7 @@
     "overdueCount": "{count, plural, one {# overdue} other {# overdue}} ({total})",
     "basisNote": "Revenue, expenses and profit exclude VAT. Outstanding includes VAT.",
     "basisNoteVatNotReclaimed": "Revenue excludes VAT. Expenses include VAT, which your business cannot reclaim. Outstanding includes VAT.",
+    "cardUnavailable": "Couldn't load this figure",
     "outstandingVatHint": "incl. VAT",
     "marginLabel": "{value}% margin",
     "comparedWith": "vs same dates last year",

@@ -25,11 +25,80 @@ import {
 import { getCachedOrCompute } from "@/lib/reports/cache";
 import { generateInsights } from "@/lib/reports/insights";
 import type { InsightCard } from "@/lib/reports/insights/types";
+import { createLogger } from "@/lib/logging";
 import { loadVatCardData } from "./vat-card-data";
+
+const log = createLogger("dashboard");
+
+const QUERY_NAMES = [
+  "revenue",
+  "expenses",
+  "outstanding",
+  "previousRevenue",
+  "previousExpenses",
+  "cashFlow",
+  "revenueByClient",
+  "expensesByCategory",
+  "reclaimsVat",
+];
+
+/**
+ * Says which queries failed, and reports each once: its name and error class,
+ * never figures.
+ */
+function logFailures(orgId: string, results: PromiseSettledResult<unknown>[]) {
+  return results.map((r, i) => {
+    if (r.status !== "rejected") return false;
+    log.error("dashboard query failed", {
+      orgId,
+      query: QUERY_NAMES[i] ?? `query${i}`,
+      errorName: r.reason instanceof Error ? r.reason.name : "Unknown",
+    });
+    return true;
+  });
+}
+
+const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
+  r.status === "fulfilled" ? r.value : fallback;
+
+/** Last year's total, unless the current one didn't load: nothing to compare. */
+const lastYearTotal = (
+  currentFailed: boolean,
+  prev: { total: number } | null,
+) => (currentFailed ? null : (prev?.total ?? null));
 
 /** Most clients read, so shares do not depend on how many the chart shows. Past it, the smallest drop out. */
 const ALL_CLIENTS = 10_000;
 const CHART_CLIENTS = 10;
+
+/** Runs every card query at once, so one failed query cannot crash the dashboard. */
+function runQueries(
+  orgId: string,
+  q: {
+    start: Date;
+    end: Date;
+    prevRange: ReturnType<typeof comparisonRange> | null;
+    bucket: ReturnType<typeof timeBucket>;
+    today: string;
+  },
+) {
+  const { start, end, prevRange } = q;
+  return Promise.allSettled([
+    getRevenue(orgId, start, end),
+    getExpenseTotal(orgId, start, end),
+    getOutstanding(orgId, undefined, { today: q.today }),
+    prevRange
+      ? getRevenue(orgId, prevRange.start, prevRange.end)
+      : Promise.resolve(null),
+    prevRange
+      ? getExpenseTotal(orgId, prevRange.start, prevRange.end)
+      : Promise.resolve(null),
+    getCashFlowData(orgId, start, end, q.bucket),
+    getRevenueByClient(orgId, start, end, undefined, { limit: ALL_CLIENTS }),
+    getExpensesByCategory(orgId, start, end),
+    resolveReclaimsVat(orgId),
+  ]);
+}
 
 export async function getDashboardData(
   period: PeriodKey,
@@ -60,28 +129,14 @@ export async function getDashboardData(
     async () => {
       const bucket = timeBucket(period);
 
-      // Use Promise.allSettled to prevent one failed query from crashing the dashboard
-      const results = await Promise.allSettled([
-        getRevenue(orgId, start, end),
-        getExpenseTotal(orgId, start, end),
-        getOutstanding(orgId, undefined, { today }),
-        prevRange
-          ? getRevenue(orgId, prevRange.start, prevRange.end)
-          : Promise.resolve(null),
-        prevRange
-          ? getExpenseTotal(orgId, prevRange.start, prevRange.end)
-          : Promise.resolve(null),
-        getCashFlowData(orgId, start, end, bucket),
-        getRevenueByClient(orgId, start, end, undefined, {
-          limit: ALL_CLIENTS,
-        }),
-        getExpensesByCategory(orgId, start, end),
-        resolveReclaimsVat(orgId),
-      ]);
-
-      const settled = <T>(r: PromiseSettledResult<T>, fallback: T): T =>
-        r.status === "fulfilled" ? r.value : fallback;
-
+      const results = await runQueries(orgId, {
+        start,
+        end,
+        prevRange,
+        bucket,
+        today,
+      });
+      const failed = logFailures(orgId, results);
       const rev = settled(results[0], { total: 0, count: 0 });
       const exp = settled(results[1], { total: 0, count: 0 });
       const outstanding = settled(results[2], {
@@ -107,12 +162,14 @@ export async function getDashboardData(
           previousValue: prevRev?.total ?? null,
           changePercent: percentChange(rev.total, prevRev?.total ?? null),
           secondary: t("invoicesCount", { count: rev.count }),
+          unavailable: failed[0],
         },
         expenses: {
           value: exp.total,
           previousValue: prevExp?.total ?? null,
           changePercent: percentChange(exp.total, prevExp?.total ?? null),
           secondary: t("expensesCount", { count: exp.count }),
+          unavailable: failed[1],
         },
         outstanding: {
           value: outstanding.total,
@@ -121,12 +178,14 @@ export async function getDashboardData(
           count: outstanding.count,
           overdueCount: outstanding.overdueCount,
           overdueTotal: outstanding.overdueTotal,
+          unavailable: failed[2],
         },
         netProfit: {
           value: netProfit,
           previousValue: prevNetProfit,
           changePercent: percentChange(netProfit, prevNetProfit),
           marginPercent: rev.total > 0 ? (netProfit / rev.total) * 100 : null,
+          unavailable: failed[0] || failed[1],
         },
         cashFlow,
         revenueByClient: withClientShares(allClients, CHART_CLIENTS),
@@ -139,11 +198,11 @@ export async function getDashboardData(
       const insights = generateInsights({
         revenue: {
           total: rev.total,
-          previousTotal: prevRev?.total ?? null,
+          previousTotal: lastYearTotal(failed[0], prevRev),
         },
         expenses: {
           total: exp.total,
-          previousTotal: prevExp?.total ?? null,
+          previousTotal: lastYearTotal(failed[1], prevExp),
           byCategory: expensesByCategory,
         },
         outstanding: {
@@ -172,9 +231,12 @@ export async function hasAnyData(): Promise<boolean> {
   const orgId = session.org.id;
   const farPast = new Date(2000, 0, 1);
   const farFuture = new Date(2100, 0, 1);
-  const [rev, exp] = await Promise.all([
+  // A query that fails counts as "has data": the cards then show their own
+  // error state, not the empty-account page.
+  const results = await Promise.allSettled([
     getRevenue(orgId, farPast, farFuture),
     getExpenseTotal(orgId, farPast, farFuture),
   ]);
-  return rev.count > 0 || exp.count > 0;
+  logFailures(orgId, results);
+  return results.some((r) => r.status === "rejected" || r.value.count > 0);
 }
