@@ -91,6 +91,8 @@ async function send(page: Page, text: string) {
 test.describe("AI chat tool results", () => {
   let session: Cookies = [];
 
+  // The chat allows 20 requests a minute per organisation, and this spec sends
+  // about that many, so every run (and every CI repeat) signs up its own user.
   test.beforeAll(async ({ browser }) => {
     const page = await browser.newPage();
     try {
@@ -213,8 +215,8 @@ test.describe("AI chat tool results", () => {
         await expect(card).toContainText("carried forward");
       }
       if (tool === "get_tax_set_aside") {
-        // The set-aside figures need the tax rules of the current year, so
-        // only what holds every year is asserted here.
+        // The amounts depend on the tax profile and the date, so only what
+        // holds for every organisation is asserted here.
         await expect(card).toContainText("Profit this year so far");
         await expect(card).toContainText("not tax advice");
       }

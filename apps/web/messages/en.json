@@ -236,6 +236,7 @@
             "currency_not_supported": "The estimate needs the business currency to be euro.",
             "unsupported_country": "Tax estimates are not set up for this country yet."
           },
+          "rulesFallback": "Based on the {rulesYear} rules: the {taxYear} rules are not in OpenTab yet.",
           "estimateNote": "A rough estimate, not tax advice. Check it with your accountant."
         },
         "checklist": {
@@ -254,6 +255,7 @@
         "caveat": {
           "month_open": "The month has not ended yet, so the checklist can still change.",
           "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
+          "supplier_credit_notes_partial": "Supplier credit notes are subtracted only when they were synced from the tax office. One that was not sent there is not recorded.",
           "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
           "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
           "never_synced": "A connector has not synced yet, so some documents may be missing.",
@@ -263,6 +265,7 @@
           "carry_forward_not_modelled": "VAT credit carried forward and VAT already paid are not included.",
           "tax_freelancer_only": "The estimate is for a freelancer (sole trader) only.",
           "tax_rules_unreviewed": "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
+          "tax_rules_prior_year": "The tax rules for this year are not in OpenTab yet, so the latest earlier rules are used.",
           "tax_income_basis": "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
           "tax_expenses_all": "Every expense recorded in OpenTab counts as deductible, by expense date, with no limits by category. Expenses are without VAT only when the business reclaims VAT.",
           "tax_efka_not_deducted": "EFKA is the chosen category's monthly amount times 12. It is not subtracted from taxable income, so the income tax is overstated.",
@@ -385,6 +388,33 @@
         "period": "Now",
         "overdue": "{count, plural, =0 {Nothing overdue} other {# overdue}} ({total})",
         "question": "Which invoices are unpaid, and which of them are overdue?"
+      },
+      "unavailable": {
+        "unsupported": "Not available for your country yet",
+        "entity": "The estimate covers freelancers only",
+        "no_rules": "No tax rules for this year are available yet",
+        "currency": "The estimate needs your books in euro"
+      },
+      "setup": {
+        "not_vat_registered": "You are not set as VAT registered. Set your VAT status to see your VAT position.",
+        "tax_profile_missing": "Add your tax profile to see an estimate.",
+        "country_missing": "Set your country to see this estimate.",
+        "action": "Open settings"
+      },
+      "vat": {
+        "title": "VAT",
+        "period": "Current period",
+        "payable": "To pay for {start} to {end}",
+        "credit": "Credit for {start} to {end}",
+        "zero": "Nothing to pay for {start} to {end}",
+        "open": "Period still open",
+        "question": "What is my VAT position for the current period, and what is it based on?",
+        "carryForward": "Credit carried forward from earlier periods and VAT already paid are not included"
+      },
+      "tax": {
+        "title": "Tax and pension",
+        "statement": "Estimate, year to date. A rough planning figure, not tax advice. It uses tax rules not reviewed by an accountant and only what is recorded in OpenTab. Check it with your accountant before you move money",
+        "question": "How much should I set aside for tax and pension so far this year, and how is it worked out?"
       }
     },
     "insights": {
@@ -1769,6 +1799,7 @@
     "errorAmountAmbiguous": "{field}: \"{value}\" could be a decimal or a thousands group. Write it with decimals or without a separator",
     "errorAmountTooHigh": "{field}: \"{value}\" is more than {max}",
     "errorDocumentRefused": "{number}: not imported because row {row} has an error",
+    "errorInvalidAiInput": "The column suggestions request was not valid.",
     "errorMixedCurrencies": "{number}: not imported because rows {rows} use different currencies",
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
     "downloadErrorCsv": "Download error CSV",
