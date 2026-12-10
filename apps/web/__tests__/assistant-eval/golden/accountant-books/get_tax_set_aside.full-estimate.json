@@ -1,0 +1,61 @@
+{
+  "tool": "get_tax_set_aside",
+  "fixture": "accountant-books",
+  "input": {},
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "status": "ok",
+    "isEstimate": true,
+    "rules": {
+      "year": 2026,
+      "reviewStatus": "unreviewed"
+    },
+    "taxYear": 2026,
+    "yearToDate": {
+      "from": "2026-01-01",
+      "to": "2026-03-14",
+      "revenue": 10000,
+      "expenses": 1400,
+      "profit": 8600,
+      "invoiceCount": 4,
+      "expenseCount": 6
+    },
+    "scenarios": {
+      "yearToDate": {
+        "taxableIncome": 8600,
+        "incomeTaxForYear": 774,
+        "efkaForYear": 4126.56,
+        "advanceDueNextYear": 425.7,
+        "setAsideNow": 4900.56
+      },
+      "annualised": {
+        "revenue": 50000,
+        "expenses": 7000,
+        "taxableIncome": 43000,
+        "incomeTaxForYear": 10070,
+        "brackets": [
+          {
+            "tax": 900
+          },
+          {
+            "tax": 2000
+          },
+          {
+            "tax": 2600
+          },
+          {
+            "tax": 3400
+          },
+          {
+            "tax": 1170
+          }
+        ],
+        "efkaForYear": 4126.56,
+        "advanceDueNextYear": 5538.5,
+        "setAsideNow": 14196.56
+      },
+      "annualisedUnavailable": null
+    }
+  }
+}

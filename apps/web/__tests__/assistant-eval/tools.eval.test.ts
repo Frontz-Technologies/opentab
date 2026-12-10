@@ -1,7 +1,33 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getOutstanding, getRevenue } from "@/lib/reports";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { getMonthChecklist } from "@/lib/accountant-package";
+import { connectorSyncStates } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
+import { listExceptions } from "@/lib/documents";
+
+// The accountant module, the exception list and the VAT tool's exception lookup
+// read the global db, and the VAT page action also reads the session: both point
+// at the PGlite database and the golden's org.
+const { dbHolder, sessionOrg } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+  sessionOrg: { current: "" },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({
+  getSession: async () => ({
+    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    org: { id: sessionOrg.current, countryCode: "GR" },
+    role: "owner",
+  }),
+}));
+
+import { getVatReport } from "@/app/(app)/reports/actions";
+import { getExpenseTotal, getOutstanding, getRevenue } from "@/lib/reports";
 import { runCatalogueTool, todayInZone } from "@/lib/tool-catalogue";
 import {
   setupToolDb,
@@ -10,8 +36,13 @@ import {
   ORG_B,
   type TestDb,
 } from "../helpers/tool-catalogue-db";
+import { ORG_BOOKS, seedAccountantBooks } from "./fixtures/accountant-books";
+import { ORG_SYNC, seedSyncStatus } from "./fixtures/sync-status";
+import { ORG_AGEING, seedAgeingEdges } from "./fixtures/ageing-edges";
+import { ORG_FOREIGN, seedForeignClients } from "./fixtures/foreign-clients";
 import { seedGreekFreelancer } from "./fixtures/greek-freelancer";
 import { seedPartialPayments } from "./fixtures/partial-payments";
+import { ORG_REVERSE, seedReverseCharge } from "./fixtures/reverse-charge";
 
 type Golden = {
   tool: string;
@@ -25,6 +56,11 @@ type Golden = {
 const ORG_OF_FIXTURE: Record<string, string> = {
   "greek-freelancer": ORG_A,
   "partial-payments": ORG_B,
+  "accountant-books": ORG_BOOKS,
+  "sync-status": ORG_SYNC,
+  "foreign-clients": ORG_FOREIGN,
+  "reverse-charge": ORG_REVERSE,
+  "ageing-edges": ORG_AGEING,
 };
 
 // Keys every golden of a tool must carry, so a golden cannot be emptied to
@@ -33,6 +69,42 @@ const HEADLINE_FIELDS: Record<string, string[]> = {
   get_revenue_summary: ["total", "invoiceCount", "comparison.total"],
   list_top_clients: ["total", "clients", "top1Share"],
   list_unpaid_invoices: ["totals.outstanding", "totals.overdue", "ageing"],
+  get_accountant_checklist: [
+    "monthStatus",
+    "counts.missing",
+    "allFilesPresent",
+    "exceptions.total",
+  ],
+  search_documents: ["documents", "page.hasMore"],
+  get_sync_status: [
+    "connectors",
+    "summary.configured",
+    "summary.neverSynced",
+    "summary.withErrors",
+    "meta.caveats",
+  ],
+  get_tax_set_aside: [
+    "status",
+    "yearToDate.revenue",
+    "yearToDate.expenses",
+    "scenarios",
+  ],
+  list_expense_exceptions: [
+    "counts.byKind.missing_receipt",
+    "counts.distinctExpenses",
+  ],
+  get_expense_breakdown: [
+    "total",
+    "expenseCount",
+    "comparison.total",
+    "categories",
+  ],
+  get_vat_position: [
+    "status",
+    "figures.totalOutput",
+    "figures.totalInput",
+    "figures.netPayable",
+  ],
 };
 
 const GOLDEN_DIR = join(__dirname, "golden");
@@ -69,7 +141,14 @@ describe("assistant evaluation: golden numbers", () => {
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
     await seedGreekFreelancer(db);
+    dbHolder.current = db;
     await seedPartialPayments(db);
+    await seedAccountantBooks(db);
+    await seedSyncStatus(db);
+    dbHolder.current = db;
+    await seedForeignClients(db);
+    await seedReverseCharge(db);
+    await seedAgeingEdges(db);
   }, 60_000);
 
   afterAll(async () => {
@@ -119,8 +198,8 @@ describe("assistant evaluation: golden numbers", () => {
     >;
     expect(out).toMatchObject(g.expect);
 
-    // The report pages call the same queries: they must give the golden
-    // number too, so a screen and a golden cannot drift apart.
+    // Where a screen reads the same rows, its query must give the golden
+    // number too, so the two cannot drift apart.
     const e = g.expect as Record<string, any>;
     if (g.tool === "list_unpaid_invoices") {
       const page = await getOutstanding(org, db as never, {
@@ -128,13 +207,58 @@ describe("assistant evaluation: golden numbers", () => {
       });
       expect(page.total).toBe(e.totals.outstanding);
       expect(page.overdueTotal).toBe(e.totals.overdue);
-    } else {
-      const page = await getRevenue(
-        org,
-        new Date(`${out.period.start}T00:00:00Z`),
-        new Date(`${out.period.end}T00:00:00Z`),
-        db as never,
+    } else if (g.tool === "get_accountant_checklist") {
+      const page = await getMonthChecklist(org, out.period);
+      expect(page.counts).toEqual(e.counts);
+      expect(page.exceptions.length).toBe(e.exceptions.total);
+    } else if (g.tool === "list_expense_exceptions") {
+      const rows = await listExceptions(org, {
+        period: { from: out.period.start, to: out.period.end },
+      });
+      for (const [kind, n] of Object.entries(e.counts.byKind)) {
+        // Flags are not filtered by date in the list, only in the tool.
+        if (kind === "open_flag") continue;
+        expect(
+          rows.filter((r) => r.kind === kind || r.kind === `expense_${kind}`)
+            .length,
+          kind,
+        ).toBe(n);
+      }
+    } else if (g.tool === "search_documents") {
+      // No screen shares this query: the golden is the only check.
+    } else if (g.tool === "get_sync_status") {
+      // No screen reads the tool's numbers; check them against the stored rows.
+      const rows = await db
+        .select()
+        .from(connectorSyncStates)
+        .where(eq(connectorSyncStates.orgId, org));
+      expect(rows.filter((r) => r.lastError).length).toBe(e.summary.withErrors);
+      expect(rows.filter((r) => !r.lastSuccessAt).length).toBe(
+        e.summary.neverSynced,
       );
+    } else if (g.tool === "get_tax_set_aside") {
+      const { from, to, revenue, expenses } = e.yearToDate;
+      const start = new Date(`${from}T00:00:00Z`);
+      const end = new Date(`${to}T00:00:00Z`);
+      expect((await getRevenue(org, start, end, db as never)).total).toBe(
+        revenue,
+      );
+      expect((await getExpenseTotal(org, start, end, db as never)).total).toBe(
+        expenses,
+      );
+    } else if (g.tool === "get_vat_position") {
+      sessionOrg.current = org;
+      const page = await getVatReport(out.period.start, out.period.end);
+      expect(page.totalOutput).toBe(e.figures.totalOutput);
+      expect(page.totalInput).toBe(e.figures.totalInput);
+      expect(page.netPayable).toBe(e.figures.netPayable);
+    } else {
+      const from = new Date(`${out.period.start}T00:00:00Z`);
+      const to = new Date(`${out.period.end}T00:00:00Z`);
+      const page =
+        g.tool === "get_expense_breakdown"
+          ? await getExpenseTotal(org, from, to, db as never)
+          : await getRevenue(org, from, to, db as never);
       expect(page.total).toBe(e.total);
     }
   });

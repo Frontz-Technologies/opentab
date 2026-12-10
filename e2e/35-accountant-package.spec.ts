@@ -339,6 +339,19 @@ test.describe("Accountant package", () => {
     // adds the screen that attaches a file to an existing expense.
   });
 
+  test("shows the documents scorecard with the month in progress", async () => {
+    const owner = await getTestOrg(TEST_USER.email);
+    const expense = await seedMydataExpenseWithoutPdf(owner.orgId);
+    seeded.expenses.push(expense.id);
+
+    await page.goto("/accountant");
+    const card = page.getByTestId("accountant-scorecard");
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("as of today");
+    await expect(card.getByTestId("scorecard-streak")).toBeVisible();
+    await expect(card.locator("tbody tr").first()).toContainText(/\d+ of \d+/);
+  });
+
   test("the builds list does not scroll sideways at 768 and 1280 in Greek", async () => {
     const origin = new URL(page.url()).origin;
     const period = new Date().toISOString().slice(0, 7);

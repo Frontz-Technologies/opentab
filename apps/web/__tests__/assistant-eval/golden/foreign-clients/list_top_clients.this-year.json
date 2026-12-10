@@ -1,0 +1,26 @@
+{
+  "tool": "list_top_clients",
+  "fixture": "foreign-clients",
+  "input": { "period": "this_year" },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "UTC",
+  "expect": {
+    "total": 2880,
+    "clients": [
+      {
+        "name": "Acme Design LLC",
+        "invoiceCount": 2,
+        "total": 1360,
+        "share": 47.2
+      },
+      {
+        "name": "Thames Studio Ltd",
+        "invoiceCount": 1,
+        "total": 920,
+        "share": 31.9
+      },
+      { "name": "Rhein GmbH", "invoiceCount": 1, "total": 600, "share": 20.8 }
+    ],
+    "top1Share": 47.2
+  }
+}

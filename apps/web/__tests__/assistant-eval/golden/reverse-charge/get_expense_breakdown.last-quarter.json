@@ -1,0 +1,47 @@
+{
+  "tool": "get_expense_breakdown",
+  "fixture": "reverse-charge",
+  "input": { "period": "last_quarter" },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "period": { "start": "2026-04-01", "end": "2026-06-30" },
+    "total": 750,
+    "expenseCount": 4,
+    "comparison": {
+      "total": 150,
+      "expenseCount": 2,
+      "deltaAmount": 600,
+      "deltaPercent": 400
+    },
+    "categories": [
+      {
+        "name": "Software",
+        "total": 400,
+        "share": 53.3,
+        "count": 1,
+        "previousTotal": 100,
+        "deltaAmount": 300,
+        "deltaPercent": 300
+      },
+      {
+        "name": "Office",
+        "total": 300,
+        "share": 40,
+        "count": 2,
+        "previousTotal": 50,
+        "deltaAmount": 250,
+        "deltaPercent": 500
+      }
+    ],
+    "uncategorised": {
+      "total": 50,
+      "share": 6.7,
+      "count": 1,
+      "previousTotal": 0,
+      "deltaAmount": 50,
+      "deltaPercent": null
+    },
+    "otherTotal": 0
+  }
+}

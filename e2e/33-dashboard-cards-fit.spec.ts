@@ -132,7 +132,11 @@ test.describe("Dashboard summary cards never cut an amount", () => {
             theme === "dark",
           );
           const values = page.getByTestId("kpi-value");
-          await expect(values).toHaveCount(4, { timeout: 15000 });
+          // Four summary cards and, above them, the revenue and unpaid
+          // widgets plus the tax and VAT widgets that show a figure.
+          await expect
+            .poll(() => values.count(), { timeout: 15000 })
+            .toBeGreaterThanOrEqual(6);
 
           const cut = await values.evaluateAll((els) =>
             els.flatMap((el) => {
@@ -154,8 +158,8 @@ test.describe("Dashboard summary cards never cut an amount", () => {
             `${run.locale} ${theme} ${width}px: ${cut.join("; ")}`,
           ).toEqual([]);
 
-          // Net profit is the fourth card and is negative.
-          await expect(values.nth(3)).toContainText("-");
+          // Net profit is the last value on the page and is negative.
+          await expect(values.last()).toContainText("-");
         }
       }
     });

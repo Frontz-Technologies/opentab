@@ -1,9 +1,6 @@
 import { getCountryProvider } from "@/lib/country";
-import {
-  executeTool,
-  getCatalogueTool,
-  type ToolContext,
-} from "@/lib/tool-catalogue";
+import { getVatPositionOnce } from "@/lib/dashboard-widgets";
+import type { ToolContext } from "@/lib/tool-catalogue";
 import type { VatCardData } from "@/lib/reports";
 
 /** The fields of the `get_vat_position` answer the card reads. */
@@ -53,12 +50,10 @@ export async function loadVatCardData(
 ): Promise<VatCardData | null> {
   if (org.vatRegistered === false) return null;
   if (!getCountryProvider(org.countryCode).capabilities.vatReport) return null;
-  const tool = getCatalogueTool("get_vat_position");
-  if (!tool) return null;
   try {
     const [current, previous] = (await Promise.all([
-      executeTool(tool, ctx, { which: "current" }),
-      executeTool(tool, ctx, { which: "previous" }),
+      getVatPositionOnce(ctx, "current"),
+      getVatPositionOnce(ctx, "previous"),
     ])) as VatPosition[];
     if (!current.figures || !previous.figures) return null;
     return {

@@ -1,7 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
-  registerTestUser,
-  loginTestUser,
   createContact,
   pickSupplier,
   pickFirstCategory,
@@ -13,18 +12,14 @@ import {
 // processes the delete-expense-files job within 10s. Requires the
 // worker container to be running (docker-compose dev stack handles
 // it).
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Async job queue — delete-expense-files", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -41,7 +36,7 @@ test.describe("Async job queue — delete-expense-files", () => {
     });
 
     // Create an expense with a file attachment
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
     await pickSupplier(page, "Job Queue Supplier");
     await pickFirstCategory(page);
 

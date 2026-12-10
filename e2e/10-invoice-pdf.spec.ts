@@ -1,11 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  createContact,
-  pickClient,
-  fillLineItem,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact, pickClient, fillLineItem } from "./helpers";
 
 // Smoke test for /api/invoices/[id]/pdf — golden path through the
 // Gotenberg wrapper. Failure-surface coverage (timeout / retry /
@@ -17,7 +12,7 @@ import {
 //   1. `docker compose -f docker/docker-compose.dev.yml up -d gotenberg`
 //      and set GOTENBERG_URL=http://localhost:3100 before pnpm e2e, or
 //   2. accept that this test self-skips when Gotenberg isn't reachable.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 const GOTENBERG_PROBE_URL = (
   process.env.GOTENBERG_URL ?? "http://localhost:3100"
@@ -52,11 +47,7 @@ test.describe("Invoice PDF route", () => {
     }
 
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     // Seed the minimum data needed to create an invoice.
     await createContact(page, {
@@ -64,7 +55,7 @@ test.describe("Invoice PDF route", () => {
       email: "pdf-client@test.com",
     });
 
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, "PDF Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, { name: "PDF smoke item", qty: "1", price: "42" });
