@@ -2,7 +2,7 @@
 
 Client, XML, retry and transport for the AADE API. The settings UI is in `app/(app)/settings/integrations/mydata/`.
 
-- Send every call through `safeFetch`, with the base URL from `base-url.ts`. It applies the host allowlist and the `MYDATA_API_BASE_URL` override check; a raw `fetch` skips both.
+- Send every call through `safeFetch`, with the base URL from `base-url.ts` and `allowListedHosts: true`. Without that option a listed override is refused; a raw `fetch` skips every check.
 - Let a call that gets no answer throw `MyDataTransportError` with its fixed code (`transport-error.ts`). Store and show the code only: the host and the original text can leak.
 - Treat a send with no coded reply as unclear, not failed. Retry asks `findSent` first (`country/retry-check.ts`), so an invoice is not sent twice.
 - Keep sync cursor changes in `inbound/cursor-advance.ts`. A manual run moves the baseline back below the smallest MARK that gave up, so nothing is skipped for good.
