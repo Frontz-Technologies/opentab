@@ -415,6 +415,7 @@
       "tax": {
         "title": "Impuestos y pensión",
         "statement": "Estimación en lo que va de año. Cifra orientativa, no es asesoramiento fiscal. Usa reglas fiscales no revisadas por un contable y solo lo registrado en OpenTab. Compruébala con tu contable antes de mover dinero",
+        "fallback": "Basado en reglas fiscales de {year}",
         "question": "¿Cuánto debería apartar para impuestos y pensión en lo que va de año y cómo se calcula?"
       }
     },

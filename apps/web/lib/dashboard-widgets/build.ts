@@ -48,6 +48,8 @@ export type PinnedWidget =
       currency: string;
       /** Tax on the year's profit so far plus 12 months of pension (EFKA), as the tool computes it. */
       setAside: number;
+      /** Year of the rules in use when they are older than the tax year; otherwise null. */
+      fallbackYear: number | null;
       lastSynced: string | null;
       timeZone: string;
     }
@@ -191,6 +193,7 @@ const taxOutput = z.object({
   scenarios: z
     .object({ yearToDate: z.object({ setAsideNow: z.number() }) })
     .nullable(),
+  rules: z.object({ year: z.number().nullable(), fallback: z.boolean() }),
   meta,
 });
 
@@ -205,7 +208,7 @@ const UNAVAILABLE_REASON = {
 export function buildTaxWidget(output: unknown): PinnedWidget {
   const parsed = taxOutput.safeParse(output);
   if (!parsed.success) return { id: "tax", state: "error" };
-  const { status, scenarios, meta: m } = parsed.data;
+  const { status, scenarios, rules, meta: m } = parsed.data;
   if (status === "needs_settings") {
     return {
       id: "tax",
@@ -227,6 +230,7 @@ export function buildTaxWidget(output: unknown): PinnedWidget {
     state: "ok",
     currency: m.currency,
     setAside: scenarios.yearToDate.setAsideNow,
+    fallbackYear: rules.fallback ? rules.year : null,
     lastSynced: m.lastSynced,
     timeZone: m.timeZone,
   };
