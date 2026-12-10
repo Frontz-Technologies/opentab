@@ -124,7 +124,7 @@ export async function saveIntegrationCredentials(
     });
   }
 
-  // Lets an integration react to a save (the myDATA sync schedule).
+  // Lets an integration react to a save.
   await integration.onCredentialsSaved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);

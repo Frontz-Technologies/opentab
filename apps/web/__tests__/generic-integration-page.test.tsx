@@ -15,7 +15,7 @@ const { m, withPage, plain } = vi.hoisted(() => ({
   plain: {
     kind: "plain",
     label: "Plain Integration",
-    requiresCredentials: false,
+    configSchema: { shape: {} },
   },
 }));
 
@@ -39,6 +39,10 @@ vi.mock("@/lib/country", () => ({
     code: "GR",
     integrations: [withPage, plain],
   }),
+}));
+vi.mock("@/components/settings/generic-integration-settings-form", () => ({
+  GenericIntegrationSettingsForm: ({ slug }: { slug: string }) =>
+    `generic-form:${slug}`,
 }));
 vi.mock("@/components/layout/page-header", () => ({
   PageHeader: ({ heading }: { heading: string }) => heading,
@@ -69,6 +73,6 @@ describe("generic integration settings page", () => {
 
   it("serves an integration without its own page", async () => {
     const html = renderToStaticMarkup(await render("plain"));
-    expect(html).toContain("Plain Integration");
+    expect(html).toContain("generic-form:plain");
   });
 });
