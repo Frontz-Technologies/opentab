@@ -227,6 +227,18 @@ const eslintConfig = [
           message:
             "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
         },
+        {
+          selector:
+            "Property[key.name='connector'] > BinaryExpression[left.value=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'] > CallExpression[callee.name='mailboxConnector']",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
       ],
     },
   },
