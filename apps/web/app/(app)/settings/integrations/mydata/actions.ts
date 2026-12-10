@@ -185,6 +185,7 @@ export async function testMyDataConnection() {
           eq(countryIntegrationCredentials.orgId, session.org.id),
         ),
       );
+    revalidatePath(MYDATA_SETTINGS_PATH);
     return { success: true };
   }
 
