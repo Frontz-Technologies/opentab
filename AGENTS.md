@@ -124,7 +124,7 @@ e2e/                    # Playwright end-to-end tests (specs, fixtures.ts, helpe
 
 Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically by description — invoke by name if one does not trigger. How to write or edit one: `.claude/skills/AGENTS.md`.
 
-Some folders carry their own `AGENTS.md` with local rules, read when you work there: `apps/web/lib/country/providers/gr/integrations/mydata/`, `apps/web/app/(app)/settings/integrations/`, `apps/web/lib/mailbox/`.
+Folders may carry their own `AGENTS.md` with local rules, read when you work there: `e2e/`, `apps/web/lib/tool-catalogue/`, `apps/web/__tests__/assistant-eval/`, `apps/web/lib/country/providers/gr/integrations/mydata/`, `apps/web/app/(app)/settings/integrations/`, `apps/web/lib/mailbox/`, `apps/web/__tests__/`, `apps/web/lib/country/providers/`.
 
 - `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
 - `checking-changes` — format, lint, typecheck and unit tests before a commit or PR. `.claude/skills/checking-changes/SKILL.md`
@@ -158,7 +158,6 @@ Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against mai
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - Small PRs and short descriptions: `docs/CONVENTIONS.md#git-workflow`
 - A ready PR, test-only ones too, passes `node scripts/pr-evidence.mjs --pr <n>`: an evidence table (`AC | Check | Result | Evidence`) with an `AC-n` row per criterion, or the line `Evidence: none (docs only)`, with a real reason
-- Folders may carry their own `AGENTS.md` with local rules: `apps/web/__tests__`
 - File naming: kebab-case (`user-menu.tsx`), PascalCase components (`UserMenu`)
 - All user-facing strings through next-intl
 - Zod validation on all server action inputs
