@@ -479,6 +479,11 @@ async function flagForPerson(
 ): Promise<IngestOutcome | null> {
   if (!options.build || options.manualOnly) return null;
   if (!(await purchaseNeedsPerson(row))) return null;
+  // Cancelled before it was first seen: nothing for a person to decide.
+  if (options.ignoreIfUnmatched) {
+    await ignoreStillUnmatched(row.orgId, row.id, options.ignoreIfUnmatched);
+    return { kind: "ignored", inboundDocumentId: row.id };
+  }
   return builtOutcome(row.id, await options.build(row));
 }
 

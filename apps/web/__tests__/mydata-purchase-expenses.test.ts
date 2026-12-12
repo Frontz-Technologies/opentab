@@ -368,6 +368,15 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
   });
 
+  it("cancelled before it was first seen, it is ignored, not flagged", async () => {
+    next(bought(1, { lines: WITH_VAT, cancelledByMark: mark(9) }));
+    await sync();
+    const [row] = await sourceRows();
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(row.ignoreReason).toBe("cancelled_in_source");
+    expect(await flagRows()).toHaveLength(0);
+  });
+
   it("is flagged, not failed, even when its totals do not add up", async () => {
     next(bought(1, { lines: WITH_VAT, net: "50.00" }));
     for (let i = 0; i < 6; i++) await sync();

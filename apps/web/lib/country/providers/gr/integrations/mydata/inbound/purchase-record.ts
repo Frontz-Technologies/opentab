@@ -62,7 +62,6 @@ export function purchaseNeedsPerson(row: PurchaseRow): boolean {
   try {
     return purchaseVatTreatment(row.rawPayloadJson as ParsedInvoice) === "flag";
   } catch {
-    // A payload that cannot be read is not booked by a machine either.
-    return true;
+    return false;
   }
 }
