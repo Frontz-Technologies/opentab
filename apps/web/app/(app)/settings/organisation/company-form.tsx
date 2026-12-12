@@ -116,6 +116,7 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
     initialData.efkaCategory,
   );
   const [firstYear, setFirstYear] = useState<string>(initialData.firstYear);
+  const isPartnership = entityType === "oe" || entityType === "ee";
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
@@ -295,6 +296,8 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                     <SelectItem value="freelancer">
                       {t("entityFreelancer")}
                     </SelectItem>
+                    <SelectItem value="oe">{t("entityOe")}</SelectItem>
+                    <SelectItem value="ee">{t("entityEe")}</SelectItem>
                     <SelectItem value="ike">{t("entityIke")}</SelectItem>
                     <SelectItem value="epe">{t("entityEpe")}</SelectItem>
                     <SelectItem value="ae">{t("entityAe")}</SelectItem>
@@ -329,7 +332,10 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                   />
                 )}
               </Field>
-              <Field label={t("firstYear")}>
+              <Field
+                label={t(isPartnership ? "firstYearPartnership" : "firstYear")}
+                hint={isPartnership ? t("firstYearPartnershipHelp") : undefined}
+              >
                 <Select
                   value={firstYear}
                   onValueChange={(v) => setFirstYear(v)}

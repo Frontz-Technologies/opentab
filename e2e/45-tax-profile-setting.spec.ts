@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
-import { chooseSelectOption } from "./helpers";
+import { chooseSelectOption, saveDummyAiKey } from "./helpers";
 
 // The tests build on each other: one failure reruns the whole group.
 test.describe.configure({ mode: "serial" });
@@ -112,4 +112,90 @@ test("emptying the tax ID keeps the country", async () => {
   await reloadHydrated(page);
   // The tax profile only shows for a business with a country.
   await expect(trigger("entity-type")).toBeVisible();
+});
+
+test("a partnership can be chosen, relabels the first-year field and is kept", async () => {
+  await goReady(page, "/settings/organisation");
+  // A freelancer sees the plain label and no partnership help.
+  await expect(
+    page.getByText("First year of business").locator("visible=true"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("A conversion or a merger").locator("visible=true"),
+  ).toHaveCount(0);
+
+  await chooseSelectOption(
+    page,
+    trigger("entity-type"),
+    "General partnership (ΟΕ)",
+  );
+  await expect(
+    page
+      .getByText("New partnership (first three years)")
+      .locator("visible=true"),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText(/A conversion or a merger does not count/)
+      .locator("visible=true"),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/halves the advance tax payment/).locator("visible=true"),
+  ).toBeVisible();
+  await chooseSelectOption(page, trigger("first-year"), "Yes");
+  await save();
+
+  await reloadHydrated(page);
+  await expect(trigger("entity-type")).toContainText("General partnership");
+  await expect(trigger("first-year")).toContainText("Yes");
+  await expect(
+    page
+      .getByText("New partnership (first three years)")
+      .locator("visible=true"),
+  ).toBeVisible();
+
+  // The limited partnership is the other option.
+  await chooseSelectOption(
+    page,
+    trigger("entity-type"),
+    "Limited partnership (ΕΕ)",
+  );
+  await save();
+  await reloadHydrated(page);
+  await expect(trigger("entity-type")).toContainText("Limited partnership");
+});
+
+test("the assistant's set-aside estimate shows the partnership caveat", async () => {
+  await saveDummyAiKey(page);
+  await goReady(page, "/dashboard");
+  await page.getByRole("button", { name: "Open AI assistant" }).click();
+  await page
+    .getByPlaceholder(/Ask about revenue/)
+    .fill("[e2e:tool:get_tax_set_aside] how much should I set aside?");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  const card = page
+    .getByTestId("ai-assistant-message")
+    .last()
+    .getByTestId("tool-card");
+  await expect(card).toContainText("Tax set-aside estimate");
+  await expect(card).toContainText("22% income tax rate");
+});
+
+test("the business type can be switched back to a freelancer", async () => {
+  await goReady(page, "/settings/organisation");
+  await chooseSelectOption(
+    page,
+    trigger("entity-type"),
+    "Freelancer (sole trader)",
+  );
+  await save();
+  await reloadHydrated(page);
+  await expect(trigger("entity-type")).toContainText("Freelancer");
+  await expect(
+    page.getByText("First year of business").locator("visible=true"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("A conversion or a merger").locator("visible=true"),
+  ).toHaveCount(0);
 });
