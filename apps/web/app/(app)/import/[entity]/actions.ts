@@ -349,7 +349,7 @@ export async function commitImport(args: CommitArgs) {
     (currency, base, date) => t("errorNoRate", { currency, base, date }),
   );
 
-  const { refusedKeys: refused, ...result } = await runImport({
+  const { refusedKeys, ...result } = await runImport({
     orgId,
     descriptor: importer,
     rows: resolved,
@@ -361,7 +361,7 @@ export async function commitImport(args: CommitArgs) {
   });
   result.skippedByUser += unticked;
 
-  await addDocumentLines(args.entityKey, orgId, resolved, refused);
+  await addDocumentLines(args.entityKey, orgId, resolved, refusedKeys);
 
   await recordActivity({
     orgId,

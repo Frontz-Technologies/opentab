@@ -262,7 +262,7 @@ describe("commitImport: invoice currency and whole documents", () => {
         .where(eq(invoiceItems.invoiceId, invoiceId))
     ).length;
 
-  it("a refused later row of a document: no lines, error CSV keeps the row values", async () => {
+  it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [
       line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),
       line({
@@ -271,32 +271,53 @@ describe("commitImport: invoice currency and whole documents", () => {
         contactVatNumber: longVat,
       }),
     ]);
-    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result).toMatchObject({ created: 0, failed: 2 });
     expect(result.errorCsv).toContain("errorRowRefused");
     expect(result.errorCsv).toContain(longVat);
-    const inv = await invoiceByNumber("R-LATER");
-    expect(await itemCount(inv.id)).toBe(0);
+    expect(await invoiceByNumber("R-LATER")).toBeUndefined();
   });
 
-  it("a refused document row split across two batches is refused whole", async () => {
-    const filler = Array.from({ length: 99 }, (_, i) =>
+  const fillers = () =>
+    Array.from({ length: 99 }, (_, i) =>
       line({ invoiceNumber: `R-FILL-${i}`, contactVatNumber: "" }),
     );
-    // Rows 101 (end of batch 1) and 102 (start of batch 2) share a number.
-    const result = await commit("invoices", [
-      ...filler,
-      line({
-        invoiceNumber: "R-SPLIT",
-        itemName: "A",
-        contactVatNumber: longVat,
-      }),
-      line({ invoiceNumber: "R-SPLIT", itemName: "B", contactVatNumber: "" }),
-    ]);
-    expect(result).toMatchObject({ created: 99, failed: 2 });
-    expect(await invoiceByNumber("R-SPLIT")).toBeUndefined();
+
+  it("a document at the end of a full batch is refused whole, bad row first or last", async () => {
+    for (const [name, vats] of [
+      ["R-SPLIT-A", [longVat, ""]],
+      ["R-SPLIT-B", ["", longVat]],
+    ] as const) {
+      const result = await commit("invoices", [
+        ...fillers().map((r, i) => ({
+          ...r,
+          invoiceNumber: `${name}-${i}`,
+        })),
+        line({ invoiceNumber: name, itemName: "A", contactVatNumber: vats[0] }),
+        line({ invoiceNumber: name, itemName: "B", contactVatNumber: vats[1] }),
+      ]);
+      expect(result).toMatchObject({ created: 99, failed: 2 });
+      expect(await invoiceByNumber(name)).toBeUndefined();
+    }
   });
 
-  it("credit notes: a refused later row gets no line either", async () => {
+  it("expenses: a bad date, an oversized amount and a good row import 1 and report 2 failed", async () => {
+    const expense = (extra: Record<string, string>) => ({
+      expenseDate: "2026-04-25",
+      total: "10.00",
+      expenseNumber: "",
+      ...extra,
+    });
+    const result = await commit("expenses", [
+      expense({ expenseNumber: "AC5-BAD-DATE", expenseDate: "2026-02-31" }),
+      expense({ expenseNumber: "AC5-BIG", total: "99999999999.00" }),
+      expense({ expenseNumber: "AC5-GOOD" }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 2 });
+    expect(result.errorCsv).toContain("AC5-BAD-DATE");
+    expect(result.errorCsv).toContain("AC5-BIG");
+  });
+
+  it("credit notes: a refused later row refuses the whole document", async () => {
     const result = await commit("credit-notes", [
       line({
         creditNoteNumber: "RC-1",
@@ -311,7 +332,7 @@ describe("commitImport: invoice currency and whole documents", () => {
         contactVatNumber: longVat,
       }),
     ]);
-    expect(result.failed).toBe(1);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
     expect(result.errorCsv).toContain("errorRowRefused");
   });
 });

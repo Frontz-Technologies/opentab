@@ -38,16 +38,28 @@ export interface RunImportResult extends ImportRunResult {
 }
 
 // Logs only the pg error code, constraint and column: the message and
-// `detail` hold row values. Drizzle can wrap the pg error in `cause`.
+// `detail` hold row values. Drizzle can wrap the pg error in `cause`, and
+// postgres-js names the fields `constraint_name` and `column_name`.
 function describeDbError(err: unknown): {
   code?: string;
   constraint?: string;
   column?: string;
 } {
-  const e = err as { code?: string; constraint?: string; column?: string };
-  const cause = (err as { cause?: typeof e } | null)?.cause;
+  type PgFields = {
+    code?: string;
+    constraint?: string;
+    constraint_name?: string;
+    column?: string;
+    column_name?: string;
+  };
+  const e = err as PgFields;
+  const cause = (err as { cause?: PgFields } | null)?.cause;
   const src = e?.code !== undefined ? e : (cause ?? {});
-  return { code: src.code, constraint: src.constraint, column: src.column };
+  return {
+    code: src.code,
+    constraint: src.constraint ?? src.constraint_name,
+    column: src.column ?? src.column_name,
+  };
 }
 
 // SQLSTATE class 22 (data exception) and 23 (constraint violation) mean
@@ -58,46 +70,55 @@ function isRowError(err: unknown): boolean {
   return typeof code === "string" && /^2[23]/.test(code);
 }
 
-// Inserts one row. Returns how many landed (0 = duplicate), or null when
-// the database refused the row. Other errors throw.
-async function insertRowOrNull(
+type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
+
+// Rows of one document share a key. They are saved in one statement, so a
+// refused row means no header and no lines for the whole document. Returns
+// how many landed (0 = duplicate), or null when the database refused it.
+// Other errors throw.
+async function insertGroupOrNull(
   insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
-  value: Record<string, unknown>,
+  values: Record<string, unknown>[],
   orgId: string,
 ): Promise<number | null> {
   try {
-    return (await insertRows([value])).length;
+    return (await insertRows(values)).length;
   } catch (err) {
     if (!isRowError(err)) throw err;
-    log.warn("import row refused", { orgId, ...describeDbError(err) });
+    log.warn("import document refused", { orgId, ...describeDbError(err) });
     return null;
   }
 }
 
-// Rows of one document share a key. If its first row is refused, the rest
-// are refused too, so no line lands without its header.
-async function retryRowByRow(
-  batch: { idempotencyKey: string; rowNumber: number }[],
-  values: Record<string, unknown>[],
-  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
-  refusedKeys: Set<string>,
-  orgId: string,
-): Promise<{ created: number; skippedDup: number; refused: number[] }> {
-  const out = { created: 0, skippedDup: 0, refused: [] as number[] };
-  for (let j = 0; j < batch.length; j++) {
-    const key = batch[j].idempotencyKey;
-    const landed = refusedKeys.has(key)
-      ? null
-      : await insertRowOrNull(insertRows, values[j], orgId);
-    if (landed === null) {
-      refusedKeys.add(key);
-      out.refused.push(batch[j].rowNumber);
-    } else {
-      out.created += landed;
-      out.skippedDup += 1 - landed;
+// Groups rows by idempotency key (first-seen order), so a document is never
+// split across two batches.
+function groupByKey(items: Insertable[]): Insertable[][] {
+  const groups = new Map<string, Insertable[]>();
+  for (const item of items) {
+    const group = groups.get(item.idempotencyKey);
+    if (group) group.push(item);
+    else groups.set(item.idempotencyKey, [item]);
+  }
+  return Array.from(groups.values());
+}
+
+// Whole groups per batch: a batch holds at least BATCH_SIZE rows unless
+// it is the last one.
+function toBatches(groups: Insertable[][]): Insertable[][][] {
+  const batches: Insertable[][][] = [];
+  let current: Insertable[][] = [];
+  let size = 0;
+  for (const g of groups) {
+    current.push(g);
+    size += g.length;
+    if (size >= BATCH_SIZE) {
+      batches.push(current);
+      current = [];
+      size = 0;
     }
   }
-  return out;
+  if (current.length > 0) batches.push(current);
+  return batches;
 }
 
 export async function runImport<T extends Record<string, unknown>>(
@@ -118,8 +139,7 @@ export async function runImport<T extends Record<string, unknown>>(
 
   // Partition: ok+warning go into the insert batch; blocked → error
   // CSV; skippedByUser is taken out of "ok" by row number.
-  const insertable: { row: T; idempotencyKey: string; rowNumber: number }[] =
-    [];
+  const insertable: Insertable[] = [];
   for (const r of rows) {
     if (r.kind === "blocked") {
       errors.push({
@@ -150,18 +170,13 @@ export async function runImport<T extends Record<string, unknown>>(
     });
     failed++;
   };
-  for (let i = 0; i < insertable.length; i += BATCH_SIZE) {
-    const slice = insertable.slice(i, i + BATCH_SIZE);
-    // A document with a refused row in an earlier batch is refused whole.
-    const batch = slice.filter((b) => !refusedKeys.has(b.idempotencyKey));
-    for (const b of slice) {
-      if (refusedKeys.has(b.idempotencyKey)) refuse(b.rowNumber);
-    }
-    if (batch.length === 0) continue;
-    const values = batch.map((b) => ({
-      ...buildInsert(b.row),
-      importIdempotencyKey: b.idempotencyKey,
-    }));
+  for (const groups of toBatches(groupByKey(insertable))) {
+    const batch = groups.flat();
+    const valuesOf = (items: Insertable[]) =>
+      items.map((b) => ({
+        ...buildInsert(b.row as T),
+        importIdempotencyKey: b.idempotencyKey,
+      }));
     // Drizzle's onConflictDoNothing() with no target uses the
     // table's available unique constraints — the partial unique on
     // (orgId, importIdempotencyKey) catches duplicates from prior
@@ -175,29 +190,34 @@ export async function runImport<T extends Record<string, unknown>>(
         .returning()) as unknown[];
 
     try {
+      const values = valuesOf(batch);
       const inserted = await insertRows(values);
       created += inserted.length;
       skippedDup += values.length - inserted.length;
     } catch (err) {
       if (!isRowError(err)) throw err;
-      // A failed statement saves nothing, so retry the batch one row at
-      // a time: a refused row goes to the error CSV and the rest land.
+      // A failed statement saves nothing, so retry the batch one document
+      // at a time: a refused document goes to the error CSV, the rest land.
       // Reruns are safe: the idempotency key skips saved rows.
-      log.warn("import batch refused, retrying row by row", {
+      log.warn("import batch refused, retrying by document", {
         orgId,
         rows: batch.length,
         ...describeDbError(err),
       });
-      const retried = await retryRowByRow(
-        batch,
-        values,
-        insertRows,
-        refusedKeys,
-        orgId,
-      );
-      created += retried.created;
-      skippedDup += retried.skippedDup;
-      for (const rowNumber of retried.refused) refuse(rowNumber);
+      for (const group of groups) {
+        const landed = await insertGroupOrNull(
+          insertRows,
+          valuesOf(group),
+          orgId,
+        );
+        if (landed === null) {
+          refusedKeys.add(group[0].idempotencyKey);
+          for (const g of group) refuse(g.rowNumber);
+        } else {
+          created += landed;
+          skippedDup += group.length - landed;
+        }
+      }
     }
   }
 
