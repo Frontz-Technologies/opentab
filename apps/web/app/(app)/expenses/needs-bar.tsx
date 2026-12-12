@@ -2,9 +2,7 @@ import { getTranslations } from "next-intl/server";
 import type { ExpenseIssueFilter } from "@/lib/documents";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
 
-export type NeedsFilter = ExpenseIssueFilter;
-
-export const NEEDS_FILTERS: readonly NeedsFilter[] = [
+export const NEEDS_FILTERS: readonly ExpenseIssueFilter[] = [
   "any",
   "receipt",
   "category",
@@ -13,8 +11,8 @@ export const NEEDS_FILTERS: readonly NeedsFilter[] = [
 
 interface NeedsBarProps {
   /** The chosen filter, or null for the plain list. */
-  active: NeedsFilter | null;
-  counts: Record<NeedsFilter, number>;
+  active: ExpenseIssueFilter | null;
+  counts: Record<ExpenseIssueFilter, number>;
   /** Other list filters to keep when a chip is picked. */
   carry: { from?: string; to?: string };
 }
@@ -23,7 +21,7 @@ interface NeedsBarProps {
 export async function NeedsBar({ active, counts, carry }: NeedsBarProps) {
   const t = await getTranslations("expenses.needs");
 
-  const href = (needs?: NeedsFilter) => {
+  const href = (needs?: ExpenseIssueFilter) => {
     const query = new URLSearchParams();
     if (needs) query.set("needs", needs);
     if (carry.from) query.set("from", carry.from);

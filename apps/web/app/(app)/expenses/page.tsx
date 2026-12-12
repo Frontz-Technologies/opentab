@@ -11,9 +11,9 @@ import {
   countExpenseIssues,
   expenseIssueCondition,
   listExpenseIssueKinds,
+  type ExpenseIssueKind,
 } from "@/lib/documents";
 import { ExpenseList } from "./expense-list";
-import type { ExpenseFixKind } from "./expense-fixes";
 import type { CategoryOption } from "../documents/category-picker";
 import { NEEDS_FILTERS, NeedsBar } from "./needs-bar";
 import { activeCategories } from "./active-categories";
@@ -40,14 +40,13 @@ export default async function ExpensesPage({
   const page = parsePage(params);
   const orgId = session.org.id;
 
-  const counts = await countExpenseIssues(orgId);
   const needs =
     NEEDS_FILTERS.find((f) => f === firstParam(params.needs)) ?? null;
   const scope = needs
     ? and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, needs))
     : eq(expenses.orgId, orgId);
 
-  const [allExpenses, [{ total }]] = await Promise.all([
+  const [allExpenses, [{ total }], counts] = await Promise.all([
     db
       .select({
         expense: expenses,
@@ -63,6 +62,7 @@ export default async function ExpensesPage({
       .limit(DEFAULT_PAGE_SIZE)
       .offset(paginationOffset(page)),
     db.select({ total: count() }).from(expenses).where(scope),
+    countExpenseIssues(orgId),
   ]);
 
   const expenseRows = allExpenses.map(({ expense, categoryName }) => ({
@@ -72,16 +72,19 @@ export default async function ExpensesPage({
 
   // Fix buttons only on a filtered list, and never for an accountant.
   let fix:
-    | { kinds: Record<string, ExpenseFixKind[]>; categories: CategoryOption[] }
+    | {
+        kinds: Record<string, ExpenseIssueKind[]>;
+        categories: CategoryOption[];
+      }
     | undefined;
   if (needs && session.role !== "accountant") {
     const issueKinds = await listExpenseIssueKinds(
       orgId,
       expenseRows.map((e) => e.id),
     );
-    const shown: ExpenseFixKind[] =
+    const shown: ExpenseIssueKind[] =
       needs === "any" ? ["receipt", "category", "vat"] : [needs];
-    const kinds: Record<string, ExpenseFixKind[]> = {};
+    const kinds: Record<string, ExpenseIssueKind[]> = {};
     for (const { id } of expenseRows) {
       kinds[id] = shown.filter((k) => issueKinds[id]?.includes(k));
     }

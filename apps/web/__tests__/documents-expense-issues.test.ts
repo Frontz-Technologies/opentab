@@ -27,6 +27,7 @@ import {
   confirmNoVat,
   countExpenseIssues,
   expenseIssueCondition,
+  listExceptions,
   listExpenseIssueKinds,
   type ExpenseIssueFilter,
 } from "@/lib/documents";
@@ -35,6 +36,8 @@ describe("expense issues", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
+  let parityOrg: string;
+  let parityCategory: string;
   let categoryId: string;
   let n = 0;
 
@@ -53,6 +56,17 @@ describe("expense issues", () => {
       .values({ orgId, groupCode: "other", name: "Other", code: "other" })
       .returning();
     categoryId = cat.id;
+    parityOrg = await seedOrg(ctx.db, "issues-c", "GR");
+    const [parityCat] = await ctx.db
+      .insert(expenseCategories)
+      .values({
+        orgId: parityOrg,
+        groupCode: "other",
+        name: "Other",
+        code: "o",
+      })
+      .returning();
+    parityCategory = parityCat.id;
   });
 
   afterAll(async () => {
@@ -95,7 +109,7 @@ describe("expense issues", () => {
       .where(and(eq(expenses.orgId, org), expenseIssueCondition(org, filter)));
     return rows.map((r) => r.id);
   }
-  async function listExpenseIssues(org: string) {
+  async function idsByIssue(org: string) {
     const [receipt, category, vat] = await Promise.all([
       idsFor(org, "receipt"),
       idsFor(org, "category"),
@@ -110,7 +124,7 @@ describe("expense issues", () => {
   it("a complete expense is in none of the lists", async () => {
     const e = await expense();
     await addFile(e.id);
-    const issues = await listExpenseIssues(orgId);
+    const issues = await idsByIssue(orgId);
     expect(issues.receipt).not.toContain(e.id);
     expect(issues.category).not.toContain(e.id);
     expect(issues.vat).not.toContain(e.id);
@@ -118,7 +132,7 @@ describe("expense issues", () => {
 
   it("an expense with three issues is in each list exactly once", async () => {
     const e = await expense({ categoryId: null, taxRate: "0.00" });
-    const issues = await listExpenseIssues(orgId);
+    const issues = await idsByIssue(orgId);
     expect(once(issues.receipt, e.id)).toBe(1);
     expect(once(issues.category, e.id)).toBe(1);
     expect(once(issues.vat, e.id)).toBe(1);
@@ -126,23 +140,23 @@ describe("expense issues", () => {
 
   it("a missing receipt is listed until a file is added", async () => {
     const e = await expense();
-    let issues = await listExpenseIssues(orgId);
+    let issues = await idsByIssue(orgId);
     expect(issues.receipt).toContain(e.id);
     expect(issues.category).not.toContain(e.id);
     expect(issues.vat).not.toContain(e.id);
 
     await addFile(e.id);
-    issues = await listExpenseIssues(orgId);
+    issues = await idsByIssue(orgId);
     expect(issues.receipt).not.toContain(e.id);
   });
 
   it("confirming no VAT removes the expense from the VAT list", async () => {
     const e = await expense({ taxRate: "0.00" });
     await addFile(e.id);
-    expect((await listExpenseIssues(orgId)).vat).toContain(e.id);
+    expect((await idsByIssue(orgId)).vat).toContain(e.id);
 
     await confirmNoVat(orgId, e.id);
-    expect((await listExpenseIssues(orgId)).vat).not.toContain(e.id);
+    expect((await idsByIssue(orgId)).vat).not.toContain(e.id);
   });
 
   it("never lists an expense of another organisation", async () => {
@@ -150,12 +164,12 @@ describe("expense issues", () => {
       { categoryId: null, taxRate: "0.00" },
       otherOrgId,
     );
-    const mine = await listExpenseIssues(orgId);
+    const mine = await idsByIssue(orgId);
     expect(mine.receipt).not.toContain(theirs.id);
     expect(mine.category).not.toContain(theirs.id);
     expect(mine.vat).not.toContain(theirs.id);
 
-    const theirIssues = await listExpenseIssues(otherOrgId);
+    const theirIssues = await idsByIssue(otherOrgId);
     expect(theirIssues.receipt).toContain(theirs.id);
     expect(theirIssues.category).toContain(theirs.id);
     expect(theirIssues.vat).toContain(theirs.id);
@@ -164,7 +178,7 @@ describe("expense issues", () => {
   it("counts match the lists, and any counts an expense once", async () => {
     const e = await expense({ categoryId: null, taxRate: "0.00" });
     const counts = await countExpenseIssues(orgId);
-    const issues = await listExpenseIssues(orgId);
+    const issues = await idsByIssue(orgId);
     expect(counts.receipt).toBe(issues.receipt.length);
     expect(counts.category).toBe(issues.category.length);
     expect(counts.vat).toBe(issues.vat.length);
@@ -198,5 +212,49 @@ describe("expense issues", () => {
     expect(vat).not.toContain(f.id);
     expect(vat).toContain(d.id);
     expect(vat).toContain(u.id);
+  });
+
+  it("the SQL filters give the same expenses as the to-do list rules", async () => {
+    const [de, gr, empty] = await dbHolder.current
+      .insert(contacts)
+      .values([
+        { orgId: parityOrg, displayName: "De", countryCode: "DE" },
+        { orgId: parityOrg, displayName: "Gr", countryCode: "GR" },
+        { orgId: parityOrg, displayName: "Empty", countryCode: "" },
+      ])
+      .returning();
+    const make = async (
+      o: { taxRate?: string; categoryId?: string | null; contactId?: string },
+      file: boolean,
+    ) => {
+      const e = await seedExpense(dbHolder.current, parityOrg, {
+        categoryId: parityCategory,
+        supplierInvoiceNumber: `P${(n += 1)}`,
+        ...o,
+      });
+      if (file) await addFile(e.id, parityOrg);
+      return e;
+    };
+    await make({ taxRate: "0.00", contactId: de.id }, true);
+    await make({ taxRate: "0.00", contactId: gr.id }, true);
+    await make({ taxRate: "0.00", contactId: empty.id }, false);
+    await make({ taxRate: "0.00" }, true);
+    await make({ categoryId: null }, true);
+    await make({}, false);
+
+    const rows = await listExceptions(parityOrg);
+    const js = (kinds: string[]) =>
+      rows
+        .filter((r) => r.expenseId && kinds.includes(r.kind))
+        .map((r) => r.expenseId as string)
+        .sort();
+    const sqlIds = async (f: ExpenseIssueFilter) =>
+      (await idsFor(parityOrg, f)).sort();
+    expect(await sqlIds("receipt")).toEqual(
+      js(["expense_missing_receipt", "received_missing_pdf"]),
+    );
+    expect(await sqlIds("category")).toEqual(js(["expense_missing_category"]));
+    expect(await sqlIds("vat")).toEqual(js(["expense_missing_vat"]));
+    expect((await sqlIds("vat")).length).toBe(3);
   });
 });

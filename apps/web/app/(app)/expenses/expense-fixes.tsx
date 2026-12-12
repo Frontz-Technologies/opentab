@@ -10,9 +10,7 @@ import { RowExtras } from "../documents/row-extras";
 import type { ExpenseIssueKind } from "@/lib/documents";
 import { markNoVat } from "../documents/actions";
 
-export type ExpenseFixKind = ExpenseIssueKind;
-
-const ROW_KIND: Record<ExpenseFixKind, string> = {
+const ROW_KIND: Record<ExpenseIssueKind, string> = {
   receipt: "expense_missing_receipt",
   category: "expense_missing_category",
   vat: "expense_missing_vat",
@@ -25,7 +23,7 @@ export function ExpenseFixes({
   categories,
 }: {
   expenseId: string;
-  kinds: ExpenseFixKind[];
+  kinds: ExpenseIssueKind[];
   categories: CategoryOption[];
 }) {
   const t = useTranslations("expenses.needs");
@@ -38,6 +36,7 @@ export function ExpenseFixes({
         const result = await markNoVat(expenseId);
         if (result.success) toast.success(t("done"));
         else if (result.error === "forbidden") toast.error(t("forbidden"));
+        else if (result.error === "invalid") toast.error(t("error"));
         else toast.error(t("notFound"));
       } catch {
         toast.error(t("error"));

@@ -9,7 +9,8 @@ import type { Expense } from "@opentab/db/schema";
 import { Input } from "@/components/ui/input";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import type { CategoryOption } from "../documents/category-picker";
-import { ExpenseFixes, type ExpenseFixKind } from "./expense-fixes";
+import type { ExpenseIssueKind } from "@/lib/documents";
+import { ExpenseFixes } from "./expense-fixes";
 
 interface ExpenseRow extends Expense {
   categoryName: string | null;
@@ -20,7 +21,7 @@ interface ExpenseListProps {
   baseCurrency: string;
   /** Fix buttons per expense id, shown on the "Needs attention" list. */
   fix?: {
-    kinds: Record<string, ExpenseFixKind[]>;
+    kinds: Record<string, ExpenseIssueKind[]>;
     categories: CategoryOption[];
   };
 }

@@ -57,7 +57,7 @@ function issueConditions(orgId: string): Record<ExpenseIssueKind, SQL> {
       and(
         eq(contacts.id, expenses.contactId),
         eq(contacts.orgId, orgId),
-        sql`lower(${contacts.countryCode}) <> (select lower(${organisations.countryCode}) from ${organisations} where ${organisations.id} = ${orgId})`,
+        sql`nullif(lower(${contacts.countryCode}), '') <> (select nullif(lower(${organisations.countryCode}), '') from ${organisations} where ${organisations.id} = ${orgId})`,
       ),
     );
 
