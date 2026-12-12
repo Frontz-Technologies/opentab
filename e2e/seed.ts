@@ -61,6 +61,8 @@ export const SEEDED = {
   issuedRecord: `ISS-${tag}`,
   /** A reverse-charge document that carries VAT: flagged, no expense. */
   reverseCharge: `RCV-${tag}`,
+  /** The same kind of document, matched to an expense of the user: use-source must not be offered. */
+  reverseChargeMatched: `RCM-${tag}`,
   /** A transmitted purchase: stored with the business as counterparty, the issuer in the payload. */
   purchaseRecord: `PUR-${tag}`,
   purchaseSupplier: `Issuer ${tag} SA`,
@@ -219,6 +221,28 @@ export async function seedDocuments(email: string): Promise<void> {
       INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
       VALUES (${orgId}, 'amount_mismatch', ${rcDoc},
         ${sql.json({ documentAmount: "124.00", canonicalAmount: null })})`;
+    const rcExpense = await expense(
+      "7",
+      SEEDED.reverseChargeMatched,
+      "120.00",
+      "0.00",
+    );
+    const rcMatchedDoc = await source(`${SEEDED.reverseChargeMatched}-SRC`, {
+      amount: "124.00",
+      source: "mydata_transmitted",
+      payload: {
+        invoiceHeader: { invoiceType: "14.2" },
+        issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
+        invoiceDetails: [
+          { netValue: "100.00", vatAmount: "24.00", vatCategory: "1" },
+        ],
+        invoiceSummary: { totalVatAmount: "24.00" },
+      },
+    });
+    await flag("amount_mismatch", rcExpense, rcMatchedDoc, {
+      documentAmount: "124.00",
+      canonicalAmount: "120.00",
+    });
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
     await source(SEEDED.issuedRecord, {
       amount: "88.00",

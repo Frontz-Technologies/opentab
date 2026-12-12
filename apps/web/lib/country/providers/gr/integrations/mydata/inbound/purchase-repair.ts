@@ -3,7 +3,7 @@
 // list and search show it and the sync builds the expense for the right
 // supplier. Safe to run again: a row that is right is not written.
 
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import {
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
@@ -15,6 +15,20 @@ import { purchaseInvoiceTypes } from "./document-policy";
 import { purchaseSupplierOf } from "./purchase-record";
 
 const BATCH = 200;
+
+const issuerName = sql`nullif(trim(${inboundDocuments.rawPayloadJson} -> 'issuer' ->> 'name'), '')`;
+const issuerVat = sql`nullif(upper(regexp_replace(coalesce(${inboundDocuments.rawPayloadJson} -> 'issuer' ->> 'vatNumber', ''), '[^A-Za-z0-9]', '', 'g')), '')`;
+
+/**
+ * Rows whose stored counterparty differs from the issuer. A first filter only:
+ * the exact cleaning (control characters, length, the organisation's own
+ * country prefix) is still done in code, so a row this lets through may be
+ * found right and left alone.
+ */
+const maybeWrong = or(
+  sql`${inboundDocuments.counterpartyName} is distinct from ${issuerName}`,
+  sql`${inboundDocuments.counterpartyTaxId} is distinct from ${issuerVat}`,
+);
 
 /** Returns how many rows were corrected. Every query is scoped to `orgId`. */
 export async function repairPurchaseSuppliers(orgId: string): Promise<number> {
@@ -39,6 +53,7 @@ export async function repairPurchaseSuppliers(orgId: string): Promise<number> {
             sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`,
             purchaseInvoiceTypes(),
           ),
+          maybeWrong,
           after ? gt(inboundDocuments.id, after) : undefined,
         ),
       )

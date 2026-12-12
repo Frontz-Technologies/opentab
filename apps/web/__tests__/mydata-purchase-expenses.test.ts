@@ -239,6 +239,11 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
     next(bought(1, spec));
     await sync();
     const [flag] = await flagRows();
+    // Not repaired yet: the stored row still names the business.
+    await db()
+      .update(inboundDocuments)
+      .set({ counterpartyName: "Client SA" })
+      .where(eq(inboundDocuments.orgId, orgId));
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     await resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
@@ -252,6 +257,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       "24.00",
       "124.00",
     ]);
+    expect((await itemsOf(e.id)).map((i) => i.name)).toEqual(["Supplier SA"]);
   });
 
   it("13.1 from a foreign issuer: gross to cost, tax 0", async () => {
@@ -270,7 +276,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
 
 describe("a purchase that needs a person is never turned into amounts", () => {
   it("use the source total on a reverse-charge document with VAT is refused", async () => {
-    await seedExpense(db(), orgId, {
+    const mine = await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
       expenseDate: `${year}-03-10`,
@@ -279,15 +285,107 @@ describe("a purchase that needs a person is never turned into amounts", () => {
       taxAmount: "0.00",
       taxRate: "0.00",
     });
-    next(bought(1, { lines: WITH_VAT }));
-    await sync();
-    const [flag] = await flagRows();
+    // A flag that points at the expense (an older one): the guard must hold.
+    const [doc] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_transmitted",
+        externalRef: mark(1),
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: `${year}-03-10`,
+        rawPayloadJson: invoice(mark(1), { type: "14.2", lines: WITH_VAT }),
+        fetchedAt: new Date(),
+      })
+      .returning();
+    const [flag] = await db()
+      .insert(documentFlags)
+      .values({
+        orgId,
+        kind: "amount_mismatch",
+        expenseId: mine.id,
+        inboundDocumentId: doc.id,
+        detailJson: { documentAmount: "124.00", canonicalAmount: "120.00" },
+      })
+      .returning();
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
       await resolveFlag(orgId, flag.id, "use_source", fillMissingVat),
     ).toEqual({ kind: "unsupported" });
     expect((await expenseRows())[0].total).toBe("120.00");
+  });
+});
+
+describe("manual action and sync on a reverse-charge document with VAT", () => {
+  it("Create expense refuses it with its own reason", async () => {
+    const [row] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_transmitted",
+        externalRef: mark(1),
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: `${year}-03-10`,
+        rawPayloadJson: invoice(mark(1), { type: "14.2", lines: WITH_VAT }),
+        fetchedAt: new Date(),
+      })
+      .returning();
+    const { createExpenseFromSourceRecord } = await import("@/lib/documents");
+    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+      kind: "unsupported",
+      reason: "reverse_charge_vat",
+    });
+    expect(await expenseRows()).toHaveLength(0);
+  });
+
+  it("is not linked to an expense of the same supplier and total: flagged instead", async () => {
+    const mine = await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "124.00",
+      subtotal: "124.00",
+      taxAmount: "0.00",
+      taxRate: "0.00",
+    });
+    next(bought(1, { lines: WITH_VAT }));
+    await sync();
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).toBeNull();
+    const flags = await flagRows();
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toMatchObject({
+      kind: "amount_mismatch",
+      expenseId: mine.id,
+    });
+    expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
+  });
+
+  it("cancelled before it was first seen, it is ignored, not flagged", async () => {
+    next(bought(1, { lines: WITH_VAT, cancelledByMark: mark(9) }));
+    await sync();
+    const [row] = await sourceRows();
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(row.ignoreReason).toBe("cancelled_in_source");
+    expect(await flagRows()).toHaveLength(0);
+  });
+
+  it("is flagged, not failed, even when its totals do not add up", async () => {
+    next(bought(1, { lines: WITH_VAT, net: "50.00" }));
+    for (let i = 0; i < 6; i++) await sync();
+    expect(await failed()).toEqual([]);
+    expect(await flagRows()).toHaveLength(1);
+    expect(await expenseRows()).toHaveLength(0);
   });
 });
 
