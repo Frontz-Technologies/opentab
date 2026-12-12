@@ -20,7 +20,7 @@ import {
   sql,
   getTableColumns,
 } from "drizzle-orm";
-import { openBalance } from "@/lib/reports/sql";
+import { openBalance } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";

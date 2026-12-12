@@ -1,5 +1,5 @@
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { openBalance } from "@/lib/reports/sql";
+import { openBalance } from "@/lib/reports";
 import { invoices, UNPAID_INVOICE_STATUSES } from "@opentab/db/schema";
 
 /**
