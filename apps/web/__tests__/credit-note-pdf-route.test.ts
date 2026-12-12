@@ -45,6 +45,7 @@ describe("GET /api/credit-notes/[id]/pdf", () => {
   let withParentId: string;
   let crossOrgParentId: string;
   let draftId: string;
+  let greekId: string;
   let orgBCreditNoteId: string;
 
   beforeAll(async () => {
@@ -117,6 +118,7 @@ describe("GET /api/credit-notes/[id]/pdf", () => {
     withParentId = await mkCn(orgA.id, cA.id, "CN-0001", parentA);
     crossOrgParentId = await mkCn(orgA.id, cA.id, "CN-0002", parentB);
     draftId = await mkCn(orgA.id, cA.id, null, null);
+    greekId = await mkCn(orgA.id, cA.id, "ΠΙΣ-0001", null);
     orgBCreditNoteId = await mkCn(orgB.id, cB.id, "CN-B-001", null);
   });
 
@@ -171,6 +173,17 @@ describe("GET /api/credit-notes/[id]/pdf", () => {
     const res = await call(crossOrgParentId);
     expect(res.status).toBe(200);
     expect(generatePdfMock.mock.calls[0][0]).not.toContain("INV-SECRET-B");
+  });
+
+  it("200 with an encoded Content-Disposition for a Greek credit note number", async () => {
+    resetMocks();
+    const res = await call(greekId);
+    expect(res.status).toBe(200);
+    const header = res.headers.get("Content-Disposition") ?? "";
+    expect(header).toContain("filename=");
+    expect(header).toContain("filename*=UTF-8''");
+    expect(header).toContain(encodeURIComponent("ΠΙΣ-0001.pdf"));
+    expect(header).toMatch(/^[\x20-\x7e]*$/);
   });
 
   it("draft uses draft-cn-<id8>.pdf filename", async () => {
