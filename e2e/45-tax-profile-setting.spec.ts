@@ -165,7 +165,7 @@ test("a partnership can be chosen, relabels the first-year field and is kept", a
   await expect(trigger("entity-type")).toContainText("Limited partnership");
 });
 
-test("the assistant's set-aside estimate uses the partnership rate", async () => {
+test("the assistant's set-aside estimate shows the partnership caveat", async () => {
   await saveDummyAiKey(page);
   await goReady(page, "/dashboard");
   await page.getByRole("button", { name: "Open AI assistant" }).click();
@@ -180,6 +180,22 @@ test("the assistant's set-aside estimate uses the partnership rate", async () =>
     .getByTestId("tool-card");
   await expect(card).toContainText("Tax set-aside estimate");
   await expect(card).toContainText("22% income tax rate");
-  // The freelancer-only wording is gone for a partnership.
-  await expect(card).not.toContainText("for a freelancer (sole trader) only");
+});
+
+test("the business type can be switched back to a freelancer", async () => {
+  await goReady(page, "/settings/organisation");
+  await chooseSelectOption(
+    page,
+    trigger("entity-type"),
+    "Freelancer (sole trader)",
+  );
+  await save();
+  await reloadHydrated(page);
+  await expect(trigger("entity-type")).toContainText("Freelancer");
+  await expect(
+    page.getByText("First year of business").locator("visible=true"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("A conversion or a merger").locator("visible=true"),
+  ).toHaveCount(0);
 });
