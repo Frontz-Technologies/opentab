@@ -49,6 +49,22 @@ function isRowError(err: unknown): boolean {
   return typeof code === "string" && /^2[23]/.test(code);
 }
 
+// Inserts one row. Returns how many landed (0 = duplicate), or null when
+// the database refused the row. Other errors throw.
+async function insertRowOrNull(
+  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
+  value: Record<string, unknown>,
+  orgId: string,
+): Promise<number | null> {
+  try {
+    return (await insertRows([value])).length;
+  } catch (err) {
+    if (!isRowError(err)) throw err;
+    log.warn("import row refused", { orgId, ...describeDbError(err) });
+    return null;
+  }
+}
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<ImportRunResult> {
@@ -124,29 +140,24 @@ export async function runImport<T extends Record<string, unknown>>(
         ...describeDbError(err),
       });
       for (let j = 0; j < batch.length; j++) {
-        const refuse = () => {
+        const key = batch[j].idempotencyKey;
+        // Rows of one document share a key. If its first row was refused,
+        // the rest are refused too, so no line lands without its header.
+        let landed: number | null = null;
+        if (!refusedKeys.has(key)) {
+          landed = await insertRowOrNull(insertRows, values[j], orgId);
+          if (landed === null) refusedKeys.add(key);
+        }
+        if (landed === null) {
           errors.push({
             rowNumber: batch[j].rowNumber,
             messages: [args.rowRefusedMessage],
             raw: {},
           });
           failed++;
-        };
-        // Rows of one document share a key. If its first row was refused,
-        // the rest are refused too, so no line lands without its header.
-        if (refusedKeys.has(batch[j].idempotencyKey)) {
-          refuse();
-          continue;
-        }
-        try {
-          const inserted = await insertRows([values[j]]);
-          created += inserted.length;
-          skippedDup += 1 - inserted.length;
-        } catch (rowErr) {
-          if (!isRowError(rowErr)) throw rowErr;
-          log.warn("import row refused", { orgId, ...describeDbError(rowErr) });
-          refusedKeys.add(batch[j].idempotencyKey);
-          refuse();
+        } else {
+          created += landed;
+          skippedDup += 1 - landed;
         }
       }
     }
