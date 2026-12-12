@@ -159,6 +159,25 @@ test.describe("Credit notes happy path", () => {
     ).toBeVisible();
   });
 
+  test("credit note amount is inside the viewport on a phone", async () => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    try {
+      await goReady(page, `/invoices/${invoiceId}`);
+      const row = page
+        .getByRole("region", { name: "Credit notes" })
+        .getByRole("row")
+        .filter({ hasText: /CN-\d{4}/ });
+      const amount = row.getByRole("cell").last();
+      await expect(amount).toBeVisible();
+      const box = await amount.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+  });
+
   test("over-credited invoice shows a warning and no way to credit more", async () => {
     await seedSentCreditNote(invoiceId, "9999.00", "E2E-OVER-1");
     await goReady(page, `/invoices/${invoiceId}`);

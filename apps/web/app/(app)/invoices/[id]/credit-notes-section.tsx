@@ -80,8 +80,8 @@ export function CreditNotesSection({
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead>
+        <table className="block w-full sm:table">
+          <thead className="hidden sm:table-header-group">
             <tr className="border-b border-on-surface/10">
               <th className="text-left px-2 py-2 font-label text-sm text-on-surface/60">
                 {t("creditNumber")}
@@ -97,10 +97,13 @@ export function CreditNotesSection({
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {notes.map((note) => (
-              <tr key={note.id} className="border-b border-on-surface/5">
-                <td className="px-2 py-3 text-sm">
+              <tr
+                key={note.id}
+                className="grid grid-cols-2 items-center gap-y-1 border-b border-on-surface/5 py-2 sm:table-row sm:py-0"
+              >
+                <td className="order-1 sm:order-none px-2 sm:py-3 text-sm">
                   <Link
                     href={`/credit-notes/${note.id}`}
                     className="text-primary hover:underline font-mono"
@@ -108,10 +111,10 @@ export function CreditNotesSection({
                     {note.creditNoteNumber ?? t("creditDraftNumber")}
                   </Link>
                 </td>
-                <td className="px-2 py-3 text-sm text-on-surface whitespace-nowrap">
+                <td className="order-3 px-2 sm:order-none sm:py-3 text-sm text-on-surface whitespace-nowrap">
                   {note.issueDate}
                 </td>
-                <td className="px-2 py-3">
+                <td className="order-2 sm:order-none justify-self-end px-2 sm:py-3">
                   <Badge
                     className={statusColors[note.status] ?? ""}
                     variant="outline"
@@ -119,7 +122,7 @@ export function CreditNotesSection({
                     {statusLabels[note.status]}
                   </Badge>
                 </td>
-                <td className="px-2 py-3 text-right text-sm font-mono text-on-surface">
+                <td className="order-4 px-2 sm:order-none sm:py-3 text-right text-sm font-mono text-on-surface">
                   {money(note.total, note.currencyCode)}
                 </td>
               </tr>
