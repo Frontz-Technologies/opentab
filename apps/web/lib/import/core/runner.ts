@@ -65,6 +65,32 @@ async function insertRowOrNull(
   }
 }
 
+// Rows of one document share a key. If its first row is refused, the rest
+// are refused too, so no line lands without its header.
+async function retryRowByRow(
+  batch: { idempotencyKey: string; rowNumber: number }[],
+  values: Record<string, unknown>[],
+  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
+  refusedKeys: Set<string>,
+  orgId: string,
+): Promise<{ created: number; skippedDup: number; refused: number[] }> {
+  const out = { created: 0, skippedDup: 0, refused: [] as number[] };
+  for (let j = 0; j < batch.length; j++) {
+    const key = batch[j].idempotencyKey;
+    const landed = refusedKeys.has(key)
+      ? null
+      : await insertRowOrNull(insertRows, values[j], orgId);
+    if (landed === null) {
+      refusedKeys.add(key);
+      out.refused.push(batch[j].rowNumber);
+    } else {
+      out.created += landed;
+      out.skippedDup += 1 - landed;
+    }
+  }
+  return out;
+}
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<ImportRunResult> {
@@ -139,26 +165,22 @@ export async function runImport<T extends Record<string, unknown>>(
         rows: batch.length,
         ...describeDbError(err),
       });
-      for (let j = 0; j < batch.length; j++) {
-        const key = batch[j].idempotencyKey;
-        // Rows of one document share a key. If its first row was refused,
-        // the rest are refused too, so no line lands without its header.
-        let landed: number | null = null;
-        if (!refusedKeys.has(key)) {
-          landed = await insertRowOrNull(insertRows, values[j], orgId);
-          if (landed === null) refusedKeys.add(key);
-        }
-        if (landed === null) {
-          errors.push({
-            rowNumber: batch[j].rowNumber,
-            messages: [args.rowRefusedMessage],
-            raw: {},
-          });
-          failed++;
-        } else {
-          created += landed;
-          skippedDup += 1 - landed;
-        }
+      const retried = await retryRowByRow(
+        batch,
+        values,
+        insertRows,
+        refusedKeys,
+        orgId,
+      );
+      created += retried.created;
+      skippedDup += retried.skippedDup;
+      for (const rowNumber of retried.refused) {
+        errors.push({
+          rowNumber,
+          messages: [args.rowRefusedMessage],
+          raw: {},
+        });
+        failed++;
       }
     }
   }
