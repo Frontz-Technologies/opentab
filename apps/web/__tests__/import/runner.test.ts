@@ -218,7 +218,7 @@ describe("runImport", () => {
       dbInstance: db,
     });
 
-  it("retries a refused batch row by row: bad row to the error CSV, others land", async () => {
+  it("imports the other rows when the database refuses one", async () => {
     const result = await runRows([
       okRow(2, "Retry A", "k-retry-a"),
       okRow(3, "x".repeat(300), "k-retry-bad"),
@@ -248,7 +248,7 @@ describe("runImport", () => {
     expect(second.failed).toBe(1);
   });
 
-  it("a clean batch takes the single-insert path (no retry, no error CSV)", async () => {
+  it("imports a clean batch with no error CSV", async () => {
     const result = await runRows([
       okRow(2, "Clean A", "k-clean-a"),
       okRow(3, "Clean B", "k-clean-b"),
@@ -256,5 +256,37 @@ describe("runImport", () => {
     expect(result.created).toBe(2);
     expect(result.failed).toBe(0);
     expect(result.errorCsv).toBeNull();
+  });
+
+  it("refuses every row of a document whose first row is refused (no header, no lines)", async () => {
+    const result = await runRows([
+      okRow(2, "z".repeat(300), "k-doc"),
+      okRow(3, "Doc Line", "k-doc"),
+      okRow(4, "Other", "k-other"),
+    ]);
+    expect(result.created).toBe(1);
+    expect(result.failed).toBe(2);
+    const lines = result.errorCsv!.split("\r\n");
+    expect(lines.slice(1)).toEqual([`2,${REFUSED}`, `3,${REFUSED}`]);
+  });
+
+  it("rethrows an error that is not a data or constraint error", async () => {
+    const failingDb = {
+      insert: () => {
+        throw new Error("connection terminated");
+      },
+    };
+    await expect(
+      runImport({
+        orgId,
+        descriptor,
+        rows: [okRow(2, "Net", "k-net")],
+        skippedByUser: new Set(),
+        table: contacts,
+        buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+        rowRefusedMessage: REFUSED,
+        dbInstance: failingDb as never,
+      }),
+    ).rejects.toThrow("connection terminated");
   });
 });

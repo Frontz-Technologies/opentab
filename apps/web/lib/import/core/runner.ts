@@ -28,19 +28,25 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   dbInstance?: DbInstance;
 }
 
-// Only the pg error code and the names of the constraint / column are
-// logged. The message and `detail` carry row values.
-function describeDbError(err: unknown): Record<string, unknown> {
-  const e = err as { code?: unknown; constraint?: unknown; column?: unknown };
-  const cause = (err as { cause?: unknown } | null)?.cause as
-    | { code?: unknown; constraint?: unknown; column?: unknown }
-    | undefined;
+// Logs only the pg error code, constraint and column: the message and
+// `detail` hold row values. Drizzle can wrap the pg error in `cause`.
+function describeDbError(err: unknown): {
+  code?: string;
+  constraint?: string;
+  column?: string;
+} {
+  const e = err as { code?: string; constraint?: string; column?: string };
+  const cause = (err as { cause?: typeof e } | null)?.cause;
   const src = e?.code !== undefined ? e : (cause ?? {});
-  return {
-    code: src.code,
-    constraint: src.constraint,
-    column: src.column,
-  };
+  return { code: src.code, constraint: src.constraint, column: src.column };
+}
+
+// SQLSTATE class 22 (data exception) and 23 (constraint violation) mean
+// the row is bad. Anything else (lost connection, timeout, no code) is
+// not the row's fault: it must throw so the temp CSV stays for a retry.
+function isRowError(err: unknown): boolean {
+  const code = describeDbError(err).code;
+  return typeof code === "string" && /^2[23]/.test(code);
 }
 
 export async function runImport<T extends Record<string, unknown>>(
@@ -84,6 +90,7 @@ export async function runImport<T extends Record<string, unknown>>(
     });
   }
 
+  const refusedKeys = new Set<string>();
   for (let i = 0; i < insertable.length; i += BATCH_SIZE) {
     const batch = insertable.slice(i, i + BATCH_SIZE);
     const values = batch.map((b) => ({
@@ -107,32 +114,39 @@ export async function runImport<T extends Record<string, unknown>>(
       created += inserted.length;
       skippedDup += values.length - inserted.length;
     } catch (err) {
-      // The database refused something in the batch (a deleted
-      // category or contact, a value a column cannot hold). A failed
-      // statement saves nothing, so retry row by row: one bad row goes
-      // to the error CSV and the others still land. A rerun is safe
-      // because the idempotency key skips rows already saved.
+      if (!isRowError(err)) throw err;
+      // A failed statement saves nothing, so retry the batch one row at
+      // a time: a refused row goes to the error CSV and the rest land.
+      // Reruns are safe: the idempotency key skips saved rows.
       log.warn("import batch refused, retrying row by row", {
         orgId,
         rows: batch.length,
         ...describeDbError(err),
       });
       for (let j = 0; j < batch.length; j++) {
-        try {
-          const inserted = await insertRows([values[j]]);
-          created += inserted.length;
-          skippedDup += 1 - inserted.length;
-        } catch (rowErr) {
-          log.warn("import row refused", {
-            orgId,
-            ...describeDbError(rowErr),
-          });
+        const refuse = () => {
           errors.push({
             rowNumber: batch[j].rowNumber,
             messages: [args.rowRefusedMessage],
             raw: {},
           });
           failed++;
+        };
+        // Rows of one document share a key. If its first row was refused,
+        // the rest are refused too, so no line lands without its header.
+        if (refusedKeys.has(batch[j].idempotencyKey)) {
+          refuse();
+          continue;
+        }
+        try {
+          const inserted = await insertRows([values[j]]);
+          created += inserted.length;
+          skippedDup += 1 - inserted.length;
+        } catch (rowErr) {
+          if (!isRowError(rowErr)) throw rowErr;
+          log.warn("import row refused", { orgId, ...describeDbError(rowErr) });
+          refusedKeys.add(batch[j].idempotencyKey);
+          refuse();
         }
       }
     }
