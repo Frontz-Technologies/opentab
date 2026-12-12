@@ -76,6 +76,30 @@ describe("documentSettler", () => {
   });
 });
 
+describe("documentSettler tax limit", () => {
+  it("refuses both lines of a document whose tax adds up past the limit", () => {
+    const fileRows = [{ n: "INV-1" }, { n: "INV-1" }];
+    const settle = documentSettler(
+      "invoices",
+      fileRows,
+      { n: "invoiceNumber" },
+      new Set(),
+      refused,
+      (n) => n,
+      (n, max) => `${n} tax over ${max}`,
+    );
+    const line = (rowNumber: number) => ({
+      ...ok(rowNumber),
+      data: { quantity: "1", unitPrice: "5000000000", taxRate: "100" },
+    });
+    const out = settle([line(2), line(3)]);
+    expect(out.map((r) => r.kind)).toEqual(["blocked", "blocked"]);
+    expect(out[1]).toMatchObject({
+      messages: ["INV-1 tax over 9999999999.99"],
+    });
+  });
+});
+
 describe("blockMixedCurrencies", () => {
   const withCurrency = (rowNumber: number, currencyCode: string) => ({
     ...ok(rowNumber),
