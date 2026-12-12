@@ -202,7 +202,7 @@ describe("one bill that is read twice", () => {
       orgId,
       staged.inboundDocumentId,
     );
-    expect(out).toEqual({ kind: "unsupported", reason: "flagged" });
+    expect(out).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await count(orgId)).toBe(1);
     const [flag] = await db()
       .select()

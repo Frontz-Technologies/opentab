@@ -6,6 +6,7 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   organisations,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { daysApart, withinDays } from "./date-window";
@@ -13,6 +14,11 @@ import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
 import { matchIssuedInvoice } from "./match-invoice";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import {
+  findSameSupplierWithinWeek,
+  purchaseSupplier,
+  type PurchaseSupplier,
+} from "./purchase";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -262,8 +268,11 @@ async function findSameBillWithoutVatNumber(
  *    `amount_mismatch`, no link.
  * 4. Same tax ID and total, dates within 7 days, number missing on either
  *    side: `possible_duplicate`, no link.
- * 5. An issued (transmitted) record is compared with invoices instead, see
- *    `matchIssuedInvoice`.
+ * 5. A transmitted sale is compared with invoices instead, see
+ *    `matchIssuedInvoice`. A transmitted purchase (the business is the buyer)
+ *    takes rules 2 to 4 with its issuer as supplier, then:
+ * 6. Any expense of the same supplier (name or tax ID) within 7 days, whatever
+ *    the total or currency: `possible_duplicate`, no link.
  * Anything weaker is `none`. Every query is scoped to `orgId`.
  */
 export async function findCanonicalMatch(
@@ -318,13 +327,17 @@ export async function findCanonicalMatch(
     .from(organisations)
     .where(eq(organisations.id, orgId));
   // Issued documents are compared with invoices, received ones with expenses.
-  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+  // A transmitted purchase is a received document: its supplier is the issuer
+  // (the stored counterparty may still be the business).
+  const purchase = await purchaseSupplier(record);
+  if (
+    record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    !purchase
+  ) {
     return matchIssuedInvoice(orgId, record, org?.countryCode);
   }
   // A file with no supplier VAT number can still be told by number and total.
-  const taxId = record.counterpartyTaxId
-    ? normalizeTaxId(record.counterpartyTaxId, org?.countryCode)
-    : "";
+  const taxId = supplierTaxIdOf(record, purchase, org?.countryCode);
   const expenseTaxId = taxIdSql(expenses.contactVatNumber, org?.countryCode);
 
   const candidates = taxId
@@ -366,33 +379,58 @@ export async function findCanonicalMatch(
   );
   if (byNumber) return byNumber;
 
-  // The record's amount is what the document cost; a typed-in expense may hold
-  // what was paid after withholding.
-  const afterWithholding = amountAfterWithholding(record);
-  const sameBill = await findSameBillWithoutVatNumber(
+  const duplicate = await findDuplicateId({
     orgId,
     record,
     taxId,
     number,
     total,
-  );
-  if (sameBill) {
-    return { kind: "possible_duplicate", target: target(sameBill) };
-  }
-  const series = findSeriesMatch(withNumbers, number, total, record);
-  if (series) {
-    return { kind: "possible_duplicate", target: target(series.id) };
-  }
-  const nearDuplicate = findNearDuplicate(
     withNumbers,
-    number,
-    total,
-    afterWithholding,
-    record,
-  );
-  if (nearDuplicate) {
-    return { kind: "possible_duplicate", target: target(nearDuplicate.id) };
-  }
+    purchase,
+    countryCode: org?.countryCode,
+  });
+  return duplicate
+    ? { kind: "possible_duplicate", target: target(duplicate) }
+    : { kind: "none" };
+}
 
-  return { kind: "none" };
+/** The normalised supplier tax ID, or "" when there is none. A purchase's supplier is its issuer. */
+function supplierTaxIdOf(
+  record: InboundDocument,
+  purchase: PurchaseSupplier | null,
+  countryCode: string | null | undefined,
+): string {
+  const raw = purchase ? purchase.taxId : record.counterpartyTaxId;
+  return raw ? normalizeTaxId(raw, countryCode) : "";
+}
+
+/**
+ * The expense a record may be a copy of, when the number gave no sure match.
+ * For a purchase, last: any expense of the same supplier within a week,
+ * whatever the total, since the same bill may arrive typed in, mailed, or in
+ * another currency.
+ */
+async function findDuplicateId(c: {
+  orgId: string;
+  record: InboundDocument;
+  taxId: string;
+  number: string;
+  total: string | null;
+  withNumbers: Parameters<typeof findSeriesMatch>[0];
+  purchase: PurchaseSupplier | null;
+  countryCode: string | null | undefined;
+}): Promise<string | undefined> {
+  const { orgId, record, taxId, number, total, withNumbers, purchase } = c;
+  // The record's amount is what the document cost; a typed-in expense may hold
+  // what was paid after withholding.
+  const afterWithholding = amountAfterWithholding(record);
+  return (
+    (await findSameBillWithoutVatNumber(orgId, record, taxId, number, total)) ??
+    findSeriesMatch(withNumbers, number, total, record)?.id ??
+    findNearDuplicate(withNumbers, number, total, afterWithholding, record)
+      ?.id ??
+    (purchase
+      ? await findSameSupplierWithinWeek(orgId, record, purchase, c.countryCode)
+      : undefined)
+  );
 }

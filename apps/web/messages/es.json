@@ -1339,6 +1339,7 @@
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
       "flagged": "Resuelve primero la alerta abierta de este registro.",
+      "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
     "result": {
