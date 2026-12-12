@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -16,8 +16,8 @@ import {
 import { contacts } from "@opentab/db/schema";
 import { CREDIT_CHECK_CODE } from "@/lib/config";
 import {
-  checkCreditAgainstInvoice,
   codeRefusal,
+  creditFormRefusal,
   deleteCreditNoteRow,
   formRefusal,
   EXTERNAL_CREDIT_NOTE_CODE,
@@ -25,7 +25,7 @@ import {
   EXTERNAL_INVOICE_CODE,
   isExternalCreditNote,
   isExternalParent,
-  lockCreditNoteForTransition,
+  transitionCreditNote,
 } from "@/lib/invoicing";
 import {
   calculateInvoiceTotals,
@@ -36,7 +36,6 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { assignCreditNoteNumberIfMissing } from "@/lib/invoicing/credit-note-numbering";
 import { recordActivity } from "@/lib/activities/record";
 import { submitCreditNoteThroughPlugins } from "@/lib/country/submit-credit-note";
 import { createLogger } from "@/lib/logging";
@@ -128,16 +127,8 @@ export async function createCreditNote(formData: FormData) {
   if (data.invoiceId && (await isExternalParent(orgId, data.invoiceId))) {
     return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
   }
-  if (data.invoiceId) {
-    const check = await checkCreditAgainstInvoice(db, {
-      orgId,
-      invoiceId: data.invoiceId,
-      contactId: data.contactId,
-      currencyCode: data.currencyCode,
-      newTotal: totals.total,
-    });
-    if (!check.ok) return formRefusal(check);
-  }
+  const refusal = await creditFormRefusal(db, orgId, data, totals.total);
+  if (refusal) return refusal;
 
   // Snapshot the FX rate at save time so historical reports stay
   // stable even if ECB later revises a published rate. When the
@@ -320,17 +311,8 @@ export async function updateCreditNote(id: string, formData: FormData) {
     })),
     data.usesInclusiveTax,
   );
-  if (data.invoiceId) {
-    const check = await checkCreditAgainstInvoice(db, {
-      orgId,
-      invoiceId: data.invoiceId,
-      contactId: data.contactId,
-      currencyCode: data.currencyCode,
-      newTotal: totals.total,
-      excludeCreditNoteId: id,
-    });
-    if (!check.ok) return formRefusal(check);
-  }
+  const refusal = await creditFormRefusal(db, orgId, data, totals.total, id);
+  if (refusal) return refusal;
 
   // Refresh the FX snapshot only when currency or issue date changed
   // since the previous version. Otherwise keep the original rate so
@@ -421,9 +403,8 @@ export async function updateCreditNote(id: string, formData: FormData) {
     }
     return true;
   });
-  if (!saved) {
+  if (!saved)
     return formRefusal({ ok: false, code: CREDIT_CHECK_CODE.CHANGED });
-  }
 
   revalidatePath("/credit-notes");
   revalidatePath(`/credit-notes/${id}`);
@@ -448,33 +429,13 @@ export async function publishCreditNote(id: string) {
     };
   }
 
-  const refused = await db.transaction(async (tx) => {
-    const check = await lockCreditNoteForTransition(tx, {
-      orgId,
-      creditNoteId: id,
-      invoiceId: cn.invoiceId,
-      fromStatuses: [CREDIT_NOTE_STATUS.DRAFT],
-    });
-    if (!check.ok) return check;
-    await tx
-      .update(creditNotes)
-      .set({
-        status: CREDIT_NOTE_STATUS.PUBLISHED,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(creditNotes.id, id),
-          eq(creditNotes.orgId, orgId),
-          eq(creditNotes.status, CREDIT_NOTE_STATUS.DRAFT),
-        ),
-      );
-    await assignCreditNoteNumberIfMissing(id, orgId, tx);
-    return null;
+  const refused = await transitionCreditNote(db, {
+    orgId,
+    id,
+    invoiceId: cn.invoiceId,
+    to: "published",
   });
-  if (refused) {
-    return codeRefusal(refused);
-  }
+  if (refused) return codeRefusal(refused);
 
   await recordActivity({
     orgId,
@@ -514,38 +475,14 @@ export async function sendCreditNote(id: string) {
     };
   }
 
-  const refused = await db.transaction(async (tx) => {
-    const check = await lockCreditNoteForTransition(tx, {
-      orgId,
-      creditNoteId: id,
-      invoiceId: cn.invoiceId,
-      fromStatuses: [CREDIT_NOTE_STATUS.DRAFT, CREDIT_NOTE_STATUS.PUBLISHED],
-    });
-    if (!check.ok) return check;
-    await tx
-      .update(creditNotes)
-      .set({
-        status: CREDIT_NOTE_STATUS.SENT,
-        sentAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(creditNotes.id, id),
-          eq(creditNotes.orgId, orgId),
-          inArray(creditNotes.status, [
-            CREDIT_NOTE_STATUS.DRAFT,
-            CREDIT_NOTE_STATUS.PUBLISHED,
-          ]),
-        ),
-      );
-    await assignCreditNoteNumberIfMissing(id, orgId, tx);
-    return null;
+  const refused = await transitionCreditNote(db, {
+    orgId,
+    id,
+    invoiceId: cn.invoiceId,
+    to: "sent",
   });
   // A refused send never reaches the tax-system submission below.
-  if (refused) {
-    return codeRefusal(refused);
-  }
+  if (refused) return codeRefusal(refused);
 
   await recordActivity({
     orgId,

@@ -21,10 +21,6 @@ export {
 export { paidActivityPayload, paidColumns } from "./mark-paid";
 export { isExternalParent } from "./is-external-parent";
 export { deleteCreditNoteRow } from "./delete-credit-note";
-export {
-  checkCreditAgainstInvoice,
-  codeRefusal,
-  formRefusal,
-  lockCreditNoteForTransition,
-} from "./credit-cap";
+export { codeRefusal, creditFormRefusal, formRefusal } from "./credit-cap";
+export { transitionCreditNote } from "./transition-credit-note";
 export type { CreditCheckResult } from "./credit-cap";

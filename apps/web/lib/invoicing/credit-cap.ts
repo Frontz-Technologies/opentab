@@ -99,6 +99,27 @@ export async function checkCreditAgainstInvoice(
   return { ok: true };
 }
 
+/** `checkCreditAgainstInvoice` for the form actions: null when it passes or there is no invoice. */
+export async function creditFormRefusal(
+  exec: DbOrTx,
+  orgId: string,
+  data: { invoiceId?: string; contactId: string; currencyCode: string },
+  newTotal: string,
+  excludeCreditNoteId?: string,
+) {
+  const { invoiceId, contactId, currencyCode } = data;
+  if (!invoiceId) return null;
+  const check = await checkCreditAgainstInvoice(exec, {
+    orgId,
+    invoiceId,
+    contactId,
+    currencyCode,
+    newTotal,
+    excludeCreditNoteId,
+  });
+  return check.ok ? null : formRefusal(check);
+}
+
 /**
  * Inside a transaction: lock the invoice row, then re-read the credit note
  * FOR UPDATE (lock order is always invoice, then credit note), confirm it is
