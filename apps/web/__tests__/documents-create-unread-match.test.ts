@@ -105,7 +105,7 @@ describe("create expense from an unread file that may already be an expense", ()
     const row = await unread(orgId);
 
     const first = await createExpenseFromSourceRecord(orgId, row.id);
-    expect(first).toEqual({ kind: "unsupported", reason: "flagged" });
+    expect(first).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await expensesOf(orgId)).toHaveLength(1);
     const [flag] = await dbHolder.current
       .select()

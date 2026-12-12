@@ -42,7 +42,9 @@ export type NotDraftableReason =
   | "currency"
   | "incomplete"
   | "reading"
-  | "flagged";
+  | "flagged"
+  /** A possible duplicate was just found and flagged by this call. */
+  | "duplicate_found";
 
 export type CreateFromSourceResult =
   | { kind: "created"; expenseId: string }
@@ -78,7 +80,7 @@ export const USER_IGNORED_REASON = "user_ignored";
  * new is drafted; `exists` then carries the existing expense's id. For an
  * unread file the saved total is compared, or, with none, only the supplier
  * and the number. When the match is not sure (a missing date, another
- * total), a `possible_duplicate` flag is raised and the call says `flagged`:
+ * total), a `possible_duplicate` flag is raised and the call says `duplicate_found`:
  * "Not a duplicate" calls again with `closeFlagId` and drafts without the
  * match. When the turn does not come in time it throws `OrgLockTimeoutError`
  * and nothing has changed.
@@ -244,7 +246,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       match.target,
       { id: row.id, amount: d.record.amount },
     );
-    return { kind: "unsupported", reason: "flagged" };
+    return { kind: "unsupported", reason: "duplicate_found" };
   }
   return null;
 }

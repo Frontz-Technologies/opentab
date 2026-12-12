@@ -41,6 +41,7 @@ import {
   ingestSourceRecord,
 } from "@/lib/documents";
 import { claimDraftAndLink } from "@/lib/documents/claim";
+import { normalizeSupplierName } from "@/lib/documents/purchase";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
@@ -192,7 +193,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
     const result = await createExpenseFromSourceRecord(org, row.id);
 
-    expect(result).toEqual({ kind: "unsupported", reason: "flagged" });
+    expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await expensesOf(org)).toHaveLength(1);
     const [flag] = await flagsOf(org);
     expect(flag).toMatchObject({
@@ -216,7 +217,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
     expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
       kind: "unsupported",
-      reason: "flagged",
+      reason: "duplicate_found",
     });
     expect(await expensesOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(1);
@@ -359,7 +360,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
     expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
       kind: "unsupported",
-      reason: "flagged",
+      reason: "duplicate_found",
     });
   });
 
@@ -377,6 +378,45 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, sale.id));
     expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+  });
+
+  it.each([
+    ["Hellas Foods S.A.", "Hellas Foods SA"],
+    ["Ελληνικά Προϊόντα Α.Ε.", "ΕΛΛΗΝΙΚΑ ΠΡΟΪΟΝΤΑ ΑΕ"],
+    ["Ε.Π.Ε. Δείγμα", "ΕΠΕ ΔΕΙΓΜΑ"],
+    ["Fictional I.K.E.", "fictional IKE"],
+    ["Joe's Shop", "Joes Shop"],
+    ["Fictional - Supplies, Ltd", "Fictional Supplies Ltd"],
+  ])("treats %s and %s as the same supplier name", (a, b) => {
+    expect(normalizeSupplierName(a)).toBe(normalizeSupplierName(b));
+  });
+
+  it("does not merge words that a space or a letter separates", () => {
+    expect(normalizeSupplierName("A B")).not.toBe(normalizeSupplierName("AB"));
+    expect(normalizeSupplierName("Fictional Supplies")).not.toBe(
+      normalizeSupplierName("Fictional Supply"),
+    );
+  });
+
+  it("flags a same-supplier expense whose name differs only by dots", async () => {
+    const org = await seedOrg(dbHolder.current, "pur-dots");
+    await seedExpense(dbHolder.current, org, {
+      contactName: "Fictional Supplies S.A.",
+      contactVatNumber: null,
+      supplierInvoiceNumber: "",
+    });
+    const row = await seedTransmitted(org, "14.2", {
+      name: "FICTIONAL SUPPLIES SA",
+    });
+    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+      kind: "unsupported",
+      reason: "duplicate_found",
+    });
+    // The second click finds the open flag: the old message.
+    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+      kind: "unsupported",
+      reason: "flagged",
+    });
   });
 
   it("another organisation's id gives not_found", async () => {

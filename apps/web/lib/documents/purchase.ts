@@ -42,14 +42,18 @@ export async function purchaseSuppliers(
 
 const DUPLICATE_WINDOW_DAYS = 7;
 
-/** Lower case, accents and punctuation gone, spaces collapsed. */
+/** Lower case, accents, dots and apostrophes gone, other punctuation a space, spaces collapsed. */
 export function normalizeSupplierName(raw: string): string {
-  return raw
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return (
+    raw
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      // S.A. and SA are the same name; other punctuation separates words.
+      .replace(/[.'\u2019]/g, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  );
 }
 
 /**
