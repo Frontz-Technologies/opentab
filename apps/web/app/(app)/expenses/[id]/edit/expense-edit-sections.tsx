@@ -44,7 +44,7 @@ export function LockedBanner({ hasFlag }: { hasFlag: boolean }) {
         <p>{t("lockedBanner")}</p>
         {hasFlag ? (
           <Link
-            href="/documents?tab=todo"
+            href="/inbox"
             className="text-primary underline underline-offset-2"
           >
             {t("lockedBannerLink")}

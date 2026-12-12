@@ -85,4 +85,13 @@ describe("inboxFilterSchema", () => {
     expect(parsed).toEqual({ from: "2026-01-31", to: undefined, page: 3 });
     expect(inboxFilterSchema.parse({ page: "-2" }).page).toBe(1);
   });
+
+  it("swaps a reversed date range so it still matches", () => {
+    expect(
+      inboxFilterSchema.parse({ from: "2026-03-31", to: "2026-03-01" }),
+    ).toEqual({ from: "2026-03-01", to: "2026-03-31", page: 1 });
+    expect(
+      inboxFilterSchema.parse({ from: "2026-03-01", to: "2026-03-31" }),
+    ).toEqual({ from: "2026-03-01", to: "2026-03-31", page: 1 });
+  });
 });

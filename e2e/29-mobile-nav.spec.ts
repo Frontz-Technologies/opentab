@@ -72,6 +72,14 @@ test.describe("Mobile bottom nav", () => {
     await expect(page).toHaveURL(/\/products/);
   });
 
+  test("the More menu links to the Inbox", async ({ page }) => {
+    await mobileNav(page).getByRole("button", { name: /more/i }).click();
+    const inbox = page.getByRole("link", { name: /inbox/i });
+    await expect(inbox).toBeVisible();
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox/);
+  });
+
   test("nav items are at least 44px and 8px apart at 360px width", async ({
     page,
   }) => {

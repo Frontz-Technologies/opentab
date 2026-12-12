@@ -63,7 +63,39 @@ describe("ChecklistSection", () => {
     const more = screen.getByTestId("accountant-exceptions-more");
     expect(more.textContent).toBe("checklist.andMore:280");
     expect(more.getAttribute("href")).toBe(
-      "/documents?tab=todo&from=2026-03-01&to=2026-03-31",
+      "/expenses?needs=any&from=2026-03-01&to=2026-03-31",
+    );
+    expect(screen.queryByTestId("accountant-inbox-more")).toBeNull();
+  });
+
+  it("sends hidden flags and source records to the Inbox, expenses to Expenses", async () => {
+    const c = checklist(0);
+    const row = (kind: string, i: number) => ({
+      kind,
+      expenseId: kind.startsWith("expense_") ? `e-${i}` : null,
+      invoiceId: null,
+      inboundDocumentId: null,
+      flagId: null,
+      date: "2026-03-10",
+    });
+    c.exceptions = [
+      ...Array.from({ length: 20 }, (_, i) =>
+        row("expense_missing_category", i),
+      ),
+      row("expense_missing_vat", 20),
+      row("open_flag", 21),
+      row("unprocessed_source_record", 22),
+    ] as unknown as MonthChecklist["exceptions"];
+    await show(c);
+    const expenses = screen.getByTestId("accountant-exceptions-more");
+    expect(expenses.textContent).toBe("checklist.andMore:1");
+    expect(expenses.getAttribute("href")).toBe(
+      "/expenses?needs=any&from=2026-03-01&to=2026-03-31",
+    );
+    const inbox = screen.getByTestId("accountant-inbox-more");
+    expect(inbox.textContent).toBe("checklist.andMore:2");
+    expect(inbox.getAttribute("href")).toBe(
+      "/inbox?from=2026-03-01&to=2026-03-31",
     );
   });
 
@@ -99,7 +131,7 @@ describe("ChecklistSection", () => {
     );
     const list = screen.getByTestId("accountant-unmatched");
     expect(list.textContent).toContain("Supplier X CN-77");
-    expect(list.querySelector("a")?.getAttribute("href")).toBe("/documents");
+    expect(list.querySelector("a")?.getAttribute("href")).toBe("/inbox");
     expect(screen.queryByText("checklist.allGood")).toBeNull();
     expect(screen.queryByText("checklist.empty")).toBeNull();
   });
@@ -138,6 +170,8 @@ describe("ChecklistSection", () => {
     expect(list.querySelectorAll("li")).toHaveLength(20);
     const more = screen.getByTestId("accountant-unmatched-more");
     expect(more.textContent).toBe("checklist.andMore:5");
-    expect(more.getAttribute("href")).toMatch(/^\/documents\?tab=todo&/);
+    expect(more.getAttribute("href")).toBe(
+      "/inbox?from=2026-03-01&to=2026-03-31",
+    );
   });
 });
