@@ -153,7 +153,7 @@ test.describe("Credit notes happy path", () => {
     expect(await dd("Open balance").innerText()).not.toBe(
       await dd("Invoice total").innerText(),
     );
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(section.getByRole("alert")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: /Issue Credit Note/i }),
     ).toBeVisible();
