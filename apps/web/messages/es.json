@@ -1361,6 +1361,20 @@
   },
   "expenses": {
     "title": "Gastos",
+    "needs": {
+      "label": "Requiere atención",
+      "all": "Todos",
+      "receipt": "Falta recibo",
+      "category": "Falta categoría",
+      "vat": "Falta IVA",
+      "empty": "Nada requiere atención aquí.",
+      "fix": "Corregir",
+      "markNoVat": "Marcar como sin IVA",
+      "done": "Hecho.",
+      "forbidden": "Tu rol no puede modificar gastos.",
+      "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
+      "error": "Algo salió mal. Inténtalo de nuevo."
+    },
     "addExpense": "Nuevo gasto",
     "import": "Importar",
     "uploadReceipt": "Subir recibo",

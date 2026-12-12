@@ -8,6 +8,9 @@ import { Plus, SearchX, Wallet } from "lucide-react";
 import type { Expense } from "@opentab/db/schema";
 import { Input } from "@/components/ui/input";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
+import type { CategoryOption } from "../documents/category-picker";
+import type { ExpenseIssueKind } from "@/lib/documents";
+import { ExpenseFixes } from "./expense-fixes";
 
 interface ExpenseRow extends Expense {
   categoryName: string | null;
@@ -16,9 +19,14 @@ interface ExpenseRow extends Expense {
 interface ExpenseListProps {
   expenses: ExpenseRow[];
   baseCurrency: string;
+  /** Fix buttons per expense id, shown on the "Needs attention" list. */
+  fix?: {
+    kinds: Record<string, ExpenseIssueKind[]>;
+    categories: CategoryOption[];
+  };
 }
 
-export function ExpenseList({ expenses, baseCurrency }: ExpenseListProps) {
+export function ExpenseList({ expenses, baseCurrency, fix }: ExpenseListProps) {
   const t = useTranslations("expenses");
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -86,6 +94,11 @@ export function ExpenseList({ expenses, baseCurrency }: ExpenseListProps) {
                     <th className="text-right px-4 py-3 font-label text-sm text-on-surface/60">
                       {t("total")}
                     </th>
+                    {fix ? (
+                      <th className="text-left px-4 py-3 font-label text-sm text-on-surface/60">
+                        {t("needs.fix")}
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -94,6 +107,7 @@ export function ExpenseList({ expenses, baseCurrency }: ExpenseListProps) {
                     return (
                       <tr
                         key={expense.id}
+                        data-testid="expense-row"
                         className="border-b border-on-surface/5 hover:bg-surface-container-low transition-colors cursor-pointer"
                         onClick={() => router.push(`/expenses/${expense.id}`)}
                       >
@@ -114,6 +128,18 @@ export function ExpenseList({ expenses, baseCurrency }: ExpenseListProps) {
                             baseCurrency={baseCurrency}
                           />
                         </td>
+                        {fix ? (
+                          <td
+                            className="px-4 py-3"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <ExpenseFixes
+                              expenseId={expense.id}
+                              kinds={fix.kinds[expense.id] ?? []}
+                              categories={fix.categories}
+                            />
+                          </td>
+                        ) : null}
                       </tr>
                     );
                   })}
@@ -126,28 +152,42 @@ export function ExpenseList({ expenses, baseCurrency }: ExpenseListProps) {
             {filtered.map((expense) => {
               const supplier = expense.contactName ?? "—";
               return (
-                <Link
+                <div
                   key={expense.id}
-                  href={`/expenses/${expense.id}`}
-                  className="block bg-surface-container rounded-xl p-4 hover:bg-surface-container-high transition-colors"
+                  data-testid="expense-row"
+                  className="bg-surface-container rounded-xl"
                 >
-                  <div className="flex items-start justify-between mb-1">
+                  <Link
+                    href={`/expenses/${expense.id}`}
+                    className="block rounded-xl p-4 hover:bg-surface-container-high transition-colors"
+                  >
+                    <div className="flex items-start justify-between mb-1">
+                      <span className="text-xs text-on-surface-variant">
+                        {expense.expenseDate}
+                      </span>
+                      <MoneyWithBase
+                        amount={expense.total}
+                        currencyCode={expense.currencyCode}
+                        exchangeRate={expense.exchangeRate}
+                        baseCurrency={baseCurrency}
+                        className="font-label text-lg font-bold text-on-surface"
+                      />
+                    </div>
+                    <p className="text-sm text-on-surface mb-1">{supplier}</p>
                     <span className="text-xs text-on-surface-variant">
-                      {expense.expenseDate}
+                      {expense.categoryName ?? "—"}
                     </span>
-                    <MoneyWithBase
-                      amount={expense.total}
-                      currencyCode={expense.currencyCode}
-                      exchangeRate={expense.exchangeRate}
-                      baseCurrency={baseCurrency}
-                      className="font-label text-lg font-bold text-on-surface"
-                    />
-                  </div>
-                  <p className="text-sm text-on-surface mb-1">{supplier}</p>
-                  <span className="text-xs text-on-surface-variant">
-                    {expense.categoryName ?? "—"}
-                  </span>
-                </Link>
+                  </Link>
+                  {fix ? (
+                    <div className="px-4 pb-4">
+                      <ExpenseFixes
+                        expenseId={expense.id}
+                        kinds={fix.kinds[expense.id] ?? []}
+                        categories={fix.categories}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </div>

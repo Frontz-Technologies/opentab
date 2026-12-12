@@ -1361,6 +1361,20 @@
   },
   "expenses": {
     "title": "Expenses",
+    "needs": {
+      "label": "Needs attention",
+      "all": "All",
+      "receipt": "Missing receipt",
+      "category": "Missing category",
+      "vat": "Missing VAT",
+      "empty": "Nothing needs attention here.",
+      "fix": "Fix",
+      "markNoVat": "Mark as no VAT",
+      "done": "Done.",
+      "forbidden": "Your role cannot change expenses.",
+      "notFound": "Already handled or no longer available. The list was refreshed.",
+      "error": "Something went wrong. Try again."
+    },
     "addExpense": "New Expense",
     "import": "Import",
     "uploadReceipt": "Upload Receipt",

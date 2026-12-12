@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test, goReady } from "./fixtures";
-import { SEED_PERIOD, SEEDED, seedDocuments, setTestUserRole } from "./seed";
+import { SEEDED, seedDocuments, setTestUserRole } from "./seed";
 
 // Editing a saved expense: the Edit button, a plain save, and an expense whose
 // total comes from a received document. The seeded rows come from e2e/seed.ts:
@@ -271,15 +271,90 @@ test("a file of exactly 10 MiB is added, one byte more is refused", async ({
   await expect(page.getByText("File added.")).toBeVisible({ timeout: 30_000 });
 });
 
-test("adding a file on the To do row clears the missing receipt row", async ({
+/** The number in a chip such as "Missing VAT (3)". */
+async function chipCount(page: Page, name: string): Promise<number> {
+  const chip = page.getByRole("link", {
+    name: new RegExp(`^${name} \\(\\d+\\)$`),
+  });
+  const text = (await chip.textContent()) ?? "";
+  return Number(/\((\d+)\)/.exec(text)?.[1]);
+}
+
+const visibleRows = (page: Page) =>
+  page.locator('[data-testid="expense-row"]:visible');
+
+test("each Needs attention chip counts exactly the rows its list shows", async ({
   page,
 }) => {
-  await goReady(
-    page,
-    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
+  for (const [needs, name] of [
+    ["receipt", "Missing receipt"],
+    ["category", "Missing category"],
+    ["vat", "Missing VAT"],
+    ["any", "Needs attention"],
+  ]) {
+    await goReady(page, `/expenses?needs=${needs}`);
+    const count = await chipCount(page, name);
+    expect(count).toBeGreaterThan(0);
+    await expect(visibleRows(page)).toHaveCount(count);
+  }
+  await goReady(page, "/expenses?needs=receipt");
+  await expect(
+    visibleRows(page).filter({ hasText: SEEDED.duplicate }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: "All", exact: true }),
+  ).toBeVisible();
+
+  // An unknown value shows the plain list.
+  await goReady(page, "/expenses?needs=nonsense");
+  await expect(page.getByRole("columnheader", { name: "Fix" })).toHaveCount(0);
+});
+
+test("a page number past the end shows the last page, not an empty list", async ({
+  page,
+}) => {
+  await goReady(page, "/expenses?needs=receipt&page=9");
+  await expect(visibleRows(page).first()).toBeVisible();
+  await expect(page.getByText("No expenses yet")).toHaveCount(0);
+});
+
+test("a chip keeps the period in the link", async ({ page }) => {
+  await goReady(page, "/expenses?needs=any&from=2031-05-01&to=2031-05-31");
+  await expect(
+    page.getByRole("link", { name: /^Missing VAT \(\d+\)$/ }),
+  ).toHaveAttribute(
+    "href",
+    "/expenses?needs=vat&from=2031-05-01&to=2031-05-31",
   );
+});
+
+test("an accountant sees the chips and counts but no fix buttons", async ({
+  page,
+  account,
+}) => {
+  await setTestUserRole("accountant", account.email);
+  try {
+    await goReady(page, "/expenses?needs=any");
+    expect(await chipCount(page, "Needs attention")).toBeGreaterThan(0);
+    await expect(visibleRows(page).first()).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Fix" })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("button", { name: "Add file" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Mark as no VAT" }),
+    ).toHaveCount(0);
+  } finally {
+    await setTestUserRole("owner", account.email);
+  }
+});
+
+test("adding a file on the Needs attention list clears the missing receipt row", async ({
+  page,
+}) => {
+  await goReady(page, "/expenses?needs=receipt");
   const addButtons = page
-    .locator("li")
+    .locator('[data-testid="expense-row"]:visible')
     .filter({ hasText: SEEDED.duplicate })
     .getByRole("button", { name: "Add file" });
   await expect(addButtons).toHaveCount(1);
@@ -296,14 +371,13 @@ test("adding a file on the To do row clears the missing receipt row", async ({
   await expect(addButtons).toHaveCount(0);
 });
 
-test("choosing a category on the To do row clears the missing category row", async ({
+test("choosing a category on the Needs attention list clears the missing category row", async ({
   page,
 }) => {
-  await goReady(
-    page,
-    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
-  );
-  const rows = page.locator("li").filter({ hasText: SEEDED.cancelled });
+  await goReady(page, "/expenses?needs=category");
+  const rows = page
+    .locator('[data-testid="expense-row"]:visible')
+    .filter({ hasText: SEEDED.cancelled });
   const picker = rows.locator('button[aria-haspopup="listbox"]');
   await expect(picker).toHaveCount(1);
 
@@ -316,17 +390,26 @@ test("choosing a category on the To do row clears the missing category row", asy
 test("the missing VAT row has an Edit button that opens the form", async ({
   page,
 }) => {
-  await goReady(
-    page,
-    `/documents?tab=todo&from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`,
-  );
+  await goReady(page, "/expenses?needs=vat");
   await page
-    .locator("li")
+    .locator('[data-testid="expense-row"]:visible')
     .filter({ hasText: SEEDED.noVat })
     .getByRole("link", { name: "Edit" })
     .first()
     .click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}\/edit$/);
+});
+
+test("marking no VAT takes the expense off the missing VAT list", async ({
+  page,
+}) => {
+  await goReady(page, "/expenses?needs=vat");
+  const before = await chipCount(page, "Missing VAT");
+  const row = visibleRows(page).filter({ hasText: SEEDED.noVat });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "Mark as no VAT" }).click();
+  await expect(row).toHaveCount(0);
+  expect(await chipCount(page, "Missing VAT")).toBe(before - 1);
 });
 
 test("the new expense form refuses a wrong type and a large file with translated text", async ({
