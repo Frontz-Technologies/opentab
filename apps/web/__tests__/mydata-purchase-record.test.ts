@@ -107,7 +107,11 @@ describe("purchaseSupplierOf", () => {
 
   it("is null for a sale and for a received record", () => {
     const issuer = { name: "Fictional Supplies Ltd", vatNumber: "099999999" };
-    expect(purchaseSupplierOf(row(TRANSMITTED, payload("1.1", { issuer })))).toBeNull();
-    expect(purchaseSupplierOf(row(RECEIVED, payload("14.2", { issuer })))).toBeNull();
+    expect(
+      purchaseSupplierOf(row(TRANSMITTED, payload("1.1", { issuer }))),
+    ).toBeNull();
+    expect(
+      purchaseSupplierOf(row(RECEIVED, payload("14.2", { issuer }))),
+    ).toBeNull();
   });
 });

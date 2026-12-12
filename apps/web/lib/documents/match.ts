@@ -322,7 +322,10 @@ export async function findCanonicalMatch(
   // A transmitted purchase is a received document: its supplier is the issuer
   // (the stored counterparty may still be the business).
   const purchase = await purchaseSupplier(record);
-  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED && !purchase) {
+  if (
+    record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    !purchase
+  ) {
     return matchIssuedInvoice(orgId, record, org?.countryCode);
   }
   // A file with no supplier VAT number can still be told by number and total.

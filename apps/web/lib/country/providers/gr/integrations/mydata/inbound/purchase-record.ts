@@ -20,8 +20,9 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
  */
 export function isPurchaseRecord(row: PurchaseRow): boolean {
   if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) return false;
-  const type = asRecord(asRecord(row.rawPayloadJson)?.invoiceHeader)
-    ?.invoiceType;
+  const type = asRecord(
+    asRecord(row.rawPayloadJson)?.invoiceHeader,
+  )?.invoiceType;
   return typeof type === "string" && PURCHASE_TYPES.has(type);
 }
 
