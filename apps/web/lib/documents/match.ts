@@ -6,6 +6,7 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   organisations,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { daysApart, withinDays } from "./date-window";
@@ -374,47 +375,44 @@ export async function findCanonicalMatch(
   );
   if (byNumber) return byNumber;
 
+  const duplicate = await findDuplicateId(
+    { orgId, record, taxId, number, total, withNumbers },
+    purchase
+      ? () =>
+          findSameSupplierWithinWeek(orgId, record, purchase, org?.countryCode)
+      : undefined,
+  );
+  return duplicate
+    ? { kind: "possible_duplicate", target: target(duplicate) }
+    : { kind: "none" };
+}
+
+/**
+ * The expense a record may be a copy of, when the number gave no sure match.
+ * `sameSupplier` is the extra rule for a purchase the business recorded: the
+ * same supplier within a week, whatever the total, since the same bill may be
+ * typed in or mailed with no number or in another currency.
+ */
+async function findDuplicateId(
+  c: {
+    orgId: string;
+    record: InboundDocument;
+    taxId: string;
+    number: string;
+    total: string | null;
+    withNumbers: Parameters<typeof findSeriesMatch>[0];
+  },
+  sameSupplier?: () => Promise<string | undefined>,
+): Promise<string | undefined> {
+  const { orgId, record, taxId, number, total, withNumbers } = c;
   // The record's amount is what the document cost; a typed-in expense may hold
   // what was paid after withholding.
   const afterWithholding = amountAfterWithholding(record);
-  const sameBill = await findSameBillWithoutVatNumber(
-    orgId,
-    record,
-    taxId,
-    number,
-    total,
+  return (
+    (await findSameBillWithoutVatNumber(orgId, record, taxId, number, total)) ??
+    findSeriesMatch(withNumbers, number, total, record)?.id ??
+    findNearDuplicate(withNumbers, number, total, afterWithholding, record)
+      ?.id ??
+    (await sameSupplier?.())
   );
-  if (sameBill) {
-    return { kind: "possible_duplicate", target: target(sameBill) };
-  }
-  const series = findSeriesMatch(withNumbers, number, total, record);
-  if (series) {
-    return { kind: "possible_duplicate", target: target(series.id) };
-  }
-  const nearDuplicate = findNearDuplicate(
-    withNumbers,
-    number,
-    total,
-    afterWithholding,
-    record,
-  );
-  if (nearDuplicate) {
-    return { kind: "possible_duplicate", target: target(nearDuplicate.id) };
-  }
-
-  // A purchase the business recorded may also have been typed in or mailed:
-  // the same supplier within a week is flagged, whatever the total.
-  const sameSupplier =
-    purchase &&
-    (await findSameSupplierWithinWeek(
-      orgId,
-      record,
-      purchase,
-      org?.countryCode,
-    ));
-  if (sameSupplier) {
-    return { kind: "possible_duplicate", target: target(sameSupplier) };
-  }
-
-  return { kind: "none" };
 }
