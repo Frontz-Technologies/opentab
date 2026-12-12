@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
+import { optionalText } from "../core/row-fields";
 
 // `displayName` is notNull at the DB level (verified against
 // packages/db/src/schema/contacts.ts on the import-spec audit). The
@@ -7,64 +8,38 @@ import type { ImporterDescriptor } from "../core/types";
 // so the user never has to provide it explicitly.
 export const contactRowSchema = z
   .object({
-    company: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
-    firstName: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
-    lastName: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
+    company: optionalText(255),
+    firstName: optionalText(255),
+    lastName: optionalText(255),
     email: z
       .string()
       .email()
+      .max(255)
       .optional()
       .or(z.literal(""))
       .transform((v) => v || undefined),
-    phone: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
-    vatNumber: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
+    phone: optionalText(50),
+    vatNumber: optionalText(50),
     countryCode: z
       .string()
       .length(2)
       .optional()
       .or(z.literal(""))
       .transform((v) => v || undefined),
-    addressLine1: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
-    city: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
-    postalCode: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
+    addressLine1: optionalText(255),
+    city: optionalText(100),
+    postalCode: optionalText(20),
     type: z.enum(["client", "supplier", "both"]).optional().default("client"),
     classification: z.enum(["individual", "business", "government"]).optional(),
     defaultPaymentTerms: z.coerce.number().int().min(0).max(365).optional(),
   })
   .refine((d) => !!(d.company || (d.firstName && d.lastName)), {
     message: "must provide either company OR firstName + lastName",
+  })
+  // displayName is built from the first and last name, and its column holds 255.
+  .refine((d) => (d.company ?? `${d.firstName} ${d.lastName}`).length <= 255, {
+    message: "the full name is longer than 255 characters",
+    path: ["lastName"],
   })
   .transform((d) => ({
     ...d,

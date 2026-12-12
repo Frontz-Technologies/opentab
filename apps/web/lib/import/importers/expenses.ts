@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
+import { importDate, optionalText } from "../core/row-fields";
+import { MONEY_MAX } from "@/lib/validation";
 
 // `expenseNumber` is notNull at the DB level (verified during the
 // spec audit). When the user's CSV doesn't supply one, the action
 // auto-generates `IMPORT-<timestamp>-<rand>` per the existing demo-
 // seed pattern; schema below permits it to be optional.
 export const expenseRowSchema = z.object({
-  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  expenseDate: importDate,
   total: z.string().regex(/^\d+(\.\d{1,2})?$/),
   subtotal: z
     .string()
@@ -16,36 +18,13 @@ export const expenseRowSchema = z.object({
     .string()
     .regex(/^\d+(\.\d{1,2})?$/)
     .optional(),
-  supplierName: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .transform((v) => v || undefined),
-  supplierVat: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .transform((v) => v || undefined),
-  categoryName: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .transform((v) => v || undefined),
-  categoryCode: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .transform((v) => v || undefined),
+  supplierName: optionalText(255),
+  supplierVat: optionalText(50),
+  categoryName: optionalText(255),
+  categoryCode: optionalText(50),
   currencyCode: z.string().length(3).optional(),
-  paymentDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  expenseNumber: z
-    .string()
-    .optional()
-    .or(z.literal(""))
-    .transform((v) => v || undefined),
+  paymentDate: importDate.optional(),
+  expenseNumber: optionalText(50),
   notes: z
     .string()
     .optional()
@@ -73,6 +52,7 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     { name: "notes", required: false, type: "string" },
   ],
   amountFields: { total: 2, subtotal: 2, taxAmount: 2 },
+  amountMax: { total: MONEY_MAX, subtotal: MONEY_MAX, taxAmount: MONEY_MAX },
   aliases: {
     expenseDate: ["date", "expense date", "expense_date", "issue date"],
     total: ["total", "amount", "total amount", "gross"],

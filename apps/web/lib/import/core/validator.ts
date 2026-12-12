@@ -31,7 +31,7 @@ function readAmounts(
     // A quantity or a rate with one separator and three digits after it is
     // asked about, not guessed.
     const strict =
-      decimals === 4 || descriptor.amountMax?.[field] !== undefined;
+      decimals === 4 || (descriptor.strictAmounts?.includes(field) ?? false);
     const read = readImportAmount(text, decimals, format, strict);
     if (read === null) {
       errors.push(

@@ -51,6 +51,10 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
   amountFields?: Record<string, 2 | 4>;
   // Highest value an amount column may hold (a tax rate is at most 100).
   amountMax?: Record<string, number>;
+  // Amount columns read strictly: a lone separator with three digits after it
+  // ("1.500") is asked about, not guessed. Quantities (4 decimals) are always
+  // strict; list a 2-decimal column here when it needs the same, such as a rate.
+  strictAmounts?: readonly string[];
   // Per-row Zod schema. Unmapped optional fields default to null/empty
   // before parsing — handled in validator.ts.
   rowSchema: ZodSchema<T>;
