@@ -66,10 +66,13 @@ export async function ChecklistSection({
   const shownRows = reviewRows.slice(0, MAX_REVIEW_ROWS);
   const hiddenRows = reviewRows.slice(MAX_REVIEW_ROWS);
   // Expense checks are fixed on the Expenses list, the rest in the Inbox.
-  const hiddenExpenses = hiddenRows.filter((r) =>
+  // An expense with two issues counts once.
+  const hiddenExpenseRows = hiddenRows.filter((r) =>
     r.kind.startsWith("expense_"),
-  ).length;
-  const hiddenInbox = hiddenRows.length - hiddenExpenses;
+  );
+  const hiddenExpenses = new Set(hiddenExpenseRows.map((r) => r.expenseId))
+    .size;
+  const hiddenInbox = hiddenRows.length - hiddenExpenseRows.length;
   const shownUnmatched = unmatched.slice(0, MAX_REVIEW_ROWS);
   const hiddenUnmatched = unmatched.length - shownUnmatched.length;
   const { from, to } = monthRange(checklist.period);

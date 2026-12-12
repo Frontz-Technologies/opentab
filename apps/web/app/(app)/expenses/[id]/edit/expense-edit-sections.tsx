@@ -29,8 +29,8 @@ const textareaClass =
   "w-full rounded-lg bg-surface-container-low border border-on-surface/10 px-3 py-2 text-sm text-on-surface";
 
 /**
- * Says why the amount is fixed. The To do link is shown only when an open
- * "amount differs" item exists there; otherwise the way out is a new expense.
+ * Says why the amount is fixed. The Inbox link is shown only when an open
+ * "amount differs" item exists; otherwise the way out is a new expense.
  */
 export function LockedBanner({ hasFlag }: { hasFlag: boolean }) {
   const t = useTranslations("expenses");
