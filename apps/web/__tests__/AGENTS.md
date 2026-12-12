@@ -1,6 +1,6 @@
 # `apps/web/__tests__` (Vitest)
 
-Skill: `writing-unit-tests`. Group tests by area, name them kebab-case `.test.ts`, keep shared helpers in `helpers/`.
+Skill: `writing-unit-tests`. Group tests by area, name them kebab-case `*.test.ts`, keep shared helpers in `helpers/`.
 
 - Write the test first and watch it fail once. A test that never failed proves nothing.
 - Database: `createTestDb()` builds PGlite from raw SQL in `packages/db/src/test-utils.ts`, not from the Drizzle schema. A new column goes there too, or tests miss it.
