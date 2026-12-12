@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
@@ -14,6 +15,8 @@ import {
   getOutstandingAgeing,
   listOutstandingInvoices,
 } from "../lib/reports/queries";
+import { openBalance } from "../lib/reports";
+import { isInvoiceOverdue } from "@opentab/db/schema";
 import { overdueWhere } from "../app/(app)/invoices/overdue-where";
 
 // Open balance = stored balance minus published and sent credit notes of the
@@ -148,11 +151,44 @@ describe("open balance after credit notes", () => {
     });
   });
 
-  it("clamps an over-credited invoice at zero", async () => {
-    const inv = await seedInvoice();
-    await seedCredit(inv.id, "800.00");
-    await seedCredit(inv.id, "800.00");
-    expect((await getOutstanding(orgId, db)).count).toBe(0);
+  it("clamps at zero when the credit is above what is still owed", async () => {
+    const inv = await seedInvoice({
+      status: INVOICE_STATUS.PARTIAL,
+      amountPaid: "700.00",
+      balance: "300.00",
+    });
+    await seedCredit(inv.id, "500.00");
+    expect(await getOutstanding(orgId, db)).toMatchObject({
+      total: 0,
+      count: 0,
+    });
+  });
+
+  it("converts the open balance of a foreign invoice at its own rate", async () => {
+    const inv = await seedInvoice({
+      currencyCode: "USD",
+      exchangeRate: "0.900000",
+    });
+    await seedCredit(inv.id, "400.00", { currencyCode: "USD" });
+    expect((await getOutstanding(orgId, db)).total).toBeCloseTo(540, 2);
+  });
+
+  it("gives the invoice list a balance that clears the overdue chip", async () => {
+    const credited = await seedInvoice();
+    const open = await seedInvoice();
+    await seedCredit(credited.id, "1000.00");
+    // The same expression the invoice list page selects as `balance`.
+    const rows = await db
+      .select({
+        ...getTableColumns(invoices),
+        balance: sql<string>`${openBalance("invoice")}::numeric(12,2)::text`,
+      })
+      .from(invoices)
+      .where(eq(invoices.orgId, orgId));
+    const overdue = (id: string) =>
+      isInvoiceOverdue(rows.find((r) => r.id === id)!, TODAY);
+    expect(overdue(credited.id)).toBe(false);
+    expect(overdue(open.id)).toBe(true);
   });
 
   it("ignores credit in another currency and credit of another invoice", async () => {

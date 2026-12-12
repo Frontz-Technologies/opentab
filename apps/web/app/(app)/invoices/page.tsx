@@ -56,7 +56,7 @@ export default async function InvoicesPage({
 
   const [allInvoices, [{ total }]] = await Promise.all([
     db
-      // `balance` is the open balance, so the overdue chip ignores credited invoices.
+      // `balance` is the open balance (not the stored column), so the overdue chip ignores credited invoices.
       .select({
         ...getTableColumns(invoices),
         balance: sql<string>`${openBalance("invoice")}::numeric(12,2)::text`,

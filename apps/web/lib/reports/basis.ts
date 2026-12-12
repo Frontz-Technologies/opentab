@@ -28,7 +28,7 @@ export const REVENUE_CREDIT_NOTE_STATUSES = [
   CREDIT_NOTE_STATUS.SENT,
 ] as const;
 
-/** Invoice statuses counted as unpaid, together with `balance > 0`. */
+/** Invoice statuses counted as unpaid, together with an open balance above zero. */
 export const OUTSTANDING_INVOICE_STATUSES = UNPAID_INVOICE_STATUSES;
 
 const INVOICE_STATUS_NAMES = {
@@ -65,7 +65,7 @@ export type ReportBasis = {
   dateField: "issue_date" | "due_date" | "expense_date";
   /**
    * `net_excl_vat` sums `total - tax_amount`; `gross_incl_vat` sums `total`
-   * (`balance` for unpaid invoices).
+   * (the open balance for unpaid invoices).
    */
   amounts: "gross_incl_vat" | "net_excl_vat";
   /** Invoice statuses counted, by name. */
@@ -96,7 +96,7 @@ export const REVENUE_BASIS: ReportBasis = {
 };
 
 /**
- * Basis of `getOutstanding` and the unpaid-invoice queries (`balance`).
+ * Basis of `getOutstanding` and the unpaid-invoice queries (open balance).
  * Outstanding stays with VAT: it is the amount the client still has to pay.
  */
 export const OUTSTANDING_BASIS: ReportBasis = {
