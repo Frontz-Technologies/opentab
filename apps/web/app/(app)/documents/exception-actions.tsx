@@ -121,7 +121,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       } else if (outcome.error === "unsupported" && outcome.reason) {
         // A duplicate found is a warning for the user to decide, not a failure.
         const show =
-          outcome.reason === "duplicate_found" ? toast.info : toast.error;
+          outcome.reason === "duplicate_found" ||
+          outcome.reason === "reverse_charge_vat"
+            ? toast.info
+            : toast.error;
         show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));

@@ -276,7 +276,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
 
 describe("a purchase that needs a person is never turned into amounts", () => {
   it("use the source total on a reverse-charge document with VAT is refused", async () => {
-    await seedExpense(db(), orgId, {
+    const mine = await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
       expenseDate: `${year}-03-10`,
@@ -285,9 +285,33 @@ describe("a purchase that needs a person is never turned into amounts", () => {
       taxAmount: "0.00",
       taxRate: "0.00",
     });
-    next(bought(1, { lines: WITH_VAT }));
-    await sync();
-    const [flag] = await flagRows();
+    // A flag that points at the expense (an older one): the guard must hold.
+    const [doc] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_transmitted",
+        externalRef: mark(1),
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: `${year}-03-10`,
+        rawPayloadJson: invoice(mark(1), { type: "14.2", lines: WITH_VAT }),
+        fetchedAt: new Date(),
+      })
+      .returning();
+    const [flag] = await db()
+      .insert(documentFlags)
+      .values({
+        orgId,
+        kind: "amount_mismatch",
+        expenseId: mine.id,
+        inboundDocumentId: doc.id,
+        detailJson: { documentAmount: "124.00", canonicalAmount: "120.00" },
+      })
+      .returning();
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
@@ -327,7 +351,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     const mine = await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
-      supplierInvoiceNumber: "OTHER 9",
+      supplierInvoiceNumber: "A 0001",
       expenseDate: `${year}-03-10`,
       total: "124.00",
       subtotal: "124.00",
