@@ -56,7 +56,7 @@ export function setAsideStatus(i: {
       return "rules_not_available";
     }
     if (i.currency !== "EUR") return "currency_not_supported";
-    if (i.entityType && i.entityType !== "freelancer") {
+    if (i.entityType && !["freelancer", "oe", "ee"].includes(i.entityType)) {
       return "entity_not_supported";
     }
     return missingSettings.length > 0 ? "needs_settings" : "ok";

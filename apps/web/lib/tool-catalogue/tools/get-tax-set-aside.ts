@@ -32,7 +32,7 @@ const NOTES: Record<Exclude<SetAsideStatus, "ok">, string> = {
   needs_settings:
     "The business type and EFKA category are needed for the estimate. They can be set in the company settings. No tax amount is given.",
   entity_not_supported:
-    "The estimate covers freelancers only. No tax amount is given.",
+    "The estimate covers freelancers and partnerships only. No tax amount is given.",
   rules_not_available:
     "OpenTab has no tax rules for this country and year. No tax amount is given.",
   currency_not_supported:
@@ -58,12 +58,32 @@ const ESTIMATE_CAVEATS: CaveatCode[] = [
   "supplier_credit_notes_partial",
 ];
 
+/** The three freelancer-only caveats; one partnership caveat replaces them. */
+const FREELANCER_ONLY_CAVEATS: CaveatCode[] = [
+  "tax_freelancer_only",
+  "tax_youth_relief_not_applied",
+  "tax_minimum_income_not_modelled",
+];
+
 /**
  * A first-year business gets the halved-advance caveat in place of the
  * minimum-income one (the minimum income applies from the 4th year), so the
- * list never grows.
+ * list never grows. A partnership drops the freelancer-only caveats for one
+ * partnership caveat and gets the halved-advance one when it is set as first year.
  */
-function estimateCaveats(firstYear: boolean, fallback: boolean): CaveatCode[] {
+function estimateCaveats(
+  firstYear: boolean,
+  fallback: boolean,
+  partnership: boolean,
+): CaveatCode[] {
+  if (partnership) {
+    return [
+      "tax_partnership_estimate",
+      ...ESTIMATE_CAVEATS.filter((c) => !FREELANCER_ONLY_CAVEATS.includes(c)),
+      ...(firstYear ? ["tax_first_year_advance_halved" as const] : []),
+      ...(fallback ? ["tax_rules_prior_year" as const] : []),
+    ];
+  }
   return [
     ...ESTIMATE_CAVEATS.map((c) =>
       firstYear && c === "tax_minimum_income_not_modelled"
@@ -123,6 +143,10 @@ export const getTaxSetAside = defineCatalogueTool({
       efkaCategory: settings.efkaCategory,
     });
 
+    const entityType =
+      settings.entityType === "oe" || settings.entityType === "ee"
+        ? settings.entityType
+        : "freelancer";
     let scenarios = null;
     if (status === "ok" && calculate) {
       const tax = (r: number, e: number, months: number) =>
@@ -130,7 +154,7 @@ export const getTaxSetAside = defineCatalogueTool({
           calculate({
             annualRevenue: r,
             deductibleExpenses: e,
-            entityType: "freelancer",
+            entityType,
             efkaCategory: settings.efkaCategory ?? 1,
             isFirstYear: settings.isFirstYear ?? false,
             taxYear,
@@ -156,7 +180,11 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
     const caveats: CaveatCode[] = scenarios
-      ? estimateCaveats(settings.isFirstYear === true, fallback)
+      ? estimateCaveats(
+          settings.isFirstYear === true,
+          fallback,
+          entityType !== "freelancer",
+        )
       : [
           "tax_income_basis",
           "tax_expenses_all",
