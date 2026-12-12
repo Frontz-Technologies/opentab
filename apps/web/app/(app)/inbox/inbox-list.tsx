@@ -127,6 +127,7 @@ export async function InboxList({
                 expenseId={row.expenseId}
                 inboundDocumentId={row.inboundDocumentId}
                 draftBlockedBy={row.draftBlockedBy}
+                needsPerson={row.needsPerson}
                 readState={row.readState}
                 recordSource={row.recordSource}
               />

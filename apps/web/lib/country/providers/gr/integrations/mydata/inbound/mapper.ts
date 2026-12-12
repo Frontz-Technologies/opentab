@@ -65,8 +65,8 @@ function cleanText(value: string, max: number): string {
  * Maps one parsed invoice to a source record. For a received document the
  * counterparty is the issuer; for a transmitted one it is the counterpart,
  * or none (a retail receipt has no counterpart). A transmitted purchase (the
- * business is the buyer: 13.x, 14.x, 16.1) names its issuer, the supplier. The full breakdown (net,
- * VAT, withheld) stays in `rawPayload`.
+ * business is the buyer: 13.x, 14.1-14.4, 14.30, 16.1) names its issuer, the
+ * supplier. The full breakdown (net, VAT, withheld) stays in `rawPayload`.
  */
 export function toSourceRecord(
   invoice: ParsedInvoice,

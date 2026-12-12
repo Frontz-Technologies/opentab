@@ -22,6 +22,7 @@ import {
 } from "@/lib/expenses";
 import { receivedExpenseExtras } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
+import { purchaseSupplierOf } from "./purchase-record";
 import { purchaseVatTreatment, type PurchaseVat } from "./purchase-vat";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
@@ -129,10 +130,10 @@ export function receivedExpenseLines(
   const groups = groupDetailsByVat(invoice.invoiceDetails);
   const toCost = vatTreatment(row, invoice) !== "book";
   const extras = receivedExpenseExtras(invoice.invoiceSummary);
-  const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
-    0,
-    255,
-  );
+  // A purchase row not repaired yet still names the business: use the issuer.
+  const supplier = purchaseSupplierOf(row);
+  const name = supplier ? supplier.name : row.counterpartyName;
+  const label = (name || row.documentNumber || "myDATA").slice(0, 255);
   const items = [
     ...groups.map((g, i) => ({
       sortOrder: i,
@@ -174,7 +175,6 @@ export async function buildReceivedExpense(
   row: InboundDocument,
   invoice: ParsedInvoice,
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
-  const { items, extras } = receivedExpenseLines(row, invoice);
   if (vatTreatment(row, invoice) === "flag") {
     // VAT on a reverse-charge document: nothing is booked, a person decides.
     const flagId = await db.transaction((tx) =>
@@ -187,6 +187,7 @@ export async function buildReceivedExpense(
     );
     return { flagIds: flagId ? [flagId] : [] };
   }
+  const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
     orgId,
