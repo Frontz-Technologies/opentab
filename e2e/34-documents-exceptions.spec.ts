@@ -71,7 +71,7 @@ test("use the source values on an amount mismatch", async () => {
   await row.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
   await reloadHydrated(page);
-  await expect(page.getByText("Amount differs from the source")).toHaveCount(0);
+  await expect(card(SEEDED.mismatch)).toHaveCount(0);
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {
@@ -126,6 +126,37 @@ test("a received record becomes an expense once", async () => {
   await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
   await reloadHydrated(page);
   await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
+});
+
+test("a purchase the business recorded becomes an expense of its issuer", async () => {
+  await goReady(page, inbox);
+  await expect(
+    card(SEEDED.purchaseRecord).getByText(SEEDED.purchaseSupplier),
+  ).toBeVisible();
+  await expect(
+    card(SEEDED.purchaseRecord).getByText(SEEDED.purchaseBusiness),
+  ).toHaveCount(0);
+  await card(SEEDED.purchaseRecord)
+    .getByRole("button", { name: "Create expense" })
+    .click();
+  await expect(card(SEEDED.purchaseRecord)).toHaveCount(0);
+  await goReady(page, "/expenses");
+  const rows = page.locator('[data-testid="expense-row"]:visible');
+  await expect(rows.filter({ hasText: SEEDED.purchaseSupplier })).toHaveCount(
+    1,
+  );
+  await expect(rows.filter({ hasText: SEEDED.purchaseBusiness })).toHaveCount(
+    0,
+  );
+});
+
+test("a flag with no expense says why and offers no use-source button", async () => {
+  await goReady(page, inbox);
+  const row = card(SEEDED.reverseCharge);
+  await expect(row.getByText(/No expense was made/)).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Use myDATA values" }),
+  ).toHaveCount(0);
 });
 
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {

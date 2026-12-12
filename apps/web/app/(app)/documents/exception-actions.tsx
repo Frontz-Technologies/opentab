@@ -44,6 +44,20 @@ export interface ExceptionActionsProps {
   categories?: CategoryOption[];
 }
 
+/**
+ * A transmitted record only has an expense to overwrite when it is a purchase
+ * (a sale is matched with invoices); the server checks it too.
+ */
+function canUseSource(
+  recordSource: string | null | undefined,
+  expenseId: string | null | undefined,
+): boolean {
+  return (
+    recordSource === "mydata_received" ||
+    (recordSource === "mydata_transmitted" && !!expenseId)
+  );
+}
+
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
@@ -72,7 +86,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           router.push(`/expenses/${outcome.expenseId}/edit`);
         }
       } else if (outcome.error === "unsupported" && outcome.reason) {
-        toast.error(t(`notDraftable.${outcome.reason}`));
+        // A duplicate found is a warning for the user to decide, not a failure.
+        const show =
+          outcome.reason === "duplicate_found" ? toast.info : toast.error;
+        show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));
       } else if (outcome.error === "unsupported") {
@@ -90,7 +107,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      if (props.recordSource === "mydata_received") {
+      if (canUseSource(props.recordSource, expenseId)) {
         buttons.push({
           label: t("action.useSource"),
           onClick: () => run(() => applySourceValues(flagId), t("result.done")),

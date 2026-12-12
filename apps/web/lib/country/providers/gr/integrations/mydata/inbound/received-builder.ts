@@ -9,6 +9,7 @@ import {
   contacts,
   EXPENSE_SOURCE,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -20,6 +21,8 @@ import {
   prepareDraftExpense,
 } from "@/lib/expenses";
 import { receivedExpenseExtras } from "./external-totals";
+import { fromCents, toCents } from "./money-cents";
+import { purchaseVatTreatment, type PurchaseVat } from "./purchase-vat";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
 
@@ -98,9 +101,21 @@ async function supplierContactId(
   return existing?.id ?? null;
 }
 
+/** How the VAT of this row is booked: as sent, except for a transmitted purchase. */
+function vatTreatment(
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): PurchaseVat {
+  return row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED
+    ? purchaseVatTreatment(invoice)
+    : "book";
+}
+
 /**
  * The expense lines of a received document, one per VAT group with the tax
- * office's own VAT, and the extras of its summary. Throws
+ * office's own VAT, and the extras of its summary. A purchase of the business
+ * whose VAT is not input VAT (`gross_to_cost`) has tax 0 and the VAT in the
+ * unit price. Throws
  * `BuildError("totals_mismatch")` when the lines do not add up to the
  * document's own totals.
  */
@@ -112,6 +127,7 @@ export function receivedExpenseLines(
     throw new BuildError("totals_mismatch");
   }
   const groups = groupDetailsByVat(invoice.invoiceDetails);
+  const toCost = vatTreatment(row, invoice) !== "book";
   const extras = receivedExpenseExtras(invoice.invoiceSummary);
   const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
     0,
@@ -123,9 +139,9 @@ export function receivedExpenseLines(
       name: label,
       description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
       quantity: "1",
-      unitPrice: g.net,
-      taxRate: g.taxRate,
-      taxAmount: g.vat,
+      unitPrice: toCost ? fromCents(toCents(g.net) + toCents(g.vat)) : g.net,
+      taxRate: toCost ? "0.00" : g.taxRate,
+      taxAmount: toCost ? "0.00" : g.vat,
     })),
     ...(extras.itemAmount
       ? [
@@ -157,8 +173,20 @@ export async function buildReceivedExpense(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
-): Promise<{ expenseId: string }> {
+): Promise<{ expenseId: string } | { flagIds: string[] }> {
   const { items, extras } = receivedExpenseLines(row, invoice);
+  if (vatTreatment(row, invoice) === "flag") {
+    // VAT on a reverse-charge document: nothing is booked, a person decides.
+    const flagId = await db.transaction((tx) =>
+      raiseAmountMismatch(tx, orgId, {
+        expenseId: null,
+        inboundDocumentId: row.id,
+        documentAmount: `${row.kind === "credit_note" ? "-" : ""}${row.amount ?? invoice.invoiceSummary.totalGrossValue}`,
+        canonicalAmount: null,
+      }),
+    );
+    return { flagIds: flagId ? [flagId] : [] };
+  }
 
   const contactId = await supplierContactId(
     orgId,

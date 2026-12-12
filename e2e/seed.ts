@@ -59,6 +59,12 @@ export const SEEDED = {
   receivedRecord: `REC-${tag}`,
   creditNote: `CRN-${tag}`,
   issuedRecord: `ISS-${tag}`,
+  /** A reverse-charge document that carries VAT: flagged, no expense. */
+  reverseCharge: `RCV-${tag}`,
+  /** A transmitted purchase: stored with the business as counterparty, the issuer in the payload. */
+  purchaseRecord: `PUR-${tag}`,
+  purchaseSupplier: `Issuer ${tag} SA`,
+  purchaseBusiness: `Own Business ${tag}`,
   exoticRecord: `EXO-${tag}`,
   /** The longest number and name the columns hold, no spaces: must not stretch the page. */
   longRecord: `LONG-${tag}-`.padEnd(100, "x"),
@@ -124,16 +130,18 @@ export async function seedDocuments(email: string): Promise<void> {
         status?: number;
         expenseId?: string;
         counterparty?: string;
+        payload?: object;
       },
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
           external_ref, document_number, counterparty_name, amount, currency,
-          issue_date, status, matched_expense_id)
+          issue_date, status, matched_expense_id, raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
           ${fields.source ?? "mydata_received"}, ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
-          '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null})
+          '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
+          ${fields.payload ? sql.json(fields.payload) : null})
         RETURNING id`;
       return row.id;
     };
@@ -194,6 +202,23 @@ export async function seedDocuments(email: string): Promise<void> {
         '100.00', '80.65', '19.35', ${`Supplier ${SEEDED.imported}`}, 'import')`;
 
     await source(SEEDED.receivedRecord, { amount: "77.00" });
+    await source(SEEDED.purchaseRecord, {
+      amount: "66.00",
+      source: "mydata_transmitted",
+      counterparty: SEEDED.purchaseBusiness,
+      payload: {
+        invoiceHeader: { invoiceType: "14.2" },
+        issuer: { name: SEEDED.purchaseSupplier, vatNumber: "123456789" },
+      },
+    });
+    const rcDoc = await source(SEEDED.reverseCharge, {
+      amount: "124.00",
+      source: "mydata_transmitted",
+    });
+    await sql`
+      INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
+      VALUES (${orgId}, 'amount_mismatch', ${rcDoc},
+        ${sql.json({ documentAmount: "124.00", canonicalAmount: null })})`;
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
     await source(SEEDED.issuedRecord, {
       amount: "88.00",

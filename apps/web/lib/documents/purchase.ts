@@ -28,6 +28,12 @@ export async function purchaseSupplier(
   return (await import("@/lib/country")).purchaseSupplierOf(row);
 }
 
+/** A purchase whose VAT needs a person (VAT on a reverse-charge type): amounts are never set from it. */
+export async function purchaseNeedsPerson(row: Row): Promise<boolean> {
+  if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) return false;
+  return (await import("@/lib/country")).purchaseNeedsPerson(row);
+}
+
 /** The supplier of each purchase record among `rows`, by row id; other rows are left out. */
 export async function purchaseSuppliers(
   rows: (Row & { id: string })[],
