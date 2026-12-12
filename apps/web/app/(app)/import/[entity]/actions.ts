@@ -349,7 +349,7 @@ export async function commitImport(args: CommitArgs) {
     (currency, base, date) => t("errorNoRate", { currency, base, date }),
   );
 
-  const { refusedKeys, ...result } = await runImport({
+  const { refusedKeys: refused, ...result } = await runImport({
     orgId,
     descriptor: importer,
     rows: resolved,
@@ -361,17 +361,14 @@ export async function commitImport(args: CommitArgs) {
   });
   result.skippedByUser += unticked;
 
-  // Line-item insertion for invoices + credit notes. The runner
-  // handles only the header rows; without this post-pass, multi-row
-  // CSVs would land header-only because the
-  // ON-CONFLICT-DO-NOTHING dedup on the header's idempotency key
-  // swallows the second row before it can become a line item.
+  // The runner saves headers only: the dedup on a shared key swallows
+  // later rows of a document, so their lines are added here.
   if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
     await insertLineItemsForHeaderImport(
       args.entityKey,
       orgId,
       resolved,
-      new Set(refusedKeys),
+      new Set(refused),
     );
   }
 
