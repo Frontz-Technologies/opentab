@@ -238,7 +238,8 @@ describe("commitImport: re-import, category and exchange rate", () => {
       expenseRow({ expenseNumber: "X-NET-4", total: "24", taxAmount: "124" }),
     ]);
     expect(result).toMatchObject({ created: 2, failed: 1 });
-    // A file with a net column keeps it (one file: the columns come from row 1).
+    // A second file, because `commit` takes its columns from the first row
+    // and this row needs a net column.
     await commit("expenses", [
       expenseRow({
         expenseNumber: "X-NET-3",
