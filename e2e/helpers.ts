@@ -198,3 +198,36 @@ export async function saveDummyAiKey(page: Page) {
   await page.getByRole("button", { name: "Save AI settings" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 }
+
+/**
+ * Fails when the page scrolls sideways at the current viewport. Pass locators
+ * (money cells, table cells) to also require their boxes to sit inside the
+ * viewport width.
+ */
+export async function expectNoHorizontalOverflow(
+  page: Page,
+  ...clipChecks: Locator[]
+) {
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    scrollWidth,
+    `page is ${scrollWidth}px wide in a ${innerWidth}px viewport`,
+  ).toBeLessThanOrEqual(innerWidth);
+  for (const locator of clipChecks) {
+    for (const el of await locator.all()) {
+      const box = await el.boundingBox();
+      if (!box) continue;
+      expect(
+        box.x,
+        "element starts left of the viewport",
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        box.x + box.width,
+        "element ends right of the viewport",
+      ).toBeLessThanOrEqual(innerWidth);
+    }
+  }
+}

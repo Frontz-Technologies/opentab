@@ -39,6 +39,14 @@ test.describe("Navigation", () => {
     await expect(page.getByRole("link", { name: /Settings/ })).toBeVisible();
   });
 
+  test("sidebar links to the Inbox", async () => {
+    await goReady(page, "/dashboard");
+    const sidebar = page.locator('[data-slot="sidebar"]');
+    await sidebar.getByRole("link", { name: /Inbox/ }).click();
+    await page.waitForURL("**/inbox");
+    await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
+  });
+
   test("navigate between pages via sidebar", async () => {
     const sidebar = page.locator('[data-slot="sidebar"]');
 

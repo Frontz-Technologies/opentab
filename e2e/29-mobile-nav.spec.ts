@@ -3,6 +3,7 @@
 // CI runs desktop chromium only, so each test sets a phone viewport itself.
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, goReady, reloadHydrated } from "./fixtures";
+import { expectNoHorizontalOverflow } from "./helpers";
 
 type Box = { x: number; y: number; width: number; height: number };
 const PHONES = [
@@ -72,6 +73,14 @@ test.describe("Mobile bottom nav", () => {
     await expect(page).toHaveURL(/\/products/);
   });
 
+  test("the More menu links to the Inbox", async ({ page }) => {
+    await mobileNav(page).getByRole("button", { name: /more/i }).click();
+    const inbox = page.getByRole("link", { name: /inbox/i });
+    await expect(inbox).toBeVisible();
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox/);
+  });
+
   test("nav items are at least 44px and 8px apart at 360px width", async ({
     page,
   }) => {
@@ -123,6 +132,7 @@ test.describe("Mobile bottom nav", () => {
             ),
           )
           .toBe(true);
+        await expectNoHorizontalOverflow(page);
         // Bottom edge of the lowest visible leaf element in the page content.
         const contentBottom = await page.evaluate(() => {
           const main = document.querySelector("main");

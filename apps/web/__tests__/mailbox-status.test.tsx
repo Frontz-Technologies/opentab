@@ -114,10 +114,8 @@ describe("StatusCard", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("Mail of Jun 10, 2031")).toBeTruthy();
     expect(
-      screen
-        .getByRole("link", { name: "Open the to-do list" })
-        .getAttribute("href"),
-    ).toBe("/documents?tab=todo");
+      screen.getByRole("link", { name: "Open the Inbox" }).getAttribute("href"),
+    ).toBe("/inbox");
   });
 
   it("shows the time of the last read in the user's time zone", () => {

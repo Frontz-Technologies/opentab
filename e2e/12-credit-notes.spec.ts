@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact, pickClient, fillLineItem } from "./helpers";
+import { seedSentCreditNote } from "./credit-rows";
 
 // Happy-path coverage for credit notes.
 //
@@ -136,5 +137,69 @@ test.describe("Credit notes happy path", () => {
     );
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toContain("application/pdf");
+  });
+
+  test("invoice screen lists the credit note with credited and open amounts", async () => {
+    await goReady(page, `/invoices/${invoiceId}`);
+    const section = page.getByRole("region", { name: "Credit notes" });
+    await expect(section).toBeVisible();
+    await expect(section.getByRole("link", { name: /CN-\d{4}/ })).toBeVisible();
+    await expect(section.getByText("Sent", { exact: true })).toBeVisible();
+    await expect(section.getByText("Credited")).toBeVisible();
+    await expect(section.getByText("Open balance")).toBeVisible();
+    // The open balance is below the invoice total once the credit counts.
+    const dd = (label: string) =>
+      section.getByText(label).locator("xpath=following-sibling::dd");
+    expect(await dd("Open balance").innerText()).not.toBe(
+      await dd("Invoice total").innerText(),
+    );
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /Issue Credit Note/i }),
+    ).toBeVisible();
+  });
+
+  test("credit note amount is inside the viewport on a phone", async () => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    try {
+      await goReady(page, `/invoices/${invoiceId}`);
+      const row = page
+        .getByRole("region", { name: "Credit notes" })
+        .getByRole("row")
+        .filter({ hasText: /CN-\d{4}/ });
+      const amount = row.getByRole("cell").last();
+      await expect(amount).toBeVisible();
+      const box = await amount.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+  });
+
+  test("over-credited invoice shows a warning and no way to credit more", async () => {
+    await seedSentCreditNote(invoiceId, "9999.00", "E2E-OVER-1");
+    await goReady(page, `/invoices/${invoiceId}`);
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: /more than the invoice total/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Issue Credit Note/i }),
+    ).toHaveCount(0);
+  });
+
+  test("paid invoice with credit shows the net amount", async () => {
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: /^Mark as Paid$/i }).click();
+    await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
+    const section = page.getByRole("region", { name: "Credit notes" });
+    await expect(section.getByText("Net amount")).toBeVisible();
+    await expect(
+      section.getByText("Open balance").locator("xpath=following-sibling::dd"),
+    ).toHaveText(/0[.,]00/);
+    await expect(section.getByText("Credited")).toBeVisible();
   });
 });
