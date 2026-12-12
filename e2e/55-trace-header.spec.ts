@@ -35,8 +35,8 @@ test.describe("Trace id header", () => {
       }
     });
     await page
-      .locator(`[data-slot="sidebar"]`)
-      .getByRole("link", { name: /Contacts/ })
+      .locator('[data-slot="sidebar"] a[href="/contacts"]')
+      .first()
       .click();
     await page.waitForURL("**/contacts");
     await page.waitForLoadState("networkidle");
