@@ -29,7 +29,7 @@ export const sourceDateSql = sql<string>`coalesce(${inboundDocuments.issueDate},
 
 /** A `YYYY-MM-DD` text that is a real calendar day. */
 function isRealDay(value: string): boolean {
-  if (!DAY.test(value)) return false;
+  if (!DAY.test(value) || value.startsWith("0000")) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }

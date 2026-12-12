@@ -62,9 +62,7 @@ describe("ChecklistSection", () => {
     expect(list.querySelectorAll("li")).toHaveLength(20);
     const more = screen.getByTestId("accountant-exceptions-more");
     expect(more.textContent).toBe("checklist.andMore:280");
-    expect(more.getAttribute("href")).toBe(
-      "/expenses?needs=any&from=2026-03-01&to=2026-03-31",
-    );
+    expect(more.getAttribute("href")).toBe("/expenses?needs=any");
     expect(screen.queryByTestId("accountant-inbox-more")).toBeNull();
   });
 
@@ -89,9 +87,7 @@ describe("ChecklistSection", () => {
     await show(c);
     const expenses = screen.getByTestId("accountant-exceptions-more");
     expect(expenses.textContent).toBe("checklist.andMore:1");
-    expect(expenses.getAttribute("href")).toBe(
-      "/expenses?needs=any&from=2026-03-01&to=2026-03-31",
-    );
+    expect(expenses.getAttribute("href")).toBe("/expenses?needs=any");
     const inbox = screen.getByTestId("accountant-inbox-more");
     expect(inbox.textContent).toBe("checklist.andMore:2");
     expect(inbox.getAttribute("href")).toBe(

@@ -40,6 +40,7 @@ test.describe("Navigation", () => {
   });
 
   test("sidebar links to the Inbox", async () => {
+    await goReady(page, "/dashboard");
     const sidebar = page.locator('[data-slot="sidebar"]');
     await sidebar.getByRole("link", { name: /Inbox/ }).click();
     await page.waitForURL("**/inbox");

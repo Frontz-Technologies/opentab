@@ -75,7 +75,8 @@ export async function ChecklistSection({
   const { from, to } = monthRange(checklist.period);
   const period = `from=${from}&to=${to}`;
   const inboxHref = `/inbox?${period}`;
-  const expensesHref = `/expenses?needs=any&${period}`;
+  // The Expenses list does not filter by period, so the link carries none.
+  const expensesHref = "/expenses?needs=any";
 
   return (
     <Card className="min-w-0">
