@@ -17,6 +17,8 @@
  *   done("extraction complete", { model, strategy });
  */
 
+import { currentTraceId } from "./trace";
+
 type LogLevel = "debug" | "info" | "warn" | "error";
 
 const LOG_LEVELS: Record<LogLevel, number> = {
@@ -69,6 +71,15 @@ function sanitize(data: Record<string, unknown>): Record<string, unknown> {
   return clean;
 }
 
+/** `module.kebab-case-of-message`, for calls that pass no `event`. */
+function defaultEvent(module: string, message: string): string {
+  const slug = message
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${module}.${slug}`;
+}
+
 function emit(
   level: LogLevel,
   module: string,
@@ -83,12 +94,20 @@ function emit(
   // would otherwise diverge.
   const safe = data ? sanitize(data) : null;
 
+  // `traceId` is never taken from caller data. `event`, `orgId` and
+  // `errorCode` come first so every line has the same lead fields.
+  const { event, orgId, errorCode, ...rest } = safe ?? {};
+  delete rest.traceId;
   const entry = {
     ts: new Date().toISOString(),
     level,
-    module,
+    event: typeof event === "string" ? event : defaultEvent(module, message),
     msg: message,
-    ...(safe ?? {}),
+    module,
+    traceId: currentTraceId(),
+    orgId,
+    errorCode,
+    ...rest,
   };
 
   const output = JSON.stringify(entry);

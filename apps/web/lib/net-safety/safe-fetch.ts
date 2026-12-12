@@ -6,6 +6,7 @@ import {
   assertPublicAddresses,
   type PublicAddress,
 } from "./assert-public-address";
+import { logOutbound } from "./log-outbound";
 import {
   effectivePort,
   isListed,
@@ -433,6 +434,8 @@ export async function safeFetch(
     opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs,
     opts.signal,
   );
+  const startedAt = performance.now();
+  const method = opts.method ?? "GET";
 
   try {
     const { res, url: finalUrl } = await openResponse(
@@ -442,13 +445,16 @@ export async function safeFetch(
       deadline.signal,
     );
     const data = await readBody(res, maxBytes);
+    const status = res.statusCode ?? 0;
+    logOutbound(url, method, startedAt, { status });
     return {
-      status: res.statusCode ?? 0,
+      status,
       headers: res.headers,
       body: data,
       url: finalUrl,
     };
   } catch (err) {
+    logOutbound(url, method, startedAt, { error: err });
     if (deadline.timedOut()) throw new SafeFetchError("Request timed out");
     throw err;
   } finally {
@@ -470,6 +476,8 @@ export async function safeFetchStream(
     opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs,
     opts.signal,
   );
+  const startedAt = performance.now();
+  const method = opts.method ?? "GET";
 
   try {
     const { res, url: finalUrl } = await openResponse(
@@ -478,13 +486,17 @@ export async function safeFetchStream(
       clampRedirects(opts.maxRedirects),
       deadline.signal,
     );
+    const status = res.statusCode ?? 0;
+    // Duration is time to the response head: the body streams on.
+    logOutbound(url, method, startedAt, { status });
     return {
-      status: res.statusCode ?? 0,
+      status,
       headers: res.headers,
       body: res,
       url: finalUrl,
     };
   } catch (err) {
+    logOutbound(url, method, startedAt, { error: err });
     if (deadline.timedOut()) throw new SafeFetchError("Request timed out");
     throw err;
   } finally {

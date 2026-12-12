@@ -7,6 +7,11 @@
 // won't resolve under the edge-runtime bundle. Validation logic is
 // trivial, duplicating it here keeps the boot path zero-cost.
 //
+// OpenTelemetry is registered for trace context only: Next opens one root
+// span per request and the logger reads its trace id. No exporter is set, so
+// nothing leaves the process. Sentry must not set up its own provider on top
+// (enableOpenTelemetrySetup: false below), or two providers would fight.
+//
 // Sentry init is skipped if SENTRY_DSN is unset.
 
 import { beforeSend } from "./lib/sentry/before-send";
@@ -37,6 +42,12 @@ export async function register() {
       );
     }
 
+    // Dynamic import keeps the OpenTelemetry SDK out of the edge bundle.
+    // `spanProcessors: []` also drops the default Vercel and env-driven
+    // OTLP exporters.
+    const { registerOTel } = await import("@vercel/otel");
+    registerOTel({ serviceName: "opentab-web", spanProcessors: [] });
+
     if (process.env.DEMO_SAMPLE_DATA_ENABLED === "true") {
       console.info(
         '[demo] DEMO_SAMPLE_DATA_ENABLED=true — "Try the demo" card will ' +
@@ -53,6 +64,16 @@ export async function register() {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
+      enableOpenTelemetrySetup: false,
+      // Sentry's incoming-request integration reads the client's
+      // `traceparent` before middleware runs and makes it the active trace,
+      // so a client could pick the trace id. Drop it; middleware's own
+      // header then decides the id.
+      integrations: (defaults) =>
+        defaults.filter(
+          (integration) =>
+            integration.name !== "Http" && integration.name !== "Http.Server",
+        ),
       debug: false,
       beforeSend,
     });
