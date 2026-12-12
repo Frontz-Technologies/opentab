@@ -1815,6 +1815,7 @@
     "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
+    "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",

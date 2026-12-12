@@ -1815,6 +1815,7 @@
     "errorInvalidAiInput": "The column suggestions request was not valid.",
     "errorMixedCurrencies": "{number}: not imported because rows {rows} use different currencies",
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
+    "errorRowRefused": "this row was refused by the database and was not imported",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",
     "autoCreateContactToggle": "Create missing contacts automatically (recommended for migrations)",

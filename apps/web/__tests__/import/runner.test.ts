@@ -28,6 +28,8 @@ const descriptor: ImporterDescriptor<ContactInput> = {
   ],
 };
 
+const REFUSED = "row refused";
+
 describe("runImport", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
   let teardown: () => Promise<void>;
@@ -71,6 +73,7 @@ describe("runImport", () => {
         displayName: row.displayName,
         email: row.email ?? null,
       }),
+      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.created).toBe(2);
@@ -93,6 +96,7 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(first.created).toBe(1);
@@ -111,6 +115,7 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(second.created).toBe(0);
@@ -132,6 +137,7 @@ describe("runImport", () => {
       skippedByUser: new Set([2]),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.created).toBe(0);
@@ -153,6 +159,7 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.failed).toBe(1);
@@ -181,6 +188,7 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.errorCsv).not.toBeNull();
@@ -189,5 +197,64 @@ describe("runImport", () => {
     // bare prefix is the rendered form.
     expect(result.errorCsv).toContain("'=cmd|/c calc!A0");
     expect(result.errorCsv).toContain("'+1555...");
+  });
+
+  // displayName is varchar(255): an overlong value makes the batch insert throw.
+  const okRow = (rowNumber: number, name: string, key: string) => ({
+    kind: "ok" as const,
+    rowNumber,
+    data: { displayName: name },
+    idempotencyKey: key,
+  });
+  const runRows = (rows: ReturnType<typeof okRow>[]) =>
+    runImport({
+      orgId,
+      descriptor,
+      rows,
+      skippedByUser: new Set(),
+      table: contacts,
+      buildInsert: (row) => ({ orgId, displayName: row.displayName }),
+      rowRefusedMessage: REFUSED,
+      dbInstance: db,
+    });
+
+  it("retries a refused batch row by row: bad row to the error CSV, others land", async () => {
+    const result = await runRows([
+      okRow(2, "Retry A", "k-retry-a"),
+      okRow(3, "x".repeat(300), "k-retry-bad"),
+      okRow(4, "Retry C", "k-retry-c"),
+    ]);
+    expect(result.created).toBe(2);
+    expect(result.failed).toBe(1);
+    expect(result.skippedDup).toBe(0);
+    const lines = result.errorCsv!.split("\r\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe(`3,${REFUSED}`);
+    // Nothing from the database error reaches the user text.
+    expect(result.errorCsv).not.toMatch(/varchar|value too long|character/i);
+  });
+
+  it("is safe to rerun: saved rows count as duplicates, the bad row fails again", async () => {
+    const rows = [
+      okRow(2, "Rerun A", "k-rerun-a"),
+      okRow(3, "y".repeat(300), "k-rerun-bad"),
+    ];
+    const first = await runRows(rows);
+    expect(first.created).toBe(1);
+    expect(first.failed).toBe(1);
+    const second = await runRows(rows);
+    expect(second.created).toBe(0);
+    expect(second.skippedDup).toBe(1);
+    expect(second.failed).toBe(1);
+  });
+
+  it("a clean batch takes the single-insert path (no retry, no error CSV)", async () => {
+    const result = await runRows([
+      okRow(2, "Clean A", "k-clean-a"),
+      okRow(3, "Clean B", "k-clean-b"),
+    ]);
+    expect(result.created).toBe(2);
+    expect(result.failed).toBe(0);
+    expect(result.errorCsv).toBeNull();
   });
 });

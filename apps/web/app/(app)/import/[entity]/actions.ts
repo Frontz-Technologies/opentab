@@ -356,6 +356,7 @@ export async function commitImport(args: CommitArgs) {
     skippedByUser: new Set<number>(),
     table: TABLE_BY_ENTITY[args.entityKey],
     buildInsert: buildInsertForEntity(args.entityKey, orgId),
+    rowRefusedMessage: t("errorRowRefused"),
   });
   result.skippedByUser += unticked;
 

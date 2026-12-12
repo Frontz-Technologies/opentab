@@ -22,7 +22,25 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // Builds the column-shape insert payload for one row. Engine adds
   // importIdempotencyKey on top automatically.
   buildInsert(row: T): Record<string, unknown>;
+  // Fixed, already translated text for a row the database refuses.
+  // Never built from the database error: that can carry other rows' values.
+  rowRefusedMessage: string;
   dbInstance?: DbInstance;
+}
+
+// Only the pg error code and the names of the constraint / column are
+// logged. The message and `detail` carry row values.
+function describeDbError(err: unknown): Record<string, unknown> {
+  const e = err as { code?: unknown; constraint?: unknown; column?: unknown };
+  const cause = (err as { cause?: unknown } | null)?.cause as
+    | { code?: unknown; constraint?: unknown; column?: unknown }
+    | undefined;
+  const src = e?.code !== undefined ? e : (cause ?? {});
+  return {
+    code: src.code,
+    constraint: src.constraint,
+    column: src.column,
+  };
 }
 
 export async function runImport<T extends Record<string, unknown>>(
@@ -43,7 +61,8 @@ export async function runImport<T extends Record<string, unknown>>(
 
   // Partition: ok+warning go into the insert batch; blocked → error
   // CSV; skippedByUser is taken out of "ok" by row number.
-  const insertable: { row: T; idempotencyKey: string }[] = [];
+  const insertable: { row: T; idempotencyKey: string; rowNumber: number }[] =
+    [];
   for (const r of rows) {
     if (r.kind === "blocked") {
       errors.push({
@@ -58,7 +77,11 @@ export async function runImport<T extends Record<string, unknown>>(
       skippedByUserCount++;
       continue;
     }
-    insertable.push({ row: r.data, idempotencyKey: r.idempotencyKey });
+    insertable.push({
+      row: r.data,
+      idempotencyKey: r.idempotencyKey,
+      rowNumber: r.rowNumber,
+    });
   }
 
   for (let i = 0; i < insertable.length; i += BATCH_SIZE) {
@@ -72,13 +95,47 @@ export async function runImport<T extends Record<string, unknown>>(
     // (orgId, importIdempotencyKey) catches duplicates from prior
     // runs. The `returning()` count tells us how many actually
     // landed; the difference is the dedup count.
-    const inserted = (await (db as any)
-      .insert(table)
-      .values(values)
-      .onConflictDoNothing()
-      .returning()) as unknown[];
-    created += inserted.length;
-    skippedDup += values.length - inserted.length;
+    const insertRows = async (vals: Record<string, unknown>[]) =>
+      (await (db as any)
+        .insert(table)
+        .values(vals)
+        .onConflictDoNothing()
+        .returning()) as unknown[];
+
+    try {
+      const inserted = await insertRows(values);
+      created += inserted.length;
+      skippedDup += values.length - inserted.length;
+    } catch (err) {
+      // The database refused something in the batch (a deleted
+      // category or contact, a value a column cannot hold). A failed
+      // statement saves nothing, so retry row by row: one bad row goes
+      // to the error CSV and the others still land. A rerun is safe
+      // because the idempotency key skips rows already saved.
+      log.warn("import batch refused, retrying row by row", {
+        orgId,
+        rows: batch.length,
+        ...describeDbError(err),
+      });
+      for (let j = 0; j < batch.length; j++) {
+        try {
+          const inserted = await insertRows([values[j]]);
+          created += inserted.length;
+          skippedDup += 1 - inserted.length;
+        } catch (rowErr) {
+          log.warn("import row refused", {
+            orgId,
+            ...describeDbError(rowErr),
+          });
+          errors.push({
+            rowNumber: batch[j].rowNumber,
+            messages: [args.rowRefusedMessage],
+            raw: {},
+          });
+          failed++;
+        }
+      }
+    }
   }
 
   const errorCsv = errors.length > 0 ? buildErrorCsv(errors) : null;

@@ -1815,6 +1815,7 @@
     "errorInvalidAiInput": "Το αίτημα για προτάσεις στηλών δεν ήταν έγκυρο.",
     "errorMixedCurrencies": "{number}: δεν εισήχθη, επειδή οι γραμμές {rows} έχουν διαφορετικά νομίσματα",
     "errorNoRate": "δεν υπάρχει ισοτιμία από {currency} σε {base} για {date}",
+    "errorRowRefused": "αυτή η γραμμή απορρίφθηκε από τη βάση δεδομένων και δεν εισήχθη",
     "downloadErrorCsv": "Λήψη CSV σφαλμάτων",
     "import": "Εισαγωγή",
     "autoCreateContactToggle": "Αυτόματη δημιουργία επαφών που λείπουν (προτείνεται για μετάβαση)",
