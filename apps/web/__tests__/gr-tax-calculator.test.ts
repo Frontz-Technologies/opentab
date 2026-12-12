@@ -199,7 +199,7 @@ describe("calculateGreekTax", () => {
         makeInput({ annualRevenue: 50000, entityType: "ike" }),
       );
       expect(result.incomeTax).toBe(11000); // 50000 * 0.22
-      expect(result.dividendTax).toBe(2500); // 50000 * 0.05
+      expect(result.dividendTax).toBe(1950); // (50000 - 11000) * 0.05
     });
 
     it("applies corporate bracket for EPE and AE too", () => {
@@ -208,8 +208,45 @@ describe("calculateGreekTax", () => {
           makeInput({ annualRevenue: 100000, entityType }),
         );
         expect(result.incomeTax).toBe(22000);
-        expect(result.dividendTax).toBe(5000);
+        expect(result.dividendTax).toBe(3900); // (100000 - 22000) * 0.05
       }
+    });
+
+    it("takes the advance at 80%, or 40% in the first three years", () => {
+      for (const entityType of ["ike", "epe", "ae"] as const) {
+        const normal = calculateGreekTax(
+          makeInput({ annualRevenue: 100000, entityType, isFirstYear: false }),
+        );
+        const firstYears = calculateGreekTax(
+          makeInput({ annualRevenue: 100000, entityType, isFirstYear: true }),
+        );
+        expect(normal.taxPrepayment).toBe(17600); // 22000 * 0.8
+        expect(firstYears.taxPrepayment).toBe(8800); // 22000 * 0.4
+      }
+      const ike = (isFirstYear: boolean) =>
+        calculateGreekTax(
+          makeInput({ annualRevenue: 50000, entityType: "ike", isFirstYear }),
+        );
+      expect(ike(false).taxPrepayment).toBe(8800);
+      expect(ike(true).taxPrepayment).toBe(4400);
+    });
+
+    it("keeps the same company rates in 2027", () => {
+      const result = calculateGreekTax(
+        makeInput({ annualRevenue: 10000, entityType: "ike", taxYear: 2027 }),
+      );
+      expect(result.incomeTax).toBe(2200);
+      expect(result.taxPrepayment).toBe(1760);
+      expect(result.dividendTax).toBe(390); // (10000 - 2200) * 0.05
+      const firstYears = calculateGreekTax(
+        makeInput({
+          annualRevenue: 10000,
+          entityType: "ike",
+          taxYear: 2027,
+          isFirstYear: true,
+        }),
+      );
+      expect(firstYears.taxPrepayment).toBe(880); // 2200 * 0.4
     });
   });
 

@@ -117,7 +117,9 @@ export function calculateGreekTax(
     incomeTax =
       Math.round(taxableIncome * GREEK_CORPORATE_TAX.corporateRate * 100) / 100;
     dividendTax =
-      Math.round(taxableIncome * GREEK_CORPORATE_TAX.dividendRate * 100) / 100;
+      Math.round(
+        (taxableIncome - incomeTax) * GREEK_CORPORATE_TAX.dividendRate * 100,
+      ) / 100;
     bracketBreakdown = [
       {
         from: 0,
