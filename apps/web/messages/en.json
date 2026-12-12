@@ -617,12 +617,14 @@
     "vatPeriodHelp": "How often you file your VAT return. The VAT report and the assistant use it to pick the period.",
     "saveFailed": "The changes were not saved. Check the fields and try again.",
     "taxProfile": "Tax estimate profile",
-    "taxProfileHelp": "Used for the rough tax estimate in the assistant. The estimate covers freelancers only and is not tax advice.",
+    "taxProfileHelp": "Used for the rough tax estimate in the assistant. The estimate covers freelancers and partnerships only and is not tax advice.",
     "notSet": "Not set",
     "yes": "Yes",
     "no": "No",
     "entityType": "Business type",
     "entityFreelancer": "Freelancer (sole trader)",
+    "entityOe": "General partnership (ΟΕ)",
+    "entityEe": "Limited partnership (ΕΕ)",
     "entityIke": "Private company (IKE)",
     "entityEpe": "Limited company (EPE)",
     "entityAe": "Corporation (AE)",
@@ -630,6 +632,8 @@
     "efkaCategoryOption": "Category {level}: {amount} a month",
     "efkaCategoryHelp": "The estimate uses this monthly amount for each month begun this year, and for 12 months in the full-year scenario.",
     "firstYear": "First year of business",
+    "firstYearPartnership": "New partnership (first three years)",
+    "firstYearPartnershipHelp": "Choose Yes only for a new business in its first three years. A conversion or a merger does not count. This halves the advance tax payment.",
     "address": "Address",
     "contact": "Contact",
     "branding": "Branding",
@@ -1066,7 +1070,18 @@
     "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
     "sendAlreadyConfirmed": "This invoice is already confirmed with the tax authority, so nothing was sent.",
     "issueCreditNote": "Issue Credit Note",
-    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
+    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere.",
+    "creditSectionTitle": "Credit notes",
+    "creditNumber": "Number",
+    "creditDate": "Date",
+    "creditStatus": "Status",
+    "creditAmount": "Amount",
+    "creditDraftNumber": "Draft",
+    "creditInvoiceTotal": "Invoice total",
+    "creditCredited": "Credited",
+    "creditNet": "Net amount",
+    "creditOpenBalance": "Open balance",
+    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed."
   },
   "creditNotes": {
     "title": "Credit Notes",
@@ -1102,7 +1117,8 @@
       "CREDIT_EXCEEDS_INVOICE": "The credit notes on this invoice would be more than the invoice total. You can still credit up to {amount}.",
       "CREDIT_CLIENT_MISMATCH": "A credit note must be for the same client as its invoice.",
       "CREDIT_CURRENCY_MISMATCH": "A credit note must use the same currency as its invoice.",
-      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again."
+      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again.",
+      "CREDIT_FULLY_CREDITED": "This invoice is already fully credited, so there is nothing left to credit."
     },
     "lineItems": "Line items",
     "itemName": "Item name",
@@ -1242,6 +1258,14 @@
     "training": "Training & Education",
     "taxes_contributions": "Taxes & Contributions",
     "other": "Other"
+  },
+  "inbox": {
+    "title": "Inbox",
+    "heading": "Inbox ({count})",
+    "empty": "You're all caught up.",
+    "expensesNeedAttention": "{count, plural, one {# expense needs attention} other {# expenses need attention}}",
+    "periodHint": "Open flags and the expenses needing attention are shown for all dates.",
+    "clearPeriod": "Clear the date filter"
   },
   "documents": {
     "title": "Documents",
@@ -1618,6 +1642,8 @@
     "year": "2026",
     "entityType": "Entity Type",
     "freelancer": "Freelancer",
+    "oe": "General partnership (ΟΕ)",
+    "ee": "Limited partnership (ΕΕ)",
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",

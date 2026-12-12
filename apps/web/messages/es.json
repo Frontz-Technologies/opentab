@@ -617,12 +617,14 @@
     "vatPeriodHelp": "Con qué frecuencia presenta la declaración de IVA. El informe de IVA y el asistente la usan para elegir el periodo.",
     "saveFailed": "No se guardaron los cambios. Revise los campos e inténtelo de nuevo.",
     "taxProfile": "Perfil para la estimación de impuestos",
-    "taxProfileHelp": "Se usa para la estimación aproximada de impuestos del asistente. Cubre solo a autónomos y no es asesoramiento fiscal.",
+    "taxProfileHelp": "Se usa para la estimación aproximada de impuestos del asistente. Cubre solo a autónomos y sociedades de personas y no es asesoramiento fiscal.",
     "notSet": "Sin definir",
     "yes": "Sí",
     "no": "No",
     "entityType": "Tipo de negocio",
     "entityFreelancer": "Autónomo",
+    "entityOe": "Sociedad colectiva (ΟΕ)",
+    "entityEe": "Sociedad comanditaria (ΕΕ)",
     "entityIke": "Sociedad privada (IKE)",
     "entityEpe": "Sociedad limitada (EPE)",
     "entityAe": "Sociedad anónima (AE)",
@@ -630,6 +632,8 @@
     "efkaCategoryOption": "Categoría {level}: {amount} al mes",
     "efkaCategoryHelp": "La estimación usa este importe mensual por cada mes iniciado este año, y durante 12 meses en el escenario del año completo.",
     "firstYear": "Primer año de actividad",
+    "firstYearPartnership": "Nueva sociedad (primeros tres años)",
+    "firstYearPartnershipHelp": "Elija Sí solo para un negocio nuevo en sus tres primeros años. Una transformación o una fusión no cuenta. Esto reduce a la mitad el anticipo del impuesto.",
     "address": "Dirección",
     "contact": "Contacto",
     "branding": "Marca",
@@ -1066,7 +1070,18 @@
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",
     "sendAlreadyConfirmed": "Esta factura ya está confirmada por la administración tributaria, así que no se envió nada.",
     "issueCreditNote": "Emitir nota de crédito",
-    "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema."
+    "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema.",
+    "creditSectionTitle": "Notas de crédito",
+    "creditNumber": "Número",
+    "creditDate": "Fecha",
+    "creditStatus": "Estado",
+    "creditAmount": "Importe",
+    "creditDraftNumber": "Borrador",
+    "creditInvoiceTotal": "Total de la factura",
+    "creditCredited": "Acreditado",
+    "creditNet": "Importe neto",
+    "creditOpenBalance": "Saldo pendiente",
+    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada."
   },
   "creditNotes": {
     "title": "Notas de crédito",
@@ -1102,7 +1117,8 @@
       "CREDIT_EXCEEDS_INVOICE": "Las notas de crédito de esta factura superarían su total. Aún puede acreditar hasta {amount}.",
       "CREDIT_CLIENT_MISMATCH": "Una nota de crédito debe ser del mismo cliente que su factura.",
       "CREDIT_CURRENCY_MISMATCH": "Una nota de crédito debe usar la misma moneda que su factura.",
-      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo."
+      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo.",
+      "CREDIT_FULLY_CREDITED": "Esta factura ya está totalmente acreditada, por lo que no queda nada por acreditar."
     },
     "lineItems": "Líneas",
     "itemName": "Concepto",
@@ -1242,6 +1258,14 @@
     "training": "Capacitación y educación",
     "taxes_contributions": "Impuestos y contribuciones",
     "other": "Otros"
+  },
+  "inbox": {
+    "title": "Bandeja de entrada",
+    "heading": "Bandeja de entrada ({count})",
+    "empty": "Estás al día.",
+    "expensesNeedAttention": "{count, plural, one {# gasto necesita atención} other {# gastos necesitan atención}}",
+    "periodHint": "Las alertas abiertas y los gastos que necesitan atención se muestran para todas las fechas.",
+    "clearPeriod": "Limpiar el filtro de fecha"
   },
   "documents": {
     "title": "Documentos",
@@ -1618,6 +1642,8 @@
     "year": "2026",
     "entityType": "Tipo de entidad",
     "freelancer": "Freelancer",
+    "oe": "Sociedad colectiva (ΟΕ)",
+    "ee": "Sociedad comanditaria (ΕΕ)",
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",

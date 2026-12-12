@@ -24,7 +24,7 @@ export {
   REVENUE_CREDIT_NOTE_STATUSES,
   OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
-export { openBalance } from "./sql";
+export { openBalance, creditedAmount, FULL_CREDIT_TOLERANCE } from "./sql";
 export { resolveReclaimsVat } from "./vat-status";
 export { percentChange } from "./percent-change";
 export {
