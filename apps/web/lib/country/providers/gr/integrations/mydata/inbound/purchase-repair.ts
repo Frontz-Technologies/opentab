@@ -1,5 +1,4 @@
-// Puts the issuer (the supplier) on rows stored with the business as
-// counterparty. Safe to run again: a row that is right is not written.
+// Puts the issuer on rows stored with the business as counterparty. Safe to re-run.
 
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import {
