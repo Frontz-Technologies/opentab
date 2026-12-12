@@ -5,7 +5,6 @@ import {
   organisations,
   contacts,
   invoices,
-  invoiceItems,
   creditNotes,
 } from "@opentab/db/schema";
 
@@ -254,14 +253,6 @@ describe("commitImport: invoice currency and whole documents", () => {
 
   // contactVatNumber is varchar(50): a longer value is refused by the database.
   const longVat = "9".repeat(60);
-  const itemCount = async (invoiceId: string) =>
-    (
-      await db()
-        .select()
-        .from(invoiceItems)
-        .where(eq(invoiceItems.invoiceId, invoiceId))
-    ).length;
-
   it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [
       line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),

@@ -74,7 +74,7 @@ type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
 
 // Rows of one document share a key. They are saved in one statement, so a
 // refused row means no header and no lines for the whole document. Returns
-// how many landed (0 = duplicate), or null when the database refused it.
+// how many rows the insert returned (a document's extra rows dedupe to 0), or null when the database refused it.
 // Other errors throw.
 async function insertGroupOrNull(
   insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
@@ -102,8 +102,8 @@ function groupByKey(items: Insertable[]): Insertable[][] {
   return Array.from(groups.values());
 }
 
-// Whole groups per batch: a batch holds at least BATCH_SIZE rows unless
-// it is the last one.
+// About BATCH_SIZE rows per batch: documents are never split, so a batch
+// can run over.
 function toBatches(groups: Insertable[][]): Insertable[][][] {
   const batches: Insertable[][][] = [];
   let current: Insertable[][] = [];
