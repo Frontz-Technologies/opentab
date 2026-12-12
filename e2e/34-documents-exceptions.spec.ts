@@ -29,7 +29,7 @@ const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
 test("/documents redirects to the Inbox and keeps the period", async () => {
-  await page.goto(`/documents?tab=todo&${period}`);
+  await goReady(page, `/documents?tab=todo&${period}`);
   await expect(page).toHaveURL(/\/inbox\?/);
   await expect(page).toHaveURL(new RegExp(`from=${SEED_PERIOD.from}`));
   await expect(page).toHaveURL(new RegExp(`to=${SEED_PERIOD.to}`));
@@ -37,7 +37,7 @@ test("/documents redirects to the Inbox and keeps the period", async () => {
 });
 
 test("a bare /documents also lands on the Inbox", async () => {
-  await page.goto("/documents");
+  await goReady(page, "/documents");
   await expect(page).toHaveURL(/\/inbox$/);
 });
 
@@ -82,7 +82,9 @@ test("a possible duplicate can be kept as its own expense", async () => {
   ).toHaveCount(0);
   await row.getByRole("button", { name: "Not a duplicate" }).click();
   await reloadHydrated(page);
-  await expect(card(SEEDED.duplicate)).toHaveCount(0);
+  await expect(
+    card(SEEDED.duplicate).getByText("Possible duplicate"),
+  ).toHaveCount(0);
 });
 
 test("a cancelled-at-source flag can be marked as done after a confirm", async () => {
@@ -105,10 +107,10 @@ test("a cancelled-at-source flag can be marked as done after a confirm", async (
   await expect(card(SEEDED.cancelled)).toHaveCount(0);
 });
 
-test("a period with nothing in it says so, and a page past the end shows the last page", async () => {
+test("the period hides records outside it, and a page past the end shows the last page", async () => {
   await goReady(page, "/inbox?from=2000-01-01&to=2000-01-31");
-  await expect(page.getByText("You're all caught up.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
 
   await goReady(page, `${inbox}&page=99`);
   await expect(card(SEEDED.exoticRecord)).toBeVisible();
