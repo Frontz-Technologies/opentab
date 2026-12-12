@@ -33,7 +33,7 @@ export function RowExtras({
   expenseId: string | null;
   categories: CategoryOption[];
 }) {
-  const t = useTranslations("documents");
+  const t = useTranslations("expenses.needs");
   if (!expenseId) return null;
   if (FILE_KINDS.includes(kind)) {
     return <AddFileButton expenseId={expenseId} variant="default" />;
@@ -46,7 +46,7 @@ export function RowExtras({
       <Link href={`/expenses/${expenseId}/edit`}>
         <Button size="sm" variant="outline">
           <Pencil className="h-4 w-4 mr-1" />
-          {t("action.editExpense")}
+          {t("edit")}
         </Button>
       </Link>
     );

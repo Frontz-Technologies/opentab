@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { CategoryOption } from "./category-picker";
-import { RowExtras, hasRowExtras } from "./row-extras";
+import type { CategoryOption } from "../expenses/category-picker";
+import { RowExtras, hasRowExtras } from "../expenses/row-extras";
+import { markNoVat } from "../expenses/no-vat-action";
 import {
   Dialog,
   DialogContent,
@@ -21,12 +22,11 @@ import {
   ignoreRecord,
   keepMine,
   markFlagDone,
-  markNoVat,
   notDuplicate,
   applySourceValues,
 } from "./actions";
 
-type Outcome = Awaited<ReturnType<typeof markNoVat>>;
+type Outcome = Awaited<ReturnType<typeof keepMine>>;
 
 export interface ExceptionActionsProps {
   kind: string;

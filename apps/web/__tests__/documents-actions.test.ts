@@ -52,9 +52,9 @@ import {
   ignoreRecord,
   keepMine,
   markFlagDone,
-  markNoVat,
   notDuplicate,
 } from "@/app/(app)/documents/actions";
+import { markNoVat } from "@/app/(app)/expenses/no-vat-action";
 
 const NIL_UUID = "00000000-0000-4000-8000-000000000000";
 
