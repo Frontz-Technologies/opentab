@@ -121,6 +121,25 @@ function toBatches(groups: Insertable[][]): Insertable[][][] {
   return batches;
 }
 
+async function retryByDocument(
+  groups: Insertable[][],
+  valuesOf: (items: Insertable[]) => Record<string, unknown>[],
+  insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
+  orgId: string,
+): Promise<{ created: number; skippedDup: number; refused: Insertable[][] }> {
+  const out = { created: 0, skippedDup: 0, refused: [] as Insertable[][] };
+  for (const group of groups) {
+    const landed = await insertGroupOrNull(insertRows, valuesOf(group), orgId);
+    if (landed === null) {
+      out.refused.push(group);
+    } else {
+      out.created += landed;
+      out.skippedDup += group.length - landed;
+    }
+  }
+  return out;
+}
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<RunImportResult> {
@@ -204,19 +223,17 @@ export async function runImport<T extends Record<string, unknown>>(
         rows: batch.length,
         ...describeDbError(err),
       });
-      for (const group of groups) {
-        const landed = await insertGroupOrNull(
-          insertRows,
-          valuesOf(group),
-          orgId,
-        );
-        if (landed === null) {
-          refusedKeys.add(group[0].idempotencyKey);
-          for (const g of group) refuse(g.rowNumber);
-        } else {
-          created += landed;
-          skippedDup += group.length - landed;
-        }
+      const retried = await retryByDocument(
+        groups,
+        valuesOf,
+        insertRows,
+        orgId,
+      );
+      created += retried.created;
+      skippedDup += retried.skippedDup;
+      for (const group of retried.refused) {
+        refusedKeys.add(group[0].idempotencyKey);
+        for (const g of group) refuse(g.rowNumber);
       }
     }
   }
