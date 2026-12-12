@@ -37,7 +37,6 @@ async function authorize() {
 }
 
 function refresh() {
-  revalidatePath("/documents");
   revalidatePath("/inbox");
   revalidatePath("/expenses");
 }
