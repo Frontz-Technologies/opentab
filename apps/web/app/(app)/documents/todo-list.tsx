@@ -12,6 +12,30 @@ function hrefFor(row: ExceptionView): string | null {
   return null;
 }
 
+type Translate = Awaited<ReturnType<typeof getTranslations>>;
+
+/** "Yours / Source" amounts of a mismatch; a flag with no expense says why. */
+function mismatchLine(
+  t: Translate,
+  row: ExceptionView,
+  flag: { canonicalAmount: string | null; documentAmount: string | null },
+  numberFormat: FormatMoneyOptions["numberFormat"],
+): string {
+  if (!row.expenseId) return t("todo.noExpenseReverseCharge");
+  const show = (key: "yourAmount" | "sourceAmount", value: string | null) =>
+    value
+      ? t(`todo.${key}`, {
+          amount: formatAmount(value, row.currency, numberFormat),
+        })
+      : "";
+  return [
+    show("yourAmount", flag.canonicalAmount),
+    show("sourceAmount", flag.documentAmount),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /**
  * The "To do" tab: exceptions grouped by kind, each with its actions. Groups
  * arrive already capped; `total` is the real size of the group. An accountant
@@ -120,25 +144,7 @@ export async function TodoList({
                     ) : null}
                     {group.key === "amount_mismatch" && flag ? (
                       <p className="text-sm">
-                        {flag.canonicalAmount
-                          ? t("todo.yourAmount", {
-                              amount: formatAmount(
-                                flag.canonicalAmount,
-                                row.currency,
-                                numberFormat,
-                              ),
-                            })
-                          : null}
-                        {" · "}
-                        {flag.documentAmount
-                          ? t("todo.sourceAmount", {
-                              amount: formatAmount(
-                                flag.documentAmount,
-                                row.currency,
-                                numberFormat,
-                              ),
-                            })
-                          : null}
+                        {mismatchLine(t, row, flag, numberFormat)}
                       </p>
                     ) : null}
                   </div>

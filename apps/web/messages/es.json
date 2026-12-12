@@ -1309,6 +1309,7 @@
         "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí."
       },
       "sourceAmount": "Origen: {amount}",
+      "noExpenseReverseCharge": "No se creó ningún gasto: el IVA de un documento con inversión del sujeto pasivo no se registra.",
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."

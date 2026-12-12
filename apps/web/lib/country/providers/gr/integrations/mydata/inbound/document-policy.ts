@@ -49,9 +49,19 @@ interface Row {
     | "manual"
     | "pos_payment"
     | "unused";
-  /** A credit type the business records as buyer (13.31, 14.31). */
-  purchase?: true;
+  /** How VAT is booked on a record the business made as buyer. */
+  vat?: PurchaseVatRule;
 }
+
+/**
+ * `reverse_charge` (14.1-14.4, 14.31): the buyer accounts for the VAT, so none
+ * is booked. `issuer_country` (13.x, 13.31, 14.30): input VAT only from a Greek
+ * issuer, otherwise the gross goes to cost. `as_received` (16.1): VAT as sent.
+ */
+export type PurchaseVatRule =
+  | "reverse_charge"
+  | "issuer_country"
+  | "as_received";
 
 const ROWS: Record<string, Row> = {};
 const set = (codes: string[], row: Row) => {
@@ -75,27 +85,31 @@ set(["5.1", "5.2", "8.5", "11.4"], {
   group: "credit",
 });
 // The buyer's credit notes: credit types too, and purchase records.
-set(["13.31", "14.31"], {
+set(["13.31"], {
   kind: "credit_note",
   group: "credit",
-  purchase: true,
+  vat: "issuer_country",
 });
+set(["14.31"], { kind: "credit_note", group: "credit", vat: "reverse_charge" });
 // 8.4 is the POS payment receipt. It records the card payment of a sale that
 // is reported by its own document, so drafting it would count the same money
 // twice. It is ignored, with its own reason.
 set(["8.4"], { kind: "receipt", group: "pos_payment" });
 // Recorded by the business as buyer (13.x, 14.1-14.4, 14.30, 16.1): the
-// issuer is the supplier and the business is the counterpart. The sync does
-// not draft them; the "Create expense" button and the matching treat them as
-// purchases.
+// issuer is the supplier and the business is the counterpart. A transmitted
+// one becomes an expense, built like a received document.
 set(["13.1", "13.2", "13.3", "13.4", "13.30"], {
   kind: "receipt",
   group: "purchase",
+  vat: "issuer_country",
 });
-set(["14.1", "14.2", "14.3", "14.4", "14.30", "16.1"], {
+set(["14.1", "14.2", "14.3", "14.4"], {
   kind: "invoice",
   group: "purchase",
+  vat: "reverse_charge",
 });
+set(["14.30"], { kind: "invoice", group: "purchase", vat: "issuer_country" });
+set(["16.1"], { kind: "invoice", group: "purchase", vat: "as_received" });
 // 14.5 (insurance funds) and 15.1 need a person: the tax set-aside already
 // adds the insurance contribution, so expensing 14.5 would count it twice.
 set(["14.5", "15.1"], { kind: "invoice", group: "manual" });
@@ -135,8 +149,18 @@ export function creditInvoiceTypes(): string[] {
 /** The invoice types the business records as buyer, credit types included. */
 export function purchaseInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter(
-    (t) => ROWS[t]!.group === "purchase" || ROWS[t]!.purchase,
+    (t) => ROWS[t]!.group === "purchase" || ROWS[t]!.vat,
   );
+}
+
+/** The buyer's credit types, built as a negative expense (transmitted only). */
+export function purchaseCreditTypes(): string[] {
+  return ["13.31", "14.31"];
+}
+
+/** The VAT rule of a purchase type, or null for any other type. */
+export function purchaseVatRule(invoiceType: string): PurchaseVatRule | null {
+  return (Object.hasOwn(ROWS, invoiceType) && ROWS[invoiceType]!.vat) || null;
 }
 
 /** Credit types built: issued as a credit note, received as a negative expense. 8.5 would subtract the sale twice; the buyer transmits 13.31 and 14.31. */
@@ -184,6 +208,10 @@ export function documentPolicy(
     case "credit":
       return { ...base, action: "credit", kind: row.kind };
     case "purchase":
+      // Only a transmitted record is a purchase of the business.
+      return direction === "issued"
+        ? { ...base, action: "expense", kind: row.kind }
+        : { ...base, action: "unmatched", kind: row.kind, manualOnly: true };
     case "manual":
       return { ...base, action: "unmatched", kind: row.kind, manualOnly: true };
     case "retail":

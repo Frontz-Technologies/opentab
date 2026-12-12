@@ -5,6 +5,7 @@
 // the total, category, notes and files stay.
 
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { isPurchaseRecord, purchaseNeedsPerson } from "./purchase-record";
 import { lockExpenseWithMissingVat, type AfterLink } from "@/lib/documents";
 import { replaceExpenseLines } from "@/lib/expenses";
 import {
@@ -26,7 +27,14 @@ export const fillMissingVat: AfterLink = async (
   expenseId,
   options,
 ) => {
-  if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED) return;
+  // A transmitted purchase is built with the same per-type VAT rules.
+  if (
+    row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED &&
+    !isPurchaseRecord(row)
+  ) {
+    return;
+  }
+  if (purchaseNeedsPerson(row)) return;
   const expense = await lockExpenseWithMissingVat(
     tx,
     row.orgId,

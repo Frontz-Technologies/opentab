@@ -1,6 +1,8 @@
 import type { InboundDocument } from "@opentab/db/schema";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 import { purchaseInvoiceTypes } from "./document-policy";
+import { purchaseVatTreatment } from "./purchase-vat";
+import type { ParsedInvoice } from "./types";
 
 type PurchaseRow = Pick<InboundDocument, "source" | "rawPayloadJson">;
 
@@ -48,4 +50,18 @@ export function purchaseSupplierOf(
     name: cleanText(issuer?.name, 255),
     taxId: cleanText(issuer?.vatNumber, 50),
   };
+}
+
+/**
+ * True for a purchase record whose VAT is not to be booked by a machine:
+ * VAT on a reverse-charge type. Such a record is never turned into amounts,
+ * not by a sync, a link or "use the source total".
+ */
+export function purchaseNeedsPerson(row: PurchaseRow): boolean {
+  if (!isPurchaseRecord(row)) return false;
+  try {
+    return purchaseVatTreatment(row.rawPayloadJson as ParsedInvoice) === "flag";
+  } catch {
+    return false;
+  }
 }

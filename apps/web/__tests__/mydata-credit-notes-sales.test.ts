@@ -224,7 +224,7 @@ describe("AC-1: a sales credit note lowers revenue and VAT in its own month", ()
     expect(cn.invoiceId).toBe(invoiceRow.matchedInvoiceId);
   });
 
-  it("builds only 5.1, 5.2 and 11.4: 8.5, 13.31 and 14.31 stay for the user", async () => {
+  it("builds only 5.1, 5.2 and 11.4 as credit notes: 8.5 stays for the user, 13.31 and 14.31 are the buyer's", async () => {
     nextIssued(
       credit(1, { type: "5.2" }),
       credit(2, { type: "11.4" }),
@@ -237,11 +237,8 @@ describe("AC-1: a sales credit note lowers revenue and VAT in its own month", ()
     const parked = (await sourceRows()).filter(
       (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
-    expect(parked.map((r) => r.externalRef).sort()).toEqual([
-      mark(3),
-      mark(4),
-      mark(5),
-    ]);
+    // 14.31 carries VAT here, which a reverse-charge credit must not: flagged.
+    expect(parked.map((r) => r.externalRef).sort()).toEqual([mark(3), mark(5)]);
   });
 });
 

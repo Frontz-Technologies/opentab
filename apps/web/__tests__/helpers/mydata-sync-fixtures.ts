@@ -20,6 +20,7 @@ export interface InvoiceSpec {
   gross?: string;
   issuerVat?: string | null;
   issuerName?: string;
+  issuerCountry?: string;
   cancelledByMark?: string;
   aa?: string;
   series?: string;
@@ -52,7 +53,7 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
       : {
           issuer: {
             vatNumber: spec.issuerVat ?? "123456789",
-            country: "GR",
+            country: spec.issuerCountry ?? "GR",
             branch: "0",
             name: spec.issuerName ?? "Supplier SA",
           },
