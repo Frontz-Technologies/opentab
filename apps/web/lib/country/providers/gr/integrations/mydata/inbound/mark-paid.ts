@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   ACTIVITY_TYPE,
@@ -9,6 +9,7 @@ import {
   invoices,
 } from "@/lib/entities";
 import { organisations } from "@opentab/db/schema";
+import { openBalance } from "@/lib/reports";
 
 // "Mark imported invoices before a date as paid". It changes local payment
 // state only: no code here submits, cancels or issues an invoice, or calls
@@ -20,7 +21,7 @@ const CHUNK = 1000;
 
 export interface MarkPaidPreview {
   count: number;
-  /** Sum of the balances in the organisation currency, 2 decimals. */
+  /** Sum of the open balances (after credit notes) in the organisation currency, 2 decimals. */
   total: string;
   /** Oldest and newest issue date in the set; null when it is empty. */
   oldest: string | null;
@@ -34,13 +35,13 @@ export type MarkPaidResult =
   // The set differs from the one the user previewed: nothing was written.
   | { status: "changed"; preview: MarkPaidPreview };
 
-/** The one rule for preview and change: the org's unpaid (sent or partly paid) imported sales invoices. */
+/** The one rule for preview and change: the org's unpaid (sent or partly paid) imported sales invoices with an open balance after credit notes. */
 function scope(orgId: string, cutoff: string) {
   return and(
     eq(invoices.orgId, orgId),
     eq(invoices.origin, "external"),
     inArray(invoices.status, [INVOICE_STATUS.SENT, INVOICE_STATUS.PARTIAL]),
-    gt(invoices.balance, "0"),
+    sql`${openBalance("invoice")} > 0`,
     lt(invoices.issueDate, cutoff),
   );
 }
@@ -53,7 +54,7 @@ async function summarise(
   const [row] = await executor
     .select({
       count: sql<number>`count(*)::int`,
-      total: sql<string>`coalesce(sum(${invoices.balance} * ${invoices.exchangeRate}), 0)::numeric(14,2)::text`,
+      total: sql<string>`coalesce(sum(${openBalance("invoice")} * ${invoices.exchangeRate}), 0)::numeric(14,2)::text`,
       oldest: sql<string | null>`min(${invoices.issueDate})::text`,
       newest: sql<string | null>`max(${invoices.issueDate})::text`,
     })
