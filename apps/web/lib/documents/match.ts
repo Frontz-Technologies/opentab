@@ -334,10 +334,7 @@ export async function findCanonicalMatch(
     return matchIssuedInvoice(orgId, record, org?.countryCode);
   }
   // A file with no supplier VAT number can still be told by number and total.
-  const supplierTaxId = purchase ? purchase.taxId : record.counterpartyTaxId;
-  const taxId = supplierTaxId
-    ? normalizeTaxId(supplierTaxId, org?.countryCode)
-    : "";
+  const taxId = supplierTaxIdOf(record, purchase, org?.countryCode);
   const expenseTaxId = taxIdSql(expenses.contactVatNumber, org?.countryCode);
 
   const candidates = taxId
@@ -392,6 +389,16 @@ export async function findCanonicalMatch(
   return duplicate
     ? { kind: "possible_duplicate", target: target(duplicate) }
     : { kind: "none" };
+}
+
+/** The normalised supplier tax ID, or "" when there is none. A purchase's supplier is its issuer. */
+function supplierTaxIdOf(
+  record: InboundDocument,
+  purchase: PurchaseSupplier | null,
+  countryCode: string | null | undefined,
+): string {
+  const raw = purchase ? purchase.taxId : record.counterpartyTaxId;
+  return raw ? normalizeTaxId(raw, countryCode) : "";
 }
 
 /**
