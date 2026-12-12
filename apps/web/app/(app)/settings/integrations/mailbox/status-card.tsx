@@ -111,7 +111,7 @@ export function StatusCard({
         <p>
           {t("attention", { count: reads.needsAttention })}{" "}
           <Link
-            href="/documents?tab=todo"
+            href="/inbox"
             className="text-primary underline-offset-4 hover:underline"
           >
             {t("todoLink")}

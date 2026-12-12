@@ -120,6 +120,27 @@ describe("listInbox", () => {
     );
   });
 
+  it("lists a mail file with an impossible date like one with no date", async () => {
+    const mail = (date: string) => ({
+      rawPayloadJson: { mail: { date } },
+      fetchedAt: new Date("2020-01-15T10:00:00Z"),
+    });
+    const bad = await record(orgId, "INBOX-BAD-DATE", mail("2026-02-31"));
+    const notLeap = await record(orgId, "INBOX-NOT-LEAP", mail("2027-02-29"));
+    const leap = await record(orgId, "INBOX-LEAP", mail("2028-02-29"));
+    const period = { from: "2031-05-01", to: "2031-05-31" };
+    const ids = (await listInbox(orgId, { period })).map(
+      (r) => r.inboundDocumentId,
+    );
+    // Undated files stay listed in any period; the real leap day is dated.
+    expect(ids).toContain(bad.id);
+    expect(ids).toContain(notLeap.id);
+    expect(ids).not.toContain(leap.id);
+    expect((await listInbox(orgId)).map((r) => r.inboundDocumentId)).toContain(
+      bad.id,
+    );
+  });
+
   it("never shows another organisation's items", async () => {
     const theirs = await record(otherOrgId, "INBOX-THEIRS");
     const mine = (await listInbox(orgId)).map((r) => r.inboundDocumentId);
