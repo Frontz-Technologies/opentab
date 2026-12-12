@@ -37,9 +37,18 @@ export const contactRowSchema = z
     message: "must provide either company OR firstName + lastName",
   })
   // displayName is built from the first and last name, and its column holds 255.
-  .refine((d) => (d.company ?? `${d.firstName} ${d.lastName}`).length <= 255, {
-    message: "the full name is longer than 255 characters",
-    path: ["lastName"],
+  // Same issue as a too-long string, so the message is the usual one.
+  .superRefine((d, ctx) => {
+    if ((d.company ?? `${d.firstName} ${d.lastName}`).length > 255) {
+      ctx.addIssue({
+        code: "too_big",
+        origin: "string",
+        maximum: 255,
+        inclusive: true,
+        input: d.lastName,
+        path: ["lastName"],
+      });
+    }
   })
   .transform((d) => ({
     ...d,

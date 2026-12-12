@@ -1,5 +1,7 @@
 import type { ImporterDescriptor, RowResult } from "./types";
 import { computeIdempotencyKey } from "./idempotency";
+import { lineTotalOf } from "./row-fields";
+import { MONEY_MAX } from "@/lib/validation";
 import {
   isAmbiguousQuantity,
   readImportAmount,
@@ -46,6 +48,16 @@ function readAmounts(
       errors.push(texts.tooHigh(field, text, descriptor.amountMax[field]));
     } else {
       projected[field] = read;
+    }
+  }
+  if (errors.length === 0 && descriptor.checksLineTotal) {
+    const total = lineTotalOf({
+      quantity: projected.quantity,
+      unitPrice: projected.unitPrice,
+      taxRate: projected.taxRate,
+    });
+    if (total !== null && Number(total) > MONEY_MAX) {
+      errors.push(texts.tooHigh("lineTotal", total, MONEY_MAX));
     }
   }
   return errors;

@@ -237,6 +237,14 @@ describe("text limits follow the columns", () => {
     expect(contactRowSchema.safeParse(row).success).toBe(false);
   });
 
+  it.each([
+    ["firstName", contactCols.firstName],
+    ["lastName", contactCols.lastName],
+  ])("contact %s: the column length passes (with a company)", (field, col) => {
+    const row = { company: "Acme", [field]: "a".repeat(lengthOf(col)) };
+    expect(contactRowSchema.safeParse(row).success).toBe(true);
+  });
+
   it("contact first + last name must fit displayName", () => {
     const len = lengthOf(contactCols.displayName);
     const fits = { firstName: "a".repeat(len - 2), lastName: "b" };

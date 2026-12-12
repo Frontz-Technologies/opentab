@@ -55,6 +55,9 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
   // ("1.500") is asked about, not guessed. Quantities (4 decimals) are always
   // strict; list a 2-decimal column here when it needs the same, such as a rate.
   strictAmounts?: readonly string[];
+  // Also refuse a row whose quantity x unit price, tax included, is above
+  // the money limit. Needs quantity, unitPrice and taxRate columns.
+  checksLineTotal?: boolean;
   // Per-row Zod schema. Unmapped optional fields default to null/empty
   // before parsing — handled in validator.ts.
   rowSchema: ZodSchema<T>;

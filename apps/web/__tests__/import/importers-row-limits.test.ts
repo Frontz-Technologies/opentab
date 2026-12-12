@@ -145,7 +145,7 @@ describe.each([
       unitPrice: "100000",
     });
     expect(r.kind).toBe("blocked");
-    expect(messagesOf(r)).toContain("line total");
+    expect(messagesOf(r)).toContain("lineTotal");
   });
   it("blocks a line that overflows only once tax is added", () => {
     const r = run(importer as never, {
@@ -154,7 +154,7 @@ describe.each([
       unitPrice: "9999999999.99",
       taxRate: "24",
     });
-    expect(messagesOf(r)).toContain("line total");
+    expect(messagesOf(r)).toContain("lineTotal");
   });
   it("accepts a line at the limit with no tax", () => {
     const r = run(importer as never, {

@@ -1,12 +1,6 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
-import {
-  importDate,
-  LINE_TOTAL_TOO_HIGH,
-  lineTotalFits,
-  optionalText,
-  requiredText,
-} from "../core/row-fields";
+import { importDate, optionalText, requiredText } from "../core/row-fields";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 
 // Credit notes mirror the invoice importer with two additions:
@@ -16,28 +10,26 @@ import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 //
 // creditNoteNumber is optional from v1.1 — empty number → imports as
 // DRAFT, opentab assigns the number on first publish.
-export const creditNoteRowSchema = z
-  .object({
-    creditNoteNumber: optionalText(50),
-    issueDate: importDate,
-    contactName: requiredText(255),
-    contactVatNumber: optionalText(50),
-    total: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    currencyCode: z.string().length(3).optional(),
-    reason: z.enum(["return", "correction", "discount", "other"]),
-    reasonNote: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .transform((v) => v || undefined),
-    parentInvoiceNumber: optionalText(50),
-    itemName: requiredText(255),
-    quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
-    unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    unit: optionalText(50),
-  })
-  .refine(lineTotalFits, LINE_TOTAL_TOO_HIGH);
+export const creditNoteRowSchema = z.object({
+  creditNoteNumber: optionalText(50),
+  issueDate: importDate,
+  contactName: requiredText(255),
+  contactVatNumber: optionalText(50),
+  total: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  currencyCode: z.string().length(3).optional(),
+  reason: z.enum(["return", "correction", "discount", "other"]),
+  reasonNote: z
+    .string()
+    .optional()
+    .or(z.literal(""))
+    .transform((v) => v || undefined),
+  parentInvoiceNumber: optionalText(50),
+  itemName: requiredText(255),
+  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
+  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  unit: optionalText(50),
+});
 
 type CreditNoteRow = z.infer<typeof creditNoteRowSchema>;
 
@@ -73,6 +65,7 @@ export const creditNotesImporter: ImporterDescriptor<CreditNoteRow> = {
     taxRate: 100,
   },
   strictAmounts: ["taxRate"],
+  checksLineTotal: true,
   aliases: {
     creditNoteNumber: [
       "credit note number",

@@ -1,12 +1,6 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
-import {
-  importDate,
-  LINE_TOTAL_TOO_HIGH,
-  lineTotalFits,
-  optionalText,
-  requiredText,
-} from "../core/row-fields";
+import { importDate, optionalText, requiredText } from "../core/row-fields";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 
 // invoiceNumber is optional from v1.1 onward. Empty number → invoice
@@ -14,22 +8,20 @@ import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 // the deferred-numbering pattern. The idempotency-key fn falls back
 // to a contact+date+total fingerprint for empty-number rows so
 // re-importing the same CSV is still safe.
-export const invoiceRowSchema = z
-  .object({
-    invoiceNumber: optionalText(50),
-    issueDate: importDate,
-    contactName: requiredText(255),
-    contactVatNumber: optionalText(50),
-    total: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    currencyCode: z.string().length(3).optional(),
-    dueDate: importDate.optional(),
-    itemName: requiredText(255),
-    quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
-    unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    unit: optionalText(50),
-  })
-  .refine(lineTotalFits, LINE_TOTAL_TOO_HIGH);
+export const invoiceRowSchema = z.object({
+  invoiceNumber: optionalText(50),
+  issueDate: importDate,
+  contactName: requiredText(255),
+  contactVatNumber: optionalText(50),
+  total: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  currencyCode: z.string().length(3).optional(),
+  dueDate: importDate.optional(),
+  itemName: requiredText(255),
+  quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
+  unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  taxRate: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  unit: optionalText(50),
+});
 
 type InvoiceRow = z.infer<typeof invoiceRowSchema>;
 
@@ -58,6 +50,7 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
     taxRate: 100,
   },
   strictAmounts: ["taxRate"],
+  checksLineTotal: true,
   aliases: {
     invoiceNumber: ["invoice number", "invoice_number", "number", "no", "ref"],
     issueDate: ["date", "issue date", "issue_date", "invoice date"],

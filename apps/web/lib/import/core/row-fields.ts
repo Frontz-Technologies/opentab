@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { MONEY_MAX } from "@/lib/validation";
 
 // A calendar date as YYYY-MM-DD. "2026-02-31" is refused.
 export const importDate = z.iso.date();
@@ -31,25 +30,22 @@ const TEN_THOUSAND = BigInt(10000);
 const roundedDiv = (num: bigint, den: bigint) =>
   (BigInt(2) * num + den) / (BigInt(2) * den);
 
-// True when one line's total, tax included, fits the money columns. The line
-// is saved after its invoice, so an overflow there would fail too late. Same
-// rounding as calculateLineTotal (half up, to the cent). A value that is not
-// a number passes here: its own field reports it.
-export function lineTotalFits(line: {
+// One line's total, tax included, as "1234.56" (same rounding as
+// calculateLineTotal: half up, to the cent), or null when a value is not a
+// number: its own field reports that. The line is saved after its invoice, so
+// a total the money column cannot hold has to be caught in the preview.
+export function lineTotalOf(line: {
   quantity: string;
   unitPrice: string;
   taxRate: string;
-}): boolean {
+}): string | null {
   const qty = scaled(line.quantity, 4);
   const price = scaled(line.unitPrice, 2);
   const rate = scaled(line.taxRate, 2);
-  if (qty === null || price === null || rate === null) return true;
+  if (qty === null || price === null || rate === null) return null;
   const net = roundedDiv(qty * price, TEN_THOUSAND);
-  const total = net + roundedDiv(net * rate, TEN_THOUSAND);
-  return total <= BigInt(Math.round(MONEY_MAX * 100));
+  const cents = (net + roundedDiv(net * rate, TEN_THOUSAND))
+    .toString()
+    .padStart(3, "0");
+  return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
 }
-
-export const LINE_TOTAL_TOO_HIGH = {
-  message: "the line total is more than the amount a column can hold",
-  path: ["unitPrice"],
-};
