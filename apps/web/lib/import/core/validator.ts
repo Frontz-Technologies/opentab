@@ -7,6 +7,7 @@ import {
   lineAmounts,
   MONEY_MAX_CENTS,
   NAME_TOO_LONG,
+  TAX_EXCEEDS_TOTAL,
 } from "./row-fields";
 import { MONEY_MAX } from "@/lib/validation";
 import {
@@ -77,6 +78,7 @@ function issueText(issue: z.core.$ZodIssue, texts: AmountMessages): string {
   if (issue.message === NAME_TOO_LONG) {
     return texts.nameTooLong(DISPLAY_NAME_MAX);
   }
+  if (issue.message === TAX_EXCEEDS_TOTAL) return texts.taxExceedsTotal();
   if (issue.code === "invalid_format" && issue.format === "date") {
     return texts.invalidDate();
   }
