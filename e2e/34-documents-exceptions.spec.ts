@@ -81,6 +81,8 @@ test("a possible duplicate can be kept as its own expense", async () => {
     row.getByRole("button", { name: "Use myDATA values" }),
   ).toHaveCount(0);
   await row.getByRole("button", { name: "Not a duplicate" }).click();
+  // Wait for the refresh before reloading, or the reload cancels the action.
+  await expect(row.getByText("Possible duplicate")).toHaveCount(0);
   await reloadHydrated(page);
   await expect(
     card(SEEDED.duplicate).getByText("Possible duplicate"),
