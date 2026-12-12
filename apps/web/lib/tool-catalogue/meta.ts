@@ -33,6 +33,8 @@ export const CAVEAT_TEXT = {
   carry_forward_not_modelled:
     "VAT credit carried forward from earlier periods and VAT already paid are not included.",
   tax_freelancer_only: "The estimate is for a freelancer (sole trader) only.",
+  tax_partnership_estimate:
+    "The estimate uses the partnership's 22% income tax rate. On double-entry books, 5% tax on distributed profit is not included. The business fee (τέλος επιτηδεύματος) is not included. The advance is halved when the first-year setting is on; the law halves it for the first three years of a new partnership. EFKA is shown for one partner (the chosen category); each other insured partner pays their own.",
   tax_rules_unreviewed:
     "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
   tax_rules_prior_year:
