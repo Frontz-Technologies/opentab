@@ -4,6 +4,7 @@ import { trace } from "@opentelemetry/api";
 import * as Sentry from "@sentry/nextjs";
 import { registerOTel } from "@vercel/otel";
 import { sentryTraceOptions } from "@/lib/sentry/trace-options";
+import { withTraceTag } from "@/lib/sentry/trace-tag";
 
 export const CLIENT_TRACE_ID = "0af7651916cd43dd8448eb211c80319c";
 
@@ -12,6 +13,7 @@ export const CLIENT_HEADERS = {
   tracestate: "vendor=x",
   "sentry-trace": `${CLIENT_TRACE_ID}-b7ad6b7169203331-1`,
   baggage: `sentry-trace_id=${CLIENT_TRACE_ID}`,
+  "x-trace-id": "client-chosen",
 };
 
 export interface Seen {
@@ -27,6 +29,10 @@ export interface TestServers {
   seen: Seen[];
   /** Headers of each request the handler sent on to the second server. */
   upstreamHeaders: Record<string, string | string[] | undefined>[];
+  /** Errors the handler captured, after the trace tag (as in instrumentation.ts). */
+  events: Sentry.ErrorEvent[];
+  /** Breadcrumbs, after the `beforeBreadcrumb` option. */
+  breadcrumbs: Sentry.Breadcrumb[];
   close: () => Promise<void>;
 }
 
@@ -53,12 +59,29 @@ function get(url: string, headers: Record<string, string> = {}): Promise<void> {
 export async function startServers(
   sentryOptions: Record<string, unknown> = sentryTraceOptions,
 ): Promise<TestServers> {
+  const events: Sentry.ErrorEvent[] = [];
+  const breadcrumbs: Sentry.Breadcrumb[] = [];
   registerOTel({ serviceName: "opentab-test", spanProcessors: [] });
   Sentry.init({
     dsn: "https://public@sentry.invalid/1",
     tracesSampleRate: 0,
     ...sentryOptions,
-    beforeSend: () => null,
+    beforeSend: (event) => {
+      events.push(withTraceTag(event));
+      return null;
+    },
+    beforeBreadcrumb: (breadcrumb, hint) => {
+      const out = sentryOptions.beforeBreadcrumb
+        ? (
+            sentryOptions.beforeBreadcrumb as (
+              b: Sentry.Breadcrumb,
+              h?: unknown,
+            ) => Sentry.Breadcrumb | null
+          )(breadcrumb, hint)
+        : breadcrumb;
+      if (out) breadcrumbs.push(out);
+      return out;
+    },
   });
 
   const upstreamHeaders: TestServers["upstreamHeaders"] = [];
@@ -79,7 +102,8 @@ export async function startServers(
     trace
       .getTracer("test")
       .startActiveSpan("handler", (span) =>
-        get(upstreamUrl).finally(() => {
+        get(`${upstreamUrl}/private/path?token=abc`).finally(() => {
+          Sentry.captureException(new Error(`handler failed ${seen.length}`));
           span.end();
           res.end("ok");
         }),
@@ -91,6 +115,8 @@ export async function startServers(
   return {
     app: appUrl,
     seen,
+    events,
+    breadcrumbs,
     upstreamHeaders,
     close: () =>
       new Promise<void>((resolve) =>

@@ -7,6 +7,7 @@ import { sentryTraceOptions } from "@/lib/sentry/trace-options";
 import { stripInboundTraceHeaders } from "@/lib/logging/inbound-trace";
 import {
   CLIENT_HEADERS,
+  CLIENT_TRACE_ID,
   get,
   startServers,
   type TestServers,
@@ -46,5 +47,24 @@ describe("inbound trace headers", () => {
         expect(headers[name]).toBeUndefined();
       }
     }
+  });
+
+  it("tag a captured error with the request's trace id", () => {
+    expect(servers.events).toHaveLength(2);
+    const ids = servers.events.map((e) => e.tags?.trace_id);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(ids).not.toContain(CLIENT_TRACE_ID);
+  });
+
+  it("leave only scheme and host in outbound breadcrumbs", () => {
+    const http = servers.breadcrumbs.filter((b) => b.category === "http");
+    expect(http.length).toBeGreaterThan(0);
+    for (const b of http) {
+      expect(b.data?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    }
+    const dump = JSON.stringify(http);
+    expect(dump).not.toContain("private");
+    expect(dump).not.toContain("token");
   });
 });

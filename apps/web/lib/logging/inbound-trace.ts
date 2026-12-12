@@ -2,7 +2,13 @@ import { subscribe } from "node:diagnostics_channel";
 import type { IncomingMessage } from "node:http";
 
 /** Headers that carry a trace id or trace baggage from the caller. */
-const TRACE_HEADERS = ["traceparent", "tracestate", "sentry-trace", "baggage"];
+const TRACE_HEADERS = [
+  "traceparent",
+  "tracestate",
+  "x-trace-id",
+  "sentry-trace",
+  "baggage",
+];
 
 let subscribed = false;
 

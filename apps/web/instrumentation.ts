@@ -69,13 +69,14 @@ export async function register() {
     const Sentry = await import("@sentry/nextjs");
     // Init after stripInboundTraceHeaders() above: Sentry reads request
     // headers through the same hook.
+    const { withTraceTag } = await import("./lib/sentry/trace-tag");
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
       ...sentryTraceOptions,
       debug: false,
-      beforeSend,
+      beforeSend: (event, hint) => beforeSend(withTraceTag(event), hint),
     });
   }
 
