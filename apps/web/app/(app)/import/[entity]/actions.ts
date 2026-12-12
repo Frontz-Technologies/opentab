@@ -367,14 +367,11 @@ export async function commitImport(args: CommitArgs) {
   // ON-CONFLICT-DO-NOTHING dedup on the header's idempotency key
   // swallows the second row before it can become a line item.
   if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
-    // A document with a refused row is imported whole or not at all.
-    const refused = new Set(refusedKeys);
     await insertLineItemsForHeaderImport(
       args.entityKey,
       orgId,
-      resolved.filter(
-        (r) => r.kind === "blocked" || !refused.has(r.idempotencyKey),
-      ),
+      resolved,
+      new Set(refusedKeys),
     );
   }
 
@@ -645,6 +642,8 @@ async function insertLineItemsForHeaderImport(
   entityKey: "invoices" | "credit-notes",
   orgId: string,
   rows: RowResult<Record<string, unknown>>[],
+  // Keys of documents with a refused row: imported whole or not at all.
+  refusedKeys: Set<string>,
 ): Promise<void> {
   const okRows = rows
     .filter(
@@ -653,7 +652,8 @@ async function insertLineItemsForHeaderImport(
       ): r is
         | Extract<typeof r, { kind: "ok" }>
         | Extract<typeof r, { kind: "warning" }> =>
-        r.kind === "ok" || r.kind === "warning",
+        (r.kind === "ok" || r.kind === "warning") &&
+        !refusedKeys.has(r.idempotencyKey),
     )
     .map((r) => r.data);
 
