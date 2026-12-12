@@ -36,6 +36,13 @@ export type SetAsideStatus =
   | "entity_not_supported"
   | "needs_settings";
 
+/** The calculator's entity type for a supported settings type. */
+export function calculatorEntity(
+  entityType?: string,
+): "freelancer" | "oe" | "ee" {
+  return entityType === "oe" || entityType === "ee" ? entityType : "freelancer";
+}
+
 /** First reason, in this order, why no tax amount can be given. */
 export function setAsideStatus(i: {
   supportsTaxProjection: boolean;

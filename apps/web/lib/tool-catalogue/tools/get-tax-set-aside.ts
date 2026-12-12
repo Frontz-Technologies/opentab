@@ -22,6 +22,7 @@ import { roundMoney, utcDate } from "./shared";
 import {
   MIN_DAY_FOR_ANNUALISING,
   annualise,
+  calculatorEntity,
   dayOfYear,
   setAsideStatus,
   toScenario,
@@ -74,9 +75,9 @@ const FREELANCER_ONLY_CAVEATS: CaveatCode[] = [
 function estimateCaveats(
   firstYear: boolean,
   fallback: boolean,
-  partnership: boolean,
+  entityType: ReturnType<typeof calculatorEntity>,
 ): CaveatCode[] {
-  if (partnership) {
+  if (entityType !== "freelancer") {
     return [
       "tax_partnership_estimate",
       ...ESTIMATE_CAVEATS.filter((c) => !FREELANCER_ONLY_CAVEATS.includes(c)),
@@ -143,10 +144,7 @@ export const getTaxSetAside = defineCatalogueTool({
       efkaCategory: settings.efkaCategory,
     });
 
-    const entityType =
-      settings.entityType === "oe" || settings.entityType === "ee"
-        ? settings.entityType
-        : "freelancer";
+    const entityType = calculatorEntity(settings.entityType);
     let scenarios = null;
     if (status === "ok" && calculate) {
       const tax = (r: number, e: number, months: number) =>
@@ -180,11 +178,7 @@ export const getTaxSetAside = defineCatalogueTool({
 
     const fallback = rulesYear !== null && rulesYear < taxYear;
     const caveats: CaveatCode[] = scenarios
-      ? estimateCaveats(
-          settings.isFirstYear === true,
-          fallback,
-          entityType !== "freelancer",
-        )
+      ? estimateCaveats(settings.isFirstYear === true, fallback, entityType)
       : [
           "tax_income_basis",
           "tax_expenses_all",
