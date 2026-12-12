@@ -323,6 +323,9 @@ export async function commitImport(args: CommitArgs) {
       ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
       tooHigh: (field, value, max) =>
         t("errorAmountTooHigh", { field, value, max }),
+      lineTotalTooHigh: (value, max) =>
+        t("errorLineTotalTooHigh", { value, max }),
+      nameTooLong: (max) => t("errorNameTooLong", { max }),
     },
   );
 
@@ -336,6 +339,7 @@ export async function commitImport(args: CommitArgs) {
     new Set(args.skippedByUser),
     (number, row) => t("errorDocumentRefused", { number, row }),
     (number, rows) => t("errorMixedCurrencies", { number, rows }),
+    (number, max) => t("errorDocumentTaxTooHigh", { number, max }),
   );
   const settled = settle(validated);
   const unticked = validated.length - settled.length;

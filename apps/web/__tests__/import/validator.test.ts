@@ -29,6 +29,9 @@ const texts = {
     `${field}: "${value}" is not an amount`,
   tooHigh: (field: string, value: string, max: number) =>
     `${field}: "${value}" is more than ${max}`,
+  lineTotalTooHigh: (value: string, max: number) =>
+    `lineTotal: "${value}" is more than ${max}`,
+  nameTooLong: (max: number) => `name is longer than ${max}`,
 };
 
 describe("validateRows", () => {

@@ -1,6 +1,12 @@
 import type { ImporterDescriptor, RowResult } from "./types";
 import { computeIdempotencyKey } from "./idempotency";
-import { lineTotalOf } from "./row-fields";
+import {
+  centsText,
+  DISPLAY_NAME_MAX,
+  lineAmounts,
+  MONEY_MAX_CENTS,
+  NAME_TOO_LONG,
+} from "./row-fields";
 import { MONEY_MAX } from "@/lib/validation";
 import {
   isAmbiguousQuantity,
@@ -51,13 +57,13 @@ function readAmounts(
     }
   }
   if (errors.length === 0 && descriptor.checksLineTotal) {
-    const total = lineTotalOf({
+    const line = lineAmounts({
       quantity: projected.quantity,
       unitPrice: projected.unitPrice,
       taxRate: projected.taxRate,
     });
-    if (total !== null && Number(total) > MONEY_MAX) {
-      errors.push(texts.tooHigh("lineTotal", total, MONEY_MAX));
+    if (line !== null && line.total > MONEY_MAX_CENTS) {
+      errors.push(texts.lineTotalTooHigh(centsText(line.total), MONEY_MAX));
     }
   }
   return errors;
@@ -108,7 +114,14 @@ export function validateRows<T extends Record<string, unknown>>(
                     e.startsWith(`${String(i.path[0])}:`),
                   ),
               )
-              .map((i) => `${i.path.join(".")}: ${i.message}`)),
+              .map(
+                (i) =>
+                  `${i.path.join(".")}: ${
+                    i.message === NAME_TOO_LONG
+                      ? texts.nameTooLong(DISPLAY_NAME_MAX)
+                      : i.message
+                  }`,
+              )),
       ];
       results.push({ kind: "blocked", rowNumber, raw, messages });
     } else {

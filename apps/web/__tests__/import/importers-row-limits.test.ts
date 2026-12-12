@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { validateRows } from "@/lib/import/core/validator";
 import { invoicesImporter } from "@/lib/import/importers/invoices";
 import { creditNotesImporter } from "@/lib/import/importers/credit-notes";
+import { contactsImporter } from "@/lib/import/importers/contacts";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 
 const texts = {
@@ -12,6 +13,9 @@ const texts = {
     `${field}: "${value}" is not an amount`,
   tooHigh: (field: string, value: string, max: number) =>
     `${field}: "${value}" is more than ${max}`,
+  lineTotalTooHigh: (value: string, max: number) =>
+    `lineTotal: "${value}" is more than ${max}`,
+  nameTooLong: (max: number) => `name is longer than ${max}`,
 };
 
 const invoiceBase = {
@@ -164,5 +168,15 @@ describe.each([
       taxRate: "0",
     });
     expect(r.kind).toBe("ok");
+  });
+});
+
+describe("contacts: full name", () => {
+  it("is reported with the translated text, not the raw code", () => {
+    const r = run(contactsImporter as never, {
+      firstName: "a".repeat(200),
+      lastName: "b".repeat(100),
+    });
+    expect(messagesOf(r)).toBe("lastName: name is longer than 255");
   });
 });

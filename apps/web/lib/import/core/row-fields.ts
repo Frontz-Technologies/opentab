@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MONEY_MAX } from "@/lib/validation";
 
 // A calendar date as YYYY-MM-DD. "2026-02-31" is refused.
 export const importDate = z.iso.date();
@@ -30,22 +31,33 @@ const TEN_THOUSAND = BigInt(10000);
 const roundedDiv = (num: bigint, den: bigint) =>
   (BigInt(2) * num + den) / (BigInt(2) * den);
 
-// One line's total, tax included, as "1234.56" (same rounding as
-// calculateLineTotal: half up, to the cent), or null when a value is not a
-// number: its own field reports that. The line is saved after its invoice, so
-// a total the money column cannot hold has to be caught in the preview.
-export function lineTotalOf(line: {
+// Marks a contact whose first and last name together are too long for the
+// display name column. The validator swaps it for the translated text.
+export const NAME_TOO_LONG = "name-too-long";
+export const DISPLAY_NAME_MAX = 255;
+
+// What one line adds up to, in cents (same rounding as calculateLineTotal:
+// half up, to the cent), or null when a value is not a number: its own field
+// reports that. The line is saved after its invoice, so a total the money
+// column cannot hold has to be caught in the preview.
+export function lineAmounts(line: {
   quantity: string;
   unitPrice: string;
   taxRate: string;
-}): string | null {
+}): { tax: bigint; total: bigint } | null {
   const qty = scaled(line.quantity, 4);
   const price = scaled(line.unitPrice, 2);
   const rate = scaled(line.taxRate, 2);
   if (qty === null || price === null || rate === null) return null;
   const net = roundedDiv(qty * price, TEN_THOUSAND);
-  const cents = (net + roundedDiv(net * rate, TEN_THOUSAND))
-    .toString()
-    .padStart(3, "0");
-  return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
+  const tax = roundedDiv(net * rate, TEN_THOUSAND);
+  return { tax, total: net + tax };
+}
+
+export const MONEY_MAX_CENTS = BigInt(Math.round(MONEY_MAX * 100));
+
+// Cents as "1234.56".
+export function centsText(cents: bigint): string {
+  const digits = cents.toString().padStart(3, "0");
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }

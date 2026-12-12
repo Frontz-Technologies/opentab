@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
-import { optionalText } from "../core/row-fields";
+import {
+  DISPLAY_NAME_MAX,
+  NAME_TOO_LONG,
+  optionalText,
+} from "../core/row-fields";
 
 // `displayName` is notNull at the DB level (verified against
 // packages/db/src/schema/contacts.ts on the import-spec audit). The
@@ -36,20 +40,12 @@ export const contactRowSchema = z
   .refine((d) => !!(d.company || (d.firstName && d.lastName)), {
     message: "must provide either company OR firstName + lastName",
   })
-  // displayName is built from the first and last name, and its column holds 255.
-  // Same issue as a too-long string, so the message is the usual one.
-  .superRefine((d, ctx) => {
-    if ((d.company ?? `${d.firstName} ${d.lastName}`).length > 255) {
-      ctx.addIssue({
-        code: "too_big",
-        origin: "string",
-        maximum: 255,
-        inclusive: true,
-        input: d.lastName,
-        path: ["lastName"],
-      });
-    }
-  })
+  // displayName is built from the first and last name; its column is limited.
+  .refine(
+    (d) =>
+      (d.company ?? `${d.firstName} ${d.lastName}`).length <= DISPLAY_NAME_MAX,
+    { message: NAME_TOO_LONG, path: ["lastName"] },
+  )
   .transform((d) => ({
     ...d,
     displayName: d.company ?? `${d.firstName} ${d.lastName}`,
