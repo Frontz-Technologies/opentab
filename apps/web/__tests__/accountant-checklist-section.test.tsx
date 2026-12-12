@@ -95,6 +95,27 @@ describe("ChecklistSection", () => {
     );
   });
 
+  it("counts a hidden expense with two issues once", async () => {
+    const c = checklist(20);
+    const hidden = (kind: string) => ({
+      kind,
+      expenseId: "e-both",
+      invoiceId: null,
+      inboundDocumentId: null,
+      flagId: null,
+      date: "2026-03-10",
+    });
+    c.exceptions = [
+      ...c.exceptions,
+      hidden("expense_missing_category"),
+      hidden("expense_missing_vat"),
+    ] as unknown as MonthChecklist["exceptions"];
+    await show(c);
+    expect(screen.getByTestId("accountant-exceptions-more").textContent).toBe(
+      "checklist.andMore:1",
+    );
+  });
+
   it("shows no more-link when everything fits", async () => {
     await show(checklist(20));
     expect(
