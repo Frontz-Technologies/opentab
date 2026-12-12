@@ -51,8 +51,25 @@ const COUNTED_CREDIT_NOTES = REVENUE_CREDIT_NOTE_STATUSES.map((s) =>
 // land a few cents under it after rounding (1,250.00 gives 1,249.99).
 export const FULL_CREDIT_TOLERANCE = "0.05";
 
+/** SQL text: sum of the counted credit notes of invoice `ref` (same org and currency). */
+function creditedSum(ref: string): string {
+  return `(SELECT COALESCE(SUM(cn.total::numeric), 0) FROM credit_note cn WHERE cn.invoice_id = ${ref}.id AND cn.org_id = ${ref}.org_id AND cn.currency_code = ${ref}.currency_code AND cn.status IN (${COUNTED_CREDIT_NOTES}))`;
+}
+
 function fullyCredited(ref: string): string {
-  return `(${ref}.total::numeric > 0 AND (SELECT COALESCE(SUM(cn.total::numeric), 0) FROM credit_note cn WHERE cn.invoice_id = ${ref}.id AND cn.org_id = ${ref}.org_id AND cn.currency_code = ${ref}.currency_code AND cn.status IN (${COUNTED_CREDIT_NOTES})) >= ${ref}.total::numeric - ${FULL_CREDIT_TOLERANCE})`;
+  return `(${ref}.total::numeric > 0 AND ${creditedSum(ref)} >= ${ref}.total::numeric - ${FULL_CREDIT_TOLERANCE})`;
+}
+
+/**
+ * What the client still owes on invoice `ref`: the stored balance minus the
+ * counted credit notes, never below zero. A fully credited invoice (within
+ * the tolerance above) owes nothing, so a rounding cent never stays open.
+ * Computed on read: nothing is stored or rewritten.
+ */
+export function openBalance(ref: "invoice" | "i"): SQL {
+  return sql.raw(
+    `(CASE WHEN ${fullyCredited(ref)} THEN 0 ELSE GREATEST(${ref}.balance::numeric - ${creditedSum(ref)}, 0) END)`,
+  );
 }
 
 /**
