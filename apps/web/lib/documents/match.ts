@@ -13,6 +13,7 @@ import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
 import { matchIssuedInvoice } from "./match-invoice";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { findSameSupplierWithinWeek, purchaseSupplier } from "./purchase";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -318,12 +319,16 @@ export async function findCanonicalMatch(
     .from(organisations)
     .where(eq(organisations.id, orgId));
   // Issued documents are compared with invoices, received ones with expenses.
-  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) {
+  // A transmitted purchase is a received document: its supplier is the issuer
+  // (the stored counterparty may still be the business).
+  const purchase = await purchaseSupplier(record);
+  if (record.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED && !purchase) {
     return matchIssuedInvoice(orgId, record, org?.countryCode);
   }
   // A file with no supplier VAT number can still be told by number and total.
-  const taxId = record.counterpartyTaxId
-    ? normalizeTaxId(record.counterpartyTaxId, org?.countryCode)
+  const supplierTaxId = purchase ? purchase.taxId : record.counterpartyTaxId;
+  const taxId = supplierTaxId
+    ? normalizeTaxId(supplierTaxId, org?.countryCode)
     : "";
   const expenseTaxId = taxIdSql(expenses.contactVatNumber, org?.countryCode);
 
@@ -392,6 +397,20 @@ export async function findCanonicalMatch(
   );
   if (nearDuplicate) {
     return { kind: "possible_duplicate", target: target(nearDuplicate.id) };
+  }
+
+  // A purchase the business recorded may also have been typed in or mailed:
+  // the same supplier within a week is flagged, whatever the total.
+  const sameSupplier =
+    purchase &&
+    (await findSameSupplierWithinWeek(
+      orgId,
+      record,
+      purchase,
+      org?.countryCode,
+    ));
+  if (sameSupplier) {
+    return { kind: "possible_duplicate", target: target(sameSupplier) };
   }
 
   return { kind: "none" };

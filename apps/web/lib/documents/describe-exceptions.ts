@@ -11,6 +11,7 @@ import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
+import { purchaseChecks } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
@@ -45,12 +46,13 @@ function blockedBy(
   doc: InboundDocument,
   readState: ReadState | null,
   parkReason: ParkReason,
+  isPurchase: boolean,
 ): NotDraftableReason | null {
   if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     const why = parkReason(doc);
     return why ? `credit_${why}` : "credit_note";
   }
-  if (!canBecomeExpense(doc.source)) return "issued";
+  if (!canBecomeExpense(doc.source) && !isPurchase) return "issued";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.
     if (doc.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return "incomplete";
@@ -133,17 +135,30 @@ export async function describeExceptions(
   )
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
+  const { isPurchase, supplierOf } = docRows.some(
+    (d) => d.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+  )
+    ? await purchaseChecks()
+    : { isPurchase: () => false, supplierOf: () => null };
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
       {
         number: d.documentNumber,
-        counterparty: d.counterpartyName,
+        // A purchase names its issuer; the stored counterparty may be the business.
+        counterparty: supplierOf(d)
+          ? (supplierOf(d)?.name ?? null)
+          : d.counterpartyName,
         amount: d.amount,
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
-        draftBlockedBy: blockedBy(d, readStateOf(d, new Date()), parkReason),
+        draftBlockedBy: blockedBy(
+          d,
+          readStateOf(d, new Date()),
+          parkReason,
+          isPurchase(d),
+        ),
         readState: readStateOf(d, new Date()),
         recordSource: d.source,
       },
