@@ -8,7 +8,7 @@ import { Plus, SearchX, Wallet } from "lucide-react";
 import type { Expense } from "@opentab/db/schema";
 import { Input } from "@/components/ui/input";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
-import type { CategoryOption } from "./category-picker";
+import type { CategoryOption } from "../documents/category-picker";
 import { ExpenseFixes, type ExpenseFixKind } from "./expense-fixes";
 
 interface ExpenseRow extends Expense {

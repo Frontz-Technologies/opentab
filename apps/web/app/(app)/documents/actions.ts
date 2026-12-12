@@ -2,13 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  confirmNoVat,
   createExpenseFromSourceRecord,
   ignoreSourceRecord,
   resolveFlag,
   type FlagAction,
   type NotDraftableReason,
 } from "@/lib/documents";
-import { flagIdSchema, sourceRecordIdSchema } from "@/lib/entities";
+import {
+  flagIdSchema,
+  markNoVatSchema,
+  sourceRecordIdSchema,
+} from "@/lib/entities";
 import { fillMissingVat } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
@@ -92,6 +97,20 @@ export async function notDuplicate(flagId: string): Promise<ActionResult> {
  */
 export async function markFlagDone(flagId: string): Promise<ActionResult> {
   return settleFlag({ flagId }, "dismiss");
+}
+
+/** Records that a zero-VAT expense is correct. */
+export async function markNoVat(expenseId: string): Promise<ActionResult> {
+  const orgId = await authorize();
+  const parsed = markNoVatSchema.safeParse({ expenseId });
+  if (!parsed.success) return { success: false, error: "invalid" };
+  if (!orgId) return { success: false, error: "forbidden" };
+
+  const result = await confirmNoVat(orgId, parsed.data.expenseId);
+  refresh();
+  return result.kind === "confirmed"
+    ? { success: true }
+    : { success: false, error: result.kind };
 }
 
 async function parseRecordId(

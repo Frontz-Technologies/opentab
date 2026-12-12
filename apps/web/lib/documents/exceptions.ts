@@ -287,32 +287,3 @@ export async function listExceptions(
   ]);
   return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];
 }
-
-/** Booked expenses that still need a fix, as expense ids per kind of fix. */
-export interface ExpenseIssues {
-  receipt: string[];
-  category: string[];
-  vat: string[];
-}
-
-/**
- * Expense ids with a missing receipt, category or VAT. A source-record
- * expense with no file counts as a missing receipt. An expense can appear in
- * more than one list. Uses the same checks as `listExceptions`, so a fix that
- * clears a to-do row clears it here.
- */
-export async function listExpenseIssues(orgId: string): Promise<ExpenseIssues> {
-  const [expenseRows, vatRows] = await Promise.all([
-    expenseExceptions(orgId),
-    missingVatExceptions(orgId),
-  ]);
-  const issues: ExpenseIssues = { receipt: [], category: [], vat: [] };
-  for (const r of [...expenseRows, ...vatRows]) {
-    if (!r.expenseId) continue;
-    if (r.kind === "expense_missing_category")
-      issues.category.push(r.expenseId);
-    else if (r.kind === "expense_missing_vat") issues.vat.push(r.expenseId);
-    else issues.receipt.push(r.expenseId);
-  }
-  return issues;
-}

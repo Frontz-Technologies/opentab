@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { CategoryOption } from "./category-picker";
-import { RowExtras } from "./row-extras";
-import { markNoVat } from "./no-vat-action";
+import type { CategoryOption } from "../documents/category-picker";
+import { RowExtras } from "../documents/row-extras";
+import type { ExpenseIssueKind } from "@/lib/documents";
+import { markNoVat } from "../documents/actions";
 
-export type ExpenseFixKind = "receipt" | "category" | "vat";
+export type ExpenseFixKind = ExpenseIssueKind;
 
 const ROW_KIND: Record<ExpenseFixKind, string> = {
   receipt: "expense_missing_receipt",

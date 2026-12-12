@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
-import type { CategoryOption } from "../expenses/category-picker";
+import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
 function hrefFor(row: ExceptionView): string | null {

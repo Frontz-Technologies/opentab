@@ -21,7 +21,7 @@ export function CategoryPicker({
   expenseId: string;
   categories: CategoryOption[];
 }) {
-  const t = useTranslations("expenses.needs");
+  const t = useTranslations("documents");
   const tExpenses = useTranslations("expenses");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -31,10 +31,10 @@ export function CategoryPicker({
     startTransition(async () => {
       try {
         const result = await setExpenseCategory(expenseId, categoryId);
-        if (result.success) toast.success(t("categorySaved"));
-        else toast.error(t(result.error));
+        if (result.success) toast.success(t("result.categorySaved"));
+        else toast.error(t(`result.${result.error}`));
       } catch {
-        toast.error(t("notFound"));
+        toast.error(t("result.notFound"));
       }
       router.refresh();
     });
@@ -53,7 +53,7 @@ export function CategoryPicker({
         />
       </div>
       <Button size="sm" disabled={pending || !categoryId} onClick={save}>
-        {t("save")}
+        {t("action.saveCategory")}
       </Button>
     </div>
   );

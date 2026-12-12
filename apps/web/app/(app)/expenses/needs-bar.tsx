@@ -1,7 +1,8 @@
 import { getTranslations } from "next-intl/server";
+import type { ExpenseIssueFilter } from "@/lib/documents";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
 
-export type NeedsFilter = "receipt" | "category" | "vat" | "any";
+export type NeedsFilter = ExpenseIssueFilter;
 
 export const NEEDS_FILTERS: readonly NeedsFilter[] = [
   "any",
@@ -14,35 +15,40 @@ interface NeedsBarProps {
   /** The chosen filter, or null for the plain list. */
   active: NeedsFilter | null;
   counts: Record<NeedsFilter, number>;
+  /** Other list filters to keep when a chip is picked. */
+  carry: { from?: string; to?: string };
 }
 
 /** Filter chips for expenses that still need a receipt, category or VAT. */
-export async function NeedsBar({ active, counts }: NeedsBarProps) {
+export async function NeedsBar({ active, counts, carry }: NeedsBarProps) {
   const t = await getTranslations("expenses.needs");
-  const tList = await getTranslations("expenses");
 
+  const href = (needs?: NeedsFilter) => {
+    const query = new URLSearchParams();
+    if (needs) query.set("needs", needs);
+    if (carry.from) query.set("from", carry.from);
+    if (carry.to) query.set("to", carry.to);
+    const qs = query.toString();
+    return qs ? `/expenses?${qs}` : "/expenses";
+  };
   const items = [
-    { value: "none", label: tList("title"), href: "/expenses" },
+    { value: "none", label: t("all"), href: href() },
     {
       value: "any",
       label: `${t("label")} (${counts.any})`,
-      href: "/expenses?needs=any",
+      href: href("any"),
     },
     {
       value: "receipt",
       label: `${t("receipt")} (${counts.receipt})`,
-      href: "/expenses?needs=receipt",
+      href: href("receipt"),
     },
     {
       value: "category",
       label: `${t("category")} (${counts.category})`,
-      href: "/expenses?needs=category",
+      href: href("category"),
     },
-    {
-      value: "vat",
-      label: `${t("vat")} (${counts.vat})`,
-      href: "/expenses?needs=vat",
-    },
+    { value: "vat", label: `${t("vat")} (${counts.vat})`, href: href("vat") },
   ];
 
   return (

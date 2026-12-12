@@ -271,28 +271,74 @@ test("a file of exactly 10 MiB is added, one byte more is refused", async ({
   await expect(page.getByText("File added.")).toBeVisible({ timeout: 30_000 });
 });
 
-test("the Needs attention chips show a count and filter the list", async ({
+/** The number in a chip such as "Missing VAT (3)". */
+async function chipCount(page: Page, name: string): Promise<number> {
+  const chip = page.getByRole("link", {
+    name: new RegExp(`^${name} \\(\\d+\\)$`),
+  });
+  const text = (await chip.textContent()) ?? "";
+  return Number(/\((\d+)\)/.exec(text)?.[1]);
+}
+
+const visibleRows = (page: Page) =>
+  page.locator('[data-testid="expense-row"]:visible');
+
+test("each Needs attention chip counts exactly the rows its list shows", async ({
   page,
 }) => {
+  for (const [needs, name] of [
+    ["receipt", "Missing receipt"],
+    ["category", "Missing category"],
+    ["vat", "Missing VAT"],
+    ["any", "Needs attention"],
+  ]) {
+    await goReady(page, `/expenses?needs=${needs}`);
+    const count = await chipCount(page, name);
+    expect(count).toBeGreaterThan(0);
+    await expect(visibleRows(page)).toHaveCount(count);
+  }
   await goReady(page, "/expenses?needs=receipt");
   await expect(
-    page.getByRole("link", { name: /^Missing receipt \(\d+\)$/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /^Missing category \(\d+\)$/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /^Missing VAT \(\d+\)$/ }),
-  ).toBeVisible();
-  await expect(
-    page
-      .locator('[data-testid="expense-row"]:visible')
-      .filter({ hasText: SEEDED.duplicate }),
+    visibleRows(page).filter({ hasText: SEEDED.duplicate }),
   ).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: "All", exact: true }),
+  ).toBeVisible();
 
   // An unknown value shows the plain list.
   await goReady(page, "/expenses?needs=nonsense");
   await expect(page.getByRole("columnheader", { name: "Fix" })).toHaveCount(0);
+});
+
+test("a chip keeps the period in the link", async ({ page }) => {
+  await goReady(page, "/expenses?needs=any&from=2031-05-01&to=2031-05-31");
+  await expect(
+    page.getByRole("link", { name: /^Missing VAT \(\d+\)$/ }),
+  ).toHaveAttribute(
+    "href",
+    "/expenses?needs=vat&from=2031-05-01&to=2031-05-31",
+  );
+});
+
+test("an accountant sees the chips and counts but no fix buttons", async ({
+  page,
+  account,
+}) => {
+  await setTestUserRole("accountant", account.email);
+  try {
+    await goReady(page, "/expenses?needs=any");
+    expect(await chipCount(page, "Needs attention")).toBeGreaterThan(0);
+    await expect(visibleRows(page).first()).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Fix" })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("button", { name: "Add file" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Mark as no VAT" }),
+    ).toHaveCount(0);
+  } finally {
+    await setTestUserRole("owner", account.email);
+  }
 });
 
 test("adding a file on the Needs attention list clears the missing receipt row", async ({
@@ -350,12 +396,12 @@ test("marking no VAT takes the expense off the missing VAT list", async ({
   page,
 }) => {
   await goReady(page, "/expenses?needs=vat");
-  const row = page
-    .locator('[data-testid="expense-row"]:visible')
-    .filter({ hasText: SEEDED.noVat });
+  const before = await chipCount(page, "Missing VAT");
+  const row = visibleRows(page).filter({ hasText: SEEDED.noVat });
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: "Mark as no VAT" }).click();
   await expect(row).toHaveCount(0);
+  expect(await chipCount(page, "Missing VAT")).toBe(before - 1);
 });
 
 test("the new expense form refuses a wrong type and a large file with translated text", async ({

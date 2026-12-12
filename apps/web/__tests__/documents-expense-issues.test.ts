@@ -21,9 +21,17 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { confirmNoVat, listExpenseIssues } from "@/lib/documents";
+import { and, eq } from "drizzle-orm";
+import { contacts, expenses } from "@opentab/db/schema";
+import {
+  confirmNoVat,
+  countExpenseIssues,
+  expenseIssueCondition,
+  listExpenseIssueKinds,
+  type ExpenseIssueFilter,
+} from "@/lib/documents";
 
-describe("listExpenseIssues", () => {
+describe("expense issues", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
@@ -64,7 +72,11 @@ describe("listExpenseIssues", () => {
   }
 
   async function expense(
-    overrides: { categoryId?: string | null; taxRate?: string } = {},
+    overrides: {
+      categoryId?: string | null;
+      taxRate?: string;
+      contactId?: string;
+    } = {},
     org = orgId,
   ) {
     n += 1;
@@ -73,6 +85,23 @@ describe("listExpenseIssues", () => {
       supplierInvoiceNumber: `C${n}`,
       ...overrides,
     });
+  }
+
+  /** Ids of one org's expenses that match a filter, taken from SQL. */
+  async function idsFor(org: string, filter: ExpenseIssueFilter) {
+    const rows = await dbHolder.current
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(and(eq(expenses.orgId, org), expenseIssueCondition(org, filter)));
+    return rows.map((r) => r.id);
+  }
+  async function listExpenseIssues(org: string) {
+    const [receipt, category, vat] = await Promise.all([
+      idsFor(org, "receipt"),
+      idsFor(org, "category"),
+      idsFor(org, "vat"),
+    ]);
+    return { receipt, category, vat };
   }
 
   const once = (ids: string[], id: string) =>
@@ -130,5 +159,44 @@ describe("listExpenseIssues", () => {
     expect(theirIssues.receipt).toContain(theirs.id);
     expect(theirIssues.category).toContain(theirs.id);
     expect(theirIssues.vat).toContain(theirs.id);
+  });
+
+  it("counts match the lists, and any counts an expense once", async () => {
+    const e = await expense({ categoryId: null, taxRate: "0.00" });
+    const counts = await countExpenseIssues(orgId);
+    const issues = await listExpenseIssues(orgId);
+    expect(counts.receipt).toBe(issues.receipt.length);
+    expect(counts.category).toBe(issues.category.length);
+    expect(counts.vat).toBe(issues.vat.length);
+    const any = await idsFor(orgId, "any");
+    expect(counts.any).toBe(any.length);
+    expect(once(any, e.id)).toBe(1);
+  });
+
+  it("lists which fixes a page of expenses needs, scoped to the org", async () => {
+    const e = await expense({ categoryId: null });
+    const theirs = await expense({ categoryId: null }, otherOrgId);
+    const kinds = await listExpenseIssueKinds(orgId, [e.id, theirs.id]);
+    expect(kinds[e.id]).toEqual(["receipt", "category"]);
+    expect(kinds[theirs.id]).toBeUndefined();
+    expect(await listExpenseIssueKinds(orgId, [])).toEqual({});
+  });
+
+  it("the VAT filter skips a foreign supplier, keeps a domestic or unknown one", async () => {
+    const [foreign, domestic, unknown] = await dbHolder.current
+      .insert(contacts)
+      .values([
+        { orgId, displayName: "Foreign", countryCode: "DE" },
+        { orgId, displayName: "Local", countryCode: "gr" },
+        { orgId, displayName: "Unknown" },
+      ])
+      .returning();
+    const f = await expense({ taxRate: "0.00", contactId: foreign.id });
+    const d = await expense({ taxRate: "0.00", contactId: domestic.id });
+    const u = await expense({ taxRate: "0.00", contactId: unknown.id });
+    const vat = await idsFor(orgId, "vat");
+    expect(vat).not.toContain(f.id);
+    expect(vat).toContain(d.id);
+    expect(vat).toContain(u.id);
   });
 });

@@ -6,12 +6,16 @@ import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
 import { expenses, expenseCategories } from "@opentab/db/schema";
-import { and, eq, desc, count, inArray, sql } from "drizzle-orm";
-import { listExpenseIssues } from "@/lib/documents";
+import { and, eq, desc, count } from "drizzle-orm";
+import {
+  countExpenseIssues,
+  expenseIssueCondition,
+  listExpenseIssueKinds,
+} from "@/lib/documents";
 import { ExpenseList } from "./expense-list";
 import type { ExpenseFixKind } from "./expense-fixes";
-import type { CategoryOption } from "./category-picker";
-import { NEEDS_FILTERS, NeedsBar, type NeedsFilter } from "./needs-bar";
+import type { CategoryOption } from "../documents/category-picker";
+import { NEEDS_FILTERS, NeedsBar } from "./needs-bar";
 import { activeCategories } from "./active-categories";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -19,6 +23,9 @@ import {
   paginationOffset,
   DEFAULT_PAGE_SIZE,
 } from "@/lib/pagination";
+
+const firstParam = (v: string | string[] | undefined) =>
+  Array.isArray(v) ? v[0] : v;
 
 export default async function ExpensesPage({
   searchParams,
@@ -33,23 +40,11 @@ export default async function ExpensesPage({
   const page = parsePage(params);
   const orgId = session.org.id;
 
-  const issues = await listExpenseIssues(orgId);
-  const idsByFilter: Record<NeedsFilter, string[]> = {
-    ...issues,
-    any: [...new Set([...issues.receipt, ...issues.category, ...issues.vat])],
-  };
-  const counts = Object.fromEntries(
-    NEEDS_FILTERS.map((f) => [f, idsByFilter[f].length]),
-  ) as Record<NeedsFilter, number>;
-  const rawNeeds = Array.isArray(params.needs) ? params.needs[0] : params.needs;
-  const needs = NEEDS_FILTERS.find((f) => f === rawNeeds) ?? null;
+  const counts = await countExpenseIssues(orgId);
+  const needs =
+    NEEDS_FILTERS.find((f) => f === firstParam(params.needs)) ?? null;
   const scope = needs
-    ? and(
-        eq(expenses.orgId, orgId),
-        idsByFilter[needs].length > 0
-          ? inArray(expenses.id, idsByFilter[needs])
-          : sql`false`,
-      )
+    ? and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, needs))
     : eq(expenses.orgId, orgId);
 
   const [allExpenses, [{ total }]] = await Promise.all([
@@ -80,11 +75,15 @@ export default async function ExpensesPage({
     | { kinds: Record<string, ExpenseFixKind[]>; categories: CategoryOption[] }
     | undefined;
   if (needs && session.role !== "accountant") {
+    const issueKinds = await listExpenseIssueKinds(
+      orgId,
+      expenseRows.map((e) => e.id),
+    );
     const shown: ExpenseFixKind[] =
       needs === "any" ? ["receipt", "category", "vat"] : [needs];
     const kinds: Record<string, ExpenseFixKind[]> = {};
     for (const { id } of expenseRows) {
-      kinds[id] = shown.filter((k) => issues[k].includes(id));
+      kinds[id] = shown.filter((k) => issueKinds[id]?.includes(k));
     }
     fix = {
       kinds,
@@ -128,7 +127,11 @@ export default async function ExpensesPage({
         }
       />
       <div className="px-6 py-6">
-        <NeedsBar active={needs} counts={counts} />
+        <NeedsBar
+          active={needs}
+          counts={counts}
+          carry={{ from: firstParam(params.from), to: firstParam(params.to) }}
+        />
         {needs && total === 0 ? (
           <p className="py-12 text-center text-sm text-on-surface-variant">
             {t("needs.empty")}
