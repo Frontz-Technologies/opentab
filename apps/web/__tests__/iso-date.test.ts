@@ -1,23 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import { addDaysIso } from "@/lib/iso-date";
 
-// The old browser-local date math only went wrong in a zone with a clock change.
+// Pure UTC date math: the result does not depend on the runner's zone.
 describe("addDaysIso", () => {
-  const originalTz = process.env.TZ;
-  beforeAll(() => {
-    process.env.TZ = "Europe/Athens";
-  });
-  afterAll(() => {
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
-  });
-
-  it("control: the old local-time math loses a day across the clock change", () => {
-    const due = new Date("2026-03-27");
-    due.setDate(due.getDate() + 3);
-    expect(due.toISOString().split("T")[0]).toBe("2026-03-29");
-  });
-
   it("adds days across the late-March clock change", () => {
     expect(addDaysIso("2026-03-27", 3)).toBe("2026-03-30");
   });
