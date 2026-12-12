@@ -123,6 +123,8 @@ e2e/                    # Playwright end-to-end tests (specs, fixtures.ts, helpe
 
 Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically by description — invoke by name if one does not trigger. How to write or edit one: `.claude/skills/AGENTS.md`.
 
+Some folders carry their own `AGENTS.md` with local rules, read when you work there: `apps/web/lib/country/providers/gr/integrations/mydata/`, `apps/web/app/(app)/settings/integrations/`, `apps/web/lib/mailbox/`.
+
 - `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
 - `checking-changes` — format, lint, typecheck and unit tests before a commit or PR. `.claude/skills/checking-changes/SKILL.md`
 - `debugging-opentab` — manual QA, logs, screenshots, and e2e. `.claude/skills/debugging-opentab/SKILL.md`
