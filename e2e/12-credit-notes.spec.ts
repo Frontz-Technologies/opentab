@@ -147,6 +147,12 @@ test.describe("Credit notes happy path", () => {
     await expect(section.getByText("Sent", { exact: true })).toBeVisible();
     await expect(section.getByText("Credited")).toBeVisible();
     await expect(section.getByText("Open balance")).toBeVisible();
+    // The open balance is below the invoice total once the credit counts.
+    const dd = (label: string) =>
+      section.getByText(label).locator("xpath=following-sibling::dd");
+    expect(await dd("Open balance").innerText()).not.toBe(
+      await dd("Invoice total").innerText(),
+    );
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: /Issue Credit Note/i }),
@@ -172,6 +178,9 @@ test.describe("Credit notes happy path", () => {
     await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
     const section = page.getByRole("region", { name: "Credit notes" });
     await expect(section.getByText("Net amount")).toBeVisible();
+    await expect(
+      section.getByText("Open balance").locator("xpath=following-sibling::dd"),
+    ).toHaveText(/0[.,]00/);
     await expect(section.getByText("Credited")).toBeVisible();
   });
 });

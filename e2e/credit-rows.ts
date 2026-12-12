@@ -38,7 +38,7 @@ export async function seedSentCreditNote(
         (org_id, contact_id, invoice_id, credit_note_number, status,
          issue_date, contact_name, reason, subtotal, tax_amount, total)
       values
-        (${inv.org_id}, ${inv.contact_id}, ${invoiceId}, ${number}, 3,
+        (${inv.org_id}, ${inv.contact_id}, ${invoiceId}, ${number}, 3 /* SENT */,
          '2026-01-15', ${inv.contact_name}, 'return', ${total}, '0.00',
          ${total})`;
   } finally {

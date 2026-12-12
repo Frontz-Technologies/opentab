@@ -9,6 +9,8 @@ import {
 
 const toCents = (amount: string) => Math.round(Number(amount) * 100);
 const fromCents = (cents: number) => (cents / 100).toFixed(2);
+// Same tolerance as the SQL `fullyCredited`; the cap in credit-cap.ts allows
+// none. Change both or neither.
 const TOLERANCE_CENTS = Math.round(Number(FULL_CREDIT_TOLERANCE) * 100);
 
 export interface InvoiceCredit {

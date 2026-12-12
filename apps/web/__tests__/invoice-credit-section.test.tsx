@@ -212,6 +212,10 @@ function intl(node: React.ReactNode) {
   );
 }
 
+/** The amount shown next to a label in the figures list. */
+const figure = (label: string) =>
+  screen.getByText(label).nextElementSibling?.textContent ?? "";
+
 describe("CreditNotesSection", () => {
   const notes = [
     {
@@ -238,7 +242,10 @@ describe("CreditNotesSection", () => {
     expect(screen.getByText("CN-0001")).toBeTruthy();
     expect(screen.getByText("2026-11-20")).toBeTruthy();
     expect(screen.getByText(en.creditNotes.statusSent)).toBeTruthy();
-    expect(screen.getByText(en.invoices.creditOpenBalance)).toBeTruthy();
+    expect(figure(en.invoices.creditCredited)).toMatch(/^€40,00$/);
+    expect(figure(en.invoices.creditNet)).toMatch(/^€84,00$/);
+    expect(figure(en.invoices.creditOpenBalance)).toMatch(/^€84,00$/);
+    expect(screen.getByText("€620,00")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     cleanup();
   });
@@ -255,7 +262,8 @@ describe("CreditNotesSection", () => {
       ),
     );
     expect(screen.getByRole("alert").textContent).toContain("496,00");
-    expect(screen.getAllByText(/0,00/).length).toBeGreaterThan(0);
+    expect(figure(en.invoices.creditOpenBalance)).toMatch(/^€0,00$/);
+    expect(figure(en.invoices.creditNet)).toMatch(/^€0,00$/);
     cleanup();
   });
 
