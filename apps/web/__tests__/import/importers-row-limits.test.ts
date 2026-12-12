@@ -180,3 +180,21 @@ describe("contacts: full name", () => {
     expect(messagesOf(r)).toBe("lastName: name is longer than 255");
   });
 });
+
+describe.each([
+  ["invoices", invoicesImporter, invoiceBase],
+  ["credit notes", creditNotesImporter, creditBase],
+] as const)("%s: new contact values in the preview", (_n, importer, base) => {
+  it("marks a row with a 60-character VAT number failed", () => {
+    const r = run(importer as never, {
+      ...base,
+      contactVatNumber: "1".repeat(60),
+    });
+    expect(r.kind).toBe("blocked");
+    expect(messagesOf(r)).toContain("contactVatNumber");
+  });
+  it("marks a row with a 256-character contact name failed", () => {
+    const r = run(importer as never, { ...base, contactName: "a".repeat(256) });
+    expect(messagesOf(r)).toContain("contactName");
+  });
+});

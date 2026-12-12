@@ -212,6 +212,24 @@ describe("text limits follow the columns", () => {
     },
   );
 
+  // An invoice or credit note creates its contact from these two values.
+  it.each([
+    ["invoice", invoiceRowSchema, invoiceBase],
+    ["credit note", creditNoteRowSchema, creditBase],
+  ])(
+    "%s: contact name and VAT fit the contacts columns",
+    (_n, schema, base) => {
+      const name = lengthOf(contactCols.displayName);
+      const vat = lengthOf(contactCols.vatNumber);
+      const parse = (extra: object) =>
+        schema.safeParse({ ...base, ...extra }).success;
+      expect(parse({ contactName: "a".repeat(name) })).toBe(true);
+      expect(parse({ contactName: "a".repeat(name + 1) })).toBe(false);
+      expect(parse({ contactVatNumber: "1".repeat(vat) })).toBe(true);
+      expect(parse({ contactVatNumber: "1".repeat(vat + 1) })).toBe(false);
+    },
+  );
+
   it("contact email", () => {
     const len = lengthOf(contactCols.email);
     const email = (n: number) =>
