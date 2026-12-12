@@ -6,14 +6,27 @@ import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { db } from "@/lib/db";
 import { expenses, expenseCategories } from "@opentab/db/schema";
-import { eq, desc, count } from "drizzle-orm";
+import { and, eq, desc, count } from "drizzle-orm";
+import {
+  countExpenseIssues,
+  expenseIssueCondition,
+  listExpenseIssueKinds,
+  type ExpenseIssueKind,
+} from "@/lib/documents";
 import { ExpenseList } from "./expense-list";
+import type { CategoryOption } from "../documents/category-picker";
+import { NEEDS_FILTERS, NeedsBar } from "./needs-bar";
+import { activeCategories } from "./active-categories";
 import { Pagination } from "@/components/ui/pagination";
 import {
   parsePage,
+  clampPage,
   paginationOffset,
   DEFAULT_PAGE_SIZE,
 } from "@/lib/pagination";
+
+const firstParam = (v: string | string[] | undefined) =>
+  Array.isArray(v) ? v[0] : v;
 
 export default async function ExpensesPage({
   searchParams,
@@ -25,33 +38,61 @@ export default async function ExpensesPage({
 
   const t = await getTranslations("expenses");
   const params = await searchParams;
-  const page = parsePage(params);
+  const orgId = session.org.id;
 
-  const [allExpenses, [{ total }]] = await Promise.all([
-    db
-      .select({
-        expense: expenses,
-        categoryName: expenseCategories.name,
-      })
-      .from(expenses)
-      .leftJoin(
-        expenseCategories,
-        eq(expenseCategories.id, expenses.categoryId),
-      )
-      .where(eq(expenses.orgId, session.org.id))
-      .orderBy(desc(expenses.createdAt))
-      .limit(DEFAULT_PAGE_SIZE)
-      .offset(paginationOffset(page)),
-    db
-      .select({ total: count() })
-      .from(expenses)
-      .where(eq(expenses.orgId, session.org.id)),
+  const needs =
+    NEEDS_FILTERS.find((f) => f === firstParam(params.needs)) ?? null;
+  const scope = needs
+    ? and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, needs))
+    : eq(expenses.orgId, orgId);
+
+  const [[{ total }], counts] = await Promise.all([
+    db.select({ total: count() }).from(expenses).where(scope),
+    countExpenseIssues(orgId),
   ]);
+  // A fix can empty the last page: show the last page that still has rows.
+  const page = clampPage(parsePage(params), total);
+
+  const allExpenses = await db
+    .select({
+      expense: expenses,
+      categoryName: expenseCategories.name,
+    })
+    .from(expenses)
+    .leftJoin(expenseCategories, eq(expenseCategories.id, expenses.categoryId))
+    .where(scope)
+    .orderBy(desc(expenses.createdAt))
+    .limit(DEFAULT_PAGE_SIZE)
+    .offset(paginationOffset(page));
 
   const expenseRows = allExpenses.map(({ expense, categoryName }) => ({
     ...expense,
     categoryName,
   }));
+
+  // Fix buttons only on a filtered list, and never for an accountant.
+  let fix:
+    | {
+        kinds: Record<string, ExpenseIssueKind[]>;
+        categories: CategoryOption[];
+      }
+    | undefined;
+  if (needs && session.role !== "accountant") {
+    const issueKinds = await listExpenseIssueKinds(
+      orgId,
+      expenseRows.map((e) => e.id),
+    );
+    const shown: ExpenseIssueKind[] =
+      needs === "any" ? ["receipt", "category", "vat"] : [needs];
+    const kinds: Record<string, ExpenseIssueKind[]> = {};
+    for (const { id } of expenseRows) {
+      kinds[id] = shown.filter((k) => issueKinds[id]?.includes(k));
+    }
+    fix = {
+      kinds,
+      categories: await activeCategories(orgId, session.org.countryCode),
+    };
+  }
 
   return (
     <>
@@ -89,10 +130,22 @@ export default async function ExpensesPage({
         }
       />
       <div className="px-6 py-6">
-        <ExpenseList
-          expenses={expenseRows}
-          baseCurrency={session.org.defaultCurrency}
+        <NeedsBar
+          active={needs}
+          counts={counts}
+          carry={{ from: firstParam(params.from), to: firstParam(params.to) }}
         />
+        {needs && total === 0 ? (
+          <p className="py-12 text-center text-sm text-on-surface-variant">
+            {t("needs.empty")}
+          </p>
+        ) : (
+          <ExpenseList
+            expenses={expenseRows}
+            baseCurrency={session.org.defaultCurrency}
+            fix={fix}
+          />
+        )}
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}

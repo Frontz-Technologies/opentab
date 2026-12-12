@@ -28,7 +28,7 @@ export const REVENUE_CREDIT_NOTE_STATUSES = [
   CREDIT_NOTE_STATUS.SENT,
 ] as const;
 
-/** Invoice statuses counted as unpaid, together with `balance > 0`. */
+/** Invoice statuses counted as unpaid, together with an open balance above zero. */
 export const OUTSTANDING_INVOICE_STATUSES = UNPAID_INVOICE_STATUSES;
 
 const INVOICE_STATUS_NAMES = {
@@ -65,14 +65,18 @@ export type ReportBasis = {
   dateField: "issue_date" | "due_date" | "expense_date";
   /**
    * `net_excl_vat` sums `total - tax_amount`; `gross_incl_vat` sums `total`
-   * (`balance` for unpaid invoices).
+   * (the open balance for unpaid invoices).
    */
   amounts: "gross_incl_vat" | "net_excl_vat";
   /** Invoice statuses counted, by name. */
   statuses: string[];
-  /** Whether credit notes are subtracted (`negative_expenses`: supplier credit notes are expenses below zero). */
-  creditNotes: "netted" | "not_applied" | "negative_expenses";
-  /** Credit note statuses subtracted, by name (empty when not applied). */
+  /**
+   * How credit notes count: `netted` subtracts them from the total,
+   * `reduce_balance` takes them off each invoice's open balance (never below
+   * zero), `negative_expenses`: supplier credit notes are expenses below zero.
+   */
+  creditNotes: "netted" | "reduce_balance" | "negative_expenses";
+  /** Credit note statuses that count, by name. */
   creditNoteStatuses: string[];
   /** How foreign-currency documents reach the base currency. */
   conversion: "exchange_rate_stored_on_each_document";
@@ -92,15 +96,15 @@ export const REVENUE_BASIS: ReportBasis = {
 };
 
 /**
- * Basis of `getOutstanding` and the unpaid-invoice queries (`balance`).
+ * Basis of `getOutstanding` and the unpaid-invoice queries (open balance).
  * Outstanding stays with VAT: it is the amount the client still has to pay.
  */
 export const OUTSTANDING_BASIS: ReportBasis = {
   dateField: "due_date",
   amounts: "gross_incl_vat",
   statuses: invoiceStatusNames(OUTSTANDING_INVOICE_STATUSES),
-  creditNotes: "not_applied",
-  creditNoteStatuses: [],
+  creditNotes: "reduce_balance",
+  creditNoteStatuses: creditNoteStatusNames(REVENUE_CREDIT_NOTE_STATUSES),
   conversion: "exchange_rate_stored_on_each_document",
 };
 
@@ -130,6 +134,6 @@ export function describeBasis(basis: ReportBasis): string {
       ? `credit notes (${basis.creditNoteStatuses.join(", ")}) are subtracted; a cancelled invoice counts only when credit notes credit it in full`
       : basis.creditNotes === "negative_expenses"
         ? "supplier credit notes are expenses with negative amounts and are subtracted"
-        : "credit notes are not applied";
+        : `credit notes (${basis.creditNoteStatuses.join(", ")}) reduce each invoice's open balance, never below zero; a fully credited invoice is not listed`;
   return `Amounts are ${amounts}; ${basis.statuses.length > 0 ? `counted invoice statuses: ${basis.statuses.join(", ")}; ` : ""}dated by ${basis.dateField}; ${credits}.`;
 }

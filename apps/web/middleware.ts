@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isSharePath, SHARE_HEADERS } from "@/lib/share-paths";
+// Deep import on purpose: the `index.ts` would pull the logger (and its
+// dynamic Sentry import) into the edge bundle.
+import {
+  prepareTrace,
+  TRACE_RESPONSE_HEADER,
+} from "@/lib/logging/trace-headers";
 
 const publicPaths = [
   "/login",
@@ -22,8 +28,8 @@ function isPublicPath(pathname: string): boolean {
 }
 
 /** The consent page must not be shown inside another site's frame. */
-function frameBlocked(pathname: string): NextResponse {
-  const res = NextResponse.next();
+function frameBlocked(pathname: string, requestHeaders: Headers): NextResponse {
+  const res = NextResponse.next({ request: { headers: requestHeaders } });
   if (pathname === "/consent") {
     res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     res.headers.set("X-Frame-Options", "DENY");
@@ -32,13 +38,23 @@ function frameBlocked(pathname: string): NextResponse {
 }
 
 export function middleware(request: NextRequest) {
+  const { requestHeaders, traceId } = prepareTrace(request.headers);
+  const response = route(request, requestHeaders);
+  response.headers.set(TRACE_RESPONSE_HEADER, traceId);
+  return response;
+}
+
+/** Picks the response for the request; `middleware` then sets `x-trace-id` on it. */
+function route(request: NextRequest, requestHeaders: Headers): NextResponse {
   const { pathname } = request.nextUrl;
+  const next = () =>
+    NextResponse.next({ request: { headers: requestHeaders } });
 
   // The accountant share link is public by design and protected by its own
   // token, password and cookie. It is matched exactly, before any prefix
   // list, and always carries the no-referrer, no-store and CSP headers.
   if (isSharePath(pathname)) {
-    const response = NextResponse.next();
+    const response = next();
     for (const [name, value] of Object.entries(SHARE_HEADERS)) {
       response.headers.set(name, value);
     }
@@ -46,7 +62,7 @@ export function middleware(request: NextRequest) {
   }
 
   if (isPublicPath(pathname)) {
-    return NextResponse.next();
+    return next();
   }
 
   // A dot normally means a static file and skips the session check. Nothing
@@ -57,7 +73,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/favicon") ||
     (pathname.includes(".") && !underShare)
   ) {
-    return NextResponse.next();
+    return next();
   }
 
   const sessionCookie =
@@ -77,7 +93,7 @@ export function middleware(request: NextRequest) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  return frameBlocked(pathname);
+  return frameBlocked(pathname, requestHeaders);
 }
 
 export const config = {
