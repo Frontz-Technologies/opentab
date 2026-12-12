@@ -106,6 +106,7 @@ export function ExpenseList({ expenses, baseCurrency, fix }: ExpenseListProps) {
                     return (
                       <tr
                         key={expense.id}
+                        data-testid="expense-row"
                         className="border-b border-on-surface/5 hover:bg-surface-container-low transition-colors cursor-pointer"
                         onClick={() => router.push(`/expenses/${expense.id}`)}
                       >
@@ -152,6 +153,7 @@ export function ExpenseList({ expenses, baseCurrency, fix }: ExpenseListProps) {
               return (
                 <div
                   key={expense.id}
+                  data-testid="expense-row"
                   className="bg-surface-container rounded-xl"
                 >
                   <Link

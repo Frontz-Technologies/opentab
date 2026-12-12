@@ -285,7 +285,9 @@ test("the Needs attention chips show a count and filter the list", async ({
     page.getByRole("link", { name: /^Missing VAT \(\d+\)$/ }),
   ).toBeVisible();
   await expect(
-    page.locator("tr").filter({ hasText: SEEDED.duplicate }),
+    page
+      .locator('[data-testid="expense-row"]:visible')
+      .filter({ hasText: SEEDED.duplicate }),
   ).toHaveCount(1);
 
   // An unknown value shows the plain list.
@@ -298,7 +300,7 @@ test("adding a file on the Needs attention list clears the missing receipt row",
 }) => {
   await goReady(page, "/expenses?needs=receipt");
   const addButtons = page
-    .locator("tr")
+    .locator('[data-testid="expense-row"]:visible')
     .filter({ hasText: SEEDED.duplicate })
     .getByRole("button", { name: "Add file" });
   await expect(addButtons).toHaveCount(1);
@@ -319,7 +321,9 @@ test("choosing a category on the Needs attention list clears the missing categor
   page,
 }) => {
   await goReady(page, "/expenses?needs=category");
-  const rows = page.locator("tr").filter({ hasText: SEEDED.cancelled });
+  const rows = page
+    .locator('[data-testid="expense-row"]:visible')
+    .filter({ hasText: SEEDED.cancelled });
   const picker = rows.locator('button[aria-haspopup="listbox"]');
   await expect(picker).toHaveCount(1);
 
@@ -334,7 +338,7 @@ test("the missing VAT row has an Edit button that opens the form", async ({
 }) => {
   await goReady(page, "/expenses?needs=vat");
   await page
-    .locator("tr")
+    .locator('[data-testid="expense-row"]:visible')
     .filter({ hasText: SEEDED.noVat })
     .getByRole("link", { name: "Edit" })
     .first()
@@ -346,7 +350,9 @@ test("marking no VAT takes the expense off the missing VAT list", async ({
   page,
 }) => {
   await goReady(page, "/expenses?needs=vat");
-  const row = page.locator("tr").filter({ hasText: SEEDED.noVat });
+  const row = page
+    .locator('[data-testid="expense-row"]:visible')
+    .filter({ hasText: SEEDED.noVat });
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: "Mark as no VAT" }).click();
   await expect(row).toHaveCount(0);
