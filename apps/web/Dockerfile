@@ -34,6 +34,12 @@ COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=deps /app/packages ./packages
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# Client flags inlined by `next build`. Empty for the release image; the PR
+# image workflow sets them. Public flags, not secrets.
+ARG NEXT_PUBLIC_FEATURE_AI_CHAT=
+ARG NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=
+ENV NEXT_PUBLIC_FEATURE_AI_CHAT=$NEXT_PUBLIC_FEATURE_AI_CHAT
+ENV NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED=$NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED
 RUN pnpm --filter @opentab/web build
 
 # --- Runner stage ---
