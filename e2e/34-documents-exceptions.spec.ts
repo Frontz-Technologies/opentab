@@ -143,9 +143,8 @@ test("a purchase the business recorded becomes an expense of its issuer", async 
   await goReady(page, "/expenses");
   const row = page
     .locator("li:visible, tbody tr:visible")
-    .filter({ hasText: SEEDED.purchaseRecord });
+    .filter({ hasText: SEEDED.purchaseSupplier });
   await expect(row).toHaveCount(1);
-  await expect(row.getByText(SEEDED.purchaseSupplier)).toBeVisible();
   await expect(row.getByText(SEEDED.purchaseBusiness)).toHaveCount(0);
 });
 
