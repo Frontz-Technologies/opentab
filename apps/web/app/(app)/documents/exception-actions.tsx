@@ -72,7 +72,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           router.push(`/expenses/${outcome.expenseId}/edit`);
         }
       } else if (outcome.error === "unsupported" && outcome.reason) {
-        toast.error(t(`notDraftable.${outcome.reason}`));
+        // A duplicate found is a warning for the user to decide, not a failure.
+        const show =
+          outcome.reason === "duplicate_found" ? toast.warning : toast.error;
+        show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));
       } else if (outcome.error === "unsupported") {

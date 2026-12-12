@@ -22,6 +22,7 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
+import { purchaseSupplier } from "./purchase";
 import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -177,8 +178,12 @@ async function overwriteWithSourceTotal(
         eq(inboundDocuments.orgId, orgId),
       ),
     );
-  // Only a document from the tax office may overwrite the amounts.
-  if (doc?.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED || !doc.amount) {
+  // Only a document from the tax office may overwrite the amounts: a received
+  // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
+  const fromTaxOffice =
+    doc?.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+    (doc !== undefined && (await purchaseSupplier(doc)) !== null);
+  if (!doc || !fromTaxOffice || !doc.amount) {
     return { kind: "unsupported" };
   }
 
@@ -321,7 +326,9 @@ export type ConfirmNoVatResult =
 
 /**
  * Opens an `amount_mismatch` flag for a drafted expense whose total cannot
- * follow the source document, so the user checks it on the to-do list. A flag
+ * follow the source document (or, with no expense, for a document that is not
+ * drafted at all), so the user checks it on the to-do list. Returns the new
+ * flag's id, or undefined when one exists. A flag
  * of this kind for the same source row, open or already handled, is never
  * raised twice. Meant to run in the same transaction as the draft.
  */
@@ -329,12 +336,12 @@ export async function raiseAmountMismatch(
   tx: Tx,
   orgId: string,
   target: {
-    expenseId: string;
+    expenseId: string | null;
     inboundDocumentId: string;
     documentAmount: string;
-    canonicalAmount: string;
+    canonicalAmount: string | null;
   },
-): Promise<void> {
+): Promise<string | undefined> {
   const [existing] = await tx
     .select({ id: documentFlags.id })
     .from(documentFlags)
@@ -346,17 +353,21 @@ export async function raiseAmountMismatch(
       ),
     )
     .limit(1);
-  if (existing) return;
-  await tx.insert(documentFlags).values({
-    orgId,
-    kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-    expenseId: target.expenseId,
-    inboundDocumentId: target.inboundDocumentId,
-    detailJson: {
-      documentAmount: target.documentAmount,
-      canonicalAmount: target.canonicalAmount,
-    },
-  });
+  if (existing) return undefined;
+  const [flag] = await tx
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      expenseId: target.expenseId,
+      inboundDocumentId: target.inboundDocumentId,
+      detailJson: {
+        documentAmount: target.documentAmount,
+        canonicalAmount: target.canonicalAmount,
+      },
+    })
+    .returning({ id: documentFlags.id });
+  return flag?.id;
 }
 
 /**

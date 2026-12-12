@@ -1,3 +1,4 @@
+import { purchaseVatRule } from "./document-policy";
 import { fromCents, toCents } from "./money-cents";
 import type { ParsedInvoice } from "./types";
 
@@ -63,15 +64,19 @@ function cleanText(value: string, max: number): string {
 /**
  * Maps one parsed invoice to a source record. For a received document the
  * counterparty is the issuer; for a transmitted one it is the counterpart,
- * or none (a retail receipt has no counterpart). The full breakdown (net,
+ * or none (a retail receipt has no counterpart). A transmitted purchase (the
+ * business is the buyer: 13.x, 14.x, 16.1) names its issuer, the supplier. The full breakdown (net,
  * VAT, withheld) stays in `rawPayload`.
  */
 export function toSourceRecord(
   invoice: ParsedInvoice,
   direction: MydataDirection,
 ): MydataSourceRecord {
-  const party = direction === "received" ? invoice.issuer : invoice.counterpart;
   const header = invoice.invoiceHeader;
+  const purchase =
+    direction === "transmitted" && purchaseVatRule(header.invoiceType) !== null;
+  const party =
+    direction === "received" || purchase ? invoice.issuer : invoice.counterpart;
   const documentNumber = cleanText(
     [header.series, header.aa]
       .map((part) => part.trim())

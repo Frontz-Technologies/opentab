@@ -24,6 +24,7 @@ import {
   failureCode,
 } from "./record-dispatch";
 import { fillMissingVat } from "./fill-vat";
+import { repairPurchaseSuppliers } from "./purchase-repair";
 import { buildReceivedExpense, payloadAsInvoice } from "./received-builder";
 import { repairableRows } from "./repair-filter";
 
@@ -66,6 +67,8 @@ export async function completeUnfinished(
   direction: MydataDirection = "received",
 ): Promise<MydataCursor> {
   const received = direction === "received";
+  // Rows stored before purchases were understood name the business as supplier.
+  if (!received) await repairPurchaseSuppliers(orgId);
   const rows = await db
     .select()
     .from(inboundDocuments)

@@ -5,6 +5,7 @@ import {
   IGNORE_REASON,
   creditInvoiceTypes,
   purchaseInvoiceTypes,
+  purchaseVatRule,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/document-policy";
 import { CREDIT_NOTE_TYPES } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
 
@@ -42,22 +43,8 @@ describe("documentPolicy", () => {
     }
   });
 
-  it("leaves 13.x, 14.x, 15.1 and 16.1 for the user, never drafted", () => {
-    const types = [
-      "13.1",
-      "13.2",
-      "13.3",
-      "13.4",
-      "13.30",
-      "14.1",
-      "14.2",
-      "14.3",
-      "14.4",
-      "14.5",
-      "14.30",
-      "15.1",
-      "16.1",
-    ];
+  it("leaves 14.5 and 15.1 for the user, never drafted", () => {
+    const types = ["14.5", "15.1"];
     for (const t of types) {
       for (const d of ["received", "issued"] as const) {
         expect(documentPolicy(t, d)).toMatchObject({
@@ -157,14 +144,40 @@ describe("purchase types", () => {
     );
   });
 
-  it("changes nothing for the sync: purchases stay unmatched, credit types stay credit", () => {
+  it("a transmitted purchase is an expense; received, it stays unmatched; credit types stay credit", () => {
     for (const t of purchaseInvoiceTypes()) {
-      const expected = ["13.31", "14.31"].includes(t)
-        ? { action: "credit", kind: "credit_note" }
-        : { action: "unmatched", manualOnly: true };
+      const credit = ["13.31", "14.31"].includes(t);
       for (const d of ["received", "issued"] as const) {
-        expect(documentPolicy(t, d)).toMatchObject(expected);
+        expect(documentPolicy(t, d)).toMatchObject(
+          credit
+            ? { action: "credit", kind: "credit_note" }
+            : d === "issued"
+              ? { action: "expense", manualOnly: false }
+              : { action: "unmatched", manualOnly: true },
+        );
       }
+    }
+  });
+
+  it("gives each purchase type its VAT rule and no other type one", () => {
+    const rule = (t: string) => purchaseVatRule(t);
+    for (const t of ["14.1", "14.2", "14.3", "14.4", "14.31"]) {
+      expect(rule(t)).toBe("reverse_charge");
+    }
+    for (const t of [
+      "13.1",
+      "13.2",
+      "13.3",
+      "13.4",
+      "13.30",
+      "13.31",
+      "14.30",
+    ]) {
+      expect(rule(t)).toBe("issuer_country");
+    }
+    expect(rule("16.1")).toBe("as_received");
+    for (const t of ["1.1", "2.1", "5.1", "11.1", "14.5", "15.1", "nope"]) {
+      expect(rule(t)).toBeNull();
     }
   });
 });

@@ -147,6 +147,26 @@ test("a received record becomes an expense once", async () => {
   await expect(listed(SEEDED.receivedRecord)).toHaveCount(1);
 });
 
+test("a purchase the business recorded becomes an expense of its issuer", async () => {
+  await goReady(page, todo);
+  const group = "Unprocessed source record";
+  await expect(
+    cardIn(group, SEEDED.purchaseRecord).getByText(SEEDED.purchaseSupplier),
+  ).toBeVisible();
+  await expect(
+    cardIn(group, SEEDED.purchaseRecord).getByText(SEEDED.purchaseBusiness),
+  ).toHaveCount(0);
+  await cardIn(group, SEEDED.purchaseRecord)
+    .getByRole("button", { name: "Create expense" })
+    .click();
+  await expect(cardIn(group, SEEDED.purchaseRecord)).toHaveCount(0);
+  await goReady(page, all);
+  const row = listed(SEEDED.purchaseRecord);
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText(SEEDED.purchaseSupplier)).toBeVisible();
+  await expect(row.getByText(SEEDED.purchaseBusiness)).toHaveCount(0);
+});
+
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {
   await goReady(page, todo);
   for (const number of [

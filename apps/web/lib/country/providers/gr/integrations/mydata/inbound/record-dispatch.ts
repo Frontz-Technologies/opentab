@@ -25,6 +25,7 @@ import {
   buildableCreditTypes,
   documentPolicy,
   IGNORE_REASON,
+  purchaseVatRule,
   type PolicyResult,
 } from "./document-policy";
 import { buildExternalCreditNote } from "./credit-builder";
@@ -259,12 +260,15 @@ function hasCancellableTarget(
   return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
 }
 
-/** The policy action that becomes a record: the direction's, or `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4), in either direction. */
+/** The policy action that becomes a record: the direction's, `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4; also 13.31 and 14.31 when transmitted), or `expense` for a transmitted purchase. */
 export function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
   invoiceType: string,
 ): PolicyResult["action"] {
+  if (direction === "transmitted" && purchaseVatRule(invoiceType)) {
+    return policy.action;
+  }
   const buildsCredit =
     policy.action === "credit" && buildableCreditTypes().includes(invoiceType);
   return buildsCredit ? "credit" : createsAction(direction);

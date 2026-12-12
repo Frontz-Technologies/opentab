@@ -324,7 +324,7 @@ describe("runMydataSync", () => {
       counts: emptyCounts(),
     };
     await dispatchInvoice(ctx, inv(7, { type: "5.1" }));
-    await dispatchInvoice(ctx, inv(8, { type: "13.31" }));
+    await dispatchInvoice(ctx, inv(8, { type: "8.5" }));
     const stored = await rows();
     const own = stored.find((r) => r.externalRef === mark(7))!;
     const other = stored.find((r) => r.externalRef === mark(8))!;
