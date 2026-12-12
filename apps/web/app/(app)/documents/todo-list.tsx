@@ -22,6 +22,7 @@ function mismatchLine(
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
   if (!row.expenseId) return t("todo.noExpenseReverseCharge");
+  if (row.needsPerson) return t("todo.reverseChargeVat");
   const show = (key: "yourAmount" | "sourceAmount", value: string | null) =>
     value
       ? t(`todo.${key}`, {

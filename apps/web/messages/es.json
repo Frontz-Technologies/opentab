@@ -1310,6 +1310,7 @@
       },
       "sourceAmount": "Origen: {amount}",
       "noExpenseReverseCharge": "No se creó ningún gasto: el IVA de un documento con inversión del sujeto pasivo no se registra.",
+      "reverseChargeVat": "El IVA de un documento con inversión del sujeto pasivo no se registra. Revise el IVA de su gasto.",
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."

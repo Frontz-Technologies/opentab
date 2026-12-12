@@ -187,6 +187,9 @@ test("a flag with no expense says why and can only be marked as done", async () 
 test("use-source is not offered where the server would refuse it", async () => {
   await goReady(page, todo);
   const row = card(SEEDED.reverseChargeMatched);
+  await expect(
+    row.getByText(/reverse-charge document is not booked/),
+  ).toBeVisible();
   await expect(row.getByRole("button", { name: "Keep mine" })).toBeVisible();
   await expect(
     row.getByRole("button", { name: "Use myDATA values" }),

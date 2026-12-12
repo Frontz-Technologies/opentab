@@ -32,7 +32,7 @@ import {
   type MatchTarget,
 } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
-import { purchaseSupplier } from "./purchase";
+import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
 import {
   SOURCE_RECORD_KIND,
@@ -400,6 +400,8 @@ export async function settleStoredRow(
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options, purchase);
   }
+  const flagged = purchase ? await flagForPerson(row, options) : null;
+  if (flagged) return flagged;
 
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
@@ -465,6 +467,19 @@ export async function settleStoredRow(
     return buildIssued(row, options);
   }
   return draftReceived(orgId, row, options);
+}
+
+/**
+ * A reverse-charge purchase that carries VAT is never linked to an expense (it
+ * may book the VAT wrongly): the builder flags it for a person instead.
+ */
+async function flagForPerson(
+  row: StoredRow,
+  options: IngestOptions,
+): Promise<IngestOutcome | null> {
+  if (!options.build || options.manualOnly) return null;
+  if (!(await purchaseNeedsPerson(row))) return null;
+  return builtOutcome(row.id, await options.build(row));
 }
 
 /** A sale the tax office holds: built as an external invoice, in euro only. */
