@@ -45,6 +45,20 @@ export interface ExceptionActionsProps {
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
+/**
+ * A transmitted record only has an expense to overwrite when it is a purchase
+ * (a sale is matched with invoices); the server checks it too.
+ */
+function canUseSource(
+  recordSource: string | null | undefined,
+  expenseId: string | null | undefined,
+): boolean {
+  return (
+    recordSource === "mydata_received" ||
+    (recordSource === "mydata_transmitted" && !!expenseId)
+  );
+}
+
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const router = useRouter();
@@ -93,12 +107,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      // A transmitted record only has an expense to overwrite when it is a
-      // purchase (a sale is matched with invoices); the server checks it too.
-      if (
-        props.recordSource === "mydata_received" ||
-        (props.recordSource === "mydata_transmitted" && expenseId)
-      ) {
+      if (canUseSource(props.recordSource, expenseId)) {
         buttons.push({
           label: t("action.useSource"),
           onClick: () => run(() => applySourceValues(flagId), t("result.done")),
