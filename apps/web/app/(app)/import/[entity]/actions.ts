@@ -28,6 +28,7 @@ import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
+import type { AmountMessages } from "@/lib/import/core/amount";
 import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
 import {
   getAiColumnMatches,
@@ -123,6 +124,23 @@ const TABLE_BY_ENTITY: Record<string, PgTable> = {
   invoices,
   "credit-notes": creditNotes,
 };
+
+// The texts for an amount, a line total or a name that a row cannot hold.
+function amountMessages(
+  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
+): AmountMessages {
+  return {
+    missing: (field) => t("errorAmountMissing", { field }),
+    unreadable: (field, value, decimals) =>
+      t("errorAmountUnreadable", { field, value, decimals }),
+    ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
+    tooHigh: (field, value, max) =>
+      t("errorAmountTooHigh", { field, value, max }),
+    lineTotalTooHigh: (value, max) =>
+      t("errorLineTotalTooHigh", { value, max }),
+    nameTooLong: (max) => t("errorNameTooLong", { max }),
+  };
+}
 
 function buildInsertForEntity(entityKey: string, orgId: string) {
   switch (entityKey) {
@@ -316,17 +334,7 @@ export async function commitImport(args: CommitArgs) {
     importer,
     orgId,
     numberFormat,
-    {
-      missing: (field) => t("errorAmountMissing", { field }),
-      unreadable: (field, value, decimals) =>
-        t("errorAmountUnreadable", { field, value, decimals }),
-      ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
-      tooHigh: (field, value, max) =>
-        t("errorAmountTooHigh", { field, value, max }),
-      lineTotalTooHigh: (value, max) =>
-        t("errorLineTotalTooHigh", { value, max }),
-      nameTooLong: (max) => t("errorNameTooLong", { max }),
-    },
+    amountMessages(t),
   );
 
   // A numbered invoice or credit note is imported whole or not at all, and a
