@@ -22,7 +22,9 @@ import {
 import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { createCreditNote } from "../actions";
+import { creditRefusalMessage } from "../credit-refusal";
 
 interface ContactRow {
   id: string;
@@ -63,6 +65,7 @@ export function CreditNoteForm({
   prefilledInvoice,
 }: CreditNoteFormProps) {
   const t = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -73,7 +76,9 @@ export function CreditNoteForm({
   const [issueDate, setIssueDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
-  const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
+  const [currencyCode, setCurrencyCode] = useState(
+    prefilledInvoice?.currencyCode ?? defaultCurrency,
+  );
   const [reason, setReason] = useState<string>(CREDIT_NOTE_REASON.RETURN);
   const [reasonNote, setReasonNote] = useState("");
   const [items, setItems] = useState<LineItem[]>([newLine(0)]);
@@ -145,6 +150,9 @@ export function CreditNoteForm({
     startTransition(async () => {
       try {
         const result = await createCreditNote(formData);
+        const refusal = result.success
+          ? null
+          : creditRefusalMessage(t, result.error, currencyCode, numberFormat);
         if (result.success && result.creditNote) {
           toast.success(t("created"));
           router.push(`/credit-notes/${result.creditNote.id}`);
@@ -156,6 +164,8 @@ export function CreditNoteForm({
           result.error._?.includes(EXTERNAL_INVOICE_CODE)
         ) {
           toast.error(tCommon("externalInvoiceRefused"));
+        } else if (refusal) {
+          toast.error(refusal);
         } else {
           toast.error(t("validationFailed"));
         }
@@ -201,6 +211,7 @@ export function CreditNoteForm({
             <Select
               value={contactId || undefined}
               onValueChange={(v) => setContactId(v)}
+              disabled={!!prefilledInvoice}
             >
               <SelectTrigger id="cn-contactId" className="w-full">
                 <SelectValue placeholder={t("selectClient")} />

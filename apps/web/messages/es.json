@@ -1097,6 +1097,12 @@
     "reasonNotePlaceholder": "Explicación opcional",
     "creditsInvoice": "Acredita la factura",
     "creditingInvoice": "Acreditando factura",
+    "creditErrors": {
+      "CREDIT_EXCEEDS_INVOICE": "Las notas de crédito de esta factura superarían su total. Aún puede acreditar hasta {amount}.",
+      "CREDIT_CLIENT_MISMATCH": "Una nota de crédito debe ser del mismo cliente que su factura.",
+      "CREDIT_CURRENCY_MISMATCH": "Una nota de crédito debe usar la misma moneda que su factura.",
+      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo."
+    },
     "lineItems": "Líneas",
     "itemName": "Concepto",
     "quantity": "Cantidad",
@@ -1820,6 +1826,9 @@
     "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
+    "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
+    "errorDocumentTooLong": "{number}: no se importó porque tiene más de {max} filas",
+    "errorContactNotCreated": "no se pudo crear este contacto, así que la fila no se importó",
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",

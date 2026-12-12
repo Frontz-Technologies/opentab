@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
+import { todayForSession } from "@/lib/tool-catalogue";
 import {
   quotes,
   quoteItems,
@@ -471,7 +472,7 @@ export async function convertToInvoice(id: string) {
       orgId: session.org.id,
       contactId: quote.contactId,
       invoiceNumber: null,
-      issueDate: new Date().toISOString().split("T")[0],
+      issueDate: await todayForSession(session),
       currencyCode: quote.currencyCode,
       exchangeRate: quote.exchangeRate,
       usesInclusiveTax: quote.usesInclusiveTax,
