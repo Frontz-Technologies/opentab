@@ -15,9 +15,26 @@ describe("attachmentDisposition", () => {
     expect(result).toMatch(/^[\x20-\x7e]*$/);
   });
 
-  it("neutralises CR/LF and quotes in hostile filenames", () => {
+  it("adds filename* for Latin-1 names so the header stays ASCII", () => {
+    const result = attachmentDisposition("FAC-Ñ.pdf");
+    expect(result).toBe(
+      "attachment; filename=\"FAC-?.pdf\"; filename*=UTF-8''FAC-%C3%91.pdf",
+    );
+  });
+
+  it("replaces slashes and backslashes instead of dropping the prefix", () => {
+    expect(attachmentDisposition("INV-2026/0001.pdf")).toBe(
+      'attachment; filename="INV-2026-0001.pdf"',
+    );
+    expect(attachmentDisposition("INV-2026\\0001.pdf")).toBe(
+      'attachment; filename="INV-2026-0001.pdf"',
+    );
+  });
+
+  it("neutralises CR/LF and escapes quotes in hostile filenames", () => {
     const result = attachmentDisposition('a"b\r\nSet-Cookie: x=1.pdf');
     expect(result).not.toMatch(/[\r\n]/);
+    expect(result).toContain('filename="a\\"b');
     expect(result).toContain("filename*=UTF-8''");
   });
 });
