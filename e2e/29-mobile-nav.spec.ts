@@ -3,6 +3,7 @@
 // CI runs desktop chromium only, so each test sets a phone viewport itself.
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, goReady, reloadHydrated } from "./fixtures";
+import { expectNoHorizontalOverflow } from "./helpers";
 
 type Box = { x: number; y: number; width: number; height: number };
 const PHONES = [
@@ -123,6 +124,7 @@ test.describe("Mobile bottom nav", () => {
             ),
           )
           .toBe(true);
+        await expectNoHorizontalOverflow(page);
         // Bottom edge of the lowest visible leaf element in the page content.
         const contentBottom = await page.evaluate(() => {
           const main = document.querySelector("main");
