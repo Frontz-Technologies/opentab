@@ -54,6 +54,20 @@ export function lineAmounts(line: {
   return { tax, total: net + tax };
 }
 
+// Marks an expense whose tax is more than its total. The validator swaps it
+// for the translated text.
+export const TAX_EXCEEDS_TOTAL = "tax-exceeds-total";
+
+// Net of a gross total: total minus tax, in whole cents ("124" and "24" give
+// "100.00"). Null when the tax is more than the total or a value is not an
+// amount. Never above the total, so it fits wherever the total does.
+export function netFromTotal(total: string, tax: string): string | null {
+  const t = scaled(total, 2);
+  const x = scaled(tax, 2);
+  if (t === null || x === null || x > t) return null;
+  return centsText(t - x);
+}
+
 export const MONEY_MAX_CENTS = BigInt(Math.round(MONEY_MAX * 100));
 
 // Cents as "1234.56".
