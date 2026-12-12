@@ -369,7 +369,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
     await expect(
       dbHolder.current.transaction((tx) =>
-        claimDraftAndLink(tx, org, sale, {} as never, "new"),
+        claimDraftAndLink(tx as never, org, sale, {} as never, "new"),
       ),
     ).rejects.toThrow("transmitted sale");
     const [stored] = await dbHolder.current
