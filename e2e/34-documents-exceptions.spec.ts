@@ -28,20 +28,17 @@ test.afterAll(async () => {
 const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
-/** The card for this number inside one group (a number can sit in several). */
-const cardIn = (group: string, number: string) =>
-  page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: group }) })
-    .locator("li")
-    .filter({ hasText: number });
-
 test("/documents redirects to the Inbox and keeps the period", async () => {
   await page.goto(`/documents?tab=todo&${period}`);
   await expect(page).toHaveURL(/\/inbox\?/);
   await expect(page).toHaveURL(new RegExp(`from=${SEED_PERIOD.from}`));
   await expect(page).toHaveURL(new RegExp(`to=${SEED_PERIOD.to}`));
   await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
+});
+
+test("a bare /documents also lands on the Inbox", async () => {
+  await page.goto("/documents");
+  await expect(page).toHaveURL(/\/inbox$/);
 });
 
 test("lists flags and unmatched records only, and the heading counts them", async () => {
@@ -84,34 +81,28 @@ test("a possible duplicate can be kept as its own expense", async () => {
     row.getByRole("button", { name: "Use myDATA values" }),
   ).toHaveCount(0);
   await row.getByRole("button", { name: "Not a duplicate" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Possible duplicate" }),
-  ).toHaveCount(0);
   await reloadHydrated(page);
   await expect(card(SEEDED.duplicate)).toHaveCount(0);
 });
 
 test("a cancelled-at-source flag can be marked as done after a confirm", async () => {
   await goReady(page, inbox);
-  const heading = page.getByRole("heading", {
-    name: "Cancelled at the source",
-  });
-  await expect(heading).toBeVisible();
   const row = card(SEEDED.cancelled);
+  await expect(row.getByText("Cancelled at the source")).toBeVisible();
   await expect(row.getByRole("link", { name: SEEDED.cancelled })).toBeVisible();
   await row.getByRole("button", { name: "Mark as done" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Mark this as done?")).toBeVisible();
   await expect(dialog.getByText(/does not become an expense/)).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(heading).toBeVisible();
+  await expect(card(SEEDED.cancelled)).toBeVisible();
 
   await row.getByRole("button", { name: "Mark as done" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Mark as done" })
     .click();
-  await expect(heading).toHaveCount(0);
+  await expect(card(SEEDED.cancelled)).toHaveCount(0);
 });
 
 test("a period with nothing in it says so, and a page past the end shows the last page", async () => {
@@ -120,21 +111,17 @@ test("a period with nothing in it says so, and a page past the end shows the las
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 
   await goReady(page, `${inbox}&page=99`);
-  await expect(card(SEEDED.cancelled)).toBeVisible();
+  await expect(card(SEEDED.exoticRecord)).toBeVisible();
 });
 
 test("a received record becomes an expense once", async () => {
   await goReady(page, inbox);
-  await cardIn("Unprocessed source record", SEEDED.receivedRecord)
+  await card(SEEDED.receivedRecord)
     .getByRole("button", { name: "Create expense" })
     .click();
-  await expect(
-    cardIn("Unprocessed source record", SEEDED.receivedRecord),
-  ).toHaveCount(0);
+  await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
   await reloadHydrated(page);
-  await expect(
-    cardIn("Unprocessed source record", SEEDED.receivedRecord),
-  ).toHaveCount(0);
+  await expect(card(SEEDED.receivedRecord)).toHaveCount(0);
 });
 
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {
@@ -175,29 +162,23 @@ test("credit notes, issued and unconvertible records say why and can be ignored"
 });
 
 test("offers no way to issue or submit an invoice", async () => {
-  for (const url of [inbox]) {
-    await goReady(page, url);
-    await expect(page.getByRole("link", { name: /new invoice/i })).toHaveCount(
-      0,
-    );
-    await expect(
-      page.getByRole("button", { name: /submit|issue|send/i }),
-    ).toHaveCount(0);
-  }
+  await goReady(page, inbox);
+  await expect(page.getByRole("link", { name: /new invoice/i })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /submit|issue|send/i }),
+  ).toHaveCount(0);
 });
 
 test("a long number and a 255-character name fit phone and desktop screens", async () => {
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
-    for (const url of [inbox]) {
-      await goReady(page, url);
-      await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
-      const overflow = await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
-      );
-      expect(overflow, `${url} at ${width}px`).toBeLessThanOrEqual(0);
-    }
+    await goReady(page, inbox);
+    await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, `inbox at ${width}px`).toBeLessThanOrEqual(0);
   }
 });

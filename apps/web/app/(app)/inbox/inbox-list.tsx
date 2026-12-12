@@ -114,25 +114,28 @@ export async function InboxList({
               ) : null}
               {key === "amount_mismatch" && flag ? (
                 <p className="text-sm">
-                  {flag.canonicalAmount
-                    ? t("todo.yourAmount", {
-                        amount: formatAmount(
-                          flag.canonicalAmount,
-                          row.currency,
-                          numberFormat,
-                        ),
-                      })
-                    : null}
-                  {" · "}
-                  {flag.documentAmount
-                    ? t("todo.sourceAmount", {
-                        amount: formatAmount(
-                          flag.documentAmount,
-                          row.currency,
-                          numberFormat,
-                        ),
-                      })
-                    : null}
+                  {[
+                    flag.canonicalAmount
+                      ? t("todo.yourAmount", {
+                          amount: formatAmount(
+                            flag.canonicalAmount,
+                            row.currency,
+                            numberFormat,
+                          ),
+                        })
+                      : null,
+                    flag.documentAmount
+                      ? t("todo.sourceAmount", {
+                          amount: formatAmount(
+                            flag.documentAmount,
+                            row.currency,
+                            numberFormat,
+                          ),
+                        })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               ) : null}
             </div>
