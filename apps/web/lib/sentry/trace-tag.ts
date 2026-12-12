@@ -1,5 +1,5 @@
 import type { ErrorEvent } from "@sentry/nextjs";
-import { currentTraceId } from "../logging/trace";
+import { currentTraceId } from "@/lib/logging";
 
 /**
  * Adds the request's trace id as the `trace_id` tag, so an event can be found
