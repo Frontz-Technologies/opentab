@@ -264,7 +264,7 @@
           "vat_period_assumed": "No hay periodo de presentación de IVA, así que se supone mensual.",
           "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
           "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
-          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El EFKA se muestra para un socio (la categoría elegida); cada otro socio asegurado paga el suyo.",
+          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El anticipo se reduce a la mitad si está activado el primer año; la ley lo reduce durante los tres primeros años de una sociedad nueva. El EFKA se muestra para un socio (la categoría elegida); cada uno de los demás socios asegurados paga el suyo.",
           "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
           "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",

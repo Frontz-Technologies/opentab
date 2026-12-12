@@ -264,7 +264,7 @@
           "vat_period_assumed": "No VAT filing period is set, so monthly is assumed.",
           "carry_forward_not_modelled": "VAT credit carried forward and VAT already paid are not included.",
           "tax_freelancer_only": "The estimate is for a freelancer (sole trader) only.",
-          "tax_partnership_estimate": "The estimate uses the partnership's 22% income tax rate. On double-entry books, 5% tax on distributed profit is not included. The business fee (τέλος επιτηδεύματος) is not included. EFKA is shown for one partner (the chosen category); each other insured partner pays their own.",
+          "tax_partnership_estimate": "The estimate uses the partnership's 22% income tax rate. On double-entry books, 5% tax on distributed profit is not included. The business fee (τέλος επιτηδεύματος) is not included. The advance is halved when the first-year setting is on; the law halves it for the first three years of a new partnership. EFKA is shown for one partner (the chosen category); each other insured partner pays their own.",
           "tax_rules_unreviewed": "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
           "tax_rules_prior_year": "The tax rules for this year are not in OpenTab yet, so the latest earlier rules are used.",
           "tax_income_basis": "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",

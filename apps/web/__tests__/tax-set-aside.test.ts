@@ -434,6 +434,7 @@ describe("get_tax_set_aside", () => {
       const other = "abababab-abab-4bab-8bab-abababababab";
       await newOrg(other, { entityType: "ae" });
       expect((await run(other)).status).toBe("entity_not_supported");
+      expect(out.note).toContain("partnerships");
     });
 
     it.each(["oe", "ee"])(
@@ -463,6 +464,7 @@ describe("get_tax_set_aside", () => {
         expect(ytd.setAsideNow).toBe(16951.89);
         const codes = out.meta.caveats.map((c: { code: string }) => c.code);
         expect(codes).toContain("tax_partnership_estimate");
+        expect(codes).not.toContain("tax_first_year_advance_halved");
         expect(codes).not.toContain("tax_freelancer_only");
         expect(codes).not.toContain("tax_youth_relief_not_applied");
         expect(codes).not.toContain("tax_minimum_income_not_modelled");
