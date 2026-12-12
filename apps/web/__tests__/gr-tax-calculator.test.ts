@@ -251,6 +251,44 @@ describe("calculateGreekTax", () => {
     });
   });
 
+  describe("partnerships (OE, EE)", () => {
+    it("taxes 40000 profit at a flat 22% with an 80% advance", () => {
+      for (const entityType of ["oe", "ee"] as const) {
+        const result = calculateGreekTax(
+          makeInput({ annualRevenue: 40000, entityType }),
+        );
+        expect(result.incomeTax).toBe(8800);
+        expect(result.taxPrepayment).toBe(7040); // 8800 * 0.8
+        expect(result.bracketBreakdown).toEqual([
+          { from: 0, to: 40000, rate: 0.22, taxAmount: 8800 },
+        ]);
+      }
+    });
+
+    it("halves the advance in the first three years", () => {
+      for (const entityType of ["oe", "ee"] as const) {
+        const result = calculateGreekTax(
+          makeInput({ annualRevenue: 40000, entityType, isFirstYear: true }),
+        );
+        expect(result.taxPrepayment).toBe(3520); // 8800 * 0.4
+      }
+    });
+
+    it("gives no dividend tax figure, unlike IKE", () => {
+      const oe = calculateGreekTax(
+        makeInput({ annualRevenue: 40000, entityType: "oe" }),
+      );
+      const ike = calculateGreekTax(
+        makeInput({ annualRevenue: 40000, entityType: "ike" }),
+      );
+      expect(oe.dividendTax).toBeNull();
+      expect(ike.dividendTax).toBe(1560); // (40000 - 8800) * 0.05
+      expect(oe.totalObligations).toBe(
+        Math.round((8800 + 7040 + oe.efkaAnnual) * 100) / 100,
+      );
+    });
+  });
+
   describe("tax prepayment", () => {
     it("uses 55% for normal years", () => {
       const result = calculateGreekTax(

@@ -103,13 +103,40 @@ export function calculateGreekTax(
       brackets,
     ));
   } else {
-    // Corporate: IKE, EPE, AE
+    // Legal entities: IKE, EPE, AE and the partnerships OE, EE.
+    //
+    // Rate, art. 58 par. 1(a) ν. 4172/2013 (ΚΦΕ), current text: "Τα κέρδη από
+    // επιχειρηματική δραστηριότητα που αποκτούν τα νομικά πρόσωπα και οι
+    // νομικές οντότητες που τηρούν διπλογραφικά βιβλία [...], καθώς και οι
+    // υπόχρεοι των περ. β’, γ’, δ’, ε’, στ’ και ζ’ του άρθρου 45 που τηρούν
+    // απλογραφικά βιβλία, φορολογούνται με συντελεστή είκοσι τέσσερα τοις
+    // εκατό (24%) για τα εισοδήματα των φορολογικών ετών 2019 και 2020. Για
+    // τα εισοδήματα του φορολογικού έτους 2021 και εφεξής ο συντελεστής [...]
+    // μειώνεται σε είκοσι δύο τοις εκατό (22%)."
+    // So OE and EE (art. 45) pay the same flat 22% on simple or double-entry
+    // books: ν. 4646/2019 art. 22 put simple-books entities on the flat rate,
+    // ν. 4799/2021 art. 120 cut it to 22%.
+    //
+    // Advance, art. 71 ΚΦΕ: par. 1, as replaced by ν. 4799/2021 art. 119 (tax
+    // years 2021 on): "Με βάση τη δήλωση που υποβάλλει το νομικό πρόσωπο ή η
+    // νομική οντότητα [...] βεβαιώνεται ποσό ίσο με ογδόντα τοις εκατό (80%)
+    // του φόρου που προκύπτει για τον φόρο που αναλογεί στο εισόδημα του
+    // διανυόμενου φορολογικού έτους." Par. 3: "Τα ποσοστά των προηγούμενων
+    // παραγράφων μειώνονται κατά πενήντα τοις εκατό (50%) για τα νέα νομικά
+    // πρόσωπα κατά τα τρία (3) πρώτα οικονομικά έτη από τη δήλωση έναρξης
+    // εργασιών τους. Η μείωση αυτή δεν εφαρμόζεται για τα νομικά πρόσωπα που
+    // προέρχονται από μετατροπή ή συγχώνευση άλλων επιχειρήσεων [...]."
+    //
+    // The 5% distribution tax is not modelled for OE and EE: it depends on
+    // the type of books and on what is distributed, so their dividendTax is null.
     incomeTax =
       Math.round(taxableIncome * GREEK_CORPORATE_TAX.corporateRate * 100) / 100;
-    dividendTax =
-      Math.round(
-        (taxableIncome - incomeTax) * GREEK_CORPORATE_TAX.dividendRate * 100,
-      ) / 100;
+    if (input.entityType !== "oe" && input.entityType !== "ee") {
+      dividendTax =
+        Math.round(
+          (taxableIncome - incomeTax) * GREEK_CORPORATE_TAX.dividendRate * 100,
+        ) / 100;
+    }
     bracketBreakdown = [
       {
         from: 0,
