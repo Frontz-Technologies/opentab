@@ -85,9 +85,9 @@ set(["13.31", "14.31"], {
 // twice. It is ignored, with its own reason.
 set(["8.4"], { kind: "receipt", group: "pos_payment" });
 // Recorded by the business as buyer (13.x, 14.1-14.4, 14.30, 16.1): the
-// issuer is the supplier and the business is the counterpart. The sync still
-// never drafts them; the "Create expense" button and the matching treat them
-// as purchases.
+// issuer is the supplier and the business is the counterpart. The sync does
+// not draft them; the "Create expense" button and the matching treat them as
+// purchases.
 set(["13.1", "13.2", "13.3", "13.4", "13.30"], {
   kind: "receipt",
   group: "purchase",

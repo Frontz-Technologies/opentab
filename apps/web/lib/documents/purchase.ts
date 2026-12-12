@@ -1,14 +1,13 @@
 import { and, eq, sql } from "drizzle-orm";
-import { expenses, type InboundDocument } from "@opentab/db/schema";
+import {
+  expenses,
+  INBOUND_DOCUMENT_SOURCE,
+  type InboundDocument,
+} from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { normalizeTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
 
-/**
- * A transmitted record the business made as buyer (a purchase, not a sale).
- * The country module decides by document type; it is loaded on demand
- * because lib/country imports this module back.
- */
 type Row = Pick<InboundDocument, "source" | "rawPayloadJson">;
 
 export interface PurchaseSupplier {
@@ -16,20 +15,29 @@ export interface PurchaseSupplier {
   taxId: string | null;
 }
 
-export async function purchaseChecks() {
-  const country = await import("@/lib/country");
-  return {
-    isPurchase: (row: Row) => country.isPurchaseRecord(row),
-    supplierOf: (row: Row): PurchaseSupplier | null =>
-      country.purchaseSupplierOf(row),
-  };
-}
-
-/** The supplier of a purchase record (its issuer), or null for any other row. */
+/**
+ * The supplier of a purchase record (a transmitted record the business made
+ * as buyer): its issuer. Null for any other row. The country module decides
+ * by document type; it is loaded on demand because lib/country imports this
+ * module back, so a static import would cycle.
+ */
 export async function purchaseSupplier(
   row: Row,
 ): Promise<PurchaseSupplier | null> {
-  return (await purchaseChecks()).supplierOf(row);
+  if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) return null;
+  return (await import("@/lib/country")).purchaseSupplierOf(row);
+}
+
+/** The supplier of each purchase record among `rows`, by row id; other rows are left out. */
+export async function purchaseSuppliers(
+  rows: (Row & { id: string })[],
+): Promise<Map<string, PurchaseSupplier>> {
+  const found = await Promise.all(
+    rows.map(async (r) => [r.id, await purchaseSupplier(r)] as const),
+  );
+  return new Map(
+    found.filter((f): f is [string, PurchaseSupplier] => f[1] !== null),
+  );
 }
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -38,7 +46,7 @@ const DUPLICATE_WINDOW_DAYS = 7;
 export function normalizeSupplierName(raw: string): string {
   return raw
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -78,6 +86,7 @@ export async function findSameSupplierWithinWeek(
         sql`${expenses.expenseDate} between ${record.issueDate}::date - ${DUPLICATE_WINDOW_DAYS}::int and ${record.issueDate}::date + ${DUPLICATE_WINDOW_DAYS}::int`,
       ),
     )
+    .orderBy(sql`abs(${expenses.expenseDate} - ${record.issueDate}::date)`)
     .limit(500);
   return rows.find(
     (c) =>

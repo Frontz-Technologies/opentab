@@ -268,8 +268,11 @@ async function findSameBillWithoutVatNumber(
  *    `amount_mismatch`, no link.
  * 4. Same tax ID and total, dates within 7 days, number missing on either
  *    side: `possible_duplicate`, no link.
- * 5. An issued (transmitted) record is compared with invoices instead, see
- *    `matchIssuedInvoice`.
+ * 5. A transmitted sale is compared with invoices instead, see
+ *    `matchIssuedInvoice`. A transmitted purchase (the business is the buyer)
+ *    takes rules 2 to 4 with its issuer as supplier, then:
+ * 6. Any expense of the same supplier (name or tax ID) within 7 days, whatever
+ *    the total or currency: `possible_duplicate`, no link.
  * Anything weaker is `none`. Every query is scoped to `orgId`.
  */
 export async function findCanonicalMatch(
@@ -403,9 +406,9 @@ function supplierTaxIdOf(
 
 /**
  * The expense a record may be a copy of, when the number gave no sure match.
- * `sameSupplier` is the extra rule for a purchase the business recorded: the
- * same supplier within a week, whatever the total, since the same bill may be
- * typed in or mailed with no number or in another currency.
+ * For a purchase, last: any expense of the same supplier within a week,
+ * whatever the total, since the same bill may arrive typed in, mailed, or in
+ * another currency.
  */
 async function findDuplicateId(c: {
   orgId: string;

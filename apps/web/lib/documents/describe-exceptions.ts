@@ -11,7 +11,7 @@ import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
-import { purchaseChecks } from "./purchase";
+import { purchaseSuppliers } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
@@ -135,19 +135,15 @@ export async function describeExceptions(
   )
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
-  const { isPurchase, supplierOf } = docRows.some(
-    (d) => d.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
-  )
-    ? await purchaseChecks()
-    : { isPurchase: () => false, supplierOf: () => null };
+  const suppliers = await purchaseSuppliers(docRows);
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
       {
         number: d.documentNumber,
         // A purchase names its issuer; the stored counterparty may be the business.
-        counterparty: supplierOf(d)
-          ? (supplierOf(d)?.name ?? null)
+        counterparty: suppliers.has(d.id)
+          ? (suppliers.get(d.id)?.name ?? null)
           : d.counterpartyName,
         amount: d.amount,
         currency: d.currency,
@@ -157,7 +153,7 @@ export async function describeExceptions(
           d,
           readStateOf(d, new Date()),
           parkReason,
-          isPurchase(d),
+          suppliers.has(d.id),
         ),
         readState: readStateOf(d, new Date()),
         recordSource: d.source,

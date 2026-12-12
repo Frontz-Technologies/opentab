@@ -7,7 +7,11 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  seedExpense,
+  seedOrg,
+  sourceRecord,
+} from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -31,7 +35,11 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: <T>(_orgId: string, fn: () => Promise<T>): Promise<T> => fn(),
 }));
 
-import { createExpenseFromSourceRecord } from "@/lib/documents";
+import {
+  createExpenseFromSourceRecord,
+  describeExceptions,
+  ingestSourceRecord,
+} from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
@@ -250,6 +258,81 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       "created",
     );
     expect(await flagsOf(org)).toHaveLength(0);
+  });
+
+  it("links to an expense with the issuer's VAT number, same number and total", async () => {
+    const org = await seedOrg(dbHolder.current, "pur-exact");
+    const typed = await seedExpense(dbHolder.current, org, {
+      contactVatNumber: "099999999",
+      supplierInvoiceNumber: "BILL77",
+    });
+    const row = await seedTransmitted(org, "14.2");
+
+    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+      kind: "exists",
+      expenseId: typed.id,
+    });
+    expect(await expensesOf(org)).toHaveLength(1);
+    expect(await flagsOf(org)).toHaveLength(0);
+  });
+
+  it("the sync links an exact match and flags a same-supplier expense", async () => {
+    const org = await seedOrg(dbHolder.current, "pur-ingest");
+    const exact = await seedExpense(dbHolder.current, org, {
+      contactVatNumber: "099999999",
+      supplierInvoiceNumber: "BILL77",
+    });
+    const record = (ref: string, number: string, vat: string) => ({
+      ...sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: ref,
+        counterpartyTaxId: BUSINESS.vatNumber,
+        counterpartyName: BUSINESS.name,
+        documentNumber: number,
+      }),
+      rawPayload: payload("14.2", {
+        name: "Fictional Supplies Ltd",
+        vatNumber: vat,
+      }),
+    });
+
+    const linked = await ingestSourceRecord(
+      org,
+      record("ING-1", "BILL 77", "099999999"),
+      { manualOnly: true },
+    );
+    expect(linked).toMatchObject({ kind: "linked", expenseId: exact.id });
+
+    const flagged = await ingestSourceRecord(
+      org,
+      record("ING-2", "BILL 99", "099999999"),
+      { manualOnly: true },
+    );
+    expect(flagged.kind).toBe("flagged");
+    expect(await expensesOf(org)).toHaveLength(1);
+  });
+
+  it("the to-do list names the issuer and offers the button for a purchase, not for a sale", async () => {
+    const org = await seedOrg(dbHolder.current, "pur-todo");
+    const purchase = await seedTransmitted(org, "14.2");
+    const sale = await seedTransmitted(org, "1.1");
+    const rows = [purchase, sale].map((d) => ({
+      id: d.id,
+      inboundDocumentId: d.id,
+      expenseId: null,
+      invoiceId: null,
+    })) as unknown as Parameters<typeof describeExceptions>[1];
+
+    const [p, s] = await describeExceptions(org, rows);
+
+    expect(p).toMatchObject({
+      counterparty: "Fictional Supplies Ltd",
+      draftBlockedBy: null,
+    });
+    expect(s).toMatchObject({
+      counterparty: BUSINESS.name,
+      draftBlockedBy: "issued",
+    });
   });
 
   it("another organisation's id gives not_found", async () => {

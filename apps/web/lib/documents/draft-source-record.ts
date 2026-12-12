@@ -57,8 +57,9 @@ export const USER_IGNORED_REASON = "user_ignored";
  * Drafts an expense from a stored, still unmatched source record, with the
  * same drafting code ingest uses, and links the record to it.
  *
- * Only received invoices and receipts qualify. A credit note, an issued
- * record, a record in a currency with no usable exchange rate and a record
+ * Only received invoices and receipts qualify, and the purchases the business
+ * recorded as buyer (their supplier is the issuer). A credit note, an issued
+ * record (a sale), a record in a currency with no usable exchange rate and a record
  * from a source other than the mailbox without an amount or date come back
  * `unsupported` with the reason. A record with an open flag is refused too,
  * unless `closeFlagId` names that flag: it is then closed in the same
