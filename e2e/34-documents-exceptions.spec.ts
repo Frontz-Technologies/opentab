@@ -75,7 +75,7 @@ test("use the source values on an amount mismatch", async () => {
   await row.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
   await reloadHydrated(page);
-  await expect(page.getByText("Amount differs from the source")).toHaveCount(0);
+  await expect(card(SEEDED.mismatch)).toHaveCount(0);
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {
