@@ -85,7 +85,7 @@ export interface CompanyFormData {
   email: string;
   vatStatus: "auto" | "yes" | "no";
   vatPeriod: "unset" | "monthly" | "quarterly";
-  entityType: "unset" | "freelancer" | "ike" | "epe" | "ae";
+  entityType: "unset" | "freelancer" | "oe" | "ee" | "ike" | "epe" | "ae";
   efkaCategory: string;
   firstYear: "unset" | "yes" | "no";
 }
