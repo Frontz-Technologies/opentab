@@ -75,9 +75,9 @@ const greekTaxOffices: TaxOffice[] = [
   { code: "1172", name: "Χολαργού" },
 ];
 
-type IncomeTaxBand = { min: number; max: number; rate: number };
+export type IncomeTaxBand = { min: number; max: number; rate: number };
 
-export const GREEK_INCOME_TAX_BRACKETS_2026 = [
+export const GREEK_INCOME_TAX_BRACKETS_2026: IncomeTaxBand[] = [
   { min: 0, max: 10000, rate: 0.09 },
   { min: 10001, max: 20000, rate: 0.2 },
   { min: 20001, max: 30000, rate: 0.26 },
@@ -95,6 +95,15 @@ export const GREEK_INCOME_TAX_BRACKETS_2025: IncomeTaxBand[] = [
   { min: 40001, max: Infinity, rate: 0.44 },
 ];
 
+/** Scale per tax year. A tax year uses the latest entry at or before it. */
+export const GREEK_INCOME_TAX_BRACKETS_BY_YEAR: Record<
+  number,
+  IncomeTaxBand[]
+> = {
+  2025: GREEK_INCOME_TAX_BRACKETS_2025,
+  2026: GREEK_INCOME_TAX_BRACKETS_2026,
+};
+
 /** Advance on next year's tax as a share of this year's tax: 55% up to tax year 2026, 50% from 2027. */
 export function greekAdvanceRate(taxYear: number): number {
   return taxYear <= 2026 ? 0.55 : 0.5;
@@ -111,11 +120,23 @@ function describeBrackets(): string {
   }).join(", ");
 }
 
+/**
+ * Rates for IKE, EPE and AE (all legal persons and entities).
+ * - Advance: art. 71 par. 1 ν. 4172/2013 sets 80%; par. 3 halves it to 40% for
+ *   a new entity in its first three financial years. For companies `isFirstYear`
+ *   means that: new entity, first three financial years, not a conversion or
+ *   merger (see `TaxProjectionInput`).
+ * - Dividend: 5% under art. 64 par. 1(a) with art. 40 par. 1, as replaced by
+ *   art. 24 ν. 4646/2019. It is taken on profit after the 22% tax and assumes
+ *   the whole profit is paid out.
+ * Not modelled: the 55% rate for joint ventures of partnerships (art. 71
+ * par. 2) and the 100% rate for credit institutions.
+ */
 export const GREEK_CORPORATE_TAX = {
   corporateRate: 0.22,
   dividendRate: 0.05,
-  prepaymentRate: 0.55,
-  prepaymentFirstYear: 0.5,
+  prepaymentRate: 0.8,
+  prepaymentFirstYear: 0.4,
 };
 
 // Each `monthly` below is the e-EFKA circular total plus this monthly levy (EUR).

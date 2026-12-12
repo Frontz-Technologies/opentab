@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { CreditNote } from "@opentab/db/schema";
 import { CREDIT_NOTE_STATUS } from "@opentab/db/schema";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   publishCreditNote,
@@ -12,14 +13,19 @@ import {
   cancelCreditNote,
   deleteCreditNote,
 } from "../actions";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { creditRefusalMessage } from "../credit-refusal";
 
 export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
   const t = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   function handleAction(
-    action: (id: string) => Promise<{ success: boolean; error?: string }>,
+    action: (
+      id: string,
+    ) => Promise<{ success: boolean; error?: string; remaining?: string }>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -27,6 +33,16 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
     startTransition(async () => {
       const result = await action(creditNote.id);
       if (result.success && redirectTo) router.push(redirectTo);
+      const refusal = result.success
+        ? null
+        : creditRefusalMessage(
+            t,
+            result.error,
+            creditNote.currencyCode,
+            numberFormat,
+            result.remaining,
+          );
+      if (refusal) toast.error(refusal);
     });
   }
 

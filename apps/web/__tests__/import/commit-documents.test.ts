@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   organisations,
   contacts,
@@ -105,6 +105,17 @@ describe("commitImport: invoice currency and whole documents", () => {
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
+    for (const [table, column] of [
+      ["invoice", "contact_vat_number"],
+      ["credit_note", "contact_vat_number"],
+      ["contact", "vat_number"],
+    ]) {
+      await ctx.db.execute(
+        sql.raw(
+          `ALTER TABLE ${table} ADD CONSTRAINT t_refuse_${table} CHECK (${column} IS DISTINCT FROM 'REFUSE-ME')`,
+        ),
+      );
+    }
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
@@ -249,5 +260,122 @@ describe("commitImport: invoice currency and whole documents", () => {
       line({ invoiceNumber: "", total: "20.00", currencyCode: "XYZ" }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 1 });
+  });
+
+  // A test-only CHECK makes the database refuse this VAT value. The preview
+  // cannot know about it, so the retry path is tested whatever the preview
+  // checks. (A VAT value longer than its column is caught in the preview.)
+  const longVat = "REFUSE-ME";
+  it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
+    const result = await commit("invoices", [
+      line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),
+      line({
+        invoiceNumber: "R-LATER",
+        itemName: "B",
+        contactVatNumber: longVat,
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect(result.errorCsv).toContain("errorRowRefused");
+    expect(result.errorCsv).toContain(longVat);
+    expect(await invoiceByNumber("R-LATER")).toBeUndefined();
+  });
+
+  const fillers = () =>
+    Array.from({ length: 99 }, (_, i) =>
+      line({ invoiceNumber: `R-FILL-${i}`, contactVatNumber: "" }),
+    );
+
+  it("a document at the end of a full batch is refused whole, bad row first or last", async () => {
+    for (const [name, vats] of [
+      ["R-SPLIT-A", [longVat, ""]],
+      ["R-SPLIT-B", ["", longVat]],
+    ] as const) {
+      const result = await commit("invoices", [
+        ...fillers().map((r, i) => ({
+          ...r,
+          invoiceNumber: `${name}-${i}`,
+        })),
+        line({ invoiceNumber: name, itemName: "A", contactVatNumber: vats[0] }),
+        line({ invoiceNumber: name, itemName: "B", contactVatNumber: vats[1] }),
+      ]);
+      expect(result).toMatchObject({ created: 99, failed: 2 });
+      expect(await invoiceByNumber(name)).toBeUndefined();
+    }
+  });
+
+  it("expenses: a bad date, an oversized amount and a good row import 1 and report 2 failed", async () => {
+    const expense = (extra: Record<string, string>) => ({
+      expenseDate: "2026-04-25",
+      total: "10.00",
+      expenseNumber: "",
+      ...extra,
+    });
+    const result = await commit("expenses", [
+      expense({ expenseNumber: "AC5-BAD-DATE", expenseDate: "2026-02-31" }),
+      expense({ expenseNumber: "AC5-BIG", total: "99999999999.00" }),
+      expense({ expenseNumber: "AC5-GOOD" }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 2 });
+    expect(result.errorCsv).toContain("AC5-BAD-DATE");
+    expect(result.errorCsv).toContain("AC5-BIG");
+  });
+
+  it("credit notes: a refused later row refuses the whole document", async () => {
+    const result = await commit("credit-notes", [
+      line({
+        creditNoteNumber: "RC-1",
+        reason: "return",
+        itemName: "A",
+        contactVatNumber: "",
+      }),
+      line({
+        creditNoteNumber: "RC-1",
+        reason: "return",
+        itemName: "B",
+        contactVatNumber: longVat,
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect(result.errorCsv).toContain("errorRowRefused");
+  });
+
+  it("a new contact the database refuses fails only its documents; the rest import", async () => {
+    const result = await commit("invoices", [
+      line({
+        invoiceNumber: "S-BAD",
+        contactName: "Stub Bad Ltd",
+        contactVatNumber: longVat,
+      }),
+      line({
+        invoiceNumber: "S-GOOD",
+        contactName: "Acme Co",
+        contactVatNumber: "",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result.errorCsv).toContain("errorContactNotCreated");
+    expect(result.errorCsv).toContain(longVat);
+    expect(await invoiceByNumber("S-BAD")).toBeUndefined();
+    expect(await invoiceByNumber("S-GOOD")).toBeDefined();
+    expect(await contactCount("Stub Bad Ltd")).toBe(0);
+  });
+
+  it("refuses a document with more than 1000 rows, other documents import", async () => {
+    const big = Array.from({ length: 1001 }, (_, i) =>
+      line({
+        invoiceNumber: "BIG-1",
+        itemName: `Item ${i}`,
+        contactVatNumber: "",
+      }),
+    );
+    const result = await commit("invoices", [
+      ...big,
+      line({ invoiceNumber: "BIG-OK", contactVatNumber: "" }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 1001 });
+    expect(result.errorCsv).toContain("errorDocumentTooLong");
+    expect(await invoiceByNumber("BIG-1")).toBeUndefined();
+    expect(await invoiceByNumber("BIG-OK")).toBeDefined();
   });
 });

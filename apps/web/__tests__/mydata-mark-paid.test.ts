@@ -12,6 +12,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   activities,
   contacts,
+  creditNotes,
+  CREDIT_NOTE_REASON,
   countryIntegrationCredentials,
   invoiceItems,
   invoices,
@@ -158,6 +160,41 @@ describe("mark imported invoices as paid", () => {
         oldest: "2026-01-05",
         newest: "2026-02-10",
       });
+    });
+
+    it("uses the balance left after credit notes and skips a fully credited invoice", async () => {
+      const credit = (invoiceId: string, total: string) =>
+        db().insert(creditNotes).values({
+          orgId,
+          contactId,
+          invoiceId,
+          contactName: "Client",
+          issueDate: "2026-02-20",
+          status: 3,
+          origin: "external",
+          subtotal: total,
+          taxAmount: "0.00",
+          total,
+          reason: CREDIT_NOTE_REASON.RETURN,
+        });
+      const partlyCredited = await seed({ balance: "100.00" });
+      await credit(partlyCredited.id, "40.00");
+      const fullyCredited = await seed({
+        total: "1250.00",
+        balance: "1250.00",
+      });
+      await credit(fullyCredited.id, "1249.99");
+      expect(await lib.previewMarkPaid(orgId, CUTOFF)).toMatchObject({
+        count: 1,
+        total: "60.00",
+      });
+      const result = await lib.confirmMarkPaid(orgId, "u1", CUTOFF, {
+        count: 1,
+        total: "60.00",
+      });
+      expect(result).toMatchObject({ status: "done", count: 1 });
+      expect((await row(fullyCredited.id)).status).toBe(2);
+      expect((await row(partlyCredited.id)).status).toBe(4);
     });
 
     it("converts a foreign balance to the organisation currency", async () => {

@@ -41,7 +41,16 @@ export interface PolicyResult {
 interface Row {
   kind: PolicyKind;
   /** What the type is, before direction. */
-  group: "money" | "retail" | "credit" | "manual" | "pos_payment" | "unused";
+  group:
+    | "money"
+    | "retail"
+    | "credit"
+    | "purchase"
+    | "manual"
+    | "pos_payment"
+    | "unused";
+  /** A credit type the business records as buyer (13.31, 14.31). */
+  purchase?: true;
 }
 
 const ROWS: Record<string, Row> = {};
@@ -61,24 +70,35 @@ set(["11.1", "11.2", "11.5"], { kind: "receipt", group: "retail" });
 set(["11.3"], { kind: "invoice", group: "retail" });
 // 8.5 is the POS refund receipt: it gives money back, so it goes the credit
 // way (stored for the user, never an expense or an invoice).
-set(["5.1", "5.2", "8.5", "11.4", "13.31", "14.31"], {
+set(["5.1", "5.2", "8.5", "11.4"], {
   kind: "credit_note",
   group: "credit",
+});
+// The buyer's credit notes: credit types too, and purchase records.
+set(["13.31", "14.31"], {
+  kind: "credit_note",
+  group: "credit",
+  purchase: true,
 });
 // 8.4 is the POS payment receipt. It records the card payment of a sale that
 // is reported by its own document, so drafting it would count the same money
 // twice. It is ignored, with its own reason.
 set(["8.4"], { kind: "receipt", group: "pos_payment" });
-// Recorded by the receiver (13.x, 14.x, 15.1, 16.1). The spec does not say
-// which party is the supplier in these types, so they are never drafted.
+// Recorded by the business as buyer (13.x, 14.1-14.4, 14.30, 16.1): the
+// issuer is the supplier and the business is the counterpart. The sync does
+// not draft them; the "Create expense" button and the matching treat them as
+// purchases.
 set(["13.1", "13.2", "13.3", "13.4", "13.30"], {
   kind: "receipt",
-  group: "manual",
+  group: "purchase",
 });
-set(["14.1", "14.2", "14.3", "14.4", "14.5", "14.30", "15.1", "16.1"], {
+set(["14.1", "14.2", "14.3", "14.4", "14.30", "16.1"], {
   kind: "invoice",
-  group: "manual",
+  group: "purchase",
 });
+// 14.5 (insurance funds) and 15.1 need a person: the tax set-aside already
+// adds the insurance contribution, so expensing 14.5 would count it twice.
+set(["14.5", "15.1"], { kind: "invoice", group: "manual" });
 // Acquisition titles (3.x), contract income (7.1), rents income (8.1) and the
 // accommodation tax collection receipt (8.2), all in the type table of the
 // v2.0.2 spec: money may be involved but the right treatment needs a person.
@@ -110,6 +130,13 @@ set(
 /** The invoice types that give money back, for tests against the mapper. */
 export function creditInvoiceTypes(): string[] {
   return Object.keys(ROWS).filter((t) => ROWS[t]!.group === "credit");
+}
+
+/** The invoice types the business records as buyer, credit types included. */
+export function purchaseInvoiceTypes(): string[] {
+  return Object.keys(ROWS).filter(
+    (t) => ROWS[t]!.group === "purchase" || ROWS[t]!.purchase,
+  );
 }
 
 /** Credit types built: issued as a credit note, received as a negative expense. 8.5 would subtract the sale twice; the buyer transmits 13.31 and 14.31. */
@@ -156,6 +183,7 @@ export function documentPolicy(
       };
     case "credit":
       return { ...base, action: "credit", kind: row.kind };
+    case "purchase":
     case "manual":
       return { ...base, action: "unmatched", kind: row.kind, manualOnly: true };
     case "retail":
