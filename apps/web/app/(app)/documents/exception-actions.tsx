@@ -44,7 +44,6 @@ export interface ExceptionActionsProps {
   categories?: CategoryOption[];
 }
 
-/** The buttons for one to-do row. Only client component of the page. */
 /**
  * A transmitted record only has an expense to overwrite when it is a purchase
  * (a sale is matched with invoices); the server checks it too.
@@ -59,6 +58,7 @@ function canUseSource(
   );
 }
 
+/** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const router = useRouter();

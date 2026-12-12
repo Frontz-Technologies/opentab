@@ -22,7 +22,7 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
-import { purchaseSupplier } from "./purchase";
+import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -183,7 +183,12 @@ async function overwriteWithSourceTotal(
   const fromTaxOffice =
     doc?.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
     (doc !== undefined && (await purchaseSupplier(doc)) !== null);
-  if (!doc || !fromTaxOffice || !doc.amount) {
+  if (
+    !doc ||
+    !fromTaxOffice ||
+    !doc.amount ||
+    (await purchaseNeedsPerson(doc))
+  ) {
     return { kind: "unsupported" };
   }
 

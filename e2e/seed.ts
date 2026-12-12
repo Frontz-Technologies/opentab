@@ -59,6 +59,8 @@ export const SEEDED = {
   receivedRecord: `REC-${tag}`,
   creditNote: `CRN-${tag}`,
   issuedRecord: `ISS-${tag}`,
+  /** A reverse-charge document that carries VAT: flagged, no expense. */
+  reverseCharge: `RCV-${tag}`,
   /** A transmitted purchase: stored with the business as counterparty, the issuer in the payload. */
   purchaseRecord: `PUR-${tag}`,
   purchaseSupplier: `Issuer ${tag} SA`,
@@ -209,6 +211,14 @@ export async function seedDocuments(email: string): Promise<void> {
         issuer: { name: SEEDED.purchaseSupplier, vatNumber: "123456789" },
       },
     });
+    const rcDoc = await source(SEEDED.reverseCharge, {
+      amount: "124.00",
+      source: "mydata_transmitted",
+    });
+    await sql`
+      INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
+      VALUES (${orgId}, 'amount_mismatch', ${rcDoc},
+        ${sql.json({ documentAmount: "124.00", canonicalAmount: null })})`;
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
     await source(SEEDED.issuedRecord, {
       amount: "88.00",

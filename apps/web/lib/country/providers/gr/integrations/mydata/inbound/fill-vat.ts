@@ -5,7 +5,7 @@
 // the total, category, notes and files stay.
 
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
-import { isPurchaseRecord } from "./purchase-record";
+import { isPurchaseRecord, purchaseNeedsPerson } from "./purchase-record";
 import { lockExpenseWithMissingVat, type AfterLink } from "@/lib/documents";
 import { replaceExpenseLines } from "@/lib/expenses";
 import {
@@ -34,6 +34,7 @@ export const fillMissingVat: AfterLink = async (
   ) {
     return;
   }
+  if (purchaseNeedsPerson(row)) return;
   const expense = await lockExpenseWithMissingVat(
     tx,
     row.orgId,

@@ -167,6 +167,15 @@ test("a purchase the business recorded becomes an expense of its issuer", async 
   await expect(row.getByText(SEEDED.purchaseBusiness)).toHaveCount(0);
 });
 
+test("a flag with no expense says why and offers no use-source button", async () => {
+  await goReady(page, todo);
+  const row = card(SEEDED.reverseCharge);
+  await expect(row.getByText(/No expense was made/)).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Use myDATA values" }),
+  ).toHaveCount(0);
+});
+
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {
   await goReady(page, todo);
   for (const number of [

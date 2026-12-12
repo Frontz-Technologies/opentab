@@ -268,6 +268,43 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
   });
 });
 
+describe("a purchase that needs a person is never turned into amounts", () => {
+  it("use the source total on a reverse-charge document with VAT is refused", async () => {
+    await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "120.00",
+      subtotal: "120.00",
+      taxAmount: "0.00",
+      taxRate: "0.00",
+    });
+    next(bought(1, { lines: WITH_VAT }));
+    await sync();
+    const [flag] = await flagRows();
+    const { resolveFlag } = await import("@/lib/documents");
+    const { fillMissingVat } = await import(`${base}/fill-vat`);
+    expect(
+      await resolveFlag(orgId, flag.id, "use_source", fillMissingVat),
+    ).toEqual({ kind: "unsupported" });
+    expect((await expenseRows())[0].total).toBe("120.00");
+  });
+});
+
+describe("AC-6: a row that always fails is left in to do", () => {
+  it("after five failed runs it is no longer tried, and stays unmatched", async () => {
+    // Net does not match the lines: totals_mismatch on every try.
+    next(bought(1, { net: "50.00" }));
+    for (let i = 0; i < 5; i++) await sync();
+    expect((await failed()).length).toBeGreaterThan(0);
+    await sync();
+    expect(await failed()).toEqual([]);
+    expect(await expenseRows()).toHaveLength(0);
+    const [row] = await sourceRows();
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+  });
+});
+
 describe("AC-4: VAT only where the law supports it", () => {
   it("14.2 without VAT: tax 0", async () => {
     next(bought(1));
