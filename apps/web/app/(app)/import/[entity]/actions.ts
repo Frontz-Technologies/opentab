@@ -44,6 +44,7 @@ import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
+  type AmountMessages,
   documentSettler,
   resolveExpenseRows,
   resolveRates,
@@ -127,6 +128,25 @@ const TABLE_BY_ENTITY: Record<string, PgTable> = {
   invoices,
   "credit-notes": creditNotes,
 };
+
+// The texts for an amount, a line total or a name that a row cannot hold.
+function amountMessages(
+  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
+): AmountMessages {
+  return {
+    missing: (field) => t("errorAmountMissing", { field }),
+    unreadable: (field, value, decimals) =>
+      t("errorAmountUnreadable", { field, value, decimals }),
+    ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
+    tooHigh: (field, value, max) =>
+      t("errorAmountTooHigh", { field, value, max }),
+    lineTotalTooHigh: (value, max) =>
+      t("errorLineTotalTooHigh", { value, max }),
+    nameTooLong: (max) => t("errorNameTooLong", { max }),
+    invalidDate: () => t("errorInvalidDate"),
+    textTooLong: (max) => t("errorTextTooLong", { max }),
+  };
+}
 
 function buildInsertForEntity(entityKey: string, orgId: string) {
   switch (entityKey) {
@@ -230,6 +250,7 @@ function buildSettle(
     new Set(args.skippedByUser),
     (number, row) => t("errorDocumentRefused", { number, row }),
     (number, rows) => t("errorMixedCurrencies", { number, rows }),
+    (number, max) => t("errorDocumentTaxTooHigh", { number, max }),
   );
   const limitDocuments = oversizedDocumentBlocker(
     args.entityKey,
@@ -351,14 +372,7 @@ export async function commitImport(args: CommitArgs) {
     importer,
     orgId,
     numberFormat,
-    {
-      missing: (field) => t("errorAmountMissing", { field }),
-      unreadable: (field, value, decimals) =>
-        t("errorAmountUnreadable", { field, value, decimals }),
-      ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
-      tooHigh: (field, value, max) =>
-        t("errorAmountTooHigh", { field, value, max }),
-    },
+    amountMessages(t),
   );
 
   // A numbered invoice or credit note is imported whole or not at all, and a

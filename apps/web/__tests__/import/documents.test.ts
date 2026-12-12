@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   blockIncompleteGroups,
   blockMixedCurrencies,
+  blockOverflowingTax,
   documentNumbers,
   documentSettler,
 } from "@/lib/import/core/documents";
@@ -67,10 +68,35 @@ describe("documentSettler", () => {
       new Set(),
       (n, row) => `${n} refused by ${row}`,
       (n) => n,
+      (n) => n,
     );
     const rows = [ok(2), { ...blocked(3) }];
     const out = settle(rows);
     expect(out[0]).toMatchObject({ messages: ["INV-1 refused by 3"] });
+  });
+});
+
+describe("documentSettler tax limit", () => {
+  it("refuses both lines of a document whose tax adds up past the limit", () => {
+    const fileRows = [{ n: "INV-1" }, { n: "INV-1" }];
+    const settle = documentSettler(
+      "invoices",
+      fileRows,
+      { n: "invoiceNumber" },
+      new Set(),
+      refused,
+      (n) => n,
+      (n, max) => `${n} tax over ${max}`,
+    );
+    const line = (rowNumber: number) => ({
+      ...ok(rowNumber),
+      data: { quantity: "1", unitPrice: "5000000000", taxRate: "100" },
+    });
+    const out = settle([line(2), line(3)]);
+    expect(out.map((r) => r.kind)).toEqual(["blocked", "blocked"]);
+    expect(out[1]).toMatchObject({
+      messages: ["INV-1 tax over 9999999999.99"],
+    });
   });
 });
 
@@ -209,5 +235,40 @@ describe("blockIncompleteGroups", () => {
     );
     expect(second.rows).toEqual(first.rows);
     expect(second.skipped).toEqual(first.skipped);
+  });
+});
+
+describe("blockOverflowingTax", () => {
+  // 5,000,000,000 net at 100% is 5,000,000,000 of tax per line.
+  const line = (rowNumber: number, unitPrice = "5000000000") => ({
+    ...ok(rowNumber),
+    data: { quantity: "1", unitPrice, taxRate: "100" },
+  });
+  const numbers = new Map<number, string | undefined>([
+    [2, "a"],
+    [3, "a"],
+    [4, "b"],
+    [5, "b"],
+    [6, undefined],
+  ]);
+  const text = (n: string, max: number) => `${n} over ${max}`;
+
+  it("blocks every row of a document whose tax adds up past the limit, and no other", () => {
+    const rows = [line(2), line(3), line(4, "100"), line(5, "100"), line(6)];
+    const out = blockOverflowingTax(rows, numbers, [], text);
+    expect(out[0]).toMatchObject({
+      kind: "blocked",
+      messages: ["a over 9999999999.99"],
+    });
+    expect(out[1].kind).toBe("blocked");
+    expect(out[2].kind).toBe("ok");
+    expect(out[3].kind).toBe("ok");
+    expect(out[4].kind).toBe("ok");
+  });
+
+  it("keeps a document whose tax adds up to exactly the limit", () => {
+    const rows = [line(2, "5000000000"), line(3, "4999999999.99")];
+    const out = blockOverflowingTax(rows, numbers, [], text);
+    expect(out.map((r) => r.kind)).toEqual(["ok", "ok"]);
   });
 });
