@@ -10,8 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import { formatMoney, type SupportedCurrencyCode } from "@/lib/currency";
-import { isCreditCheckCode } from "@/lib/invoicing/credit-check-codes";
+import type { SupportedCurrencyCode } from "@/lib/currency";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Select,
@@ -24,6 +23,7 @@ import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
 import { createCreditNote } from "../actions";
+import { creditRefusalMessage } from "../credit-refusal";
 
 interface ContactRow {
   id: string;
@@ -148,6 +148,9 @@ export function CreditNoteForm({
     startTransition(async () => {
       try {
         const result = await createCreditNote(formData);
+        const refusal = result.success
+          ? null
+          : creditRefusalMessage(t, result.error, currencyCode);
         if (result.success && result.creditNote) {
           toast.success(t("created"));
           router.push(`/credit-notes/${result.creditNote.id}`);
@@ -159,20 +162,8 @@ export function CreditNoteForm({
           result.error._?.includes(EXTERNAL_INVOICE_CODE)
         ) {
           toast.error(tCommon("externalInvoiceRefused"));
-        } else if (
-          !result.success &&
-          result.error &&
-          typeof result.error === "object" &&
-          "_" in result.error &&
-          isCreditCheckCode(result.error._?.[0])
-        ) {
-          const remaining =
-            "remaining" in result.error ? result.error.remaining?.[0] : "0";
-          toast.error(
-            t(`creditErrors.${result.error._[0]}`, {
-              amount: formatMoney(Number(remaining ?? 0), currencyCode),
-            }),
-          );
+        } else if (refusal) {
+          toast.error(refusal);
         } else {
           toast.error(t("validationFailed"));
         }

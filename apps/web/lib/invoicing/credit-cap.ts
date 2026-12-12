@@ -1,7 +1,7 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { creditNotes, invoices, CREDIT_NOTE_STATUS } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { CREDIT_CHECK_CODE, type CreditCheckCode } from "./credit-check-codes";
+import { CREDIT_CHECK_CODE, type CreditCheckCode } from "@/lib/config";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type DbOrTx = Db | Transaction;
@@ -9,6 +9,24 @@ type DbOrTx = Db | Transaction;
 export type CreditCheckResult =
   | { ok: true }
   | { ok: false; code: CreditCheckCode; remaining?: string };
+
+type Refusal = Extract<CreditCheckResult, { ok: false }>;
+
+/** Form-action error for a refused check: the code plus the room left. */
+export function formRefusal({ code, remaining }: Refusal) {
+  return {
+    success: false as const,
+    error: {
+      _: [code] as string[],
+      ...(remaining !== undefined && { remaining: [remaining] }),
+    },
+  };
+}
+
+/** Result of publish and send for a refused check. */
+export function codeRefusal({ code, remaining }: Refusal) {
+  return { success: false as const, error: code, remaining };
+}
 
 /** Statuses that count towards the cap. Drafts reserve nothing. */
 const COUNTED = [CREDIT_NOTE_STATUS.PUBLISHED, CREDIT_NOTE_STATUS.SENT];

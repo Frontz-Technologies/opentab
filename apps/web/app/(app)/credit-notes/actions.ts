@@ -14,10 +14,12 @@ import {
   ENTITY_TYPE,
 } from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
+import { CREDIT_CHECK_CODE } from "@/lib/config";
 import {
   checkCreditAgainstInvoice,
-  CREDIT_CHECK_CODE,
+  codeRefusal,
   deleteCreditNoteRow,
+  formRefusal,
   EXTERNAL_CREDIT_NOTE_CODE,
   EXTERNAL_CREDIT_NOTE_REFUSAL,
   EXTERNAL_INVOICE_CODE,
@@ -46,17 +48,6 @@ import {
 } from "@/lib/security";
 
 const log = createLogger("credit-notes");
-
-/** Form-action error for a refused invoice check: code plus the room left. */
-function creditRefusal(result: { code: string; remaining?: string }) {
-  return {
-    success: false as const,
-    error: {
-      _: [result.code],
-      ...(result.remaining !== undefined && { remaining: [result.remaining] }),
-    },
-  };
-}
 
 export async function createCreditNote(formData: FormData) {
   const session = await getSession();
@@ -145,7 +136,7 @@ export async function createCreditNote(formData: FormData) {
       currencyCode: data.currencyCode,
       newTotal: totals.total,
     });
-    if (!check.ok) return creditRefusal(check);
+    if (!check.ok) return formRefusal(check);
   }
 
   // Snapshot the FX rate at save time so historical reports stay
@@ -338,7 +329,7 @@ export async function updateCreditNote(id: string, formData: FormData) {
       newTotal: totals.total,
       excludeCreditNoteId: id,
     });
-    if (!check.ok) return creditRefusal(check);
+    if (!check.ok) return formRefusal(check);
   }
 
   // Refresh the FX snapshot only when currency or issue date changed
@@ -431,7 +422,7 @@ export async function updateCreditNote(id: string, formData: FormData) {
     return true;
   });
   if (!saved) {
-    return creditRefusal({ code: CREDIT_CHECK_CODE.CHANGED });
+    return formRefusal({ ok: false, code: CREDIT_CHECK_CODE.CHANGED });
   }
 
   revalidatePath("/credit-notes");
@@ -482,11 +473,7 @@ export async function publishCreditNote(id: string) {
     return null;
   });
   if (refused) {
-    return {
-      success: false,
-      error: refused.code,
-      remaining: refused.remaining,
-    };
+    return codeRefusal(refused);
   }
 
   await recordActivity({
@@ -557,11 +544,7 @@ export async function sendCreditNote(id: string) {
   });
   // A refused send never reaches the tax-system submission below.
   if (refused) {
-    return {
-      success: false,
-      error: refused.code,
-      remaining: refused.remaining,
-    };
+    return codeRefusal(refused);
   }
 
   await recordActivity({
