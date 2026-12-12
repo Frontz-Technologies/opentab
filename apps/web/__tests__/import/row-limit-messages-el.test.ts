@@ -22,6 +22,7 @@ function textsFor(messages: Record<string, string>): AmountMessages {
     nameTooLong: (max) => t("errorNameTooLong", { max }),
     invalidDate: () => t("errorInvalidDate"),
     textTooLong: (max) => t("errorTextTooLong", { max }),
+    taxExceedsTotal: () => t("errorTaxExceedsTotal"),
   };
 }
 
