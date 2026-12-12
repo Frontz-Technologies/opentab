@@ -190,6 +190,7 @@ test("use-source is not offered where the server would refuse it", async () => {
   await expect(
     row.getByText(/reverse-charge document is not booked/),
   ).toBeVisible();
+  await expect(row.getByText(/No expense was made/)).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Keep mine" })).toBeVisible();
   await expect(
     row.getByRole("button", { name: "Use myDATA values" }),

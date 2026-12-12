@@ -479,6 +479,17 @@ async function flagForPerson(
 ): Promise<IngestOutcome | null> {
   if (!options.build || options.manualOnly) return null;
   if (!(await purchaseNeedsPerson(row))) return null;
+  // The user's own matching expense goes on the flag, so the card shows it.
+  const match = await findCanonicalMatch(row.orgId, row.id);
+  if (match.kind !== "none" && match.target.type === "expense") {
+    const flagId = await createFlag(
+      row.orgId,
+      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      match.target,
+      { id: row.id, amount: row.amount ?? "0" },
+    );
+    return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+  }
   // Cancelled before it was first seen: nothing for a person to decide.
   if (options.ignoreIfUnmatched) {
     await ignoreStillUnmatched(row.orgId, row.id, options.ignoreIfUnmatched);

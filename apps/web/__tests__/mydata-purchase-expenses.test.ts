@@ -364,7 +364,10 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     expect(row.matchedExpenseId).toBeNull();
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
-    expect(flags[0].kind).toBe("amount_mismatch");
+    expect(flags[0]).toMatchObject({
+      kind: "amount_mismatch",
+      expenseId: mine.id,
+    });
     expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
   });
 

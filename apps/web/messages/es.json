@@ -1310,7 +1310,7 @@
       },
       "sourceAmount": "Origen: {amount}",
       "noExpenseReverseCharge": "No se creó ningún gasto: el IVA de un documento con inversión del sujeto pasivo no se registra.",
-      "reverseChargeVat": "El IVA de un documento con inversión del sujeto pasivo no se registra. Revise el IVA de su gasto.",
+      "reverseChargeVat": "El IVA de un documento con inversión del sujeto pasivo no se registra. Revisa el IVA de tu gasto.",
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."
@@ -1342,7 +1342,7 @@
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
       "flagged": "Resuelve primero la alerta abierta de este registro.",
-      "reverse_charge_vat": "Este documento incluye IVA aunque es de inversión del sujeto pasivo. Consúltelo con su contable: no se crea ningún gasto.",
+      "reverse_charge_vat": "Este documento incluye IVA aunque es de inversión del sujeto pasivo. Consúltalo con tu contable: no se crea ningún gasto.",
       "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
