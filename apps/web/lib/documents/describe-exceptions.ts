@@ -11,7 +11,7 @@ import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
-import { purchaseNeedsPerson, purchaseSuppliers } from "./purchase";
+import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
@@ -138,15 +138,7 @@ export async function describeExceptions(
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
   const suppliers = await purchaseSuppliers(docRows);
-  const needing = new Set(
-    (
-      await Promise.all(
-        docRows.map(async (d) =>
-          (await purchaseNeedsPerson(d)) ? d.id : null,
-        ),
-      )
-    ).filter((id) => id !== null),
-  );
+  const needing = await purchasesNeedingPerson(docRows);
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
@@ -175,31 +167,39 @@ export async function describeExceptions(
     ]),
   );
 
-  return rows.map((row) => {
-    // A flag on an unread file needs the file's read state too.
-    const doc = row.inboundDocumentId
-      ? byDoc.get(row.inboundDocumentId)
-      : undefined;
-    const own =
-      (row.expenseId && byExpense.get(row.expenseId)) ||
-      (row.invoiceId && byInvoice.get(row.invoiceId)) ||
-      (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
-      {};
-    return {
-      ...row,
-      number: null,
-      counterparty: null,
-      amount: null,
-      currency: null,
-      fileName: null,
-      recordKind: null,
-      draftBlockedBy: null,
-      readState: doc?.readState ?? null,
-      recordSource: doc?.recordSource ?? null,
-      needsPerson: doc?.needsPerson ?? false,
-      ...own,
-    };
-  });
+  return rows.map((row) => withDetails(row, byExpense, byInvoice, byDoc));
+}
+
+/** One row with what is known about its expense, invoice or document. */
+function withDetails(
+  row: ExceptionRow,
+  byExpense: Map<string, Described>,
+  byInvoice: Map<string, Described>,
+  byDoc: Map<string, Described>,
+): ExceptionView {
+  // A flag on an unread file needs the file's read state too.
+  const doc = row.inboundDocumentId
+    ? byDoc.get(row.inboundDocumentId)
+    : undefined;
+  const own =
+    (row.expenseId && byExpense.get(row.expenseId)) ||
+    (row.invoiceId && byInvoice.get(row.invoiceId)) ||
+    (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
+    {};
+  return {
+    ...row,
+    number: null,
+    counterparty: null,
+    amount: null,
+    currency: null,
+    fileName: null,
+    recordKind: null,
+    draftBlockedBy: null,
+    readState: doc?.readState ?? null,
+    recordSource: doc?.recordSource ?? null,
+    needsPerson: doc?.needsPerson ?? false,
+    ...own,
+  };
 }
 
 /**

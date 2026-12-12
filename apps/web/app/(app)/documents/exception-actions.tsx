@@ -53,11 +53,42 @@ export interface ExceptionActionsProps {
 function canUseSource(
   recordSource: string | null | undefined,
   expenseId: string | null | undefined,
+  needsPerson: boolean | undefined,
 ): boolean {
+  if (needsPerson) return false;
   return (
     recordSource === "mydata_received" ||
     (recordSource === "mydata_transmitted" && !!expenseId)
   );
+}
+
+type RowButton = { label: string; onClick: () => void };
+
+/**
+ * The buttons of an amount-mismatch flag. With no expense there is nothing of
+ * the user's to keep: the flag is closed and the record ignored, which "Mark as
+ * done" says out loud.
+ */
+function mismatchButtons(
+  props: ExceptionActionsProps,
+  flagId: string,
+  t: ReturnType<typeof useTranslations>,
+  run: (call: () => Promise<Outcome>, done: string) => void,
+  askConfirm: (kind: "ignore" | "done") => void,
+): RowButton[] {
+  const useSource = {
+    label: t("action.useSource"),
+    onClick: () => run(() => applySourceValues(flagId), t("result.done")),
+  };
+  const decide = props.expenseId
+    ? {
+        label: t("action.keepMine"),
+        onClick: () => run(() => keepMine(flagId), t("result.done")),
+      }
+    : { label: t("action.markDone"), onClick: () => askConfirm("done") };
+  return canUseSource(props.recordSource, props.expenseId, props.needsPerson)
+    ? [useSource, decide]
+    : [decide];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
@@ -105,29 +136,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   }
 
   const { flagId, expenseId, inboundDocumentId } = props;
-  const buttons: { label: string; onClick: () => void }[] = [];
+  const buttons: RowButton[] = [];
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      if (!props.needsPerson && canUseSource(props.recordSource, expenseId)) {
-        buttons.push({
-          label: t("action.useSource"),
-          onClick: () => run(() => applySourceValues(flagId), t("result.done")),
-        });
-      }
-      // With no expense there is nothing of the user's to keep: the flag is
-      // closed and the record ignored, which "Mark as done" says out loud.
-      buttons.push(
-        expenseId
-          ? {
-              label: t("action.keepMine"),
-              onClick: () => run(() => keepMine(flagId), t("result.done")),
-            }
-          : {
-              label: t("action.markDone"),
-              onClick: () => askConfirm("done"),
-            },
-      );
+      buttons.push(...mismatchButtons(props, flagId, t, run, askConfirm));
     } else if (props.flagKind === "possible_duplicate") {
       buttons.push(
         {
