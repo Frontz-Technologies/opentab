@@ -141,11 +141,13 @@ test("a purchase the business recorded becomes an expense of its issuer", async 
     .click();
   await expect(card(SEEDED.purchaseRecord)).toHaveCount(0);
   await goReady(page, "/expenses");
-  const row = page
-    .locator("li:visible, tbody tr:visible")
-    .filter({ hasText: SEEDED.purchaseSupplier });
-  await expect(row).toHaveCount(1);
-  await expect(row.getByText(SEEDED.purchaseBusiness)).toHaveCount(0);
+  const rows = page.locator('[data-testid="expense-row"]:visible');
+  await expect(rows.filter({ hasText: SEEDED.purchaseSupplier })).toHaveCount(
+    1,
+  );
+  await expect(rows.filter({ hasText: SEEDED.purchaseBusiness })).toHaveCount(
+    0,
+  );
 });
 
 test("a flag with no expense says why and offers no use-source button", async () => {
