@@ -14,7 +14,11 @@ import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
 import { matchIssuedInvoice } from "./match-invoice";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
-import { findSameSupplierWithinWeek, purchaseSupplier } from "./purchase";
+import {
+  findSameSupplierWithinWeek,
+  purchaseSupplier,
+  type PurchaseSupplier,
+} from "./purchase";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -375,13 +379,16 @@ export async function findCanonicalMatch(
   );
   if (byNumber) return byNumber;
 
-  const duplicate = await findDuplicateId(
-    { orgId, record, taxId, number, total, withNumbers },
-    purchase
-      ? () =>
-          findSameSupplierWithinWeek(orgId, record, purchase, org?.countryCode)
-      : undefined,
-  );
+  const duplicate = await findDuplicateId({
+    orgId,
+    record,
+    taxId,
+    number,
+    total,
+    withNumbers,
+    purchase,
+    countryCode: org?.countryCode,
+  });
   return duplicate
     ? { kind: "possible_duplicate", target: target(duplicate) }
     : { kind: "none" };
@@ -393,18 +400,17 @@ export async function findCanonicalMatch(
  * same supplier within a week, whatever the total, since the same bill may be
  * typed in or mailed with no number or in another currency.
  */
-async function findDuplicateId(
-  c: {
-    orgId: string;
-    record: InboundDocument;
-    taxId: string;
-    number: string;
-    total: string | null;
-    withNumbers: Parameters<typeof findSeriesMatch>[0];
-  },
-  sameSupplier?: () => Promise<string | undefined>,
-): Promise<string | undefined> {
-  const { orgId, record, taxId, number, total, withNumbers } = c;
+async function findDuplicateId(c: {
+  orgId: string;
+  record: InboundDocument;
+  taxId: string;
+  number: string;
+  total: string | null;
+  withNumbers: Parameters<typeof findSeriesMatch>[0];
+  purchase: PurchaseSupplier | null;
+  countryCode: string | null | undefined;
+}): Promise<string | undefined> {
+  const { orgId, record, taxId, number, total, withNumbers, purchase } = c;
   // The record's amount is what the document cost; a typed-in expense may hold
   // what was paid after withholding.
   const afterWithholding = amountAfterWithholding(record);
@@ -413,6 +419,8 @@ async function findDuplicateId(
     findSeriesMatch(withNumbers, number, total, record)?.id ??
     findNearDuplicate(withNumbers, number, total, afterWithholding, record)
       ?.id ??
-    (await sameSupplier?.())
+    (purchase
+      ? await findSameSupplierWithinWeek(orgId, record, purchase, c.countryCode)
+      : undefined)
   );
 }
