@@ -8,6 +8,7 @@ import {
   lte,
   ne,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import type { AnyColumn, SQL } from "drizzle-orm";
@@ -28,7 +29,7 @@ import {
 import { db } from "@/lib/db";
 import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
-import { sourceDateSql } from "./source-date";
+import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -207,6 +208,7 @@ async function invoiceExceptions(
 async function sourceExceptions(
   orgId: string,
   period?: ExceptionPeriod,
+  keepUndated = false,
 ): Promise<ExceptionRow[]> {
   const openFlag = db
     .select({ one: sql`1` })
@@ -222,8 +224,17 @@ async function sourceExceptions(
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
   ];
-  if (period?.from) conditions.push(gte(sourceDateSql, period.from));
-  if (period?.to) conditions.push(lte(sourceDateSql, period.to));
+  const inPeriod = [];
+  if (period?.from) inPeriod.push(gte(sourceDateSql, period.from));
+  if (period?.to) inPeriod.push(lte(sourceDateSql, period.to));
+  // A record with no real date is a to-do in any period (the Inbox keeps it).
+  if (inPeriod.length > 0) {
+    conditions.push(
+      (keepUndated
+        ? or(undatedSourceSql, and(...inPeriod))
+        : and(...inPeriod)) as SQL,
+    );
+  }
   const unprocessed = await db
     .select({ id: inboundDocuments.id, date: sourceDateSql })
     .from(inboundDocuments)
@@ -298,5 +309,5 @@ export async function listInbox(
   orgId: string,
   options: { period?: ExceptionPeriod } = {},
 ): Promise<ExceptionRow[]> {
-  return sortByGroup(await sourceExceptions(orgId, options.period));
+  return sortByGroup(await sourceExceptions(orgId, options.period, true));
 }

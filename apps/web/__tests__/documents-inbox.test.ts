@@ -101,6 +101,25 @@ describe("listInbox", () => {
     expect(await ids({ from: "2031-06-01" })).not.toContain(doc.id);
   });
 
+  it("keeps a record with no real date listed when a period is set", async () => {
+    // No document date and no mail date: its day is only the fetch day.
+    const undated = await record(orgId, "INBOX-UNDATED", {
+      fetchedAt: new Date("2020-01-15T10:00:00Z"),
+    });
+    const ids = async (period: { from?: string; to?: string }) =>
+      (await listInbox(orgId, { period })).map((r) => r.inboundDocumentId);
+    expect(await ids({ from: "2031-05-01", to: "2031-05-31" })).toContain(
+      undated.id,
+    );
+    // The same period still hides a record that has a date outside it.
+    const dated = await record(orgId, "INBOX-DATED", {
+      issueDate: "2030-01-10",
+    });
+    expect(await ids({ from: "2031-05-01", to: "2031-05-31" })).not.toContain(
+      dated.id,
+    );
+  });
+
   it("never shows another organisation's items", async () => {
     const theirs = await record(otherOrgId, "INBOX-THEIRS");
     const mine = (await listInbox(orgId)).map((r) => r.inboundDocumentId);

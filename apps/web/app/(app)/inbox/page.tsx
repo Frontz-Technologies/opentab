@@ -103,7 +103,7 @@ export default async function InboxPage({
           </p>
         ) : null}
         {range ? (
-          <p className="mb-4">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
             <Link
               href="/inbox"
               aria-label={t("clearPeriod")}
@@ -112,7 +112,10 @@ export default async function InboxPage({
               {range}
               <X className="size-3.5" aria-hidden />
             </Link>
-          </p>
+            <span className="text-sm text-on-surface/60">
+              {t("periodHint")}
+            </span>
+          </div>
         ) : null}
         <InboxList
           rows={rows}
