@@ -5,8 +5,8 @@ const log = createLogger("net-safety");
 export type OutboundResult = { status: number } | { error: unknown };
 
 /**
- * Logs an outbound HTTP request with safe metadata only: host, method,
- * status and duration. Never the path, query string, headers, body or an
+ * Logs an outbound HTTP request with safe metadata only: host (of the URL
+ * asked for, not after a redirect), method, status and duration. Never the path, query string, headers, body or an
  * error message (it can contain the URL).
  *
  * `startedAt` is a `performance.now()` value taken before the request.

@@ -454,9 +454,11 @@ export async function safeFetch(
       url: finalUrl,
     };
   } catch (err) {
-    logOutbound(url, method, startedAt, { error: err });
-    if (deadline.timedOut()) throw new SafeFetchError("Request timed out");
-    throw err;
+    const thrown = deadline.timedOut()
+      ? new SafeFetchError("Request timed out")
+      : err;
+    logOutbound(url, method, startedAt, { error: thrown });
+    throw thrown;
   } finally {
     deadline.clear();
   }
@@ -496,9 +498,11 @@ export async function safeFetchStream(
       url: finalUrl,
     };
   } catch (err) {
-    logOutbound(url, method, startedAt, { error: err });
-    if (deadline.timedOut()) throw new SafeFetchError("Request timed out");
-    throw err;
+    const thrown = deadline.timedOut()
+      ? new SafeFetchError("Request timed out")
+      : err;
+    logOutbound(url, method, startedAt, { error: thrown });
+    throw thrown;
   } finally {
     deadline.clear();
   }

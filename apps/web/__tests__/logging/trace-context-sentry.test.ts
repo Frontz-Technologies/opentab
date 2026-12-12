@@ -1,4 +1,4 @@
-// LM-1 spike, Sentry DSN set: same scenario as trace-context.test.ts, with
+// Sentry DSN set: same scenario as trace-context.test.ts, with
 // Sentry initialised after registerOTel the way instrumentation.ts does it.
 // `enableOpenTelemetrySetup: false` keeps Sentry from installing a second
 // tracer provider and propagator over ours.

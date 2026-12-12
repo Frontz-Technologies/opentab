@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isSharePath, SHARE_HEADERS } from "@/lib/share-paths";
+// Deep import on purpose: the `index.ts` would pull the logger (and its
+// dynamic Sentry import) into the edge bundle.
 import {
   prepareTrace,
   TRACE_RESPONSE_HEADER,
@@ -42,7 +44,7 @@ export function middleware(request: NextRequest) {
   return response;
 }
 
-/** Picks the response. Every path returns here so `middleware` can stamp it. */
+/** Picks the response for the request; `middleware` then sets `x-trace-id` on it. */
 function route(request: NextRequest, requestHeaders: Headers): NextResponse {
   const { pathname } = request.nextUrl;
   const next = () =>

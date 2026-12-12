@@ -1,7 +1,6 @@
-// LM-1 spike: one trace id spans a server action, enqueue() and the log
-// lines they write, with the Sentry DSN unset. The same scenario with the
-// DSN set lives in trace-context-sentry.test.ts (global OpenTelemetry state
-// is per process, so each setup needs its own test file).
+// One trace id spans a server action, an enqueue-style inject and its log
+// lines (Sentry DSN unset). The DSN-set case is in
+// trace-context-sentry.test.ts: OpenTelemetry globals are per process.
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { context, propagation, trace } from "@opentelemetry/api";
 import { registerOTel } from "@vercel/otel";
@@ -25,7 +24,7 @@ describe("trace context, Sentry DSN unset", () => {
     for (const line of capture.lines) {
       expect(line.traceId).toBe(result.rootTraceId);
     }
-    // What enqueue() will copy into the job data names the same trace.
+    // The traceparent a job enqueue would inject names the same trace.
     expect(result.traceparent).toMatch(
       new RegExp(`^00-${result.rootTraceId}-[0-9a-f]{16}-0[01]$`),
     );

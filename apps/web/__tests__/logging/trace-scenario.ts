@@ -24,7 +24,7 @@ export function captureLogs(): { lines: LoggedLine[]; restore: () => void } {
   return { lines, restore: () => spy.mockRestore() };
 }
 
-/** Stand-in for the line in enqueue() that copies the context into job data. */
+/** Injects the active trace context into a carrier, as a job enqueue would. */
 async function fakeEnqueue(): Promise<string | undefined> {
   await new Promise((r) => setTimeout(r, 1));
   const carrier: Record<string, string> = {};

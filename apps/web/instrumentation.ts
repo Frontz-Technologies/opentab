@@ -68,12 +68,15 @@ export async function register() {
       // Sentry's incoming-request integration reads the client's
       // `traceparent` before middleware runs and makes it the active trace,
       // so a client could pick the trace id. Drop it; middleware's own
-      // header then decides the id.
+      // header then decides the id. Cost: Sentry no longer makes a scope per
+      // request, so events carry no request data, and breadcrumbs are off
+      // (they would pile up on one shared scope and mix organisations).
       integrations: (defaults) =>
         defaults.filter(
           (integration) =>
             integration.name !== "Http" && integration.name !== "Http.Server",
         ),
+      beforeBreadcrumb: () => null,
       debug: false,
       beforeSend,
     });

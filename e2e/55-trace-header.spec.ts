@@ -1,4 +1,5 @@
 import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact } from "./helpers";
 
 // Every response carries x-trace-id, and a trace id sent by the client is
 // never echoed back. (The log side is covered by unit tests: Playwright
@@ -27,7 +28,8 @@ test.describe("Trace id header", () => {
     page.on("response", (res) => {
       const url = new URL(res.url());
       if (url.origin !== new URL(page.url()).origin) return;
-      if (url.pathname.startsWith("/_next/static")) return;
+      // Left out by the middleware matcher.
+      if (/^\/(_next\/(static|image)|favicon)/.test(url.pathname)) return;
       if (!TRACE_ID.test(res.headers()["x-trace-id"] ?? "")) {
         missing.push(`${res.status()} ${url.pathname}`);
       }
@@ -40,6 +42,18 @@ test.describe("Trace id header", () => {
     await page.waitForLoadState("networkidle");
 
     expect(missing).toEqual([]);
+  });
+
+  test("a server action response has one", async ({ page }) => {
+    await signUp(page);
+    const actionResponse = page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" &&
+        res.request().headers()["next-action"] !== undefined,
+    );
+    await createContact(page, { company: `Trace Co ${Date.now()}` });
+    const res = await actionResponse;
+    expect(res.headers()["x-trace-id"]).toMatch(TRACE_ID);
   });
 
   test("a trace id sent by the client is replaced", async ({ page }) => {
