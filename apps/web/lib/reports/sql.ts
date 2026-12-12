@@ -61,7 +61,7 @@ function creditedSum(ref: string): string {
 }
 
 function fullyCredited(ref: string): string {
-  return `(${ref}.total::numeric > 0 AND ${creditedSum(ref)} >= ${ref}.total::numeric - ${FULL_CREDIT_TOLERANCE})`;
+  return `(${ref}.total::numeric > 0 AND ${creditedSum(ref)} > 0 AND ${creditedSum(ref)} >= ${ref}.total::numeric - ${FULL_CREDIT_TOLERANCE})`;
 }
 
 /**

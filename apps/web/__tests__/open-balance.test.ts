@@ -151,6 +151,15 @@ describe("open balance after credit notes", () => {
     });
   });
 
+  it("keeps a tiny unpaid invoice with no credit notes open", async () => {
+    await seedInvoice({ total: "0.05", balance: "0.05" });
+    expect(await getOutstanding(orgId, db, { today: TODAY })).toMatchObject({
+      total: 0.05,
+      count: 1,
+      overdueCount: 1,
+    });
+  });
+
   it("clamps at zero when the credit is above what is still owed", async () => {
     const inv = await seedInvoice({
       status: INVOICE_STATUS.PARTIAL,
