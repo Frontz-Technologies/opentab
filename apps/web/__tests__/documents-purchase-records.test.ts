@@ -40,6 +40,7 @@ import {
   describeExceptions,
   ingestSourceRecord,
 } from "@/lib/documents";
+import { claimDraftAndLink } from "@/lib/documents/claim";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
@@ -333,6 +334,49 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       counterparty: BUSINESS.name,
       draftBlockedBy: "issued",
     });
+  });
+
+  it("still flags when more than 500 other expenses are closer in date", async () => {
+    const org = await seedOrg(dbHolder.current, "pur-many");
+    await seedExpense(dbHolder.current, org, {
+      contactName: "Fictional Supplies Ltd",
+      contactVatNumber: null,
+      supplierInvoiceNumber: "",
+      expenseDate: "2026-03-16",
+    });
+    await dbHolder.current.insert(expenses).values(
+      Array.from({ length: 510 }, (_, i) => ({
+        orgId: org,
+        expenseNumber: `EXP-MANY-${i}`,
+        expenseDate: "2026-03-10",
+        total: "5.00",
+        subtotal: "5.00",
+        taxAmount: "0.00",
+        contactName: `Other ${i}`,
+      })),
+    );
+    const row = await seedTransmitted(org, "14.2");
+
+    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+      kind: "unsupported",
+      reason: "flagged",
+    });
+  });
+
+  it("refuses to claim a transmitted sale as an expense", async () => {
+    const org = await seedOrg(dbHolder.current, "pur-claim-guard");
+    const sale = await seedTransmitted(org, "1.1");
+
+    await expect(
+      dbHolder.current.transaction((tx) =>
+        claimDraftAndLink(tx, org, sale, {} as never, "new"),
+      ),
+    ).rejects.toThrow("transmitted sale");
+    const [stored] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, sale.id));
+    expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
   });
 
   it("another organisation's id gives not_found", async () => {

@@ -83,11 +83,12 @@ export async function findSameSupplierWithinWeek(
       and(
         eq(expenses.orgId, orgId),
         sql`${expenses.total}::numeric >= 0`,
+        // Names are folded in code (accents, punctuation), so every expense of
+        // the 15-day window is read, with no row cap that could hide the match.
         sql`${expenses.expenseDate} between ${record.issueDate}::date - ${DUPLICATE_WINDOW_DAYS}::int and ${record.issueDate}::date + ${DUPLICATE_WINDOW_DAYS}::int`,
       ),
     )
-    .orderBy(sql`abs(${expenses.expenseDate} - ${record.issueDate}::date)`)
-    .limit(500);
+    .orderBy(sql`abs(${expenses.expenseDate} - ${record.issueDate}::date)`);
   return rows.find(
     (c) =>
       (taxId !== "" && c.taxId === taxId) ||

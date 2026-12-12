@@ -10,6 +10,7 @@ import {
   documentFlags,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -23,6 +24,7 @@ import {
   isDraftFor,
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
+import { purchaseSupplier } from "./purchase";
 
 /** Subquery: an open flag of this org on the outer `inbound_document` row. */
 export const openFlagOn = (orgId: string) =>
@@ -132,6 +134,14 @@ export async function claimDraftAndLink(
   method: string,
   options: ClaimOptions = {},
 ): Promise<string | null> {
+  // Only a purchase among the transmitted records may become an expense; a
+  // sale would be booked as one.
+  if (
+    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    !(await purchaseSupplier(row))
+  ) {
+    throw new Error("A transmitted sale cannot become an expense");
+  }
   if (!(await claimRow(tx, orgId, row.id, options))) return null;
   const left = await findDraftForRow(tx, orgId, row.id);
   const reusable =
