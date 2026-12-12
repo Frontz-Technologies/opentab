@@ -462,17 +462,33 @@ export async function settleStoredRow(
   }
 
   if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED && !purchase) {
-    if (
-      options.manualOnly ||
-      !options.buildInvoice ||
-      !isEuroOrUnstated(row.currency)
-    ) {
-      return { kind: "unmatched", inboundDocumentId: row.id };
-    }
-    const { invoiceId } = await options.buildInvoice(row);
-    return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+    return buildIssued(row, options);
   }
+  return draftReceived(orgId, row, options);
+}
 
+/** A sale the tax office holds: built as an external invoice, in euro only. */
+async function buildIssued(
+  row: StoredRow,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
+  if (
+    options.manualOnly ||
+    !options.buildInvoice ||
+    !isEuroOrUnstated(row.currency)
+  ) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
+  }
+  const { invoiceId } = await options.buildInvoice(row);
+  return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+}
+
+/** A received document, or a purchase of the business: drafted when its currency has a rate. */
+async function draftReceived(
+  orgId: string,
+  row: StoredRow,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
   if (
     options.manualOnly ||
     !(await canDraftWithRealRate(orgId, {
@@ -482,7 +498,6 @@ export async function settleStoredRow(
   ) {
     return { kind: "unmatched", inboundDocumentId: row.id };
   }
-
   return draftFromRecord(orgId, row, options.build);
 }
 
