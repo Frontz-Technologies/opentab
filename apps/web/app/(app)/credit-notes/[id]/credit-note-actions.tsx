@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { CreditNote } from "@opentab/db/schema";
 import { CREDIT_NOTE_STATUS } from "@opentab/db/schema";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { formatMoney } from "@/lib/currency";
+import { isCreditCheckCode } from "@/lib/invoicing/credit-check-codes";
 import {
   publishCreditNote,
   sendCreditNote,
@@ -19,7 +22,9 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
   const [isPending, startTransition] = useTransition();
 
   function handleAction(
-    action: (id: string) => Promise<{ success: boolean; error?: string }>,
+    action: (
+      id: string,
+    ) => Promise<{ success: boolean; error?: string; remaining?: string }>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -27,6 +32,16 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
     startTransition(async () => {
       const result = await action(creditNote.id);
       if (result.success && redirectTo) router.push(redirectTo);
+      if (!result.success && isCreditCheckCode(result.error)) {
+        toast.error(
+          t(`creditErrors.${result.error}`, {
+            amount: formatMoney(
+              Number(result.remaining ?? 0),
+              creditNote.currencyCode,
+            ),
+          }),
+        );
+      }
     });
   }
 

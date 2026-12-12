@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency";
+import { formatMoney, type SupportedCurrencyCode } from "@/lib/currency";
+import { isCreditCheckCode } from "@/lib/invoicing/credit-check-codes";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   Select,
@@ -73,7 +74,9 @@ export function CreditNoteForm({
   const [issueDate, setIssueDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
-  const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
+  const [currencyCode, setCurrencyCode] = useState(
+    prefilledInvoice?.currencyCode ?? defaultCurrency,
+  );
   const [reason, setReason] = useState<string>(CREDIT_NOTE_REASON.RETURN);
   const [reasonNote, setReasonNote] = useState("");
   const [items, setItems] = useState<LineItem[]>([newLine(0)]);
@@ -156,6 +159,20 @@ export function CreditNoteForm({
           result.error._?.includes(EXTERNAL_INVOICE_CODE)
         ) {
           toast.error(tCommon("externalInvoiceRefused"));
+        } else if (
+          !result.success &&
+          result.error &&
+          typeof result.error === "object" &&
+          "_" in result.error &&
+          isCreditCheckCode(result.error._?.[0])
+        ) {
+          const remaining =
+            "remaining" in result.error ? result.error.remaining?.[0] : "0";
+          toast.error(
+            t(`creditErrors.${result.error._[0]}`, {
+              amount: formatMoney(Number(remaining ?? 0), currencyCode),
+            }),
+          );
         } else {
           toast.error(t("validationFailed"));
         }
@@ -201,6 +218,7 @@ export function CreditNoteForm({
             <Select
               value={contactId || undefined}
               onValueChange={(v) => setContactId(v)}
+              disabled={!!prefilledInvoice}
             >
               <SelectTrigger id="cn-contactId" className="w-full">
                 <SelectValue placeholder={t("selectClient")} />

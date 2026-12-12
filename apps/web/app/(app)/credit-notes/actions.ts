@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -15,12 +15,15 @@ import {
 } from "@/lib/entities";
 import { contacts } from "@opentab/db/schema";
 import {
+  checkCreditAgainstInvoice,
+  CREDIT_CHECK_CODE,
   deleteCreditNoteRow,
   EXTERNAL_CREDIT_NOTE_CODE,
   EXTERNAL_CREDIT_NOTE_REFUSAL,
   EXTERNAL_INVOICE_CODE,
   isExternalCreditNote,
   isExternalParent,
+  lockCreditNoteForTransition,
 } from "@/lib/invoicing";
 import {
   calculateInvoiceTotals,
@@ -43,6 +46,17 @@ import {
 } from "@/lib/security";
 
 const log = createLogger("credit-notes");
+
+/** Form-action error for a refused invoice check: code plus the room left. */
+function creditRefusal(result: { code: string; remaining?: string }) {
+  return {
+    success: false as const,
+    error: {
+      _: [result.code],
+      ...(result.remaining !== undefined && { remaining: [result.remaining] }),
+    },
+  };
+}
 
 export async function createCreditNote(formData: FormData) {
   const session = await getSession();
@@ -122,6 +136,16 @@ export async function createCreditNote(formData: FormData) {
   }
   if (data.invoiceId && (await isExternalParent(orgId, data.invoiceId))) {
     return { success: false, error: { _: [EXTERNAL_INVOICE_CODE] } };
+  }
+  if (data.invoiceId) {
+    const check = await checkCreditAgainstInvoice(db, {
+      orgId,
+      invoiceId: data.invoiceId,
+      contactId: data.contactId,
+      currencyCode: data.currencyCode,
+      newTotal: totals.total,
+    });
+    if (!check.ok) return creditRefusal(check);
   }
 
   // Snapshot the FX rate at save time so historical reports stay
@@ -305,6 +329,17 @@ export async function updateCreditNote(id: string, formData: FormData) {
     })),
     data.usesInclusiveTax,
   );
+  if (data.invoiceId) {
+    const check = await checkCreditAgainstInvoice(db, {
+      orgId,
+      invoiceId: data.invoiceId,
+      contactId: data.contactId,
+      currencyCode: data.currencyCode,
+      newTotal: totals.total,
+      excludeCreditNoteId: id,
+    });
+    if (!check.ok) return creditRefusal(check);
+  }
 
   // Refresh the FX snapshot only when currency or issue date changed
   // since the previous version. Otherwise keep the original rate so
@@ -330,8 +365,10 @@ export async function updateCreditNote(id: string, formData: FormData) {
   // with the old items deleted and only a prefix of the new items
   // inserted. The edit path is more dangerous than create — the
   // deletion comes BEFORE the inserts.
-  await db.transaction(async (tx) => {
-    await tx
+  const saved = await db.transaction(async (tx) => {
+    // Only a draft may be overwritten: a note another tab just published
+    // matches no row here.
+    const updated = await tx
       .update(creditNotes)
       .set({
         contactId: data.contactId,
@@ -353,7 +390,15 @@ export async function updateCreditNote(id: string, formData: FormData) {
         terms: data.terms || null,
         updatedAt: new Date(),
       })
-      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
+      .where(
+        and(
+          eq(creditNotes.id, id),
+          eq(creditNotes.orgId, orgId),
+          eq(creditNotes.status, CREDIT_NOTE_STATUS.DRAFT),
+        ),
+      )
+      .returning({ id: creditNotes.id });
+    if (updated.length === 0) return false;
 
     // creditNoteItems has no orgId column. The L195 pre-check
     // verified orgId, so creditNoteId is session-verified; scope flows
@@ -383,7 +428,11 @@ export async function updateCreditNote(id: string, formData: FormData) {
         lineTotal: lineTotals.lineTotal,
       });
     }
+    return true;
   });
+  if (!saved) {
+    return creditRefusal({ code: CREDIT_CHECK_CODE.CHANGED });
+  }
 
   revalidatePath("/credit-notes");
   revalidatePath(`/credit-notes/${id}`);
@@ -408,16 +457,37 @@ export async function publishCreditNote(id: string) {
     };
   }
 
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
+    const check = await lockCreditNoteForTransition(tx, {
+      orgId,
+      creditNoteId: id,
+      invoiceId: cn.invoiceId,
+      fromStatuses: [CREDIT_NOTE_STATUS.DRAFT],
+    });
+    if (!check.ok) return check;
     await tx
       .update(creditNotes)
       .set({
         status: CREDIT_NOTE_STATUS.PUBLISHED,
         updatedAt: new Date(),
       })
-      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
+      .where(
+        and(
+          eq(creditNotes.id, id),
+          eq(creditNotes.orgId, orgId),
+          eq(creditNotes.status, CREDIT_NOTE_STATUS.DRAFT),
+        ),
+      );
     await assignCreditNoteNumberIfMissing(id, orgId, tx);
+    return null;
   });
+  if (refused) {
+    return {
+      success: false,
+      error: refused.code,
+      remaining: refused.remaining,
+    };
+  }
 
   await recordActivity({
     orgId,
@@ -457,7 +527,14 @@ export async function sendCreditNote(id: string) {
     };
   }
 
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
+    const check = await lockCreditNoteForTransition(tx, {
+      orgId,
+      creditNoteId: id,
+      invoiceId: cn.invoiceId,
+      fromStatuses: [CREDIT_NOTE_STATUS.DRAFT, CREDIT_NOTE_STATUS.PUBLISHED],
+    });
+    if (!check.ok) return check;
     await tx
       .update(creditNotes)
       .set({
@@ -465,9 +542,27 @@ export async function sendCreditNote(id: string) {
         sentAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
+      .where(
+        and(
+          eq(creditNotes.id, id),
+          eq(creditNotes.orgId, orgId),
+          inArray(creditNotes.status, [
+            CREDIT_NOTE_STATUS.DRAFT,
+            CREDIT_NOTE_STATUS.PUBLISHED,
+          ]),
+        ),
+      );
     await assignCreditNoteNumberIfMissing(id, orgId, tx);
+    return null;
   });
+  // A refused send never reaches the tax-system submission below.
+  if (refused) {
+    return {
+      success: false,
+      error: refused.code,
+      remaining: refused.remaining,
+    };
+  }
 
   await recordActivity({
     orgId,

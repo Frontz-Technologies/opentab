@@ -1097,6 +1097,12 @@
     "reasonNotePlaceholder": "Optional explanation",
     "creditsInvoice": "Credits invoice",
     "creditingInvoice": "Crediting invoice",
+    "creditErrors": {
+      "CREDIT_EXCEEDS_INVOICE": "The credit notes on this invoice would be more than the invoice total. You can still credit up to {amount}.",
+      "CREDIT_CLIENT_MISMATCH": "A credit note must be for the same client as its invoice.",
+      "CREDIT_CURRENCY_MISMATCH": "A credit note must use the same currency as its invoice.",
+      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again."
+    },
     "lineItems": "Line items",
     "itemName": "Item name",
     "quantity": "Quantity",

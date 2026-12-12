@@ -21,3 +21,10 @@ export {
 export { paidActivityPayload, paidColumns } from "./mark-paid";
 export { isExternalParent } from "./is-external-parent";
 export { deleteCreditNoteRow } from "./delete-credit-note";
+export {
+  checkCreditAgainstInvoice,
+  lockCreditNoteForTransition,
+} from "./credit-cap";
+export type { CreditCheckResult } from "./credit-cap";
+export { CREDIT_CHECK_CODE, isCreditCheckCode } from "./credit-check-codes";
+export type { CreditCheckCode } from "./credit-check-codes";
