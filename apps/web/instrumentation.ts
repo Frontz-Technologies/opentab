@@ -10,12 +10,13 @@
 // OpenTelemetry is registered for trace context only: Next opens one root
 // span per request and the logger reads its trace id. No exporter is set, so
 // nothing leaves the process. Sentry must not set up its own provider on top
-// (enableOpenTelemetrySetup: false below), or two providers would fight.
+// (see lib/sentry/trace-options.ts), or two providers would fight.
 //
 // Sentry init is skipped if SENTRY_DSN is unset.
 
 import { beforeSend } from "./lib/sentry/before-send";
 import { isInsecureAppUrl } from "./lib/insecure-app-url";
+import { sentryTraceOptions } from "./lib/sentry/trace-options";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -48,6 +49,12 @@ export async function register() {
     const { registerOTel } = await import("@vercel/otel");
     registerOTel({ serviceName: "opentab-web", spanProcessors: [] });
 
+    // The trace id comes from the middleware only: drop the caller's trace
+    // headers before Sentry or Next read them.
+    const { stripInboundTraceHeaders } =
+      await import("./lib/logging/inbound-trace");
+    stripInboundTraceHeaders();
+
     if (process.env.DEMO_SAMPLE_DATA_ENABLED === "true") {
       console.info(
         '[demo] DEMO_SAMPLE_DATA_ENABLED=true — "Try the demo" card will ' +
@@ -64,19 +71,7 @@ export async function register() {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
-      enableOpenTelemetrySetup: false,
-      // Sentry's incoming-request integration reads the client's
-      // `traceparent` before middleware runs and makes it the active trace,
-      // so a client could pick the trace id. Drop it; middleware's own
-      // header then decides the id. Cost: Sentry no longer makes a scope per
-      // request, so events carry no request data, and breadcrumbs are off
-      // (they would pile up on one shared scope and mix organisations).
-      integrations: (defaults) =>
-        defaults.filter(
-          (integration) =>
-            integration.name !== "Http" && integration.name !== "Http.Server",
-        ),
-      beforeBreadcrumb: () => null,
+      ...sentryTraceOptions,
       debug: false,
       beforeSend,
     });
