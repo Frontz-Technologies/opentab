@@ -78,7 +78,8 @@ apps/web/
 │   ├── expenses/       # AI extraction, category seeding, duplicate detection
 │   ├── invoicing/      # Calculations, numbering, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
-│   └── ...             # Auth, DB, session, utils
+│   ├── ...             # Auth, DB, session, utils
+│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, tool-catalogue, documents, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
@@ -156,6 +157,8 @@ Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against mai
 
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - Small PRs and short descriptions: `docs/CONVENTIONS.md#git-workflow`
+- A ready PR, test-only ones too, passes `node scripts/pr-evidence.mjs --pr <n>`: an evidence table (`AC | Check | Result | Evidence`) with an `AC-n` row per criterion, or the line `Evidence: none (docs only)`, with a real reason
+- Folders may carry their own `AGENTS.md` with local rules: `apps/web/__tests__`
 - File naming: kebab-case (`user-menu.tsx`), PascalCase components (`UserMenu`)
 - All user-facing strings through next-intl
 - Zod validation on all server action inputs
@@ -185,8 +188,7 @@ When you finish migrating something, remove its row, or tighten the rule that en
 
 Before completing any task:
 
-- [ ] `pnpm test` passes
-- [ ] TypeScript compiles: `cd apps/web && npx tsc --noEmit`
+- [ ] The four commands of the `checking-changes` skill pass (format, `pnpm check`, lint ceiling, quality gate). `.husky/pre-push` runs the lint ceiling, typecheck and quality gate from them
 - [ ] Changes are minimal and surgical
 - [ ] Dev server stopped after testing
 - [ ] No hardcoded English strings (use i18n)
