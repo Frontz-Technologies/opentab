@@ -21,4 +21,9 @@ describe("addDaysIso", () => {
   it("returns the same day for zero", () => {
     expect(addDaysIso("2026-06-15", 0)).toBe("2026-06-15");
   });
+
+  it("gives an empty string for an empty or malformed date", () => {
+    expect(addDaysIso("", 5)).toBe("");
+    expect(addDaysIso("not-a-date", 5)).toBe("");
+  });
 });
