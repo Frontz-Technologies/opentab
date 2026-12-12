@@ -310,6 +310,14 @@ test("each Needs attention chip counts exactly the rows its list shows", async (
   await expect(page.getByRole("columnheader", { name: "Fix" })).toHaveCount(0);
 });
 
+test("a page number past the end shows the last page, not an empty list", async ({
+  page,
+}) => {
+  await goReady(page, "/expenses?needs=receipt&page=9");
+  await expect(visibleRows(page).first()).toBeVisible();
+  await expect(page.getByText("No expenses yet")).toHaveCount(0);
+});
+
 test("a chip keeps the period in the link", async ({ page }) => {
   await goReady(page, "/expenses?needs=any&from=2031-05-01&to=2031-05-31");
   await expect(

@@ -51,7 +51,11 @@ export async function NeedsBar({ active, counts, carry }: NeedsBarProps) {
 
   return (
     <div className="mb-6">
-      <AnimatedFilterBar items={items} value={active ?? "none"} />
+      <AnimatedFilterBar
+        items={items}
+        value={active ?? "none"}
+        className="flex-wrap overflow-visible rounded-3xl"
+      />
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { activeCategories } from "./active-categories";
 import { Pagination } from "@/components/ui/pagination";
 import {
   parsePage,
+  clampPage,
   paginationOffset,
   DEFAULT_PAGE_SIZE,
 } from "@/lib/pagination";
@@ -37,7 +38,6 @@ export default async function ExpensesPage({
 
   const t = await getTranslations("expenses");
   const params = await searchParams;
-  const page = parsePage(params);
   const orgId = session.org.id;
 
   const needs =
@@ -46,24 +46,24 @@ export default async function ExpensesPage({
     ? and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, needs))
     : eq(expenses.orgId, orgId);
 
-  const [allExpenses, [{ total }], counts] = await Promise.all([
-    db
-      .select({
-        expense: expenses,
-        categoryName: expenseCategories.name,
-      })
-      .from(expenses)
-      .leftJoin(
-        expenseCategories,
-        eq(expenseCategories.id, expenses.categoryId),
-      )
-      .where(scope)
-      .orderBy(desc(expenses.createdAt))
-      .limit(DEFAULT_PAGE_SIZE)
-      .offset(paginationOffset(page)),
+  const [[{ total }], counts] = await Promise.all([
     db.select({ total: count() }).from(expenses).where(scope),
     countExpenseIssues(orgId),
   ]);
+  // A fix can empty the last page: show the last page that still has rows.
+  const page = clampPage(parsePage(params), total);
+
+  const allExpenses = await db
+    .select({
+      expense: expenses,
+      categoryName: expenseCategories.name,
+    })
+    .from(expenses)
+    .leftJoin(expenseCategories, eq(expenseCategories.id, expenses.categoryId))
+    .where(scope)
+    .orderBy(desc(expenses.createdAt))
+    .limit(DEFAULT_PAGE_SIZE)
+    .offset(paginationOffset(page));
 
   const expenseRows = allExpenses.map(({ expense, categoryName }) => ({
     ...expense,
