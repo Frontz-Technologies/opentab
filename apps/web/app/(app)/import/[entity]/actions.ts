@@ -361,16 +361,7 @@ export async function commitImport(args: CommitArgs) {
   });
   result.skippedByUser += unticked;
 
-  // The runner saves headers only: the dedup on a shared key swallows
-  // later rows of a document, so their lines are added here.
-  if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
-    await insertLineItemsForHeaderImport(
-      args.entityKey,
-      orgId,
-      resolved,
-      new Set(refused),
-    );
-  }
+  await addDocumentLines(args.entityKey, orgId, resolved, refused);
 
   await recordActivity({
     orgId,
@@ -401,6 +392,23 @@ export async function commitImport(args: CommitArgs) {
   // that the user never retries.
   await deleteTempFile(storageKey);
   return { success: true, ...result };
+}
+
+// The runner saves headers only: the dedup on a shared key swallows later
+// rows of a document, so their lines are added here (invoices, credit notes).
+async function addDocumentLines(
+  entityKey: string,
+  orgId: string,
+  resolved: RowResult<Record<string, unknown>>[],
+  refusedKeys: string[],
+): Promise<void> {
+  if (entityKey !== "invoices" && entityKey !== "credit-notes") return;
+  await insertLineItemsForHeaderImport(
+    entityKey,
+    orgId,
+    resolved,
+    new Set(refusedKeys),
+  );
 }
 
 // Idempotent cleanup of an in-flight import's temp CSV. Called by
