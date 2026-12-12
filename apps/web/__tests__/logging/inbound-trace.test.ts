@@ -3,6 +3,7 @@
 // request's trace, each request keeps its own Sentry scope, and nothing
 // trace-related goes out on outbound requests.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sentryTraceOptions } from "@/lib/sentry/trace-options";
 import { stripInboundTraceHeaders } from "@/lib/logging/inbound-trace";
 import {
   CLIENT_HEADERS,
@@ -15,7 +16,8 @@ let servers: TestServers;
 
 beforeAll(async () => {
   stripInboundTraceHeaders();
-  servers = await startServers();
+  // Tracing on: this is when Sentry would add trace headers to outbound calls.
+  servers = await startServers({ ...sentryTraceOptions, tracesSampleRate: 1 });
   await get(servers.app, CLIENT_HEADERS);
   await get(servers.app, CLIENT_HEADERS);
 });
@@ -27,10 +29,8 @@ describe("inbound trace headers", () => {
     for (const s of servers.seen) {
       expect(s.activeTraceId).toBeUndefined();
       for (const name of Object.keys(CLIENT_HEADERS)) {
-        if (name === "tracestate") continue;
         expect(s.headers[name]).toBeUndefined();
       }
-      expect(s.headers.tracestate).toBeUndefined();
     }
   });
 

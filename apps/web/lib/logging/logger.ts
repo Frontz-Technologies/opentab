@@ -77,7 +77,7 @@ function defaultEvent(module: string, message: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${module}.${slug}`;
+  return `${module}.${slug || "log"}`;
 }
 
 function emit(
@@ -94,10 +94,12 @@ function emit(
   // would otherwise diverge.
   const safe = data ? sanitize(data) : null;
 
-  // `traceId` is never taken from caller data. `event`, `orgId` and
-  // `errorCode` come first so every line has the same lead fields.
+  // `traceId` is never taken from caller data. Fixed fields go first in a
+  // set order so every line starts the same way.
   const { event, orgId, errorCode, ...rest } = safe ?? {};
   delete rest.traceId;
+  const extras = { ...(safe ?? {}) };
+  delete extras.traceId;
   const entry = {
     ts: new Date().toISOString(),
     level,
@@ -131,7 +133,7 @@ function emit(
         .then((Sentry) => {
           Sentry.withScope((scope) => {
             scope.setTag("module", module);
-            scope.setExtras(safe ?? {});
+            scope.setExtras(extras);
             scope.setFingerprint([module, message]);
             Sentry.captureException(new Error(message));
           });

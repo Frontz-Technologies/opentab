@@ -1,3 +1,5 @@
+import type { NodeOptions } from "@sentry/nextjs";
+
 /**
  * Sentry options that keep tracing out of the way of our own trace context
  * (OpenTelemetry registered in `instrumentation.ts`, trace id from the
@@ -10,5 +12,5 @@
  */
 export const sentryTraceOptions = {
   enableOpenTelemetrySetup: false,
-  tracePropagationTargets: [] as string[],
-};
+  tracePropagationTargets: [],
+} satisfies Partial<NodeOptions>;

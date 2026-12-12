@@ -50,12 +50,14 @@ function get(url: string, headers: Record<string, string> = {}): Promise<void> {
 }
 
 /** Sentry and OpenTelemetry set up like instrumentation.ts, plus two servers. */
-export async function startServers(): Promise<TestServers> {
+export async function startServers(
+  sentryOptions: Record<string, unknown> = sentryTraceOptions,
+): Promise<TestServers> {
   registerOTel({ serviceName: "opentab-test", spanProcessors: [] });
   Sentry.init({
     dsn: "https://public@sentry.invalid/1",
     tracesSampleRate: 0,
-    ...sentryTraceOptions,
+    ...sentryOptions,
     beforeSend: () => null,
   });
 

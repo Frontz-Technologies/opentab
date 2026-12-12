@@ -4,6 +4,7 @@
 // tracer provider and propagator over ours.
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as Sentry from "@sentry/nextjs";
+import { sentryTraceOptions } from "@/lib/sentry/trace-options";
 import { registerOTel } from "@vercel/otel";
 import { captureLogs, runActionScenario } from "./trace-scenario";
 
@@ -15,7 +16,7 @@ describe("trace context, Sentry DSN set", () => {
     Sentry.init({
       dsn: "https://public@sentry.invalid/1",
       tracesSampleRate: 0,
-      enableOpenTelemetrySetup: false,
+      ...sentryTraceOptions,
       // Nothing is captured in this test; belt and braces against network.
       beforeSend: () => null,
     });

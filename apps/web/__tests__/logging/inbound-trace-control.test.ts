@@ -1,6 +1,7 @@
-// Control for inbound-trace.test.ts: the same server without the header strip
-// takes the client's trace id. If this stops failing without the strip, the
-// real test above proves nothing.
+// Control for inbound-trace.test.ts: without the strip, the client's trace id
+// becomes the active trace; with tracing on and no `tracePropagationTargets`,
+// outbound requests carry trace headers. If either ever fails, the matching
+// test in inbound-trace.test.ts proves nothing.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CLIENT_HEADERS,
@@ -13,13 +14,21 @@ import {
 let servers: TestServers;
 
 beforeAll(async () => {
-  servers = await startServers();
+  servers = await startServers({
+    enableOpenTelemetrySetup: false,
+    tracesSampleRate: 1,
+  });
   await get(servers.app, CLIENT_HEADERS);
 });
 afterAll(() => servers.close());
 
-describe("without the strip", () => {
+describe("without the strip and the propagation targets", () => {
   it("the client's trace id becomes the active trace", () => {
     expect(servers.seen[0].activeTraceId).toBe(CLIENT_TRACE_ID);
+  });
+
+  it("outbound requests carry trace headers", () => {
+    const h = servers.upstreamHeaders[0];
+    expect(h["sentry-trace"] ?? h.traceparent).toBeDefined();
   });
 });

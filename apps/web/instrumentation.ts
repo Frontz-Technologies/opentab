@@ -67,6 +67,8 @@ export async function register() {
 
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const Sentry = await import("@sentry/nextjs");
+    // Init after stripInboundTraceHeaders() above: Sentry reads request
+    // headers through the same hook.
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
