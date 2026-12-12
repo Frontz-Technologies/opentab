@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import type { ImporterDescriptor, RowResult } from "./types";
 import { computeIdempotencyKey } from "./idempotency";
 import {
@@ -69,6 +70,22 @@ function readAmounts(
   return errors;
 }
 
+// The text of one row-schema issue. The few the user can cause with a file
+// (a date that does not exist, text longer than its column, a name too long
+// for the display name) are translated; the rest keep the schema's message.
+function issueText(issue: z.core.$ZodIssue, texts: AmountMessages): string {
+  if (issue.message === NAME_TOO_LONG) {
+    return texts.nameTooLong(DISPLAY_NAME_MAX);
+  }
+  if (issue.code === "invalid_format" && issue.format === "date") {
+    return texts.invalidDate();
+  }
+  if (issue.code === "too_big" && issue.origin === "string") {
+    return texts.textTooLong(Number(issue.maximum));
+  }
+  return issue.message;
+}
+
 // For each parsed row:
 //   1. Project the raw row through the user's mapping (header →
 //      canonical field). Skipped columns drop out.
@@ -114,14 +131,7 @@ export function validateRows<T extends Record<string, unknown>>(
                     e.startsWith(`${String(i.path[0])}:`),
                   ),
               )
-              .map(
-                (i) =>
-                  `${i.path.join(".")}: ${
-                    i.message === NAME_TOO_LONG
-                      ? texts.nameTooLong(DISPLAY_NAME_MAX)
-                      : i.message
-                  }`,
-              )),
+              .map((i) => `${i.path.join(".")}: ${issueText(i, texts)}`)),
       ];
       results.push({ kind: "blocked", rowNumber, raw, messages });
     } else {

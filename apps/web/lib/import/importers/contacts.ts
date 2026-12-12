@@ -42,8 +42,10 @@ export const contactRowSchema = z
   })
   // displayName is built from the first and last name; its column is limited.
   .refine(
+    // A company is the display name, and its own limit already covers it.
     (d) =>
-      (d.company ?? `${d.firstName} ${d.lastName}`).length <= DISPLAY_NAME_MAX,
+      d.company !== undefined ||
+      `${d.firstName} ${d.lastName}`.length <= DISPLAY_NAME_MAX,
     { message: NAME_TOO_LONG, path: ["lastName"] },
   )
   .transform((d) => ({

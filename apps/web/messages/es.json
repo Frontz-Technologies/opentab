@@ -1813,6 +1813,8 @@
     "errorAmountTooHigh": "{field}: \"{value}\" es mayor que {max}",
     "errorLineTotalTooHigh": "total de línea: \"{value}\" es mayor que {max}",
     "errorNameTooLong": "el nombre y el apellido juntos tienen más de {max} caracteres",
+    "errorInvalidDate": "no es una fecha real (use AAAA-MM-DD)",
+    "errorTextTooLong": "tiene más de {max} caracteres",
     "errorDocumentTaxTooHigh": "{number}: no se importó porque el impuesto de sus líneas suma más de {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
     "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",

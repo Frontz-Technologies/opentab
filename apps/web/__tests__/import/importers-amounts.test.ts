@@ -15,6 +15,8 @@ const texts = {
   lineTotalTooHigh: (value: string, max: number) =>
     `lineTotal: "${value}" is more than ${max}`,
   nameTooLong: (max: number) => `name is longer than ${max}`,
+  invalidDate: () => "invalid date",
+  textTooLong: (max: number) => `longer than ${max}`,
 };
 
 const invoiceBase = {

@@ -139,6 +139,8 @@ function amountMessages(
     lineTotalTooHigh: (value, max) =>
       t("errorLineTotalTooHigh", { value, max }),
     nameTooLong: (max) => t("errorNameTooLong", { max }),
+    invalidDate: () => t("errorInvalidDate"),
+    textTooLong: (max) => t("errorTextTooLong", { max }),
   };
 }
 

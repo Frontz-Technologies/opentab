@@ -9,6 +9,8 @@ export interface AmountMessages {
   tooHigh(field: string, value: string, max: number): string;
   lineTotalTooHigh(value: string, max: number): string;
   nameTooLong(max: number): string;
+  invalidDate(): string;
+  textTooLong(max: number): string;
 }
 
 // What is left must be plain digits with at most one decimal part, or digits
