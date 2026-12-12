@@ -1,4 +1,4 @@
-import { isCreditCheckCode } from "@/lib/config";
+import { CREDIT_CHECK_CODE, isCreditCheckCode } from "@/lib/config";
 import { formatMoney } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 
@@ -24,6 +24,10 @@ export function creditRefusalMessage(
     remaining = fields.remaining?.[0];
   }
   if (!isCreditCheckCode(code)) return null;
+  // Nothing left to credit: "you can still credit up to 0,00" would mislead.
+  if (code === CREDIT_CHECK_CODE.EXCEEDS_INVOICE && !(Number(remaining) > 0)) {
+    return t("creditErrors.CREDIT_FULLY_CREDITED", { amount: "" });
+  }
   return t(`creditErrors.${code}`, {
     amount: formatMoney(Number(remaining ?? 0), currency, { numberFormat }),
   });

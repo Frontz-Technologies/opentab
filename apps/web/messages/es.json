@@ -1065,7 +1065,18 @@
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",
     "sendAlreadyConfirmed": "Esta factura ya está confirmada por la administración tributaria, así que no se envió nada.",
     "issueCreditNote": "Emitir nota de crédito",
-    "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema."
+    "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema.",
+    "creditSectionTitle": "Notas de crédito",
+    "creditNumber": "Número",
+    "creditDate": "Fecha",
+    "creditStatus": "Estado",
+    "creditAmount": "Importe",
+    "creditDraftNumber": "Borrador",
+    "creditInvoiceTotal": "Total de la factura",
+    "creditCredited": "Acreditado",
+    "creditNet": "Importe neto",
+    "creditOpenBalance": "Saldo pendiente",
+    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada."
   },
   "creditNotes": {
     "title": "Notas de crédito",
@@ -1101,7 +1112,8 @@
       "CREDIT_EXCEEDS_INVOICE": "Las notas de crédito de esta factura superarían su total. Aún puede acreditar hasta {amount}.",
       "CREDIT_CLIENT_MISMATCH": "Una nota de crédito debe ser del mismo cliente que su factura.",
       "CREDIT_CURRENCY_MISMATCH": "Una nota de crédito debe usar la misma moneda que su factura.",
-      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo."
+      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo.",
+      "CREDIT_FULLY_CREDITED": "Esta factura ya está totalmente acreditada, por lo que no queda nada por acreditar."
     },
     "lineItems": "Líneas",
     "itemName": "Concepto",

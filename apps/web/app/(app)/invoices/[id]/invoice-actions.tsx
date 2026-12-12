@@ -57,9 +57,15 @@ function retryErrorKey(code: string | undefined) {
 interface InvoiceActionsProps {
   invoice: Invoice;
   mydataStatus?: number | null;
+  /** The credit notes already cover the whole invoice: nothing left to credit. */
+  fullyCredited?: boolean;
 }
 
-export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
+export function InvoiceActions({
+  invoice,
+  mydataStatus,
+  fullyCredited = false,
+}: InvoiceActionsProps) {
   const t = useTranslations("invoices");
   const tCommon = useTranslations("common");
   const router = useRouter();
@@ -192,21 +198,22 @@ export function InvoiceActions({ invoice, mydataStatus }: InvoiceActionsProps) {
         <History className="h-4 w-4 mr-1" />
         {t("downloadActivityCsv")}
       </Button>
-      {(invoice.status === INVOICE_STATUS.SENT ||
-        invoice.status === INVOICE_STATUS.PARTIAL ||
-        invoice.status === INVOICE_STATUS.PAID ||
-        invoice.status === INVOICE_STATUS.CANCELLED) && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            router.push(`/credit-notes/new?invoiceId=${invoice.id}`)
-          }
-        >
-          <Undo2 className="h-4 w-4 mr-1" />
-          {t("issueCreditNote")}
-        </Button>
-      )}
+      {!fullyCredited &&
+        (invoice.status === INVOICE_STATUS.SENT ||
+          invoice.status === INVOICE_STATUS.PARTIAL ||
+          invoice.status === INVOICE_STATUS.PAID ||
+          invoice.status === INVOICE_STATUS.CANCELLED) && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              router.push(`/credit-notes/new?invoiceId=${invoice.id}`)
+            }
+          >
+            <Undo2 className="h-4 w-4 mr-1" />
+            {t("issueCreditNote")}
+          </Button>
+        )}
       {mydataStatus !== null &&
         mydataStatus !== undefined &&
         mydataStatus !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED &&

@@ -1065,7 +1065,18 @@
     "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
     "sendAlreadyConfirmed": "This invoice is already confirmed with the tax authority, so nothing was sent.",
     "issueCreditNote": "Issue Credit Note",
-    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
+    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere.",
+    "creditSectionTitle": "Credit notes",
+    "creditNumber": "Number",
+    "creditDate": "Date",
+    "creditStatus": "Status",
+    "creditAmount": "Amount",
+    "creditDraftNumber": "Draft",
+    "creditInvoiceTotal": "Invoice total",
+    "creditCredited": "Credited",
+    "creditNet": "Net amount",
+    "creditOpenBalance": "Open balance",
+    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed."
   },
   "creditNotes": {
     "title": "Credit Notes",
@@ -1101,7 +1112,8 @@
       "CREDIT_EXCEEDS_INVOICE": "The credit notes on this invoice would be more than the invoice total. You can still credit up to {amount}.",
       "CREDIT_CLIENT_MISMATCH": "A credit note must be for the same client as its invoice.",
       "CREDIT_CURRENCY_MISMATCH": "A credit note must use the same currency as its invoice.",
-      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again."
+      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again.",
+      "CREDIT_FULLY_CREDITED": "This invoice is already fully credited, so there is nothing left to credit."
     },
     "lineItems": "Line items",
     "itemName": "Item name",
