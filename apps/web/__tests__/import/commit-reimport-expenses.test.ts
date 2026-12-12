@@ -231,6 +231,36 @@ describe("commitImport: re-import, category and exchange rate", () => {
     expect(csv).toContain("Supplier SA");
   });
 
+  it("saves net = total - tax when the file has no net column", async () => {
+    const result = await commit("expenses", [
+      expenseRow({ expenseNumber: "X-NET-1", total: "124", taxAmount: "24" }),
+      expenseRow({ expenseNumber: "X-NET-2", total: "50.00", taxAmount: "" }),
+      expenseRow({ expenseNumber: "X-NET-4", total: "24", taxAmount: "124" }),
+    ]);
+    expect(result).toMatchObject({ created: 2, failed: 1 });
+    // A second file, because `commit` takes its columns from the first row
+    // and this row needs a net column.
+    await commit("expenses", [
+      expenseRow({
+        expenseNumber: "X-NET-3",
+        total: "124",
+        taxAmount: "24",
+        subtotal: "99.00",
+      }),
+    ]);
+    expect(await expenseByNumber("X-NET-1")).toMatchObject({
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      total: "124.00",
+    });
+    expect(await expenseByNumber("X-NET-2")).toMatchObject({
+      subtotal: "50.00",
+      taxAmount: "0.00",
+    });
+    expect((await expenseByNumber("X-NET-3")).subtotal).toBe("99.00");
+    expect(await expenseByNumber("X-NET-4")).toBeUndefined();
+  });
+
   it("uses the organisation's currency and seeded categories for a new org", async () => {
     const [usdOrg] = await dbHolder.current
       .insert(organisations)

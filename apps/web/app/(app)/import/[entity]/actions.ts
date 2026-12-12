@@ -145,6 +145,7 @@ function amountMessages(
     nameTooLong: (max) => t("errorNameTooLong", { max }),
     invalidDate: () => t("errorInvalidDate"),
     textTooLong: (max) => t("errorTextTooLong", { max }),
+    taxExceedsTotal: () => t("errorTaxExceedsTotal"),
   };
 }
 

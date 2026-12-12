@@ -1837,6 +1837,7 @@
     "errorNameTooLong": "first and last name together are longer than {max} characters",
     "errorInvalidDate": "is not a real date (use YYYY-MM-DD)",
     "errorTextTooLong": "is longer than {max} characters",
+    "errorTaxExceedsTotal": "the tax is more than the total",
     "errorDocumentTaxTooHigh": "{number}: not imported because the tax on its lines adds up to more than {max}",
     "errorDocumentRefused": "{number}: not imported because row {row} has an error",
     "errorInvalidAiInput": "The column suggestions request was not valid.",
