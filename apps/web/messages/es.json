@@ -1097,6 +1097,12 @@
     "reasonNotePlaceholder": "Explicación opcional",
     "creditsInvoice": "Acredita la factura",
     "creditingInvoice": "Acreditando factura",
+    "creditErrors": {
+      "CREDIT_EXCEEDS_INVOICE": "Las notas de crédito de esta factura superarían su total. Aún puede acreditar hasta {amount}.",
+      "CREDIT_CLIENT_MISMATCH": "Una nota de crédito debe ser del mismo cliente que su factura.",
+      "CREDIT_CURRENCY_MISMATCH": "Una nota de crédito debe usar la misma moneda que su factura.",
+      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo."
+    },
     "lineItems": "Líneas",
     "itemName": "Concepto",
     "quantity": "Cantidad",
