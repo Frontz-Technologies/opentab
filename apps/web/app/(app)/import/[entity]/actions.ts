@@ -25,7 +25,8 @@ import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
-import { runImport } from "@/lib/import/core/runner";
+import { isRowError, runImport } from "@/lib/import/core/runner";
+import { oversizedDocumentBlocker } from "@/lib/import/core/document-limits";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
 import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
@@ -220,6 +221,7 @@ async function resolveCommitRows(
   settled: CommitRows,
   settle: (rows: CommitRows) => CommitRows,
   noRateText: (currency: string, base: string, date: string) => string,
+  contactRefusedText: string,
 ): Promise<CommitRows> {
   let resolved = settled;
   // Invoice + credit-note rows need a real contactId (notNull at DB
@@ -238,7 +240,13 @@ async function resolveCommitRows(
     // wizard for strict mode.
     const autoCreateContact = args.autoCreateToggles.contact !== false;
     resolved = settle(
-      await resolveInvoiceContactIds(orgId, resolved, autoCreateContact),
+      await resolveInvoiceContactIds(
+        orgId,
+        resolved,
+        autoCreateContact,
+        fileRows,
+        contactRefusedText,
+      ),
     );
   }
   if (args.entityKey === "credit-notes") {
@@ -328,8 +336,10 @@ export async function commitImport(args: CommitArgs) {
 
   // A numbered invoice or credit note is imported whole or not at all, and a
   // row the user unticked is never imported. Settle after every step that can
-  // block a row, so a refused document makes no stub contact and no lines.
-  const settle = documentSettler(
+  // block a row, so a document refused before the contact step makes no stub
+  // contact and no lines. A document the database refuses later keeps the
+  // stub contact made for it.
+  const settleDocuments = documentSettler(
     args.entityKey,
     parsed.rows,
     args.mapping,
@@ -337,6 +347,13 @@ export async function commitImport(args: CommitArgs) {
     (number, row) => t("errorDocumentRefused", { number, row }),
     (number, rows) => t("errorMixedCurrencies", { number, rows }),
   );
+  const limitDocuments = oversizedDocumentBlocker(
+    args.entityKey,
+    parsed.rows,
+    args.mapping,
+    (number, max) => t("errorDocumentTooLong", { number, max }),
+  );
+  const settle = (rows: CommitRows) => limitDocuments(settleDocuments(rows));
   const settled = settle(validated);
   const unticked = validated.length - settled.length;
 
@@ -347,6 +364,7 @@ export async function commitImport(args: CommitArgs) {
     settled,
     settle,
     (currency, base, date) => t("errorNoRate", { currency, base, date }),
+    t("errorContactNotCreated"),
   );
 
   const { refusedKeys, ...result } = await runImport({
@@ -449,6 +467,8 @@ async function resolveInvoiceContactIds(
   orgId: string,
   rows: RowResult<Record<string, unknown>>[],
   autoCreate: boolean,
+  fileRows: Record<string, string>[],
+  contactRefusedText: string,
 ): Promise<RowResult<Record<string, unknown>>[]> {
   const distinctNames = new Set<string>();
   for (const r of rows) {
@@ -468,6 +488,9 @@ async function resolveInvoiceContactIds(
       ),
     );
   const nameToId = new Map(found.map((c) => [c.displayName, c.id]));
+  // Names whose stub contact the database refused (a value too long for a
+  // column): their documents are refused, the rest of the file still imports.
+  let refusedNames = new Set<string>();
 
   // Auto-create the missing ones. Use ON CONFLICT DO NOTHING on the
   // import_idempotency_key partial-unique index so a re-import of
@@ -504,7 +527,7 @@ async function resolveInvoiceContactIds(
           ]),
         };
       });
-      await db.insert(contacts).values(stubsToInsert).onConflictDoNothing();
+      refusedNames = await insertContactStubs(stubsToInsert);
       // Re-query to pick up the auto-created ids (and any that lost
       // a race against another import — ON CONFLICT swallows them).
       const refound = await db
@@ -524,6 +547,14 @@ async function resolveInvoiceContactIds(
     if (r.kind === "blocked") return r;
     const name = r.data.contactName as string | undefined;
     const id = name ? nameToId.get(name) : undefined;
+    if (name && !id && refusedNames.has(name)) {
+      return {
+        kind: "blocked",
+        rowNumber: r.rowNumber,
+        raw: fileRows[r.rowNumber - 2] ?? {},
+        messages: [contactRefusedText],
+      };
+    }
     if (!id) {
       return {
         kind: "blocked",
@@ -539,6 +570,31 @@ async function resolveInvoiceContactIds(
       data: { ...r.data, __contactId: id },
     };
   });
+}
+
+// Saves stub contacts in one statement. If the database refuses one (a name
+// or VAT number longer than its column), saves them one at a time and returns
+// the names it refused, so one bad contact does not fail the whole file.
+// Other errors throw.
+async function insertContactStubs(
+  stubs: (typeof contacts.$inferInsert)[],
+): Promise<Set<string>> {
+  const refused = new Set<string>();
+  try {
+    await db.insert(contacts).values(stubs).onConflictDoNothing();
+    return refused;
+  } catch (err) {
+    if (!isRowError(err)) throw err;
+  }
+  for (const stub of stubs) {
+    try {
+      await db.insert(contacts).values(stub).onConflictDoNothing();
+    } catch (err) {
+      if (!isRowError(err)) throw err;
+      refused.add(stub.displayName);
+    }
+  }
+  return refused;
 }
 
 // Opportunistic parent-invoice link by invoiceNumber. Credit-note

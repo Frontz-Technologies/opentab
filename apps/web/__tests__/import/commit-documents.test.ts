@@ -326,4 +326,43 @@ describe("commitImport: invoice currency and whole documents", () => {
     expect(result).toMatchObject({ created: 0, failed: 2 });
     expect(result.errorCsv).toContain("errorRowRefused");
   });
+
+  it("a new contact the database refuses fails only its documents; the rest import", async () => {
+    const result = await commit("invoices", [
+      line({
+        invoiceNumber: "S-BAD",
+        contactName: "Stub Bad Ltd",
+        contactVatNumber: longVat,
+      }),
+      line({
+        invoiceNumber: "S-GOOD",
+        contactName: "Acme Co",
+        contactVatNumber: "",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result.errorCsv).toContain("errorContactNotCreated");
+    expect(result.errorCsv).toContain(longVat);
+    expect(await invoiceByNumber("S-BAD")).toBeUndefined();
+    expect(await invoiceByNumber("S-GOOD")).toBeDefined();
+    expect(await contactCount("Stub Bad Ltd")).toBe(0);
+  });
+
+  it("refuses a document with more than 1000 rows, other documents import", async () => {
+    const big = Array.from({ length: 1001 }, (_, i) =>
+      line({
+        invoiceNumber: "BIG-1",
+        itemName: `Item ${i}`,
+        contactVatNumber: "",
+      }),
+    );
+    const result = await commit("invoices", [
+      ...big,
+      line({ invoiceNumber: "BIG-OK", contactVatNumber: "" }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 1001 });
+    expect(result.errorCsv).toContain("errorDocumentTooLong");
+    expect(await invoiceByNumber("BIG-1")).toBeUndefined();
+    expect(await invoiceByNumber("BIG-OK")).toBeDefined();
+  });
 });

@@ -65,7 +65,7 @@ function describeDbError(err: unknown): {
 // SQLSTATE class 22 (data exception) and 23 (constraint violation) mean
 // the row is bad. Anything else (lost connection, timeout, no code) is
 // not the row's fault: it must throw so the temp CSV stays for a retry.
-function isRowError(err: unknown): boolean {
+export function isRowError(err: unknown): boolean {
   const code = describeDbError(err).code;
   return typeof code === "string" && /^2[23]/.test(code);
 }

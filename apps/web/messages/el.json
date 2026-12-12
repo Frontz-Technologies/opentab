@@ -1816,6 +1816,8 @@
     "errorMixedCurrencies": "{number}: δεν εισήχθη, επειδή οι γραμμές {rows} έχουν διαφορετικά νομίσματα",
     "errorNoRate": "δεν υπάρχει ισοτιμία από {currency} σε {base} για {date}",
     "errorRowRefused": "αυτή η γραμμή απορρίφθηκε από τη βάση δεδομένων και δεν εισήχθη",
+    "errorDocumentTooLong": "{number}: δεν εισήχθη επειδή έχει περισσότερες από {max} γραμμές",
+    "errorContactNotCreated": "η επαφή δεν μπόρεσε να δημιουργηθεί, οπότε η γραμμή δεν εισήχθη",
     "downloadErrorCsv": "Λήψη CSV σφαλμάτων",
     "import": "Εισαγωγή",
     "autoCreateContactToggle": "Αυτόματη δημιουργία επαφών που λείπουν (προτείνεται για μετάβαση)",
