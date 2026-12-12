@@ -4,6 +4,8 @@ import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { ImporterDescriptor, ImportRunResult, RowResult } from "./types";
 
+export { oversizedDocumentBlocker } from "./document-limits";
+
 const log = createLogger("import:runner");
 
 const BATCH_SIZE = 100;

@@ -25,8 +25,11 @@ import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getImporter } from "@/lib/import/importers";
-import { isRowError, runImport } from "@/lib/import/core/runner";
-import { oversizedDocumentBlocker } from "@/lib/import/core/document-limits";
+import {
+  isRowError,
+  oversizedDocumentBlocker,
+  runImport,
+} from "@/lib/import/core/runner";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
 import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
@@ -213,6 +216,30 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
 
 type CommitRows = RowResult<Record<string, unknown>>[];
 
+// Settles the rows of a document import: unticked, blocked and oversized
+// documents leave whole. See `documentSettler`.
+function buildSettle(
+  args: CommitArgs,
+  fileRows: Record<string, string>[],
+  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
+): (rows: CommitRows) => CommitRows {
+  const settleDocuments = documentSettler(
+    args.entityKey,
+    fileRows,
+    args.mapping,
+    new Set(args.skippedByUser),
+    (number, row) => t("errorDocumentRefused", { number, row }),
+    (number, rows) => t("errorMixedCurrencies", { number, rows }),
+  );
+  const limitDocuments = oversizedDocumentBlocker(
+    args.entityKey,
+    fileRows,
+    args.mapping,
+    (number, max) => t("errorDocumentTooLong", { number, max }),
+  );
+  return (rows) => limitDocuments(settleDocuments(rows));
+}
+
 // The steps that can block a row, in order. `settle` runs after each one.
 async function resolveCommitRows(
   args: CommitArgs,
@@ -339,21 +366,7 @@ export async function commitImport(args: CommitArgs) {
   // block a row, so a document refused before the contact step makes no stub
   // contact and no lines. A document the database refuses later keeps the
   // stub contact made for it.
-  const settleDocuments = documentSettler(
-    args.entityKey,
-    parsed.rows,
-    args.mapping,
-    new Set(args.skippedByUser),
-    (number, row) => t("errorDocumentRefused", { number, row }),
-    (number, rows) => t("errorMixedCurrencies", { number, rows }),
-  );
-  const limitDocuments = oversizedDocumentBlocker(
-    args.entityKey,
-    parsed.rows,
-    args.mapping,
-    (number, max) => t("errorDocumentTooLong", { number, max }),
-  );
-  const settle = (rows: CommitRows) => limitDocuments(settleDocuments(rows));
+  const settle = buildSettle(args, parsed.rows, t);
   const settled = settle(validated);
   const unticked = validated.length - settled.length;
 
