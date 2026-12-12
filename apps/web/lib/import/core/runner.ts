@@ -76,8 +76,8 @@ type Insertable = { row: unknown; idempotencyKey: string; rowNumber: number };
 
 // Rows of one document share a key. They are saved in one statement, so a
 // refused row means no header and no lines for the whole document. Returns
-// how many rows the insert returned (a document's extra rows dedupe to 0), or null when the database refused it.
-// Other errors throw.
+// how many rows the insert returned (a document's extra rows dedupe to 0),
+// or null when the database refused it. Other errors throw.
 async function insertGroupOrNull(
   insertRows: (vals: Record<string, unknown>[]) => Promise<unknown[]>,
   values: Record<string, unknown>[],

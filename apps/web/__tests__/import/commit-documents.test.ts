@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   organisations,
   contacts,
@@ -105,6 +105,17 @@ describe("commitImport: invoice currency and whole documents", () => {
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
+    for (const [table, column] of [
+      ["invoice", "contact_vat_number"],
+      ["credit_note", "contact_vat_number"],
+      ["contact", "vat_number"],
+    ]) {
+      await ctx.db.execute(
+        sql.raw(
+          `ALTER TABLE ${table} ADD CONSTRAINT t_refuse_${table} CHECK (${column} IS DISTINCT FROM 'REFUSE-ME')`,
+        ),
+      );
+    }
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
@@ -251,8 +262,10 @@ describe("commitImport: invoice currency and whole documents", () => {
     expect(result).toMatchObject({ created: 1, failed: 1 });
   });
 
-  // contactVatNumber is varchar(50): a longer value is refused by the database.
-  const longVat = "9".repeat(60);
+  // A test-only CHECK makes the database refuse this VAT value. The preview
+  // cannot know about it, so the retry path is tested whatever the preview
+  // checks. (A VAT value longer than its column is caught in the preview.)
+  const longVat = "REFUSE-ME";
   it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [
       line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),

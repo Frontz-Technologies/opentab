@@ -37,7 +37,11 @@ export function oversizedDocumentBlocker(
   return (rows) =>
     rows.map((r): Row => {
       const key = numbers.get(r.rowNumber);
-      if (key === undefined || (sizes.get(key) ?? 0) <= MAX_DOCUMENT_ROWS) {
+      if (
+        r.kind === "blocked" ||
+        key === undefined ||
+        (sizes.get(key) ?? 0) <= MAX_DOCUMENT_ROWS
+      ) {
         return r;
       }
       return {
