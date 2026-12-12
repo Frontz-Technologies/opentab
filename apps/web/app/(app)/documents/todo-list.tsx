@@ -118,7 +118,16 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {group.key === "amount_mismatch" && flag ? (
+                    {group.key === "amount_mismatch" &&
+                    flag &&
+                    !row.expenseId ? (
+                      <p className="text-sm">
+                        {t("todo.noExpenseReverseCharge")}
+                      </p>
+                    ) : null}
+                    {group.key === "amount_mismatch" &&
+                    flag &&
+                    row.expenseId ? (
                       <p className="text-sm">
                         {flag.canonicalAmount
                           ? t("todo.yourAmount", {

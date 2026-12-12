@@ -225,6 +225,49 @@ describe("use the source total on a transmitted purchase", () => {
   });
 });
 
+describe("use the source total rebuilds the VAT of a purchase", () => {
+  const mismatch = async (spec: InvoiceSpec) => {
+    await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "120.00",
+      subtotal: "120.00",
+      taxAmount: "0.00",
+      taxRate: "0.00",
+    });
+    next(bought(1, spec));
+    await sync();
+    const [flag] = await flagRows();
+    const { resolveFlag } = await import("@/lib/documents");
+    const { fillMissingVat } = await import(`${base}/fill-vat`);
+    await resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
+    return (await expenseRows())[0];
+  };
+
+  it("13.1 from a Greek issuer: net and input VAT", async () => {
+    const e = await mismatch({ type: "13.1", lines: WITH_VAT });
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "100.00",
+      "24.00",
+      "124.00",
+    ]);
+  });
+
+  it("13.1 from a foreign issuer: gross to cost, tax 0", async () => {
+    const e = await mismatch({
+      type: "13.1",
+      lines: WITH_VAT,
+      issuerCountry: "DE",
+    });
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "124.00",
+      "0.00",
+      "124.00",
+    ]);
+  });
+});
+
 describe("AC-4: VAT only where the law supports it", () => {
   it("14.2 without VAT: tax 0", async () => {
     next(bought(1));
