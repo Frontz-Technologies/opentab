@@ -218,11 +218,11 @@ describe("calculateGreekTax", () => {
         const normal = calculateGreekTax(
           makeInput({ annualRevenue: 100000, entityType, isFirstYear: false }),
         );
-        const fresh = calculateGreekTax(
+        const firstYears = calculateGreekTax(
           makeInput({ annualRevenue: 100000, entityType, isFirstYear: true }),
         );
         expect(normal.taxPrepayment).toBe(17600); // 22000 * 0.8
-        expect(fresh.taxPrepayment).toBe(8800); // 22000 * 0.4
+        expect(firstYears.taxPrepayment).toBe(8800); // 22000 * 0.4
       }
       const ike = (isFirstYear: boolean) =>
         calculateGreekTax(
@@ -239,6 +239,15 @@ describe("calculateGreekTax", () => {
       expect(result.incomeTax).toBe(2200);
       expect(result.taxPrepayment).toBe(1760);
       expect(result.dividendTax).toBe(390); // (10000 - 2200) * 0.05
+      const firstYears = calculateGreekTax(
+        makeInput({
+          annualRevenue: 10000,
+          entityType: "ike",
+          taxYear: 2027,
+          isFirstYear: true,
+        }),
+      );
+      expect(firstYears.taxPrepayment).toBe(880); // 2200 * 0.4
     });
   });
 
