@@ -10,8 +10,19 @@ limit=500
 
 skip='(^|/)__tests__/|(^|/)__fixtures__/|(^|/)fixtures?/|[.](test|spec)[.][^/]*$|^e2e/|^apps/web/messages/|^packages/db/migrations/|(^|/)(pnpm-lock[.]yaml|package-lock[.]json|yarn[.]lock|bun[.]lockb?)$|[.]md$'
 
-counted=$(git -c core.quotepath=off diff --numstat --no-renames "$base...HEAD" |
-  awk -F'\t' -v skip="$skip" '$1 != "-" && $0 !~ /^$/ && $3 !~ skip { print $1 + $2 "\t" $3 }')
+# -M makes a pure rename count 0 and a rename with edits count only the edits.
+# -z prints a rename as "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>"; tr turns
+# the NULs into newlines, so awk reads the old and new path from the next lines.
+counted=$(git diff --numstat -M -z "$base...HEAD" | tr '\0' '\n' |
+  awk -F'\t' -v skip="$skip" '
+    function emit(add, del, path) {
+      if (add != "-" && add + del > 0 && path !~ skip) print add + del "\t" path
+    }
+    pending == 2 { pending = 1; next }
+    pending == 1 { pending = 0; emit(add, del, $0); next }
+    NF < 3 { next }
+    $3 == "" { pending = 2; add = $1; del = $2; next }
+    { emit($1, $2, $3) }')
 
 total=$(printf '%s\n' "$counted" | awk -F'\t' 'NF { n += $1 } END { print n + 0 }')
 
