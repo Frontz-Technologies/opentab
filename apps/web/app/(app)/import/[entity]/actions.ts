@@ -349,7 +349,7 @@ export async function commitImport(args: CommitArgs) {
     (currency, base, date) => t("errorNoRate", { currency, base, date }),
   );
 
-  const result = await runImport({
+  const { refusedKeys, ...result } = await runImport({
     orgId,
     descriptor: importer,
     rows: resolved,
@@ -357,6 +357,7 @@ export async function commitImport(args: CommitArgs) {
     table: TABLE_BY_ENTITY[args.entityKey],
     buildInsert: buildInsertForEntity(args.entityKey, orgId),
     rowRefusedMessage: t("errorRowRefused"),
+    fileRows: parsed.rows,
   });
   result.skippedByUser += unticked;
 
@@ -366,7 +367,15 @@ export async function commitImport(args: CommitArgs) {
   // ON-CONFLICT-DO-NOTHING dedup on the header's idempotency key
   // swallows the second row before it can become a line item.
   if (args.entityKey === "invoices" || args.entityKey === "credit-notes") {
-    await insertLineItemsForHeaderImport(args.entityKey, orgId, resolved);
+    // A document with a refused row is imported whole or not at all.
+    const refused = new Set(refusedKeys);
+    await insertLineItemsForHeaderImport(
+      args.entityKey,
+      orgId,
+      resolved.filter(
+        (r) => r.kind === "blocked" || !refused.has(r.idempotencyKey),
+      ),
+    );
   }
 
   await recordActivity({

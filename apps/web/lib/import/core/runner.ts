@@ -25,7 +25,16 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // Fixed, already translated text for a row the database refuses.
   // Never built from the database error: that can carry other rows' values.
   rowRefusedMessage: string;
+  // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
+  // its values in the error CSV and the user can fix it and re-upload.
+  fileRows?: Record<string, string>[];
   dbInstance?: DbInstance;
+}
+
+export interface RunImportResult extends ImportRunResult {
+  // Idempotency keys of rows the database refused. Rows of one document
+  // share a key: the caller must not add line items for these.
+  refusedKeys: string[];
 }
 
 // Logs only the pg error code, constraint and column: the message and
@@ -93,7 +102,7 @@ async function retryRowByRow(
 
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
-): Promise<ImportRunResult> {
+): Promise<RunImportResult> {
   const { orgId, rows, skippedByUser, table, buildInsert } = args;
   const db = args.dbInstance ?? prodDb;
 
@@ -133,8 +142,22 @@ export async function runImport<T extends Record<string, unknown>>(
   }
 
   const refusedKeys = new Set<string>();
+  const refuse = (rowNumber: number) => {
+    errors.push({
+      rowNumber,
+      messages: [args.rowRefusedMessage],
+      raw: args.fileRows?.[rowNumber - 2] ?? {},
+    });
+    failed++;
+  };
   for (let i = 0; i < insertable.length; i += BATCH_SIZE) {
-    const batch = insertable.slice(i, i + BATCH_SIZE);
+    const slice = insertable.slice(i, i + BATCH_SIZE);
+    // A document with a refused row in an earlier batch is refused whole.
+    const batch = slice.filter((b) => !refusedKeys.has(b.idempotencyKey));
+    for (const b of slice) {
+      if (refusedKeys.has(b.idempotencyKey)) refuse(b.rowNumber);
+    }
+    if (batch.length === 0) continue;
     const values = batch.map((b) => ({
       ...buildInsert(b.row),
       importIdempotencyKey: b.idempotencyKey,
@@ -174,17 +197,11 @@ export async function runImport<T extends Record<string, unknown>>(
       );
       created += retried.created;
       skippedDup += retried.skippedDup;
-      for (const rowNumber of retried.refused) {
-        errors.push({
-          rowNumber,
-          messages: [args.rowRefusedMessage],
-          raw: {},
-        });
-        failed++;
-      }
+      for (const rowNumber of retried.refused) refuse(rowNumber);
     }
   }
 
+  errors.sort((a, b) => a.rowNumber - b.rowNumber);
   const errorCsv = errors.length > 0 ? buildErrorCsv(errors) : null;
 
   log.info("import run completed", {
@@ -201,6 +218,7 @@ export async function runImport<T extends Record<string, unknown>>(
     skippedByUser: skippedByUserCount,
     failed,
     errorCsv,
+    refusedKeys: Array.from(refusedKeys),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   organisations,
   contacts,
   invoices,
+  invoiceItems,
   creditNotes,
 } from "@opentab/db/schema";
 
@@ -249,5 +250,68 @@ describe("commitImport: invoice currency and whole documents", () => {
       line({ invoiceNumber: "", total: "20.00", currencyCode: "XYZ" }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 1 });
+  });
+
+  // contactVatNumber is varchar(50): a longer value is refused by the database.
+  const longVat = "9".repeat(60);
+  const itemCount = async (invoiceId: string) =>
+    (
+      await db()
+        .select()
+        .from(invoiceItems)
+        .where(eq(invoiceItems.invoiceId, invoiceId))
+    ).length;
+
+  it("a refused later row of a document: no lines, error CSV keeps the row values", async () => {
+    const result = await commit("invoices", [
+      line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),
+      line({
+        invoiceNumber: "R-LATER",
+        itemName: "B",
+        contactVatNumber: longVat,
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 1, failed: 1 });
+    expect(result.errorCsv).toContain("errorRowRefused");
+    expect(result.errorCsv).toContain(longVat);
+    const inv = await invoiceByNumber("R-LATER");
+    expect(await itemCount(inv.id)).toBe(0);
+  });
+
+  it("a refused document row split across two batches is refused whole", async () => {
+    const filler = Array.from({ length: 99 }, (_, i) =>
+      line({ invoiceNumber: `R-FILL-${i}`, contactVatNumber: "" }),
+    );
+    // Rows 101 (end of batch 1) and 102 (start of batch 2) share a number.
+    const result = await commit("invoices", [
+      ...filler,
+      line({
+        invoiceNumber: "R-SPLIT",
+        itemName: "A",
+        contactVatNumber: longVat,
+      }),
+      line({ invoiceNumber: "R-SPLIT", itemName: "B", contactVatNumber: "" }),
+    ]);
+    expect(result).toMatchObject({ created: 99, failed: 2 });
+    expect(await invoiceByNumber("R-SPLIT")).toBeUndefined();
+  });
+
+  it("credit notes: a refused later row gets no line either", async () => {
+    const result = await commit("credit-notes", [
+      line({
+        creditNoteNumber: "RC-1",
+        reason: "return",
+        itemName: "A",
+        contactVatNumber: "",
+      }),
+      line({
+        creditNoteNumber: "RC-1",
+        reason: "return",
+        itemName: "B",
+        contactVatNumber: longVat,
+      }),
+    ]);
+    expect(result.failed).toBe(1);
+    expect(result.errorCsv).toContain("errorRowRefused");
   });
 });
