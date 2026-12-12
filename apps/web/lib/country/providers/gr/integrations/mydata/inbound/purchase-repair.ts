@@ -56,20 +56,25 @@ export async function repairPurchaseSuppliers(orgId: string): Promise<number> {
       ) {
         continue;
       }
-      await db
-        .update(inboundDocuments)
-        .set({
-          counterpartyName: supplier.name,
-          counterpartyTaxId: taxId,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(inboundDocuments.id, row.id),
-            eq(inboundDocuments.orgId, orgId),
-          ),
-        );
-      repaired++;
+      // One row that cannot be written must not stop the others.
+      try {
+        await db
+          .update(inboundDocuments)
+          .set({
+            counterpartyName: supplier.name,
+            counterpartyTaxId: taxId,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(inboundDocuments.id, row.id),
+              eq(inboundDocuments.orgId, orgId),
+            ),
+          );
+        repaired++;
+      } catch {
+        // Left as it was; the next run tries again.
+      }
     }
     if (rows.length < BATCH) return repaired;
     after = rows[rows.length - 1]!.id;

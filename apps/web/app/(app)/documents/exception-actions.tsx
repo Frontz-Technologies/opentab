@@ -74,7 +74,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       } else if (outcome.error === "unsupported" && outcome.reason) {
         // A duplicate found is a warning for the user to decide, not a failure.
         const show =
-          outcome.reason === "duplicate_found" ? toast.warning : toast.error;
+          outcome.reason === "duplicate_found" ? toast.info : toast.error;
         show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));
@@ -93,7 +93,12 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      if (props.recordSource === "mydata_received") {
+      // A transmitted record only has an expense to overwrite when it is a
+      // purchase (a sale is matched with invoices); the server checks it too.
+      if (
+        props.recordSource === "mydata_received" ||
+        (props.recordSource === "mydata_transmitted" && expenseId)
+      ) {
         buttons.push({
           label: t("action.useSource"),
           onClick: () => run(() => applySourceValues(flagId), t("result.done")),

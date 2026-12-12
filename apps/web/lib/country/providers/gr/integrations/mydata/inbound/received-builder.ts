@@ -181,7 +181,7 @@ export async function buildReceivedExpense(
       raiseAmountMismatch(tx, orgId, {
         expenseId: null,
         inboundDocumentId: row.id,
-        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
+        documentAmount: `${row.kind === "credit_note" ? "-" : ""}${row.amount ?? invoice.invoiceSummary.totalGrossValue}`,
         canonicalAmount: null,
       }),
     );
