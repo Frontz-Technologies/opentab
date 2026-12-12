@@ -75,9 +75,9 @@ const greekTaxOffices: TaxOffice[] = [
   { code: "1172", name: "Χολαργού" },
 ];
 
-type IncomeTaxBand = { min: number; max: number; rate: number };
+export type IncomeTaxBand = { min: number; max: number; rate: number };
 
-export const GREEK_INCOME_TAX_BRACKETS_2026 = [
+export const GREEK_INCOME_TAX_BRACKETS_2026: IncomeTaxBand[] = [
   { min: 0, max: 10000, rate: 0.09 },
   { min: 10001, max: 20000, rate: 0.2 },
   { min: 20001, max: 30000, rate: 0.26 },
@@ -94,6 +94,15 @@ export const GREEK_INCOME_TAX_BRACKETS_2025: IncomeTaxBand[] = [
   { min: 30001, max: 40000, rate: 0.36 },
   { min: 40001, max: Infinity, rate: 0.44 },
 ];
+
+/** Scale per tax year. A tax year uses the latest entry at or before it. */
+export const GREEK_INCOME_TAX_BRACKETS_BY_YEAR: Record<
+  number,
+  IncomeTaxBand[]
+> = {
+  2025: GREEK_INCOME_TAX_BRACKETS_2025,
+  2026: GREEK_INCOME_TAX_BRACKETS_2026,
+};
 
 /** Advance on next year's tax as a share of this year's tax: 55% up to tax year 2026, 50% from 2027. */
 export function greekAdvanceRate(taxYear: number): number {
