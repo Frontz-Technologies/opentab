@@ -53,11 +53,7 @@ interface Row {
   vat?: PurchaseVatRule;
 }
 
-/**
- * `reverse_charge` (14.1-14.4, 14.31): the buyer accounts for the VAT, so none
- * is booked. `issuer_country` (13.x, 13.31, 14.30): input VAT only from a Greek
- * issuer, otherwise the gross goes to cost. `as_received` (16.1): VAT as sent.
- */
+/** reverse_charge: no VAT booked; issuer_country: input VAT only from a GR issuer; as_received: as sent. */
 export type PurchaseVatRule =
   | "reverse_charge"
   | "issuer_country"

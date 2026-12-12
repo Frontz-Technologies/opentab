@@ -1,7 +1,5 @@
-// Rows stored before purchases were understood hold the business as their
-// counterparty. This puts the issuer (the supplier) there, so the Documents
-// list and search show it and the sync builds the expense for the right
-// supplier. Safe to run again: a row that is right is not written.
+// Puts the issuer (the supplier) on rows stored with the business as
+// counterparty. Safe to run again: a row that is right is not written.
 
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import {

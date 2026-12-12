@@ -52,11 +52,7 @@ export function purchaseSupplierOf(
   };
 }
 
-/**
- * True for a purchase record whose VAT is not to be booked by a machine:
- * VAT on a reverse-charge type. Such a record is never turned into amounts,
- * not by a sync, a link or "use the source total".
- */
+/** True for VAT on a reverse-charge type: never turned into amounts by a machine. */
 export function purchaseNeedsPerson(row: PurchaseRow): boolean {
   if (!isPurchaseRecord(row)) return false;
   try {
