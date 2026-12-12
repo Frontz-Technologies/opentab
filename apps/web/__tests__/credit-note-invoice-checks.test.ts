@@ -390,7 +390,7 @@ describe("publishCreditNote", () => {
     ]);
   });
 
-  it("refuses a note published in another tab after it was read", async () => {
+  it("refuses a note that another tab cancelled after it was read", async () => {
     const inv = await seedInvoice("100.00");
     const draft = await seedCredit(inv.id, CREDIT_NOTE_STATUS.DRAFT, "10.00");
     const real = db().transaction.bind(db());

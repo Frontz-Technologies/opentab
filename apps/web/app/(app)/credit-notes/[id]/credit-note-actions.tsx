@@ -13,10 +13,12 @@ import {
   cancelCreditNote,
   deleteCreditNote,
 } from "../actions";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { creditRefusalMessage } from "../credit-refusal";
 
 export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
   const t = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -37,6 +39,7 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
             t,
             result.error,
             creditNote.currencyCode,
+            numberFormat,
             result.remaining,
           );
       if (refusal) toast.error(refusal);

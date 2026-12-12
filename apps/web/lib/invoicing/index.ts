@@ -23,4 +23,3 @@ export { isExternalParent } from "./is-external-parent";
 export { deleteCreditNoteRow } from "./delete-credit-note";
 export { codeRefusal, creditFormRefusal, formRefusal } from "./credit-cap";
 export { transitionCreditNote } from "./transition-credit-note";
-export type { CreditCheckResult } from "./credit-cap";

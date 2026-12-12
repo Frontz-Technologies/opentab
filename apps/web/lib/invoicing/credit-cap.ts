@@ -99,7 +99,10 @@ export async function checkCreditAgainstInvoice(
   return { ok: true };
 }
 
-/** `checkCreditAgainstInvoice` for the form actions: null when it passes or there is no invoice. */
+/**
+ * `checkCreditAgainstInvoice` for the form actions, as a form error.
+ * Null when the check passes or there is no invoice.
+ */
 export async function creditFormRefusal(
   exec: DbOrTx,
   orgId: string,

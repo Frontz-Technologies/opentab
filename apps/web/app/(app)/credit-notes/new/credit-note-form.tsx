@@ -22,6 +22,7 @@ import {
 import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { createCreditNote } from "../actions";
 import { creditRefusalMessage } from "../credit-refusal";
 
@@ -64,6 +65,7 @@ export function CreditNoteForm({
   prefilledInvoice,
 }: CreditNoteFormProps) {
   const t = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -150,7 +152,7 @@ export function CreditNoteForm({
         const result = await createCreditNote(formData);
         const refusal = result.success
           ? null
-          : creditRefusalMessage(t, result.error, currencyCode);
+          : creditRefusalMessage(t, result.error, currencyCode, numberFormat);
         if (result.success && result.creditNote) {
           toast.success(t("created"));
           router.push(`/credit-notes/${result.creditNote.id}`);

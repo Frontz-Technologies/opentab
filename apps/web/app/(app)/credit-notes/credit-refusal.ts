@@ -1,5 +1,6 @@
 import { isCreditCheckCode } from "@/lib/config";
 import { formatMoney } from "@/lib/currency";
+import type { NumberFormat } from "@/lib/validation/money";
 
 type Translate = (key: string, values: { amount: string }) => string;
 
@@ -12,6 +13,7 @@ export function creditRefusalMessage(
   t: Translate,
   error: unknown,
   currency: string,
+  numberFormat: NumberFormat,
   bareRemaining?: string,
 ): string | null {
   let code: unknown = error;
@@ -23,6 +25,6 @@ export function creditRefusalMessage(
   }
   if (!isCreditCheckCode(code)) return null;
   return t(`creditErrors.${code}`, {
-    amount: formatMoney(Number(remaining ?? 0), currency),
+    amount: formatMoney(Number(remaining ?? 0), currency, { numberFormat }),
   });
 }

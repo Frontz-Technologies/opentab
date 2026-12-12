@@ -8,10 +8,10 @@ import {
 import { assignCreditNoteNumberIfMissing } from "./credit-note-numbering";
 
 /**
- * Publishes a draft or sends a draft or published credit note in one
- * transaction: the invoice and credit note rows are locked and the cap is
- * checked on the fresh row first, and the status UPDATE only matches a row
- * still in a source status. Returns the refusal, or null when it is done.
+ * Publishes a draft, or sends a draft or published credit note, in one
+ * transaction. Locks the invoice and credit note and checks the cap first.
+ * The status UPDATE only matches a row still in a source status.
+ * Returns the refusal, or null when done.
  */
 export async function transitionCreditNote(
   db: Db,
