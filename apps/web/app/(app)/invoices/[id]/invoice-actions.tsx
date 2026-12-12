@@ -54,6 +54,38 @@ function retryErrorKey(code: string | undefined) {
     : null;
 }
 
+const CREDITABLE_STATUSES: number[] = [
+  INVOICE_STATUS.SENT,
+  INVOICE_STATUS.PARTIAL,
+  INVOICE_STATUS.PAID,
+  INVOICE_STATUS.CANCELLED,
+];
+
+/** Hidden once the credit notes cover the whole invoice. */
+function IssueCreditNoteButton({
+  invoice,
+  fullyCredited,
+}: {
+  invoice: Invoice;
+  fullyCredited: boolean;
+}) {
+  const t = useTranslations("invoices");
+  const router = useRouter();
+  if (fullyCredited || !CREDITABLE_STATUSES.includes(invoice.status)) {
+    return null;
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => router.push(`/credit-notes/new?invoiceId=${invoice.id}`)}
+    >
+      <Undo2 className="h-4 w-4 mr-1" />
+      {t("issueCreditNote")}
+    </Button>
+  );
+}
+
 interface InvoiceActionsProps {
   invoice: Invoice;
   mydataStatus?: number | null;
@@ -198,22 +230,7 @@ export function InvoiceActions({
         <History className="h-4 w-4 mr-1" />
         {t("downloadActivityCsv")}
       </Button>
-      {!fullyCredited &&
-        (invoice.status === INVOICE_STATUS.SENT ||
-          invoice.status === INVOICE_STATUS.PARTIAL ||
-          invoice.status === INVOICE_STATUS.PAID ||
-          invoice.status === INVOICE_STATUS.CANCELLED) && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              router.push(`/credit-notes/new?invoiceId=${invoice.id}`)
-            }
-          >
-            <Undo2 className="h-4 w-4 mr-1" />
-            {t("issueCreditNote")}
-          </Button>
-        )}
+      <IssueCreditNoteButton invoice={invoice} fullyCredited={fullyCredited} />
       {mydataStatus !== null &&
         mydataStatus !== undefined &&
         mydataStatus !== COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED &&
