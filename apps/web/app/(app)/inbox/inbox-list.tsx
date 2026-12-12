@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "../documents/format-amount";
+import { mismatchLine } from "../documents/todo-list";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
 import { cn } from "@/lib/utils";
@@ -114,28 +115,7 @@ export async function InboxList({
               ) : null}
               {key === "amount_mismatch" && flag ? (
                 <p className="text-sm">
-                  {[
-                    flag.canonicalAmount
-                      ? t("todo.yourAmount", {
-                          amount: formatAmount(
-                            flag.canonicalAmount,
-                            row.currency,
-                            numberFormat,
-                          ),
-                        })
-                      : null,
-                    flag.documentAmount
-                      ? t("todo.sourceAmount", {
-                          amount: formatAmount(
-                            flag.documentAmount,
-                            row.currency,
-                            numberFormat,
-                          ),
-                        })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {mismatchLine(t, row, flag, numberFormat)}
                 </p>
               ) : null}
             </div>

@@ -15,7 +15,7 @@ function hrefFor(row: ExceptionView): string | null {
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
 /** "Yours / Source" amounts of a mismatch; a flag with no expense says why. */
-function mismatchLine(
+export function mismatchLine(
   t: Translate,
   row: ExceptionView,
   flag: { canonicalAmount: string | null; documentAmount: string | null },

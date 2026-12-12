@@ -71,9 +71,7 @@ test("use the source values on an amount mismatch", async () => {
   await row.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
   await reloadHydrated(page);
-  await expect(
-    cardIn("Amount differs from the source", SEEDED.mismatch),
-  ).toHaveCount(0);
+  await expect(card(SEEDED.mismatch)).toHaveCount(0);
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {
@@ -131,27 +129,28 @@ test("a received record becomes an expense once", async () => {
 });
 
 test("a purchase the business recorded becomes an expense of its issuer", async () => {
-  await goReady(page, todo);
-  const group = "Unprocessed source record";
+  await goReady(page, inbox);
   await expect(
-    cardIn(group, SEEDED.purchaseRecord).getByText(SEEDED.purchaseSupplier),
+    card(SEEDED.purchaseRecord).getByText(SEEDED.purchaseSupplier),
   ).toBeVisible();
   await expect(
-    cardIn(group, SEEDED.purchaseRecord).getByText(SEEDED.purchaseBusiness),
+    card(SEEDED.purchaseRecord).getByText(SEEDED.purchaseBusiness),
   ).toHaveCount(0);
-  await cardIn(group, SEEDED.purchaseRecord)
+  await card(SEEDED.purchaseRecord)
     .getByRole("button", { name: "Create expense" })
     .click();
-  await expect(cardIn(group, SEEDED.purchaseRecord)).toHaveCount(0);
-  await goReady(page, all);
-  const row = listed(SEEDED.purchaseRecord);
+  await expect(card(SEEDED.purchaseRecord)).toHaveCount(0);
+  await goReady(page, "/expenses");
+  const row = page
+    .locator("li:visible, tbody tr:visible")
+    .filter({ hasText: SEEDED.purchaseRecord });
   await expect(row).toHaveCount(1);
   await expect(row.getByText(SEEDED.purchaseSupplier)).toBeVisible();
   await expect(row.getByText(SEEDED.purchaseBusiness)).toHaveCount(0);
 });
 
 test("a flag with no expense says why and offers no use-source button", async () => {
-  await goReady(page, todo);
+  await goReady(page, inbox);
   const row = card(SEEDED.reverseCharge);
   await expect(row.getByText(/No expense was made/)).toBeVisible();
   await expect(
