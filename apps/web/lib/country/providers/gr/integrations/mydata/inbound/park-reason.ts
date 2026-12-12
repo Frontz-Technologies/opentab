@@ -17,7 +17,9 @@ export function creditParkReason(
   try {
     const p = payloadAsInvoice(row.rawPayloadJson);
     const type = p.invoiceHeader.invoiceType;
-    const purchase = purchaseCreditTypes().includes(type);
+    const purchase =
+      row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+      purchaseCreditTypes().includes(type);
     if (!purchase && !buildableCreditTypes().includes(type)) return null;
     if (
       !purchase &&
