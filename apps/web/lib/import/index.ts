@@ -2,6 +2,7 @@
 export { resolveExpenseRows } from "./resolve-expense-rows";
 export { resolveRates } from "./resolve-rates";
 export { documentSettler } from "./core/documents";
+export type { AmountMessages } from "./core/amount";
 export {
   MAX_HEADERS,
   MAX_HEADER_CHARS,

@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url);
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
+const realDateSelectors = require("./eslint-rules/real-date-selectors.cjs");
 
 // Modules on the strict-list get the boundary rule at error level.
 // Add a module here when its migration to the deep-module pattern lands.
@@ -239,6 +240,7 @@ const eslintConfig = [
           message:
             "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
         },
+        ...realDateSelectors,
       ],
     },
   },

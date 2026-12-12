@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { getPackageForDownload } from "@/lib/accountant-package";
 import { isMissingFileError } from "@/lib/expenses";
 import { createLogger } from "@/lib/logging";
+import { attachmentDisposition } from "@/lib/content-disposition";
 import { getFileStream } from "@/lib/storage";
 
 const log = createLogger("accountant-package-download");
@@ -30,7 +31,9 @@ export async function GET(
       {
         headers: {
           "Content-Type": "application/zip",
-          "Content-Disposition": `attachment; filename="opentab-${pkg.period}.zip"`,
+          "Content-Disposition": attachmentDisposition(
+            `opentab-${pkg.period}.zip`,
+          ),
           "Cache-Control": "private, no-store",
         },
       },

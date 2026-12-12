@@ -26,6 +26,7 @@ import { isUuid } from "./ids";
 import { createFlag } from "./ingest";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch } from "./match";
+import { purchaseSupplier } from "./purchase";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -41,7 +42,9 @@ export type NotDraftableReason =
   | "currency"
   | "incomplete"
   | "reading"
-  | "flagged";
+  | "flagged"
+  /** A possible duplicate was just found and flagged by this call. */
+  | "duplicate_found";
 
 export type CreateFromSourceResult =
   | { kind: "created"; expenseId: string }
@@ -56,8 +59,9 @@ export const USER_IGNORED_REASON = "user_ignored";
  * Drafts an expense from a stored, still unmatched source record, with the
  * same drafting code ingest uses, and links the record to it.
  *
- * Only received invoices and receipts qualify. A credit note, an issued
- * record, a record in a currency with no usable exchange rate and a record
+ * Only received invoices and receipts qualify, and the purchases the business
+ * recorded as buyer (their supplier is the issuer). A credit note, an issued
+ * record (a sale), a record in a currency with no usable exchange rate and a record
  * from a source other than the mailbox without an amount or date come back
  * `unsupported` with the reason. A record with an open flag is refused too,
  * unless `closeFlagId` names that flag: it is then closed in the same
@@ -76,7 +80,7 @@ export const USER_IGNORED_REASON = "user_ignored";
  * new is drafted; `exists` then carries the existing expense's id. For an
  * unread file the saved total is compared, or, with none, only the supplier
  * and the number. When the match is not sure (a missing date, another
- * total), a `possible_duplicate` flag is raised and the call says `flagged`:
+ * total), a `possible_duplicate` flag is raised and the call says `duplicate_found`:
  * "Not a duplicate" calls again with `closeFlagId` and drafts without the
  * match. When the turn does not come in time it throws `OrgLockTimeoutError`
  * and nothing has changed.
@@ -108,8 +112,11 @@ function matchOptions(row: InboundDocument, saved: string | null) {
 const isUnread = (row: InboundDocument) => !row.amount || !row.issueDate;
 
 /** Why this row cannot become an expense at all, or null. */
-function refusalFor(row: InboundDocument): CreateFromSourceResult | null {
-  if (!canBecomeExpense(row.source)) {
+function refusalFor(
+  row: InboundDocument,
+  isPurchase: boolean,
+): CreateFromSourceResult | null {
+  if (!canBecomeExpense(row.source) && !isPurchase) {
     return { kind: "unsupported", reason: "issued" };
   }
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
@@ -164,7 +171,10 @@ async function createLocked(
       ),
     );
   if (!row) return { kind: "not_found" };
-  const refused = refusalFor(row);
+  // A purchase the business recorded names its issuer as supplier; the stored
+  // counterparty may still be the business itself.
+  const supplier = await purchaseSupplier(row);
+  const refused = refusalFor(row, supplier !== null);
   if (refused) return refused;
   if (!options.closeFlagId && (await hasOpenFlag(orgId, row.id))) {
     return { kind: "unsupported", reason: "flagged" };
@@ -179,6 +189,10 @@ async function createLocked(
     saved,
     record: {
       ...row,
+      ...(supplier && {
+        counterpartyName: supplier.name,
+        counterpartyTaxId: supplier.taxId,
+      }),
       amount: row.amount ?? saved ?? "0.00",
       issueDate: row.issueDate ?? effectiveSourceDate(row),
     },
@@ -232,7 +246,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       match.target,
       { id: row.id, amount: d.record.amount },
     );
-    return { kind: "unsupported", reason: "flagged" };
+    return { kind: "unsupported", reason: "duplicate_found" };
   }
   return null;
 }

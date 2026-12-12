@@ -1,4 +1,6 @@
 import type { RowResult } from "./types";
+import { lineAmounts, MONEY_MAX_CENTS } from "./row-fields";
+import { MONEY_MAX } from "@/lib/validation";
 
 type Row = RowResult<Record<string, unknown>>;
 
@@ -126,6 +128,44 @@ export function blockMixedCurrencies(
 }
 
 /**
+ * Refuses a whole document whose line taxes add up to more than the money
+ * limit. The invoice stores that sum in one column, after its lines are saved,
+ * so a sum the column cannot hold would fail the import there. Rows with no
+ * document number are single-line documents: the line check covers them.
+ */
+export function blockOverflowingTax(
+  rows: Row[],
+  numbers: Map<number, string | undefined>,
+  fileRows: Record<string, string>[],
+  tooHighText: (documentNumber: string, max: number) => string,
+): Row[] {
+  const sums = new Map<string, bigint>();
+  for (const r of rows) {
+    const n = numbers.get(r.rowNumber);
+    if (n === undefined || r.kind === "blocked") continue;
+    const line = lineAmounts(
+      r.data as { quantity: string; unitPrice: string; taxRate: string },
+    );
+    if (line) sums.set(n, (sums.get(n) ?? BigInt(0)) + line.tax);
+  }
+  return rows.map((r): Row => {
+    const n = numbers.get(r.rowNumber);
+    const sum = n === undefined ? undefined : sums.get(n);
+    return n === undefined ||
+      sum === undefined ||
+      sum <= MONEY_MAX_CENTS ||
+      r.kind === "blocked"
+      ? r
+      : {
+          kind: "blocked",
+          rowNumber: r.rowNumber,
+          raw: fileRows[r.rowNumber - 2] ?? {},
+          messages: [tooHighText(n, MONEY_MAX)],
+        };
+  });
+}
+
+/**
  * A function that settles the rows of an import with `blockIncompleteGroups`,
  * using the document number column of the entity (invoices and credit notes;
  * other entities have no documents, so only unticked rows leave).
@@ -137,6 +177,7 @@ export function documentSettler(
   skipped: ReadonlySet<number>,
   refusedText: (documentNumber: string, badRow: number) => string,
   mixedText: (documentNumber: string, rowNumbers: string) => string,
+  taxTooHighText: (documentNumber: string, max: number) => string,
 ): (rows: Row[]) => Row[] {
   const numberField =
     entityKey === "invoices"
@@ -161,8 +202,13 @@ export function documentSettler(
   const label = (key: string) => labels.get(key) ?? key;
   return (rows) =>
     blockIncompleteGroups(
-      blockMixedCurrencies(rows, numbers, fileRows, (n, r) =>
-        mixedText(label(n), r),
+      blockOverflowingTax(
+        blockMixedCurrencies(rows, numbers, fileRows, (n, r) =>
+          mixedText(label(n), r),
+        ),
+        numbers,
+        fileRows,
+        (n, max) => taxTooHighText(label(n), max),
       ),
       numbers,
       skipped,

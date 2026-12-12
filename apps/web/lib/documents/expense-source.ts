@@ -2,8 +2,8 @@ import { EXPENSE_SOURCE, INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 
 /**
  * The `expense.source` of an expense drafted from a source record, by the
- * record's own source. Transmitted records are issued documents and never
- * become expenses, so they have no entry.
+ * record's own source. Transmitted records have no entry: only a purchase
+ * among them becomes an expense, mapped in `expenseSourceFor`.
  */
 const EXPENSE_SOURCE_BY_RECORD_SOURCE: Record<string, string> = {
   [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: EXPENSE_SOURCE.MYDATA,
@@ -15,8 +15,15 @@ export const SOURCE_RECORD_EXPENSE_SOURCES: string[] = Object.values(
   EXPENSE_SOURCE_BY_RECORD_SOURCE,
 );
 
+/**
+ * Callers only draft a transmitted record after checking it is a purchase
+ * the business recorded: the expense is from the tax office like a received one.
+ */
 export function expenseSourceFor(recordSource: string): string {
-  const source = EXPENSE_SOURCE_BY_RECORD_SOURCE[recordSource];
+  const source =
+    recordSource === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED
+      ? EXPENSE_SOURCE.MYDATA
+      : EXPENSE_SOURCE_BY_RECORD_SOURCE[recordSource];
   if (!source) {
     throw new Error(`No expense source for record source ${recordSource}`);
   }

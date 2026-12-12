@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   calculateGreekTax,
   getDefaultProjectionInput,
+  pickBrackets,
 } from "../lib/country/providers/gr/tax-calculator";
 import type { TaxProjectionInput } from "../lib/reports/tax/types";
 import {
@@ -83,11 +84,10 @@ describe("calculateGreekTax", () => {
 
   describe("youth discount", () => {
     it("applies 0% for first two brackets when under 25", () => {
-      const birthYear = new Date().getFullYear() - 22;
       const result = calculateGreekTax(
         makeInput({
           annualRevenue: 30000,
-          birthDate: `${birthYear}-06-15`,
+          birthDate: "2004-06-15",
         }),
       );
       // First two brackets at 0%: 0 + 0 + 10000*0.26 = 2600
@@ -95,11 +95,10 @@ describe("calculateGreekTax", () => {
     });
 
     it("applies 9% for second bracket when age 26-30", () => {
-      const birthYear = new Date().getFullYear() - 28;
       const result = calculateGreekTax(
         makeInput({
           annualRevenue: 30000,
-          birthDate: `${birthYear}-06-15`,
+          birthDate: "1998-06-15",
         }),
       );
       // 10000*0.09 + 10000*0.09 + 10000*0.26 = 900 + 900 + 2600 = 4400
@@ -367,6 +366,27 @@ describe("calculateGreekTax", () => {
       }
     });
 
+    it.each([
+      ["2026-06-01", "2002-06-15", 2600],
+      ["2027-03-01", "2002-06-15", 2600],
+      ["2026-06-01", "1996-06-15", 4400],
+      ["2027-03-01", "1996-06-15", 4400],
+    ])(
+      "tax year 2026 on %s, born %s: age is counted at 31 Dec 2026",
+      (today, birthDate, expected) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+        try {
+          const r = calculateGreekTax(
+            makeInput({ annualRevenue: 30000, taxYear: 2026, birthDate }),
+          );
+          expect(r.incomeTax).toBe(expected);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
     it("a year before 2025 is an error", () => {
       expect(() => calculateGreekTax(makeInput({ taxYear: 2024 }))).toThrow();
     });
@@ -409,6 +429,30 @@ describe("calculateGreekTax", () => {
       expect(result.totalObligations).toBeCloseTo(expected, 2);
       expect(result.effectiveRate).toBeCloseTo((expected / 50000) * 100, 2);
     });
+  });
+});
+
+describe("pickBrackets", () => {
+  const a = [{ min: 0, max: Infinity, rate: 0.1 }];
+  const b = [{ min: 0, max: Infinity, rate: 0.2 }];
+  const c = [{ min: 0, max: Infinity, rate: 0.3 }];
+  const table = { 2025: a, 2026: b, 2030: c };
+
+  it.each([
+    [2025, a],
+    [2026, b],
+    [2027, b],
+    [2029, b],
+    [2030, c],
+    [2031, c],
+  ])("tax year %i uses the latest table at or before it", (year, expected) => {
+    expect(pickBrackets(table, year)).toBe(expected);
+  });
+
+  it("throws when no table starts at or before the year", () => {
+    expect(() => pickBrackets(table, 2024)).toThrow(
+      "No Greek tax rules for tax year 2024",
+    );
   });
 });
 
