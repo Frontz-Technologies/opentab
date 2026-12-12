@@ -2,13 +2,12 @@ import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { SEED_PERIOD, SEEDED, seedDocuments } from "./seed";
 
-// The documents page: one list with "found in" badges, and a To do tab where
-// each exception has its actions. Rows come from e2e/seed.ts. Every seeded row
+// The Inbox page: one list of open flags and unmatched source records, each
+// with its actions. Rows come from e2e/seed.ts. Every seeded row
 // is dated in May 2031, so the date filter keeps other specs' data out.
 
 const period = `from=${SEED_PERIOD.from}&to=${SEED_PERIOD.to}`;
-const all = `/documents?tab=all&${period}`;
-const todo = `/documents?tab=todo&${period}`;
+const inbox = `/inbox?${period}`;
 
 let page: Page;
 
@@ -25,15 +24,11 @@ test.afterAll(async () => {
   await page.close();
 });
 
-/** The visible rows of the All tab (cards on a phone, table rows on desktop) with this text. */
-const listed = (text: string) =>
-  page.locator("li:visible, tbody tr:visible").filter({ hasText: text });
-
-/** The to-do card that holds this document number. */
+/** The Inbox card that holds this document number. */
 const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
-/** The to-do card for this number inside one group (a number can sit in several). */
+/** The card for this number inside one group (a number can sit in several). */
 const cardIn = (group: string, number: string) =>
   page
     .locator("section")
@@ -41,34 +36,38 @@ const cardIn = (group: string, number: string) =>
     .locator("li")
     .filter({ hasText: number });
 
-test("lists documents once each with their badges", async () => {
-  await goReady(page, all);
-  await expect(listed(SEEDED.linked)).toHaveCount(1);
-  await expect(listed(SEEDED.linked).getByText("myDATA")).toBeVisible();
-  await expect(listed(SEEDED.noVat)).toHaveCount(1);
-  await expect(listed(SEEDED.noVat).getByText("Upload")).toBeVisible();
+test("/documents redirects to the Inbox and keeps the period", async () => {
+  await page.goto(`/documents?tab=todo&${period}`);
+  await expect(page).toHaveURL(/\/inbox\?/);
+  await expect(page).toHaveURL(new RegExp(`from=${SEED_PERIOD.from}`));
+  await expect(page).toHaveURL(new RegExp(`to=${SEED_PERIOD.to}`));
+  await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
 });
 
-test("the direction filter narrows the list", async () => {
-  await goReady(page, `/documents?tab=all&direction=issued&${period}`);
-  await expect(listed(SEEDED.issuedRecord)).toHaveCount(1);
-  await expect(listed(SEEDED.noVat)).toHaveCount(0);
-  await goReady(page, `/documents?tab=all&direction=received&${period}`);
-  await expect(listed(SEEDED.issuedRecord)).toHaveCount(0);
-  await expect(listed(SEEDED.noVat)).toHaveCount(1);
+test("lists flags and unmatched records only, and the heading counts them", async () => {
+  await goReady(page, inbox);
+  // A booked expense with no flag is not Inbox material, even without a receipt.
+  await expect(card(SEEDED.noVat)).toHaveCount(0);
+  await expect(card(SEEDED.linked)).toHaveCount(0);
+  await expect(card(SEEDED.mismatch)).toBeVisible();
+  await expect(card(SEEDED.receivedRecord)).toBeVisible();
+  const items = await page
+    .getByTestId("inbox-list")
+    .locator(":scope > li")
+    .count();
+  await expect(
+    page.getByRole("heading", { name: `Inbox (${items})` }),
+  ).toBeVisible();
 });
 
-test("an invalid query falls back to defaults", async () => {
-  const response = await goReady(
-    page,
-    "/documents?tab=bogus&direction=sideways&from=nope&page=-4",
-  );
-  expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+test("expenses that need attention are a link, not part of the count", async () => {
+  await goReady(page, inbox);
+  const link = page.getByRole("link", { name: /expenses? need/ });
+  await expect(link).toHaveAttribute("href", "/expenses?needs=any");
 });
 
 test("use the source values on an amount mismatch", async () => {
-  await goReady(page, todo);
+  await goReady(page, inbox);
   const row = card(SEEDED.mismatch);
   await expect(row.getByText("Yours:")).toBeVisible();
   await expect(row.getByText("Source:")).toBeVisible();
@@ -79,7 +78,7 @@ test("use the source values on an amount mismatch", async () => {
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {
-  await goReady(page, todo);
+  await goReady(page, inbox);
   const row = card(SEEDED.duplicate);
   await expect(
     row.getByRole("button", { name: "Use myDATA values" }),
@@ -88,12 +87,12 @@ test("a possible duplicate can be kept as its own expense", async () => {
   await expect(
     page.getByRole("heading", { name: "Possible duplicate" }),
   ).toHaveCount(0);
-  await goReady(page, all);
-  await expect(listed(SEEDED.duplicateSource)).toHaveCount(1);
+  await reloadHydrated(page);
+  await expect(card(SEEDED.duplicate)).toHaveCount(0);
 });
 
 test("a cancelled-at-source flag can be marked as done after a confirm", async () => {
-  await goReady(page, todo);
+  await goReady(page, inbox);
   const heading = page.getByRole("heading", {
     name: "Cancelled at the source",
   });
@@ -115,40 +114,31 @@ test("a cancelled-at-source flag can be marked as done after a confirm", async (
   await expect(heading).toHaveCount(0);
 });
 
-test("a filter that matches nothing says so, and a page past the end shows the last page", async () => {
-  await goReady(page, "/documents?tab=all&from=2000-01-01&to=2000-01-31");
-  await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
-  await expect(page.getByText("No documents yet.")).toHaveCount(0);
+test("a period with nothing in it says so, and a page past the end shows the last page", async () => {
+  await goReady(page, "/inbox?from=2000-01-01&to=2000-01-31");
+  await expect(page.getByText("You're all caught up.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
 
-  await goReady(page, `${all}&page=99`);
-  await expect(listed(SEEDED.linked)).toHaveCount(1);
-  await expect(page.getByText("No documents yet.")).toHaveCount(0);
-});
-
-test("mark as no VAT removes the row for good", async () => {
-  await goReady(page, todo);
-  await cardIn("Missing VAT", SEEDED.noVat)
-    .getByRole("button", { name: "Mark as no VAT" })
-    .click();
-  await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
-  await reloadHydrated(page);
-  await expect(cardIn("Missing VAT", SEEDED.noVat)).toHaveCount(0);
+  await goReady(page, `${inbox}&page=99`);
+  await expect(card(SEEDED.cancelled)).toBeVisible();
 });
 
 test("a received record becomes an expense once", async () => {
-  await goReady(page, todo);
+  await goReady(page, inbox);
   await cardIn("Unprocessed source record", SEEDED.receivedRecord)
     .getByRole("button", { name: "Create expense" })
     .click();
   await expect(
     cardIn("Unprocessed source record", SEEDED.receivedRecord),
   ).toHaveCount(0);
-  await goReady(page, all);
-  await expect(listed(SEEDED.receivedRecord)).toHaveCount(1);
+  await reloadHydrated(page);
+  await expect(
+    cardIn("Unprocessed source record", SEEDED.receivedRecord),
+  ).toHaveCount(0);
 });
 
 test("credit notes, issued and unconvertible records say why and can be ignored", async () => {
-  await goReady(page, todo);
+  await goReady(page, inbox);
   for (const number of [
     SEEDED.creditNote,
     SEEDED.issuedRecord,
@@ -185,7 +175,7 @@ test("credit notes, issued and unconvertible records say why and can be ignored"
 });
 
 test("offers no way to issue or submit an invoice", async () => {
-  for (const url of [all, todo]) {
+  for (const url of [inbox]) {
     await goReady(page, url);
     await expect(page.getByRole("link", { name: /new invoice/i })).toHaveCount(
       0,
@@ -199,11 +189,9 @@ test("offers no way to issue or submit an invoice", async () => {
 test("a long number and a 255-character name fit phone and desktop screens", async () => {
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
-    for (const url of [all, todo]) {
+    for (const url of [inbox]) {
       await goReady(page, url);
-      await expect(
-        page.getByRole("heading", { name: "Documents" }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
       const overflow = await page.evaluate(
         () =>
           document.documentElement.scrollWidth -

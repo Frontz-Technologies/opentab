@@ -653,7 +653,7 @@ export async function updateExpense(id: string, formData: FormData) {
   if (result.success) {
     revalidatePath("/expenses");
     revalidatePath(`/expenses/${id}`);
-    revalidatePath("/documents");
+    revalidatePath("/inbox");
     revalidatePath("/reports");
     revalidatePath("/dashboard");
   }

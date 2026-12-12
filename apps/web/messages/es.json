@@ -1242,6 +1242,13 @@
     "taxes_contributions": "Impuestos y contribuciones",
     "other": "Otros"
   },
+  "inbox": {
+    "title": "Bandeja de entrada",
+    "heading": "Bandeja de entrada ({count})",
+    "empty": "Estás al día.",
+    "expensesNeedAttention": "{count, plural, one {# gasto necesita atención} other {# gastos necesitan atención}}",
+    "clearPeriod": "Limpiar el filtro de fecha"
+  },
   "documents": {
     "title": "Documentos",
     "tabs": {

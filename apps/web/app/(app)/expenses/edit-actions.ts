@@ -39,7 +39,7 @@ const uuid = z.string().uuid();
 
 function refresh(expenseId: string) {
   revalidatePath(`/expenses/${expenseId}`);
-  revalidatePath("/documents");
+  revalidatePath("/inbox");
   revalidatePath("/expenses");
 }
 

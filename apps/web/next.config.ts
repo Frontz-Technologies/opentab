@@ -39,6 +39,12 @@ const nextConfig: NextConfig = {
         destination: "/settings/integrations/ai",
         permanent: true,
       },
+      // Not permanent: the page moves again if Documents returns as a list.
+      {
+        source: "/documents",
+        destination: "/inbox",
+        permanent: false,
+      },
     ];
   },
   webpack: (config) => {

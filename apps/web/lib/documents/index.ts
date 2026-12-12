@@ -41,7 +41,7 @@ export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { taxIdSql } from "./tax-id-sql";
-export { listExceptions } from "./exceptions";
+export { listExceptions, listInbox } from "./exceptions";
 export {
   countExpenseIssues,
   expenseIssueCondition,

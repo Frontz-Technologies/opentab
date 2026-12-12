@@ -1242,6 +1242,13 @@
     "taxes_contributions": "Φόροι & Εισφορές",
     "other": "Λοιπά"
   },
+  "inbox": {
+    "title": "Εισερχόμενα",
+    "heading": "Εισερχόμενα ({count})",
+    "empty": "Έχετε ολοκληρώσει όλα.",
+    "expensesNeedAttention": "{count, plural, one {# δαπάνη χρειάζεται προσοχή} other {# δαπάνες χρειάζονται προσοχή}}",
+    "clearPeriod": "Καθαρισμός φίλτρου ημερομηνίας"
+  },
   "documents": {
     "title": "Έγγραφα",
     "tabs": {

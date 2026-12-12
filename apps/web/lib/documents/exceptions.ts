@@ -26,6 +26,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
@@ -286,4 +287,16 @@ export async function listExceptions(
     sourceExceptions(orgId, period),
   ]);
   return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];
+}
+
+/**
+ * The Inbox: open flags, then unmatched source records, newest first in each
+ * kind. Checks on booked expenses and invoices are not here. Its length is
+ * the number the page shows, so count the returned array, not a page of it.
+ */
+export async function listInbox(
+  orgId: string,
+  options: { period?: ExceptionPeriod } = {},
+): Promise<ExceptionRow[]> {
+  return sortByGroup(await sourceExceptions(orgId, options.period));
 }

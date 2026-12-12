@@ -1242,6 +1242,13 @@
     "taxes_contributions": "Taxes & Contributions",
     "other": "Other"
   },
+  "inbox": {
+    "title": "Inbox",
+    "heading": "Inbox ({count})",
+    "empty": "You're all caught up.",
+    "expensesNeedAttention": "{count, plural, one {# expense needs attention} other {# expenses need attention}}",
+    "clearPeriod": "Clear the date filter"
+  },
   "documents": {
     "title": "Documents",
     "tabs": {
