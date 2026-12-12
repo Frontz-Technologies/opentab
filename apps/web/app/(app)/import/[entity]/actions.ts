@@ -28,7 +28,6 @@ import { getImporter } from "@/lib/import/importers";
 import { runImport } from "@/lib/import/core/runner";
 import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
-import type { AmountMessages } from "@/lib/import/core/amount";
 import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
 import {
   getAiColumnMatches,
@@ -41,6 +40,7 @@ import { groupRowsByCreditNote } from "@/lib/import/importers/credit-notes";
 import {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
+  type AmountMessages,
   documentSettler,
   resolveExpenseRows,
   resolveRates,
