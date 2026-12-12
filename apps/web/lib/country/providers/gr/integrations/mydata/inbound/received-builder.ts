@@ -174,7 +174,6 @@ export async function buildReceivedExpense(
   row: InboundDocument,
   invoice: ParsedInvoice,
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
-  const { items, extras } = receivedExpenseLines(row, invoice);
   if (vatTreatment(row, invoice) === "flag") {
     // VAT on a reverse-charge document: nothing is booked, a person decides.
     const flagId = await db.transaction((tx) =>
@@ -187,6 +186,7 @@ export async function buildReceivedExpense(
     );
     return { flagIds: flagId ? [flagId] : [] };
   }
+  const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
     orgId,

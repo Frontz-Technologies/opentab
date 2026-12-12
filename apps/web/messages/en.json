@@ -1341,6 +1341,7 @@
       "currency": "This currency cannot be converted, so no expense can be created.",
       "incomplete": "The record has no amount or date, so no expense can be created.",
       "flagged": "Settle the open flag on this record first.",
+      "reverse_charge_vat": "This document carries VAT although it is reverse charge. Check it with your accountant: no expense is created.",
       "duplicate_found": "A possible duplicate was found. Review it in the to-do list.",
       "reading": "This file is being read. It needs nothing from you yet."
     },

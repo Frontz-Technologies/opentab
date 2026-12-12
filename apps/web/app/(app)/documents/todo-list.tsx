@@ -158,6 +158,7 @@ export async function TodoList({
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
                       recordSource={row.recordSource}
+                      needsPerson={row.needsPerson}
                       categories={categories}
                     />
                   ) : null}

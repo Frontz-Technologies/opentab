@@ -291,6 +291,41 @@ describe("a purchase that needs a person is never turned into amounts", () => {
   });
 });
 
+describe("manual action and sync on a reverse-charge document with VAT", () => {
+  it("Create expense refuses it with its own reason", async () => {
+    const [row] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_transmitted",
+        externalRef: mark(1),
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: `${year}-03-10`,
+        rawPayloadJson: invoice(mark(1), { type: "14.2", lines: WITH_VAT }),
+        fetchedAt: new Date(),
+      })
+      .returning();
+    const { createExpenseFromSourceRecord } = await import("@/lib/documents");
+    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+      kind: "unsupported",
+      reason: "reverse_charge_vat",
+    });
+    expect(await expenseRows()).toHaveLength(0);
+  });
+
+  it("is flagged, not failed, even when its totals do not add up", async () => {
+    next(bought(1, { lines: WITH_VAT, net: "50.00" }));
+    for (let i = 0; i < 6; i++) await sync();
+    expect(await failed()).toEqual([]);
+    expect(await flagRows()).toHaveLength(1);
+    expect(await expenseRows()).toHaveLength(0);
+  });
+});
+
 describe("AC-6: a row that always fails is left in to do", () => {
   it("after five failed runs it is no longer tried, and stays unmatched", async () => {
     // Net does not match the lines: totals_mismatch on every try.

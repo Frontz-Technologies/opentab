@@ -169,10 +169,25 @@ test("a purchase the business recorded becomes an expense of its issuer", async 
   await expect(row.getByText(SEEDED.purchaseBusiness)).toHaveCount(0);
 });
 
-test("a flag with no expense says why and offers no use-source button", async () => {
+test("a flag with no expense says why and can only be marked as done", async () => {
   await goReady(page, todo);
   const row = card(SEEDED.reverseCharge);
   await expect(row.getByText(/No expense was made/)).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Use myDATA values" }),
+  ).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Keep mine" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Mark as done" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/is ignored/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Mark as done" }).click();
+  await expect(card(SEEDED.reverseCharge)).toHaveCount(0);
+});
+
+test("use-source is not offered where the server would refuse it", async () => {
+  await goReady(page, todo);
+  const row = card(SEEDED.reverseChargeMatched);
+  await expect(row.getByRole("button", { name: "Keep mine" })).toBeVisible();
   await expect(
     row.getByRole("button", { name: "Use myDATA values" }),
   ).toHaveCount(0);

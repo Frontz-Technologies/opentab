@@ -40,6 +40,8 @@ export interface ExceptionActionsProps {
   readState?: string | null;
   /** Where the record behind the row came from. Only the tax office may overwrite amounts. */
   recordSource?: string | null;
+  /** The server would refuse "Use myDATA values": a person decides the VAT. */
+  needsPerson?: boolean;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
@@ -107,16 +109,25 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      if (canUseSource(props.recordSource, expenseId)) {
+      if (!props.needsPerson && canUseSource(props.recordSource, expenseId)) {
         buttons.push({
           label: t("action.useSource"),
           onClick: () => run(() => applySourceValues(flagId), t("result.done")),
         });
       }
-      buttons.push({
-        label: t("action.keepMine"),
-        onClick: () => run(() => keepMine(flagId), t("result.done")),
-      });
+      // With no expense there is nothing of the user's to keep: the flag is
+      // closed and the record ignored, which "Mark as done" says out loud.
+      buttons.push(
+        expenseId
+          ? {
+              label: t("action.keepMine"),
+              onClick: () => run(() => keepMine(flagId), t("result.done")),
+            }
+          : {
+              label: t("action.markDone"),
+              onClick: () => askConfirm("done"),
+            },
+      );
     } else if (props.flagKind === "possible_duplicate") {
       buttons.push(
         {
