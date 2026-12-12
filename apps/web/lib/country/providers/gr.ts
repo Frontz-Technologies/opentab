@@ -111,11 +111,23 @@ function describeBrackets(): string {
   }).join(", ");
 }
 
+/**
+ * Rates for IKE, EPE and AE (all legal persons and entities).
+ * - Advance: art. 71 par. 1 ν. 4172/2013 sets 80%; par. 3 halves it to 40% for
+ *   a new entity in its first three financial years. For companies `isFirstYear`
+ *   means exactly that: new entity, first 3 financial years, not a conversion
+ *   or merger.
+ * - Dividend: 5% under art. 64 par. 1(a) with art. 40 par. 1, as replaced by
+ *   art. 24 ν. 4646/2019. It is taken on profit after the 22% tax and assumes
+ *   the whole profit is paid out.
+ * Not modelled: the 55% rate for joint ventures of partnerships (art. 71
+ * par. 2) and the 100% rate for credit institutions.
+ */
 export const GREEK_CORPORATE_TAX = {
   corporateRate: 0.22,
   dividendRate: 0.05,
-  prepaymentRate: 0.55,
-  prepaymentFirstYear: 0.5,
+  prepaymentRate: 0.8,
+  prepaymentFirstYear: 0.4,
 };
 
 // Each `monthly` below is the e-EFKA circular total plus this monthly levy (EUR).
