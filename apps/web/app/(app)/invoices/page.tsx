@@ -11,7 +11,16 @@ import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
-import { eq, desc, count, and, inArray, sql } from "drizzle-orm";
+import {
+  eq,
+  desc,
+  count,
+  and,
+  inArray,
+  sql,
+  getTableColumns,
+} from "drizzle-orm";
+import { openBalance } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
@@ -47,7 +56,11 @@ export default async function InvoicesPage({
 
   const [allInvoices, [{ total }]] = await Promise.all([
     db
-      .select()
+      // `balance` is the open balance (not the stored column), so the overdue chip ignores credited invoices.
+      .select({
+        ...getTableColumns(invoices),
+        balance: sql<string>`${openBalance("invoice")}::numeric(12,2)::text`,
+      })
       .from(invoices)
       .where(where)
       .orderBy(desc(invoices.createdAt), desc(invoices.id))

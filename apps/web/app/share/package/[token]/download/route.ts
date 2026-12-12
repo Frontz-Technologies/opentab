@@ -12,6 +12,7 @@ import {
   verifyShareCookie,
 } from "@/lib/accountant-package";
 import { createLogger } from "@/lib/logging";
+import { attachmentDisposition } from "@/lib/content-disposition";
 import { getFileStream } from "@/lib/storage";
 import { messagePage } from "../_responses";
 
@@ -67,7 +68,9 @@ export async function GET(request: Request, { params }: Ctx) {
     return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
       headers: {
         "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="opentab-${claim.period}.zip"`,
+        "Content-Disposition": attachmentDisposition(
+          `opentab-${claim.period}.zip`,
+        ),
       },
     });
   } catch (err) {

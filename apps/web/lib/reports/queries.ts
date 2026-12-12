@@ -12,6 +12,7 @@ import {
   grossBaseAmount,
   invoiceCounts,
   creditNoteCounts,
+  openBalance,
 } from "./sql";
 import type { DbInstance } from "./sql";
 import { getCountryProvider } from "@/lib/country";
@@ -30,11 +31,13 @@ import type {
 const REVENUE_INVOICE_IN = inList(REVENUE_INVOICE_STATUSES);
 const REVENUE_CREDIT_NOTE_IN = inList(REVENUE_CREDIT_NOTE_STATUSES);
 
+const OPEN_BALANCE = openBalance("invoice");
+
 // One definition of "unpaid", used by every outstanding query.
 const outstandingFilter = (orgId: string) => sql`
   org_id = ${orgId}
   AND status IN (${inList(OUTSTANDING_INVOICE_STATUSES)})
-  AND balance::numeric > 0`;
+  AND ${OPEN_BALANCE} > 0`;
 
 // Revenue is SUM(invoice.total - tax_amount) minus SUM(credit_note.total -
 // tax_amount) for the same period, so it never includes VAT. Which statuses
@@ -256,9 +259,9 @@ export async function getOutstanding(
   const todaySql = today ? sql`${today}::date` : sql`CURRENT_DATE`;
   const result = await dbInstance.execute(sql`
     SELECT
-      COALESCE(SUM(balance::numeric * exchange_rate::numeric), 0) AS total,
+      COALESCE(SUM(${OPEN_BALANCE} * exchange_rate::numeric), 0) AS total,
       COUNT(*)::int AS count,
-      COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN balance::numeric * exchange_rate::numeric ELSE 0 END), 0) AS overdue_total,
+      COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN ${OPEN_BALANCE} * exchange_rate::numeric ELSE 0 END), 0) AS overdue_total,
       COALESCE(SUM(CASE WHEN due_date < ${todaySql} THEN 1 ELSE 0 END), 0)::int AS overdue_count
     FROM invoice
     WHERE ${outstandingFilter(orgId)}
@@ -303,7 +306,7 @@ export async function getOutstandingAgeing(
         WHEN (${today}::date - due_date) <= 90 THEN 'overdue_61_90'
         ELSE 'overdue_over_90'
       END AS bucket,
-      COALESCE(SUM(balance::numeric * exchange_rate::numeric), 0) AS total,
+      COALESCE(SUM(${OPEN_BALANCE} * exchange_rate::numeric), 0) AS total,
       COUNT(*)::int AS count
     FROM invoice
     WHERE ${outstandingFilter(orgId)}
@@ -338,8 +341,8 @@ export async function listOutstandingInvoices(
     dbInstance.execute(sql`
     SELECT id, invoice_number, contact_id, contact_name, issue_date, due_date,
       currency_code,
-      balance::numeric AS balance_original,
-      balance::numeric * exchange_rate::numeric AS balance,
+      ${OPEN_BALANCE} AS balance_original,
+      ${OPEN_BALANCE} * exchange_rate::numeric AS balance,
       CASE WHEN due_date IS NULL THEN 0
         ELSE GREATEST(${opts.today}::date - due_date, 0) END AS days_overdue
     FROM invoice

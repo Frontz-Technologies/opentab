@@ -4,6 +4,7 @@ import {
   paidByCashOrCard,
   IGNORE_REASON,
   creditInvoiceTypes,
+  purchaseInvoiceTypes,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/document-policy";
 import { CREDIT_NOTE_TYPES } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
 
@@ -130,6 +131,39 @@ describe("group 8 and credit types", () => {
         expect(["expense", "invoice"]).not.toContain(
           documentPolicy(t, d).action,
         );
+      }
+    }
+  });
+});
+
+describe("purchase types", () => {
+  it("lists the types the business records as buyer, 14.5 and 15.1 left out", () => {
+    expect(purchaseInvoiceTypes().sort()).toEqual(
+      [
+        "13.1",
+        "13.2",
+        "13.3",
+        "13.4",
+        "13.30",
+        "13.31",
+        "14.1",
+        "14.2",
+        "14.3",
+        "14.4",
+        "14.30",
+        "14.31",
+        "16.1",
+      ].sort(),
+    );
+  });
+
+  it("changes nothing for the sync: purchases stay unmatched, credit types stay credit", () => {
+    for (const t of purchaseInvoiceTypes()) {
+      const expected = ["13.31", "14.31"].includes(t)
+        ? { action: "credit", kind: "credit_note" }
+        : { action: "unmatched", manualOnly: true };
+      for (const d of ["received", "issued"] as const) {
+        expect(documentPolicy(t, d)).toMatchObject(expected);
       }
     }
   });

@@ -56,6 +56,13 @@ export function normalizeMoneyString(
   return Number(n.toFixed(maxDecimals)).toString();
 }
 
+// Largest values the numeric(12,2) and numeric(12,4) columns hold. The CSV
+// importers refuse anything above them, so a row never reaches the database
+// only to be refused there. Not derived from MONEY_REGEX: the regex checks the
+// format, these check the value.
+export const MONEY_MAX = 9_999_999_999.99;
+export const QUANTITY_MAX = 99_999_999.9999;
+
 const MONEY_REGEX = /^\d+(\.\d{1,2})?$/;
 const QUANTITY_REGEX = /^\d+(\.\d{1,4})?$/;
 

@@ -32,6 +32,7 @@ import {
 } from "@/components/invoicing/line-items-builder";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { addDaysIso } from "@/lib/iso-date";
 import { createInvoice } from "../actions";
 import { createContact } from "../../contacts/actions";
 
@@ -40,6 +41,8 @@ interface InvoiceFormProps {
   products: Product[];
   defaultCurrency: string;
   defaultTaxRate: string;
+  /** Org-local calendar day, from the server. */
+  today: string;
 }
 
 export function InvoiceForm({
@@ -47,6 +50,7 @@ export function InvoiceForm({
   products,
   defaultCurrency,
   defaultTaxRate,
+  today,
 }: InvoiceFormProps) {
   const t = useTranslations("invoices");
   const tCommon = useTranslations("common");
@@ -63,9 +67,7 @@ export function InvoiceForm({
   const [newContactVat, setNewContactVat] = useState("");
   const [newContactAddress, setNewContactAddress] = useState("");
   const [isCreatingContact, setIsCreatingContact] = useState(false);
-  const [issueDate, setIssueDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
+  const [issueDate, setIssueDate] = useState(today);
   const [dueDate, setDueDate] = useState("");
   const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
   const [usesInclusiveTax, setUsesInclusiveTax] = useState(false);
@@ -222,9 +224,9 @@ export function InvoiceForm({
                 if (contact?.defaultCurrency)
                   setCurrencyCode(contact.defaultCurrency);
                 if (contact?.defaultPaymentTerms) {
-                  const due = new Date(issueDate);
-                  due.setDate(due.getDate() + contact.defaultPaymentTerms);
-                  setDueDate(due.toISOString().split("T")[0]);
+                  setDueDate(
+                    addDaysIso(issueDate, contact.defaultPaymentTerms),
+                  );
                 }
               }}
             >
