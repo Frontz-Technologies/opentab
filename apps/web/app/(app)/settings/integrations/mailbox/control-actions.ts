@@ -106,6 +106,6 @@ export async function importNotInvoiceFile(
 
   const done = await importNotInvoice(orgId, parsed.data.inboundDocumentId);
   refresh();
-  revalidatePath("/documents");
+  revalidatePath("/inbox");
   return done ? { ok: true } : { ok: false, code: "not_found" };
 }

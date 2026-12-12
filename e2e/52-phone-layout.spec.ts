@@ -244,12 +244,12 @@ test.describe("Phone and tablet layout", () => {
     expect(fits, "email sticks out of its column").toBe(true);
   });
 
-  test("no sideways scroll on the documents page at 768 px", async () => {
+  test("no sideways scroll on the inbox page at 768 px", async () => {
     await setLocale(page, "en");
     await page.setViewportSize({ width: 768, height: 1024 });
-    await goReady(page, "/documents");
+    await goReady(page, "/inbox");
     await expect(page.locator("main").first()).toBeVisible();
-    await expectNoSidewaysScroll(page, "/documents");
+    await expectNoSidewaysScroll(page, "/inbox");
   });
 
   test("Greek buttons and menu labels fit at 320 px", async () => {

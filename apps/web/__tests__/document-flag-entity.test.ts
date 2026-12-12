@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   documentFilterSchema,
+  inboxFilterSchema,
   flagIdSchema,
   markNoVatSchema,
   sourceRecordIdSchema,
@@ -65,5 +66,23 @@ describe("documentFilterSchema", () => {
     expect(page("abc")).toBe(1);
     expect(page("1.5")).toBe(1);
     expect(page(undefined)).toBe(1);
+  });
+});
+
+describe("inboxFilterSchema", () => {
+  it("keeps valid values, drops invalid ones and ignores old tab params", () => {
+    expect(inboxFilterSchema.parse({})).toEqual({
+      page: 1,
+      from: undefined,
+      to: undefined,
+    });
+    const parsed = inboxFilterSchema.parse({
+      tab: "todo",
+      from: "2026-01-31",
+      to: "x",
+      page: "3",
+    });
+    expect(parsed).toEqual({ from: "2026-01-31", to: undefined, page: 3 });
+    expect(inboxFilterSchema.parse({ page: "-2" }).page).toBe(1);
   });
 });
