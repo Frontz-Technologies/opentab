@@ -209,6 +209,7 @@ describe("AC-1: a reconciled reverse-charge purchase is read once", () => {
       amount: "100.00",
       sourceGrossAmount: "224.00",
       selfAssessedVat: "24.00",
+      bookedVat: "0.00",
       reviewReason: null,
       currency: "EUR",
     });
@@ -301,6 +302,7 @@ describe("AC-3: other records are unchanged", () => {
       amount: "124.00",
       sourceGrossAmount: "124.00",
       selfAssessedVat: null,
+      bookedVat: "24.00",
       reviewReason: null,
     });
   });
@@ -319,6 +321,7 @@ describe("AC-3: other records are unchanged", () => {
       matchedExpenseId: null,
       amount: "124.00",
       sourceGrossAmount: "124.00",
+      bookedVat: null,
       reviewReason: "supplier_vat_charged",
     });
     expect(await expenseRows()).toHaveLength(1);
@@ -385,8 +388,8 @@ const typed124 = () =>
 const useSource = async () => {
   const [flag] = await flagRows();
   const { resolveFlag } = await import("@/lib/documents");
-  const { fillMissingVat } = await import(`${base}/fill-vat`);
-  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
+  const { fillMissingVat, recordLines } = await import(`${base}/fill-vat`);
+  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat, recordLines);
 };
 
 describe("a reconciled record in the other flows", () => {
@@ -468,6 +471,139 @@ describe("a reconciled record in the other flows", () => {
       "100.00",
       "0.00",
     ]);
+  });
+});
+
+describe("Use myDATA values never keeps scaled VAT", () => {
+  const typed130 = () =>
+    seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "130.00",
+      subtotal: "104.84",
+      taxAmount: "25.16",
+    });
+
+  it("a foreign 13.1 with a deduction is unsupported, never scaled VAT", async () => {
+    await typed130();
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        issuerCountry: "DE",
+        lines: [{ net: "100.00", vat: "24.00" }],
+        gross: "119.00",
+        summary: { totalDeductionsAmount: "5.00" },
+      }),
+    );
+    await sync();
+    expect(await useSource()).toEqual({ kind: "unsupported" });
+    const [e] = await expenseRows();
+    expect([e.taxAmount, e.total]).toEqual(["25.16", "130.00"]);
+  });
+
+  it("a 13.1 whose lines do not add up is unsupported and changes nothing", async () => {
+    await typed130();
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        issuerCountry: "DE",
+        lines: [{ net: "100.00", vat: "24.00" }],
+        net: "90.00",
+      }),
+    );
+    await sync();
+    expect(await useSource()).toEqual({ kind: "unsupported" });
+    const [e] = await expenseRows();
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "104.84",
+      "25.16",
+      "130.00",
+    ]);
+    expect((await flagRows())[0].status).toBe("open");
+  });
+
+  it("a 14.31 credit note ends negative with tax 0", async () => {
+    const mine = await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "-130.00",
+      subtotal: "-104.84",
+      taxAmount: "-25.16",
+    });
+    next(reconciled(1, { type: "14.31" }));
+    await sync();
+    const [row] = await sourceRows();
+    const { raiseAmountMismatch } = await import("@/lib/documents");
+    await db().transaction((tx) =>
+      raiseAmountMismatch(tx as never, orgId, {
+        expenseId: mine.id,
+        inboundDocumentId: row.id,
+        documentAmount: "-100.00",
+        canonicalAmount: "-130.00",
+      }),
+    );
+    expect(await useSource()).toMatchObject({ kind: "resolved" });
+    const [e] = await expenseRows();
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "-100.00",
+      "0.00",
+      "-100.00",
+    ]);
+    const items = await itemsOf(e.id);
+    expect(items).toHaveLength(1);
+    expect([
+      items[0].unitPrice,
+      items[0].taxAmount,
+      items[0].lineTotal,
+    ]).toEqual(["-100.00", "0.00", "-100.00"]);
+  });
+});
+
+describe("a link needs the booked VAT to match", () => {
+  const typedIncl24 = () =>
+    seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "100.00",
+      subtotal: "80.65",
+      taxAmount: "19.35",
+    });
+
+  it("a typed 100 with 24% VAT inside is flagged against S1, never linked", async () => {
+    await typedIncl24();
+    next(reconciled(1));
+    await sync();
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).toBeNull();
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
+    expect(await expenseRows()).toHaveLength(1);
+  });
+
+  it("S1 against a typed 100 with VAT 0 links", async () => {
+    const mine = await seedMine("100.00");
+    next(reconciled(1));
+    await sync();
+    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+    expect(await flagRows()).toHaveLength(0);
+  });
+
+  it("a Greek 13.1 of 124 with 24 VAT links to a typed 124 with 24 VAT", async () => {
+    const mine = await typed124();
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        lines: [{ net: "100.00", vat: "24.00" }],
+      }),
+    );
+    await sync();
+    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+    expect(await flagRows()).toHaveLength(0);
   });
 });
 

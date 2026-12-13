@@ -110,6 +110,16 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 
 const cents = (value: string) => Number(value).toFixed(2);
 
+/**
+ * A record that states the VAT its expense books (`bookedVat`) only links to an
+ * expense that books the same, within a cent. Not stated: nothing to compare.
+ */
+function sameBookedVat(booked: string | null, expenseVat: string): boolean {
+  return (
+    booked === null || Math.abs(Number(booked) - Number(expenseVat)) < 0.015
+  );
+}
+
 /** The total a record is compared by; null when it is unknown. */
 function totalToCompare(
   amount: string | null,
@@ -304,8 +314,9 @@ export async function findCanonicalMatch(
   if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { kind: "none" };
 
   const match = await matchRecord(orgId, record, options);
-  // The one review gate: a record that needs a person never links. What it
-  // matched stays as a candidate for the person to look at.
+  // A record that needs a person never links (the stored reason is the gate
+  // here; other paths still ask `purchaseNeedsPerson` until the next part).
+  // What it matched stays as a candidate for the person to look at.
   return record.reviewReason !== null && match.kind === "linked"
     ? { kind: "possible_duplicate", target: match.target }
     : match;
@@ -360,6 +371,7 @@ async function matchRecord(
           id: expenses.id,
           expenseDate: expenses.expenseDate,
           total: expenses.total,
+          taxAmount: expenses.taxAmount,
           currencyCode: expenses.currencyCode,
           supplierInvoiceNumber: expenses.supplierInvoiceNumber,
         })
@@ -388,6 +400,7 @@ async function matchRecord(
     sameNumber,
     (c) =>
       (total === null || cents(c.total) === total) &&
+      sameBookedVat(record.bookedVat, c.taxAmount) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );

@@ -133,6 +133,7 @@ async function insertRow(
       amount: record.amount,
       sourceGrossAmount: record.sourceGrossAmount ?? null,
       selfAssessedVat: record.selfAssessedVat ?? null,
+      bookedVat: record.bookedVat ?? null,
       reviewReason: record.reviewReason ?? null,
       currency: record.currency?.toUpperCase() ?? null,
       issueDate: record.issueDate,
@@ -396,8 +397,9 @@ export async function settleStoredRow(
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
-  // The one review gate: a record that needs a person is never matched,
-  // linked or drafted by a machine.
+  // A record with a stored review reason is never matched, linked or drafted
+  // by a machine. Other paths (the expense builder, "Use myDATA values")
+  // still ask `purchaseNeedsPerson` until the next part moves them here.
   if (row.reviewReason !== null) return settleForReview(orgId, row, options);
 
   // A credit note is never matched with expenses: an issued one is matched with

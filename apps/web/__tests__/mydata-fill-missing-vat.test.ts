@@ -241,7 +241,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     ]);
   });
 
-  it("Use myDATA values on an amount flag gives the record's lines, whatever VAT was entered", async () => {
+  it("Use myDATA values on an amount flag also gives the VAT; a VAT already entered stays, scaled", async () => {
     for (const hasVat of [false, true]) {
       const orgId = await seedOrg(db(), `fill-${++slug}`);
       await mail(orgId, { ...read, amount: "130.00" });
@@ -268,10 +268,14 @@ describe("filling in the VAT of an expense that a mail made", () => {
       expect(out).toEqual({ kind: "resolved" });
       const { expense: e, items } = await expense(orgId);
       expect(e.total).toBe("124.00");
-      expect(e.taxAmount).toBe("24.00");
-      expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
-        ["24.00", "24.00"],
-      ]);
+      if (hasVat) {
+        expect(items.map((i) => i.taxRate)).toEqual(["13.00"]);
+      } else {
+        expect(e.taxAmount).toBe("24.00");
+        expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
+          ["24.00", "24.00"],
+        ]);
+      }
     }
   });
 });

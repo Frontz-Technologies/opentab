@@ -109,13 +109,26 @@ export const sourceRecordSchema = z.object({
    * source total, for display.
    */
   amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
-  /** Total as printed on the source record: display and audit, never matching. */
+  /**
+   * Total as printed on the source record: display and audit, never matching.
+   * Unsigned, like `selfAssessedVat` and `bookedVat`: a credit note's sign
+   * comes from its kind.
+   */
   sourceGrossAmount: z
     .string()
     .regex(/^\d{1,10}(\.\d{1,2})?$/)
     .nullish(),
   /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT, in the record's currency. */
   selfAssessedVat: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
+  /**
+   * The VAT an expense for this record should book as input VAT, in the
+   * record's currency: a link needs the expense's VAT to match it. Null or
+   * absent when the source does not state it (then only the total is compared).
+   */
+  bookedVat: z
     .string()
     .regex(/^\d{1,10}(\.\d{1,2})?$/)
     .nullish(),

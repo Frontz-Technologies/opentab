@@ -22,10 +22,12 @@ export interface MydataSourceRecord {
    * source total, for display only.
    */
   amount: string;
-  /** `totalGrossValue` as printed, whatever the direction. */
+  /** `totalGrossValue` as printed, whatever the direction. Unsigned. */
   sourceGrossAmount: string;
-  /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. */
+  /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. Unsigned. */
   selfAssessedVat: string | null;
+  /** VAT the expense should book as input VAT; null when not stated. Unsigned. */
+  bookedVat: string | null;
   /** Why a purchase is left to a person; null when `amount` is comparable. */
   reviewReason: SourceReviewReason | null;
   currency: string;

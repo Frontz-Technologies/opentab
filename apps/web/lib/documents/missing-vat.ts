@@ -5,7 +5,7 @@ import {
   DOCUMENT_FLAG_KIND,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { lockExpense } from "@/lib/expenses";
+import { lockExpense, type DraftLineInput } from "@/lib/expenses";
 import type { Tx } from "./link";
 import { allItemsZeroRate } from "./vat-rule";
 
@@ -18,13 +18,18 @@ export type AfterLink = (
   tx: Tx,
   row: InboundDocument,
   expenseId: string,
-  options?: {
-    /** The user chose the record's values: an edit of the expense does not block. */
-    allowEdited?: boolean;
-    /** The expense takes the record's own lines in place of its current ones. */
-    replaceLines?: boolean;
-  },
+  /** The user chose the record's values: an edit of the expense does not block. */
+  options?: { allowEdited?: boolean },
 ) => Promise<void>;
+
+/**
+ * A source's own expense lines for a record: one per VAT group with the
+ * source's VAT, positive (a credit note's sign comes from its kind). Null when
+ * the record gives no lines the expense can be built from (it does not add up,
+ * or it needs a person). "Use source values" writes these lines and the
+ * record's total in one step.
+ */
+export type RecordLines = (row: InboundDocument) => DraftLineInput[] | null;
 
 /**
  * Locks the expense and tells whether it is in the state that shows the

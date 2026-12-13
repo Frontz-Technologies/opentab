@@ -29,6 +29,11 @@ export interface PurchaseReading {
   sourceGross: string;
   /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT. */
   selfAssessedVat: string | null;
+  /**
+   * The VAT the expense books as input VAT: the summary VAT when booked,
+   * "0.00" when moved into the cost, null for a record left to a person.
+   */
+  bookedVat: string | null;
   treatment: PurchaseTreatment;
   reviewReason: SourceReviewReason | null;
   /** The lines the expense is built from. */
@@ -44,6 +49,8 @@ const CALCULATION_CATEGORY = "category2_95";
 /** What a document cost as printed: the gross plus the withheld part, which is paid to the tax office and does not lower the cost. */
 const printedAmount = (s: ParsedInvoice["invoiceSummary"]) =>
   fromCents(toCents(s.totalGrossValue) + toCents(s.totalWithheldAmount));
+
+const NO_VAT = "0.00";
 
 const abs = (v: bigint) => (v < ZERO ? -v : v);
 
@@ -95,6 +102,7 @@ function readReverseCharge(
   const s = invoice.invoiceSummary;
   const review = (reason: SourceReviewReason): PurchaseReading => ({
     ...asPrinted,
+    bookedVat: null,
     treatment: "review",
     reviewReason: reason,
   });
@@ -109,7 +117,7 @@ function readReverseCharge(
     // VAT only in the summary: the lines do not support it.
     return toCents(s.totalVatAmount) > ZERO
       ? review(SOURCE_REVIEW_REASON.TOTALS_DIFFER)
-      : { ...asPrinted, treatment: "to_cost" };
+      : { ...asPrinted, bookedVat: NO_VAT, treatment: "to_cost" };
   }
 
   if (!checkLineTotals(lines, s).ok) {
@@ -138,6 +146,7 @@ function readReverseCharge(
       sumOf(others, base) + sumOf(others, (l) => l.vatAmount),
     ),
     selfAssessedVat: selfAssessed > ZERO ? fromCents(selfAssessed) : null,
+    bookedVat: NO_VAT,
     treatment: "to_cost",
     expenseLines: others,
   };
@@ -154,6 +163,7 @@ export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
     comparableAmount: printedAmount(s),
     sourceGross: s.totalGrossValue,
     selfAssessedVat: null,
+    bookedVat: s.totalVatAmount,
     treatment: "book",
     reviewReason: null,
     expenseLines: invoice.invoiceDetails,
@@ -161,7 +171,7 @@ export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
   const rule = purchaseVatRule(invoice.invoiceHeader.invoiceType);
   if (rule === "reverse_charge") return readReverseCharge(invoice, asPrinted);
   if (rule === "issuer_country" && invoice.issuer?.country !== "GR") {
-    return { ...asPrinted, treatment: "to_cost" };
+    return { ...asPrinted, bookedVat: NO_VAT, treatment: "to_cost" };
   }
   return asPrinted;
 }
@@ -183,8 +193,8 @@ export function isPurchase(
 }
 
 /**
- * The four amount columns of a source row, for every direction: a purchase is
- * read by its document rule, any other document as printed.
+ * The amount columns of a source row, for every direction: a purchase is
+ * read by its document rule, any other document as printed (no booked VAT).
  */
 export function readAmounts(
   invoice: ParsedInvoice,
@@ -193,6 +203,7 @@ export function readAmounts(
   amount: string;
   sourceGrossAmount: string;
   selfAssessedVat: string | null;
+  bookedVat: string | null;
   reviewReason: SourceReviewReason | null;
 } {
   if (isPurchase(invoice, direction)) {
@@ -201,6 +212,7 @@ export function readAmounts(
       amount: reading.comparableAmount,
       sourceGrossAmount: reading.sourceGross,
       selfAssessedVat: reading.selfAssessedVat,
+      bookedVat: reading.bookedVat,
       reviewReason: reading.reviewReason,
     };
   }
@@ -209,6 +221,8 @@ export function readAmounts(
     amount: printedAmount(s),
     sourceGrossAmount: s.totalGrossValue,
     selfAssessedVat: null,
+    // Not stated: a received document is checked by its total, a sale by its invoice.
+    bookedVat: null,
     reviewReason: null,
   };
 }
