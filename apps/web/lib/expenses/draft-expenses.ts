@@ -9,7 +9,11 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
-import { nextSequenceNumbers } from "@/lib/sequences";
+import {
+  nextSequenceNumbers,
+  numberLandedRows,
+  pendingNumber,
+} from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
@@ -115,9 +119,9 @@ export interface PreparedDraftExpense {
 }
 
 /**
- * The reads and lookups of a draft: contact, category check, totals, FX rate
- * and the next expense number. These use their own connections, so call this
- * before opening a transaction for `insertDraftExpense`.
+ * The reads and lookups of a draft: contact, category check, totals and FX
+ * rate. These use their own connections, so call this before opening a
+ * transaction for `insertDraftExpense`, which takes the expense number.
  */
 export async function prepareDraftExpense(
   orgId: string,
@@ -185,13 +189,14 @@ export async function prepareDraftExpense(
   };
 }
 
-type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * Inserts the expense and its items on `exec`, a transaction so that the
- * number, the expense and its items land together. With an idempotency key, a
- * repeat returns the existing expense, takes no number and adds no items;
- * `created` says which.
+ * number, the expense and its items land together. The insert runs first with
+ * a unique placeholder number and the number is taken only once the row has
+ * landed. With an idempotency key, a repeat returns the existing expense,
+ * takes no number and adds no items; `created` says which.
  */
 export async function insertDraftExpense(
   exec: Executor,
@@ -201,23 +206,13 @@ export async function insertDraftExpense(
 ) {
   const { data, totals } = prepared;
   const key = options.importIdempotencyKey;
-  if (key) {
-    const [existing] = await exec
-      .select()
-      .from(expenses)
-      .where(
-        and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
-      );
-    if (existing) return { expense: existing, created: false };
-  }
-  const [expenseNumber] = await nextSequenceNumbers(exec, orgId, "expense", 1);
   const [inserted] = await exec
     .insert(expenses)
     .values({
       orgId,
       contactId: prepared.contactId,
       categoryId: data.categoryId || null,
-      expenseNumber,
+      expenseNumber: pendingNumber(),
       expenseDate: data.expenseDate,
       paymentDate: data.paymentDate || null,
       currencyCode: prepared.currencyCode,
@@ -253,6 +248,14 @@ export async function insertDraftExpense(
     return { expense: existing, created: false };
   }
 
+  const [expenseNumber] = await numberLandedRows(exec, {
+    table: expenses,
+    column: "expenseNumber",
+    orgId,
+    ids: [inserted.id],
+    next: (count) => nextSequenceNumbers(exec, orgId, "expense", count),
+  });
+
   for (const item of data.items) {
     const lineTotals = draftLine(item, data.usesInclusiveTax);
 
@@ -269,7 +272,7 @@ export async function insertDraftExpense(
     });
   }
 
-  return { expense: inserted, created: true };
+  return { expense: { ...inserted, expenseNumber }, created: true };
 }
 
 export async function createDraftExpense(

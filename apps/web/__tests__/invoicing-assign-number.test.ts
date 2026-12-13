@@ -10,13 +10,7 @@ import {
 } from "@opentab/db/schema";
 import { assignDocumentNumber } from "../lib/invoicing/assign-document-number";
 
-const assignInvoiceNumberIfMissing = (
-  id: string,
-  orgId: string,
-  db: Parameters<typeof assignDocumentNumber>[3],
-) => assignDocumentNumber("invoice", id, orgId, db);
-
-describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
+describe("assignDocumentNumber (invoice) — defer-to-publish numbering", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
   let teardown: () => Promise<void>;
   let orgId: string;
@@ -62,7 +56,7 @@ describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
   it("assigns the first sequence number to a number-less invoice", async () => {
     const id = await makeDraftInvoice();
 
-    const number = await assignInvoiceNumberIfMissing(id, orgId, db);
+    const number = await assignDocumentNumber("invoice", id, orgId, db);
 
     expect(number).toBe("INV-0001");
     const [row] = await db
@@ -80,7 +74,7 @@ describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
   it("is idempotent — second call returns the same number, sequence does not advance", async () => {
     const id = await makeDraftInvoice();
 
-    const first = await assignInvoiceNumberIfMissing(id, orgId, db);
+    const first = await assignDocumentNumber("invoice", id, orgId, db);
     expect(first).toBe("INV-0002");
     const [seqAfterFirst] = await db
       .select({ nextNumber: invoiceSequences.nextNumber })
@@ -88,7 +82,7 @@ describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
       .where(eq(invoiceSequences.orgId, orgId));
     expect(seqAfterFirst.nextNumber).toBe(3);
 
-    const second = await assignInvoiceNumberIfMissing(id, orgId, db);
+    const second = await assignDocumentNumber("invoice", id, orgId, db);
     expect(second).toBe("INV-0002");
     const [seqAfterSecond] = await db
       .select({ nextNumber: invoiceSequences.nextNumber })
@@ -101,8 +95,8 @@ describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
     const id = await makeDraftInvoice();
 
     const [a, b] = await Promise.all([
-      assignInvoiceNumberIfMissing(id, orgId, db),
-      assignInvoiceNumberIfMissing(id, orgId, db),
+      assignDocumentNumber("invoice", id, orgId, db),
+      assignDocumentNumber("invoice", id, orgId, db),
     ]);
 
     expect(a).toBe(b);
@@ -118,8 +112,8 @@ describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
     const id2 = await makeDraftInvoice();
 
     const [n1, n2] = await Promise.all([
-      assignInvoiceNumberIfMissing(id1, orgId, db),
-      assignInvoiceNumberIfMissing(id2, orgId, db),
+      assignDocumentNumber("invoice", id1, orgId, db),
+      assignDocumentNumber("invoice", id2, orgId, db),
     ]);
 
     expect(n1).not.toBe(n2);

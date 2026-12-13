@@ -13,3 +13,4 @@ export type {
 } from "./number-format";
 export { nextSequenceNumbers } from "./sequence-numbers";
 export type { SequenceType } from "./sequence-numbers";
+export { numberLandedRows, pendingNumber } from "./landed-rows";

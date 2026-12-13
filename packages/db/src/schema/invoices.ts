@@ -64,7 +64,7 @@ export const invoices = pgTable(
     status: integer("status").notNull().default(INVOICE_STATUS.DRAFT),
     // Nullable: drafts hold no number. The number is assigned
     // atomically on the first publish/send via
-    // assignInvoiceNumberIfMissing(). The unique index on
+    // assignDocumentNumber(). The unique index on
     // (org_id, invoice_number) still enforces sequence uniqueness
     // once a number is set; Postgres allows multiple NULLs in a
     // standard UNIQUE INDEX.

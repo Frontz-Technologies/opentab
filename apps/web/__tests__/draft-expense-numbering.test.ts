@@ -126,4 +126,21 @@ describe("draft expense numbering", () => {
     expect(second.expense.id).toBe(first.expense.id);
     expect(await nextNumber()).toBe(before);
   });
+
+  it("the same key twice in one transaction takes one number and one expense", async () => {
+    const options = { importIdempotencyKey: "key-numbering-2" };
+    const prepared = await prepareDraftExpense(orgId, input("Twice"));
+    const before = await nextNumber();
+
+    const [first, second] = await dbHolder.current.transaction(async (tx) => [
+      await insertDraftExpense(tx, orgId, prepared, options),
+      await insertDraftExpense(tx, orgId, prepared, options),
+    ]);
+
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(false);
+    expect(second.expense.id).toBe(first.expense.id);
+    expect(first.expense.expenseNumber).not.toMatch(/^pending-/);
+    expect(await nextNumber()).toBe(before + 1);
+  });
 });
