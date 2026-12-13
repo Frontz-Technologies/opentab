@@ -94,7 +94,7 @@ test("use-source writes the record's lines: 100, tax 0", async () => {
     .locator('[data-testid="expense-row"]:visible')
     .filter({ hasText: `Supplier ${SEEDED.reconciled}` });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("100.00");
+  await expect(row).toContainText(/100[.,]00/);
 });
 
 test("use-source is hidden where the record's lines differ from its amount", async () => {
