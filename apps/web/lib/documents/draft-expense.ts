@@ -69,6 +69,7 @@ export interface KeyedDraft {
   id: string;
   total: string;
   currencyCode: string;
+  taxAmount: string;
 }
 
 /**
@@ -86,6 +87,7 @@ export async function findDraftForRow(
       id: expenses.id,
       total: expenses.total,
       currencyCode: expenses.currencyCode,
+      taxAmount: expenses.taxAmount,
     })
     .from(expenses)
     .where(

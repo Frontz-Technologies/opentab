@@ -29,6 +29,16 @@ import { linkDocumentToExpense, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { purchaseSupplier } from "./purchase";
 
+/** Thrown when the draft made for a row books a VAT the record disagrees with. */
+export class KeyedDraftVatMismatchError extends Error {
+  readonly expenseId: string;
+  constructor(expenseId: string) {
+    super("The draft made for this record books a different VAT");
+    this.name = "KeyedDraftVatMismatchError";
+    this.expenseId = expenseId;
+  }
+}
+
 /** Subquery: an open flag of this org on the outer `inbound_document` row. */
 export const openFlagOn = (orgId: string) =>
   db
@@ -164,8 +174,10 @@ export async function linkAndFill(
  * failure at any step leaves no draft behind. Returns the expense id, or null.
  *
  * A draft left under the row's key by an older, two-step try is reused only
- * when its total and currency are the row's. Another one is left alone (it may
- * have been edited) and this draft is made without the key.
+ * when its total, currency and booked VAT agree with the row's. Another one
+ * is left alone (it may have been edited) and this draft is made without the
+ * key. A keyed draft whose VAT the record disagrees with throws
+ * `KeyedDraftVatMismatchError`, and the transaction rolls back.
  */
 export async function claimDraftAndLink(
   tx: Tx,
@@ -191,6 +203,10 @@ export async function claimDraftAndLink(
       amount: prepared.totals.total,
       currency: prepared.currencyCode,
     });
+  // As with a link by number: a keyed draft that books a different VAT is not
+  // adopted. The throw rolls the claim back; the caller raises the flag.
+  if (reusable && !bookedVatAgrees(row, { taxAmount: left.taxAmount }))
+    throw new KeyedDraftVatMismatchError(left.id);
   const expenseId = reusable
     ? left.id
     : (

@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import {
   claimDraftAndLink,
   inOneTransaction,
+  KeyedDraftVatMismatchError,
   linkAndFill,
   openFlagOn,
   type ClaimOptions,
@@ -294,9 +295,23 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
   const method = unread
     ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED
     : INBOUND_DOCUMENT_LINK_METHOD.NEW;
-  const expenseId = await inOneTransaction((tx) =>
-    claimDraftAndLink(tx, orgId, row, prepared, method, d.claim),
-  );
+  let expenseId: string | null;
+  try {
+    expenseId = await inOneTransaction((tx) =>
+      claimDraftAndLink(tx, orgId, row, prepared, method, d.claim),
+    );
+  } catch (err) {
+    if (!(err instanceof KeyedDraftVatMismatchError)) throw err;
+    // The keyed draft books a VAT the record disagrees with: flag it on the
+    // draft and leave the row unmatched, as the match path does on a mismatch.
+    await createFlag(
+      orgId,
+      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      { type: "expense", id: err.expenseId },
+      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+    );
+    return { kind: "unsupported", reason: "amount_mismatch" };
+  }
   return expenseId ? { kind: "created", expenseId } : { kind: "not_found" };
 }
 
