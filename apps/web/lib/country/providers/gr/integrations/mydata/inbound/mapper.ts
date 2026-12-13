@@ -70,6 +70,34 @@ function cleanText(value: string, max: number): string {
   return truncate(value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), max);
 }
 
+/** The amount columns: a purchase is read by its document rule, any other document as printed. */
+function amountsOf(
+  invoice: ParsedInvoice,
+  purchase: boolean,
+): Pick<
+  MydataSourceRecord,
+  "amount" | "sourceGrossAmount" | "selfAssessedVat" | "reviewReason"
+> {
+  const summary = invoice.invoiceSummary;
+  if (purchase) {
+    const reading = interpretPurchase(invoice);
+    return {
+      amount: reading.comparableAmount,
+      sourceGrossAmount: reading.sourceGross,
+      selfAssessedVat: reading.selfAssessedVat,
+      reviewReason: reading.reviewReason,
+    };
+  }
+  return {
+    amount: fromCents(
+      toCents(summary.totalGrossValue) + toCents(summary.totalWithheldAmount),
+    ),
+    sourceGrossAmount: summary.totalGrossValue,
+    selfAssessedVat: null,
+    reviewReason: null,
+  };
+}
+
 /**
  * Maps one parsed invoice to a source record. For a received document the
  * counterparty is the issuer; for a transmitted one it is the counterpart,
@@ -93,7 +121,6 @@ export function toSourceRecord(
       .join(" "),
     100,
   );
-  const reading = purchase ? interpretPurchase(invoice) : null;
   const name = party?.name === undefined ? "" : cleanText(party.name, 255);
   const taxId = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
 
@@ -103,15 +130,7 @@ export function toSourceRecord(
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,
-    amount:
-      reading?.comparableAmount ??
-      fromCents(
-        toCents(invoice.invoiceSummary.totalGrossValue) +
-          toCents(invoice.invoiceSummary.totalWithheldAmount),
-      ),
-    sourceGrossAmount: invoice.invoiceSummary.totalGrossValue,
-    selfAssessedVat: reading?.selfAssessedVat ?? null,
-    reviewReason: reading?.reviewReason ?? null,
+    ...amountsOf(invoice, purchase),
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
     documentNumber: documentNumber === "" ? null : documentNumber,
