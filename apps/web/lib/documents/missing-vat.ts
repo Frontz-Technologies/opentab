@@ -44,25 +44,12 @@ export async function lockExpenseWithMissingVat(
   ) {
     return null;
   }
-  return (await showsMissingVat(tx, orgId, expenseId)) ? expense : null;
-}
-
-/**
- * True when every line of the expense is at a zero rate and nobody confirmed
- * "no VAT": the VAT is not stated yet, whatever else was edited. A read, no
- * lock.
- */
-export async function showsMissingVat(
-  q: Pick<Tx, "select">,
-  orgId: string,
-  expenseId: string,
-): Promise<boolean> {
-  const rates = await q
+  const rates = await tx
     .select({ taxRate: expenseItems.taxRate })
     .from(expenseItems)
     .where(eq(expenseItems.expenseId, expenseId));
-  if (!allItemsZeroRate(rates.map((r) => r.taxRate))) return false;
-  const [confirmed] = await q
+  if (!allItemsZeroRate(rates.map((r) => r.taxRate))) return null;
+  const [confirmed] = await tx
     .select({ id: documentFlags.id })
     .from(documentFlags)
     .where(
@@ -73,5 +60,5 @@ export async function showsMissingVat(
       ),
     )
     .limit(1);
-  return !confirmed;
+  return confirmed ? null : expense;
 }

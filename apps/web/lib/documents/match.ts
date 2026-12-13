@@ -20,7 +20,6 @@ import {
   purchaseSupplier,
   type PurchaseSupplier,
 } from "./purchase";
-import { showsMissingVat } from "./missing-vat";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -265,8 +264,7 @@ async function findSameBillWithoutVatNumber(
  * 1. MARK equals the submission id of an invoice OpenTab sent (`mark`).
  * 2. Same tax ID, number, total and currency as a received expense dated
  *    within 90 days, the closest in date (`vat_number_amount`), and the same
- *    VAT when the record states it (`bookedVat`; an expense with no VAT yet
- *    counts as not stated). A record without a date gets
+ *    VAT when the record states it (`bookedVat`). A record without a date gets
  *    `possible_duplicate`, no link.
  * 3. Same tax ID and number within 90 days, different total or different
  *    VAT: `amount_mismatch`, no link.
@@ -390,19 +388,11 @@ async function matchRecord(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
-  // An expense whose VAT is not stated yet (all lines at 0%, not confirmed) is
-  // filled from the record when linked, so its VAT cannot disagree.
-  const vatNotStated = new Set<string>();
-  if (record.bookedVat !== null) {
-    for (const c of sameNumber) {
-      if (await showsMissingVat(db, orgId, c.id)) vatNotStated.add(c.id);
-    }
-  }
   const byNumber = matchByNumber(
     sameNumber,
     (c) =>
       (total === null || cents(c.total) === total) &&
-      (vatNotStated.has(c.id) || bookedVatAgrees(record, c)) &&
+      bookedVatAgrees(record, c) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );

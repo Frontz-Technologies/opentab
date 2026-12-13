@@ -446,42 +446,6 @@ describe("a link needs the booked VAT to match", () => {
   });
 });
 
-describe("an expense with no VAT stated yet takes the record's VAT", () => {
-  it.each(["13.1", "14.30", "16.1"])(
-    "an untouched 124 at 0%% links to a %s of 100 + 24 and gets the VAT",
-    async (type) => {
-      const mine = await seedMine("124.00");
-      next(
-        invoice(mark(1), { type, lines: [{ net: "100.00", vat: "24.00" }] }),
-      );
-      await sync();
-      expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
-      expect(await flagRows()).toHaveLength(0);
-      const [e] = await expenseRows();
-      expect(e.taxAmount).toBe("24.00");
-    },
-  );
-
-  it("a 124 at 0% with the no-VAT confirmation is flagged, not linked", async () => {
-    const mine = await seedMine("124.00");
-    await db().insert(documentFlags).values({
-      orgId,
-      expenseId: mine.id,
-      kind: "vat_zero_confirmed",
-      status: "resolved",
-    });
-    next(
-      invoice(mark(1), {
-        type: "13.1",
-        lines: [{ net: "100.00", vat: "24.00" }],
-      }),
-    );
-    await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBeNull();
-    expect((await flagRows()).map((f) => f.kind)).toContain("amount_mismatch");
-  });
-});
-
 describe("a received document books the VAT it states", () => {
   const received = () =>
     m.received.mockResolvedValueOnce(
