@@ -184,7 +184,18 @@ describe("commitImport: re-import, category and exchange rate", () => {
     ]);
     const row = await expenseByNumber("SUP-77");
     expect(row.supplierInvoiceNumber).toBe("SUP-77");
-    expect(row.expenseNumber).toMatch(/^IMPORT-/);
+    expect(row.expenseNumber).toMatch(/^EXP-\d{4}$/);
+  });
+
+  it("numbers imported expenses from the organisation's sequence", async () => {
+    await commit("expenses", [
+      expenseRow({ supplierInvoiceNumber: "SEQ-1" }),
+      expenseRow({ supplierInvoiceNumber: "SEQ-2" }),
+    ]);
+    const a = (await expenseByNumber("SEQ-1")).expenseNumber;
+    const b = (await expenseByNumber("SEQ-2")).expenseNumber;
+    expect(a).toMatch(/^EXP-\d{4}$/);
+    expect(Number(b.slice(4))).toBe(Number(a.slice(4)) + 1);
   });
 
   it("keeps the category column, by code or by name", async () => {

@@ -47,6 +47,21 @@ describe("expenses importer descriptor", () => {
     },
   );
 
+  it("maps a column named like the field, as in the sample file", () => {
+    expect(
+      autoMap(["supplierInvoiceNumber"], expensesImporter.aliases)
+        .supplierInvoiceNumber,
+    ).toBe("supplierInvoiceNumber");
+  });
+
+  it("never lets the AI matcher fill the supplier's invoice number unasked", () => {
+    const f = expensesImporter.fields.find(
+      (x) => x.name === "supplierInvoiceNumber",
+    );
+    expect(f?.confirmOnly).toBe(true);
+    expect(f?.hint).toMatch(/supplier/i);
+  });
+
   it("does not map an own-app expense number column", () => {
     expect(
       autoMap(["expense number"], expensesImporter.aliases)["expense number"],

@@ -121,7 +121,6 @@ import {
   contacts,
   expenseAttachments,
   expenseCategories,
-  invoiceSequences,
 } from "@opentab/db/schema";
 import {
   expenses,
@@ -131,7 +130,6 @@ import {
 } from "@/lib/entities";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
@@ -173,64 +171,6 @@ async function getWriterSession() {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   return session.role === "accountant" ? null : session;
-}
-
-async function getOrCreateExpenseSequence(orgId: string) {
-  const [existing] = await db
-    .select()
-    .from(invoiceSequences)
-    .where(
-      and(
-        eq(invoiceSequences.orgId, orgId),
-        eq(invoiceSequences.type, "expense"),
-      ),
-    );
-
-  if (existing) return existing;
-
-  const [seq] = await db
-    .insert(invoiceSequences)
-    .values({
-      orgId,
-      type: "expense",
-      prefix: "EXP-",
-    })
-    .returning();
-
-  return seq;
-}
-
-async function generateExpenseNumber(orgId: string): Promise<string> {
-  await getOrCreateExpenseSequence(orgId);
-
-  return await db.transaction(async (tx) => {
-    const [seq] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.orgId, orgId),
-          eq(invoiceSequences.type, "expense"),
-        ),
-      )
-      .for("update");
-
-    const number = formatInvoiceNumber({
-      prefix: seq.prefix,
-      nextNumber: seq.nextNumber,
-      digitCount: seq.digitCount,
-      includeYear: seq.includeYear,
-    });
-
-    await tx
-      .update(invoiceSequences)
-      .set({ nextNumber: seq.nextNumber + 1 })
-      .where(
-        and(eq(invoiceSequences.id, seq.id), eq(invoiceSequences.orgId, orgId)),
-      );
-
-    return number;
-  });
 }
 
 /**

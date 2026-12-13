@@ -30,6 +30,15 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
+  // Gives each saved row its own number from a sequence. Runs in the same
+  // transaction as the insert, so a refused batch gives its numbers back.
+  numbering?: {
+    column: string;
+    next(
+      exec: Parameters<Parameters<DbInstance["transaction"]>[0]>[0],
+      count: number,
+    ): Promise<string[]>;
+  };
   dbInstance?: DbInstance;
 }
 
@@ -203,12 +212,26 @@ export async function runImport<T extends Record<string, unknown>>(
     // (orgId, importIdempotencyKey) catches duplicates from prior
     // runs. The `returning()` count tells us how many actually
     // landed; the difference is the dedup count.
-    const insertRows = async (vals: Record<string, unknown>[]) =>
-      (await (db as any)
+    const insertOn = async (
+      exec: unknown,
+      vals: Record<string, unknown>[],
+    ): Promise<unknown[]> =>
+      (await (exec as any)
         .insert(table)
         .values(vals)
         .onConflictDoNothing()
         .returning()) as unknown[];
+    const numbering = args.numbering;
+    const insertRows = async (vals: Record<string, unknown>[]) =>
+      numbering
+        ? db.transaction(async (tx) => {
+            const numbers = await numbering.next(tx, vals.length);
+            return insertOn(
+              tx,
+              vals.map((v, i) => ({ ...v, [numbering.column]: numbers[i] })),
+            );
+          })
+        : insertOn(db, vals);
 
     try {
       const values = valuesOf(batch);

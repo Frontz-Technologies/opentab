@@ -70,7 +70,15 @@ export const expensesImporter: ImporterDescriptor<ExpenseRow> = {
     { name: "categoryCode", required: false, type: "string" },
     { name: "currencyCode", required: false, type: "string" },
     { name: "paymentDate", required: false, type: "date" },
-    { name: "supplierInvoiceNumber", required: false, type: "string" },
+    {
+      name: "supplierInvoiceNumber",
+      required: false,
+      type: "string",
+      hint:
+        "The number printed on the supplier's own invoice or receipt, not an " +
+        "internal expense number from the buyer's or another app's records.",
+      confirmOnly: true,
+    },
     { name: "notes", required: false, type: "string" },
   ],
   amountFields: { total: 2, subtotal: 2, taxAmount: 2 },

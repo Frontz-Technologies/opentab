@@ -50,6 +50,7 @@ import {
   resolveRates,
 } from "@/lib/import";
 
+import { nextExpenseNumbers, type ExpenseTx } from "@/lib/expenses";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -182,11 +183,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         total: row.total,
         contactName: row.supplierName ?? null,
         contactVatNumber: row.supplierVat ?? null,
-        // randomUUID() — collision-safe (~122 bits of entropy) so a
-        // 5000-row batch can't trip the unique (org_id, expense_number)
-        // index. A Date.now() + 5-char base36 default is not safe at
-        // this batch size.
-        expenseNumber: `IMPORT-${randomUUID()}`,
+        // The expense number comes from the organisation's sequence, set
+        // by the runner (`numbering`).
         supplierInvoiceNumber: row.supplierInvoiceNumber ?? null,
         source: "import",
         description: row.notes ?? null,
@@ -403,6 +401,14 @@ export async function commitImport(args: CommitArgs) {
     skippedByUser: new Set<number>(),
     table: TABLE_BY_ENTITY[args.entityKey],
     buildInsert: buildInsertForEntity(args.entityKey, orgId),
+    numbering:
+      args.entityKey === "expenses"
+        ? {
+            column: "expenseNumber",
+            next: (tx, count) =>
+              nextExpenseNumbers(orgId, count, tx as ExpenseTx),
+          }
+        : undefined,
     rowRefusedMessage: t("errorRowRefused"),
     fileRows: parsed.rows,
   });
@@ -969,6 +975,8 @@ export async function getAiSuggestions(
     fields: importer.fields.map((f) => ({
       name: f.name,
       required: f.required,
+      hint: f.hint,
+      confirmOnly: f.confirmOnly,
     })),
     unmappedHeaders: parsed.data.unmappedHeaders,
     samplesByHeader: parsed.data.samplesByHeader,

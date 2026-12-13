@@ -5,11 +5,10 @@ import {
   EXPENSE_SOURCE,
   expenses,
   expenseItems,
-  invoiceSequences,
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
+import { nextExpenseNumbers } from "./expense-numbers";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
@@ -52,69 +51,6 @@ export const createDraftExpenseInputSchema = createExpenseSchema.extend({
 export type CreateDraftExpenseInput = z.infer<
   typeof createDraftExpenseInputSchema
 >;
-
-async function getOrCreateExpenseSequence(orgId: string) {
-  const [existing] = await db
-    .select()
-    .from(invoiceSequences)
-    .where(
-      and(
-        eq(invoiceSequences.orgId, orgId),
-        eq(invoiceSequences.type, "expense"),
-      ),
-    );
-
-  if (existing) {
-    return existing;
-  }
-
-  const [created] = await db
-    .insert(invoiceSequences)
-    .values({
-      orgId,
-      type: "expense",
-      prefix: "EXP-",
-    })
-    .returning();
-
-  return created;
-}
-
-async function generateExpenseNumber(orgId: string) {
-  await getOrCreateExpenseSequence(orgId);
-
-  return db.transaction(async (tx) => {
-    const [sequence] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.orgId, orgId),
-          eq(invoiceSequences.type, "expense"),
-        ),
-      )
-      .for("update");
-
-    const expenseNumber = formatInvoiceNumber({
-      prefix: sequence.prefix,
-      nextNumber: sequence.nextNumber,
-      digitCount: sequence.digitCount,
-      includeYear: sequence.includeYear,
-    });
-
-    await tx
-      .update(invoiceSequences)
-      .set({ nextNumber: sequence.nextNumber + 1 })
-      .where(
-        and(
-          eq(invoiceSequences.id, sequence.id),
-          eq(invoiceSequences.orgId, orgId),
-        ),
-      );
-
-    return expenseNumber;
-  });
-}
 
 export interface DraftExpenseOptions {
   source?: string;
@@ -246,7 +182,7 @@ export async function prepareDraftExpense(
     totals,
     currencyCode: resolvedCurrency,
     exchangeRate,
-    expenseNumber: await generateExpenseNumber(orgId),
+    expenseNumber: (await nextExpenseNumbers(orgId, 1))[0],
   };
 }
 
