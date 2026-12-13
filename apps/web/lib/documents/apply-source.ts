@@ -4,7 +4,11 @@ import {
   expenseItems,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import {
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  type ExpenseLinesReplacedPayload,
+} from "@/lib/entities";
 import {
   lockExpense,
   replaceExpenseLines,
@@ -18,7 +22,8 @@ import type { Tx } from "./link";
  * replace the old ones, nothing is scaled. `lines` are the record's lines (see
  * `sourceRecordLines`), positive; a credit expense gets them negated. The same
  * transaction writes one `activities` row with the old lines, subtotal, VAT
- * and total and the record's id, so the typed values can be read back. Returns
+ * and total, whether they included tax, and the record's id (see
+ * `expenseLinesReplacedPayloadSchema`), so the typed values can be read back. Returns
  * false, writing nothing, when the expense is not in the org or
  * `sourceValuesFor` refuses it. `userId` is the person who chose it.
  */
@@ -50,6 +55,22 @@ export async function applySourceLines(
     { credit: values.credit, setTotal: true },
   );
   if (!replaced) return false;
+  const payload: ExpenseLinesReplacedPayload = {
+    inboundDocumentId: doc.id,
+    oldSubtotal: expense.subtotal,
+    oldVat: expense.taxAmount,
+    oldTotal: expense.total,
+    oldUsesInclusiveTax: expense.usesInclusiveTax,
+    oldLines: old.map((i) => ({
+      name: i.name,
+      description: i.description,
+      quantity: i.quantity,
+      unitPrice: i.unitPrice,
+      taxRate: i.taxRate,
+      taxAmount: i.taxAmount,
+      lineTotal: i.lineTotal,
+    })),
+  };
   await tx.insert(activities).values({
     orgId,
     entityType: ENTITY_TYPE.EXPENSE,
@@ -57,20 +78,7 @@ export async function applySourceLines(
     userId,
     type: ACTIVITY_TYPE.EXPENSE_LINES_REPLACED,
     isSystem: userId === null,
-    payload: {
-      inboundDocumentId: doc.id,
-      oldSubtotal: expense.subtotal,
-      oldVat: expense.taxAmount,
-      oldTotal: expense.total,
-      oldLines: old.map((i) => ({
-        name: i.name,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        taxRate: i.taxRate,
-        taxAmount: i.taxAmount,
-        lineTotal: i.lineTotal,
-      })),
-    },
+    payload,
   });
   return true;
 }

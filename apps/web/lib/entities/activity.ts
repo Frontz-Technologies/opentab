@@ -65,3 +65,28 @@ export const createActivitySchema = z.object({
   ),
   payload: z.record(z.string(), z.unknown()).optional(),
 });
+
+// What `expense.lines_replaced` stores: the record that replaced the lines and
+// the expense as it was, so the typed values can be read back.
+export const expenseLinesReplacedPayloadSchema = z.object({
+  inboundDocumentId: z.string().uuid(),
+  oldSubtotal: z.string(),
+  oldVat: z.string(),
+  oldTotal: z.string(),
+  oldUsesInclusiveTax: z.boolean(),
+  oldLines: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string().nullable(),
+      quantity: z.string(),
+      unitPrice: z.string(),
+      taxRate: z.string(),
+      taxAmount: z.string(),
+      lineTotal: z.string(),
+    }),
+  ),
+});
+
+export type ExpenseLinesReplacedPayload = z.infer<
+  typeof expenseLinesReplacedPayloadSchema
+>;

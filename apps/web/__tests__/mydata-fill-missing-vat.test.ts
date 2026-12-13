@@ -230,8 +230,20 @@ describe("filling in the VAT of an expense that a mail made", () => {
       .where(eq(documentFlags.orgId, orgId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
 
-    const first = await resolveFlag(orgId, flag.id, "keep", fillMissingVat);
-    const second = await resolveFlag(orgId, flag.id, "keep", fillMissingVat);
+    const first = await resolveFlag(
+      orgId,
+      flag.id,
+      "keep",
+      null,
+      fillMissingVat,
+    );
+    const second = await resolveFlag(
+      orgId,
+      flag.id,
+      "keep",
+      null,
+      fillMissingVat,
+    );
     expect(first).toEqual({ kind: "resolved" });
     expect(second).toEqual({ kind: "not_found" });
     const { expense: e, items } = await expense(orgId);
@@ -263,6 +275,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
         orgId,
         flag.id,
         "use_source",
+        null,
         fillMissingVat,
       );
       expect(out).toEqual({ kind: "resolved" });

@@ -269,7 +269,7 @@ describe("documents: create expense and ignore from a source record", () => {
     it("drafts its own expense and closes the flag, once", async () => {
       const { doc, flag } = await seedDuplicateFlag();
       const before = await expenseCount();
-      const first = await resolveFlag(orgId, flag.id, "not_duplicate");
+      const first = await resolveFlag(orgId, flag.id, "not_duplicate", null);
       expect(first.kind).toBe("created");
       expect(await expenseCount()).toBe(before + 1);
       const [closed] = await dbHolder.current
@@ -280,7 +280,7 @@ describe("documents: create expense and ignore from a source record", () => {
       expect((await rowOf(doc.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.MATCHED,
       );
-      expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
+      expect(await resolveFlag(orgId, flag.id, "not_duplicate", null)).toEqual({
         kind: "not_found",
       });
       expect(await expenseCount()).toBe(before + 1);
@@ -289,7 +289,7 @@ describe("documents: create expense and ignore from a source record", () => {
     it("keeps the flag open when the record cannot be drafted", async () => {
       const { flag } = await seedDuplicateFlag({ currency: "XYZ" });
       const before = await expenseCount();
-      expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
+      expect(await resolveFlag(orgId, flag.id, "not_duplicate", null)).toEqual({
         kind: "unsupported",
         reason: "currency",
       });
@@ -303,12 +303,12 @@ describe("documents: create expense and ignore from a source record", () => {
 
     it("is unsupported on an amount mismatch and for another org", async () => {
       const { flag } = await seedDuplicateFlag({}, "amount_mismatch");
-      expect((await resolveFlag(orgId, flag.id, "not_duplicate")).kind).toBe(
-        "unsupported",
-      );
+      expect(
+        (await resolveFlag(orgId, flag.id, "not_duplicate", null)).kind,
+      ).toBe("unsupported");
       const dup = await seedDuplicateFlag();
       expect(
-        await resolveFlag(otherOrgId, dup.flag.id, "not_duplicate"),
+        await resolveFlag(otherOrgId, dup.flag.id, "not_duplicate", null),
       ).toEqual({ kind: "not_found" });
     });
   });
@@ -333,13 +333,13 @@ describe("documents: create expense and ignore from a source record", () => {
 
     it("ignores the row only when its last flag is settled", async () => {
       const { doc, flags } = await seedTwoFlags();
-      expect(await resolveFlag(orgId, flags[0].id, "dismiss")).toEqual({
+      expect(await resolveFlag(orgId, flags[0].id, "dismiss", null)).toEqual({
         kind: "dismissed",
       });
       expect((await rowOf(doc.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.UNMATCHED,
       );
-      expect(await resolveFlag(orgId, flags[1].id, "keep")).toEqual({
+      expect(await resolveFlag(orgId, flags[1].id, "keep", null)).toEqual({
         kind: "resolved",
       });
       expect((await rowOf(doc.id)).status).toBe(
@@ -349,8 +349,8 @@ describe("documents: create expense and ignore from a source record", () => {
 
     it("leaves another org's row alone", async () => {
       const theirs = await seedTwoFlags(otherOrgId);
-      await resolveFlag(orgId, theirs.flags[0].id, "dismiss");
-      await resolveFlag(orgId, theirs.flags[1].id, "dismiss");
+      await resolveFlag(orgId, theirs.flags[0].id, "dismiss", null);
+      await resolveFlag(orgId, theirs.flags[1].id, "dismiss", null);
       expect((await rowOf(theirs.doc.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.UNMATCHED,
       );

@@ -236,7 +236,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     await sync();
     const [flag] = await flagRows();
     const { resolveFlag } = await import("@/lib/documents");
-    await resolveFlag(orgId, flag.id, "use_source");
+    await resolveFlag(orgId, flag.id, "use_source", null);
     const [e] = await expenseRows();
     expect(Number(e.total)).toBeLessThan(0);
     expect((await flagRows())[0].status).not.toBe(flag.status);

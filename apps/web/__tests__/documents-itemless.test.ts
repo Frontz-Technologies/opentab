@@ -82,7 +82,9 @@ describe("to-do fixes on an expense without line items", () => {
       }),
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
-    expect(await resolveFlag(orgId, outcome.flagIds[0], "use_source")).toEqual({
+    expect(
+      await resolveFlag(orgId, outcome.flagIds[0], "use_source", null),
+    ).toEqual({
       kind: "resolved",
     });
     const [row] = await dbHolder.current

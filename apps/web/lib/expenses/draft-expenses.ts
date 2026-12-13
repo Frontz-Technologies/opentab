@@ -131,10 +131,6 @@ export interface DraftExpenseOptions {
 
 type DraftData = z.output<typeof createDraftExpenseInputSchema>;
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
 /** Exact sum of 2-decimal amounts in whole cents, as the invoice totals add. */
 function sumMoney(amounts: string[]): string {
   return calculateInvoiceTotals(
@@ -166,20 +162,18 @@ function draftLine(item: DraftData["items"][number], inclusive: boolean) {
   });
 }
 
-function draftTotals(data: DraftData) {
-  let subtotal = 0;
-  let taxAmount = 0;
-  for (const item of data.items) {
-    const line = draftLine(item, data.usesInclusiveTax);
-    subtotal += parseFloat(line.netAmount);
-    taxAmount += parseFloat(line.taxAmount);
-  }
-  subtotal = round2(subtotal);
-  taxAmount = round2(taxAmount);
+/**
+ * The one totals rule for draft lines, in whole cents: each line's net and VAT
+ * (see `draftLine`), added exactly, and the total as subtotal plus VAT. Also
+ * returns the computed lines, in the order given.
+ */
+function draftTotals(items: DraftData["items"], inclusive: boolean) {
+  const lines = items.map((item) => draftLine(item, inclusive));
+  const subtotal = sumMoney(lines.map((l) => l.netAmount));
+  const taxAmount = sumMoney(lines.map((l) => l.taxAmount));
   return {
-    subtotal: subtotal.toFixed(2),
-    taxAmount: taxAmount.toFixed(2),
-    total: round2(subtotal + taxAmount).toFixed(2),
+    lines,
+    totals: { subtotal, taxAmount, total: sumMoney([subtotal, taxAmount]) },
   };
 }
 
@@ -189,7 +183,7 @@ export interface PreparedDraftExpense {
   contactId: string | null;
   contactDisplayName: string | null;
   contactVatNumber: string | null;
-  totals: ReturnType<typeof draftTotals>;
+  totals: ReturnType<typeof draftTotals>["totals"];
   currencyCode: string;
   exchangeRate: string;
   expenseNumber: string;
@@ -225,7 +219,7 @@ export async function prepareDraftExpense(
     await assertExpenseCategoryInOrg(db, data.categoryId, orgId);
   }
 
-  const totals = draftTotals(data);
+  const { totals } = draftTotals(data.items, data.usesInclusiveTax);
 
   const resolvedCurrency =
     data.currencyCode || contact?.defaultCurrency || "EUR";
@@ -356,19 +350,13 @@ export async function createDraftExpense(
 /** A line as the draft input takes it: positive amounts, the sign is given apart. */
 export type DraftLineInput = z.input<typeof draftExpenseItemSchema>;
 
-function sumDraftLines(items: DraftLineInput[]) {
-  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
-  const lines = parsed.map((item) => draftLine(item, false));
-  const subtotal = sumMoney(lines.map((l) => l.netAmount));
-  const taxAmount = sumMoney(lines.map((l) => l.taxAmount));
-  const total = sumMoney([subtotal, taxAmount]);
-  return { parsed, lines, subtotal, taxAmount, total };
+function parseDraftLines(items: DraftLineInput[]) {
+  return z.array(draftExpenseItemSchema).min(1).parse(items);
 }
 
 /** The subtotal, VAT and total (positive) that `replaceExpenseLines` would give these lines. */
 export function draftItemsTotals(items: DraftLineInput[]) {
-  const { subtotal, taxAmount, total } = sumDraftLines(items);
-  return { subtotal, taxAmount, total };
+  return draftTotals(parseDraftLines(items), false).totals;
 }
 
 /**
@@ -390,7 +378,9 @@ export async function replaceExpenseLines(
 ): Promise<boolean> {
   const sign = (amount: string) =>
     options.credit ? negateAmount(amount) : amount;
-  const { parsed, lines, subtotal, taxAmount, total } = sumDraftLines(items);
+  const parsed = parseDraftLines(items);
+  const { lines, totals } = draftTotals(parsed, false);
+  const { subtotal, taxAmount, total } = totals;
   if (sign(total) !== sumMoney([expectedTotal])) return false;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));

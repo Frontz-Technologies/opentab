@@ -144,7 +144,12 @@ describe("documents — cross-org isolation", () => {
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
 
-    const result = await resolveFlag(orgAId, outcome.flagIds[0], "dismiss");
+    const result = await resolveFlag(
+      orgAId,
+      outcome.flagIds[0],
+      "dismiss",
+      null,
+    );
 
     expect(result).toEqual({ kind: "not_found" });
     const [flag] = await dbHolder.current

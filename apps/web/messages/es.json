@@ -1342,7 +1342,7 @@
     "action": {
       "useSource": "Usar valores de myDATA",
       "useSourceTitle": "¿Sustituir tus líneas por las de myDATA?",
-      "useSourceBody": "Tu gasto: total {expenseTotal}, IVA {expenseVat}. El registro de myDATA: total {recordTotal}, IVA {recordVat}. Las líneas que escribiste se sustituyen por las del registro. Las líneas anteriores se conservan en el registro de auditoría.",
+      "useSourceBody": "Tu gasto: total {expenseTotal}, IVA {expenseVat}. El registro de myDATA: total {recordTotal}, IVA {recordVat}. Las líneas que escribiste se sustituyen por las del registro. El cambio se registra junto con las líneas anteriores.",
       "keepMine": "Mantener el mío",
       "notDuplicate": "No es un duplicado",
       "itIsDuplicate": "Es un duplicado",

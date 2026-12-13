@@ -202,7 +202,7 @@ describe("AC-1: the issuer is the supplier", () => {
 });
 
 describe("use the source total on a transmitted purchase", () => {
-  it("scales the expense to the tax office total", async () => {
+  it("takes the tax office total and lines for the expense", async () => {
     const mine = await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
@@ -217,7 +217,7 @@ describe("use the source total on a transmitted purchase", () => {
     const [flag] = await flagRows();
     expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
     const { resolveFlag } = await import("@/lib/documents");
-    expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
+    expect(await resolveFlag(orgId, flag.id, "use_source", null)).toEqual({
       kind: "resolved",
     });
     const [e] = await expenseRows();
@@ -246,7 +246,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       .where(eq(inboundDocuments.orgId, orgId));
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
-    await resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
+    await resolveFlag(orgId, flag.id, "use_source", null, fillMissingVat);
     return (await expenseRows())[0];
   };
 
@@ -315,7 +315,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
-      await resolveFlag(orgId, flag.id, "use_source", fillMissingVat),
+      await resolveFlag(orgId, flag.id, "use_source", null, fillMissingVat),
     ).toEqual({ kind: "unsupported" });
     expect((await expenseRows())[0].total).toBe("120.00");
   });

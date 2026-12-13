@@ -26,6 +26,7 @@ import { purchaseSupplier } from "./purchase";
 import { sourceRecordLines } from "./source-values";
 import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
+import { vatStatedBySource } from "./vat-stated";
 
 const FLAG_ACTIONS = [
   "use_source",
@@ -187,29 +188,41 @@ async function overwriteWithSourceTotal(
   const lines = doc ? await sourceRecordLines(doc) : null;
   if (!doc || !lines) return { kind: "unsupported" };
 
-  const result = await db
+  // The record has to end up linked to this expense: when the link fails (the
+  // record was ignored or linked elsewhere meanwhile) the whole step rolls back.
+  type Outcome = "stale" | "unsupported" | "unlinked" | "applied";
+  let outcome = "applied" as Outcome;
+  await db
     .transaction(async (tx) => {
-      if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
+      if (!(await closeFlag(tx, orgId, flag.id, status))) {
+        outcome = "stale";
+        return;
+      }
       if (!(await applySourceLines(tx, orgId, expenseId, doc, lines, userId))) {
+        outcome = "unsupported";
         tx.rollback();
       }
-      if (!doc.matchedExpenseId) {
-        await linkDocumentToExpense(
+      if (
+        !doc.matchedExpenseId &&
+        !(await linkDocumentToExpense(
           tx,
           orgId,
           doc,
           expenseId,
           INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
-        );
+        ))
+      ) {
+        outcome = "unlinked";
+        tx.rollback();
       }
-      return "applied";
     })
     .catch((err: unknown) => {
-      if (err instanceof TransactionRollbackError) return "unsupported";
-      throw err;
+      if (!(err instanceof TransactionRollbackError)) throw err;
     });
-  if (result === "stale") return { kind: "not_found" };
-  if (result === "unsupported") return { kind: "unsupported" };
+  if (outcome === "stale" || outcome === "unlinked") {
+    return { kind: "not_found" };
+  }
+  if (outcome === "unsupported") return { kind: "unsupported" };
   return { kind: "resolved" };
 }
 
@@ -260,15 +273,15 @@ async function closeAndFill(
  * set an unlinked source row to IGNORED once no other open flag points at
  * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
  * time: an unknown action is `unsupported` and changes nothing; an id that is
- * not a UUID is `not_found`. `userId` is who chose it, for the audit row of
+ * not a UUID is `not_found`. `userId` is who chose it (null for a system caller), for the audit row of
  * `use_source`.
  */
 export async function resolveFlag(
   orgId: string,
   flagId: string,
   action: FlagAction,
+  userId: string | null,
   afterLink?: AfterLink,
-  userId: string | null = null,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -375,7 +388,8 @@ export async function raiseAmountMismatch(
  * `expense_missing_vat` again. Idempotent, also for parallel calls: the
  * expense row is locked while the flag is checked and added. Only an expense
  * that the list shows as missing VAT (domestic supplier, every item at a zero
- * rate) can be confirmed; any other is `unsupported` and gets no flag.
+ * rate, with no linked tax office record that states the VAT) can be
+ * confirmed; any other is `unsupported` and gets no flag.
  * `not_found` when the expense is not in the org.
  */
 export async function confirmNoVat(
@@ -416,6 +430,8 @@ export async function confirmNoVat(
     ) {
       return { kind: "unsupported" };
     }
+    const [stated] = await vatStatedBySource(tx, orgId, expenseId).limit(1);
+    if (stated) return { kind: "unsupported" };
 
     const [existing] = await tx
       .select({ id: documentFlags.id })

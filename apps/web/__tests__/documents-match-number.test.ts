@@ -126,7 +126,7 @@ describe("one bill that is read twice", () => {
       .where(eq(documentFlags.id, out.flagIds[0]));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
     // "Not a duplicate" keeps both expenses.
-    const res = await resolveFlag(orgId, flag.id, "not_duplicate");
+    const res = await resolveFlag(orgId, flag.id, "not_duplicate", null);
     expect(res.kind).toBe("created");
     expect(await count(orgId)).toBe(2);
     const [closed] = await db()

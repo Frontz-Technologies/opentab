@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   contacts,
   countryIntegrationSubmissions,
   documentFlags,
@@ -537,6 +538,32 @@ describe("ingestSourceRecord", () => {
     const result = await deleteExpense("00000000-0000-4000-8000-000000000000");
 
     expect(result).toEqual({ success: false, error: "Expense not found" });
+  });
+
+  it("deleteExpense removes the lines_replaced audit rows of that expense only", async () => {
+    const orgG = await seedOrg(dbHolder.current, "ingest-delete-audit");
+    getSessionMock.mockResolvedValue({ org: { id: orgG } });
+    const gone = await seedExpense(dbHolder.current, orgG, {});
+    const kept = await seedExpense(dbHolder.current, orgG, {});
+    const audit = (entityId: string) => ({
+      orgId: orgG,
+      entityType: "expense",
+      entityId,
+      userId: null,
+      type: "expense.lines_replaced",
+      payload: {},
+    });
+    await dbHolder.current
+      .insert(activities)
+      .values([audit(gone.id), audit(kept.id)]);
+
+    expect(await deleteExpense(gone.id)).toEqual({ success: true });
+
+    const left = await dbHolder.current
+      .select({ entityId: activities.entityId })
+      .from(activities)
+      .where(eq(activities.orgId, orgG));
+    expect(left).toEqual([{ entityId: kept.id }]);
   });
 
   it("links a transmitted record to the OpenTab invoice with the same MARK and creates nothing", async () => {

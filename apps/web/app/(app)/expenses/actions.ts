@@ -124,6 +124,8 @@ import {
   invoiceSequences,
 } from "@opentab/db/schema";
 import {
+  activities,
+  ENTITY_TYPE,
   expenses,
   createExpenseSchema,
   expenseAttachmentInputSchema,
@@ -681,6 +683,16 @@ export async function deleteExpense(id: string) {
     .where(eq(expenseAttachments.expenseId, id));
 
   await db.transaction(async (tx) => {
+    // The audit rows have no foreign key to the expense: remove them with it.
+    await tx
+      .delete(activities)
+      .where(
+        and(
+          eq(activities.orgId, session.org.id),
+          eq(activities.entityType, ENTITY_TYPE.EXPENSE),
+          eq(activities.entityId, id),
+        ),
+      );
     await markSourceRecordsDeleted(tx, session.org.id, { expenseId: id });
     await tx
       .delete(expenses)

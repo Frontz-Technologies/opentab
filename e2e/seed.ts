@@ -63,7 +63,7 @@ export const SEEDED = {
   reverseCharge: `RCV-${tag}`,
   /** The same kind of document, matched to an expense of the user: use-source must not be offered. */
   reverseChargeMatched: `RCM-${tag}`,
-  /** A reconciled reverse-charge purchase against a typed expense of 90: "Use myDATA values" writes 100, tax 0. */
+  /** A reconciled reverse-charge purchase against a typed expense of 124 with 24 VAT: "Use myDATA values" writes 100, tax 0. */
   reconciled: `RCR-${tag}`,
   /** A received 1.1 whose lines (124) differ from its amount (119): "Use myDATA values" is not offered. */
   deductions: `DED-${tag}`,
@@ -110,19 +110,21 @@ export async function seedDocuments(email: string): Promise<void> {
       total: string,
       taxRate: string,
       source = "manual",
+      vat = "0.00",
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
           expense_date, total, subtotal, tax_amount, uses_inclusive_tax,
           contact_name, source)
         VALUES (${orgId}, ${`E2E-${tag}-${n}`}, ${supplierNumber}, '2031-05-10',
-          ${total}, ${total}, '0.00', true, ${`Supplier ${supplierNumber}`},
+          ${total}, ${total}::numeric - ${vat}::numeric, ${vat}, true,
+          ${`Supplier ${supplierNumber}`},
           ${source})
         RETURNING id`;
       await sql`
         INSERT INTO expense_item (expense_id, name, quantity, unit_price,
           tax_rate, tax_amount, line_total)
-        VALUES (${row.id}, 'Item', '1', ${total}, ${taxRate}, '0.00', ${total})`;
+        VALUES (${row.id}, 'Item', '1', ${total}, ${taxRate}, ${vat}, ${total})`;
       return row.id;
     };
 
@@ -312,7 +314,14 @@ export async function seedDocuments(email: string): Promise<void> {
       invoiceType: type,
       currency: "EUR",
     });
-    const recon = await expense("8", SEEDED.reconciled, "90.00", "0.00");
+    const recon = await expense(
+      "8",
+      SEEDED.reconciled,
+      "124.00",
+      "24.00",
+      "manual",
+      "24.00",
+    );
     const reconDoc = await source(`${SEEDED.reconciled}-SRC`, {
       amount: "100.00",
       source: "mydata_transmitted",
@@ -342,7 +351,7 @@ export async function seedDocuments(email: string): Promise<void> {
     });
     await flag("amount_mismatch", recon, reconDoc, {
       documentAmount: "100.00",
-      canonicalAmount: "90.00",
+      canonicalAmount: "124.00",
     });
     const ded = await expense("9", SEEDED.deductions, "130.00", "0.00");
     const dedDoc = await source(`${SEEDED.deductions}-SRC`, {

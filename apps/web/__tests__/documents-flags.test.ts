@@ -107,7 +107,7 @@ describe("document flags", () => {
   it("use_source applies the source total, links the row and resolves", async () => {
     const { expense, outcome, flagId } = await mismatch(orgId, "F2");
 
-    const result = await resolveFlag(orgId, flagId, "use_source");
+    const result = await resolveFlag(orgId, flagId, "use_source", null);
 
     expect(result).toEqual({ kind: "resolved" });
     expect(await expenseTotal(orgId, expense.id)).toBe("150.00");
@@ -138,12 +138,14 @@ describe("document flags", () => {
     const kept = await mismatch(orgId, "F3");
     const dismissed = await mismatch(orgId, "F4");
 
-    expect(await resolveFlag(orgId, kept.flagId, "keep")).toEqual({
+    expect(await resolveFlag(orgId, kept.flagId, "keep", null)).toEqual({
       kind: "resolved",
     });
-    expect(await resolveFlag(orgId, dismissed.flagId, "dismiss")).toEqual({
-      kind: "dismissed",
-    });
+    expect(await resolveFlag(orgId, dismissed.flagId, "dismiss", null)).toEqual(
+      {
+        kind: "dismissed",
+      },
+    );
 
     expect(await expenseTotal(orgId, kept.expense.id)).toBe("124.00");
     expect(await expenseTotal(orgId, dismissed.expense.id)).toBe("124.00");
@@ -152,7 +154,7 @@ describe("document flags", () => {
   it("resolving another org's flag changes nothing", async () => {
     const { expense, flagId } = await mismatch(orgId, "F5");
 
-    const result = await resolveFlag(otherOrgId, flagId, "use_source");
+    const result = await resolveFlag(otherOrgId, flagId, "use_source", null);
 
     expect(result).toEqual({ kind: "not_found" });
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
@@ -229,7 +231,7 @@ describe("document flags", () => {
   it("use_source is unsupported when the source currency differs", async () => {
     const { expense, flagId } = await mismatch(orgId, "F6", "USD");
 
-    expect(await resolveFlag(orgId, flagId, "use_source")).toEqual({
+    expect(await resolveFlag(orgId, flagId, "use_source", null)).toEqual({
       kind: "unsupported",
     });
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
@@ -238,7 +240,7 @@ describe("document flags", () => {
   it("keep sets the unlinked source row to IGNORED", async () => {
     const { outcome, flagId } = await mismatch(orgId, "F7");
 
-    await resolveFlag(orgId, flagId, "keep");
+    await resolveFlag(orgId, flagId, "keep", null);
 
     const [doc] = await dbHolder.current
       .select()
@@ -253,7 +255,7 @@ describe("document flags", () => {
 
     for (const action of ["delete", "", "USE_SOURCE", undefined, null]) {
       expect(
-        await resolveFlag(orgId, m.flagId, action as unknown as "keep"),
+        await resolveFlag(orgId, m.flagId, action as unknown as "keep", null),
       ).toEqual({ kind: "unsupported" });
     }
 
@@ -266,7 +268,7 @@ describe("document flags", () => {
 
   it("a malformed id is not_found, never a database error", async () => {
     for (const id of ["not-a-uuid", "", "1; drop table x", "0".repeat(40)]) {
-      expect(await resolveFlag(orgId, id, "keep")).toEqual({
+      expect(await resolveFlag(orgId, id, "keep", null)).toEqual({
         kind: "not_found",
       });
       expect(await confirmNoVat(orgId, id)).toEqual({ kind: "not_found" });
@@ -275,14 +277,16 @@ describe("document flags", () => {
 
   it("resolving twice or resolving a dismissed flag changes nothing", async () => {
     const dismissed = await mismatch(orgId, "F8");
-    await resolveFlag(orgId, dismissed.flagId, "dismiss");
+    await resolveFlag(orgId, dismissed.flagId, "dismiss", null);
     const twice = await mismatch(orgId, "F9");
-    await resolveFlag(orgId, twice.flagId, "keep");
+    await resolveFlag(orgId, twice.flagId, "keep", null);
 
-    expect(await resolveFlag(orgId, dismissed.flagId, "use_source")).toEqual({
+    expect(
+      await resolveFlag(orgId, dismissed.flagId, "use_source", null),
+    ).toEqual({
       kind: "not_found",
     });
-    expect(await resolveFlag(orgId, twice.flagId, "use_source")).toEqual({
+    expect(await resolveFlag(orgId, twice.flagId, "use_source", null)).toEqual({
       kind: "not_found",
     });
 
@@ -314,7 +318,9 @@ describe("document flags", () => {
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
 
-    expect(await resolveFlag(orgId, outcome.flagIds[0], "use_source")).toEqual({
+    expect(
+      await resolveFlag(orgId, outcome.flagIds[0], "use_source", null),
+    ).toEqual({
       kind: "unsupported",
     });
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
@@ -341,7 +347,7 @@ describe("document flags", () => {
       .where(eq(documentFlags.id, outcome.flagIds[0]));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
 
-    const result = await resolveFlag(orgId, flag.id, "use_source");
+    const result = await resolveFlag(orgId, flag.id, "use_source", null);
 
     expect(result).toEqual({ kind: "unsupported" });
     const [after] = await dbHolder.current

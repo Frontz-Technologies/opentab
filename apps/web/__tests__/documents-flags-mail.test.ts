@@ -130,7 +130,7 @@ describe("flags on a mail file", () => {
       .where(eq(documentFlags.id, flagId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
 
-    expect(await resolveFlag(orgId, flagId, "use_source")).toEqual({
+    expect(await resolveFlag(orgId, flagId, "use_source", null)).toEqual({
       kind: "unsupported",
     });
     const [after] = await db()
@@ -154,7 +154,9 @@ describe("flags on a mail file", () => {
       }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
-    expect(await resolveFlag(orgId, out.flagIds[0], "use_source")).toEqual({
+    expect(
+      await resolveFlag(orgId, out.flagIds[0], "use_source", null),
+    ).toEqual({
       kind: "resolved",
     });
     const [after] = await db()
@@ -174,7 +176,7 @@ describe("flags on a mail file", () => {
       const expense = await seedExpense(db(), orgId);
       const { docId, flagId, sha } = await mailFlag(orgId, over);
 
-      const first = await resolveFlag(orgId, flagId, action);
+      const first = await resolveFlag(orgId, flagId, action, null);
       expect(first.kind).toMatch(/resolved|dismissed/);
       const [row] = await db()
         .select()
@@ -199,7 +201,7 @@ describe("flags on a mail file", () => {
       expect(kept.total).toBe("124.00");
 
       // a second click, or a second tab
-      expect(await resolveFlag(orgId, flagId, action)).toEqual({
+      expect(await resolveFlag(orgId, flagId, action, null)).toEqual({
         kind: "not_found",
       });
       expect(await attachments(expense.id)).toHaveLength(1);
@@ -217,7 +219,7 @@ describe("flags on a mail file", () => {
       .set({ expenseId: foreign.id })
       .where(eq(documentFlags.id, flagId));
 
-    expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
+    expect(await resolveFlag(orgId, flagId, "dismiss", null)).toEqual({
       kind: "not_found",
     });
     expect(await attachments(foreign.id)).toHaveLength(0);
@@ -241,7 +243,7 @@ describe("flags on a mail file", () => {
       sourceRecord({ documentNumber: undefined }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
-    await resolveFlag(orgId, out.flagIds[0], "dismiss");
+    await resolveFlag(orgId, out.flagIds[0], "dismiss", null);
     const [row] = await db()
       .select()
       .from(inboundDocuments)

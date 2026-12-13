@@ -135,7 +135,7 @@ describe("create expense from an unread file that may already be an expense", ()
     ).find((r) => r.flagId === flag.id);
     expect(view?.readState).toBe("unreadable");
 
-    const settled = await resolveFlag(orgId, flag.id, "not_duplicate");
+    const settled = await resolveFlag(orgId, flag.id, "not_duplicate", null);
     expect(settled.kind).toBe("created");
     expect(await expensesOf(orgId)).toHaveLength(2);
     expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);

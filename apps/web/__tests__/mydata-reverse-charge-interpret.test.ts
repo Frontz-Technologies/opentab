@@ -392,7 +392,7 @@ const useSource = async () => {
   const [flag] = await flagRows();
   const { resolveFlag } = await import("@/lib/documents");
   const { fillMissingVat, recordLines } = await import(`${base}/fill-vat`);
-  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
+  return resolveFlag(orgId, flag.id, "use_source", null, fillMissingVat);
 };
 
 describe("a reconciled record in the other flows", () => {
@@ -717,9 +717,11 @@ describe("Use myDATA values leaves a trace and sums in cents", () => {
       oldSubtotal: "90.00",
       oldVat: "0.00",
       oldTotal: "90.00",
+      oldUsesInclusiveTax: false,
       oldLines: [
         {
           name: "Item",
+          description: null,
           quantity: "1.0000",
           unitPrice: "100.00",
           taxRate: "0.00",
@@ -738,11 +740,55 @@ describe("Use myDATA values leaves a trace and sums in cents", () => {
       db() as unknown as Parameters<typeof replaceExpenseLines>[0],
       orgId,
       mine.id,
-      [{ name: "Fee", quantity: "1.005", unitPrice: "1.00", taxRate: "0" }],
+      [
+        {
+          name: "Fee",
+          quantity: "1.005",
+          unitPrice: "1.00",
+          taxRate: "0",
+          taxAmount: "0.00",
+        },
+      ],
       "1.01",
     );
     expect(ok).toBe(true);
     const [e] = await expenseRows();
     expect([e.subtotal, e.taxAmount]).toEqual(["1.01", "0.00"]);
+  });
+});
+
+describe("after Use myDATA values on a reverse-charge record", () => {
+  it("a 0% expense whose contact has no country is not listed as missing VAT, and cannot be confirmed", async () => {
+    const mine = await typed124();
+    next(reconciled(1));
+    await sync();
+    expect(await useSource()).toMatchObject({ kind: "resolved" });
+    const [e] = await expenseRows();
+    expect([e.id, e.taxAmount]).toEqual([mine.id, "0.00"]);
+
+    const { listExceptions, confirmNoVat } = await import("@/lib/documents");
+    const kinds = (await listExceptions(orgId)).map((x) => x.kind);
+    expect(kinds).not.toContain("expense_missing_vat");
+    expect(await confirmNoVat(orgId, mine.id)).toEqual({
+      kind: "unsupported",
+    });
+  });
+
+  it("a record that can no longer be linked stops the step: nothing changes and the flag stays open", async () => {
+    const mine = await typed124();
+    next(reconciled(1));
+    await sync();
+    await db()
+      .update(inboundDocuments)
+      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED });
+    const before = await expenseRows();
+
+    expect(await useSource()).toEqual({ kind: "not_found" });
+
+    expect(await expenseRows()).toEqual(before);
+    const items = await itemsOf(mine.id);
+    expect(items.map((i) => i.taxRate)).toEqual(["24.00"]);
+    expect(await activityRows()).toHaveLength(0);
+    expect((await flagRows()).map((f) => f.status)).toEqual(["open"]);
   });
 });

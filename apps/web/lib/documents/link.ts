@@ -47,7 +47,7 @@ async function linkedTo(
  * linked to this expense counts as linked (a repeat). Records are only linked,
  * never submitted.
  *
- * Takes the expense lock, as does `applySourceTotal`. Every path that links a
+ * Takes the expense lock, as does `applySourceLines`. Every path that links a
  * record (ingest matching, drafting from a record, the flag actions) calls this
  * function inside its transaction, so none of them needs a lock of its own.
  */

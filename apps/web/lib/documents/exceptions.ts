@@ -32,6 +32,7 @@ import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
+import { vatStatedBySource } from "./vat-stated";
 
 export type ExceptionPeriod = { from?: string; to?: string };
 
@@ -148,7 +149,13 @@ async function missingVatExceptions(
       contacts,
       and(eq(contacts.id, expenses.contactId), eq(contacts.orgId, orgId)),
     )
-    .where(and(expenseRange(orgId, period), notExists(confirmed)))
+    .where(
+      and(
+        expenseRange(orgId, period),
+        notExists(confirmed),
+        notExists(vatStatedBySource(db, orgId, expenses.id)),
+      ),
+    )
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
   if (candidates.length === 0) return [];
 

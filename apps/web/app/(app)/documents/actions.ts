@@ -54,8 +54,8 @@ async function settleFlag(
     auth.orgId,
     parsed.data.flagId,
     action,
-    fillMissingVat,
     auth.userId,
+    fillMissingVat,
   );
   refresh();
   switch (result.kind) {
