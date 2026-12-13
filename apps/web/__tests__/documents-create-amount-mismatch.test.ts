@@ -45,7 +45,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
 import { createExpenseFromSourceRecord } from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
-describe("create expense from a document: the totals differ", () => {
+describe("create expense from a document: the VAT differs", () => {
   let teardown: () => Promise<void>;
   let counter = 0;
 
@@ -79,11 +79,17 @@ describe("create expense from a document: the totals differ", () => {
     return row;
   }
 
-  it("flags an amount mismatch, not a possible duplicate, when the totals differ", async () => {
+  it("flags the VAT mismatch on an edited 0% expense even when the totals agree", async () => {
     const org = await seedOrg(dbHolder.current, "mismatch-one");
-    // Same supplier, number and date as the record, but a different total.
-    await seedExpense(dbHolder.current, org, { total: "150.00" });
-    const doc = await seedDoc({}, org);
+    // Same supplier, number, date and total as the record, but the expense
+    // books no VAT and was edited, so it can neither link nor take the VAT.
+    const expense = await seedExpense(dbHolder.current, org, {
+      taxRate: "0.00",
+      subtotal: "124.00",
+      taxAmount: "0.00",
+      updatedAt: new Date(Date.now() + 5000),
+    });
+    const doc = await seedDoc({ bookedVat: "24.00" }, org);
 
     const result = await createExpenseFromSourceRecord(org, doc.id);
 
@@ -97,12 +103,13 @@ describe("create expense from a document: the totals differ", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      expenseId: expense.id,
       inboundDocumentId: doc.id,
     });
-    // The record shows the difference, so the user can decide.
+    // The record shows both VATs, so the user can decide.
     expect(flag.detailJson).toMatchObject({
-      documentAmount: "124.00",
-      canonicalAmount: "150.00",
+      documentVat: "24.00",
+      canonicalVat: "0.00",
     });
   });
 });
