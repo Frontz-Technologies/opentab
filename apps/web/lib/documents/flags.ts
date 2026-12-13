@@ -266,8 +266,8 @@ async function closeAndFill(
  * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
  * source total and links the source row when it is not linked yet, with
  * method `manual`; it is `unsupported` when the currencies differ, the
- * expense total is zero, or the scaled expense would not book the VAT the
- * record states (nothing changes then). `keep` leaves the expense untouched and resolves.
+ * expense total is zero, or the VAT would not match the record's.
+ * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted.

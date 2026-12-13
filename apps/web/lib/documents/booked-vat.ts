@@ -1,8 +1,7 @@
 /**
- * A record that states the VAT its expense books (`bookedVat`) agrees with an
- * expense that books the same, within a cent. Not stated: nothing to compare.
- * The one rule for a link by number and for "Use myDATA values". `bookedVat`
- * is unsigned, so a credit note's negative expense VAT is compared by size.
+ * True when the record states no VAT, or the expense books it within a cent
+ * (unsigned: a credit note's negative VAT is compared by size). The one rule
+ * for a link by number and for "Use myDATA values".
  */
 export function bookedVatAgrees(
   row: { bookedVat: string | null },
