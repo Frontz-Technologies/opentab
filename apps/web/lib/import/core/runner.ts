@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { getTableColumns, sql } from "drizzle-orm";
+import { getTableColumns } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
+import { numberLandedRows, pendingNumber } from "@/lib/sequences";
 import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { ImporterDescriptor, ImportRunResult, RowResult } from "./types";
@@ -11,9 +11,6 @@ export { oversizedDocumentBlocker } from "./document-limits";
 const log = createLogger("import:runner");
 
 const BATCH_SIZE = 100;
-// Stands in for a row's number until the insert has shown which rows landed.
-const PENDING_NUMBER = "pending-";
-
 export type DbInstance = Db;
 
 export interface RunImportArgs<T extends Record<string, unknown>> {
@@ -184,23 +181,16 @@ function makeInserter(
         tx,
         vals.map((v) => ({
           ...v,
-          [numbering.column]: `${PENDING_NUMBER}${randomUUID()}`,
+          [numbering.column]: pendingNumber(),
         })),
       );
-      const numbers = await numbering.next(tx, inserted.length);
-      if (inserted.length > 0) {
-        // One statement, so the sequence row stays locked only briefly.
-        const pairs = sql.join(
-          inserted.map((row, i) => sql`(${row.id}::uuid, ${numbers[i]}::text)`),
-          sql`, `,
-        );
-        await (tx as any).execute(sql`
-          UPDATE ${table} AS t
-          SET ${sql.identifier(cols[numbering.column].name)} = v.n
-          FROM (VALUES ${pairs}) AS v(id, n)
-          WHERE t.id = v.id AND t.org_id = ${orgId}
-        `);
-      }
+      await numberLandedRows(tx, {
+        table,
+        column: numbering.column,
+        orgId,
+        ids: inserted.map((row) => row.id),
+        next: (count) => numbering.next(tx, count),
+      });
       return inserted;
     });
 }

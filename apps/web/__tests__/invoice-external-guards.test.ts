@@ -58,9 +58,8 @@ const integrationActions =
   await import("@/app/(app)/invoices/integration-actions");
 const creditNoteActions = await import("@/app/(app)/credit-notes/actions");
 const { cancelInvoiceOnPlugins } = await import("@/lib/country/submit-invoice");
-const { assignInvoiceNumberIfMissing } =
-  await import("@/lib/invoicing/assign-invoice-number");
-const { renderInvoicePdf } = await import("@/lib/invoicing");
+const { assignDocumentNumber, renderInvoicePdf } =
+  await import("@/lib/invoicing");
 const { generateInvoiceEmail } = await import("@/lib/invoicing/email");
 
 let teardown: () => Promise<void>;
@@ -292,9 +291,9 @@ describe("integration actions and plugins never reach the tax authority for an e
 describe("numbering, PDF and email", () => {
   it("never gives an external invoice a number, even when it has none", async () => {
     const inv = await external(INVOICE_STATUS.SENT, null);
-    await expect(assignInvoiceNumberIfMissing(inv.id, orgId)).rejects.toThrow(
-      "external_invoice",
-    );
+    await expect(
+      assignDocumentNumber("invoice", inv.id, orgId, dbHolder.current),
+    ).rejects.toThrow("external_invoice");
     expect((await reload(inv.id)).invoiceNumber).toBeNull();
     const seq = await sequences();
     expect(seq.every((s) => s.nextNumber === 1)).toBe(true);
@@ -302,7 +301,12 @@ describe("numbering, PDF and email", () => {
 
   it("still numbers an invoice issued here", async () => {
     const mine = await seedInvoice(orgId, INVOICE_STATUS.DRAFT);
-    const number = await assignInvoiceNumberIfMissing(mine.id, orgId);
+    const number = await assignDocumentNumber(
+      "invoice",
+      mine.id,
+      orgId,
+      dbHolder.current,
+    );
     expect(number).toMatch(/\d/);
   });
 
