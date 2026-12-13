@@ -23,12 +23,48 @@ export type AfterLink = (
 ) => Promise<void>;
 
 /**
- * Locks the expense and tells whether it is in the state that shows the
- * missing-VAT to-do and nobody has touched it: every line at a zero rate, no
- * "no VAT" confirmation, and no edit since it was made (an edit sets
- * `updated_at`, a draft has it equal to `created_at`). Null when the expense
- * is not in the org or is anything else; the lock then stays until the end of
- * the transaction, as it does for a link.
+ * The one rule for "this expense takes the VAT of a tax office record": every
+ * line at a zero rate, no "no VAT" confirmation, and no edit since it was made
+ * (an edit sets `updated_at`, a draft has it equal to `created_at`) unless the
+ * user chose the record's values. A link under it is filled by `AfterLink`
+ * (which also needs lines that build, in the right currency); `linkAndFill`
+ * undoes a link that the fill leaves with a different VAT. A read, no lock.
+ */
+export async function canFillMissingVat(
+  q: Pick<Tx, "select">,
+  orgId: string,
+  expense: { id: string; createdAt: Date; updatedAt: Date },
+  allowEdited = false,
+): Promise<boolean> {
+  if (
+    !allowEdited &&
+    expense.updatedAt.getTime() !== expense.createdAt.getTime()
+  ) {
+    return false;
+  }
+  const rates = await q
+    .select({ taxRate: expenseItems.taxRate })
+    .from(expenseItems)
+    .where(eq(expenseItems.expenseId, expense.id));
+  if (!allItemsZeroRate(rates.map((r) => r.taxRate))) return false;
+  const [confirmed] = await q
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.expenseId, expense.id),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+      ),
+    )
+    .limit(1);
+  return !confirmed;
+}
+
+/**
+ * Locks the expense and returns it when `canFillMissingVat` holds. Null when
+ * the expense is not in the org or is anything else; the lock then stays until
+ * the end of the transaction, as it does for a link.
  */
 export async function lockExpenseWithMissingVat(
   tx: Tx,
@@ -38,36 +74,7 @@ export async function lockExpenseWithMissingVat(
 ) {
   const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense) return null;
-  if (
-    !allowEdited &&
-    expense.updatedAt.getTime() !== expense.createdAt.getTime()
-  ) {
-    return null;
-  }
-  return (await showsMissingVat(tx, orgId, expenseId)) ? expense : null;
-}
-
-/** Every line at a zero rate and no "no VAT" confirmation: the VAT is not stated yet. A read, no lock. */
-export async function showsMissingVat(
-  q: Pick<Tx, "select">,
-  orgId: string,
-  expenseId: string,
-): Promise<boolean> {
-  const rates = await q
-    .select({ taxRate: expenseItems.taxRate })
-    .from(expenseItems)
-    .where(eq(expenseItems.expenseId, expenseId));
-  if (!allItemsZeroRate(rates.map((r) => r.taxRate))) return false;
-  const [confirmed] = await q
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.expenseId, expenseId),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-      ),
-    )
-    .limit(1);
-  return !confirmed;
+  return (await canFillMissingVat(tx, orgId, expense, allowEdited))
+    ? expense
+    : null;
 }

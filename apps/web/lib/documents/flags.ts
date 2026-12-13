@@ -74,6 +74,7 @@ async function ignoreUnlinkedSource(
 async function resolveNotDuplicate(
   orgId: string,
   flag: { id: string; kind: string; inboundDocumentId: string | null },
+  afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
@@ -84,7 +85,7 @@ async function resolveNotDuplicate(
   const drafted = await createExpenseFromSourceRecord(
     orgId,
     flag.inboundDocumentId,
-    { closeFlagId: flag.id },
+    { closeFlagId: flag.id, afterLink },
   );
   if (drafted.kind === "created" || drafted.kind === "exists") {
     return { kind: "created", expenseId: drafted.expenseId };
@@ -294,7 +295,8 @@ export async function resolveFlag(
     return { kind: "not_found" };
   }
 
-  if (action === "not_duplicate") return resolveNotDuplicate(orgId, flag);
+  if (action === "not_duplicate")
+    return resolveNotDuplicate(orgId, flag, afterLink);
 
   const status =
     action === "dismiss"

@@ -8,6 +8,7 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_SOURCE,
@@ -16,6 +17,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { insertDraftExpense, type PreparedDraftExpense } from "@/lib/expenses";
+import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
 import {
   draftKeyFor,
@@ -24,6 +26,7 @@ import {
   isDraftFor,
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
+import type { AfterLink } from "./missing-vat";
 import { purchaseSupplier } from "./purchase";
 
 /** Subquery: an open flag of this org on the outer `inbound_document` row. */
@@ -116,6 +119,44 @@ export async function claimAndLink(
 ): Promise<boolean> {
   if (!(await claimRow(tx, orgId, row.id, options))) return false;
   return linkDocumentToExpense(tx, orgId, row, expenseId, method);
+}
+
+export type LinkAndFillResult = "linked" | "lost" | "vat_differs";
+
+/**
+ * Claims the row, links it to an expense and lets `afterLink` fill in what the
+ * expense lacks, in one transaction. A match may count an expense with no VAT
+ * yet as the same document because the fill will give it the record's VAT; if
+ * the fill did not (lines that do not build, another currency) the link is
+ * undone and the result is `vat_differs`, for the caller to flag. `lost` means
+ * someone else claimed the row or the target is gone.
+ */
+export async function linkAndFill(
+  orgId: string,
+  row: InboundDocument,
+  expenseId: string,
+  method: string,
+  options: ClaimOptions & { afterLink?: AfterLink } = {},
+): Promise<LinkAndFillResult> {
+  const { afterLink, ...claim } = options;
+  let result: LinkAndFillResult = "lost";
+  await inOneTransaction(async (tx) => {
+    if (!(await claimAndLink(tx, orgId, row, expenseId, method, claim))) {
+      return null;
+    }
+    await afterLink?.(tx, row, expenseId);
+    const [after] = await tx
+      .select({ taxAmount: expenses.taxAmount })
+      .from(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+    if (!after || !bookedVatAgrees(row, after)) {
+      result = "vat_differs";
+      return null;
+    }
+    result = "linked";
+    return true;
+  });
+  return result;
 }
 
 /**

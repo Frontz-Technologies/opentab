@@ -9,9 +9,9 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
-  claimAndLink,
   claimDraftAndLink,
   inOneTransaction,
+  linkAndFill,
   openFlagOn,
   type ClaimOptions,
 } from "./claim";
@@ -26,6 +26,7 @@ import { isUuid } from "./ids";
 import { createFlag } from "./ingest";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch } from "./match";
+import type { AfterLink } from "./missing-vat";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
@@ -81,7 +82,8 @@ export const USER_IGNORED_REASON = "user_ignored";
  * (it arrived another way), the record is linked to that expense and nothing
  * new is drafted; `exists` then carries the existing expense's id. For an
  * unread file the saved total is compared, or, with none, only the supplier
- * and the number. When the match is not sure (a missing date, another
+ * and the number. `afterLink` fills that expense in as for any other link; if
+ * the VAT still differs from the record's, the link is undone and flagged. When the match is not sure (a missing date, another
  * total), a `possible_duplicate` flag is raised and the call says `duplicate_found`:
  * "Not a duplicate" calls again with `closeFlagId` and drafts without the
  * match. When the turn does not come in time it throws `OrgLockTimeoutError`
@@ -96,7 +98,7 @@ export const USER_IGNORED_REASON = "user_ignored";
 export async function createExpenseFromSourceRecord(
   orgId: string,
   inboundDocumentId: string,
-  options: { closeFlagId?: string } = {},
+  options: { closeFlagId?: string; afterLink?: AfterLink } = {},
 ): Promise<CreateFromSourceResult> {
   if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
   return withOrgLock(orgId, () =>
@@ -157,12 +159,13 @@ interface Draft {
   unread: boolean;
   saved: string | null;
   claim: ClaimOptions;
+  afterLink?: AfterLink;
 }
 
 async function createLocked(
   orgId: string,
   inboundDocumentId: string,
-  options: { closeFlagId?: string },
+  options: { closeFlagId?: string; afterLink?: AfterLink },
 ): Promise<CreateFromSourceResult> {
   const [row] = await db
     .select()
@@ -205,6 +208,7 @@ async function createLocked(
       issueDate: row.issueDate ?? effectiveSourceDate(row),
     },
     claim: { closeFlagId: options.closeFlagId, wasUnread: row.amount === null },
+    afterLink: options.afterLink,
   };
   // The user who says "not a duplicate" about an unread file has settled the
   // match: it is not asked again.
@@ -223,7 +227,7 @@ async function createLocked(
  */
 async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   const { orgId, row } = d;
-  const match = await findCanonicalMatch(
+  let match = await findCanonicalMatch(
     orgId,
     row.id,
     matchOptions(row, d.saved),
@@ -236,14 +240,14 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     // No amount was read, so the link must not lock the expense's amount.
     const method =
       row.amount === null ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED : match.method;
-    const linked = await inOneTransaction(async (tx) =>
-      (await claimAndLink(tx, orgId, row, target, method, d.claim))
-        ? target
-        : null,
-    );
-    return linked
-      ? { kind: "exists", expenseId: linked }
-      : { kind: "not_found" };
+    const linked = await linkAndFill(orgId, row, target, method, {
+      ...d.claim,
+      afterLink: d.afterLink,
+    });
+    if (linked === "linked") return { kind: "exists", expenseId: target };
+    if (linked === "lost") return { kind: "not_found" };
+    // The fill did not give the expense the record's VAT: not the same document.
+    match = { kind: "amount_mismatch", target: match.target };
   }
   // A person who says "not a duplicate" about a read file has settled it.
   if (match.kind !== "none" && (d.unread || !d.claim.closeFlagId)) {

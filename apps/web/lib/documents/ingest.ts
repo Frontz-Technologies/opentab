@@ -15,7 +15,12 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import { claimAndLink, claimDraftAndLink, inOneTransaction } from "./claim";
+import {
+  claimAndLink,
+  claimDraftAndLink,
+  inOneTransaction,
+  linkAndFill,
+} from "./claim";
 import type { AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
@@ -170,19 +175,28 @@ async function applyLink(
   afterLink?: AfterLink,
 ): Promise<IngestOutcome | null> {
   const { target, method } = match;
-  const linked =
-    target.type === "expense"
-      ? await inOneTransaction(async (tx) => {
-          if (!(await claimAndLink(tx, orgId, row, target.id, method))) {
-            return null;
-          }
-          await afterLink?.(tx, row, target.id);
-          return true;
-        })
-      : await db.transaction((tx) =>
-          linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
-        );
-  if (!linked) return null;
+  if (target.type === "expense") {
+    const linked = await linkAndFill(orgId, row, target.id, method, {
+      afterLink,
+    });
+    if (linked === "lost") return null;
+    if (linked === "vat_differs") {
+      // The fill did not give the expense the record's VAT: a person decides.
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        target,
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+  } else if (
+    !(await db.transaction((tx) =>
+      linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
+    ))
+  ) {
+    return null;
+  }
   return {
     kind: "linked",
     inboundDocumentId: row.id,

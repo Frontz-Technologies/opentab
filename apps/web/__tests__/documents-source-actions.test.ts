@@ -423,8 +423,33 @@ describe("documents: create expense and ignore from a source record", () => {
         canonicalAmount: "124.00",
         documentVat: null,
         canonicalVat: null,
+        vatDiffers: false,
       });
     });
+
+    it.each([
+      ["a credit with the same VAT", "-24.00", "24.00", false],
+      ["a credit with another VAT", "-20.67", "24.00", true],
+      ["a plain expense with another VAT", "0.00", "24.00", true],
+      ["a flag with no stored VAT", null, null, false],
+    ])(
+      "decides the VAT difference once: %s",
+      async (_name, canonicalVat, documentVat, vatDiffers) => {
+        const target = await seedExpense(dbHolder.current, orgId);
+        const doc = await seedRecord({ amount: "124.00" });
+        await dbHolder.current.insert(documentFlags).values({
+          orgId,
+          kind: "amount_mismatch",
+          expenseId: target.id,
+          inboundDocumentId: doc.id,
+          detailJson: { documentVat, canonicalVat },
+        });
+        const flagRow = (await listExceptions(orgId)).find(
+          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+        );
+        expect(flagRow?.flagDetail?.vatDiffers).toBe(vatDiffers);
+      },
+    );
 
     it("describes only the rows that are shown, with the real total kept", async () => {
       const docs = [

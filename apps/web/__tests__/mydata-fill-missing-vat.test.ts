@@ -51,6 +51,7 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   completeSourceRecord,
+  createExpenseFromSourceRecord,
   resolveFlag,
   stageSourceFile,
   type ReadRecord,
@@ -280,5 +281,88 @@ describe("filling in the VAT of an expense that a mail made", () => {
         ]);
       }
     }
+  });
+
+  // Edits an expense (sets updated_at) so the fill must leave it alone.
+  const edit = (id: string) =>
+    db()
+      .update(expenses)
+      .set({ updatedAt: new Date(Date.now() + 5000) })
+      .where(eq(expenses.id, id));
+  const flagsOf = (orgId: string) =>
+    db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+  const taxOfficeRow = async (orgId: string) => {
+    const rows = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.orgId, orgId));
+    return rows.find((r) => r.source === "mydata_received")!;
+  };
+
+  it("an edited 0% expense is flagged with the VAT difference, not linked with no VAT", async () => {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    await mail(orgId);
+    await edit((await expense(orgId)).expense.id);
+    await dispatchInvoice(ctx(orgId), taxOffice());
+
+    const { expense: e } = await expense(orgId);
+    expect(e.taxAmount).toBe("0.00");
+    expect((await taxOfficeRow(orgId)).matchedExpenseId).toBeNull();
+    const [flag] = await flagsOf(orgId);
+    expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: e.id });
+    expect(flag.detailJson).toMatchObject({
+      documentVat: "24.00",
+      canonicalVat: "0.00",
+    });
+  });
+
+  it("Create expense on a record that matches an untouched 0% expense fills its VAT", async () => {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    await mail(orgId);
+    const { expense: mine } = await expense(orgId);
+    await edit(mine.id);
+    await dispatchInvoice(ctx(orgId), taxOffice());
+    const [flag] = await flagsOf(orgId);
+    // The edit is undone: the expense is untouched again.
+    await db()
+      .update(expenses)
+      .set({ updatedAt: mine.createdAt })
+      .where(eq(expenses.id, mine.id));
+
+    const row = await taxOfficeRow(orgId);
+    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+      closeFlagId: flag.id,
+      afterLink: fillMissingVat,
+    });
+    expect(result).toEqual({ kind: "exists", expenseId: mine.id });
+    const { expense: after, items } = await expense(orgId);
+    expect(after.taxAmount).toBe("24.00");
+    expect(items.map((i) => i.taxRate)).toEqual(["24.00"]);
+  });
+
+  it("a link under no VAT yet that the fill does not complete is undone and flagged", async () => {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    await mail(orgId);
+    const { expense: mine } = await expense(orgId);
+    await edit(mine.id);
+    await dispatchInvoice(ctx(orgId), taxOffice());
+    const [flag] = await flagsOf(orgId);
+    await db()
+      .update(documentFlags)
+      .set({ status: DOCUMENT_FLAG_STATUS.DISMISSED })
+      .where(eq(documentFlags.id, flag.id));
+    await db()
+      .update(expenses)
+      .set({ updatedAt: mine.createdAt })
+      .where(eq(expenses.id, mine.id));
+
+    // No `afterLink`: nothing gives the expense its VAT.
+    const result = await createExpenseFromSourceRecord(
+      orgId,
+      (await taxOfficeRow(orgId)).id,
+    );
+    expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
+    expect((await taxOfficeRow(orgId)).matchedExpenseId).toBeNull();
+    expect((await expense(orgId)).expense.taxAmount).toBe("0.00");
   });
 });

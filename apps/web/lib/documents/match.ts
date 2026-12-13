@@ -20,7 +20,7 @@ import {
   purchaseSupplier,
   type PurchaseSupplier,
 } from "./purchase";
-import { showsMissingVat } from "./missing-vat";
+import { canFillMissingVat } from "./missing-vat";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -368,6 +368,8 @@ async function matchRecord(
           taxAmount: expenses.taxAmount,
           currencyCode: expenses.currencyCode,
           supplierInvoiceNumber: expenses.supplierInvoiceNumber,
+          createdAt: expenses.createdAt,
+          updatedAt: expenses.updatedAt,
         })
         .from(expenses)
         .where(
@@ -390,10 +392,12 @@ async function matchRecord(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
-  // An expense with no VAT yet is filled from the record on the link.
+  // An expense the link will fill (no VAT yet, untouched) takes the record's
+  // VAT, the VAT the document books (input or output by direction). The link
+  // is undone and flagged when the fill does not give it.
   const noVatYet = new Set<string>();
   for (const c of record.bookedVat === null ? [] : sameNumber) {
-    if (await showsMissingVat(db, orgId, c.id)) noVatYet.add(c.id);
+    if (await canFillMissingVat(db, orgId, c)) noVatYet.add(c.id);
   }
   const byNumber = matchByNumber(
     sameNumber,

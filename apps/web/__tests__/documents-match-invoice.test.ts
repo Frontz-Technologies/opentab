@@ -105,6 +105,7 @@ describe("issued document matches an invoice that exists", () => {
       invoiceNumber: "A-0030",
       contactVatNumber: "EL987654321",
       total: "124.00",
+      taxAmount: "24.00",
       importIdempotencyKey: "csv-key",
     });
     const outcome = await ingest(
@@ -128,6 +129,7 @@ describe("issued document matches an invoice that exists", () => {
       invoiceNumber: "A 0031",
       contactVatNumber: "987654321",
       total: "1240.00",
+      taxAmount: "240.00",
     });
     const outcome = await ingest(
       orgId,
@@ -146,6 +148,7 @@ describe("issued document matches an invoice that exists", () => {
       invoiceNumber: "A 0034",
       contactVatNumber: "987654321",
       total: "1040.00",
+      taxAmount: "240.00",
     });
     const outcome = await ingest(
       orgId,
@@ -164,6 +167,7 @@ describe("issued document matches an invoice that exists", () => {
       invoiceNumber: "INV-0032",
       contactVatNumber: "987654321",
       total: "124.00",
+      taxAmount: "24.00",
     });
     const outcome = await ingest(
       orgId,
@@ -188,10 +192,36 @@ describe("issued document matches an invoice that exists", () => {
       expenseId: null,
       status: "open",
     });
-    expect(flag.detailJson).toMatchObject({
+    expect(flag.detailJson).toEqual({
       documentAmount: "124.00",
       canonicalAmount: "200.00",
+      documentVat: "24.00",
+      canonicalVat: "0.00",
     });
+  });
+
+  it("flags, and does not link, an invoice of the same number and total whose VAT differs", async () => {
+    const mine = await seedInvoice(orgId, {
+      invoiceNumber: "A 0036",
+      contactVatNumber: "987654321",
+      total: "124.00",
+      taxAmount: "20.67",
+    });
+    const outcome = await ingest(orgId, issued(36, { aa: "0036" }));
+    expect(outcome.kind).toBe("flagged");
+    const [flag] = await flagRows();
+    expect(flag).toMatchObject({ kind: "number_conflict", invoiceId: mine.id });
+    expect(flag.detailJson).toEqual({
+      documentAmount: "124.00",
+      canonicalAmount: "124.00",
+      documentVat: "24.00",
+      canonicalVat: "20.67",
+    });
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.orgId, orgId));
+    expect(row.matchedInvoiceId).toBeNull();
   });
 
   it("flags, and does not link, a cancelled invoice of the same number sent again", async () => {

@@ -200,6 +200,8 @@ export type FlagDetail = {
   /** The VAT the source says the document books, and the VAT of the expense; null when not stored. */
   documentVat: string | null;
   canonicalVat: string | null;
+  /** Both VATs are stored and the expense does not book the record's (the one rule, `bookedVatAgrees`). */
+  vatDiffers: boolean;
 };
 
 export type ExceptionRow = {

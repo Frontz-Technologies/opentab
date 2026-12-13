@@ -157,8 +157,8 @@ export const inboundDocuments = pgTable(
     // not "no reverse charge": a zero-VAT 14.3/14.4 still self-assesses.
 
     selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
-    // The VAT an expense for this record should book as input VAT, unsigned,
-    // in `currency`. A link needs the expense's VAT to match it. Null means
+    // The VAT the document books (input or output by direction), unsigned,
+    // in `currency`. A link needs the expense's or invoice's VAT to match it. Null means
     // not stated (only the total is compared), not zero.
     bookedVat: numeric("booked_vat", { precision: 12, scale: 2 }),
     // Why the record needs a person instead of a match; null when `amount`

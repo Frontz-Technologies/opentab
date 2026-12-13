@@ -24,7 +24,11 @@ export function mismatchLine(
   row: ExceptionView,
   flag: Pick<
     FlagDetail,
-    "canonicalAmount" | "documentAmount" | "canonicalVat" | "documentVat"
+    | "canonicalAmount"
+    | "documentAmount"
+    | "canonicalVat"
+    | "documentVat"
+    | "vatDiffers"
   >,
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
@@ -36,14 +40,10 @@ export function mismatchLine(
           amount: formatAmount(value, row.currency, numberFormat),
         })
       : "";
-  const vatDiffers =
-    flag.canonicalVat !== null &&
-    flag.documentVat !== null &&
-    Math.abs(Number(flag.canonicalVat) - Number(flag.documentVat)) >= 0.015;
   return [
     show("yourAmount", flag.canonicalAmount),
     show("sourceAmount", flag.documentAmount),
-    vatDiffers
+    flag.vatDiffers
       ? t("todo.vatLine", {
           yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
           source: formatAmount(flag.documentVat!, row.currency, numberFormat),

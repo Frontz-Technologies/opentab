@@ -19,11 +19,12 @@ const row = {
   needsPerson: false,
   currency: null,
 } as Parameters<typeof mismatchLine>[1];
-const detail = (over: Record<string, string | null>) => ({
+const detail = (over: Record<string, string | boolean | null>) => ({
   canonicalAmount: "100.00",
   documentAmount: "100.00",
   canonicalVat: null,
   documentVat: null,
+  vatDiffers: false,
   ...over,
 });
 
@@ -33,7 +34,11 @@ describe("mismatchLine shows a VAT difference", () => {
       mismatchLine(
         t,
         row,
-        detail({ canonicalVat: "19.35", documentVat: "0.00" }),
+        detail({
+          canonicalVat: "19.35",
+          documentVat: "0.00",
+          vatDiffers: true,
+        }),
         undefined,
       ),
     ).toBe(
