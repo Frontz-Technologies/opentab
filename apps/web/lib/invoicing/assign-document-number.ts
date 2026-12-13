@@ -24,12 +24,9 @@ const DOCUMENTS = {
 export type NumberedDocumentType = keyof typeof DOCUMENTS;
 
 /**
- * Gives an invoice or credit note its number at first issue, once. Drafts hold
- * no number. The document row is locked first and the sequence row after it,
- * so two calls for the same document end with one number and no slot is used
- * twice. A document issued elsewhere keeps the number it has, or none:
- * `refuseExternal` throws for it. Runs in `exec`, a transaction (or a
- * database, which opens one).
+ * Gives an invoice or credit note its number at first issue, once: the row is
+ * locked before the sequence row, so two calls for one document end with one
+ * number. A document issued elsewhere keeps the number it has.
  */
 export async function assignDocumentNumber(
   type: NumberedDocumentType,

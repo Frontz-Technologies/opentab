@@ -219,9 +219,8 @@ export async function buildReceivedExpense(
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
   return db.transaction(async (tx) => {
-    // The source row first, then the draft takes its number from the
-    // sequence: the order of `claimRow` ("Create expense"), so the two paths
-    // on one row queue on the row and never wait on each other.
+    // The source row first, then the number: the order of `claimRow` ("Create
+    // expense"), so the two paths on one row queue on the row, not each other.
     if (!(await lockInboundRow(tx, orgId, row.id))) {
       throw new BuildError("link_failed");
     }

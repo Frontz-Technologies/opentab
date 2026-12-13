@@ -1,22 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "@/lib/random-uuid";
 import { getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
-// Stands in for a row's number until the insert has shown which rows landed.
-const PENDING_NUMBER = "pending-";
-
 /** A unique stand-in number, for an insert that cannot know yet if its row lands. */
 export function pendingNumber(): string {
-  return `${PENDING_NUMBER}${randomUUID()}`;
+  return `pending-${randomUUID()}`;
 }
 
 /**
- * The second half of "insert first, number after": takes one number for each
- * row that landed and sets it, in row order, in one statement so the sequence
- * row stays locked only briefly. A row that did not land (it hit the
- * idempotency key) takes none. Call it on the transaction of the insert.
- * `next` takes `count` numbers, normally `nextSequenceNumbers`. Returns the
- * numbers set, in the order of `ids`.
+ * The second half of "insert first, number after": sets one number per landed
+ * row in one statement, so the sequence row stays locked only briefly. Rows
+ * that did not land take none.
  */
 export async function numberLandedRows(
   tx: { execute: (query: ReturnType<typeof sql>) => unknown },

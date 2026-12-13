@@ -4,7 +4,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, invoiceSequences } from "@opentab/db/schema";
 
 // An expense takes its number in the same transaction as its rows: a failed
-// insert and an idempotent repeat leave the sequence where it was.
+// insert, an idempotent repeat and a concurrent repeat all leave the sequence
+// where it was.
 
 const FAIL_NAME = "FAIL-INSERT";
 
@@ -53,6 +54,30 @@ describe("draft expense numbering", () => {
       sql.raw(`
         CREATE TRIGGER fail_expense_item_trg BEFORE INSERT ON expense_item
         FOR EACH ROW EXECUTE FUNCTION fail_expense_item()
+      `),
+    );
+    // Stands in for a rival insert of the same idempotency key, landing after
+    // the loser's pre-check and before its row. Guarded from recursion by
+    // checking the rival's own number.
+    await ctx.db.execute(
+      sql.raw(`
+        CREATE FUNCTION rival_expense() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.import_idempotency_key = 'key-numbering-race'
+             AND NEW.expense_number <> 'EXP-RIVAL' THEN
+            INSERT INTO expense (org_id, contact_id, expense_number, expense_date, import_idempotency_key)
+            VALUES (NEW.org_id, NEW.contact_id, 'EXP-RIVAL', NEW.expense_date, NEW.import_idempotency_key)
+            ON CONFLICT DO NOTHING;
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+      `),
+    );
+    await ctx.db.execute(
+      sql.raw(`
+        CREATE TRIGGER rival_expense_trg BEFORE INSERT ON expense
+        FOR EACH ROW EXECUTE FUNCTION rival_expense()
       `),
     );
     const [org] = await ctx.db
@@ -124,6 +149,22 @@ describe("draft expense numbering", () => {
     expect(first.created).toBe(true);
     expect(second.created).toBe(false);
     expect(second.expense.id).toBe(first.expense.id);
+    expect(await nextNumber()).toBe(before);
+  });
+
+  it("a concurrent insert of the same key takes no number", async () => {
+    // The rival trigger inserts its row after the loser's idempotency check
+    // and before its own insert lands, so the loser never gets a number.
+    const options = { importIdempotencyKey: "key-numbering-race" };
+    const prepared = await prepareDraftExpense(orgId, input("Race"));
+    const before = await nextNumber();
+
+    const result = await dbHolder.current.transaction((tx) =>
+      insertDraftExpense(tx, orgId, prepared, options),
+    );
+
+    expect(result.created).toBe(false);
+    expect(result.expense.expenseNumber).toBe("EXP-RIVAL");
     expect(await nextNumber()).toBe(before);
   });
 

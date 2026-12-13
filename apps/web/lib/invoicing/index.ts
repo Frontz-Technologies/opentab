@@ -23,7 +23,6 @@ export { isExternalParent } from "./is-external-parent";
 export { deleteCreditNoteRow } from "./delete-credit-note";
 export { codeRefusal, creditFormRefusal, formRefusal } from "./credit-cap";
 export { assignDocumentNumber } from "./assign-document-number";
-export type { NumberedDocumentType } from "./assign-document-number";
 export { transitionCreditNote } from "./transition-credit-note";
 export { loadInvoiceCredit, summariseCredit } from "./invoice-credit";
 export type { InvoiceCredit } from "./invoice-credit";

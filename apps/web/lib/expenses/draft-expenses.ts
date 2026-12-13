@@ -120,8 +120,7 @@ export interface PreparedDraftExpense {
 
 /**
  * The reads and lookups of a draft: contact, category check, totals and FX
- * rate. These use their own connections, so call this before opening a
- * transaction for `insertDraftExpense`, which takes the expense number.
+ * rate. These use their own connections, so call before `insertDraftExpense`.
  */
 export async function prepareDraftExpense(
   orgId: string,
@@ -194,9 +193,8 @@ type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /**
  * Inserts the expense and its items on `exec`, a transaction so that the
  * number, the expense and its items land together. The insert runs first with
- * a unique placeholder number and the number is taken only once the row has
- * landed. With an idempotency key, a repeat returns the existing expense,
- * takes no number and adds no items; `created` says which.
+ * a placeholder number; a repeat under an idempotency key returns the
+ * existing expense; `created` says which.
  */
 export async function insertDraftExpense(
   exec: Executor,

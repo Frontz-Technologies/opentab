@@ -142,8 +142,7 @@ export async function createQuote(formData: FormData) {
     exchangeRate = fx.rate.toFixed(6);
   }
 
-  // Number, header and item rows in one transaction, so a failed item insert
-  // rolls back the header and gives the number back.
+  // Number, header and items in one transaction, so a failure rolls them back.
   const quote = await db.transaction(async (tx) => {
     const [quoteNumber] = await nextSequenceNumbers(
       tx,
