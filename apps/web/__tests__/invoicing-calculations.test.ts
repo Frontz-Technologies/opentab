@@ -238,18 +238,17 @@ describe("invoice totals property tests", () => {
     return BigInt(s.replace(".", ""));
   }
 
-  function abs(n: bigint): bigint {
-    return n < BigInt(0) ? -n : n;
-  }
-
   const lineArb = fc.record({
-    q: fc.integer({ min: 0, max: 1000000 }),
+    q: fc.oneof(
+      fc.integer({ min: 0, max: 1000000 }),
+      fc.constantFrom(5000, 50, 2500),
+    ),
     p: fc.oneof(
       fc.integer({ min: 0, max: 1000000 }),
       fc.constantFrom(5, 15, 25, 150, 1),
     ),
     r: fc.oneof(
-      fc.constantFrom(0, 600, 1300, 2400),
+      fc.constantFrom(0, 600, 1300, 2400, 2000, 2100, 500),
       fc.integer({ min: 0, max: 3000 }),
     ),
     trimmed: fc.boolean(),
@@ -258,7 +257,7 @@ describe("invoice totals property tests", () => {
   function toItem(l: { q: number; p: number; r: number; trimmed: boolean }) {
     return {
       quantity: l.trimmed ? trim(fmt(l.q, 4)) : fmt(l.q, 4),
-      unitPrice: fmt(l.p, 2),
+      unitPrice: l.trimmed ? trim(fmt(l.p, 2)) : fmt(l.p, 2),
       taxRate: l.trimmed ? trim(fmt(l.r, 2)) : fmt(l.r, 2),
     };
   }
@@ -293,17 +292,19 @@ describe("invoice totals property tests", () => {
             expect(net + tax).toBe(total);
 
             const amount = inclusive ? total : net;
-            expect(abs(two * unit * amount - two * q * p)).toBeLessThanOrEqual(
-              unit,
-            );
+            // Half away from zero on non-negative inputs: the rounded value
+            // is within (-half, +half] of the exact one, so a tie rounded
+            // down fails.
+            const halfUp = (d: bigint, half: bigint) => d > -half && d <= half;
+            expect(halfUp(two * unit * amount - two * q * p, unit)).toBe(true);
             if (inclusive) {
               expect(
-                abs(two * (unit + r) * net - two * amount * unit),
-              ).toBeLessThanOrEqual(unit + r);
+                halfUp(two * (unit + r) * net - two * amount * unit, unit + r),
+              ).toBe(true);
             } else {
-              expect(
-                abs(two * unit * tax - two * amount * r),
-              ).toBeLessThanOrEqual(unit);
+              expect(halfUp(two * unit * tax - two * amount * r, unit)).toBe(
+                true,
+              );
             }
           });
         },
