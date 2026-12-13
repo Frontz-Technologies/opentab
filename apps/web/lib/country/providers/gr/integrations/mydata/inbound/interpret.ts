@@ -194,7 +194,9 @@ export function isPurchase(
 
 /**
  * The amount columns of a source row, for every direction: a purchase is
- * read by its document rule, any other document as printed (no booked VAT).
+ * read by its document rule, any other document as printed. `bookedVat` is the
+ * VAT the source says the document books: the summary VAT for a received
+ * document or a sale, the reading's value for a purchase.
  */
 export function readAmounts(
   invoice: ParsedInvoice,
@@ -221,8 +223,7 @@ export function readAmounts(
     amount: printedAmount(s),
     sourceGrossAmount: s.totalGrossValue,
     selfAssessedVat: null,
-    // Not stated: a received document is checked by its total, a sale by its invoice.
-    bookedVat: null,
+    bookedVat: s.totalVatAmount,
     reviewReason: null,
   };
 }

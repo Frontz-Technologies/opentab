@@ -9,6 +9,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { bookedVatAgrees } from "./booked-vat";
 import { daysApart, withinDays } from "./date-window";
 import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -19,6 +20,7 @@ import {
   purchaseSupplier,
   type PurchaseSupplier,
 } from "./purchase";
+import { showsMissingVat } from "./missing-vat";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -109,16 +111,6 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
 }
 
 const cents = (value: string) => Number(value).toFixed(2);
-
-/**
- * A record that states the VAT its expense books (`bookedVat`) only links to an
- * expense that books the same, within a cent. Not stated: nothing to compare.
- */
-function sameBookedVat(booked: string | null, expenseVat: string): boolean {
-  return (
-    booked === null || Math.abs(Number(booked) - Number(expenseVat)) < 0.015
-  );
-}
 
 /** The total a record is compared by; null when it is unknown. */
 function totalToCompare(
@@ -272,10 +264,12 @@ async function findSameBillWithoutVatNumber(
  * Order, strongest first:
  * 1. MARK equals the submission id of an invoice OpenTab sent (`mark`).
  * 2. Same tax ID, number, total and currency as a received expense dated
- *    within 90 days, the closest in date (`vat_number_amount`). A record
- *    without a date gets `possible_duplicate`, no link.
- * 3. Same tax ID and number within 90 days, different total:
- *    `amount_mismatch`, no link.
+ *    within 90 days, the closest in date (`vat_number_amount`), and the same
+ *    VAT when the record states it (`bookedVat`; an expense with no VAT yet
+ *    counts as not stated). A record without a date gets
+ *    `possible_duplicate`, no link.
+ * 3. Same tax ID and number within 90 days, different total or different
+ *    VAT: `amount_mismatch`, no link.
  * 4. Same tax ID and total, dates within 7 days, number missing on either
  *    side: `possible_duplicate`, no link.
  * 5. A transmitted sale is compared with invoices instead, see
@@ -396,11 +390,19 @@ async function matchRecord(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
+  // An expense whose VAT is not stated yet (all lines at 0%, not confirmed) is
+  // filled from the record when linked, so its VAT cannot disagree.
+  const vatNotStated = new Set<string>();
+  if (record.bookedVat !== null) {
+    for (const c of sameNumber) {
+      if (await showsMissingVat(db, orgId, c.id)) vatNotStated.add(c.id);
+    }
+  }
   const byNumber = matchByNumber(
     sameNumber,
     (c) =>
       (total === null || cents(c.total) === total) &&
-      sameBookedVat(record.bookedVat, c.taxAmount) &&
+      (vatNotStated.has(c.id) || bookedVatAgrees(record, c)) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );

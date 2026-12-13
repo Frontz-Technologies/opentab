@@ -124,9 +124,10 @@ export const sourceRecordSchema = z.object({
     .regex(/^\d{1,10}(\.\d{1,2})?$/)
     .nullish(),
   /**
-   * The VAT an expense for this record should book as input VAT, in the
-   * record's currency: a link needs the expense's VAT to match it. Null or
-   * absent when the source does not state it (then only the total is compared).
+   * The VAT the source says this document books, in the record's currency:
+   * the summary VAT for a received document or a sale, the reading's value
+   * for a purchase. A link needs the expense's VAT to match it. Null or
+   * absent when the source does not state it (a record left to a person).
    */
   bookedVat: z
     .string()
