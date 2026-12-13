@@ -299,7 +299,9 @@ describe("invoice totals property tests", () => {
             // Half-up value of num/den, only used to word the failure message.
             const expectedHalfUp = (num: bigint, den: bigint) =>
               (two * num + den) / (two * den);
-            const money = (cents: bigint) => fmt(Number(cents), 2);
+            const money = (cents: bigint) =>
+              (cents < BigInt(0) ? "-" : "") +
+              fmt(Number(cents < BigInt(0) ? -cents : cents), 2);
             const label = `Line ${i + 1}`;
             const rate = `${items[i].taxRate}%`;
             expect(
