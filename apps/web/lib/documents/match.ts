@@ -211,6 +211,57 @@ function amountAfterWithholding(record: {
   return Number(withheld) > 0 && rest >= 0 ? rest.toFixed(2) : null;
 }
 
+/** An AADE amount as integer cents, or null when it is not one. */
+function amountCents(value: unknown): number | null {
+  return typeof value === "string" && /^\d{1,13}(\.\d{1,2})?$/.test(value)
+    ? Math.round(Number(value) * 100)
+    : null;
+}
+
+/**
+ * Whether the record's payload can be built into expense lines: the shape
+ * the builder guards, and the rule that the lines add up to the summary
+ * within a cent. Mirrored here so this module does not import the builder;
+ * a payload that fails it can never fill a missing VAT.
+ */
+function payloadBuildable(raw: unknown): boolean {
+  const p = raw as {
+    invoiceDetails?: unknown;
+    invoiceSummary?: { totalNetValue?: unknown; totalVatAmount?: unknown };
+    invoiceHeader?: unknown;
+  } | null;
+  if (
+    !p ||
+    typeof p !== "object" ||
+    !Array.isArray(p.invoiceDetails) ||
+    p.invoiceDetails.length === 0 ||
+    !p.invoiceSummary ||
+    !p.invoiceHeader
+  ) {
+    return false;
+  }
+  let net = 0;
+  let vat = 0;
+  for (const line of p.invoiceDetails as {
+    netValue?: unknown;
+    vatAmount?: unknown;
+  }[]) {
+    const lineNet = amountCents(line.netValue);
+    const lineVat = amountCents(line.vatAmount);
+    if (lineNet === null || lineVat === null) return false;
+    net += lineNet;
+    vat += lineVat;
+  }
+  const summaryNet = amountCents(p.invoiceSummary.totalNetValue);
+  const summaryVat = amountCents(p.invoiceSummary.totalVatAmount);
+  return (
+    summaryNet !== null &&
+    summaryVat !== null &&
+    Math.abs(net - summaryNet) <= 1 &&
+    Math.abs(vat - summaryVat) <= 1
+  );
+}
+
 /**
  * The same number, total and date as an expense whose supplier VAT number is
  * missing on one side: the tax ID cannot tell them apart, the number can. A
@@ -394,9 +445,12 @@ async function matchRecord(
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
   // An expense the link will fill (no VAT yet, untouched) takes the record's
   // VAT, the VAT the document books (input or output by direction). The link
-  // is undone and flagged when the fill does not give it.
+  // is undone and flagged when the fill does not give it. A payload that
+  // cannot be built gives no fill, so no candidate is fillable.
   const noVatYet = new Set<string>();
-  for (const c of record.bookedVat === null ? [] : sameNumber) {
+  const fillable =
+    record.bookedVat !== null && payloadBuildable(record.rawPayloadJson);
+  for (const c of fillable ? sameNumber : []) {
     if (await canFillMissingVat(db, orgId, c)) noVatYet.add(c.id);
   }
   const byNumber = matchByNumber(
