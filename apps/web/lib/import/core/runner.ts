@@ -156,12 +156,57 @@ async function retryByDocument(
   return out;
 }
 
+// Returns the function that inserts one batch and gives back the rows that
+// landed. A row whose (orgId, importIdempotencyKey) already exists is skipped,
+// so the returned rows tell the caller the dedup count. With `numbering`,
+// numbers go only to rows that landed: the insert runs with a unique
+// placeholder, then exactly as many numbers as rows came back are taken and
+// set, in row order. A re-import or a repeated row takes none.
+function makeInserter(
+  args: RunImportArgs<any>,
+  db: DbInstance,
+): (vals: Record<string, unknown>[]) => Promise<{ id: string }[]> {
+  const { orgId, table, numbering } = args;
+  const cols = getTableColumns(table) as Record<string, any>;
+  const insertOn = async (
+    exec: unknown,
+    vals: Record<string, unknown>[],
+  ): Promise<{ id: string }[]> =>
+    (await (exec as any)
+      .insert(table)
+      .values(vals)
+      .onConflictDoNothing({
+        target: [cols.orgId, cols.importIdempotencyKey],
+        where: sql`${cols.importIdempotencyKey} IS NOT NULL`,
+      })
+      .returning({ id: cols.id })) as { id: string }[];
+  if (!numbering) return (vals) => insertOn(db, vals);
+  return (vals) =>
+    db.transaction(async (tx) => {
+      const inserted = await insertOn(
+        tx,
+        vals.map((v) => ({
+          ...v,
+          [numbering.column]: `${PENDING_NUMBER}${randomUUID()}`,
+        })),
+      );
+      const numbers = await numbering.next(tx, inserted.length);
+      for (const [i, row] of inserted.entries()) {
+        await (tx as any)
+          .update(table)
+          .set({ [numbering.column]: numbers[i] })
+          .where(and(eq(cols.orgId, orgId), eq(cols.id, row.id)));
+      }
+      return inserted;
+    });
+}
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<RunImportResult> {
   const { orgId, rows, skippedByUser, table, buildInsert } = args;
   const db = args.dbInstance ?? prodDb;
-  const cols = getTableColumns(table) as Record<string, any>;
+  const insertRows = makeInserter(args, db);
 
   let created = 0;
   let skippedDup = 0;
@@ -213,46 +258,6 @@ export async function runImport<T extends Record<string, unknown>>(
         ...buildInsert(b.row as T),
         importIdempotencyKey: b.idempotencyKey,
       }));
-    // A row whose (orgId, importIdempotencyKey) already exists is skipped.
-    // The `returning()` rows tell us which ones actually landed; the
-    // difference is the dedup count.
-    const insertOn = async (
-      exec: unknown,
-      vals: Record<string, unknown>[],
-    ): Promise<{ id: string }[]> =>
-      (await (exec as any)
-        .insert(table)
-        .values(vals)
-        .onConflictDoNothing({
-          target: [cols.orgId, cols.importIdempotencyKey],
-          where: sql`${cols.importIdempotencyKey} IS NOT NULL`,
-        })
-        .returning({ id: cols.id })) as { id: string }[];
-    const numbering = args.numbering;
-    // Numbers go only to rows that landed: the insert runs with a unique
-    // placeholder, then exactly as many numbers as rows came back are taken
-    // and set, in row order. A re-import or a repeated row takes none.
-    const insertRows = async (vals: Record<string, unknown>[]) =>
-      numbering
-        ? db.transaction(async (tx) => {
-            const inserted = await insertOn(
-              tx,
-              vals.map((v) => ({
-                ...v,
-                [numbering.column]: `${PENDING_NUMBER}${randomUUID()}`,
-              })),
-            );
-            const numbers = await numbering.next(tx, inserted.length);
-            for (const [i, row] of inserted.entries()) {
-              await (tx as any)
-                .update(table)
-                .set({ [numbering.column]: numbers[i] })
-                .where(and(eq(cols.orgId, orgId), eq(cols.id, row.id)));
-            }
-            return inserted;
-          })
-        : insertOn(db, vals);
-
     try {
       const values = valuesOf(batch);
       const inserted = await insertRows(values);
