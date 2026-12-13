@@ -1,9 +1,8 @@
-import { purchaseVatRule } from "./document-policy";
-import { interpretPurchase } from "./interpret";
-import { fromCents, toCents } from "./money-cents";
+import type { SourceReviewReason } from "@/lib/documents";
+import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "./types";
 
-export type MydataDirection = "received" | "transmitted";
+export type { MydataDirection };
 
 /**
  * Local copy of the shape the documents module ingests (`sourceRecordSchema`),
@@ -28,7 +27,7 @@ export interface MydataSourceRecord {
   /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. */
   selfAssessedVat: string | null;
   /** Why a purchase is left to a person; null when `amount` is comparable. */
-  reviewReason: string | null;
+  reviewReason: SourceReviewReason | null;
   currency: string;
   issueDate: string;
   documentNumber: string | null;
@@ -70,34 +69,6 @@ function cleanText(value: string, max: number): string {
   return truncate(value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), max);
 }
 
-/** The amount columns: a purchase is read by its document rule, any other document as printed. */
-function amountsOf(
-  invoice: ParsedInvoice,
-  purchase: boolean,
-): Pick<
-  MydataSourceRecord,
-  "amount" | "sourceGrossAmount" | "selfAssessedVat" | "reviewReason"
-> {
-  const summary = invoice.invoiceSummary;
-  if (purchase) {
-    const reading = interpretPurchase(invoice);
-    return {
-      amount: reading.comparableAmount,
-      sourceGrossAmount: reading.sourceGross,
-      selfAssessedVat: reading.selfAssessedVat,
-      reviewReason: reading.reviewReason,
-    };
-  }
-  return {
-    amount: fromCents(
-      toCents(summary.totalGrossValue) + toCents(summary.totalWithheldAmount),
-    ),
-    sourceGrossAmount: summary.totalGrossValue,
-    selfAssessedVat: null,
-    reviewReason: null,
-  };
-}
-
 /**
  * Maps one parsed invoice to a source record. For a received document the
  * counterparty is the issuer; for a transmitted one it is the counterpart,
@@ -110,8 +81,7 @@ export function toSourceRecord(
   direction: MydataDirection,
 ): MydataSourceRecord {
   const header = invoice.invoiceHeader;
-  const purchase =
-    direction === "transmitted" && purchaseVatRule(header.invoiceType) !== null;
+  const purchase = isPurchase(invoice, direction);
   const party =
     direction === "received" || purchase ? invoice.issuer : invoice.counterpart;
   const documentNumber = cleanText(
@@ -130,7 +100,7 @@ export function toSourceRecord(
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,
-    ...amountsOf(invoice, purchase),
+    ...readAmounts(invoice, direction),
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
     documentNumber: documentNumber === "" ? null : documentNumber,

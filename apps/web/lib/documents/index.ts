@@ -86,7 +86,7 @@ export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
-export { sourceRecordSchema } from "./types";
+export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export type { StageInput, StageOutcome } from "./stage";
@@ -127,4 +127,5 @@ export type {
   IngestOutcome,
   SourceRecord,
   SourceRecordInput,
+  SourceReviewReason,
 } from "./types";

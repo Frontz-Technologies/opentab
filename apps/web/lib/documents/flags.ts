@@ -149,7 +149,7 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
   return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
 }
 
-/** "Use myDATA values": scales the expense to the tax office total. */
+/** "Use myDATA values": sets the expense to the tax office total, and to its lines when the source gives them. */
 async function overwriteWithSourceTotal(
   orgId: string,
   flag: {
@@ -207,8 +207,12 @@ async function overwriteWithSourceTotal(
           INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
         );
       }
-      // The total is the record's now, so the lines can follow it.
-      await afterLink?.(tx, doc, expenseId, { allowEdited: true });
+      // The total is the record's now: the lines come from the record, not
+      // from scaling the lines the expense had.
+      await afterLink?.(tx, doc, expenseId, {
+        allowEdited: true,
+        replaceLines: true,
+      });
       return "applied";
     })
     .catch((err: unknown) => {

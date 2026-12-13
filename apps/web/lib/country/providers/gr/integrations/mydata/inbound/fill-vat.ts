@@ -2,12 +2,18 @@
 // links to an expense that the VAT report misses. When the link is made, this
 // gives that expense the lines and VAT the tax office has, as the builder
 // would have made them for a new expense. Only what is missing is filled in:
-// the total, category, notes and files stay.
+// the total, category, notes and files stay. "Use myDATA values" (`replaceLines`)
+// replaces the lines of any expense with the record's own.
 
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import {
+  expenseItems,
+  expenses,
+  INBOUND_DOCUMENT_SOURCE,
+} from "@opentab/db/schema";
 import { isPurchaseRecord, purchaseNeedsPerson } from "./purchase-record";
 import { lockExpenseWithMissingVat, type AfterLink } from "@/lib/documents";
-import { replaceExpenseLines } from "@/lib/expenses";
+import { lockExpense, replaceExpenseLines } from "@/lib/expenses";
 import {
   BuildError,
   payloadAsInvoice,
@@ -35,12 +41,14 @@ export const fillMissingVat: AfterLink = async (
     return;
   }
   if (purchaseNeedsPerson(row)) return;
-  const expense = await lockExpenseWithMissingVat(
-    tx,
-    row.orgId,
-    expenseId,
-    options?.allowEdited,
-  );
+  const expense = options?.replaceLines
+    ? await lockExpense(tx, row.orgId, expenseId)
+    : await lockExpenseWithMissingVat(
+        tx,
+        row.orgId,
+        expenseId,
+        options?.allowEdited,
+      );
   if (!expense) return;
   if (
     row.currency &&
@@ -58,5 +66,30 @@ export const fillMissingVat: AfterLink = async (
     if (err instanceof BuildError) return;
     throw err;
   }
-  await replaceExpenseLines(tx, row.orgId, expenseId, items, expense.total);
+  // A supplier credit note is stored negative; its lines are built positive.
+  const negative = Number(expense.total) < 0;
+  const replaced = await replaceExpenseLines(
+    tx,
+    row.orgId,
+    expenseId,
+    items,
+    negative ? expense.total.replace("-", "") : expense.total,
+  );
+  if (replaced && negative) {
+    await tx
+      .update(expenseItems)
+      .set({
+        unitPrice: sql`-${expenseItems.unitPrice}`,
+        taxAmount: sql`-${expenseItems.taxAmount}`,
+        lineTotal: sql`-${expenseItems.lineTotal}`,
+      })
+      .where(eq(expenseItems.expenseId, expenseId));
+    await tx
+      .update(expenses)
+      .set({
+        subtotal: sql`-${expenses.subtotal}`,
+        taxAmount: sql`-${expenses.taxAmount}`,
+      })
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, row.orgId)));
+  }
 };

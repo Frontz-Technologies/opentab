@@ -18,8 +18,12 @@ export type AfterLink = (
   tx: Tx,
   row: InboundDocument,
   expenseId: string,
-  /** The user chose the record's values: an edit of the expense does not block. */
-  options?: { allowEdited?: boolean },
+  options?: {
+    /** The user chose the record's values: an edit of the expense does not block. */
+    allowEdited?: boolean;
+    /** The expense takes the record's own lines in place of its current ones. */
+    replaceLines?: boolean;
+  },
 ) => Promise<void>;
 
 /**

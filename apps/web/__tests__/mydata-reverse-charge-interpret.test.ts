@@ -363,21 +363,146 @@ describe("the review gate in matching", () => {
   });
 });
 
+const inputVat = async () => {
+  const { getVatPosition } = await import("@/lib/reports/vat");
+  const position = await getVatPosition(
+    orgId,
+    new Date(Date.UTC(year, 2, 1)),
+    new Date(Date.UTC(year, 2, 31, 23, 59, 59)),
+  );
+  return position.totalInput;
+};
+
+/** A typed expense of 124 (100 + 24% VAT), same supplier and number as the record. */
+const typed124 = () =>
+  seedExpense(db(), orgId, {
+    contactName: "Supplier SA",
+    contactVatNumber: "123456789",
+    supplierInvoiceNumber: "A 0001",
+    expenseDate: `${year}-03-10`,
+  });
+
+const useSource = async () => {
+  const [flag] = await flagRows();
+  const { resolveFlag } = await import("@/lib/documents");
+  const { fillMissingVat } = await import(`${base}/fill-vat`);
+  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
+};
+
 describe("a reconciled record in the other flows", () => {
-  it("Create expense and Use myDATA values read the stored 100", async () => {
-    const mine = await seedMine("90.00");
+  it("Use myDATA values gives 100 with tax 0 and no input VAT, like the built expense", async () => {
+    const mine = await typed124();
     next(reconciled(1));
     await sync();
-    // 90 does not match 100: the sync flags it and drafts nothing.
-    const flags = await flagRows();
-    expect(flags.map((f) => f.kind)).toEqual(["amount_mismatch"]);
-    const { resolveFlag } = await import("@/lib/documents");
-    const { fillMissingVat } = await import(`${base}/fill-vat`);
-    expect(
-      await resolveFlag(orgId, flags[0].id, "use_source", fillMissingVat),
-    ).toMatchObject({ kind: "resolved" });
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
+    expect(await inputVat()).toBe(24);
+
+    expect(await useSource()).toMatchObject({ kind: "resolved" });
     const [e] = await expenseRows();
     expect(e.id).toBe(mine.id);
-    expect(e.total).toBe("100.00");
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "100.00",
+      "0.00",
+      "100.00",
+    ]);
+    const items = await itemsOf(e.id);
+    expect(items).toHaveLength(1);
+    expect([items[0].unitPrice, items[0].taxRate, items[0].taxAmount]).toEqual([
+      "100.00",
+      "0.00",
+      "0.00",
+    ]);
+    expect(await inputVat()).toBe(0);
+  });
+
+  it("Use myDATA values on a foreign 13.1 moves the VAT into the cost", async () => {
+    await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "130.00",
+      subtotal: "130.00",
+    });
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        issuerCountry: "DE",
+        lines: [{ net: "100.00", vat: "24.00" }],
+      }),
+    );
+    await sync();
+    expect(await useSource()).toMatchObject({ kind: "resolved" });
+    const [e] = await expenseRows();
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "124.00",
+      "0.00",
+      "124.00",
+    ]);
+    const items = await itemsOf(e.id);
+    expect(items).toHaveLength(1);
+    expect([items[0].unitPrice, items[0].taxRate]).toEqual(["124.00", "0.00"]);
+    expect(await inputVat()).toBe(0);
+  });
+
+  it("Create expense from the record reads 100 with tax 0", async () => {
+    await seedMine("90.00");
+    next(reconciled(1));
+    await sync();
+    const [flag] = await flagRows();
+    const [row] = await sourceRows();
+    const { createExpenseFromSourceRecord } = await import("@/lib/documents");
+    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+      closeFlagId: flag.id,
+    });
+    expect(result.kind).toBe("created");
+    const created = (await expenseRows()).find((e) => e.total === "100.00");
+    expect(created).toBeDefined();
+    expect([created!.subtotal, created!.taxAmount, created!.total]).toEqual([
+      "100.00",
+      "0.00",
+      "100.00",
+    ]);
+    const items = await itemsOf(created!.id);
+    expect([items[0].unitPrice, items[0].taxAmount]).toEqual([
+      "100.00",
+      "0.00",
+    ]);
+  });
+});
+
+describe("source_gross_amount is the printed gross for every direction", () => {
+  it("a received document keeps its gross apart from the amount with withholding", async () => {
+    m.received.mockResolvedValueOnce(
+      page([
+        invoice(mark(1), {
+          type: "1.1",
+          summary: { totalWithheldAmount: "10.00" },
+        }),
+      ]),
+    );
+    await sync();
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      source: "mydata_received",
+      amount: "134.00",
+      sourceGrossAmount: "124.00",
+    });
+  });
+
+  it("an issued sale keeps its gross", async () => {
+    next(
+      invoice(mark(1), {
+        type: "1.1",
+        summary: { totalWithheldAmount: "10.00" },
+      }),
+    );
+    await sync();
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      source: "mydata_transmitted",
+      amount: "134.00",
+      sourceGrossAmount: "124.00",
+    });
   });
 });

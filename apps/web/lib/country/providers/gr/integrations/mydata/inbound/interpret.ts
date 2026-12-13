@@ -1,28 +1,15 @@
-// Reads a purchase record once, by its document rule, when it arrives: what
-// the document cost, the VAT the buyer accounts for on its own, and whether a
-// person must look at it. The stored columns on the source row come from here,
-// so matching and expense creation never work the amounts out again.
+// Reads one myDATA record once, by its document rule: what the document cost,
+// the VAT the buyer accounts for on its own, and whether a person must look at
+// it. `readAmounts` fills the stored amount columns of the source row from
+// here. In this step the expense builder, "Use myDATA values", the missing-VAT
+// fill and the cards still call `interpretPurchase` on the stored payload; the
+// next step moves those gates to the stored columns.
 
+import { SOURCE_REVIEW_REASON, type SourceReviewReason } from "@/lib/documents";
 import { purchaseVatRule } from "./document-policy";
 import { fromCents, ONE, toCents, ZERO } from "./money-cents";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals } from "./vat-groups";
-
-/** Why a purchase is left to a person. Short codes: they are stored on the row. */
-export const REVIEW_REASON = {
-  /** VAT on lines, and no line marked as the buyer's own calculation. */
-  SUPPLIER_VAT_CHARGED: "supplier_vat_charged",
-  /** The base of the calculation lines is not the base of the other lines. */
-  BASE_DIFFERS: "base_differs",
-  /** The lines do not add up to the summary net and VAT. */
-  TOTALS_DIFFER: "totals_differ",
-  /** The summary gross is not net plus VAT. */
-  GROSS_DIFFERS: "gross_differs",
-  /** Fees, stamp duty, other taxes, deductions or withholding are present. */
-  EXTRA_CHARGES: "extra_charges",
-} as const;
-
-export type ReviewReason = (typeof REVIEW_REASON)[keyof typeof REVIEW_REASON];
 
 /**
  * What a purchase does with its VAT: `book` it as input VAT, move it into the
@@ -43,7 +30,7 @@ export interface PurchaseReading {
   /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT. */
   selfAssessedVat: string | null;
   treatment: PurchaseTreatment;
-  reviewReason: ReviewReason | null;
+  reviewReason: SourceReviewReason | null;
   /** The lines the expense is built from. */
   expenseLines: Line[];
 }
@@ -54,18 +41,22 @@ export interface PurchaseReading {
  */
 const CALCULATION_CATEGORY = "category2_95";
 
+/** What a document cost as printed: the gross plus the withheld part, which is paid to the tax office and does not lower the cost. */
+const printedAmount = (s: ParsedInvoice["invoiceSummary"]) =>
+  fromCents(toCents(s.totalGrossValue) + toCents(s.totalWithheldAmount));
+
 const abs = (v: bigint) => (v < ZERO ? -v : v);
 
 const sumOf = (lines: readonly Line[], pick: (l: Line) => string) =>
   lines.reduce((s, l) => s + toCents(pick(l)), ZERO);
 
 /**
- * A line with VAT where every classification that names a category is the
- * calculation category (at least one). Classifications without a category
- * (the VAT_3xx kind) are ignored.
+ * A line the buyer's own VAT calculation is booked on: every classification
+ * that names a category is the calculation category (at least one), whatever
+ * its VAT. Such a line is information, never cost. Classifications without a
+ * category (the VAT_3xx kind) are ignored.
  */
 function isCalculationLine(line: Line): boolean {
-  if (toCents(line.vatAmount) <= ZERO) return false;
   const categories = line.expensesClassification
     .map((c) => c.classificationCategory)
     .filter((c): c is string => c !== undefined);
@@ -102,43 +93,51 @@ function readReverseCharge(
 ): PurchaseReading {
   const lines = invoice.invoiceDetails;
   const s = invoice.invoiceSummary;
-  const review = (reason: ReviewReason): PurchaseReading => ({
+  const review = (reason: SourceReviewReason): PurchaseReading => ({
     ...asPrinted,
     treatment: "review",
     reviewReason: reason,
   });
 
-  if (!lines.some((l) => toCents(l.vatAmount) > ZERO)) {
+  const calculation = lines.filter(isCalculationLine);
+  const others = lines.filter((l) => !calculation.includes(l));
+
+  if (calculation.length === 0) {
+    if (lines.some((l) => toCents(l.vatAmount) > ZERO)) {
+      return review(SOURCE_REVIEW_REASON.SUPPLIER_VAT_CHARGED);
+    }
     // VAT only in the summary: the lines do not support it.
     return toCents(s.totalVatAmount) > ZERO
-      ? review(REVIEW_REASON.TOTALS_DIFFER)
+      ? review(SOURCE_REVIEW_REASON.TOTALS_DIFFER)
       : { ...asPrinted, treatment: "to_cost" };
   }
 
-  const calculation = lines.filter(isCalculationLine);
-  if (calculation.length === 0) {
-    return review(REVIEW_REASON.SUPPLIER_VAT_CHARGED);
+  if (!checkLineTotals(lines, s).ok) {
+    return review(SOURCE_REVIEW_REASON.TOTALS_DIFFER);
   }
-  const others = lines.filter((l) => !calculation.includes(l));
-
-  if (!checkLineTotals(lines, s).ok) return review(REVIEW_REASON.TOTALS_DIFFER);
-  if (hasExtraCharges(invoice)) return review(REVIEW_REASON.EXTRA_CHARGES);
+  if (hasExtraCharges(invoice)) {
+    return review(SOURCE_REVIEW_REASON.EXTRA_CHARGES);
+  }
   const base = (l: Line) => l.netValue;
-  if (abs(sumOf(calculation, base) - sumOf(others, base)) > ONE) {
-    return review(REVIEW_REASON.BASE_DIFFERS);
+  if (
+    others.length === 0 ||
+    abs(sumOf(calculation, base) - sumOf(others, base)) > ONE
+  ) {
+    return review(SOURCE_REVIEW_REASON.BASE_DIFFERS);
   }
   const gross = toCents(s.totalNetValue) + toCents(s.totalVatAmount);
   if (abs(toCents(s.totalGrossValue) - gross) > ONE) {
-    return review(REVIEW_REASON.GROSS_DIFFERS);
+    return review(SOURCE_REVIEW_REASON.GROSS_DIFFERS);
   }
 
   // The other lines are the cost; their own VAT, if any, is part of it.
+  const selfAssessed = sumOf(calculation, (l) => l.vatAmount);
   return {
     ...asPrinted,
     comparableAmount: fromCents(
       sumOf(others, base) + sumOf(others, (l) => l.vatAmount),
     ),
-    selfAssessedVat: fromCents(sumOf(calculation, (l) => l.vatAmount)),
+    selfAssessedVat: selfAssessed > ZERO ? fromCents(selfAssessed) : null,
     treatment: "to_cost",
     expenseLines: others,
   };
@@ -152,9 +151,7 @@ function readReverseCharge(
 export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
   const s = invoice.invoiceSummary;
   const asPrinted: PurchaseReading = {
-    comparableAmount: fromCents(
-      toCents(s.totalGrossValue) + toCents(s.totalWithheldAmount),
-    ),
+    comparableAmount: printedAmount(s),
     sourceGross: s.totalGrossValue,
     selfAssessedVat: null,
     treatment: "book",
@@ -167,4 +164,51 @@ export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
     return { ...asPrinted, treatment: "to_cost" };
   }
   return asPrinted;
+}
+
+export type MydataDirection = "received" | "transmitted";
+
+/**
+ * True for a transmitted record the business made as buyer (13.x, 14.1-14.4,
+ * 14.30, 16.1 and the credit types): its issuer is the supplier.
+ */
+export function isPurchase(
+  invoice: ParsedInvoice,
+  direction: MydataDirection,
+): boolean {
+  return (
+    direction === "transmitted" &&
+    purchaseVatRule(invoice.invoiceHeader.invoiceType) !== null
+  );
+}
+
+/**
+ * The four amount columns of a source row, for every direction: a purchase is
+ * read by its document rule, any other document as printed.
+ */
+export function readAmounts(
+  invoice: ParsedInvoice,
+  direction: MydataDirection,
+): {
+  amount: string;
+  sourceGrossAmount: string;
+  selfAssessedVat: string | null;
+  reviewReason: SourceReviewReason | null;
+} {
+  if (isPurchase(invoice, direction)) {
+    const reading = interpretPurchase(invoice);
+    return {
+      amount: reading.comparableAmount,
+      sourceGrossAmount: reading.sourceGross,
+      selfAssessedVat: reading.selfAssessedVat,
+      reviewReason: reading.reviewReason,
+    };
+  }
+  const s = invoice.invoiceSummary;
+  return {
+    amount: printedAmount(s),
+    sourceGrossAmount: s.totalGrossValue,
+    selfAssessedVat: null,
+    reviewReason: null,
+  };
 }

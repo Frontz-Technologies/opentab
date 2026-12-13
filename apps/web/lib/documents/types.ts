@@ -18,6 +18,31 @@ export const SOURCE_RECORD_KIND = {
 
 const kinds = Object.values(SOURCE_RECORD_KIND) as [string, ...string[]];
 
+/**
+ * Why a purchase record is left to a person instead of a match. Short codes:
+ * they are stored on the source row.
+ */
+export const SOURCE_REVIEW_REASON = {
+  /** VAT on lines, and no line marked as the buyer's own calculation. */
+  SUPPLIER_VAT_CHARGED: "supplier_vat_charged",
+  /** The base of the calculation lines is not the base of the other lines. */
+  BASE_DIFFERS: "base_differs",
+  /** The lines do not add up to the summary net and VAT. */
+  TOTALS_DIFFER: "totals_differ",
+  /** The summary gross is not net plus VAT. */
+  GROSS_DIFFERS: "gross_differs",
+  /** Fees, stamp duty, other taxes, deductions or withholding are present. */
+  EXTRA_CHARGES: "extra_charges",
+} as const;
+
+export type SourceReviewReason =
+  (typeof SOURCE_REVIEW_REASON)[keyof typeof SOURCE_REVIEW_REASON];
+
+const reviewReasons = Object.values(SOURCE_REVIEW_REASON) as [
+  SourceReviewReason,
+  ...SourceReviewReason[],
+];
+
 /** Largest source file accepted, in bytes (25 MB). */
 export const SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
 
@@ -98,9 +123,7 @@ export const sourceRecordSchema = z.object({
    * Why the record needs a person instead of a match (a short code); null or
    * absent when `amount` is comparable. A record with a reason never links.
    */
-  reviewReason: text(40)
-    .regex(/^[a-z][a-z_]*$/)
-    .nullish(),
+  reviewReason: z.enum(reviewReasons).nullish(),
   currency: z
     .string()
     .regex(/^[A-Za-z]{3}$/)

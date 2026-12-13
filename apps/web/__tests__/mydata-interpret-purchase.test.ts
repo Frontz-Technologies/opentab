@@ -222,3 +222,39 @@ describe("interpretPurchase: other purchase rules", () => {
     expect(() => interpretPurchase(bad)).toThrow();
   });
 });
+
+describe("interpretPurchase: a line classified only category2_95 is never cost", () => {
+  const withCalcLine = (net: string, vat: string) =>
+    withClass(
+      withClass(
+        invoice(MARK, {
+          type: "14.1",
+          lines: [
+            { net: "100.00", vat: "0.00", cat: "7" },
+            { net, vat, cat: "7" },
+          ],
+        }),
+        0,
+        [EXP],
+      ),
+      1,
+      [CALC],
+    );
+
+  it.each([
+    ["VAT 0, same base", "100.00", "0.00", null, "100.00", null],
+    ["VAT 24, same base", "100.00", "24.00", null, "100.00", "24.00"],
+    ["VAT 0, other base", "50.00", "0.00", "base_differs", "200.00", null],
+    ["VAT 12, other base", "50.00", "12.00", "base_differs", "200.00", null],
+  ])("%s", (_name, net, vat, reason, amount, selfAssessed) => {
+    const r = interpretPurchase(withCalcLine(net, vat));
+    expect(r.reviewReason).toBe(reason);
+    expect(r.selfAssessedVat).toBe(selfAssessed);
+    if (reason === null) {
+      expect(r.comparableAmount).toBe(amount);
+      expect(r.expenseLines).toHaveLength(1);
+    } else {
+      expect(r.treatment).toBe("review");
+    }
+  });
+});
