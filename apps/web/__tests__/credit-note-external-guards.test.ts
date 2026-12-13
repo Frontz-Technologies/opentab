@@ -275,9 +275,7 @@ describe("numbering, PDF and submission", () => {
       assignCreditNoteNumberIfMissing(note.id, orgId),
     ).rejects.toThrow("external_credit_note");
     expect((await reload(note.id)).creditNoteNumber).toBeNull();
-    expect(await sequences()).toEqual([
-      expect.objectContaining({ type: "credit_note", nextNumber: 1 }),
-    ]);
+    expect(await sequences()).toHaveLength(0);
   });
 
   it("renders a PDF for a credit note issued here", async () => {

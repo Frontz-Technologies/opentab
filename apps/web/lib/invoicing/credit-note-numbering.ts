@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { creditNotes, invoiceSequences } from "@opentab/db/schema";
+import { creditNotes } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
-import { formatInvoiceNumber } from "@/lib/sequences";
+import { nextSequenceNumbers } from "@/lib/sequences";
 import { assertCreditNoteNotExternal } from "@/lib/invoicing/assert-credit-note-not-external";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -27,16 +27,6 @@ export async function assignCreditNoteNumberIfMissing(
   orgId: string,
   dbInstance: DbOrTx = db,
 ): Promise<string> {
-  // Ensure a sequence row exists. Single upsert against the unique
-  // (orgId, type) index — a SELECT-then-INSERT pair would race when
-  // two concurrent first-time publishes both took the INSERT branch.
-  await dbInstance
-    .insert(invoiceSequences)
-    .values({ orgId, type: "credit_note", prefix: "CN-" })
-    .onConflictDoNothing({
-      target: [invoiceSequences.orgId, invoiceSequences.type],
-    });
-
   return await dbInstance.transaction(async (tx) => {
     const [row] = await tx
       .select({
@@ -60,30 +50,8 @@ export async function assignCreditNoteNumberIfMissing(
       return row.creditNoteNumber;
     }
 
-    const [seq] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.orgId, orgId),
-          eq(invoiceSequences.type, "credit_note"),
-        ),
-      )
-      .for("update");
-
-    const number = formatInvoiceNumber({
-      prefix: seq.prefix,
-      nextNumber: seq.nextNumber,
-      digitCount: seq.digitCount,
-      includeYear: seq.includeYear,
-    });
-
-    await tx
-      .update(invoiceSequences)
-      .set({ nextNumber: seq.nextNumber + 1 })
-      .where(
-        and(eq(invoiceSequences.id, seq.id), eq(invoiceSequences.orgId, orgId)),
-      );
+    // The sequence row is locked after the credit note row, in that order.
+    const [number] = await nextSequenceNumbers(tx, orgId, "credit_note", 1);
 
     await tx
       .update(creditNotes)

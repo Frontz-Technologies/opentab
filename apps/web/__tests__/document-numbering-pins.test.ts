@@ -102,7 +102,8 @@ const SETUPS: Record<SeqType, Setup[]> = {
     {
       name: "pattern set on the sequence row",
       row: { prefix: "CN", pattern: "{prefix}/{counter:3}" },
-      expected: () => ["CN0001", "CN0002"],
+      // Credit notes follow the pattern like invoices and quotes.
+      expected: () => ["CN/001", "CN/002"],
     },
   ],
   quote: [
