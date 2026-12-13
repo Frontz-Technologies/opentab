@@ -15,11 +15,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import {
-  claimDraftAndLink,
-  inOneTransaction,
-  linkAndFill,
-} from "./claim";
+import { claimDraftAndLink, inOneTransaction, linkAndFill } from "./claim";
 import type { AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
