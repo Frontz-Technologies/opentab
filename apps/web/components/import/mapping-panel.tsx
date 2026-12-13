@@ -151,7 +151,7 @@ export function MappingPanel({
                     >
                       {h}
                     </span>
-                    <div className="flex-[2_1_0] flex items-center gap-2 min-w-0">
+                    <div className="flex-[2_1_0] flex flex-wrap items-center gap-2 min-w-0">
                       <Select
                         value={value}
                         onValueChange={(v) =>
@@ -159,7 +159,7 @@ export function MappingPanel({
                         }
                       >
                         <SelectTrigger
-                          className="h-9 w-full"
+                          className="h-9 min-w-32 flex-1"
                           aria-labelledby={labelId}
                           aria-label={t("mapsTo")}
                         >
@@ -187,14 +187,20 @@ export function MappingPanel({
                             {t("ai.autoMatched")}
                           </span>
                         )}
-                      {suggestion && !suggestion.autoApply && (
-                        <span
-                          className="text-xs px-1.5 py-0.5 rounded-full bg-warning/15 text-warning"
-                          title={suggestion.reason}
-                        >
-                          {t("ai.suggests")}
-                        </span>
-                      )}
+                      {suggestion &&
+                        !suggestion.autoApply &&
+                        value !== suggestion.ourField && (
+                          <button
+                            type="button"
+                            className="max-w-full truncate text-xs px-2 py-1 rounded-full bg-warning/15 text-warning hover:bg-warning/25 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                            title={suggestion.reason}
+                            onClick={() => setOne(h, suggestion.ourField)}
+                          >
+                            {t("ai.suggestsField", {
+                              field: suggestion.ourField,
+                            })}
+                          </button>
+                        )}
                     </div>
                   </li>
                 );

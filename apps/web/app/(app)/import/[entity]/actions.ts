@@ -50,7 +50,7 @@ import {
   resolveRates,
 } from "@/lib/import";
 
-import { nextExpenseNumbers, type ExpenseTx } from "@/lib/expenses";
+import { nextSequenceNumbers } from "@/lib/invoicing";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -406,7 +406,7 @@ export async function commitImport(args: CommitArgs) {
         ? {
             column: "expenseNumber",
             next: (tx, count) =>
-              nextExpenseNumbers(orgId, count, tx as ExpenseTx),
+              nextSequenceNumbers(tx, orgId, "expense", count),
           }
         : undefined,
     rowRefusedMessage: t("errorRowRefused"),

@@ -8,7 +8,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { nextExpenseNumbers } from "./expense-numbers";
+import { nextSequenceNumbers } from "@/lib/invoicing";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
@@ -182,7 +182,7 @@ export async function prepareDraftExpense(
     totals,
     currencyCode: resolvedCurrency,
     exchangeRate,
-    expenseNumber: (await nextExpenseNumbers(orgId, 1))[0],
+    expenseNumber: (await nextSequenceNumbers(db, orgId, "expense", 1))[0],
   };
 }
 
