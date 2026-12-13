@@ -147,12 +147,15 @@ export const inboundDocuments = pgTable(
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     amount: numeric("amount", { precision: 12, scale: 2 }),
     // Total as printed on the source record: display and audit, never matching.
+    // Null means not stated (mailbox rows keep their printed total in `amount`).
     sourceGrossAmount: numeric("source_gross_amount", {
       precision: 12,
       scale: 2,
     }),
-    // VAT the buyer accounts for on a reverse-charge purchase, apart from
-    // supplier VAT, in the record's currency.
+    // Self-assessed VAT as stated on the record, unsigned (the sign comes from
+    // `kind`), in the row's `currency`. Null means not stated on the record,
+    // not "no reverse charge": a zero-VAT 14.3/14.4 still self-assesses.
+
     selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
     // Why the record needs a person instead of a match; null when `amount`
     // is comparable.
