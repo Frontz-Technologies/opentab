@@ -164,6 +164,7 @@ async function overwriteWithSourceTotal(
     inboundDocumentId: string | null;
   },
   status: string,
+  userId: string | null,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
@@ -189,7 +190,7 @@ async function overwriteWithSourceTotal(
   const result = await db
     .transaction(async (tx) => {
       if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
-      if (!(await applySourceLines(tx, orgId, expenseId, doc, lines))) {
+      if (!(await applySourceLines(tx, orgId, expenseId, doc, lines, userId))) {
         tx.rollback();
       }
       if (!doc.matchedExpenseId) {
@@ -259,13 +260,15 @@ async function closeAndFill(
  * set an unlinked source row to IGNORED once no other open flag points at
  * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
  * time: an unknown action is `unsupported` and changes nothing; an id that is
- * not a UUID is `not_found`.
+ * not a UUID is `not_found`. `userId` is who chose it, for the audit row of
+ * `use_source`.
  */
 export async function resolveFlag(
   orgId: string,
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
+  userId: string | null = null,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -286,7 +289,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceTotal(orgId, flag, status);
+    return overwriteWithSourceTotal(orgId, flag, status, userId);
   }
 
   if (

@@ -10,6 +10,7 @@ import {
 import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   connectorSyncStates,
   documentFlags,
   expenseItems,
@@ -131,6 +132,8 @@ const expenseRows = () =>
   db().select().from(expenses).where(eq(expenses.orgId, orgId));
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+const activityRows = () =>
+  db().select().from(activities).where(eq(activities.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const itemsOf = (expenseId: string) =>
@@ -650,14 +653,21 @@ describe("the card offers Use myDATA values only where the server accepts it", (
     const rows = await describeExceptions(orgId, await listExceptions(orgId));
     return rows
       .filter((r) => r.flagKind === "amount_mismatch")
-      .map((r) => r.canUseSource);
+      .map((r) => r.sourceChange);
   };
 
-  it("is offered for a reconciled 14.1 and the action then succeeds", async () => {
+  it("is offered for a reconciled 14.1, with what it changes, and the action then succeeds", async () => {
     await seedMine("90.00");
     next(reconciled(1));
     await sync();
-    expect(await offered()).toEqual([true]);
+    expect(await offered()).toEqual([
+      {
+        expenseTotal: "90.00",
+        expenseVat: "0.00",
+        recordTotal: "100.00",
+        recordVat: "0.00",
+      },
+    ]);
     expect(await useSource()).toMatchObject({ kind: "resolved" });
   });
 
@@ -682,7 +692,57 @@ describe("the card offers Use myDATA values only where the server accepts it", (
       ]),
     );
     await sync();
-    expect(await offered()).toEqual([false]);
+    expect(await offered()).toEqual([null]);
     expect(await useSource()).toEqual({ kind: "unsupported" });
+    expect(await activityRows()).toHaveLength(0);
+  });
+});
+
+describe("Use myDATA values leaves a trace and sums in cents", () => {
+  it("writes one audit row with the old lines, the old amounts and the record's id", async () => {
+    const mine = await seedMine("90.00");
+    next(reconciled(1));
+    await sync();
+    expect(await useSource()).toMatchObject({ kind: "resolved" });
+    const [doc] = await sourceRows();
+    const rows = await activityRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      entityType: "expense",
+      entityId: mine.id,
+      type: "expense.lines_replaced",
+    });
+    expect(rows[0].payload).toEqual({
+      inboundDocumentId: doc.id,
+      oldSubtotal: "90.00",
+      oldVat: "0.00",
+      oldTotal: "90.00",
+      oldLines: [
+        {
+          name: "Item",
+          quantity: "1.0000",
+          unitPrice: "100.00",
+          taxRate: "0.00",
+          taxAmount: "24.00",
+          lineTotal: "124.00",
+        },
+      ],
+    });
+  });
+
+  it("rounds a half cent up where binary floats round it down", async () => {
+    const mine = await seedMine("1.00");
+    const { replaceExpenseLines } = await import("@/lib/expenses");
+    // 0.005 x 201.00 is exactly 1.005: 1.01. As floats it is 1.00499...
+    const ok = await replaceExpenseLines(
+      db() as unknown as Parameters<typeof replaceExpenseLines>[0],
+      orgId,
+      mine.id,
+      [{ name: "Fee", quantity: "0.005", unitPrice: "201.00", taxRate: "0" }],
+      "1.01",
+    );
+    expect(ok).toBe(true);
+    const [e] = await expenseRows();
+    expect([e.subtotal, e.taxAmount]).toEqual(["1.01", "0.00"]);
   });
 });

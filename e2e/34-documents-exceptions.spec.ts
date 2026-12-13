@@ -69,6 +69,11 @@ test("use the source values on an amount mismatch", async () => {
   await expect(row.getByText("Yours:")).toBeVisible();
   await expect(row.getByText("Source:")).toBeVisible();
   await row.getByRole("button", { name: "Use myDATA values" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText(/are replaced by the record's lines/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
   await reloadHydrated(page);
   await expect(card(SEEDED.mismatch)).toHaveCount(0);
@@ -77,6 +82,10 @@ test("use the source values on an amount mismatch", async () => {
 test("use-source writes the record's lines: 100, tax 0", async () => {
   await goReady(page, inbox);
   await card(SEEDED.reconciled)
+    .getByRole("button", { name: "Use myDATA values" })
+    .click();
+  await page
+    .getByRole("dialog")
     .getByRole("button", { name: "Use myDATA values" })
     .click();
   await expect(card(SEEDED.reconciled)).toHaveCount(0);

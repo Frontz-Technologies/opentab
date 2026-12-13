@@ -4,10 +4,11 @@ import { activities } from "@opentab/db/schema";
 export { activities };
 export type { Activity, NewActivity } from "@opentab/db/schema";
 
-// Polymorphic entity tag. Invoice, credit_note, import and accountant_package are written today.
+// Polymorphic entity tag. Invoice, credit_note, expense, import and accountant_package are written today.
 export const ENTITY_TYPE = {
   INVOICE: "invoice",
   CREDIT_NOTE: "credit_note",
+  EXPENSE: "expense",
   IMPORT: "import",
   ACCOUNTANT_PACKAGE: "accountant_package",
 } as const;
@@ -43,6 +44,7 @@ export const ACTIVITY_TYPE = {
   SHARE_LOCKED: "accountant_package.share_locked",
   SHARE_REVOKED: "accountant_package.share_revoked",
   MYDATA_BULK_PAID: "mydata.bulk_paid",
+  EXPENSE_LINES_REPLACED: "expense.lines_replaced",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
@@ -52,6 +54,7 @@ export const createActivitySchema = z.object({
   entityType: z.enum([
     ENTITY_TYPE.INVOICE,
     ENTITY_TYPE.CREDIT_NOTE,
+    ENTITY_TYPE.EXPENSE,
     ENTITY_TYPE.IMPORT,
     ENTITY_TYPE.ACCOUNTANT_PACKAGE,
   ]),

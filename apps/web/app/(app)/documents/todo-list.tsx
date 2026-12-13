@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import { formatAmount } from "./format-amount";
+import { formatAmount, formatSourceChange } from "./format-amount";
 import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
@@ -158,7 +158,15 @@ export async function TodoList({
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
-                      canUseSource={row.canUseSource}
+                      useSource={
+                        row.sourceChange
+                          ? formatSourceChange(
+                              row.sourceChange,
+                              row.currency,
+                              numberFormat,
+                            )
+                          : null
+                      }
                       categories={categories}
                     />
                   ) : null}

@@ -1,6 +1,6 @@
 import type { InboundDocument } from "@opentab/db/schema";
 import {
-  draftItemsTotal,
+  draftItemsTotals,
   negateAmount,
   type DraftLineInput,
 } from "@/lib/expenses";
@@ -9,6 +9,8 @@ import {
 export interface SourceValues {
   items: DraftLineInput[];
   total: string;
+  /** The VAT of the lines, signed like `total`. */
+  taxAmount: string;
   credit: boolean;
 }
 
@@ -40,6 +42,13 @@ export function sourceValuesFor(
   const credit = Number(expense.total) < 0;
   if (credit !== (doc.kind === "credit_note")) return null;
   const amount = doc.amount.replace(/^-/, "");
-  if (draftItemsTotal(items) !== Number(amount).toFixed(2)) return null;
-  return { items, total: credit ? negateAmount(amount) : amount, credit };
+  const sums = draftItemsTotals(items);
+  if (sums.total !== Number(amount).toFixed(2)) return null;
+  const sign = (value: string) => (credit ? negateAmount(value) : value);
+  return {
+    items,
+    total: sign(amount),
+    taxAmount: sign(sums.taxAmount),
+    credit,
+  };
 }

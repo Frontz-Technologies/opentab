@@ -16,6 +16,14 @@ import { sourceRecordLines, sourceValuesFor } from "./source-values";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
+/** The expense's current total and VAT, and the ones the record's lines would give it. */
+export interface SourceChange {
+  expenseTotal: string;
+  expenseVat: string;
+  recordTotal: string;
+  recordVat: string;
+}
+
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
   number: string | null;
@@ -34,8 +42,8 @@ export type ExceptionView = ExceptionRow & {
   recordSource: string | null;
   /** The record is a purchase whose VAT a person must decide: amounts are never set from it. */
   needsPerson: boolean;
-  /** "Use myDATA values" would succeed: the record's lines fit the expense. */
-  canUseSource: boolean;
+  /** Set when "Use myDATA values" would succeed: what it would change. */
+  sourceChange: SourceChange | null;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -171,20 +179,28 @@ export async function describeExceptions(
   );
 
   const docsById = new Map(docRows.map((d) => [d.id, d]));
-  const usable = await Promise.all(
+  const changes = await Promise.all(
     rows.map(async (row) => {
       const doc = row.inboundDocumentId
         ? docsById.get(row.inboundDocumentId)
         : undefined;
       const expense = expenseRows.find((e) => e.id === row.expenseId);
-      if (!doc || !expense || row.flagKind !== "amount_mismatch") return false;
+      if (!doc || !expense || row.flagKind !== "amount_mismatch") return null;
       const lines = await sourceRecordLines(doc);
-      return !!lines && sourceValuesFor(doc, expense, lines) !== null;
+      const values = lines && sourceValuesFor(doc, expense, lines);
+      return values
+        ? {
+            expenseTotal: expense.total,
+            expenseVat: expense.taxAmount,
+            recordTotal: values.total,
+            recordVat: values.taxAmount,
+          }
+        : null;
     }),
   );
   return rows.map((row, i) => ({
     ...withDetails(row, byExpense, byInvoice, byDoc),
-    canUseSource: usable[i],
+    sourceChange: changes[i],
   }));
 }
 
@@ -216,7 +232,7 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     needsPerson: doc?.needsPerson ?? false,
-    canUseSource: false,
+    sourceChange: null,
     ...own,
   };
 }

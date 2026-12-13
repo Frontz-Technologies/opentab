@@ -1341,6 +1341,8 @@
     },
     "action": {
       "useSource": "Use myDATA values",
+      "useSourceTitle": "Replace your lines with the myDATA lines?",
+      "useSourceBody": "Your expense: {expenseTotal} total, {expenseVat} VAT. The myDATA record: {recordTotal} total, {recordVat} VAT. The lines you typed are replaced by the record's lines. The old lines are kept in the audit log.",
       "keepMine": "Keep mine",
       "notDuplicate": "Not a duplicate",
       "itIsDuplicate": "It is a duplicate",

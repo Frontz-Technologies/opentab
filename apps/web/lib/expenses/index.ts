@@ -8,7 +8,7 @@
 export {
   createDraftExpense,
   createDraftExpenseInputSchema,
-  draftItemsTotal,
+  draftItemsTotals,
   insertDraftExpense,
   prepareDraftExpense,
   replaceExpenseLines,

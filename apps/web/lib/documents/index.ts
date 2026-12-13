@@ -57,7 +57,7 @@ export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
 export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions, describeGroups } from "./describe-exceptions";
-export type { ExceptionView } from "./describe-exceptions";
+export type { ExceptionView, SourceChange } from "./describe-exceptions";
 export {
   groupExceptions,
   groupKey,

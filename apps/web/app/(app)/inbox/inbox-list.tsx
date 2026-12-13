@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import { formatAmount } from "../documents/format-amount";
+import { formatAmount, formatSourceChange } from "../documents/format-amount";
 import { mismatchLine } from "../documents/todo-list";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
@@ -128,7 +128,15 @@ export async function InboxList({
                 inboundDocumentId={row.inboundDocumentId}
                 draftBlockedBy={row.draftBlockedBy}
                 readState={row.readState}
-                canUseSource={row.canUseSource}
+                useSource={
+                  row.sourceChange
+                    ? formatSourceChange(
+                        row.sourceChange,
+                        row.currency,
+                        numberFormat,
+                      )
+                    : null
+                }
               />
             ) : null}
           </li>

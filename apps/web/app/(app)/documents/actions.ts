@@ -33,7 +33,7 @@ async function authorize() {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   if (session.role === "accountant") return null;
-  return session.org.id;
+  return { orgId: session.org.id, userId: session.user.id };
 }
 
 function refresh() {
@@ -45,16 +45,17 @@ async function settleFlag(
   input: unknown,
   action: FlagAction,
 ): Promise<ActionResult> {
-  const orgId = await authorize();
+  const auth = await authorize();
   const parsed = flagIdSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
-  if (!orgId) return { success: false, error: "forbidden" };
+  if (!auth) return { success: false, error: "forbidden" };
 
   const result = await resolveFlag(
-    orgId,
+    auth.orgId,
     parsed.data.flagId,
     action,
     fillMissingVat,
+    auth.userId,
   );
   refresh();
   switch (result.kind) {
@@ -101,7 +102,7 @@ export async function markFlagDone(flagId: string): Promise<ActionResult> {
 
 /** Records that a zero-VAT expense is correct. */
 export async function markNoVat(expenseId: string): Promise<ActionResult> {
-  const orgId = await authorize();
+  const orgId = (await authorize())?.orgId;
   const parsed = markNoVatSchema.safeParse({ expenseId });
   if (!parsed.success) return { success: false, error: "invalid" };
   if (!orgId) return { success: false, error: "forbidden" };
@@ -119,7 +120,7 @@ async function parseRecordId(
   | { orgId: string; inboundDocumentId: string }
   | Extract<ActionResult, { success: false }>
 > {
-  const orgId = await authorize();
+  const orgId = (await authorize())?.orgId;
   const parsed = sourceRecordIdSchema.safeParse({ inboundDocumentId: input });
   if (!parsed.success) return { success: false, error: "invalid" };
   if (!orgId) return { success: false, error: "forbidden" };
