@@ -443,21 +443,26 @@ describe("findCanonicalMatch", () => {
         taxAmount: "0.00",
         taxRate: "0.00",
       });
-      // Edited, so the link may not fill the record's VAT into it and its 0%
-      // booking cannot stand in for the record's 24.
-      await dbHolder.current
-        .update(expenses)
-        .set({ updatedAt: new Date(Date.now() + 5000) })
-        .where(eq(expenses.id, closer.id));
       const farther = await seedExpense(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000007",
         expenseDate: "2026-02-18",
         total: "119.00",
+        taxAmount: "24.00",
       });
       const doc = await stored(
         orgId,
-        stub("600000007", { amount: "119.00", bookedVat: "24.00" }),
+        stub("600000007", {
+          amount: "119.00",
+          bookedVat: "24.00",
+          rawPayloadJson: {
+            invoiceSummary: {
+              totalNetValue: "100.00",
+              totalVatAmount: "24.00",
+              totalWithheldAmount: "5.00",
+            },
+          },
+        }),
       );
 
       expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
