@@ -81,7 +81,7 @@ test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () 
     await goReady(page, inbox);
     await expect(
       card(SEEDED.vatMismatch).getByText(
-        /VAT: yours .*0\.00.*, source .*24\.00/,
+        /VAT: yours .*0[.,]00.*, source .*24[.,]00/,
       ),
     ).toBeVisible();
     const overflow = await page.evaluate(
