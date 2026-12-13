@@ -74,6 +74,29 @@ test("use the source values on an amount mismatch", async () => {
   await expect(card(SEEDED.mismatch)).toHaveCount(0);
 });
 
+test("use-source writes the record's lines: 100, tax 0", async () => {
+  await goReady(page, inbox);
+  await card(SEEDED.reconciled)
+    .getByRole("button", { name: "Use myDATA values" })
+    .click();
+  await expect(card(SEEDED.reconciled)).toHaveCount(0);
+  await goReady(page, "/expenses");
+  const row = page
+    .locator('[data-testid="expense-row"]:visible')
+    .filter({ hasText: `Supplier ${SEEDED.reconciled}` });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("100.00");
+});
+
+test("use-source is hidden where the record's lines differ from its amount", async () => {
+  await goReady(page, inbox);
+  const row = card(SEEDED.deductions);
+  await expect(row.getByRole("button", { name: "Keep mine" })).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Use myDATA values" }),
+  ).toHaveCount(0);
+});
+
 test("a possible duplicate can be kept as its own expense", async () => {
   await goReady(page, inbox);
   const row = card(SEEDED.duplicate);

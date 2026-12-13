@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash } from "crypto";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -144,7 +145,13 @@ describe("flags on a mail file", () => {
     const expense = await seedExpense(db(), orgId);
     const out = await ingestSourceRecord(
       orgId,
-      sourceRecord({ amount: "104.00" }),
+      sourceRecord({
+        amount: "104.00",
+        rawPayload: invoice("400000000000104", {
+          type: "1.1",
+          lines: [{ net: "104.00", vat: "0.00", cat: "7" }],
+        }),
+      }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
     expect(await resolveFlag(orgId, out.flagIds[0], "use_source")).toEqual({

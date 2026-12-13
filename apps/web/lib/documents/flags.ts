@@ -13,7 +13,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { applySourceLines, applySourceTotal } from "./apply-source";
+import { applySourceLines } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -22,8 +22,9 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import type { AfterLink, RecordLines } from "./missing-vat";
+import { purchaseSupplier } from "./purchase";
+import { sourceRecordLines } from "./source-values";
+import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -151,9 +152,8 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
 
 /**
  * "Use myDATA values": the expense takes the record's lines and total in one
- * step when the source gives lines (`recordLines`); it is `unsupported` when it
- * gives none for this record. A source with no line detail scales the expense
- * to the record's total instead.
+ * step (`sourceRecordLines`). It is `unsupported` when the record gives no
+ * lines, or they do not fit the expense (`sourceValuesFor`): nothing changes.
  */
 async function overwriteWithSourceTotal(
   orgId: string,
@@ -164,8 +164,6 @@ async function overwriteWithSourceTotal(
     inboundDocumentId: string | null;
   },
   status: string,
-  afterLink?: AfterLink,
-  recordLines?: RecordLines,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
@@ -184,30 +182,16 @@ async function overwriteWithSourceTotal(
         eq(inboundDocuments.orgId, orgId),
       ),
     );
-  // Only a document from the tax office may overwrite the amounts: a received
-  // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
-  const fromTaxOffice =
-    doc?.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-    (doc !== undefined && (await purchaseSupplier(doc)) !== null);
-  if (
-    !doc ||
-    !fromTaxOffice ||
-    !doc.amount ||
-    (await purchaseNeedsPerson(doc))
-  ) {
-    return { kind: "unsupported" };
-  }
-
-  const lines = recordLines ? recordLines(doc) : undefined;
-  if (lines === null) return { kind: "unsupported" };
+  // Only a tax office record gives lines; a sale is the user's own.
+  const lines = doc ? await sourceRecordLines(doc) : null;
+  if (!doc || !lines) return { kind: "unsupported" };
 
   const result = await db
     .transaction(async (tx) => {
       if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
-      const applied = lines
-        ? await applySourceLines(tx, orgId, expenseId, doc, lines)
-        : await applySourceTotal(tx, orgId, expenseId, doc);
-      if (!applied) tx.rollback();
+      if (!(await applySourceLines(tx, orgId, expenseId, doc, lines))) {
+        tx.rollback();
+      }
       if (!doc.matchedExpenseId) {
         await linkDocumentToExpense(
           tx,
@@ -217,9 +201,6 @@ async function overwriteWithSourceTotal(
           INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
         );
       }
-      // Without the record's lines the total is the record's now, so the
-      // lines can follow it.
-      if (!lines) await afterLink?.(tx, doc, expenseId, { allowEdited: true });
       return "applied";
     })
     .catch((err: unknown) => {
@@ -267,11 +248,10 @@ async function closeAndFill(
 
 /**
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
- * flags (any other kind is `unsupported`, nothing changes) and sets the expense to the
- * source's lines and total (or, without line detail, scales its items to the
- * source total) and links the source row when it is not linked yet, with
- * method `manual`; it is `unsupported` when the currencies differ or the
- * expense total is zero. `keep` leaves the expense untouched and resolves.
+ * flags (any other kind is `unsupported`, nothing changes) and sets the expense
+ * to the source's lines and total and links the source row when it is not
+ * linked yet, with method `manual`; it is `unsupported` when the record gives
+ * no lines that fit the expense (see `sourceValuesFor`). `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted.
@@ -286,7 +266,6 @@ export async function resolveFlag(
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
-  recordLines?: RecordLines,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -307,13 +286,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceTotal(
-      orgId,
-      flag,
-      status,
-      afterLink,
-      recordLines,
-    );
+    return overwriteWithSourceTotal(orgId, flag, status);
   }
 
   if (

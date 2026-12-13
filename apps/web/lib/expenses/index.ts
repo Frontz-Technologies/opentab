@@ -8,6 +8,7 @@
 export {
   createDraftExpense,
   createDraftExpenseInputSchema,
+  draftItemsTotal,
   insertDraftExpense,
   prepareDraftExpense,
   replaceExpenseLines,
@@ -18,7 +19,7 @@ export type {
   DraftLineInput,
   PreparedDraftExpense,
 } from "./draft-expenses";
-export { negatePreparedExpense } from "./negate-draft";
+export { negateAmount, negatePreparedExpense } from "./negate-draft";
 export { matchSupplier } from "./supplier-matching";
 export {
   storeSourceFile,

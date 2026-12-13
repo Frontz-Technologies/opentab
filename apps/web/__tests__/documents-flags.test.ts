@@ -41,6 +41,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/documents";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 
 describe("document flags", () => {
   let teardown: () => Promise<void>;
@@ -71,6 +72,11 @@ describe("document flags", () => {
         documentNumber: `N${ref}`,
         amount: "150.00",
         currency,
+        // The record's own lines: "Use myDATA values" writes them.
+        rawPayload: invoice(`4000000000${ref.padEnd(5, "0")}`, {
+          type: "1.1",
+          lines: [{ net: "150.00", vat: "0.00", cat: "7" }],
+        }),
       }),
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
@@ -289,55 +295,29 @@ describe("document flags", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
   });
 
-  it("use_source leaves items summing exactly to the new total and VAT", async () => {
+  it("use_source is unsupported when the record's lines do not add up to its amount", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: "NR1",
       contactVatNumber: "123456789",
-      total: "99.99",
-      subtotal: "80.64",
-      taxAmount: "19.35",
     });
-    await dbHolder.current
-      .delete(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    await dbHolder.current.insert(expenseItems).values(
-      [1, 2, 3].map((n) => ({
-        expenseId: expense.id,
-        sortOrder: n,
-        name: `Line ${n}`,
-        unitPrice: "26.88",
-        taxRate: "24.00",
-        taxAmount: "6.45",
-        lineTotal: "33.33",
-      })),
-    );
     const outcome = await ingestSourceRecord(
       orgId,
       sourceRecord({
         externalRef: "ROUND-1",
         documentNumber: "NR1",
         amount: "100.00",
+        rawPayload: invoice("400000000000201", {
+          type: "1.1",
+          lines: [{ net: "124.00", vat: "0.00", cat: "7" }],
+        }),
       }),
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
 
-    await resolveFlag(orgId, outcome.flagIds[0], "use_source");
-
-    const items = await dbHolder.current
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    const cents = (v: string) => Math.round(Number(v) * 100);
-    const [saved] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
-    expect(saved.total).toBe("100.00");
-    expect(items.reduce((sum, i) => sum + cents(i.lineTotal), 0)).toBe(10000);
-    expect(items.reduce((sum, i) => sum + cents(i.taxAmount), 0)).toBe(
-      cents(saved.taxAmount),
-    );
-    expect(cents(saved.subtotal) + cents(saved.taxAmount)).toBe(10000);
+    expect(await resolveFlag(orgId, outcome.flagIds[0], "use_source")).toEqual({
+      kind: "unsupported",
+    });
+    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
   });
 
   it("use_source is unsupported on a possible_duplicate flag and changes nothing", async () => {

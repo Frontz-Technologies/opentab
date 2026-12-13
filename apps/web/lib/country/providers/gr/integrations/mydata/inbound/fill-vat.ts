@@ -20,58 +20,10 @@ import {
 } from "./received-builder";
 
 /**
- * Runs in the transaction of a link, with the expense locked. Does nothing
- * unless the row is a tax office document that reconciles (one that does
- * not is left to a person) and the expense still shows the
- * missing-VAT to-do untouched, in the same currency, and the document's lines
- * add up to the expense's own total. Safe to repeat: once filled, the VAT is
- * no longer missing.
- */
-export const fillMissingVat: AfterLink = async (
-  tx,
-  row,
-  expenseId,
-  options,
-) => {
-  // A transmitted purchase is built with the same per-type VAT rules.
-  if (
-    row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED &&
-    !isPurchaseRecord(row)
-  ) {
-    return;
-  }
-  if (purchaseNeedsPerson(row)) return;
-  const expense = await lockExpenseWithMissingVat(
-    tx,
-    row.orgId,
-    expenseId,
-    options?.allowEdited,
-  );
-  if (!expense) return;
-  if (
-    row.currency &&
-    row.currency.toUpperCase() !== expense.currencyCode.toUpperCase()
-  ) {
-    return;
-  }
-  let items;
-  try {
-    items = receivedExpenseLines(
-      row,
-      payloadAsInvoice(row.rawPayloadJson),
-    ).items;
-  } catch (err) {
-    if (err instanceof BuildError) return;
-    throw err;
-  }
-  await replaceExpenseLines(tx, row.orgId, expenseId, items, expense.total);
-};
-
-/**
- * The expense lines of a tax office record, as the builder makes them, for
- * "Use myDATA values". Null for any other row, for a purchase that needs a
- * person, and when the lines do not add up to the document's own totals: the
- * action is then refused instead of guessed.
+ * The expense lines of a tax office record, as the builder makes them. Null
+ * for any other row, for a purchase that needs a person, and when the lines
+ * do not add up to the document's own totals: nothing is then written from
+ * the record ("Use myDATA values" is refused, the missing-VAT fill is skipped).
  */
 export const recordLines: RecordLines = (row) => {
   if (
@@ -88,4 +40,25 @@ export const recordLines: RecordLines = (row) => {
     if (err instanceof BuildError) return null;
     throw err;
   }
+};
+
+/**
+ * Runs in the transaction of a link, with the expense locked. Does nothing
+ * unless the record gives lines (`recordLines`) and the expense still shows
+ * the missing-VAT to-do untouched, in the same currency, and the lines add up
+ * to the expense's own total. Safe to repeat: once filled, the VAT is no
+ * longer missing.
+ */
+export const fillMissingVat: AfterLink = async (tx, row, expenseId) => {
+  const items = recordLines(row);
+  if (!items) return;
+  const expense = await lockExpenseWithMissingVat(tx, row.orgId, expenseId);
+  if (!expense) return;
+  if (
+    row.currency &&
+    row.currency.toUpperCase() !== expense.currencyCode.toUpperCase()
+  ) {
+    return;
+  }
+  await replaceExpenseLines(tx, row.orgId, expenseId, items, expense.total);
 };

@@ -12,6 +12,7 @@ import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
+import { sourceRecordLines, sourceValuesFor } from "./source-values";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
@@ -33,6 +34,8 @@ export type ExceptionView = ExceptionRow & {
   recordSource: string | null;
   /** The record is a purchase whose VAT a person must decide: amounts are never set from it. */
   needsPerson: boolean;
+  /** "Use myDATA values" would succeed: the record's lines fit the expense. */
+  canUseSource: boolean;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -167,7 +170,22 @@ export async function describeExceptions(
     ]),
   );
 
-  return rows.map((row) => withDetails(row, byExpense, byInvoice, byDoc));
+  const docsById = new Map(docRows.map((d) => [d.id, d]));
+  const usable = await Promise.all(
+    rows.map(async (row) => {
+      const doc = row.inboundDocumentId
+        ? docsById.get(row.inboundDocumentId)
+        : undefined;
+      const expense = expenseRows.find((e) => e.id === row.expenseId);
+      if (!doc || !expense || row.flagKind !== "amount_mismatch") return false;
+      const lines = await sourceRecordLines(doc);
+      return !!lines && sourceValuesFor(doc, expense, lines) !== null;
+    }),
+  );
+  return rows.map((row, i) => ({
+    ...withDetails(row, byExpense, byInvoice, byDoc),
+    canUseSource: usable[i],
+  }));
 }
 
 /** One row with what is known about its expense, invoice or document. */
@@ -198,6 +216,7 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     needsPerson: doc?.needsPerson ?? false,
+    canUseSource: false,
     ...own,
   };
 }

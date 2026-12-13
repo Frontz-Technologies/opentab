@@ -18,8 +18,6 @@ export type AfterLink = (
   tx: Tx,
   row: InboundDocument,
   expenseId: string,
-  /** The user chose the record's values: an edit of the expense does not block. */
-  options?: { allowEdited?: boolean },
 ) => Promise<void>;
 
 /**
@@ -43,16 +41,10 @@ export async function lockExpenseWithMissingVat(
   tx: Tx,
   orgId: string,
   expenseId: string,
-  allowEdited = false,
 ) {
   const expense = await lockExpense(tx, orgId, expenseId);
   if (!expense) return null;
-  if (
-    !allowEdited &&
-    expense.updatedAt.getTime() !== expense.createdAt.getTime()
-  ) {
-    return null;
-  }
+  if (expense.updatedAt.getTime() !== expense.createdAt.getTime()) return null;
   const rates = await tx
     .select({ taxRate: expenseItems.taxRate })
     .from(expenseItems)

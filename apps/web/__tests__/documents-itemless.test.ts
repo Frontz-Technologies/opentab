@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { expenseItems, expenses } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -66,7 +67,7 @@ describe("to-do fixes on an expense without line items", () => {
     return row;
   };
 
-  it("using the source amount scales the header and keeps it consistent", async () => {
+  it("using the source values gives the header and the lines of the record", async () => {
     const e = await imported("ITL1");
     const outcome = await ingestSourceRecord(
       orgId,
@@ -74,6 +75,10 @@ describe("to-do fixes on an expense without line items", () => {
         externalRef: "ITL-1",
         documentNumber: "ITL1",
         amount: "150.00",
+        rawPayload: invoice("400000000000301", {
+          type: "1.1",
+          lines: [{ net: "150.00", vat: "0.00", cat: "7" }],
+        }),
       }),
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
@@ -91,7 +96,7 @@ describe("to-do fixes on an expense without line items", () => {
         .select()
         .from(expenseItems)
         .where(eq(expenseItems.expenseId, e.id)),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
   });
 
   it("is never listed as missing VAT, and cannot be confirmed as no VAT", async () => {

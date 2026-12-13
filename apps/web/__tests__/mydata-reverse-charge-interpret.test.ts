@@ -389,7 +389,7 @@ const useSource = async () => {
   const [flag] = await flagRows();
   const { resolveFlag } = await import("@/lib/documents");
   const { fillMissingVat, recordLines } = await import(`${base}/fill-vat`);
-  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat, recordLines);
+  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
 };
 
 describe("a reconciled record in the other flows", () => {
@@ -640,5 +640,49 @@ describe("source_gross_amount is the printed gross for every direction", () => {
       amount: "134.00",
       sourceGrossAmount: "124.00",
     });
+  });
+});
+
+describe("the card offers Use myDATA values only where the server accepts it", () => {
+  const offered = async () => {
+    const { listExceptions, describeExceptions } =
+      await import("@/lib/documents");
+    const rows = await describeExceptions(orgId, await listExceptions(orgId));
+    return rows
+      .filter((r) => r.flagKind === "amount_mismatch")
+      .map((r) => r.canUseSource);
+  };
+
+  it("is offered for a reconciled 14.1 and the action then succeeds", async () => {
+    await seedMine("90.00");
+    next(reconciled(1));
+    await sync();
+    expect(await offered()).toEqual([true]);
+    expect(await useSource()).toMatchObject({ kind: "resolved" });
+  });
+
+  it("is hidden for a received 1.1 whose lines (124) differ from its amount (119)", async () => {
+    await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "130.00",
+      subtotal: "104.84",
+      taxAmount: "25.16",
+    });
+    m.received.mockResolvedValueOnce(
+      page([
+        invoice(mark(1), {
+          type: "1.1",
+          lines: [{ net: "100.00", vat: "24.00" }],
+          gross: "119.00",
+          summary: { totalDeductionsAmount: "5.00" },
+        }),
+      ]),
+    );
+    await sync();
+    expect(await offered()).toEqual([false]);
+    expect(await useSource()).toEqual({ kind: "unsupported" });
   });
 });
