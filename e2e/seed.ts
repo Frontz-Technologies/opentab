@@ -183,7 +183,7 @@ export async function seedDocuments(email: string): Promise<void> {
     });
 
     const vatMismatch = await expense(
-      "7",
+      "8",
       SEEDED.vatMismatch,
       "124.00",
       "0.00",
