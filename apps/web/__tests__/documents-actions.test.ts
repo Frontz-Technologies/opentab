@@ -11,11 +11,13 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   documentFlags,
   expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
+  users,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
@@ -77,6 +79,9 @@ describe("documents page actions", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "pg-act-a");
     otherOrgId = await seedOrg(ctx.db, "pg-act-b");
+    await ctx.db
+      .insert(users)
+      .values({ id: "u1", email: "u@example.test", name: "U" });
   });
   afterAll(async () => teardown());
   beforeEach(() => asRole("owner"));
@@ -156,12 +161,20 @@ describe("documents page actions", () => {
   });
 
   it("settles a flag once; the second click is not_found", async () => {
-    const { flag } = await seedMismatch();
+    const { flag, expense } = await seedMismatch();
     expect(await applySourceValues(flag.id)).toEqual({ success: true });
     expect(await applySourceValues(flag.id)).toEqual({
       success: false,
       error: "not_found",
     });
+    // One audit row, by the person who clicked.
+    const trace = await dbHolder.current
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, expense.id));
+    expect(trace.map((a) => [a.type, a.userId, a.isSystem])).toEqual([
+      ["expense.lines_replaced", "u1", false],
+    ]);
   });
 
   it("cannot touch another org's flag, expense or record", async () => {
