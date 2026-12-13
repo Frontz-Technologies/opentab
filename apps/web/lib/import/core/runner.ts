@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { getTableColumns, sql } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
@@ -9,6 +11,8 @@ export { oversizedDocumentBlocker } from "./document-limits";
 const log = createLogger("import:runner");
 
 const BATCH_SIZE = 100;
+// Stands in for a row's number until the insert has shown which rows landed.
+const PENDING_NUMBER = "pending-";
 
 export type DbInstance = Db;
 
@@ -30,6 +34,16 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
+  // Gives each row that lands its own number from a sequence, in row order.
+  // Rows skipped as already imported take none. Runs in the same transaction
+  // as the insert, so a refused batch gives its numbers back.
+  numbering?: {
+    column: string;
+    next(
+      exec: Parameters<Parameters<DbInstance["transaction"]>[0]>[0],
+      count: number,
+    ): Promise<string[]>;
+  };
   dbInstance?: DbInstance;
 }
 
@@ -142,11 +156,61 @@ async function retryByDocument(
   return out;
 }
 
+// Returns the function that inserts one batch and gives back the rows that
+// landed. A row that hits the idempotency key (or any unique rule) is skipped,
+// so the returned rows tell the caller the dedup count. With `numbering`,
+// numbers go only to rows that landed: the insert runs with a unique
+// placeholder, then exactly as many numbers as rows came back are taken and
+// set, in row order. A re-import or a repeated row takes none.
+function makeInserter(
+  args: RunImportArgs<any>,
+  db: DbInstance,
+): (vals: Record<string, unknown>[]) => Promise<{ id: string }[]> {
+  const { orgId, table, numbering } = args;
+  const cols = getTableColumns(table) as Record<string, any>;
+  const insertOn = async (
+    exec: unknown,
+    vals: Record<string, unknown>[],
+  ): Promise<{ id: string }[]> =>
+    (await (exec as any)
+      .insert(table)
+      .values(vals)
+      .onConflictDoNothing()
+      .returning({ id: cols.id })) as { id: string }[];
+  if (!numbering) return (vals) => insertOn(db, vals);
+  return (vals) =>
+    db.transaction(async (tx) => {
+      const inserted = await insertOn(
+        tx,
+        vals.map((v) => ({
+          ...v,
+          [numbering.column]: `${PENDING_NUMBER}${randomUUID()}`,
+        })),
+      );
+      const numbers = await numbering.next(tx, inserted.length);
+      if (inserted.length > 0) {
+        // One statement, so the sequence row stays locked only briefly.
+        const pairs = sql.join(
+          inserted.map((row, i) => sql`(${row.id}::uuid, ${numbers[i]}::text)`),
+          sql`, `,
+        );
+        await (tx as any).execute(sql`
+          UPDATE ${table} AS t
+          SET ${sql.identifier(cols[numbering.column].name)} = v.n
+          FROM (VALUES ${pairs}) AS v(id, n)
+          WHERE t.id = v.id AND t.org_id = ${orgId}
+        `);
+      }
+      return inserted;
+    });
+}
+
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
 ): Promise<RunImportResult> {
   const { orgId, rows, skippedByUser, table, buildInsert } = args;
   const db = args.dbInstance ?? prodDb;
+  const insertRows = makeInserter(args, db);
 
   let created = 0;
   let skippedDup = 0;
@@ -198,18 +262,6 @@ export async function runImport<T extends Record<string, unknown>>(
         ...buildInsert(b.row as T),
         importIdempotencyKey: b.idempotencyKey,
       }));
-    // Drizzle's onConflictDoNothing() with no target uses the
-    // table's available unique constraints — the partial unique on
-    // (orgId, importIdempotencyKey) catches duplicates from prior
-    // runs. The `returning()` count tells us how many actually
-    // landed; the difference is the dedup count.
-    const insertRows = async (vals: Record<string, unknown>[]) =>
-      (await (db as any)
-        .insert(table)
-        .values(vals)
-        .onConflictDoNothing()
-        .returning()) as unknown[];
-
     try {
       const values = valuesOf(batch);
       const inserted = await insertRows(values);

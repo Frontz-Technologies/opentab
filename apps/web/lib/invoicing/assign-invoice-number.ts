@@ -3,7 +3,7 @@ import { invoices, invoiceSequences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import { assertNotExternal } from "./assert-not-external";
-import { formatInvoiceNumber } from "./numbering";
+import { formatInvoiceNumber } from "@/lib/sequences";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type DbOrTx = Db | Transaction;
@@ -23,11 +23,6 @@ type DbOrTx = Db | Transaction;
 //
 // dbInstance is parameterised so unit tests can pass a PGlite db.
 //
-// Lives in a separate file (not numbering.ts) because numbering.ts
-// has to stay client-bundlable — settings/numbering/numbering-form.tsx
-// is a client component and imports `renderInvoiceNumberPattern` from
-// numbering.ts. If `db` (and via it, the `postgres` driver's `fs` /
-// `perf_hooks`) leak into numbering.ts, the client bundle breaks.
 export async function assignInvoiceNumberIfMissing(
   invoiceId: string,
   orgId: string,

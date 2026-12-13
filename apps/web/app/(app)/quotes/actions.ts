@@ -14,7 +14,7 @@ import {
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
+import { formatInvoiceNumber } from "@/lib/sequences";
 import {
   assertContactInOrg,
   assertProductsInOrg,
