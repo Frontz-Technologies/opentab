@@ -733,12 +733,12 @@ describe("Use myDATA values leaves a trace and sums in cents", () => {
   it("rounds a half cent up where binary floats round it down", async () => {
     const mine = await seedMine("1.00");
     const { replaceExpenseLines } = await import("@/lib/expenses");
-    // 0.005 x 201.00 is exactly 1.005: 1.01. As floats it is 1.00499...
+    // 1.005 x 1.00 is exactly 1.005: 1.01. As a float it is 1.00499...
     const ok = await replaceExpenseLines(
       db() as unknown as Parameters<typeof replaceExpenseLines>[0],
       orgId,
       mine.id,
-      [{ name: "Fee", quantity: "0.005", unitPrice: "201.00", taxRate: "0" }],
+      [{ name: "Fee", quantity: "1.005", unitPrice: "1.00", taxRate: "0" }],
       "1.01",
     );
     expect(ok).toBe(true);
