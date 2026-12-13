@@ -16,7 +16,6 @@ import {
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import {
-  claimAndLink,
   claimDraftAndLink,
   inOneTransaction,
   linkAndFill,
@@ -429,27 +428,36 @@ export async function settleStoredRow(
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
   // Only when it is the expense this row would make: a draft of a row that
-  // was not read yet has another total.
+  // was not read yet has another total. Like a normal link, it fills or flags
+  // the VAT before adopting: a draft edited to another VAT keeps it, and a
+  // person decides.
   const earlier = await findDraftForRow(db, orgId, row.id);
   if (earlier && isDraftFor(earlier, row)) {
-    const linked = await inOneTransaction(async (tx) =>
-      (await claimAndLink(
-        tx,
-        orgId,
-        row,
-        earlier.id,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      ))
-        ? true
-        : null,
+    const linked = await linkAndFill(
+      orgId,
+      row,
+      earlier.id,
+      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      { afterLink: options.afterLink },
     );
-    if (linked) {
+    if (linked === "linked") {
       return {
         kind: "created",
         inboundDocumentId: row.id,
         expenseId: earlier.id,
       };
     }
+    if (linked === "vat_differs") {
+      // The fill did not give the expense the record's VAT: a person decides.
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        { type: "expense", id: earlier.id },
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+    // "lost": the draft vanished between find and link; match normally.
   }
 
   const match = await findCanonicalMatch(orgId, row.id);
