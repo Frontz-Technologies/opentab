@@ -188,7 +188,7 @@ describe("issued document matches an invoice that exists", () => {
       expenseId: null,
       status: "open",
     });
-    expect(flag.detailJson).toEqual({
+    expect(flag.detailJson).toMatchObject({
       documentAmount: "124.00",
       canonicalAmount: "200.00",
     });

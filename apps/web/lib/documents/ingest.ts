@@ -78,16 +78,16 @@ export async function createFlag(
   orgId: string,
   kind: string,
   target: MatchTarget,
-  doc: { id: string; amount: string },
+  doc: { id: string; amount: string; bookedVat?: string | null },
 ) {
   const isInvoice = target.type === "invoice";
   const [canonical] = isInvoice
     ? await db
-        .select({ total: invoices.total })
+        .select({ total: invoices.total, taxAmount: invoices.taxAmount })
         .from(invoices)
         .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
     : await db
-        .select({ total: expenses.total })
+        .select({ total: expenses.total, taxAmount: expenses.taxAmount })
         .from(expenses)
         .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
   const [flag] = await db
@@ -100,6 +100,8 @@ export async function createFlag(
       detailJson: {
         documentAmount: doc.amount,
         canonicalAmount: canonical?.total ?? null,
+        documentVat: doc.bookedVat ?? null,
+        canonicalVat: canonical?.taxAmount ?? null,
       },
     })
     .returning({ id: documentFlags.id });
@@ -456,6 +458,7 @@ export async function settleStoredRow(
       {
         id: row.id,
         amount: row.amount ?? "0",
+        bookedVat: row.bookedVat,
       },
     );
     return {
@@ -495,7 +498,7 @@ async function settleForReview(
       orgId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       match.target,
-      { id: row.id, amount: row.amount ?? "0" },
+      { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
     );
     return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
   }

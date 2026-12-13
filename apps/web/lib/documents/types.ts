@@ -197,6 +197,9 @@ export type ExceptionKind =
 export type FlagDetail = {
   documentAmount: string | null;
   canonicalAmount: string | null;
+  /** The VAT the source says the document books, and the VAT of the expense; null when not stored. */
+  documentVat: string | null;
+  canonicalVat: string | null;
 };
 
 export type ExceptionRow = {

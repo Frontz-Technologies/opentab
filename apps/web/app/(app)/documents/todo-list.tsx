@@ -2,7 +2,11 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "./format-amount";
-import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import type {
+  ExceptionGroup,
+  ExceptionView,
+  FlagDetail,
+} from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
@@ -18,7 +22,10 @@ type Translate = Awaited<ReturnType<typeof getTranslations>>;
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,
-  flag: { canonicalAmount: string | null; documentAmount: string | null },
+  flag: Pick<
+    FlagDetail,
+    "canonicalAmount" | "documentAmount" | "canonicalVat" | "documentVat"
+  >,
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
   if (!row.expenseId) return t("todo.noExpenseReverseCharge");
@@ -29,9 +36,19 @@ export function mismatchLine(
           amount: formatAmount(value, row.currency, numberFormat),
         })
       : "";
+  const vatDiffers =
+    flag.canonicalVat !== null &&
+    flag.documentVat !== null &&
+    Math.abs(Number(flag.canonicalVat) - Number(flag.documentVat)) >= 0.015;
   return [
     show("yourAmount", flag.canonicalAmount),
     show("sourceAmount", flag.documentAmount),
+    vatDiffers
+      ? t("todo.vatLine", {
+          yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
+          source: formatAmount(flag.documentVat!, row.currency, numberFormat),
+        })
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");

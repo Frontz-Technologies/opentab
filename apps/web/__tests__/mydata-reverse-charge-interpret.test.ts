@@ -512,6 +512,12 @@ describe("a received document books the VAT it states", () => {
     expect((await sourceRows())[0].matchedExpenseId).toBeNull();
     const [flag] = await flagRows();
     expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
+    expect(flag.detailJson).toMatchObject({
+      documentAmount: "124.00",
+      canonicalAmount: "124.00",
+      documentVat: "24.00",
+      canonicalVat: "20.67",
+    });
   });
 
   it("a typed 124 with the same VAT links", async () => {
@@ -536,6 +542,10 @@ describe("Use myDATA values keeps to the VAT the record books", () => {
     next(reconciled(1));
     await sync();
     const [flag] = await flagRows();
+    expect(flag.detailJson).toMatchObject({
+      documentVat: "0.00",
+      canonicalVat: "19.35",
+    });
     const { resolveFlag } = await import("@/lib/documents");
     expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
       kind: "unsupported",

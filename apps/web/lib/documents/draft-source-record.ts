@@ -252,7 +252,11 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
-      { id: row.id, amount: d.record.amount },
+      {
+        id: row.id,
+        amount: d.record.amount,
+        bookedVat: row.bookedVat,
+      },
     );
     return { kind: "unsupported", reason: "duplicate_found" };
   }

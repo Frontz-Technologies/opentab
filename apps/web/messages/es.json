@@ -1326,7 +1326,7 @@
         "issued_missing_pdf": "No se ha guardado ningún archivo para este documento emitido.",
         "received_missing_pdf": "No se ha guardado ningún archivo para este documento recibido.",
         "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
-        "amount_mismatch": "El origen muestra un total diferente al de tu registro.",
+        "amount_mismatch": "El origen muestra un total o IVA diferente al de tu registro.",
         "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
         "other_flag": "Abre el documento para revisarlo.",
         "number_conflict": "Dos documentos llevan el mismo número.",
@@ -1335,6 +1335,7 @@
       "sourceAmount": "Origen: {amount}",
       "noExpenseReverseCharge": "No se creó ningún gasto: el IVA de un documento con inversión del sujeto pasivo no se registra.",
       "reverseChargeVat": "El IVA de un documento con inversión del sujeto pasivo no se registra. Revisa el IVA de tu gasto.",
+      "vatLine": "IVA: el tuyo {yours}, origen {source}",
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."

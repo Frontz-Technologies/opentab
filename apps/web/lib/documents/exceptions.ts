@@ -54,11 +54,14 @@ function row(
 
 function flagDetail(detail: unknown): FlagDetail | null {
   if (!detail || typeof detail !== "object") return null;
-  const { documentAmount, canonicalAmount } = detail as Record<string, unknown>;
+  const { documentAmount, canonicalAmount, documentVat, canonicalVat } =
+    detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   return {
     documentAmount: amount(documentAmount),
     canonicalAmount: amount(canonicalAmount),
+    documentVat: amount(documentVat),
+    canonicalVat: amount(canonicalVat),
   };
 }
 
