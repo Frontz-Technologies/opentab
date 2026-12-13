@@ -242,6 +242,7 @@ describe("an invoice that exists already is linked, never made twice", () => {
       invoiceNumber: "A-0011",
       contactVatNumber: "EL987654321",
       total: "124.00",
+      taxAmount: "24.00",
       importIdempotencyKey: "csv-key-11",
     });
     nextIssued(issued(11));
