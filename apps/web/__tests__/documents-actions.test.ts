@@ -1,4 +1,3 @@
-import { invoice } from "./helpers/mydata-sync-fixtures";
 import {
   describe,
   it,
@@ -94,11 +93,6 @@ describe("documents page actions", () => {
         amount: "130.00",
         currency: "EUR",
         issueDate: "2026-03-10",
-        // The record's own lines: "Use myDATA values" writes them.
-        rawPayloadJson: invoice("400000000000001", {
-          type: "1.1",
-          lines: [{ net: "104.84", vat: "25.16" }],
-        }),
       })
       .returning();
     const [flag] = await dbHolder.current

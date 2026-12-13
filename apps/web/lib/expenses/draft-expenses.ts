@@ -18,7 +18,6 @@ import {
 } from "@/lib/currency";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { createExpenseSchema } from "@/lib/entities";
-import { negateAmount } from "./negate-draft";
 import {
   moneyString,
   quantityString,
@@ -337,27 +336,19 @@ export async function createDraftExpense(
   return { expense };
 }
 
-/** A line as the draft input takes it: positive amounts, the sign is given apart. */
-export type DraftLineInput = z.input<typeof draftExpenseItemSchema>;
-
 /**
  * Replaces the lines of an existing expense with `items`, computed as for a
  * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
  * never changes: when the lines do not add up to `expectedTotal` it returns
- * false and changes nothing. With `credit` the lines are written as a credit
- * (every amount negated, as `negatePreparedExpense` does for a new draft) and
- * `expectedTotal` is the negative total. The caller holds the expense lock.
+ * false and changes nothing. The caller holds the expense lock.
  */
 export async function replaceExpenseLines(
   tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
   orgId: string,
   expenseId: string,
-  items: DraftLineInput[],
+  items: z.input<typeof draftExpenseItemSchema>[],
   expectedTotal: string,
-  options: { credit?: boolean } = {},
 ): Promise<boolean> {
-  const sign = (amount: string) =>
-    options.credit ? negateAmount(amount) : amount;
   const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
   const lines = parsed.map((item) => draftLine(item, false));
   const subtotal = round2(
@@ -366,7 +357,7 @@ export async function replaceExpenseLines(
   const taxAmount = round2(
     lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
   );
-  const total = sign(round2(subtotal + taxAmount).toFixed(2));
+  const total = round2(subtotal + taxAmount).toFixed(2);
   if (total !== round2(Number(expectedTotal)).toFixed(2)) return false;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
@@ -377,17 +368,17 @@ export async function replaceExpenseLines(
       name: item.name,
       description: item.description || null,
       quantity: item.quantity,
-      unitPrice: sign(item.unitPrice),
+      unitPrice: item.unitPrice,
       taxRate: item.taxRate,
-      taxAmount: sign(lines[index].taxAmount),
-      lineTotal: sign(lines[index].lineTotal),
+      taxAmount: lines[index].taxAmount,
+      lineTotal: lines[index].lineTotal,
     });
   }
   await tx
     .update(expenses)
     .set({
-      subtotal: sign(subtotal.toFixed(2)),
-      taxAmount: sign(taxAmount.toFixed(2)),
+      subtotal: subtotal.toFixed(2),
+      taxAmount: taxAmount.toFixed(2),
       usesInclusiveTax: false,
       updatedAt: new Date(),
     })

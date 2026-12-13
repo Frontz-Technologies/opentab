@@ -36,7 +36,7 @@ export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export { lockExpenseWithMissingVat } from "./missing-vat";
-export type { AfterLink, RecordLines } from "./missing-vat";
+export type { AfterLink } from "./missing-vat";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";

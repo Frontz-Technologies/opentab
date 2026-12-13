@@ -366,16 +366,6 @@ describe("the review gate in matching", () => {
   });
 });
 
-const inputVat = async () => {
-  const { getVatPosition } = await import("@/lib/reports/vat");
-  const position = await getVatPosition(
-    orgId,
-    new Date(Date.UTC(year, 2, 1)),
-    new Date(Date.UTC(year, 2, 31, 23, 59, 59)),
-  );
-  return position.totalInput;
-};
-
 /** A typed expense of 124 (100 + 24% VAT), same supplier and number as the record. */
 const typed124 = () =>
   seedExpense(db(), orgId, {
@@ -385,69 +375,7 @@ const typed124 = () =>
     expenseDate: `${year}-03-10`,
   });
 
-const useSource = async () => {
-  const [flag] = await flagRows();
-  const { resolveFlag } = await import("@/lib/documents");
-  const { fillMissingVat, recordLines } = await import(`${base}/fill-vat`);
-  return resolveFlag(orgId, flag.id, "use_source", fillMissingVat, recordLines);
-};
-
 describe("a reconciled record in the other flows", () => {
-  it("Use myDATA values gives 100 with tax 0 and no input VAT, like the built expense", async () => {
-    const mine = await typed124();
-    next(reconciled(1));
-    await sync();
-    expect((await flagRows()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
-    expect(await inputVat()).toBe(24);
-
-    expect(await useSource()).toMatchObject({ kind: "resolved" });
-    const [e] = await expenseRows();
-    expect(e.id).toBe(mine.id);
-    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
-      "100.00",
-      "0.00",
-      "100.00",
-    ]);
-    const items = await itemsOf(e.id);
-    expect(items).toHaveLength(1);
-    expect([items[0].unitPrice, items[0].taxRate, items[0].taxAmount]).toEqual([
-      "100.00",
-      "0.00",
-      "0.00",
-    ]);
-    expect(await inputVat()).toBe(0);
-  });
-
-  it("Use myDATA values on a foreign 13.1 moves the VAT into the cost", async () => {
-    await seedExpense(db(), orgId, {
-      contactName: "Supplier SA",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "A 0001",
-      expenseDate: `${year}-03-10`,
-      total: "130.00",
-      subtotal: "130.00",
-    });
-    next(
-      invoice(mark(1), {
-        type: "13.1",
-        issuerCountry: "DE",
-        lines: [{ net: "100.00", vat: "24.00" }],
-      }),
-    );
-    await sync();
-    expect(await useSource()).toMatchObject({ kind: "resolved" });
-    const [e] = await expenseRows();
-    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
-      "124.00",
-      "0.00",
-      "124.00",
-    ]);
-    const items = await itemsOf(e.id);
-    expect(items).toHaveLength(1);
-    expect([items[0].unitPrice, items[0].taxRate]).toEqual(["124.00", "0.00"]);
-    expect(await inputVat()).toBe(0);
-  });
-
   it("Create expense from the record reads 100 with tax 0", async () => {
     await seedMine("90.00");
     next(reconciled(1));
@@ -471,95 +399,6 @@ describe("a reconciled record in the other flows", () => {
       "100.00",
       "0.00",
     ]);
-  });
-});
-
-describe("Use myDATA values never keeps scaled VAT", () => {
-  const typed130 = () =>
-    seedExpense(db(), orgId, {
-      contactName: "Supplier SA",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "A 0001",
-      expenseDate: `${year}-03-10`,
-      total: "130.00",
-      subtotal: "104.84",
-      taxAmount: "25.16",
-    });
-
-  it("a foreign 13.1 with a deduction is unsupported, never scaled VAT", async () => {
-    await typed130();
-    next(
-      invoice(mark(1), {
-        type: "13.1",
-        issuerCountry: "DE",
-        lines: [{ net: "100.00", vat: "24.00" }],
-        gross: "119.00",
-        summary: { totalDeductionsAmount: "5.00" },
-      }),
-    );
-    await sync();
-    expect(await useSource()).toEqual({ kind: "unsupported" });
-    const [e] = await expenseRows();
-    expect([e.taxAmount, e.total]).toEqual(["25.16", "130.00"]);
-  });
-
-  it("a 13.1 whose lines do not add up is unsupported and changes nothing", async () => {
-    await typed130();
-    next(
-      invoice(mark(1), {
-        type: "13.1",
-        issuerCountry: "DE",
-        lines: [{ net: "100.00", vat: "24.00" }],
-        net: "90.00",
-      }),
-    );
-    await sync();
-    expect(await useSource()).toEqual({ kind: "unsupported" });
-    const [e] = await expenseRows();
-    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
-      "104.84",
-      "25.16",
-      "130.00",
-    ]);
-    expect((await flagRows())[0].status).toBe("open");
-  });
-
-  it("a 14.31 credit note ends negative with tax 0", async () => {
-    const mine = await seedExpense(db(), orgId, {
-      contactName: "Supplier SA",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "A 0001",
-      expenseDate: `${year}-03-10`,
-      total: "-130.00",
-      subtotal: "-104.84",
-      taxAmount: "-25.16",
-    });
-    next(reconciled(1, { type: "14.31" }));
-    await sync();
-    const [row] = await sourceRows();
-    const { raiseAmountMismatch } = await import("@/lib/documents");
-    await db().transaction((tx) =>
-      raiseAmountMismatch(tx as never, orgId, {
-        expenseId: mine.id,
-        inboundDocumentId: row.id,
-        documentAmount: "-100.00",
-        canonicalAmount: "-130.00",
-      }),
-    );
-    expect(await useSource()).toMatchObject({ kind: "resolved" });
-    const [e] = await expenseRows();
-    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
-      "-100.00",
-      "0.00",
-      "-100.00",
-    ]);
-    const items = await itemsOf(e.id);
-    expect(items).toHaveLength(1);
-    expect([
-      items[0].unitPrice,
-      items[0].taxAmount,
-      items[0].lineTotal,
-    ]).toEqual(["-100.00", "0.00", "-100.00"]);
   });
 });
 
