@@ -186,7 +186,8 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         // 5000-row batch can't trip the unique (org_id, expense_number)
         // index. A Date.now() + 5-char base36 default is not safe at
         // this batch size.
-        expenseNumber: row.expenseNumber ?? `IMPORT-${randomUUID()}`,
+        expenseNumber: `IMPORT-${randomUUID()}`,
+        supplierInvoiceNumber: row.supplierInvoiceNumber ?? null,
         source: "import",
         description: row.notes ?? null,
       });

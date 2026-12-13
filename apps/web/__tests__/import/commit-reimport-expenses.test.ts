@@ -173,23 +173,34 @@ describe("commitImport: re-import, category and exchange rate", () => {
       await dbHolder.current
         .select()
         .from(expenses)
-        .where(and(eq(expenses.orgId, orgId), eq(expenses.expenseNumber, n)))
+        .where(
+          and(eq(expenses.orgId, orgId), eq(expenses.supplierInvoiceNumber, n)),
+        )
     )[0];
+
+  it("stores the CSV number as the supplier's invoice number and generates ours", async () => {
+    await commit("expenses", [
+      expenseRow({ supplierInvoiceNumber: "SUP-77", supplierName: "Acme" }),
+    ]);
+    const row = await expenseByNumber("SUP-77");
+    expect(row.supplierInvoiceNumber).toBe("SUP-77");
+    expect(row.expenseNumber).toMatch(/^IMPORT-/);
+  });
 
   it("keeps the category column, by code or by name", async () => {
     await commit("expenses", [
       expenseRow({
-        expenseNumber: "X-CAT-1",
+        supplierInvoiceNumber: "X-CAT-1",
         categoryCode: "travel",
         categoryName: "",
       }),
       expenseRow({
-        expenseNumber: "X-CAT-2",
+        supplierInvoiceNumber: "X-CAT-2",
         categoryCode: "",
         categoryName: "Travel",
       }),
       expenseRow({
-        expenseNumber: "X-CAT-3",
+        supplierInvoiceNumber: "X-CAT-3",
         categoryCode: "",
         categoryName: "Nowhere",
       }),
@@ -201,8 +212,8 @@ describe("commitImport: re-import, category and exchange rate", () => {
 
   it("stores the exchange rate of a foreign-currency expense", async () => {
     await commit("expenses", [
-      expenseRow({ expenseNumber: "X-FX-1", currencyCode: "USD" }),
-      expenseRow({ expenseNumber: "X-FX-2", currencyCode: "EUR" }),
+      expenseRow({ supplierInvoiceNumber: "X-FX-1", currencyCode: "USD" }),
+      expenseRow({ supplierInvoiceNumber: "X-FX-2", currencyCode: "EUR" }),
     ]);
     expect((await expenseByNumber("X-FX-1")).exchangeRate).toBe("0.920000");
     expect((await expenseByNumber("X-FX-2")).exchangeRate).toBe("1.000000");
@@ -210,7 +221,7 @@ describe("commitImport: re-import, category and exchange rate", () => {
 
   it("blocks a row whose currency has no rate instead of storing rate 1", async () => {
     const result = await commit("expenses", [
-      expenseRow({ expenseNumber: "X-FX-3", currencyCode: "XYZ" }),
+      expenseRow({ supplierInvoiceNumber: "X-FX-3", currencyCode: "XYZ" }),
     ]);
     expect(result).toMatchObject({ created: 0, failed: 1 });
     expect(await expenseByNumber("X-FX-3")).toBeUndefined();
@@ -219,7 +230,7 @@ describe("commitImport: re-import, category and exchange rate", () => {
   it("keeps the whole row in the error file when its rate is missing", async () => {
     const result = await commit("expenses", [
       expenseRow({
-        expenseNumber: "X-FX-4",
+        supplierInvoiceNumber: "X-FX-4",
         currencyCode: "XYZ",
         taxAmount: "24.00",
         supplierName: "Supplier SA",
@@ -233,16 +244,28 @@ describe("commitImport: re-import, category and exchange rate", () => {
 
   it("saves net = total - tax when the file has no net column", async () => {
     const result = await commit("expenses", [
-      expenseRow({ expenseNumber: "X-NET-1", total: "124", taxAmount: "24" }),
-      expenseRow({ expenseNumber: "X-NET-2", total: "50.00", taxAmount: "" }),
-      expenseRow({ expenseNumber: "X-NET-4", total: "24", taxAmount: "124" }),
+      expenseRow({
+        supplierInvoiceNumber: "X-NET-1",
+        total: "124",
+        taxAmount: "24",
+      }),
+      expenseRow({
+        supplierInvoiceNumber: "X-NET-2",
+        total: "50.00",
+        taxAmount: "",
+      }),
+      expenseRow({
+        supplierInvoiceNumber: "X-NET-4",
+        total: "24",
+        taxAmount: "124",
+      }),
     ]);
     expect(result).toMatchObject({ created: 2, failed: 1 });
     // A second file, because `commit` takes its columns from the first row
     // and this row needs a net column.
     await commit("expenses", [
       expenseRow({
-        expenseNumber: "X-NET-3",
+        supplierInvoiceNumber: "X-NET-3",
         total: "124",
         taxAmount: "24",
         subtotal: "99.00",
@@ -277,7 +300,10 @@ describe("commitImport: re-import, category and exchange rate", () => {
       role: "owner",
     });
     await commit("expenses", [
-      expenseRow({ expenseNumber: "X-USD-1", categoryCode: "gr_travel" }),
+      expenseRow({
+        supplierInvoiceNumber: "X-USD-1",
+        categoryCode: "gr_travel",
+      }),
     ]);
     const [row] = await dbHolder.current
       .select()
