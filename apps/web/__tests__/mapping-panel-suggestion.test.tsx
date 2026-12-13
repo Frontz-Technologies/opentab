@@ -57,6 +57,17 @@ describe("MappingPanel suggest-only chip", () => {
 
   it("is gone once the column is mapped to the suggested field", () => {
     renderPanel({ "Invoice no": "supplierInvoiceNumber", Total: "total" });
-    expect(screen.queryByText(/ai\.suggestsField/)).toBeNull();
+    expect(screen.queryByText(/^ai\.suggests/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^ai\.suggests/ })).toBeNull();
+  });
+
+  it("moves focus to the column's dropdown after applying", () => {
+    renderPanel({ "Invoice no": null, Total: "total" });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "ai.suggestsField:supplierInvoiceNumber",
+      }),
+    );
+    expect(document.activeElement).toBe(screen.getAllByRole("combobox")[0]);
   });
 });

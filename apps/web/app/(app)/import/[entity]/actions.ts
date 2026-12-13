@@ -50,7 +50,7 @@ import {
   resolveRates,
 } from "@/lib/import";
 
-import { nextSequenceNumbers } from "@/lib/invoicing";
+import { nextSequenceNumbers } from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import type { RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";

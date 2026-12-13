@@ -29,6 +29,7 @@ const STRICT_LIB_MODULES = [
   "mcp",
   "document-fetch",
   "dashboard-widgets",
+  "sequences",
 ];
 
 const eslintConfig = [

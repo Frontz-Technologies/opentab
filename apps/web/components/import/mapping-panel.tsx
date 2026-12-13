@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import {
@@ -59,6 +59,7 @@ export function MappingPanel({
 }: MappingPanelProps) {
   const t = useTranslations("import");
   const [open, setOpen] = useState(true);
+  const triggerRefs = useRef<Record<string, HTMLElement | null>>({});
   const mappedCount = Object.values(mapping).filter(Boolean).length;
   const requiredFieldNames = fields
     .filter((f) => f.required)
@@ -144,14 +145,14 @@ export function MappingPanel({
                 const value = mapping[h] ?? SKIP_VALUE;
                 const labelId = `map-label-${h}`;
                 return (
-                  <li key={h} className="flex items-center gap-2">
+                  <li key={h} className="flex flex-wrap items-center gap-2">
                     <span
                       id={labelId}
                       className="font-mono text-xs text-on-surface flex-[3_1_0] min-w-0 truncate"
                     >
                       {h}
                     </span>
-                    <div className="flex-[2_1_0] flex flex-wrap items-center gap-2 min-w-0">
+                    <div className="flex-[2_1_0] flex items-center gap-2 min-w-0">
                       <Select
                         value={value}
                         onValueChange={(v) =>
@@ -159,7 +160,10 @@ export function MappingPanel({
                         }
                       >
                         <SelectTrigger
-                          className="h-9 min-w-32 flex-1"
+                          ref={(el) => {
+                            triggerRefs.current[h] = el;
+                          }}
+                          className="h-9 w-full"
                           aria-labelledby={labelId}
                           aria-label={t("mapsTo")}
                         >
@@ -187,21 +191,25 @@ export function MappingPanel({
                             {t("ai.autoMatched")}
                           </span>
                         )}
-                      {suggestion &&
-                        !suggestion.autoApply &&
-                        value !== suggestion.ourField && (
-                          <button
-                            type="button"
-                            className="max-w-full truncate text-xs px-2 py-1 rounded-full bg-warning/15 text-warning hover:bg-warning/25 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                            title={suggestion.reason}
-                            onClick={() => setOne(h, suggestion.ourField)}
-                          >
-                            {t("ai.suggestsField", {
-                              field: suggestion.ourField,
-                            })}
-                          </button>
-                        )}
                     </div>
+                    {suggestion &&
+                      !suggestion.autoApply &&
+                      value !== suggestion.ourField && (
+                        <button
+                          type="button"
+                          className="basis-full whitespace-normal text-left text-xs px-2 py-1 rounded-lg bg-warning/15 text-warning hover:bg-warning/25 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                          title={suggestion.reason}
+                          onClick={() => {
+                            setOne(h, suggestion.ourField);
+                            // The chip unmounts: keep the keyboard on this row.
+                            triggerRefs.current[h]?.focus();
+                          }}
+                        >
+                          {t("ai.suggestsField", {
+                            field: suggestion.ourField,
+                          })}
+                        </button>
+                      )}
                   </li>
                 );
               })}

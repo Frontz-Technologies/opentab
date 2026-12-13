@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { eq, and } from "drizzle-orm";
 import { organisations, invoiceSequences } from "@opentab/db/schema";
-import { nextSequenceNumbers } from "../lib/invoicing/sequence-numbers";
+import { nextSequenceNumbers } from "../lib/sequences";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 

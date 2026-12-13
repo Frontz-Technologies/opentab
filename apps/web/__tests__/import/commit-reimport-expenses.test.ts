@@ -146,6 +146,28 @@ describe("commitImport: re-import, category and exchange rate", () => {
     expect(header.subtotal).toBe("125.00");
   });
 
+  it("skips an invoice whose number is already on a typed invoice instead of refusing it", async () => {
+    const [contact] = await dbHolder.current
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    await dbHolder.current.insert(invoices).values({
+      orgId,
+      contactId: contact.id,
+      contactName: "Acme Co",
+      invoiceNumber: "TYPED-1",
+      issueDate: "2026-04-25",
+    });
+
+    const result = await commit(
+      "invoices",
+      lineRows({ invoiceNumber: "TYPED-1" }),
+    );
+
+    expect(result).toMatchObject({ created: 0, failed: 0 });
+    expect((result as { skippedDup: number }).skippedDup).toBeGreaterThan(0);
+  });
+
   it("importing the same credit-note file twice keeps two lines and the same VAT", async () => {
     const rows = lineRows({ creditNoteNumber: "CN-R1", reason: "return" });
     await commit("credit-notes", rows);

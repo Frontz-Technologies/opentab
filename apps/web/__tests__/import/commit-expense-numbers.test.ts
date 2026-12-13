@@ -34,7 +34,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   storeImportTempFile: async () => "test-key",
 }));
 
-import { nextSequenceNumbers } from "@/lib/invoicing";
+import { nextSequenceNumbers } from "@/lib/sequences";
 import { commitImport } from "../../app/(app)/import/[entity]/actions";
 
 async function commit(rows: Record<string, string>[]) {

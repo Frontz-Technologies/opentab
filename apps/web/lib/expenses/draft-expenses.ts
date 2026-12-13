@@ -8,7 +8,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { nextSequenceNumbers } from "@/lib/invoicing/sequence-numbers";
+import { nextSequenceNumbers } from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {

@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { invoiceSequences } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { formatInvoiceNumber } from "./numbering";
+import { formatInvoiceNumber } from "./number-format";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 

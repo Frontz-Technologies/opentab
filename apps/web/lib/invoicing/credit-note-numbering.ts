@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { creditNotes, invoiceSequences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
+import { formatInvoiceNumber } from "@/lib/sequences";
 import { assertCreditNoteNotExternal } from "@/lib/invoicing/assert-credit-note-not-external";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];

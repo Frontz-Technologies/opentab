@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { getTableColumns, sql } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
@@ -157,7 +157,7 @@ async function retryByDocument(
 }
 
 // Returns the function that inserts one batch and gives back the rows that
-// landed. A row whose (orgId, importIdempotencyKey) already exists is skipped,
+// landed. A row that hits the idempotency key (or any unique rule) is skipped,
 // so the returned rows tell the caller the dedup count. With `numbering`,
 // numbers go only to rows that landed: the insert runs with a unique
 // placeholder, then exactly as many numbers as rows came back are taken and
@@ -175,10 +175,7 @@ function makeInserter(
     (await (exec as any)
       .insert(table)
       .values(vals)
-      .onConflictDoNothing({
-        target: [cols.orgId, cols.importIdempotencyKey],
-        where: sql`${cols.importIdempotencyKey} IS NOT NULL`,
-      })
+      .onConflictDoNothing()
       .returning({ id: cols.id })) as { id: string }[];
   if (!numbering) return (vals) => insertOn(db, vals);
   return (vals) =>
@@ -191,11 +188,18 @@ function makeInserter(
         })),
       );
       const numbers = await numbering.next(tx, inserted.length);
-      for (const [i, row] of inserted.entries()) {
-        await (tx as any)
-          .update(table)
-          .set({ [numbering.column]: numbers[i] })
-          .where(and(eq(cols.orgId, orgId), eq(cols.id, row.id)));
+      if (inserted.length > 0) {
+        // One statement, so the sequence row stays locked only briefly.
+        const pairs = sql.join(
+          inserted.map((row, i) => sql`(${row.id}::uuid, ${numbers[i]}::text)`),
+          sql`, `,
+        );
+        await (tx as any).execute(sql`
+          UPDATE ${table} AS t
+          SET ${sql.identifier(cols[numbering.column].name)} = v.n
+          FROM (VALUES ${pairs}) AS v(id, n)
+          WHERE t.id = v.id AND t.org_id = ${orgId}
+        `);
       }
       return inserted;
     });
