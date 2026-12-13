@@ -303,6 +303,20 @@ export async function findCanonicalMatch(
   // A credit note reverses an invoice; it is never the invoice itself.
   if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { kind: "none" };
 
+  const match = await matchRecord(orgId, record, options);
+  // The one review gate: a record that needs a person never links. What it
+  // matched stays as a candidate for the person to look at.
+  return record.reviewReason !== null && match.kind === "linked"
+    ? { kind: "possible_duplicate", target: match.target }
+    : match;
+}
+
+/** The matching rules for one stored record (see `findCanonicalMatch`). */
+async function matchRecord(
+  orgId: string,
+  record: InboundDocument,
+  options: { amount?: string | null; amountUnknown?: boolean },
+): Promise<CanonicalMatch> {
   const [submission] = await db
     .select({ invoiceId: countryIntegrationSubmissions.invoiceId })
     .from(countryIntegrationSubmissions)

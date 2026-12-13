@@ -32,7 +32,7 @@ import {
   type MatchTarget,
 } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
+import { purchaseSupplier } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
 import {
   SOURCE_RECORD_KIND,
@@ -131,6 +131,9 @@ async function insertRow(
         : null,
       counterpartyName: record.counterpartyName ?? null,
       amount: record.amount,
+      sourceGrossAmount: record.sourceGrossAmount ?? null,
+      selfAssessedVat: record.selfAssessedVat ?? null,
+      reviewReason: record.reviewReason ?? null,
       currency: record.currency?.toUpperCase() ?? null,
       issueDate: record.issueDate,
       documentNumber: record.documentNumber ?? null,
@@ -393,6 +396,10 @@ export async function settleStoredRow(
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
+  // The one review gate: a record that needs a person is never matched,
+  // linked or drafted by a machine.
+  if (row.reviewReason !== null) return settleForReview(orgId, row, options);
+
   // A credit note is never matched with expenses: an issued one is matched with
   // credit notes or built as one, a received one becomes a negative expense.
   // A transmitted purchase is a received document: its supplier is the issuer.
@@ -400,8 +407,6 @@ export async function settleStoredRow(
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options, purchase);
   }
-  const flagged = purchase ? await flagForPerson(row, options) : null;
-  if (flagged) return flagged;
 
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
@@ -470,20 +475,22 @@ export async function settleStoredRow(
 }
 
 /**
- * A reverse-charge purchase that carries VAT is never linked to an expense (it
- * may book the VAT wrongly): the builder flags it for a person instead.
+ * A record with a review reason is never linked to an expense (its amounts
+ * may be wrong): the builder flags it for a person instead. The user's own
+ * matching expense goes on the flag, so the card shows it.
  */
-async function flagForPerson(
+async function settleForReview(
+  orgId: string,
   row: StoredRow,
   options: IngestOptions,
-): Promise<IngestOutcome | null> {
-  if (!options.build || options.manualOnly) return null;
-  if (!(await purchaseNeedsPerson(row))) return null;
-  // The user's own matching expense goes on the flag, so the card shows it.
-  const match = await findCanonicalMatch(row.orgId, row.id);
+): Promise<IngestOutcome> {
+  if (!options.build || options.manualOnly) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
+  }
+  const match = await findCanonicalMatch(orgId, row.id);
   if (match.kind !== "none" && match.target.type === "expense") {
     const flagId = await createFlag(
-      row.orgId,
+      orgId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       match.target,
       { id: row.id, amount: row.amount ?? "0" },
@@ -492,7 +499,7 @@ async function flagForPerson(
   }
   // Cancelled before it was first seen: nothing for a person to decide.
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(row.orgId, row.id, options.ignoreIfUnmatched);
+    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   return builtOutcome(row.id, await options.build(row));

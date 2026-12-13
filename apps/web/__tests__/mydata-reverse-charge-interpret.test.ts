@@ -1,0 +1,383 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { and, asc, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  connectorSyncStates,
+  documentFlags,
+  expenseItems,
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  invoice,
+  page,
+  type InvoiceSpec,
+} from "./helpers/mydata-sync-fixtures";
+
+// A reverse-charge purchase (14.1-14.4, 14.31) whose lines reconcile is read
+// once: the expense is the cost lines, the VAT the buyer calculates is kept on
+// the source row. No test here calls the tax authority: the only network
+// function is replaced.
+
+const { dbHolder, m } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  m: {
+    received: vi.fn(),
+    transmitted: vi.fn(),
+    loadMydataConfig: vi.fn(),
+  },
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(async () => "key"),
+  getFile: vi.fn(),
+  deleteTempFile: vi.fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
+  () => ({ loadMydataConfig: m.loadMydataConfig }),
+);
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/request-docs",
+  async (orig) => {
+    const actual =
+      await orig<
+        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/request-docs")
+      >();
+    return {
+      ...actual,
+      requestPage: (c: unknown, op: string, q: unknown) =>
+        op === "RequestTransmittedDocs"
+          ? m.transmitted(c, op, q)
+          : m.received(c, op, q),
+    };
+  },
+);
+
+const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { runMydataSync } = await import(`${base}/sync`);
+const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
+
+const { normalizeDocumentNumber } =
+  await import("@/lib/documents/normalize-number");
+
+const production = {
+  aadeUserId: "user1",
+  subscriptionKey: "key",
+  environment: "production",
+};
+const year = new Date().getUTCFullYear();
+
+let teardown: () => Promise<void>;
+let orgId: string;
+let slug = 0;
+
+const db = () => dbHolder.current;
+const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
+const TWO_LINES: InvoiceSpec["lines"] = [
+  { net: "100.00", vat: "0.00", cat: "7" },
+  { net: "100.00", vat: "24.00", cat: "1" },
+];
+const classify = (
+  inv: ReturnType<typeof invoice>,
+  line: number,
+  category: string,
+) => {
+  inv.invoiceDetails[line]!.expensesClassification = [
+    { classificationType: "X", classificationCategory: category },
+  ] as never;
+  return inv;
+};
+// A cost line, and a line that repeats its base with the VAT the buyer calculates.
+const reconciled = (n: number, spec: InvoiceSpec = {}) =>
+  classify(
+    classify(
+      invoice(mark(n), { type: "14.1", lines: TWO_LINES, ...spec }),
+      0,
+      "category2_1",
+    ),
+    1,
+    "category2_95",
+  );
+
+const expenseRows = () =>
+  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const sourceRows = () =>
+  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+const flagRows = () =>
+  db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+const itemsOf = (expenseId: string) =>
+  db()
+    .select()
+    .from(expenseItems)
+    .where(eq(expenseItems.expenseId, expenseId))
+    .orderBy(asc(expenseItems.sortOrder));
+const failed = async () => {
+  const [row] = await db()
+    .select({ c: connectorSyncStates.lastCountsJson })
+    .from(connectorSyncStates)
+    .where(
+      and(
+        eq(connectorSyncStates.orgId, orgId),
+        eq(connectorSyncStates.connector, MYDATA_CONNECTOR.transmitted),
+      ),
+    );
+  return (row?.c as { failed: unknown[] }).failed;
+};
+const sync = () => runMydataSync(orgId, { trigger: "schedule" });
+const next = (...docs: ReturnType<typeof invoice>[]) =>
+  m.transmitted.mockResolvedValueOnce(page(docs));
+
+beforeAll(async () => {
+  const ctx = await createTestDb();
+  dbHolder.current = ctx.db;
+  teardown = ctx.teardown;
+});
+afterAll(async () => {
+  await teardown();
+});
+beforeEach(async () => {
+  orgId = await seedOrg(db(), `purchase-sync-${++slug}`);
+  m.received.mockReset();
+  m.received.mockResolvedValue(page([]));
+  m.transmitted.mockReset();
+  m.transmitted.mockResolvedValue(page([]));
+  m.loadMydataConfig.mockReset();
+  m.loadMydataConfig.mockResolvedValue(production);
+});
+
+const seedMine = (total: string) =>
+  seedExpense(db(), orgId, {
+    contactName: "Supplier SA",
+    contactVatNumber: "123456789",
+    supplierInvoiceNumber: "A 0001",
+    expenseDate: `${year}-03-10`,
+    total,
+    subtotal: total,
+    taxAmount: "0.00",
+    taxRate: "0.00",
+  });
+
+describe("AC-1: a reconciled reverse-charge purchase is read once", () => {
+  it("14.1 makes one expense of 100 with tax 0 and keeps 224 and the 24 on the source row", async () => {
+    next(reconciled(1));
+    await sync();
+    await sync();
+    const [e, ...rest] = await expenseRows();
+    expect(rest).toHaveLength(0);
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "100.00",
+      "0.00",
+      "100.00",
+    ]);
+    const items = await itemsOf(e.id);
+    expect(items).toHaveLength(1);
+    expect([items[0].unitPrice, items[0].taxAmount]).toEqual([
+      "100.00",
+      "0.00",
+    ]);
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      matchedExpenseId: e.id,
+      amount: "100.00",
+      sourceGrossAmount: "224.00",
+      selfAssessedVat: "24.00",
+      reviewReason: null,
+      currency: "EUR",
+    });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceSummary: { totalGrossValue: "224.00" },
+    });
+    expect(await flagRows()).toHaveLength(0);
+  });
+});
+
+describe("AC-2: matching uses 100", () => {
+  it("a manual expense of 100 from the same supplier is linked, not flagged", async () => {
+    const mine = await seedMine("100.00");
+    next(reconciled(1));
+    await sync();
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).toBe(mine.id);
+    expect(await flagRows()).toHaveLength(0);
+    expect(await expenseRows()).toHaveLength(1);
+  });
+});
+
+describe("AC-4: the credit note", () => {
+  it("14.31 with the same pattern makes an expense of -100", async () => {
+    next(reconciled(1, { type: "14.31" }));
+    await sync();
+    const [e] = await expenseRows();
+    expect([e.subtotal, e.taxAmount, e.total]).toEqual([
+      "-100.00",
+      "0.00",
+      "-100.00",
+    ]);
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      kind: "credit_note",
+      amount: "100.00",
+      sourceGrossAmount: "224.00",
+      selfAssessedVat: "24.00",
+    });
+  });
+});
+
+describe("AC-5: a USD record", () => {
+  it("keeps USD: 100 USD, self-assessed VAT in USD", async () => {
+    next(reconciled(1, { currency: "USD" }));
+    await sync();
+    const [e] = await expenseRows();
+    expect(e).toMatchObject({ currencyCode: "USD", total: "100.00" });
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      currency: "USD",
+      amount: "100.00",
+      selfAssessedVat: "24.00",
+    });
+  });
+});
+
+describe("AC-3: other records are unchanged", () => {
+  it("zero-VAT 14.1 is an expense of 100 with no self-assessed VAT", async () => {
+    next(
+      invoice(mark(1), {
+        type: "14.1",
+        lines: [{ net: "100.00", vat: "0.00", cat: "7" }],
+      }),
+    );
+    await sync();
+    const [e] = await expenseRows();
+    expect([e.total, e.taxAmount]).toEqual(["100.00", "0.00"]);
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      amount: "100.00",
+      sourceGrossAmount: "100.00",
+      selfAssessedVat: null,
+      reviewReason: null,
+    });
+  });
+
+  it("an ordinary 13.1 books its VAT and fills only the printed gross", async () => {
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        lines: [{ net: "100.00", vat: "24.00" }],
+      }),
+    );
+    await sync();
+    const [e] = await expenseRows();
+    expect([e.total, e.taxAmount]).toEqual(["124.00", "24.00"]);
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      amount: "124.00",
+      sourceGrossAmount: "124.00",
+      selfAssessedVat: null,
+      reviewReason: null,
+    });
+  });
+
+  it("a record that does not reconcile keeps its reason, never links, and books nothing", async () => {
+    await seedMine("124.00");
+    next(
+      invoice(mark(1), {
+        type: "14.2",
+        lines: [{ net: "100.00", vat: "24.00" }],
+      }),
+    );
+    await sync();
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      matchedExpenseId: null,
+      amount: "124.00",
+      sourceGrossAmount: "124.00",
+      reviewReason: "supplier_vat_charged",
+    });
+    expect(await expenseRows()).toHaveLength(1);
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
+  });
+});
+
+describe("the review gate in matching", () => {
+  it("findCanonicalMatch never returns a link for a row with a review reason", async () => {
+    const mine = await seedMine("124.00");
+    const [row] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_transmitted",
+        externalRef: mark(1),
+        counterpartyName: "Supplier SA",
+        counterpartyTaxId: "123456789",
+        documentNumber: "A 0001",
+        documentNumberNormalized: normalizeDocumentNumber("A 0001"),
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: `${year}-03-10`,
+        reviewReason: "base_differs",
+        rawPayloadJson: invoice(mark(1), { type: "14.2" }),
+        fetchedAt: new Date(),
+      })
+      .returning();
+    const { findCanonicalMatch } = await import("@/lib/documents");
+    const withReason = await findCanonicalMatch(orgId, row.id);
+    expect(withReason.kind).not.toBe("linked");
+    expect(withReason).toMatchObject({
+      target: { type: "expense", id: mine.id },
+    });
+    await db()
+      .update(inboundDocuments)
+      .set({ reviewReason: null })
+      .where(eq(inboundDocuments.id, row.id));
+    expect((await findCanonicalMatch(orgId, row.id)).kind).toBe("linked");
+  });
+});
+
+describe("a reconciled record in the other flows", () => {
+  it("Create expense and Use myDATA values read the stored 100", async () => {
+    const mine = await seedMine("90.00");
+    next(reconciled(1));
+    await sync();
+    // 90 does not match 100: the sync flags it and drafts nothing.
+    const flags = await flagRows();
+    expect(flags.map((f) => f.kind)).toEqual(["amount_mismatch"]);
+    const { resolveFlag } = await import("@/lib/documents");
+    const { fillMissingVat } = await import(`${base}/fill-vat`);
+    expect(
+      await resolveFlag(orgId, flags[0].id, "use_source", fillMissingVat),
+    ).toMatchObject({ kind: "resolved" });
+    const [e] = await expenseRows();
+    expect(e.id).toBe(mine.id);
+    expect(e.total).toBe("100.00");
+  });
+});

@@ -1,7 +1,7 @@
 import type { InboundDocument } from "@opentab/db/schema";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 import { purchaseInvoiceTypes } from "./document-policy";
-import { purchaseVatTreatment } from "./purchase-vat";
+import { interpretPurchase } from "./interpret";
 import type { ParsedInvoice } from "./types";
 
 type PurchaseRow = Pick<InboundDocument, "source" | "rawPayloadJson">;
@@ -52,11 +52,14 @@ export function purchaseSupplierOf(
   };
 }
 
-/** True for VAT on a reverse-charge type: never turned into amounts by a machine. */
+/** True for a purchase that does not reconcile (see `interpretPurchase`): never turned into amounts by a machine. */
 export function purchaseNeedsPerson(row: PurchaseRow): boolean {
   if (!isPurchaseRecord(row)) return false;
   try {
-    return purchaseVatTreatment(row.rawPayloadJson as ParsedInvoice) === "flag";
+    return (
+      interpretPurchase(row.rawPayloadJson as ParsedInvoice).reviewReason !==
+      null
+    );
   } catch {
     return false;
   }

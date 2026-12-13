@@ -1,4 +1,5 @@
 import { purchaseVatRule } from "./document-policy";
+import { interpretPurchase } from "./interpret";
 import { fromCents, toCents } from "./money-cents";
 import type { ParsedInvoice } from "./types";
 
@@ -17,9 +18,17 @@ export interface MydataSourceRecord {
   /**
    * What the document cost: `totalGrossValue` plus the withheld part, never
    * negative. Withholding is paid to the tax office and does not lower the
-   * cost, so this equals the expense or invoice total.
+   * cost, so this equals the expense or invoice total. For a purchase it is
+   * what `interpretPurchase` reads; when `reviewReason` is set it is the
+   * source total, for display only.
    */
   amount: string;
+  /** `totalGrossValue` as printed, whatever the direction. */
+  sourceGrossAmount: string;
+  /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. */
+  selfAssessedVat: string | null;
+  /** Why a purchase is left to a person; null when `amount` is comparable. */
+  reviewReason: string | null;
   currency: string;
   issueDate: string;
   documentNumber: string | null;
@@ -84,6 +93,7 @@ export function toSourceRecord(
       .join(" "),
     100,
   );
+  const reading = purchase ? interpretPurchase(invoice) : null;
   const name = party?.name === undefined ? "" : cleanText(party.name, 255);
   const taxId = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
 
@@ -93,10 +103,15 @@ export function toSourceRecord(
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,
-    amount: fromCents(
-      toCents(invoice.invoiceSummary.totalGrossValue) +
-        toCents(invoice.invoiceSummary.totalWithheldAmount),
-    ),
+    amount:
+      reading?.comparableAmount ??
+      fromCents(
+        toCents(invoice.invoiceSummary.totalGrossValue) +
+          toCents(invoice.invoiceSummary.totalWithheldAmount),
+      ),
+    sourceGrossAmount: invoice.invoiceSummary.totalGrossValue,
+    selfAssessedVat: reading?.selfAssessedVat ?? null,
+    reviewReason: reading?.reviewReason ?? null,
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
     documentNumber: documentNumber === "" ? null : documentNumber,

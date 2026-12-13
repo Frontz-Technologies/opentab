@@ -77,8 +77,30 @@ export const sourceRecordSchema = z.object({
   kind: z.enum(kinds),
   counterpartyTaxId: text(50).nullish(),
   counterpartyName: text(255).nullish(),
-  /** Gross total, non-negative decimal that fits numeric(12,2). */
+  /**
+   * What the document cost, as a non-negative decimal that fits numeric(12,2),
+   * unsigned (a credit note's sign comes from its kind). Comparable with other
+   * documents only when `reviewReason` is null; on a review record it is the
+   * source total, for display.
+   */
   amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  /** Total as printed on the source record: display and audit, never matching. */
+  sourceGrossAmount: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
+  /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT, in the record's currency. */
+  selfAssessedVat: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
+  /**
+   * Why the record needs a person instead of a match (a short code); null or
+   * absent when `amount` is comparable. A record with a reason never links.
+   */
+  reviewReason: text(40)
+    .regex(/^[a-z][a-z_]*$/)
+    .nullish(),
   currency: z
     .string()
     .regex(/^[A-Za-z]{3}$/)

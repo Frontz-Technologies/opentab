@@ -23,7 +23,7 @@ import {
 import { receivedExpenseExtras } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
 import { purchaseSupplierOf } from "./purchase-record";
-import { purchaseVatTreatment, type PurchaseVat } from "./purchase-vat";
+import { interpretPurchase, type PurchaseReading } from "./interpret";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
 
@@ -102,21 +102,22 @@ async function supplierContactId(
   return existing?.id ?? null;
 }
 
-/** How the VAT of this row is booked: as sent, except for a transmitted purchase. */
-function vatTreatment(
+/** How a transmitted purchase is read; null for a received document, booked as sent. */
+function purchaseReading(
   row: InboundDocument,
   invoice: ParsedInvoice,
-): PurchaseVat {
+): PurchaseReading | null {
   return row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED
-    ? purchaseVatTreatment(invoice)
-    : "book";
+    ? interpretPurchase(invoice)
+    : null;
 }
 
 /**
  * The expense lines of a received document, one per VAT group with the tax
  * office's own VAT, and the extras of its summary. A purchase of the business
- * whose VAT is not input VAT (`gross_to_cost`) has tax 0 and the VAT in the
- * unit price. Throws
+ * whose VAT is not input VAT (`to_cost`) has tax 0 and the VAT in the
+ * unit price; a reverse-charge purchase is built from its expense lines only,
+ * without the lines that repeat the base for the VAT calculation. Throws
  * `BuildError("totals_mismatch")` when the lines do not add up to the
  * document's own totals.
  */
@@ -127,8 +128,11 @@ export function receivedExpenseLines(
   if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
     throw new BuildError("totals_mismatch");
   }
-  const groups = groupDetailsByVat(invoice.invoiceDetails);
-  const toCost = vatTreatment(row, invoice) !== "book";
+  const reading = purchaseReading(row, invoice);
+  const groups = groupDetailsByVat(
+    reading?.expenseLines ?? invoice.invoiceDetails,
+  );
+  const toCost = reading !== null && reading.treatment !== "book";
   const extras = receivedExpenseExtras(invoice.invoiceSummary);
   // A purchase row not repaired yet still names the business: use the issuer.
   const supplier = purchaseSupplierOf(row);
@@ -175,8 +179,8 @@ export async function buildReceivedExpense(
   row: InboundDocument,
   invoice: ParsedInvoice,
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
-  if (vatTreatment(row, invoice) === "flag") {
-    // VAT on a reverse-charge document: nothing is booked, a person decides.
+  if (purchaseReading(row, invoice)?.reviewReason) {
+    // A purchase that does not reconcile: nothing is booked, a person decides.
     const flagId = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         expenseId: null,
