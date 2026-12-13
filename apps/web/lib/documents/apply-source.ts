@@ -4,7 +4,8 @@ import {
   expenses,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { lockExpense } from "@/lib/expenses";
+import { lockExpense, replaceExpenseLines } from "@/lib/expenses";
+import type { RecordLines } from "./missing-vat";
 import type { Tx } from "./link";
 
 const toCents = (value: string) => Math.round(Number(value) * 100);
@@ -85,5 +86,38 @@ export async function applySourceTotal(
       })
       .where(eq(expenseItems.id, item.id));
   }
+  return true;
+}
+
+/**
+ * Sets an expense to the record's own lines and total, in one step: the lines
+ * replace the old ones, nothing is scaled. `lines` are the record's lines (see
+ * `RecordLines`), positive; a credit expense gets them negated. Returns false,
+ * changing nothing, when the expense is not in the org, the currency differs,
+ * the sign differs (a record never flips it), or the lines do not add up to
+ * the record's amount.
+ */
+export async function applySourceLines(
+  tx: Tx,
+  orgId: string,
+  expenseId: string,
+  doc: Pick<InboundDocument, "amount" | "currency" | "kind">,
+  lines: NonNullable<ReturnType<RecordLines>>,
+): Promise<boolean> {
+  const expense = await lockExpense(tx, orgId, expenseId);
+  if (!expense || !doc.amount) return false;
+  if (doc.currency && doc.currency !== expense.currencyCode) return false;
+  const credit = Number(expense.total) < 0;
+  if (credit !== (doc.kind === "credit_note")) return false;
+  const total = credit ? `-${doc.amount.replace(/^-/, "")}` : doc.amount;
+  if (
+    !(await replaceExpenseLines(tx, orgId, expenseId, lines, total, { credit }))
+  ) {
+    return false;
+  }
+  await tx
+    .update(expenses)
+    .set({ total, updatedAt: new Date() })
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
   return true;
 }

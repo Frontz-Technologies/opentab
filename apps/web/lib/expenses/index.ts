@@ -15,6 +15,7 @@ export {
 export type {
   CreateDraftExpenseInput,
   DraftExpenseOptions,
+  DraftLineInput,
   PreparedDraftExpense,
 } from "./draft-expenses";
 export { negatePreparedExpense } from "./negate-draft";
