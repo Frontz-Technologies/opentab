@@ -47,7 +47,9 @@ export type NotDraftableReason =
   /** VAT on a reverse-charge document: a person decides, nothing is drafted. */
   | "reverse_charge_vat"
   /** A possible duplicate was just found and flagged by this call. */
-  | "duplicate_found";
+  | "duplicate_found"
+  /** The same document was found with a different total: the difference is flagged. */
+  | "amount_mismatch";
 
 export type CreateFromSourceResult =
   | { kind: "created"; expenseId: string }
@@ -83,8 +85,10 @@ export const USER_IGNORED_REASON = "user_ignored";
  * new is drafted; `exists` then carries the existing expense's id. For an
  * unread file the saved total is compared, or, with none, only the supplier
  * and the number. `afterLink` fills that expense in as for any other link; if
- * the VAT still differs from the record's, the link is undone and flagged. When the match is not sure (a missing date, another
- * total), a `possible_duplicate` flag is raised and the call says `duplicate_found`:
+ * the VAT still differs from the record's, the link is undone and flagged. When the totals
+ * differ, an `amount_mismatch` flag shows the difference and the call says
+ * `amount_mismatch`. When the match is not sure (a missing date), a
+ * `possible_duplicate` flag is raised and the call says `duplicate_found`:
  * "Not a duplicate" calls again with `closeFlagId` and drafts without the
  * match. When the turn does not come in time it throws `OrgLockTimeoutError`
  * and nothing has changed.
@@ -221,7 +225,8 @@ async function createLocked(
 
 /**
  * The same document may already be an expense, from another source: link to
- * it. For an unread file that is only maybe the same document, a
+ * it. When the totals differ, an `amount_mismatch` flag shows the difference;
+ * for an unread file that is only maybe the same document, a
  * `possible_duplicate` flag is raised instead, so a person decides. Null when
  * nothing matches (or, for a read record, nothing sure): draft a new expense.
  */
@@ -251,10 +256,14 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   }
   // A person who says "not a duplicate" about a read file has settled it.
   if (match.kind !== "none" && (d.unread || !d.claim.closeFlagId)) {
-    // Not sure enough to link, and a second expense would be a copy.
+    // Totals differ: show the difference and let the user decide. The other
+    // kinds are not sure enough to link, and a second expense would be a copy.
+    const mismatch = match.kind === "amount_mismatch";
     await createFlag(
       orgId,
-      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      mismatch
+        ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
+        : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
       {
         id: row.id,
@@ -262,7 +271,10 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
         bookedVat: row.bookedVat,
       },
     );
-    return { kind: "unsupported", reason: "duplicate_found" };
+    return {
+      kind: "unsupported",
+      reason: mismatch ? "amount_mismatch" : "duplicate_found",
+    };
   }
   return null;
 }

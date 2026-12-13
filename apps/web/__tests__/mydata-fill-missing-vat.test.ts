@@ -361,7 +361,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       orgId,
       (await taxOfficeRow(orgId)).id,
     );
-    expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
+    expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
     expect((await taxOfficeRow(orgId)).matchedExpenseId).toBeNull();
     expect((await expense(orgId)).expense.taxAmount).toBe("0.00");
   });

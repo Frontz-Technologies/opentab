@@ -1369,6 +1369,7 @@
       "flagged": "Resuelve primero la alerta abierta de este registro.",
       "reverse_charge_vat": "Este documento incluye IVA aunque es de inversión del sujeto pasivo. Consúltalo con tu contable: no se crea ningún gasto.",
       "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
+      "amount_mismatch": "Los totales difieren. Revisa la diferencia en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
     "result": {
