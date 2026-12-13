@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -9,7 +17,11 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import {
+  seedExpense,
+  seedOrg,
+  sourceRecord,
+} from "./helpers/documents-fixtures";
 
 /**
  * A keyed draft the user edited (its VAT moved away from the record's) is only
@@ -44,7 +56,11 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, resolveFlag, resumeSourceRecord } from "@/lib/documents";
+import {
+  ingestSourceRecord,
+  resolveFlag,
+  resumeSourceRecord,
+} from "@/lib/documents";
 
 describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {
   let teardown: () => Promise<void>;
@@ -90,7 +106,8 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     const { row, draft } = await seedRowWithKeyedDraft();
 
     const result = await resumeSourceRecord(orgId, row.id);
-    if (!result || result.kind !== "flagged") throw new Error("expected flagged");
+    if (!result || result.kind !== "flagged")
+      throw new Error("expected flagged");
     expect(result.inboundDocumentId).toBe(row.id);
     expect(result.flagIds).toHaveLength(1);
 
@@ -124,11 +141,38 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     expect(rows).toHaveLength(1);
   });
 
+  it("does not raise a second flag when the same row is resumed again", async () => {
+    const { row, draft } = await seedRowWithKeyedDraft();
+
+    const first = await resumeSourceRecord(orgId, row.id);
+    if (!first || first.kind !== "flagged") throw new Error("expected flagged");
+
+    // The flag already on the row stops the second resume: nothing is raised twice.
+    expect(await resumeSourceRecord(orgId, row.id)).toBeNull();
+
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags).toHaveLength(1);
+    expect(flags[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(flags[0].expenseId).toBe(draft.id);
+
+    // The row stays unmatched and unlinked, waiting for a person.
+    const [after] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, row.id));
+    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(after.matchedExpenseId).toBeNull();
+  });
+
   it("keeps the use_source unsupported and resolves the keep decision", async () => {
     const { row, draft } = await seedRowWithKeyedDraft();
 
     const result = await resumeSourceRecord(orgId, row.id);
-    if (!result || result.kind !== "flagged") throw new Error("expected flagged");
+    if (!result || result.kind !== "flagged")
+      throw new Error("expected flagged");
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -144,7 +188,9 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .where(eq(documentFlags.id, flag.id));
     expect(stillOpen.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
 
-    expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({ kind: "resolved" });
+    expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
+      kind: "resolved",
+    });
 
     const [closed] = await dbHolder.current
       .select()
