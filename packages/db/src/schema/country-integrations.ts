@@ -146,6 +146,17 @@ export const inboundDocuments = pgTable(
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     amount: numeric("amount", { precision: 12, scale: 2 }),
+    // Total as printed on the source record: display and audit, never matching.
+    sourceGrossAmount: numeric("source_gross_amount", {
+      precision: 12,
+      scale: 2,
+    }),
+    // VAT the buyer accounts for on a reverse-charge purchase, apart from
+    // supplier VAT, in the record's currency.
+    selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
+    // Why the record needs a person instead of a match; null when `amount`
+    // is comparable.
+    reviewReason: varchar("review_reason", { length: 40 }),
     currency: varchar("currency", { length: 3 }),
     issueDate: date("issue_date"),
     // MARK, or "<message-id>#<sha256>" for mailbox documents
