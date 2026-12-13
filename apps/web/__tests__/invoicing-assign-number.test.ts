@@ -8,7 +8,13 @@ import {
   invoiceSequences,
   INVOICE_STATUS,
 } from "@opentab/db/schema";
-import { assignInvoiceNumberIfMissing } from "../lib/invoicing/assign-invoice-number";
+import { assignDocumentNumber } from "../lib/invoicing/assign-document-number";
+
+const assignInvoiceNumberIfMissing = (
+  id: string,
+  orgId: string,
+  db: Parameters<typeof assignDocumentNumber>[3],
+) => assignDocumentNumber("invoice", id, orgId, db);
 
 describe("assignInvoiceNumberIfMissing — defer-to-publish numbering", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];

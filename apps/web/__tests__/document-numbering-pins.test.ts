@@ -32,8 +32,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
-import { assignCreditNoteNumberIfMissing } from "@/lib/invoicing/credit-note-numbering";
+import { assignDocumentNumber } from "@/lib/invoicing/assign-document-number";
 import { createQuote } from "@/app/(app)/quotes/actions";
 
 type SeqType = "invoice" | "credit_note" | "quote";
@@ -176,7 +175,7 @@ describe("document numbers by numbering setup", () => {
         issueDate: "2026-04-25",
       })
       .returning({ id: invoices.id });
-    return assignInvoiceNumberIfMissing(inv.id, orgId, dbHolder.current);
+    return assignDocumentNumber("invoice", inv.id, orgId, dbHolder.current);
   }
 
   async function nextCreditNote(orgId: string, contactId: string) {
@@ -192,7 +191,7 @@ describe("document numbers by numbering setup", () => {
         reason: CREDIT_NOTE_REASON.RETURN,
       })
       .returning({ id: creditNotes.id });
-    return assignCreditNoteNumberIfMissing(cn.id, orgId, dbHolder.current);
+    return assignDocumentNumber("credit_note", cn.id, orgId, dbHolder.current);
   }
 
   async function nextQuote(orgId: string, contactId: string) {

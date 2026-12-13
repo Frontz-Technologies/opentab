@@ -7,6 +7,7 @@ import {
   expenseItems,
   organisations,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { nextSequenceNumbers } from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
@@ -111,7 +112,6 @@ export interface PreparedDraftExpense {
   totals: ReturnType<typeof draftTotals>;
   currencyCode: string;
   exchangeRate: string;
-  expenseNumber: string;
 }
 
 /**
@@ -182,16 +182,16 @@ export async function prepareDraftExpense(
     totals,
     currencyCode: resolvedCurrency,
     exchangeRate,
-    expenseNumber: (await nextSequenceNumbers(db, orgId, "expense", 1))[0],
   };
 }
 
-type Executor = Pick<typeof db, "insert" | "select">;
+type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Inserts the expense and its items on `exec` (the shared connection, or a
- * transaction so that both land together). With an idempotency key, a repeat
- * returns the existing expense and adds no items; `created` says which.
+ * Inserts the expense and its items on `exec`, a transaction so that the
+ * number, the expense and its items land together. With an idempotency key, a
+ * repeat returns the existing expense, takes no number and adds no items;
+ * `created` says which.
  */
 export async function insertDraftExpense(
   exec: Executor,
@@ -201,13 +201,23 @@ export async function insertDraftExpense(
 ) {
   const { data, totals } = prepared;
   const key = options.importIdempotencyKey;
+  if (key) {
+    const [existing] = await exec
+      .select()
+      .from(expenses)
+      .where(
+        and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+      );
+    if (existing) return { expense: existing, created: false };
+  }
+  const [expenseNumber] = await nextSequenceNumbers(exec, orgId, "expense", 1);
   const [inserted] = await exec
     .insert(expenses)
     .values({
       orgId,
       contactId: prepared.contactId,
       categoryId: data.categoryId || null,
-      expenseNumber: prepared.expenseNumber,
+      expenseNumber,
       expenseDate: data.expenseDate,
       paymentDate: data.paymentDate || null,
       currencyCode: prepared.currencyCode,
@@ -268,8 +278,10 @@ export async function createDraftExpense(
   options: DraftExpenseOptions = {},
 ) {
   const prepared = await prepareDraftExpense(orgId, input);
-  const { expense } = await insertDraftExpense(db, orgId, prepared, options);
-  return { expense };
+  return db.transaction(async (tx) => {
+    const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
+    return { expense };
+  });
 }
 
 /**

@@ -45,8 +45,8 @@ describe("inbound/ is read-only", () => {
     (name) => {
       const src = code(name);
       for (const banned of [
-        /assign-invoice-number/,
-        /assignInvoiceNumber/,
+        /assign-document-number/,
+        /assignDocumentNumber/,
         /submit-invoice/,
         /submitInvoiceToPlugins/,
         /cancelInvoiceOnPlugins/,

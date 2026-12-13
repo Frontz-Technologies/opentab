@@ -9,7 +9,13 @@ import {
   CREDIT_NOTE_STATUS,
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
-import { assignCreditNoteNumberIfMissing } from "../lib/invoicing/credit-note-numbering";
+import { assignDocumentNumber } from "../lib/invoicing/assign-document-number";
+
+const assignCreditNoteNumberIfMissing = (
+  id: string,
+  orgId: string,
+  db: Parameters<typeof assignDocumentNumber>[3],
+) => assignDocumentNumber("credit_note", id, orgId, db);
 
 describe("assignCreditNoteNumberIfMissing", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
