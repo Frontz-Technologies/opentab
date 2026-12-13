@@ -172,8 +172,38 @@ export async function seedDocuments(email: string): Promise<void> {
     });
 
     const mismatch = await expense("2", SEEDED.mismatch, "100.00", "24.00");
+    // The record's own lines: "Use myDATA values" writes them to the expense.
     const mismatchDoc = await source(`${SEEDED.mismatch}-SRC`, {
       amount: "130.00",
+      payload: {
+        invoiceHeader: {
+          series: "",
+          aa: "1",
+          issueDate: "2031-05-10",
+          invoiceType: "1.1",
+          currency: "EUR",
+        },
+        invoiceDetails: [
+          {
+            lineNumber: "1",
+            netValue: "130.00",
+            vatCategory: "7",
+            vatAmount: "0.00",
+            incomeClassification: [],
+            expensesClassification: [],
+          },
+        ],
+        invoiceSummary: {
+          totalNetValue: "130.00",
+          totalVatAmount: "0.00",
+          totalWithheldAmount: "0.00",
+          totalFeesAmount: "0.00",
+          totalStampDutyAmount: "0.00",
+          totalOtherTaxesAmount: "0.00",
+          totalDeductionsAmount: "0.00",
+          totalGrossValue: "130.00",
+        },
+      },
     });
     await flag("amount_mismatch", mismatch, mismatchDoc, {
       documentAmount: "130.00",
@@ -234,7 +264,12 @@ export async function seedDocuments(email: string): Promise<void> {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
         invoiceDetails: [
-          { netValue: "100.00", vatAmount: "24.00", vatCategory: "1" },
+          {
+            netValue: "100.00",
+            vatAmount: "24.00",
+            vatCategory: "1",
+            expensesClassification: [],
+          },
         ],
         invoiceSummary: { totalVatAmount: "24.00" },
       },
