@@ -168,6 +168,29 @@ describe("commitImport: re-import, category and exchange rate", () => {
     expect((result as { skippedDup: number }).skippedDup).toBeGreaterThan(0);
   });
 
+  it("skips a credit note whose number is already on a typed credit note instead of refusing it", async () => {
+    const [contact] = await dbHolder.current
+      .select()
+      .from(contacts)
+      .where(eq(contacts.orgId, orgId));
+    await dbHolder.current.insert(creditNotes).values({
+      orgId,
+      contactId: contact.id,
+      contactName: "Acme Co",
+      creditNoteNumber: "TYPED-CN-1",
+      reason: "return",
+      issueDate: "2026-04-25",
+    });
+
+    const result = await commit(
+      "credit-notes",
+      lineRows({ creditNoteNumber: "TYPED-CN-1", reason: "return" }),
+    );
+
+    expect(result).toMatchObject({ created: 0, failed: 0 });
+    expect((result as { skippedDup: number }).skippedDup).toBeGreaterThan(0);
+  });
+
   it("importing the same credit-note file twice keeps two lines and the same VAT", async () => {
     const rows = lineRows({ creditNoteNumber: "CN-R1", reason: "return" });
     await commit("credit-notes", rows);
