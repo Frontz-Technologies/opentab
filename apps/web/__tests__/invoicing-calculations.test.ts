@@ -296,15 +296,26 @@ describe("invoice totals property tests", () => {
             // is within (-half, +half] of the exact one, so a tie rounded
             // down fails.
             const halfUp = (d: bigint, half: bigint) => d > -half && d <= half;
-            expect(halfUp(two * unit * amount - two * q * p, unit)).toBe(true);
+            // Half-up value of num/den, only used to word the failure message.
+            const expectedHalfUp = (num: bigint, den: bigint) =>
+              (two * num + den) / (two * den);
+            const money = (cents: bigint) => fmt(Number(cents), 2);
+            const label = `Line ${i + 1}`;
+            const rate = `${items[i].taxRate}%`;
+            expect(
+              halfUp(two * unit * amount - two * q * p, unit),
+              `${label}: line amount for ${items[i].quantity} x ${items[i].unitPrice} must round half-up to ${money(expectedHalfUp(q * p, unit))}; got ${money(amount)}`,
+            ).toBe(true);
             if (inclusive) {
               expect(
                 halfUp(two * (unit + r) * net - two * amount * unit, unit + r),
+                `${label}: inclusive net on ${money(amount)} at ${rate} must round half-up to ${money(expectedHalfUp(amount * unit, unit + r))}; got ${money(net)}`,
               ).toBe(true);
             } else {
-              expect(halfUp(two * unit * tax - two * amount * r, unit)).toBe(
-                true,
-              );
+              expect(
+                halfUp(two * unit * tax - two * amount * r, unit),
+                `${label}: exclusive VAT on ${money(amount)} at ${rate} must round half-up to ${money(expectedHalfUp(amount * r, unit))}; got ${money(tax)}`,
+              ).toBe(true);
             }
           });
         },
