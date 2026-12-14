@@ -13,9 +13,9 @@ import { isPurchaseRecord, purchaseNeedsPerson } from "./purchase-record";
 import {
   lockExpenseWithMissingVat,
   type AfterLink,
+  type PreparedVatFill,
   type Tx,
 } from "@/lib/documents";
-import type { PreparedVatFill } from "@/lib/documents/missing-vat";
 import {
   prepareLineReplacement,
   writePreparedLineReplacement,
