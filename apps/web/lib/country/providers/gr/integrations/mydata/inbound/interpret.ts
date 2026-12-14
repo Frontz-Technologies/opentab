@@ -91,7 +91,8 @@ function hasExtraCharges(invoice: ParsedInvoice): boolean {
     l.otherTaxesAmount,
     l.deductionsAmount,
   ]);
-  return [...summary, ...perLine].some(
+  const taxTotals = (invoice.taxesTotals ?? []).map((t) => t.taxAmount);
+  return [...summary, ...perLine, ...taxTotals].some(
     (v) => v !== undefined && toCents(v) > ZERO,
   );
 }
