@@ -345,7 +345,9 @@ export type ConfirmNoVatResult =
  * drafted at all), so the user checks it on the to-do list. Returns the new
  * flag's id, or undefined when one exists. A flag
  * of this kind for the same source row, open or already handled, is never
- * raised twice. Meant to run in the same transaction as the draft.
+ * raised twice. Meant to run in the same transaction as the draft. The target
+ * may carry the document's and the draft's booked VAT; null is stored when
+ * the caller has none.
  */
 export async function raiseAmountMismatch(
   tx: Tx,
@@ -355,6 +357,8 @@ export async function raiseAmountMismatch(
     inboundDocumentId: string;
     documentAmount: string;
     canonicalAmount: string | null;
+    documentVat?: string | null;
+    canonicalVat?: string | null;
   },
 ): Promise<string | undefined> {
   const [existing] = await tx
@@ -379,6 +383,8 @@ export async function raiseAmountMismatch(
       detailJson: {
         documentAmount: target.documentAmount,
         canonicalAmount: target.canonicalAmount,
+        documentVat: target.documentVat ?? null,
+        canonicalVat: target.canonicalVat ?? null,
       },
     })
     .returning({ id: documentFlags.id });

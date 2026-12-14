@@ -15,6 +15,7 @@ import {
   linkAndFill,
   openFlagOn,
   type ClaimOptions,
+  type FreshOutcome,
 } from "./claim";
 import {
   canDraftWithRealRate,
@@ -22,6 +23,7 @@ import {
   type DraftableRecord,
 } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
+import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
 import { isUuid } from "./ids";
 import { createFlag } from "./ingest";
@@ -296,9 +298,10 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
     ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED
     : INBOUND_DOCUMENT_LINK_METHOD.NEW;
   let expenseId: string | null;
+  const outcome: FreshOutcome = {};
   try {
     expenseId = await inOneTransaction((tx) =>
-      claimDraftAndLink(tx, orgId, row, prepared, method, d.claim),
+      claimDraftAndLink(tx, orgId, row, prepared, method, d.claim, outcome),
     );
   } catch (err) {
     if (!(err instanceof KeyedDraftVatMismatchError)) throw err;
@@ -309,6 +312,21 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       { type: "expense", id: err.expenseId },
       { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+    );
+    return { kind: "unsupported", reason: "amount_mismatch" };
+  }
+  if (outcome.freshMismatch) {
+    // No keyed draft existed and the fresh one would book a different VAT:
+    // flag the row and leave it unmatched, as the keyed path does.
+    await db.transaction((tx) =>
+      raiseAmountMismatch(tx, orgId, {
+        expenseId: null,
+        inboundDocumentId: row.id,
+        documentAmount: d.record.amount,
+        canonicalAmount: null,
+        documentVat: row.bookedVat,
+        canonicalVat: prepared.totals.taxAmount,
+      }),
     );
     return { kind: "unsupported", reason: "amount_mismatch" };
   }

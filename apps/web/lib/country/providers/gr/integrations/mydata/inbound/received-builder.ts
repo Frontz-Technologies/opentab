@@ -187,6 +187,7 @@ export async function buildReceivedExpense(
         inboundDocumentId: row.id,
         documentAmount: `${row.kind === "credit_note" ? "-" : ""}${row.amount ?? invoice.invoiceSummary.totalGrossValue}`,
         canonicalAmount: null,
+        documentVat: row.bookedVat,
       }),
     );
     return { flagIds: flagId ? [flagId] : [] };
@@ -239,6 +240,8 @@ export async function buildReceivedExpense(
           row.amount ?? invoice.invoiceSummary.totalGrossValue,
         ),
         canonicalAmount: expense.total,
+        documentVat: row.bookedVat,
+        canonicalVat: expense.taxAmount,
       });
     }
     return { expenseId: expense.id };

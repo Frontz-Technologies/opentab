@@ -41,6 +41,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/documents";
+import { createFlag } from "@/lib/documents/ingest";
 
 describe("document flags", () => {
   let teardown: () => Promise<void>;
@@ -370,5 +371,27 @@ describe("document flags", () => {
       .where(eq(documentFlags.id, flag.id));
     expect(after.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+  });
+
+  it("createFlag returns the existing flag for the same source row and kind, open or dismissed", async () => {
+    const { expense, outcome, flagId } = await mismatch(orgId, "F10");
+    const doc = { id: outcome.inboundDocumentId, amount: "150.00" };
+    const target = { type: "expense" as const, id: expense.id };
+
+    expect(
+      await createFlag(orgId, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, target, doc),
+    ).toBe(flagId);
+
+    await resolveFlag(orgId, flagId, "dismiss");
+
+    expect(
+      await createFlag(orgId, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, target, doc),
+    ).toBe(flagId);
+
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, outcome.inboundDocumentId));
+    expect(flags).toHaveLength(1);
   });
 });

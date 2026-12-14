@@ -63,6 +63,15 @@ export interface ClaimOptions {
 }
 
 /**
+ * Filled in by a claim that made no draft. `freshMismatch` is set when no
+ * keyed draft existed and the record's booked VAT disagrees with the tax the
+ * fresh draft would book; the caller raises the flag after the transaction.
+ */
+export interface FreshOutcome {
+  freshMismatch?: boolean;
+}
+
+/**
  * Runs `work` in one transaction. When it returns null, or throws, nothing it
  * wrote stays. Returns null for a lost claim or a failed step.
  */
@@ -177,7 +186,9 @@ export async function linkAndFill(
  * when its total, currency and booked VAT agree with the row's. Another one
  * is left alone (it may have been edited) and this draft is made without the
  * key. A keyed draft whose VAT the record disagrees with throws
- * `KeyedDraftVatMismatchError`, and the transaction rolls back.
+ * `KeyedDraftVatMismatchError`, and the transaction rolls back. A fresh draft
+ * books tax 0.00; when the record's booked VAT disagrees with it, the claim
+ * sets `outcome.freshMismatch` and returns null without writing anything.
  */
 export async function claimDraftAndLink(
   tx: Tx,
@@ -186,6 +197,7 @@ export async function claimDraftAndLink(
   prepared: PreparedDraftExpense,
   method: string,
   options: ClaimOptions = {},
+  outcome: FreshOutcome = {},
 ): Promise<string | null> {
   // Only a purchase among the transmitted records may become an expense; a
   // sale would be booked as one.
@@ -207,6 +219,15 @@ export async function claimDraftAndLink(
   // adopted. The throw rolls the claim back; the caller raises the flag.
   if (reusable && !bookedVatAgrees(row, { taxAmount: left.taxAmount }))
     throw new KeyedDraftVatMismatchError(left.id);
+  // A fresh draft books tax 0.00. When the record's booked VAT disagrees, no
+  // draft is made: the caller raises the flag and leaves the row unmatched.
+  if (
+    !reusable &&
+    !bookedVatAgrees(row, { taxAmount: prepared.totals.taxAmount })
+  ) {
+    outcome.freshMismatch = true;
+    return null;
+  }
   const expenseId = reusable
     ? left.id
     : (

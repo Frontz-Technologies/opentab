@@ -74,12 +74,29 @@ async function storeFile(orgId: string, record: SourceRecord) {
   };
 }
 
+/**
+ * Raises a flag against a source row. A flag of the same kind for the same
+ * source row is never raised twice, open or already handled: the existing
+ * flag's id is returned instead.
+ */
 export async function createFlag(
   orgId: string,
   kind: string,
   target: MatchTarget,
   doc: { id: string; amount: string; bookedVat?: string | null },
 ) {
+  const [existing] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, doc.id),
+        eq(documentFlags.kind, kind),
+      ),
+    )
+    .limit(1);
+  if (existing) return existing.id;
   const isInvoice = target.type === "invoice";
   const [canonical] = isInvoice
     ? await db
