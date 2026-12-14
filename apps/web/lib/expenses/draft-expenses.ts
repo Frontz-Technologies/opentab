@@ -378,7 +378,29 @@ export async function replaceExpenseLines(
   items: z.input<typeof draftExpenseItemSchema>[],
   expectedTotal: string,
 ): Promise<boolean> {
-  const prepared = prepareLineReplacement(items);
+  return writePreparedLineReplacement(
+    tx,
+    orgId,
+    expenseId,
+    prepareLineReplacement(items),
+    expectedTotal,
+  );
+}
+
+/**
+ * Writes the lines and totals of a `prepared` replacement onto the expense:
+ * the old lines go, the prepared ones land, and subtotal and VAT match them.
+ * The total never changes: when the prepared total does not add up to
+ * `expectedTotal` it returns false and changes nothing. The caller holds the
+ * expense lock.
+ */
+export async function writePreparedLineReplacement(
+  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  orgId: string,
+  expenseId: string,
+  prepared: PreparedLineReplacement,
+  expectedTotal: string,
+): Promise<boolean> {
   if (prepared.total !== round2(Number(expectedTotal)).toFixed(2)) return false;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));

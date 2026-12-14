@@ -13,7 +13,6 @@ export type {
 export { encryptField, decryptField } from "./crypto";
 export { throttleTestConnection } from "./test-connection-throttle";
 export { fillMissingVat } from "./providers/gr/integrations/mydata";
-export { preparedProposal } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {
   isPurchaseRecord,

@@ -291,6 +291,13 @@ export async function findCanonicalMatch(
      * number nothing can match.
      */
     amountUnknown?: boolean;
+    /**
+     * What a fill of this record would write, prepared by the source before
+     * the call. A candidate with no VAT yet may only take the fill when the
+     * fill writes the candidate's own total and books the VAT the record
+     * books.
+     */
+    fillProposal?: { total: string; taxAmount: string };
   } = {},
 ): Promise<CanonicalMatch> {
   if (!isUuid(inboundDocumentId)) return { kind: "none" };
@@ -320,7 +327,11 @@ export async function findCanonicalMatch(
 async function matchRecord(
   orgId: string,
   record: InboundDocument,
-  options: { amount?: string | null; amountUnknown?: boolean },
+  options: {
+    amount?: string | null;
+    amountUnknown?: boolean;
+    fillProposal?: { total: string; taxAmount: string };
+  },
 ): Promise<CanonicalMatch> {
   const [submission] = await db
     .select({ invoiceId: countryIntegrationSubmissions.invoiceId })
@@ -394,21 +405,23 @@ async function matchRecord(
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
   // An expense the link will fill (no VAT yet, untouched) takes the record's
   // VAT, the VAT the document books (input or output by direction). The link
-  // is undone and flagged when the fill does not give it. The fill is prepared
-  // by the provider: a candidate may only take it when the fill writes the
-  // candidate's own total. A record with no stated VAT gives no fill.
+  // is undone and flagged when the fill does not give it. The source prepares
+  // the fill (the `fillProposal` option): a candidate may only take it when
+  // the fill writes the candidate's own total and books the VAT the record
+  // books. A record with no stated VAT gives no fill.
   const noVatYet = new Set<string>();
-  if (record.bookedVat !== null) {
-    const { preparedProposal } = await import("@/lib/country");
-    const proposal = preparedProposal(record);
-    if (proposal) {
-      for (const c of sameNumber) {
-        if (
-          cents(c.total) === proposal.total &&
-          (await canFillMissingVat(db, orgId, c))
-        ) {
-          noVatYet.add(c.id);
-        }
+  const proposal = options.fillProposal;
+  if (
+    record.bookedVat !== null &&
+    proposal &&
+    bookedVatAgrees(record, proposal)
+  ) {
+    for (const c of sameNumber) {
+      if (
+        cents(c.total) === proposal.total &&
+        (await canFillMissingVat(db, orgId, c))
+      ) {
+        noVatYet.add(c.id);
       }
     }
   }

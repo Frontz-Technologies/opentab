@@ -12,6 +12,7 @@ export {
   prepareDraftExpense,
   prepareLineReplacement,
   replaceExpenseLines,
+  writePreparedLineReplacement,
 } from "./draft-expenses";
 export type {
   CreateDraftExpenseInput,

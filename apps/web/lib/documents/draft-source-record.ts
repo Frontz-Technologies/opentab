@@ -235,11 +235,22 @@ async function createLocked(
  */
 async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   const { orgId, row } = d;
-  let match = await findCanonicalMatch(
-    orgId,
-    row.id,
-    matchOptions(row, d.saved),
-  );
+  // The source prepares its fill once for this row: the matcher screens
+  // candidates with the proposal, and the link below runs the same proposal's
+  // apply. A plain callback (no `prepare`) runs as it is; a prepare that says
+  // null suppresses the slot.
+  const fill = (await d.afterLink?.prepare?.(row)) ?? null;
+  const slot: AfterLink | undefined = !d.afterLink?.prepare
+    ? d.afterLink
+    : fill
+      ? async (tx, r, id, o) => {
+          await fill.apply(tx, r, id, o);
+        }
+      : undefined;
+  let match = await findCanonicalMatch(orgId, row.id, {
+    ...matchOptions(row, d.saved),
+    fillProposal: fill ?? undefined,
+  });
   if (match.kind === "linked") {
     if (match.target.type !== "expense") {
       return { kind: "unsupported", reason: "issued" };
@@ -250,7 +261,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       row.amount === null ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED : match.method;
     const linked = await linkAndFill(orgId, row, target, method, {
       ...d.claim,
-      afterLink: d.afterLink,
+      afterLink: slot,
     });
     if (linked === "linked") return { kind: "exists", expenseId: target };
     if (linked === "lost") return { kind: "not_found" };

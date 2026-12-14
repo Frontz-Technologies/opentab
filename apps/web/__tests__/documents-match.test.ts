@@ -515,7 +515,11 @@ describe("findCanonicalMatch", () => {
       // The fill would write 124.00 (100.00 net + 24.00 VAT), not the nearer
       // candidate's 125.00: the bridge is refused, and the farther candidate,
       // whose booked VAT already agrees, wins.
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+      expect(
+        await findCanonicalMatch(orgId, doc.id, {
+          fillProposal: { total: "124.00", taxAmount: "24.00" },
+        }),
+      ).toEqual({
         kind: "linked",
         target: { type: "expense", id: farther.id },
         method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
@@ -561,9 +565,64 @@ describe("findCanonicalMatch", () => {
         }),
       );
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+      expect(
+        await findCanonicalMatch(orgId, doc.id, {
+          fillProposal: { total: "124.00", taxAmount: "24.00" },
+        }),
+      ).toEqual({
         kind: "linked",
         target: { type: "expense", id: fillable.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("skips a nearer candidate when the fill would write the wrong VAT", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000011",
+        expenseDate: "2026-03-11",
+        total: "124.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      const farther = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000011",
+        expenseDate: "2026-03-20",
+        total: "124.00",
+        taxAmount: "24.00",
+      });
+      const doc = await stored(
+        orgId,
+        stub("600000011", {
+          bookedVat: "24.00",
+          rawPayloadJson: {
+            invoiceHeader: { invoiceType: "1.1", issueDate: "2026-03-10" },
+            invoiceDetails: [
+              { netValue: "101.00", vatAmount: "23.00", vatCategory: 1 },
+            ],
+            invoiceSummary: {
+              totalNetValue: "101.00",
+              totalVatAmount: "23.00",
+              totalWithheldAmount: "0.00",
+              totalFeesAmount: "0.00",
+              totalStampDutyAmount: "0.00",
+              totalOtherTaxesAmount: "0.00",
+              totalDeductionsAmount: "0.00",
+              totalGrossValue: "124.00",
+            },
+          },
+        }),
+      );
+
+      // The proposal totals €124 but would write €23, not the record's €24.
+      expect(
+        await findCanonicalMatch(orgId, doc.id, {
+          fillProposal: { total: "124.00", taxAmount: "23.00" },
+        }),
+      ).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: farther.id },
         method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
       });
     });
