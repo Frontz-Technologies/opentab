@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import {
   claimDraftAndLink,
   inOneTransaction,
-  KeyedDraftVatMismatchError,
+  KeyedDraftMismatchError,
   linkAndFill,
   openFlagOn,
   type ClaimOptions,
@@ -29,7 +29,11 @@ import { isUuid } from "./ids";
 import { createFlag } from "./ingest";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch } from "./match";
-import type { AfterLink } from "./missing-vat";
+import {
+  prepareSlot,
+  type AfterLink,
+  type PreparedVatFill,
+} from "./missing-vat";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
@@ -167,6 +171,7 @@ interface Draft {
   saved: string | null;
   claim: ClaimOptions;
   afterLink?: AfterLink;
+  fillProposal?: PreparedVatFill;
 }
 
 async function createLocked(
@@ -200,6 +205,7 @@ async function createLocked(
 
   const unread = isUnread(row);
   const saved = unread ? savedTotal(row.rawPayloadJson) : null;
+  const { fill, slot } = prepareSlot(options.afterLink, row);
   const draft: Draft = {
     orgId,
     row,
@@ -215,7 +221,8 @@ async function createLocked(
       issueDate: row.issueDate ?? effectiveSourceDate(row),
     },
     claim: { closeFlagId: options.closeFlagId, wasUnread: row.amount === null },
-    afterLink: options.afterLink,
+    afterLink: slot,
+    fillProposal: fill ?? undefined,
   };
   // The user who says "not a duplicate" about an unread file has settled the
   // match: it is not asked again.
@@ -235,21 +242,9 @@ async function createLocked(
  */
 async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   const { orgId, row } = d;
-  // The source prepares its fill once for this row: the matcher screens
-  // candidates with the proposal, and the link below runs the same proposal's
-  // apply. A plain callback (no `prepare`) runs as it is; a prepare that says
-  // null suppresses the slot.
-  const fill = (await d.afterLink?.prepare?.(row)) ?? null;
-  const slot: AfterLink | undefined = !d.afterLink?.prepare
-    ? d.afterLink
-    : fill
-      ? async (tx, r, id, o) => {
-          await fill.apply(tx, r, id, o);
-        }
-      : undefined;
   let match = await findCanonicalMatch(orgId, row.id, {
     ...matchOptions(row, d.saved),
-    fillProposal: fill ?? undefined,
+    fillProposal: d.fillProposal,
   });
   if (match.kind === "linked") {
     if (match.target.type !== "expense") {
@@ -261,11 +256,11 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
       row.amount === null ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED : match.method;
     const linked = await linkAndFill(orgId, row, target, method, {
       ...d.claim,
-      afterLink: slot,
+      afterLink: d.afterLink,
+      amount: row.amount ?? d.saved,
     });
     if (linked === "linked") return { kind: "exists", expenseId: target };
     if (linked === "lost") return { kind: "not_found" };
-    // The fill did not give the expense the record's VAT: not the same document.
     match = { kind: "amount_mismatch", target: match.target };
   }
   // A person who says "not a duplicate" about a read file has settled it.
@@ -312,12 +307,21 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
   const outcome: FreshOutcome = {};
   try {
     expenseId = await inOneTransaction((tx) =>
-      claimDraftAndLink(tx, orgId, row, prepared, method, d.claim, outcome),
+      claimDraftAndLink(
+        tx,
+        orgId,
+        row,
+        prepared,
+        method,
+        {
+          ...d.claim,
+          afterLink: d.afterLink,
+        },
+        outcome,
+      ),
     );
   } catch (err) {
-    if (!(err instanceof KeyedDraftVatMismatchError)) throw err;
-    // The keyed draft books a VAT the record disagrees with: flag it on the
-    // draft and leave the row unmatched, as the match path does on a mismatch.
+    if (!(err instanceof KeyedDraftMismatchError)) throw err;
     await createFlag(
       orgId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,

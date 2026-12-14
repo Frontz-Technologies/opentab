@@ -27,6 +27,24 @@ export interface PreparedVatFill {
   ) => Promise<boolean>;
 }
 
+/** Keep the proposal used for screening paired with the callback that writes it. */
+export function prepareSlot(
+  afterLink: AfterLink | undefined,
+  row: InboundDocument,
+): { fill: PreparedVatFill | null; slot: AfterLink | undefined } {
+  if (!afterLink) return { fill: null, slot: undefined };
+  if (!afterLink.prepare) return { fill: null, slot: afterLink };
+  const fill = afterLink.prepare(row);
+  return {
+    fill,
+    slot: fill
+      ? async (tx, r, id, o) => {
+          await fill.apply(tx, r, id, o);
+        }
+      : undefined,
+  };
+}
+
 /**
  * Runs inside the transaction that links a record to an expense, after the
  * link, with the expense locked. A source that knows the document's own VAT
@@ -45,14 +63,7 @@ export type AfterLink = ((
   prepare?: (row: InboundDocument) => PreparedVatFill | null;
 };
 
-/**
- * The one rule for "this expense takes the VAT of a tax office record": every
- * line at a zero rate, no "no VAT" confirmation, and no edit since it was made
- * (an edit sets `updated_at`, a draft has it equal to `created_at`) unless the
- * user chose the record's values. A link under it is filled by `AfterLink`
- * (which also needs lines that build, in the right currency); `linkAndFill`
- * undoes a link that the fill leaves with a different VAT. A read, no lock.
- */
+/** Only untouched, zero-rate expenses without a no-VAT confirmation take an automatic fill. */
 export async function canFillMissingVat(
   q: Pick<Tx, "select">,
   orgId: string,

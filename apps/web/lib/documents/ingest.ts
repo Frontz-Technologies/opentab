@@ -16,7 +16,7 @@ import {
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { claimDraftAndLink, inOneTransaction, linkAndFill } from "./claim";
-import type { AfterLink } from "./missing-vat";
+import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
@@ -192,8 +192,7 @@ async function applyLink(
       afterLink,
     });
     if (linked === "lost") return null;
-    if (linked === "vat_differs") {
-      // The fill did not give the expense the record's VAT: a person decides.
+    if (linked === "amount_differs") {
       const flagId = await createFlag(
         orgId,
         DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
@@ -438,19 +437,8 @@ export async function settleStoredRow(
     return settleCreditNote(orgId, row, options, purchase);
   }
 
-  // The source prepares its fill once per row: the matcher screens candidates
-  // with the proposal, and the link below runs the same proposal's apply. A
-  // plain callback (no `prepare`) runs as it is; a prepare that says null
-  // suppresses the slot.
   const { afterLink } = options;
-  const fill = (await afterLink?.prepare?.(row)) ?? null;
-  const slot: AfterLink | undefined = !afterLink?.prepare
-    ? afterLink
-    : fill
-      ? async (tx, r, id, o) => {
-          await fill.apply(tx, r, id, o);
-        }
-      : undefined;
+  const { fill, slot } = prepareSlot(afterLink, row);
 
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
@@ -474,8 +462,7 @@ export async function settleStoredRow(
         expenseId: earlier.id,
       };
     }
-    if (linked === "vat_differs") {
-      // The fill did not give the expense the record's VAT: a person decides.
+    if (linked === "amount_differs") {
       const flagId = await createFlag(
         orgId,
         DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,

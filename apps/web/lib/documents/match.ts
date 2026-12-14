@@ -291,12 +291,7 @@ export async function findCanonicalMatch(
      * number nothing can match.
      */
     amountUnknown?: boolean;
-    /**
-     * What a fill of this record would write, prepared by the source before
-     * the call. A candidate with no VAT yet may only take the fill when the
-     * fill writes the candidate's own total and books the VAT the record
-     * books.
-     */
+    /** The total and VAT the provider would write on a fill. */
     fillProposal?: { total: string; taxAmount: string };
   } = {},
 ): Promise<CanonicalMatch> {
@@ -403,12 +398,7 @@ async function matchRecord(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
-  // An expense the link will fill (no VAT yet, untouched) takes the record's
-  // VAT, the VAT the document books (input or output by direction). The link
-  // is undone and flagged when the fill does not give it. The source prepares
-  // the fill (the `fillProposal` option): a candidate may only take it when
-  // the fill writes the candidate's own total and books the VAT the record
-  // books. A record with no stated VAT gives no fill.
+  // Only rank a fill candidate if the prepared values agree with both sides.
   const noVatYet = new Set<string>();
   const proposal = options.fillProposal;
   if (

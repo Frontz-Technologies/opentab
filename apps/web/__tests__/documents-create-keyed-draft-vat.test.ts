@@ -5,11 +5,15 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
+  expenseAttachments,
+  expenseItems,
   expenses,
   inboundDocuments,
+  INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 
 /**
  * A keyed draft left behind by an older, two-step try is adopted only when
@@ -51,7 +55,11 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
 });
 
 import { createExpenseFromSourceRecord } from "@/lib/documents";
+import { linkAndFill } from "@/lib/documents/claim";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+
+const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { fillMissingVat } = await import(`${provider}/fill-vat`);
 
 describe("create expense from a document: the keyed draft's VAT disagrees", () => {
   let teardown: () => Promise<void>;
@@ -141,4 +149,112 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       .where(eq(expenses.orgId, org));
     expect(rows).toHaveLength(1);
   });
+
+  it.each([false, true])(
+    "reuses and fills only an untouched keyed draft (edited: %s)",
+    async (edited) => {
+      const org = await seedOrg(dbHolder.current, `keyed-fill-${edited}`);
+      const doc = await seedDoc(
+        {
+          bookedVat: "24.00",
+          rawPayloadJson: invoice("400000000000001", {
+            lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
+          }),
+        },
+        org,
+      );
+      const draft = await seedExpense(dbHolder.current, org, {
+        importIdempotencyKey: `doc:${doc.id}`,
+        supplierInvoiceNumber: "ZZZ99",
+        currencyCode: "EUR",
+        subtotal: "124.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      await dbHolder.current
+        .update(expenseItems)
+        .set({ unitPrice: "124.00", taxAmount: "0.00" })
+        .where(eq(expenseItems.expenseId, draft.id));
+      if (edited) {
+        await dbHolder.current
+          .update(expenses)
+          .set({ updatedAt: new Date(draft.createdAt.getTime() + 1000) })
+          .where(eq(expenses.id, draft.id));
+      }
+
+      const result = await createExpenseFromSourceRecord(org, doc.id, {
+        afterLink: fillMissingVat,
+      });
+
+      expect(result).toEqual(
+        edited
+          ? { kind: "unsupported", reason: "amount_mismatch" }
+          : { kind: "created", expenseId: draft.id },
+      );
+      const rows = await dbHolder.current
+        .select()
+        .from(expenses)
+        .where(eq(expenses.orgId, org));
+      expect(rows).toMatchObject([
+        { id: draft.id, total: "124.00", taxAmount: edited ? "0.00" : "24.00" },
+      ]);
+      const [after] = await dbHolder.current
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, doc.id));
+      expect(after.matchedExpenseId).toBe(edited ? null : draft.id);
+      const flags = await dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, org));
+      expect(flags).toHaveLength(edited ? 1 : 0);
+    },
+  );
+
+  it.each([{ total: "150.00" }, { currencyCode: "USD" }])(
+    "does not link or attach when the matched expense changes: %j",
+    async (edit) => {
+      const org = await seedOrg(
+        dbHolder.current,
+        `link-drift-${Object.keys(edit)[0]}`,
+      );
+      const doc = await seedDoc(
+        {
+          bookedVat: "24.00",
+          filePath: "fixtures/receipt.pdf",
+          fileName: "receipt.pdf",
+          mimeType: "application/pdf",
+          contentSha256: "a".repeat(64),
+        },
+        org,
+      );
+      const expense = await seedExpense(dbHolder.current, org, {
+        currencyCode: "EUR",
+      });
+      await dbHolder.current
+        .update(expenses)
+        .set(edit)
+        .where(eq(expenses.id, expense.id));
+
+      expect(
+        await linkAndFill(
+          org,
+          doc,
+          expense.id,
+          INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+        ),
+      ).not.toBe("linked");
+      const [after] = await dbHolder.current
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, doc.id));
+      expect(after.matchedExpenseId).toBeNull();
+      expect(
+        await dbHolder.current
+          .select()
+          .from(expenseAttachments)
+          .where(eq(expenseAttachments.expenseId, expense.id)),
+      ).toHaveLength(0);
+    },
+  );
 });
