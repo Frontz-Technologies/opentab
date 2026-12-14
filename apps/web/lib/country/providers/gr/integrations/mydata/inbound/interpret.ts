@@ -25,7 +25,7 @@ export interface PurchaseReading {
    * record it is the source total (gross plus withheld), for display only.
    */
   comparableAmount: string;
-  /** `totalGrossValue` as printed. */
+  /** Printed gross, stored to two decimal places. */
   sourceGross: string;
   /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT. */
   selfAssessedVat: string | null;

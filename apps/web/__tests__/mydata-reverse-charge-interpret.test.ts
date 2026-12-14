@@ -235,6 +235,21 @@ describe("AC-2: matching uses 100", () => {
     expect(await flagRows()).toHaveLength(0);
     expect(await expenseRows()).toHaveLength(1);
   });
+
+  it("a document-level taxesTotals fee sends a linkable record to review", async () => {
+    const mine = await seedMine("100.00");
+    const inv = reconciled(1);
+    // The fixture emits no taxesTotals; the document fees are set on it.
+    inv.taxesTotals = [{ taxType: "1", taxAmount: "5.00" }];
+    next(inv);
+    await sync();
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      reviewReason: "extra_charges",
+      matchedExpenseId: null,
+    });
+    expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
+  });
 });
 
 describe("AC-4: the credit note", () => {
