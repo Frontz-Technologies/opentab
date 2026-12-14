@@ -258,11 +258,24 @@ describe("AC-4: the credit note", () => {
 });
 
 describe("AC-5: a USD record", () => {
-  it("keeps USD: 100 USD, self-assessed VAT in USD", async () => {
+  it("keeps USD: 100 USD, self-assessed VAT in USD, at the looked-up rate", async () => {
+    // A rate far from 1: a draft that skipped the lookup or fell back to
+    // parity would persist "1.000000" instead.
+    m.fx.mockResolvedValue({ rate: 1.0842 });
     next(reconciled(1, { currency: "USD" }));
     await sync();
     const [e] = await expenseRows();
-    expect(e).toMatchObject({ currencyCode: "USD", total: "100.00" });
+    expect(e).toMatchObject({
+      currencyCode: "USD",
+      total: "100.00",
+      exchangeRate: "1.084200",
+    });
+    // The lookup asked for the issue date, USD against the org's EUR default.
+    expect(m.fx).toHaveBeenCalledWith(
+      new Date(`${year}-03-10T00:00:00Z`),
+      "USD",
+      "EUR",
+    );
     const [row] = await sourceRows();
     expect(row).toMatchObject({
       currency: "USD",
