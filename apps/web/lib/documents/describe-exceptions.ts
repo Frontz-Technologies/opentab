@@ -21,8 +21,6 @@ export type ExceptionView = ExceptionRow & {
   counterparty: string | null;
   amount: string | null;
   currency: string | null;
-  /** The source document's currency behind a flag, when there is one. */
-  documentCurrency: string | null;
   /** Stored file name of a source record. */
   fileName: string | null;
   /** For a source record: `credit_note`, `invoice` or `receipt`. */
@@ -194,7 +192,6 @@ function withDetails(
     counterparty: null,
     amount: null,
     currency: null,
-    documentCurrency: doc?.currency ?? null,
     fileName: null,
     recordKind: null,
     draftBlockedBy: null,

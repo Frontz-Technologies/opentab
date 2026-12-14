@@ -18,7 +18,7 @@ function hrefFor(row: ExceptionView): string | null {
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
-/** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. */
+/** "Yours / Source" amounts of a mismatch; a flag with no expense says why. */
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,
@@ -34,27 +34,19 @@ export function mismatchLine(
 ): string {
   if (!row.expenseId) return t("todo.noExpenseReverseCharge");
   if (row.needsPerson) return t("todo.reverseChargeVat");
-  const show = (
-    key: "yourAmount" | "sourceAmount",
-    value: string | null,
-    currency: string | null,
-  ) =>
+  const show = (key: "yourAmount" | "sourceAmount", value: string | null) =>
     value
       ? t(`todo.${key}`, {
-          amount: formatAmount(value, currency, numberFormat),
+          amount: formatAmount(value, row.currency, numberFormat),
         })
       : "";
   return [
-    show("yourAmount", flag.canonicalAmount, row.currency),
-    show("sourceAmount", flag.documentAmount, row.documentCurrency),
+    show("yourAmount", flag.canonicalAmount),
+    show("sourceAmount", flag.documentAmount),
     flag.vatDiffers
       ? t("todo.vatLine", {
           yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
-          source: formatAmount(
-            flag.documentVat!,
-            row.documentCurrency,
-            numberFormat,
-          ),
+          source: formatAmount(flag.documentVat!, row.currency, numberFormat),
         })
       : "",
   ]

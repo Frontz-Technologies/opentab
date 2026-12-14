@@ -59,31 +59,3 @@ describe("mismatchLine shows a VAT difference", () => {
     expect(mismatchLine(t, row, detail({}), undefined)).toBe(plain);
   });
 });
-
-describe("mismatchLine labels each amount with its own currency", () => {
-  const mixedRow = {
-    expenseId: "e1",
-    needsPerson: false,
-    currency: "EUR",
-    documentCurrency: "USD",
-  } as Parameters<typeof mismatchLine>[1];
-
-  it("shows the source amounts in the document currency, not the expense one", () => {
-    expect(
-      mismatchLine(
-        t,
-        mixedRow,
-        detail({
-          canonicalAmount: "100.00",
-          documentAmount: "107.50",
-          canonicalVat: "19.35",
-          documentVat: "21.00",
-          vatDiffers: true,
-        }),
-        undefined,
-      ),
-    ).toBe(
-      "todo.yourAmount €100,00 · todo.sourceAmount $107,50 · todo.vatLine €19,35|$21,00",
-    );
-  });
-});
