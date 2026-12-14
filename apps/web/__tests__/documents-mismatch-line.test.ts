@@ -60,6 +60,65 @@ describe("mismatchLine shows a VAT difference", () => {
   });
 });
 
+describe("mismatchLine says the real reason for a flag with no expense", () => {
+  const noExpense = {
+    expenseId: null,
+    invoiceId: null,
+    flagKind: "amount_mismatch",
+    needsPerson: false,
+    currency: null,
+    documentCurrency: null,
+  } as Parameters<typeof mismatchLine>[1];
+  const saleRow = {
+    ...noExpense,
+    invoiceId: "inv1",
+    flagKind: "number_conflict",
+  } as Parameters<typeof mismatchLine>[1];
+
+  it("shows the VAT difference on a fresh-draft mismatch with no expense", () => {
+    expect(
+      mismatchLine(
+        t,
+        noExpense,
+        detail({ documentVat: "24.00", canonicalVat: "0.00", vatDiffers: true }),
+        undefined,
+      ),
+    ).toBe("todo.vatLine 0.00|24.00");
+  });
+
+  it("shows the source and target VAT on a sale number conflict", () => {
+    expect(
+      mismatchLine(
+        t,
+        saleRow,
+        detail({ documentVat: "24.00", canonicalVat: "0.00", vatDiffers: true }),
+        undefined,
+      ),
+    ).toBe("todo.vatLine 0.00|24.00");
+  });
+
+  it("says nothing more on a number conflict whose VAT agrees", () => {
+    expect(mismatchLine(t, saleRow, detail({}), undefined)).toBe("");
+  });
+
+  it("still says no expense was made when no VAT is stored", () => {
+    expect(mismatchLine(t, noExpense, detail({}), undefined)).toBe(
+      "todo.noExpenseReverseCharge",
+    );
+  });
+
+  it("keeps the reverse-charge copy for a record a person must decide", () => {
+    expect(
+      mismatchLine(
+        t,
+        { ...row, needsPerson: true } as Parameters<typeof mismatchLine>[1],
+        detail({}),
+        undefined,
+      ),
+    ).toBe("todo.reverseChargeVat");
+  });
+});
+
 describe("mismatchLine labels each amount with its own currency", () => {
   const mixedRow = {
     expenseId: "e1",
