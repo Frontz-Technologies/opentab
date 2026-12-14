@@ -22,6 +22,16 @@ node scripts/quality-gate.mjs
 2. Fix failures at the cause. Don't disable rules, skip tests or raise warning ceilings.
 3. Run again until all pass. Work is only done when they pass.
 
+### Before VM QA
+
+Commit the candidate and fetch its PR base and remote head. Run the existing push checks before spending a VM run on that commit:
+
+- Run the lint ceiling and web typecheck from the pre-push hook; include the database typecheck when `packages/` changed.
+- Run `node scripts/quality-gate.mjs --base "$push_base"`, with `push_base` set to the current remote head of the branch being pushed. For a new remote branch, use `git merge-base HEAD origin/main`, as the hook does.
+- Run `bash scripts/pr-size.sh "$pr_base"`, with `pr_base` set to the PR's actual base, including when it targets another branch in a stack.
+
+Fix any failures before recording the SHA for the VM. The size script excludes migrations, tests and translations; use its counted total rather than GitHub's raw diff size.
+
 `pnpm lint:count` prints one line with the warning and error counts against the `--max-warnings` ceiling (`--by-rule` adds counts per rule) and exits 1 when over. Use it to see how close lint is to the ceiling. CI runs it the same way. Don't lower `--max-warnings` in a feature PR, even when it removes warnings: every open PR would then edit the same line and conflict after each merge. Lower it in a separate `chore:` PR, using the number `pnpm lint:count --exact` prints.
 
 ## Quality reports
