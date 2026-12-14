@@ -336,6 +336,35 @@ export async function createDraftExpense(
   return { expense };
 }
 
+/** Everything a line replacement needs, computed before any write. */
+export interface PreparedLineReplacement {
+  items: z.output<typeof draftExpenseItemSchema>[];
+  lines: ReturnType<typeof draftLine>[];
+  subtotal: number;
+  taxAmount: number;
+  total: string;
+}
+
+/**
+ * Validates `items` as exclusive-tax draft lines and computes their lines and
+ * the sums they produce. Pure — no database access; the caller decides what
+ * to do with the totals.
+ */
+export function prepareLineReplacement(
+  items: z.input<typeof draftExpenseItemSchema>[],
+): PreparedLineReplacement {
+  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
+  const lines = parsed.map((item) => draftLine(item, false));
+  const subtotal = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
+  );
+  const taxAmount = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
+  );
+  const total = round2(subtotal + taxAmount).toFixed(2);
+  return { items: parsed, lines, subtotal, taxAmount, total };
+}
+
 /**
  * Replaces the lines of an existing expense with `items`, computed as for a
  * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
@@ -349,19 +378,11 @@ export async function replaceExpenseLines(
   items: z.input<typeof draftExpenseItemSchema>[],
   expectedTotal: string,
 ): Promise<boolean> {
-  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
-  const lines = parsed.map((item) => draftLine(item, false));
-  const subtotal = round2(
-    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
-  );
-  const taxAmount = round2(
-    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
-  );
-  const total = round2(subtotal + taxAmount).toFixed(2);
-  if (total !== round2(Number(expectedTotal)).toFixed(2)) return false;
+  const prepared = prepareLineReplacement(items);
+  if (prepared.total !== round2(Number(expectedTotal)).toFixed(2)) return false;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
-  for (const [index, item] of parsed.entries()) {
+  for (const [index, item] of prepared.items.entries()) {
     await tx.insert(expenseItems).values({
       expenseId,
       sortOrder: item.sortOrder,
@@ -370,15 +391,15 @@ export async function replaceExpenseLines(
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       taxRate: item.taxRate,
-      taxAmount: lines[index].taxAmount,
-      lineTotal: lines[index].lineTotal,
+      taxAmount: prepared.lines[index].taxAmount,
+      lineTotal: prepared.lines[index].lineTotal,
     });
   }
   await tx
     .update(expenses)
     .set({
-      subtotal: subtotal.toFixed(2),
-      taxAmount: taxAmount.toFixed(2),
+      subtotal: prepared.subtotal.toFixed(2),
+      taxAmount: prepared.taxAmount.toFixed(2),
       usesInclusiveTax: false,
       updatedAt: new Date(),
     })
