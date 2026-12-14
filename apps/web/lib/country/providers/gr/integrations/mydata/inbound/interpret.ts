@@ -25,7 +25,7 @@ export interface PurchaseReading {
    * record it is the source total (gross plus withheld), for display only.
    */
   comparableAmount: string;
-  /** `totalGrossValue` as printed. */
+  /** Printed gross, stored to two decimal places. */
   sourceGross: string;
   /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT. */
   selfAssessedVat: string | null;
@@ -49,6 +49,9 @@ const CALCULATION_CATEGORY = "category2_95";
 /** What a document cost as printed: the gross plus the withheld part, which is paid to the tax office and does not lower the cost. */
 const printedAmount = (s: ParsedInvoice["invoiceSummary"]) =>
   fromCents(toCents(s.totalGrossValue) + toCents(s.totalWithheldAmount));
+
+/** The stored two-decimal format: a printed "124.5" is stored as "124.50". */
+const padded = (amount: string) => fromCents(toCents(amount));
 
 const NO_VAT = "0.00";
 
@@ -88,7 +91,8 @@ function hasExtraCharges(invoice: ParsedInvoice): boolean {
     l.otherTaxesAmount,
     l.deductionsAmount,
   ]);
-  return [...summary, ...perLine].some(
+  const taxTotals = (invoice.taxesTotals ?? []).map((t) => t.taxAmount);
+  return [...summary, ...perLine, ...taxTotals].some(
     (v) => v !== undefined && toCents(v) > ZERO,
   );
 }
@@ -161,9 +165,9 @@ export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
   const s = invoice.invoiceSummary;
   const asPrinted: PurchaseReading = {
     comparableAmount: printedAmount(s),
-    sourceGross: s.totalGrossValue,
+    sourceGross: padded(s.totalGrossValue),
     selfAssessedVat: null,
-    bookedVat: s.totalVatAmount,
+    bookedVat: padded(s.totalVatAmount),
     treatment: "book",
     reviewReason: null,
     expenseLines: invoice.invoiceDetails,
@@ -221,9 +225,9 @@ export function readAmounts(
   const s = invoice.invoiceSummary;
   return {
     amount: printedAmount(s),
-    sourceGrossAmount: s.totalGrossValue,
+    sourceGrossAmount: padded(s.totalGrossValue),
     selfAssessedVat: null,
-    bookedVat: s.totalVatAmount,
+    bookedVat: padded(s.totalVatAmount),
     reviewReason: null,
   };
 }

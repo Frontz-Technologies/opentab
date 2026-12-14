@@ -179,6 +179,14 @@ describe("interpretPurchase: the five review reasons", () => {
     );
     expect(r.reviewReason).toBe("extra_charges");
   });
+
+  it("extra_charges: fees in the document's taxesTotals", () => {
+    const inv = reverse("14.1");
+    inv.taxesTotals = [{ taxType: "1", taxAmount: "5.00" }];
+    const r = interpretPurchase(inv);
+    expect(r.reviewReason).toBe("extra_charges");
+    expect(r.treatment).toBe("review");
+  });
 });
 
 describe("interpretPurchase: other purchase rules", () => {

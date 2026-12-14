@@ -39,6 +39,7 @@ const { dbHolder, m } = vi.hoisted(() => ({
     received: vi.fn(),
     transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
+    fx: vi.fn(),
   },
 }));
 
@@ -58,7 +59,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 vi.mock("@/lib/fx", () => ({
-  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+  getFxRateWithFallback: m.fx,
 }));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
@@ -87,6 +88,8 @@ const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
 const { normalizeDocumentNumber } =
   await import("@/lib/documents/normalize-number");
+
+const { readAmounts } = await import(`${base}/interpret`);
 
 const production = {
   aadeUserId: "user1",
@@ -171,6 +174,8 @@ beforeEach(async () => {
   m.transmitted.mockResolvedValue(page([]));
   m.loadMydataConfig.mockReset();
   m.loadMydataConfig.mockResolvedValue(production);
+  m.fx.mockReset();
+  m.fx.mockResolvedValue({ rate: 1 });
 });
 
 const seedMine = (total: string) =>
@@ -230,6 +235,21 @@ describe("AC-2: matching uses 100", () => {
     expect(await flagRows()).toHaveLength(0);
     expect(await expenseRows()).toHaveLength(1);
   });
+
+  it("a document-level taxesTotals fee sends a linkable record to review", async () => {
+    const mine = await seedMine("100.00");
+    const inv = reconciled(1);
+    // The fixture emits no taxesTotals; the document fees are set on it.
+    inv.taxesTotals = [{ taxType: "1", taxAmount: "5.00" }];
+    next(inv);
+    await sync();
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({
+      reviewReason: "extra_charges",
+      matchedExpenseId: null,
+    });
+    expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
+  });
 });
 
 describe("AC-4: the credit note", () => {
@@ -253,16 +273,36 @@ describe("AC-4: the credit note", () => {
 });
 
 describe("AC-5: a USD record", () => {
-  it("keeps USD: 100 USD, self-assessed VAT in USD", async () => {
-    next(reconciled(1, { currency: "USD" }));
+  it("keeps USD: 100 USD, self-assessed VAT in USD, at the looked-up rate", async () => {
+    // A rate far from 1: a draft that skipped the lookup or fell back to
+    // parity would persist "1.000000" instead.
+    m.fx.mockResolvedValue({ rate: 1.0842 });
+    const inv = reconciled(1, { currency: "USD" });
+    // The record prints its own rate; sync must keep the looked-up one and
+    // the payload must retain the printed text.
+    (inv.invoiceHeader as { exchangeRate?: string }).exchangeRate = "0.900000";
+    next(inv);
     await sync();
     const [e] = await expenseRows();
-    expect(e).toMatchObject({ currencyCode: "USD", total: "100.00" });
+    expect(e).toMatchObject({
+      currencyCode: "USD",
+      total: "100.00",
+      exchangeRate: "1.084200",
+    });
+    // The lookup asked for the issue date, USD against the org's EUR default.
+    expect(m.fx).toHaveBeenCalledWith(
+      new Date(`${year}-03-10T00:00:00Z`),
+      "USD",
+      "EUR",
+    );
     const [row] = await sourceRows();
     expect(row).toMatchObject({
       currency: "USD",
       amount: "100.00",
       selfAssessedVat: "24.00",
+    });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceHeader: { exchangeRate: "0.900000" },
     });
   });
 });
@@ -621,6 +661,82 @@ describe("source_gross_amount is the printed gross for every direction", () => {
       source: "mydata_transmitted",
       amount: "134.00",
       sourceGrossAmount: "124.00",
+    });
+  });
+});
+
+describe("stored amounts keep two decimals, the payload keeps the source text", () => {
+  // An AADE amount may carry one fraction digit ("124.5"): every stored column
+  // is padded to the two-decimal format, the raw payload keeps what was printed.
+  it("a transmitted 13.1 of 124.5 stores 124.50 and 24.50", () => {
+    const inv = invoice(mark(1), {
+      type: "13.1",
+      lines: [{ net: "100", vat: "24.5" }],
+      net: "100",
+      vat: "24.5",
+      gross: "124.5",
+    });
+    const { amount, sourceGrossAmount, bookedVat } = readAmounts(
+      inv,
+      "transmitted",
+    );
+    expect([amount, sourceGrossAmount, bookedVat]).toEqual([
+      "124.50",
+      "124.50",
+      "24.50",
+    ]);
+    expect(inv.invoiceSummary.totalGrossValue).toBe("124.5");
+    expect(inv.invoiceSummary.totalVatAmount).toBe("24.5");
+  });
+
+  it("a received 1.1 of 124.5 stores the same two-decimal values", () => {
+    const inv = invoice(mark(1), {
+      type: "1.1",
+      lines: [{ net: "100", vat: "24.5" }],
+      net: "100",
+      vat: "24.5",
+      gross: "124.5",
+    });
+    const { sourceGrossAmount, bookedVat } = readAmounts(inv, "received");
+    expect([sourceGrossAmount, bookedVat]).toEqual(["124.50", "24.50"]);
+    expect(inv.invoiceSummary.totalGrossValue).toBe("124.5");
+  });
+});
+
+describe("regression: leading zeros in printed amounts survive ingestion", () => {
+  // The ingestion schema caps amounts at 10 integer digits, so a printed
+  // amount with leading zeros must be canonicalised before it is stored; the
+  // raw payload keeps the printed text. Through real sync(): the original
+  // reader passed the leading zeros through and the record was rejected.
+  it("an 11-digit printed gross stores 224.00 and keeps the text", async () => {
+    next(reconciled(1, { gross: "00000000224.00" }));
+    await sync();
+    expect(await failed()).toEqual([]);
+    const [e] = await expenseRows();
+    expect(e.total).toBe("100.00");
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({ sourceGrossAmount: "224.00" });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceSummary: { totalGrossValue: "00000000224.00" },
+    });
+  });
+
+  it("an 11-digit printed booked VAT stores 24.00 and keeps the text", async () => {
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        lines: [{ net: "100.00", vat: "24.00" }],
+        vat: "00000000024.00",
+      }),
+    );
+    await sync();
+    expect(await failed()).toEqual([]);
+    const [e] = await expenseRows();
+    expect([e.total, e.taxAmount]).toEqual(["124.00", "24.00"]);
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({ bookedVat: "24.00" });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceSummary: { totalVatAmount: "00000000024.00" },
     });
   });
 });
