@@ -113,7 +113,8 @@ export async function InboxList({
                   ) : null}
                 </p>
               ) : null}
-              {key === "amount_mismatch" && flag ? (
+              {(key === "amount_mismatch" || key === "number_conflict") &&
+              flag ? (
                 <p className="text-sm">
                   {mismatchLine(t, row, flag, numberFormat)}
                 </p>

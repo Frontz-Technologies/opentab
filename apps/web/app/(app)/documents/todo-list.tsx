@@ -32,8 +32,23 @@ export function mismatchLine(
   >,
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
-  if (!row.expenseId) return t("todo.noExpenseReverseCharge");
   if (row.needsPerson) return t("todo.reverseChargeVat");
+  if (!row.expenseId) {
+    // A flag with no expense yet: a stored VAT difference is the real reason;
+    // only a number conflict says nothing more when the VATs agree.
+    if (flag.vatDiffers)
+      return t("todo.vatLine", {
+        yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
+        source: formatAmount(
+          flag.documentVat!,
+          row.documentCurrency,
+          numberFormat,
+        ),
+      });
+    return row.flagKind === "number_conflict"
+      ? ""
+      : t("todo.noExpenseReverseCharge");
+  }
   const show = (
     key: "yourAmount" | "sourceAmount",
     value: string | null,
@@ -168,7 +183,9 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {group.key === "amount_mismatch" && flag ? (
+                    {(group.key === "amount_mismatch" ||
+                      group.key === "number_conflict") &&
+                    flag ? (
                       <p className="text-sm">
                         {mismatchLine(t, row, flag, numberFormat)}
                       </p>
