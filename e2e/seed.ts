@@ -49,8 +49,6 @@ const tag = TEST_USER.email.split("@")[0].replace(/^e2e-/, "");
 export const SEEDED = {
   linked: `LNK-${tag}`,
   mismatch: `MIS-${tag}`,
-  /** The same total on both sides; only the VAT differs. */
-  vatMismatch: `VAT-${tag}`,
   duplicate: `DUP-${tag}`,
   duplicateSource: `DUPSRC-${tag}`,
   noVat: `NOV-${tag}`,
@@ -180,22 +178,6 @@ export async function seedDocuments(email: string): Promise<void> {
     await flag("amount_mismatch", mismatch, mismatchDoc, {
       documentAmount: "130.00",
       canonicalAmount: "100.00",
-    });
-
-    const vatMismatch = await expense(
-      "8",
-      SEEDED.vatMismatch,
-      "124.00",
-      "0.00",
-    );
-    const vatMismatchDoc = await source(`${SEEDED.vatMismatch}-SRC`, {
-      amount: "124.00",
-    });
-    await flag("amount_mismatch", vatMismatch, vatMismatchDoc, {
-      documentAmount: "124.00",
-      canonicalAmount: "124.00",
-      documentVat: "24.00",
-      canonicalVat: "0.00",
     });
 
     const duplicate = await expense("3", SEEDED.duplicate, "55.00", "24.00");

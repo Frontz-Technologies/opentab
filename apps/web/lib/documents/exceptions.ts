@@ -27,7 +27,6 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { bookedVatAgrees } from "./booked-vat";
 import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
@@ -55,18 +54,11 @@ function row(
 
 function flagDetail(detail: unknown): FlagDetail | null {
   if (!detail || typeof detail !== "object") return null;
-  const { documentAmount, canonicalAmount, documentVat, canonicalVat } =
-    detail as Record<string, unknown>;
+  const { documentAmount, canonicalAmount } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
-  const bookedVat = amount(documentVat);
-  const taxAmount = amount(canonicalVat);
   return {
     documentAmount: amount(documentAmount),
     canonicalAmount: amount(canonicalAmount),
-    documentVat: bookedVat,
-    canonicalVat: taxAmount,
-    vatDiffers:
-      taxAmount !== null && !bookedVatAgrees({ bookedVat }, { taxAmount }),
   };
 }
 

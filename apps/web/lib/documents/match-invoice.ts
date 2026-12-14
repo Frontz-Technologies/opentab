@@ -6,7 +6,6 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { bookedVatAgrees } from "./booked-vat";
 import { withinDays } from "./date-window";
 import type { CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
@@ -84,7 +83,6 @@ export async function matchIssuedInvoice(
       invoiceNumber: invoices.invoiceNumber,
       contactVatNumber: invoices.contactVatNumber,
       total: invoices.total,
-      taxAmount: invoices.taxAmount,
       issueDate: invoices.issueDate,
       status: invoices.status,
     })
@@ -99,7 +97,6 @@ export async function matchIssuedInvoice(
     number: normalizeDocumentNumber(c.invoiceNumber ?? ""),
     taxId: normalizeTaxId(c.contactVatNumber ?? "", orgCountryCode),
     totalMatches: totals.includes(cents(c.total)),
-    vatAgrees: bookedVatAgrees(row, c),
     issueDate: c.issueDate,
     cancelled: c.status === INVOICE_STATUS.CANCELLED,
   }));
@@ -108,7 +105,7 @@ export async function matchIssuedInvoice(
   const target = (id: string) => ({ type: "invoice" as const, id });
 
   const exact = candidates.find(
-    (c) => sameNumber(c) && c.taxId === taxId && c.totalMatches && c.vatAgrees,
+    (c) => sameNumber(c) && c.taxId === taxId && c.totalMatches,
   );
   // A cancelled invoice is not the document sent again under the same number:
   // linking would hide the valid one, so a person decides.

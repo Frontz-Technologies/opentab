@@ -1335,7 +1335,6 @@
       "sourceAmount": "Source: {amount}",
       "noExpenseReverseCharge": "No expense was made: VAT on a reverse-charge document is not booked.",
       "reverseChargeVat": "VAT on a reverse-charge document is not booked. Check the VAT on your expense.",
-      "vatLine": "VAT: yours {yours}, source {source}",
       "yourAmount": "Yours: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Showing {shown} of {total}. Settle some, or choose a shorter date range."
