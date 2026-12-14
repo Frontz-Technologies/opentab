@@ -262,7 +262,11 @@ describe("AC-5: a USD record", () => {
     // A rate far from 1: a draft that skipped the lookup or fell back to
     // parity would persist "1.000000" instead.
     m.fx.mockResolvedValue({ rate: 1.0842 });
-    next(reconciled(1, { currency: "USD" }));
+    const inv = reconciled(1, { currency: "USD" });
+    // The record prints its own rate; sync must keep the looked-up one and
+    // the payload must retain the printed text.
+    (inv.invoiceHeader as { exchangeRate?: string }).exchangeRate = "0.900000";
+    next(inv);
     await sync();
     const [e] = await expenseRows();
     expect(e).toMatchObject({
@@ -281,6 +285,9 @@ describe("AC-5: a USD record", () => {
       currency: "USD",
       amount: "100.00",
       selfAssessedVat: "24.00",
+    });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceHeader: { exchangeRate: "0.900000" },
     });
   });
 });
@@ -637,5 +644,43 @@ describe("stored amounts keep two decimals, the payload keeps the source text", 
     const { sourceGrossAmount, bookedVat } = readAmounts(inv, "received");
     expect([sourceGrossAmount, bookedVat]).toEqual(["124.50", "24.50"]);
     expect(inv.invoiceSummary.totalGrossValue).toBe("124.5");
+  });
+});
+
+describe("regression: leading zeros in printed amounts survive ingestion", () => {
+  // The ingestion schema caps amounts at 10 integer digits, so a printed
+  // amount with leading zeros must be canonicalised before it is stored; the
+  // raw payload keeps the printed text. Through real sync(): the original
+  // reader passed the leading zeros through and the record was rejected.
+  it("an 11-digit printed gross stores 224.00 and keeps the text", async () => {
+    next(reconciled(1, { gross: "00000000224.00" }));
+    await sync();
+    expect(await failed()).toEqual([]);
+    const [e] = await expenseRows();
+    expect(e.total).toBe("100.00");
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({ sourceGrossAmount: "224.00" });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceSummary: { totalGrossValue: "00000000224.00" },
+    });
+  });
+
+  it("an 11-digit printed booked VAT stores 24.00 and keeps the text", async () => {
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        lines: [{ net: "100.00", vat: "24.00" }],
+        vat: "00000000024.00",
+      }),
+    );
+    await sync();
+    expect(await failed()).toEqual([]);
+    const [e] = await expenseRows();
+    expect([e.total, e.taxAmount]).toEqual(["124.00", "24.00"]);
+    const [row] = await sourceRows();
+    expect(row).toMatchObject({ bookedVat: "24.00" });
+    expect(row.rawPayloadJson).toMatchObject({
+      invoiceSummary: { totalVatAmount: "00000000024.00" },
+    });
   });
 });
