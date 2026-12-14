@@ -39,6 +39,7 @@ const { dbHolder, m } = vi.hoisted(() => ({
     received: vi.fn(),
     transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
+    fx: vi.fn(),
   },
 }));
 
@@ -58,7 +59,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 vi.mock("@/lib/fx", () => ({
-  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+  getFxRateWithFallback: m.fx,
 }));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
@@ -87,6 +88,8 @@ const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
 const { normalizeDocumentNumber } =
   await import("@/lib/documents/normalize-number");
+
+const { readAmounts } = await import(`${base}/interpret`);
 
 const production = {
   aadeUserId: "user1",
@@ -171,6 +174,8 @@ beforeEach(async () => {
   m.transmitted.mockResolvedValue(page([]));
   m.loadMydataConfig.mockReset();
   m.loadMydataConfig.mockResolvedValue(production);
+  m.fx.mockReset();
+  m.fx.mockResolvedValue({ rate: 1 });
 });
 
 const seedMine = (total: string) =>
@@ -581,5 +586,43 @@ describe("source_gross_amount is the printed gross for every direction", () => {
       amount: "134.00",
       sourceGrossAmount: "124.00",
     });
+  });
+});
+
+describe("stored amounts keep two decimals, the payload keeps the source text", () => {
+  // An AADE amount may carry one fraction digit ("124.5"): every stored column
+  // is padded to the two-decimal format, the raw payload keeps what was printed.
+  it("a transmitted 13.1 of 124.5 stores 124.50 and 24.50", () => {
+    const inv = invoice(mark(1), {
+      type: "13.1",
+      lines: [{ net: "100", vat: "24.5" }],
+      net: "100",
+      vat: "24.5",
+      gross: "124.5",
+    });
+    const { amount, sourceGrossAmount, bookedVat } = readAmounts(
+      inv,
+      "transmitted",
+    );
+    expect([amount, sourceGrossAmount, bookedVat]).toEqual([
+      "124.50",
+      "124.50",
+      "24.50",
+    ]);
+    expect(inv.invoiceSummary.totalGrossValue).toBe("124.5");
+    expect(inv.invoiceSummary.totalVatAmount).toBe("24.5");
+  });
+
+  it("a received 1.1 of 124.5 stores the same two-decimal values", () => {
+    const inv = invoice(mark(1), {
+      type: "1.1",
+      lines: [{ net: "100", vat: "24.5" }],
+      net: "100",
+      vat: "24.5",
+      gross: "124.5",
+    });
+    const { sourceGrossAmount, bookedVat } = readAmounts(inv, "received");
+    expect([sourceGrossAmount, bookedVat]).toEqual(["124.50", "24.50"]);
+    expect(inv.invoiceSummary.totalGrossValue).toBe("124.5");
   });
 });

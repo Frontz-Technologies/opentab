@@ -50,6 +50,9 @@ const CALCULATION_CATEGORY = "category2_95";
 const printedAmount = (s: ParsedInvoice["invoiceSummary"]) =>
   fromCents(toCents(s.totalGrossValue) + toCents(s.totalWithheldAmount));
 
+/** The stored two-decimal format: a printed "124.5" is stored as "124.50". */
+const padded = (amount: string) => fromCents(toCents(amount));
+
 const NO_VAT = "0.00";
 
 const abs = (v: bigint) => (v < ZERO ? -v : v);
@@ -161,9 +164,9 @@ export function interpretPurchase(invoice: ParsedInvoice): PurchaseReading {
   const s = invoice.invoiceSummary;
   const asPrinted: PurchaseReading = {
     comparableAmount: printedAmount(s),
-    sourceGross: s.totalGrossValue,
+    sourceGross: padded(s.totalGrossValue),
     selfAssessedVat: null,
-    bookedVat: s.totalVatAmount,
+    bookedVat: padded(s.totalVatAmount),
     treatment: "book",
     reviewReason: null,
     expenseLines: invoice.invoiceDetails,
@@ -221,9 +224,9 @@ export function readAmounts(
   const s = invoice.invoiceSummary;
   return {
     amount: printedAmount(s),
-    sourceGrossAmount: s.totalGrossValue,
+    sourceGrossAmount: padded(s.totalGrossValue),
     selfAssessedVat: null,
-    bookedVat: s.totalVatAmount,
+    bookedVat: padded(s.totalVatAmount),
     reviewReason: null,
   };
 }
