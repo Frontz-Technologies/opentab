@@ -401,12 +401,9 @@ async function matchRecord(
   // Only rank a fill candidate if the prepared values agree with both sides.
   const noVatYet = new Set<string>();
   const proposal = options.fillProposal;
-  if (
-    record.bookedVat !== null &&
-    proposal &&
-    bookedVatAgrees(record, proposal)
-  ) {
-    for (const c of sameNumber) {
+  if (proposal && bookedVatAgrees(record, proposal)) {
+    const needsFill = sameNumber.filter((c) => !bookedVatAgrees(record, c));
+    for (const c of needsFill) {
       if (
         cents(c.total) === proposal.total &&
         (await canFillMissingVat(db, orgId, c))
