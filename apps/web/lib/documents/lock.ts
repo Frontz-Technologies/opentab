@@ -10,12 +10,29 @@ export class OrgLockTimeoutError extends Error {
   }
 }
 
+/** Thrown when a locked callback asks for the lock of another organisation. */
+export class NestedOrgLockError extends Error {
+  constructor() {
+    super("A document import cannot nest another organisation's turn");
+    this.name = "NestedOrgLockError";
+  }
+}
+
 type LockClient = ReturnType<typeof createLockClient>;
 
 let client: LockClient | undefined;
 
-/** Org ids whose lock the current async call chain already holds. */
-const lockedOrgs = new AsyncLocalStorage<ReadonlySet<string>>();
+/**
+ * The lock one outer call holds. `active` is true only while its transaction
+ * runs: a callback that outlives the call and still sees the store must take
+ * the lock again.
+ */
+interface HeldLock {
+  orgId: string;
+  active: boolean;
+}
+
+const heldLock = new AsyncLocalStorage<HeldLock>();
 
 /** Created on first use, so importing this module (or building) opens nothing. */
 function getClient(): LockClient {
@@ -46,27 +63,37 @@ function isTimeout(error: unknown): boolean {
  * in about two minutes.
  *
  * A nested call for the same org runs `fn` directly, because it already holds
- * the lock. A nested call for another org takes its own lock. Nested same-org
- * calls are not serialised among themselves, so inside a locked callback await
- * them one at a time and never run write paths with `Promise.all`.
+ * the lock. A nested call for another org throws `NestedOrgLockError` before
+ * it takes any lock: one org per call chain, because a second lock would
+ * take a second connection from the small pool (10), and two chains that take
+ * orgs in opposite order would wait on each other. Nested same-org calls are
+ * not serialised among themselves, so inside a locked callback await them one
+ * at a time and never run write paths with `Promise.all`. A callback that is
+ * still running after the outer call returned no longer holds the lock, so
+ * its own call takes the lock like a top-level call.
  */
 export async function withOrgLock<T>(
   orgId: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  if (lockedOrgs.getStore()?.has(orgId)) return fn();
+  const outer = heldLock.getStore();
+  if (outer?.active) {
+    if (outer.orgId === orgId) return fn();
+    throw new NestedOrgLockError();
+  }
+  const mine: HeldLock = { orgId, active: false };
   let started = false;
   try {
     return await getClient().begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtextextended(${"documents:" + orgId}::text, 0))`;
       started = true;
-      return lockedOrgs.run(
-        new Set([...(lockedOrgs.getStore() ?? []), orgId]),
-        fn,
-      );
+      mine.active = true;
+      return heldLock.run(mine, fn);
     });
   } catch (error) {
     if (!started && isTimeout(error)) throw new OrgLockTimeoutError();
     throw error;
+  } finally {
+    mine.active = false;
   }
 }

@@ -30,7 +30,7 @@ vi.mock("@/lib/fx", () => ({
 
 import { db } from "@/lib/db";
 import { ingestSourceRecord } from "@/lib/documents";
-import { withOrgLock } from "@/lib/documents/lock";
+import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 
 const createdOrgs: string[] = [];
 
@@ -178,6 +178,17 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
 
     expect(result).toBe("inner");
     expect(elapsed).toBeLessThan(5_000);
+  }, 30_000);
+
+  it("a nested lock for another organisation is rejected at once", async () => {
+    const [a, b] = await Promise.all([newOrg(), newOrg()]);
+
+    const t0 = Date.now();
+    await expect(
+      withOrgLock(a, () => withOrgLock(b, async () => "inner")),
+    ).rejects.toBeInstanceOf(NestedOrgLockError);
+
+    expect(Date.now() - t0).toBeLessThan(5_000);
   }, 30_000);
 
   it("AC-4: 30 ingests across 12 organisations in parallel all finish", async () => {

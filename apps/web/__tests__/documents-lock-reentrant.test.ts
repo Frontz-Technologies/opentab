@@ -8,7 +8,7 @@ const { begin, fakeClient } = vi.hoisted(() => {
 
 vi.mock("@opentab/db", () => ({ createLockClient: () => fakeClient }));
 
-import { withOrgLock } from "@/lib/documents/lock";
+import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 
 describe("withOrgLock re-entrancy", () => {
   beforeEach(() => {
@@ -25,21 +25,38 @@ describe("withOrgLock re-entrancy", () => {
     expect(begin).toHaveBeenCalledTimes(1);
   });
 
-  it("takes a separate lock for a nested call on a different org", async () => {
-    const result = await withOrgLock("org-a", () =>
+  it("rejects a nested call for a different org before taking a lock", async () => {
+    const failure = await withOrgLock("org-a", () =>
       withOrgLock("org-b", async () => "inner"),
-    );
+    ).catch((error: unknown) => error);
 
-    expect(result).toBe("inner");
-    expect(begin).toHaveBeenCalledTimes(2);
+    expect(failure).toBeInstanceOf(NestedOrgLockError);
+    expect((failure as Error).message).not.toMatch(/org-a|org-b/);
+    expect(begin).toHaveBeenCalledTimes(1);
   });
 
-  it("reuses the outer lock when a -> b -> a nests", async () => {
-    const result = await withOrgLock("org-a", () =>
-      withOrgLock("org-b", () => withOrgLock("org-a", async () => "inner")),
-    );
+  it("rejects a -> b -> a at the b step", async () => {
+    await expect(
+      withOrgLock("org-a", () =>
+        withOrgLock("org-b", () => withOrgLock("org-a", async () => "inner")),
+      ),
+    ).rejects.toBeInstanceOf(NestedOrgLockError);
 
-    expect(result).toBe("inner");
+    expect(begin).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the lock again for a callback that outlives the outer call", async () => {
+    let escaped: Promise<string> | undefined;
+
+    await withOrgLock("org-a", async () => {
+      escaped = (async () => {
+        await new Promise((r) => setTimeout(r, 0));
+        return withOrgLock("org-a", async () => "late");
+      })();
+    });
+
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(await escaped).toBe("late");
     expect(begin).toHaveBeenCalledTimes(2);
   });
 
