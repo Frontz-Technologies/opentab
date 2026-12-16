@@ -13,6 +13,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import type { FlagBuild } from "@/lib/documents";
 import {
   linkDocumentToExpense,
   lockInboundRow,
@@ -38,6 +39,8 @@ export class BuildError extends Error {
     this.name = "BuildError";
   }
 }
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -177,11 +180,14 @@ export function receivedExpenseLines(
  *
  * Throws `BuildError("totals_mismatch")` when the line sums differ from the
  * document's own net and VAT by more than a cent: nothing is guessed.
+ * `onBooked` runs in the booking's own transaction, after the link; when it
+ * throws, the expense is not booked.
  */
 export async function buildReceivedExpense(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
+  onBooked?: (tx: Tx) => Promise<void>,
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
   if (purchaseReading(row, invoice)?.reviewReason) {
     // A purchase that does not reconcile: nothing is booked, a person decides.
@@ -253,11 +259,31 @@ export async function buildReceivedExpense(
         canonicalVat: expense.taxAmount,
       });
     }
+    await onBooked?.(tx);
     return { expenseId: expense.id };
   });
 }
 
-/** Books a stored received record from its own payload (a flag settled by a person). */
-export function buildReceivedFromRow(orgId: string, row: InboundDocument) {
-  return buildReceivedExpense(orgId, row, payloadAsInvoice(row.rawPayloadJson));
-}
+/**
+ * Books a stored received record from its own payload (a flag settled by a
+ * person). A payload that cannot be read or lines that do not add up come
+ * back `refused` with the reason the person sees; nothing is booked.
+ */
+export const buildReceivedFromRow: FlagBuild = async (row, onBooked) => {
+  try {
+    return await buildReceivedExpense(
+      row.orgId,
+      row,
+      payloadAsInvoice(row.rawPayloadJson),
+      onBooked,
+    );
+  } catch (err) {
+    if (err instanceof BuildError && err.code === "totals_mismatch") {
+      return { refused: "credit_totals" };
+    }
+    if (err instanceof BuildError && err.code === "bad_payload") {
+      return { refused: "incomplete" };
+    }
+    throw err;
+  }
+};

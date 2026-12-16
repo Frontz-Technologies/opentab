@@ -394,8 +394,9 @@ export async function settleStoredRow(
   // by a machine.
   if (row.reviewReason !== null) return settleForReview(orgId, row, options);
 
-  // A credit note is never matched with expenses: an issued one is matched with
-  // credit notes or built as one, a received one becomes a negative expense.
+  // A credit note takes its own path: an issued one is matched with credit
+  // notes or built as one, a received one is matched with negative expenses or
+  // becomes one.
   // A transmitted purchase is a received document: its supplier is the issuer.
   const purchase = isTransmittedPurchase(row);
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {

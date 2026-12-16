@@ -98,7 +98,7 @@ export type {
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
-export type { FlagAction, ResolveFlagResult } from "./flags";
+export type { FlagAction, FlagBuild, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { OrgLockTimeoutError } from "./lock";

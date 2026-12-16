@@ -55,7 +55,7 @@ async function settleFlag(
     parsed.data.flagId,
     action,
     fillMissingVat,
-    (row) => buildReceivedFromRow(orgId, row),
+    buildReceivedFromRow,
   );
   refresh();
   switch (result.kind) {

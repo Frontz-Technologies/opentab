@@ -21,7 +21,6 @@ import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import { canDraftWithRealRate } from "./draft-expense";
-import type { IngestOptions } from "./ingest";
 import { withOrgLock } from "./lock";
 import {
   createExpenseFromSourceRecord,
@@ -43,6 +42,24 @@ const FLAG_ACTIONS = [
 ] as const;
 
 export type FlagAction = (typeof FLAG_ACTIONS)[number];
+
+/**
+ * The provider's builder for a received credit note settled by a person. It
+ * runs `onBooked` in its own transaction after the booking, so the flag closes
+ * with the expense or not at all. A document it cannot book comes back
+ * `refused` with the reason; nothing is booked then.
+ */
+export type FlagBuild = (
+  row: InboundDocument,
+  onBooked: (tx: Tx) => Promise<void>,
+) => Promise<
+  | { expenseId: string }
+  | { flagIds: string[] }
+  | { refused: NotDraftableReason }
+>;
+
+/** Thrown inside the booking when the flag is no longer open: rolls it back. */
+class FlagGoneError extends Error {}
 
 export type ResolveFlagResult =
   | { kind: "resolved" }
@@ -80,13 +97,16 @@ async function ignoreUnlinkedSource(
 
 /**
  * "Not a duplicate" on a supplier credit note: the provider's builder books
- * the negative expense, as a sync with no flag would. The row is read again in
- * the organisation's turn; one that is no longer waiting is `not_found`.
+ * the negative expense, as a sync with no flag would, and closes the flag in
+ * the same transaction (a booking without the close, or the close without the
+ * booking, cannot happen). The row is read again in the organisation's turn;
+ * one that is no longer waiting, or whose flag was closed meanwhile, is
+ * `not_found`.
  */
 async function bookCreditNoteNotDuplicate(
   orgId: string,
   flag: { id: string; inboundDocumentId: string },
-  build: NonNullable<IngestOptions["build"]>,
+  build: FlagBuild,
 ): Promise<ResolveFlagResult> {
   return withOrgLock(orgId, async (): Promise<ResolveFlagResult> => {
     const [row] = await db
@@ -112,12 +132,26 @@ async function bookCreditNoteNotDuplicate(
       issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
     });
     if (!usable) return { kind: "unsupported", reason: "currency" };
-    const built = await build(row);
+    let built;
+    try {
+      built = await build(row, async (tx) => {
+        if (
+          !(await closeFlag(tx, orgId, flag.id, DOCUMENT_FLAG_STATUS.RESOLVED))
+        ) {
+          throw new FlagGoneError();
+        }
+      });
+    } catch (err) {
+      if (err instanceof FlagGoneError) return { kind: "not_found" };
+      throw err;
+    }
+    if ("refused" in built) {
+      return { kind: "unsupported", reason: built.refused };
+    }
     // The builder raised its own flag: this one stays for the person.
     if ("flagIds" in built) {
       return { kind: "unsupported", reason: "amount_mismatch" };
     }
-    await closeFlag(db, orgId, flag.id, DOCUMENT_FLAG_STATUS.RESOLVED);
     return { kind: "created", expenseId: built.expenseId };
   });
 }
@@ -127,7 +161,7 @@ async function resolveNotDuplicate(
   orgId: string,
   flag: { id: string; kind: string; inboundDocumentId: string | null },
   afterLink?: AfterLink,
-  build?: IngestOptions["build"],
+  build?: FlagBuild,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
@@ -135,7 +169,7 @@ async function resolveNotDuplicate(
   ) {
     return { kind: "unsupported" };
   }
-  if (build && (await isCreditNoteRow(orgId, flag.inboundDocumentId))) {
+  if (build && (await isReceivedCreditNote(orgId, flag.inboundDocumentId))) {
     return bookCreditNoteNotDuplicate(
       orgId,
       { id: flag.id, inboundDocumentId: flag.inboundDocumentId },
@@ -201,14 +235,30 @@ async function linkMailFile(
   };
 }
 
-async function isCreditNoteRow(orgId: string, docId: string): Promise<boolean> {
+/**
+ * A received credit note a sync would have booked: a purchase with no review
+ * reason. Any other row (an issued one, one a person must review) goes to the
+ * same checks as every other draft.
+ */
+async function isReceivedCreditNote(
+  orgId: string,
+  docId: string,
+): Promise<boolean> {
   const [doc] = await db
-    .select({ kind: inboundDocuments.kind })
+    .select({
+      kind: inboundDocuments.kind,
+      direction: inboundDocuments.direction,
+      reviewReason: inboundDocuments.reviewReason,
+    })
     .from(inboundDocuments)
     .where(
       and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
     );
-  return doc?.kind === SOURCE_RECORD_KIND.CREDIT_NOTE;
+  return (
+    doc?.kind === SOURCE_RECORD_KIND.CREDIT_NOTE &&
+    doc.direction === "purchase" &&
+    doc.reviewReason === null
+  );
 }
 
 async function isMailFile(orgId: string, docId: string): Promise<boolean> {
@@ -364,8 +414,10 @@ async function closeAndFill(
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted. For
- * a supplier credit note it books the negative expense through `build`, the
- * provider's builder.
+ * a received credit note (a purchase with no review reason) it books the
+ * negative expense through `build`, the provider's builder, and closes the
+ * flag in the builder's transaction; any other row is checked like every other
+ * draft (an issued credit note is `unsupported`).
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
  * set an unlinked source row to IGNORED once no other open flag points at
  * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
@@ -377,7 +429,7 @@ export async function resolveFlag(
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
-  build?: IngestOptions["build"],
+  build?: FlagBuild,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };

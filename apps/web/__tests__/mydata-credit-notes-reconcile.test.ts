@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, expenses, inboundDocuments } from "@opentab/db/schema";
+import type { FlagBuild } from "@/lib/documents";
 import {
   seedExpense,
   seedOrg,
@@ -219,8 +220,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       flag.id,
       "not_duplicate",
       undefined,
-      (row: Parameters<typeof buildReceivedFromRow>[1]) =>
-        buildReceivedFromRow(orgId, row),
+      buildReceivedFromRow,
     );
 
     expect(result.kind).toBe("created");
@@ -232,6 +232,123 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(closed.status).toBe("resolved");
     const [row] = await sourceRows();
     expect(row.matchedExpenseId).not.toBeNull();
+  });
+
+  describe('"Not a duplicate" on a credit note flag', () => {
+    /** Same-number negative expense of another amount: the sync raises the flag. */
+    async function flaggedCredit() {
+      await typedCredit({
+        total: "-900.00",
+        subtotal: "-900.00",
+        taxAmount: "0.00",
+      });
+      next(credit(2));
+      await sync();
+      const [flag] = await flagRows();
+      return flag;
+    }
+    const resolve = async (
+      flagId: string,
+      wrap: (real: FlagBuild) => FlagBuild = (real) => real,
+    ) => {
+      const { resolveFlag } = await import("@/lib/documents");
+      const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+      return resolveFlag(
+        orgId,
+        flagId,
+        "not_duplicate",
+        undefined,
+        wrap(buildReceivedFromRow),
+      );
+    };
+
+    it("an issued credit note is refused as on main, nothing booked, flag open", async () => {
+      const flag = await flaggedCredit();
+      await db()
+        .update(inboundDocuments)
+        .set({ source: "mydata_transmitted", direction: "sale" })
+        .where(eq(inboundDocuments.orgId, orgId));
+      const before = (await expenseRows()).length;
+
+      expect(await resolve(flag.id)).toEqual({
+        kind: "unsupported",
+        reason: "issued",
+      });
+      expect(await expenseRows()).toHaveLength(before);
+      expect((await flagRows())[0].status).toBe("open");
+    });
+
+    it("a failure after the booking leaves no expense and the flag open", async () => {
+      const flag = await flaggedCredit();
+      const before = (await expenseRows()).length;
+
+      await expect(
+        resolve(
+          flag.id,
+          (real) => (row, onBooked) =>
+            real(row, async (tx) => {
+              await onBooked?.(tx);
+              throw new Error("boom");
+            }),
+        ),
+      ).rejects.toThrow("boom");
+      expect(await expenseRows()).toHaveLength(before);
+      expect((await flagRows())[0].status).toBe("open");
+      const [row] = await sourceRows();
+      expect(row.matchedExpenseId).toBeNull();
+    });
+
+    it("a flag closed meanwhile books nothing", async () => {
+      const flag = await flaggedCredit();
+      const before = (await expenseRows()).length;
+
+      const result = await resolve(flag.id, (real) => async (row, onBooked) => {
+        await db()
+          .update(documentFlags)
+          .set({ status: "dismissed" })
+          .where(eq(documentFlags.id, flag.id));
+        return real(row, onBooked);
+      });
+      expect(result).toEqual({ kind: "not_found" });
+      expect(await expenseRows()).toHaveLength(before);
+    });
+
+    it("a payload that cannot be read is unsupported with its reason, not thrown", async () => {
+      const flag = await flaggedCredit();
+      await db()
+        .update(inboundDocuments)
+        .set({ rawPayloadJson: null })
+        .where(eq(inboundDocuments.orgId, orgId));
+
+      expect(await resolve(flag.id)).toEqual({
+        kind: "unsupported",
+        reason: "incomplete",
+      });
+      expect((await flagRows())[0].status).toBe("open");
+    });
+
+    it("lines that do not add up are unsupported with their reason", async () => {
+      const flag = await flaggedCredit();
+      const [row] = await sourceRows();
+      const payload = row.rawPayloadJson as {
+        invoiceSummary: { totalNetValue: number };
+      };
+      await db()
+        .update(inboundDocuments)
+        .set({
+          rawPayloadJson: {
+            ...payload,
+            invoiceSummary: { ...payload.invoiceSummary, totalNetValue: 5 },
+          },
+        })
+        .where(eq(inboundDocuments.id, row.id));
+
+      expect(await resolve(flag.id)).toEqual({
+        kind: "unsupported",
+        reason: "credit_totals",
+      });
+      expect((await flagRows())[0].status).toBe("open");
+    });
   });
 
   it("a positive expense of the same number and amount is never the credit note", async () => {
