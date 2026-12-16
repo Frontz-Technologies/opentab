@@ -11,16 +11,13 @@ export const sentryLogOptions: {
   dataCollection: NonNullable<NodeOptions["dataCollection"]>;
 } = {
   // Remote events carry only allow-listed fields: no SDK-collected request
-  // data (URL query, headers, cookies, bodies), client address or DB values.
+  // data (URL query, headers, cookies, bodies) or client address.
   dataCollection: {
     userInfo: false,
     cookies: false,
     httpHeaders: false,
     httpBodies: [],
     urlQueryParams: false,
-    databaseQueryData: false,
-    stackFrameVariables: false,
-    queues: false,
   },
   beforeSendLog: (log) => {
     try {

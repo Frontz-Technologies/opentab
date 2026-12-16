@@ -1,5 +1,5 @@
 import { scrubSharePath } from "../share-paths";
-import { RECEIPT_FILE_EXTENSIONS } from "../expenses/file-checks";
+import { RECEIPT_FILE_EXTENSIONS } from "../receipt-limits";
 
 /**
  * Scrubs free text before it leaves the process: share tokens, URLs (kept as
@@ -9,15 +9,8 @@ import { RECEIPT_FILE_EXTENSIONS } from "../expenses/file-checks";
  */
 // Accepted receipt types, plus other file kinds that show up in messages.
 const EXT = [
-  ...new Set([
-    ...RECEIPT_FILE_EXTENSIONS,
-    "jpeg",
-    "heic",
-    "gif",
-    "xml",
-    "csv",
-    "zip",
-  ]),
+  ...RECEIPT_FILE_EXTENSIONS,
+  ...["jpeg", "heic", "gif", "xml", "csv", "zip"],
 ].join("|");
 const FILE_RE = new RegExp(`[^\\s]+\\.(?:${EXT})\\b`, "gi");
 // A quoted path or file name, spaces included, goes whole.
