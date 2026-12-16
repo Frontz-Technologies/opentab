@@ -11,6 +11,14 @@ export type { MydataDirection };
 export interface MydataSourceRecord {
   source: "mydata_received" | "mydata_transmitted";
   externalRef: string;
+  /** Purchase: the business is the buyer (every received document, and a transmitted 13.x, 14.x or 16.1). Sale: any other transmitted one. */
+  direction: "purchase" | "sale";
+  /** AADE's UID string for the document, as sent; null when the record has none. */
+  sourceUid: string | null;
+  /** The `aa` number alone, without the series; null when empty. */
+  bareNumber: string | null;
+  /** `totalWithheldAmount` as printed; null when absent. Unsigned. */
+  withheldAmount: string | null;
   kind: "invoice" | "receipt" | "credit_note";
   counterpartyTaxId: string | null;
   counterpartyName: string | null;
@@ -93,12 +101,18 @@ export function toSourceRecord(
       .join(" "),
     100,
   );
+  const bareNumber = cleanText(header.aa, 100);
+  const sourceUid = cleanText(invoice.uid ?? "", 100);
   const name = party?.name === undefined ? "" : cleanText(party.name, 255);
   const taxId = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
 
   return {
     source: direction === "received" ? "mydata_received" : "mydata_transmitted",
     externalRef: invoice.mark,
+    direction: direction === "transmitted" && !purchase ? "sale" : "purchase",
+    sourceUid: sourceUid === "" ? null : sourceUid,
+    bareNumber: bareNumber === "" ? null : bareNumber,
+    withheldAmount: invoice.invoiceSummary.totalWithheldAmount,
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,

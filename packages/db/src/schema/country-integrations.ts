@@ -49,6 +49,17 @@ export const INBOUND_DOCUMENT_SOURCE = {
   MAILBOX: "mailbox",
 } as const;
 
+/** Which side of the business a source record is on. */
+export const INBOUND_DOCUMENT_DIRECTION = {
+  /** The business is the buyer: received documents, mail, and a supplier's issuer record. */
+  PURCHASE: "purchase",
+  /** The business is the seller. */
+  SALE: "sale",
+} as const;
+
+export type InboundDocumentDirection =
+  (typeof INBOUND_DOCUMENT_DIRECTION)[keyof typeof INBOUND_DOCUMENT_DIRECTION];
+
 export const INBOUND_DOCUMENT_LINK_METHOD = {
   MARK: "mark",
   VAT_NUMBER_AMOUNT: "vat_number_amount",
@@ -168,6 +179,20 @@ export const inboundDocuments = pgTable(
     issueDate: date("issue_date"),
     // MARK, or "<message-id>#<sha256>" for mailbox documents
     externalRef: varchar("external_ref", { length: 255 }),
+    // The tax authority's own UID string for the document, kept as sent and
+    // never computed. Null when the source has none (mail, older rows).
+    sourceUid: varchar("source_uid", { length: 100 }),
+    // Withheld part of the total as stated on the record, unsigned. Null means
+    // not stated.
+    withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
+    // The document's own number as sent (the `aa` field), without its series.
+    // `documentNumber` joins series and number; this is the raw number alone.
+    bareNumber: varchar("bare_number", { length: 100 }),
+    // Purchase or sale, set by whoever stores the row. Mail rows are purchases.
+    direction: varchar("direction", { length: 10 })
+      .$type<InboundDocumentDirection>()
+      .notNull()
+      .default(INBOUND_DOCUMENT_DIRECTION.PURCHASE),
     // As printed on the document, and the same value normalised for matching
     // (see normalizeDocumentNumber in lib/documents).
     documentNumber: varchar("document_number", { length: 100 }),
