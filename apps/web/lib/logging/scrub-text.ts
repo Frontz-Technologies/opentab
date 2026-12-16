@@ -27,6 +27,15 @@ const IPV6_RES = [
   `::${H}(?::${H}){0,6}`,
 ].map((p) => new RegExp(`(?<![\\w:])${p}(?![\\w:])`, "gi"));
 
+// Plain host names and IPv4 (optional port), or a bracketed IPv6 literal. The
+// opaque host of a non-special scheme can hold anything, percent-encoded
+// text included, so it is not kept as written.
+function safeHost(host: string): boolean {
+  return (
+    /^[a-z0-9.-]+(:\d+)?$/i.test(host) || /^\[[0-9a-f:.]+\](:\d+)?$/i.test(host)
+  );
+}
+
 /**
  * URLs of any scheme keep scheme, host and port only (no user info, path,
  * query or fragment); IPv4 and IPv6 addresses become `[ip]`.
@@ -41,7 +50,7 @@ function reduceUrlsAndIps(text: string): string {
     if (body.includes("@")) return `[url]${trail}`;
     try {
       const url = new URL(body);
-      return url.host
+      return safeHost(url.host)
         ? `${url.protocol}//${url.host}${trail}`
         : `[url]${trail}`;
     } catch {

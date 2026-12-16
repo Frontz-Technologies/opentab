@@ -105,4 +105,31 @@ describe("scrubText", () => {
       }
     }
   });
+
+  it("drops a javascript: URL with an encoded opaque host", () => {
+    expect(scrubText("open javascript://%0aalert(1) now")).toBe(
+      "open [url]) now",
+    );
+  });
+
+  it("drops an opaque host that holds a percent-encoded email", () => {
+    const result = scrubText("mail x://jane%40example.com now");
+    expect(result).toBe("mail [url] now");
+    expect(result).not.toContain("jane");
+  });
+
+  it.each([
+    ["dial postgres://db:5432/x now", "dial postgres://db:5432 now"],
+    ["see ftp://files.example.com/a ok", "see ftp://files.example.com ok"],
+  ])("keeps a plain host: %s", (input, expected) => {
+    expect(scrubText(input)).toBe(expected);
+  });
+
+  it("scrubs a 1 MB string of opaque-host URLs fast", () => {
+    const input = "x://%0a".repeat(150_000);
+    const start = performance.now();
+    const result = scrubText(input);
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(result.length).toBeLessThanOrEqual(200);
+  });
 });

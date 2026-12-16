@@ -24,9 +24,11 @@ export const sentryDataCollection = {
 } satisfies Required<NonNullable<NodeOptions["dataCollection"]>>;
 
 /**
- * The attributes SDK 11.20 adds to every log itself (release, environment,
- * SDK name and version, parent span id). Any other `sentry.*` key, template
- * and parameters included, is caller data and goes through the allow-list.
+ * The attributes the SDK adds to every log itself (release, environment, SDK
+ * name and version, parent span id). The SDK also adds `user.*` and replay
+ * keys before `beforeSendLog` runs: they are not listed, so the allow-list
+ * drops them. Any other `sentry.*` key, template and parameters included, is
+ * caller data and goes through the allow-list.
  */
 const SDK_LOG_ATTRIBUTES = new Set([
   "sentry.release",

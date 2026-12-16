@@ -1,8 +1,6 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import * as Sentry from "@sentry/nextjs";
-import { beforeSend } from "@/lib/sentry/before-send";
-import { sentryTraceOptions } from "@/lib/sentry/trace-options";
-import { sentryLogOptions } from "@/lib/sentry/log-options";
+import { sentryInitOptions } from "@/lib/sentry/init-options";
 import { createLogger } from "@/lib/logging";
 
 // Real SDK, fake transport: whatever the transport receives (logs, events,
@@ -37,15 +35,7 @@ describe("remote logging canary leak test", () => {
     process.env.SENTRY_DSN = "https://public@example.invalid/1";
     process.env.LOG_FORWARD_LEVEL = "info";
 
-    Sentry.init({
-      dsn: "https://public@example.invalid/1",
-      environment: "test",
-      tracesSampleRate: 0,
-      ...sentryTraceOptions,
-      ...sentryLogOptions,
-      beforeSend: (event, hint) => beforeSend(event, hint),
-      transport,
-    });
+    Sentry.init({ ...sentryInitOptions("worker"), transport });
 
     console.log(`before: ${CANARY_CRUMB} ${CANARY_EMAIL}`);
 

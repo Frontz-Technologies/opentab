@@ -102,6 +102,31 @@ describe("sentryLogOptions.beforeSendLog", () => {
     );
     expect(run({ level: "info", message: "hi", attributes })).toBeNull();
   });
+
+  it("drops the user and replay attributes the SDK adds", () => {
+    const result = run({
+      level: "info",
+      message: "hello",
+      attributes: {
+        "user.id": "u-12345678",
+        "user.email": "jane@example.com",
+        "user.name": "Jane Doe",
+        "sentry.replay_id": "0123456789abcdef0123456789abcdef",
+        "sentry.release": "1.2.3",
+      },
+    });
+
+    const keys = Object.keys(result?.attributes ?? {});
+    expect(keys).toContain("sentry.release");
+    expect(keys.filter((k) => k.startsWith("user."))).toEqual([]);
+    expect(keys).not.toContain("sentry.replay_id");
+
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("jane@example.com");
+    expect(serialized).not.toContain("Jane Doe");
+    expect(serialized).not.toContain("u-12345678");
+    expect(serialized).not.toContain("0123456789abcdef0123456789abcdef");
+  });
 });
 
 describe("sentryDataCollection", () => {

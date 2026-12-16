@@ -44,13 +44,30 @@ export function redactLocal(
   return clean;
 }
 
-/** `module.kebab-case-of-message`, for calls that pass no `event`. */
+const EVENT_MAX = 128;
+
+/**
+ * `module.kebab-case-of-message`, for calls that pass no `event`. The slug is
+ * cut at a hyphen so the whole name stays within 128 characters, the cap
+ * remote code names must meet.
+ */
 export function defaultEvent(module: string, message: string): string {
   const slug = message
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${module}.${slug || "log"}`;
+  const max = EVENT_MAX - module.length - 1;
+  if (max < 1) return `${module}.log`;
+
+  let cut = slug;
+  if (slug.length > max) {
+    cut = slug.slice(0, max);
+    const lastHyphen = cut.lastIndexOf("-");
+    if (lastHyphen > 0) cut = cut.slice(0, lastHyphen);
+  }
+  cut = cut.replace(/-+$/, "");
+
+  return `${module}.${cut || "log"}`;
 }
 
 type KeyKind = "id" | "code" | "jobId" | "token" | "text" | "num" | "list";
@@ -111,7 +128,8 @@ function isCode(value: unknown): boolean {
 
 // BullMQ ids: counters ("42"), uuids, the default repeat id
 // "repeat:<md5>:<ms>", and short names such as "nightly-backup" or
-// "repeat:<scheduler id>:<ms>". Any other string must hold no 24-character
+// "repeat:<scheduler id>:<ms>" (per-org scheduler ids, such as
+// "repeat:mydata-sync-<org uuid>:<ms>", exceed 64 characters). Any other string must hold no 24-character
 // alphanumeric run, so a token never passes as an id.
 function isJobId(value: unknown): boolean {
   if (isFiniteNumber(value)) return true;
@@ -119,6 +137,8 @@ function isJobId(value: unknown): boolean {
   if (
     /^\d{1,15}$/.test(value) ||
     /^repeat:[a-f0-9]{32}:\d{10,13}$/.test(value) ||
+    (/^repeat:[A-Za-z0-9-]{1,100}:\d{10,13}$/.test(value) &&
+      !/[A-Za-z0-9]{24}/.test(value)) ||
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       value,
     )

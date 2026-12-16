@@ -224,5 +224,73 @@ describe("code identifier fields", () => {
       expect(attributes).not.toHaveProperty("jobId");
       expect(attributes.droppedKeys).toContain("jobId");
     });
+
+    it.each([
+      "repeat:mydata-sync-3f2b8c1e-aaaa-4bbb-8ccc-1234567890ab:1734300000000",
+      "repeat:send-reminders-3f2b8c1e-aaaa-4bbb-8ccc-1234567890ab:1734300000",
+    ])("keeps per-org scheduler job id %s", (jobId) => {
+      const { attributes } = redactRemote("job scheduled", { jobId });
+      expect(attributes.jobId).toBe(jobId);
+    });
+
+    it("keeps a real 69-character scheduler job id", () => {
+      const jobId =
+        "repeat:mydata-sync-3f2b8c1e-aaaa-4bbb-8ccc-1234567890ab:1734300000000";
+      expect(jobId).toHaveLength(69);
+      expect(redactRemote("m", { jobId }).attributes.jobId).toBe(jobId);
+    });
+
+    it.each([
+      "repeat:abcdefghijklmnopqrstuvwxyz0123:1734300000000",
+      "repeat:sk1234567890abcdefghijklmnop-x:1734300000000",
+      "repeat:mydata-sync-3f2b8c1e-aaaa-4bbb-8ccc-1234567890ab-extra-extra-extra:12",
+      "repeat:a b:1734300000000",
+    ])("drops scheduler-shaped job id %s", (jobId) => {
+      const { attributes } = redactRemote("job scheduled", { jobId });
+      expect(attributes).not.toHaveProperty("jobId");
+      expect(attributes.droppedKeys).toContain("jobId");
+    });
+  });
+
+  describe("defaultEvent length", () => {
+    const slugify = (value: string) =>
+      value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+    it("cuts a long slug at a hyphen and stays within 128 characters", () => {
+      const message = Array.from(
+        { length: 40 },
+        (_, i) => "abc" + String.fromCharCode(97 + (i % 26)),
+      ).join(" ");
+
+      const event = defaultEvent("ai-settings", message);
+
+      expect(event.length).toBeLessThanOrEqual(128);
+      expect(event.startsWith("ai-settings.")).toBe(true);
+      expect(event.endsWith("-")).toBe(false);
+
+      const slugPart = event.slice("ai-settings.".length);
+      expect(slugify(message).startsWith(slugPart + "-")).toBe(true);
+
+      const { attributes } = redactRemote("m", { event });
+      expect(attributes.event).toBe(event);
+    });
+
+    it("stays within 128 characters for a 300 character word", () => {
+      const event = defaultEvent("ai-settings", "a".repeat(300));
+      expect(event.length).toBeLessThanOrEqual(128);
+    });
+
+    it("falls back to log for an empty message", () => {
+      expect(defaultEvent("x", "")).toBe("x.log");
+    });
+
+    it("keeps a short message slug whole", () => {
+      expect(defaultEvent("x", "mydata sync failed")).toBe(
+        "x.mydata-sync-failed",
+      );
+    });
   });
 });
