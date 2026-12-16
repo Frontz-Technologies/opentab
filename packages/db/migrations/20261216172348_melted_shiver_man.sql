@@ -8,10 +8,13 @@ ALTER TABLE "inbound_document" ADD COLUMN "direction" varchar(10);--> statement-
 -- rule: 13.x, 14.1-14.4, 14.30, 14.31, 16.1; 14.5 is a sale) names its issuer
 -- as the counterparty, like the mapper does for new rows. The control
 -- character clean-up, cut and tax ID normalisation mirror the mapper and
--- `normalizeTaxId`; the own-country prefix is the organisation's.
+-- `normalizeTaxId`; the own-country prefix is the organisation's. The trim is
+-- JavaScript's (all Unicode whitespace, not only ASCII), as in the mapper.
+-- The cuts count code points, the mapper counts UTF-16 units: they differ only
+-- for astral characters near a limit.
 UPDATE "inbound_document" AS d SET
-  "source_uid" = nullif(left(btrim(regexp_replace(d."raw_payload_json"->>'uid', '[\x01-\x1f\x7f]+', ' ', 'g')), 100), ''),
-  "bare_number" = nullif(left(btrim(regexp_replace(d."raw_payload_json"->'invoiceHeader'->>'aa', '[\x01-\x1f\x7f]+', ' ', 'g')), 100), ''),
+  "source_uid" = nullif(left(t."c_uid", 100), ''),
+  "bare_number" = nullif(left(t."c_aa", 100), ''),
   "withheld_amount" = CASE
     WHEN d."raw_payload_json"->'invoiceSummary'->>'totalWithheldAmount' ~ '^[0-9]{1,10}(\.[0-9]+)?$'
     THEN (d."raw_payload_json"->'invoiceSummary'->>'totalWithheldAmount')::numeric(12, 2)
@@ -22,14 +25,14 @@ UPDATE "inbound_document" AS d SET
   END,
   "counterparty_name" = CASE
     WHEN t."is_purchase"
-    THEN nullif(left(btrim(regexp_replace(d."raw_payload_json"->'issuer'->>'name', '[\x01-\x1f\x7f]+', ' ', 'g')), 255), '')
+    THEN nullif(left(t."c_name", 255), '')
     ELSE d."counterparty_name"
   END,
   "counterparty_tax_id" = CASE
     WHEN t."is_purchase"
     THEN nullif(
       regexp_replace(
-        regexp_replace(upper(left(btrim(regexp_replace(d."raw_payload_json"->'issuer'->>'vatNumber', '[\x01-\x1f\x7f]+', ' ', 'g')), 50)), '[^A-Z0-9]', '', 'g'),
+        regexp_replace(upper(left(t."c_vat", 50)), '[^A-Z0-9]', '', 'g'),
         CASE
           WHEN t."org_country" IS NULL OR t."org_country" !~ '^[A-Z]{2}$' THEN '^'
           WHEN t."org_country" IN ('GR', 'EL') THEN '^(EL|GR)(?=[0-9])'
@@ -46,7 +49,11 @@ FROM (
     i."source" = 'mydata_transmitted'
     AND i."raw_payload_json"->'invoiceHeader'->>'invoiceType' IN ('13.1', '13.2', '13.3', '13.4', '13.30', '13.31', '14.1', '14.2', '14.3', '14.4', '14.30', '14.31', '16.1'),
     false
-  ) AS "is_purchase"
+  ) AS "is_purchase",
+  regexp_replace(regexp_replace(i."raw_payload_json"->>'uid', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_uid",
+  regexp_replace(regexp_replace(i."raw_payload_json"->'invoiceHeader'->>'aa', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_aa",
+  regexp_replace(regexp_replace(i."raw_payload_json"->'issuer'->>'name', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_name",
+  regexp_replace(regexp_replace(i."raw_payload_json"->'issuer'->>'vatNumber', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_vat"
   FROM "inbound_document" i
   JOIN "organisation" o ON o."id" = i."org_id"
 ) AS t

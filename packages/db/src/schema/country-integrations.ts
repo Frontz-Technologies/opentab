@@ -185,8 +185,9 @@ export const inboundDocuments = pgTable(
     // Withheld part of the total as stated on the record, unsigned. "0.00" when
     // nothing is withheld; null only for sources without the field (mail).
     withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
-    // The document's own number as sent (the `aa` field), without its series.
-    // `documentNumber` joins series and number; this is the raw number alone.
+    // The number as the source states it, without its series when the source
+    // sends the series apart (myDATA `aa`; a mail row's printed number).
+    // `documentNumber` joins series and number.
     bareNumber: varchar("bare_number", { length: 100 }),
     // Purchase or sale. No default: every writer states it. Mail rows are purchases.
     direction: varchar("direction", { length: 10 })

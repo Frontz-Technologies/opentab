@@ -111,7 +111,7 @@ export const sourceRecordSchema = z.object({
   direction: z.enum(directions),
   /** The tax authority's own UID string, as sent; never computed. */
   sourceUid: text(100).nullish(),
-  /** The document's own number as sent, without its series. */
+  /** The number as the source states it, without its series when the source sends the series apart. */
   bareNumber: text(100).nullish(),
   /** Withheld part of the total, unsigned; "0.00" when nothing is withheld, null for sources without the field. */
   withheldAmount: z

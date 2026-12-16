@@ -66,6 +66,7 @@ export async function completeSourceRecord(
           ? normalizeTaxId(record.counterpartyTaxId, org?.countryCode)
           : null,
         documentNumber: record.documentNumber ?? null,
+        bareNumber: record.documentNumber ?? null,
         documentNumberNormalized: record.documentNumber
           ? normalizeDocumentNumber(record.documentNumber)
           : null,

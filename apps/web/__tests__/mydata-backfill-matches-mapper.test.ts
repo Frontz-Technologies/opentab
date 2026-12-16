@@ -40,6 +40,7 @@ const specs: Array<{
   type: string;
   issuerVat: string | null;
   issuerName: string;
+  aa?: string;
   orgCountry?: string;
 }> = [
   ...["1.1", "5.1", "11.1"].map((type) => ({
@@ -74,6 +75,16 @@ const specs: Array<{
     issuerVat: "EL 123456789",
     issuerName: "Name\tWith\nControl",
   },
+  // JavaScript trim() removes Unicode whitespace; the backfill must as well.
+  ...["ACME SA\u00a0", " ACME SA ", "\u3000ACME SA\ufeff"].map(
+    (issuerName) => ({
+      direction: "transmitted" as const,
+      type: "13.1",
+      issuerVat: "EL 123456789",
+      issuerName,
+      aa: "90 ",
+    }),
+  ),
   // An organisation whose country differs from the row's stored country_code:
   // the prefix stripped is the organisation's, as the mapper does.
   ...["DE 123456789", "EL 123456789"].map((issuerVat) => ({
@@ -90,7 +101,7 @@ const cases: Case[] = specs.map((spec, index) => {
   const parsed = {
     ...invoice(mark, {
       type: spec.type,
-      aa: `7${index}`,
+      aa: spec.aa ?? `7${index}`,
       series: "A",
       issuerVat: spec.issuerVat,
       issuerName: spec.issuerName,
