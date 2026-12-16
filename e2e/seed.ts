@@ -234,6 +234,27 @@ export async function seedDocuments(email: string): Promise<void> {
     const rcDoc = await source(SEEDED.reverseCharge, {
       amount: "124.00",
       source: "mydata_transmitted",
+      payload: {
+        invoiceHeader: { invoiceType: "14.2" },
+        issuer: {
+          name: `Supplier ${SEEDED.reverseCharge}`,
+          vatNumber: "123456789",
+        },
+        invoiceDetails: [
+          {
+            netValue: "100.00",
+            vatAmount: "24.00",
+            vatCategory: "1",
+            expensesClassification: [],
+          },
+        ],
+        invoiceSummary: {
+          totalNetValue: "100.00",
+          totalVatAmount: "24.00",
+          totalWithheldAmount: "0.00",
+          totalGrossValue: "124.00",
+        },
+      },
     });
     await sql`
       INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
