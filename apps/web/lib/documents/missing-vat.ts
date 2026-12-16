@@ -10,26 +10,60 @@ import type { Tx } from "./link";
 import { allItemsZeroRate } from "./vat-rule";
 
 /**
+ * What a fill of one record would write, prepared before the link: the total
+ * and VAT it puts on the expense, and the writer that puts them down. `apply`
+ * runs the fill's own rules — lock, eligibility, currency, expected total —
+ * inside the transaction of the link, and says whether it wrote.
+ */
+export interface PreparedVatFill {
+  total: string;
+  taxAmount: string;
+  apply: (
+    tx: Tx,
+    row: InboundDocument,
+    expenseId: string,
+    /** The user chose the record's values: an edit of the expense does not block. */
+    options?: { allowEdited?: boolean },
+  ) => Promise<boolean>;
+}
+
+/** Keep the proposal used for screening paired with the callback that writes it. */
+export function prepareSlot(
+  afterLink: AfterLink | undefined,
+  row: InboundDocument,
+): { fill: PreparedVatFill | null; slot: AfterLink | undefined } {
+  if (!afterLink) return { fill: null, slot: undefined };
+  if (!afterLink.prepare) return { fill: null, slot: afterLink };
+  const fill = afterLink.prepare(row);
+  return {
+    fill,
+    slot: fill
+      ? async (tx, r, id, o) => {
+          await fill.apply(tx, r, id, o);
+        }
+      : undefined,
+  };
+}
+
+/**
  * Runs inside the transaction that links a record to an expense, after the
  * link, with the expense locked. A source that knows the document's own VAT
- * lines uses it to fill in what a draft from another source left out.
+ * lines uses it to fill in what a draft from another source left out. A
+ * source that can say what its fill would write before the link carries a
+ * `prepare` for a screening that must know first.
  */
-export type AfterLink = (
+export type AfterLink = ((
   tx: Tx,
   row: InboundDocument,
   expenseId: string,
   /** The user chose the record's values: an edit of the expense does not block. */
   options?: { allowEdited?: boolean },
-) => Promise<void>;
+) => Promise<void>) & {
+  /** What a fill of this row would write, or null when it would not fill. */
+  prepare?: (row: InboundDocument) => PreparedVatFill | null;
+};
 
-/**
- * The one rule for "this expense takes the VAT of a tax office record": every
- * line at a zero rate, no "no VAT" confirmation, and no edit since it was made
- * (an edit sets `updated_at`, a draft has it equal to `created_at`) unless the
- * user chose the record's values. A link under it is filled by `AfterLink`
- * (which also needs lines that build, in the right currency); `linkAndFill`
- * undoes a link that the fill leaves with a different VAT. A read, no lock.
- */
+/** Only untouched, zero-rate expenses without a no-VAT confirmation take an automatic fill. */
 export async function canFillMissingVat(
   q: Pick<Tx, "select">,
   orgId: string,

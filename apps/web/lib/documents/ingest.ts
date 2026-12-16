@@ -16,7 +16,7 @@ import {
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { claimDraftAndLink, inOneTransaction, linkAndFill } from "./claim";
-import type { AfterLink } from "./missing-vat";
+import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
@@ -192,8 +192,7 @@ async function applyLink(
       afterLink,
     });
     if (linked === "lost") return null;
-    if (linked === "vat_differs") {
-      // The fill did not give the expense the record's VAT: a person decides.
+    if (linked === "amount_differs") {
       const flagId = await createFlag(
         orgId,
         DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
@@ -438,6 +437,9 @@ export async function settleStoredRow(
     return settleCreditNote(orgId, row, options, purchase);
   }
 
+  const { afterLink } = options;
+  const { fill, slot } = prepareSlot(afterLink, row);
+
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
   // Only when it is the expense this row would make: a draft of a row that
@@ -451,7 +453,7 @@ export async function settleStoredRow(
       row,
       earlier.id,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      { afterLink: options.afterLink },
+      { afterLink: slot },
     );
     if (linked === "linked") {
       return {
@@ -460,8 +462,7 @@ export async function settleStoredRow(
         expenseId: earlier.id,
       };
     }
-    if (linked === "vat_differs") {
-      // The fill did not give the expense the record's VAT: a person decides.
+    if (linked === "amount_differs") {
       const flagId = await createFlag(
         orgId,
         DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
@@ -473,10 +474,12 @@ export async function settleStoredRow(
     // "lost": the draft vanished between find and link; match normally.
   }
 
-  const match = await findCanonicalMatch(orgId, row.id);
+  const match = await findCanonicalMatch(orgId, row.id, {
+    fillProposal: fill ?? undefined,
+  });
 
   if (match.kind === "linked") {
-    const outcome = await applyLink(orgId, row, match, options.afterLink);
+    const outcome = await applyLink(orgId, row, match, slot);
     if (outcome) return outcome;
     // The target vanished between match and link: treat the record as unmatched.
   }

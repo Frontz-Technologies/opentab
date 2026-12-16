@@ -16,7 +16,11 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { insertDraftExpense, type PreparedDraftExpense } from "@/lib/expenses";
+import {
+  insertDraftExpense,
+  lockExpense,
+  type PreparedDraftExpense,
+} from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
 import {
@@ -29,12 +33,14 @@ import { linkDocumentToExpense, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { purchaseSupplier } from "./purchase";
 
-/** Thrown when the draft made for a row books a VAT the record disagrees with. */
-export class KeyedDraftVatMismatchError extends Error {
+/** Thrown when a reusable draft no longer agrees with the record. */
+export class KeyedDraftMismatchError extends Error {
   readonly expenseId: string;
   constructor(expenseId: string) {
-    super("The draft made for this record books a different VAT");
-    this.name = "KeyedDraftVatMismatchError";
+    super(
+      "The draft made for this record has a different total, currency or VAT",
+    );
+    this.name = "KeyedDraftMismatchError";
     this.expenseId = expenseId;
   }
 }
@@ -62,11 +68,7 @@ export interface ClaimOptions {
   wasUnread?: boolean;
 }
 
-/**
- * Filled in by a claim that made no draft. `freshMismatch` is set when no
- * keyed draft existed and the record's booked VAT disagrees with the tax the
- * fresh draft would book; the caller raises the flag after the transaction.
- */
+/** A fresh draft would book different VAT; the caller flags it after rollback. */
 export interface FreshOutcome {
   freshMismatch?: boolean;
 }
@@ -127,53 +129,65 @@ export async function claimRow(
   );
 }
 
-/** Claims the row and links it to an existing expense, in `tx`. */
-export async function claimAndLink(
+type LinkAndFillResult = "linked" | "lost" | "amount_differs";
+
+/** Recheck the matched expense under lock before filling or attaching. */
+async function fillAndLink(
   tx: Tx,
   orgId: string,
   row: InboundDocument,
   expenseId: string,
   method: string,
-  options: ClaimOptions = {},
-): Promise<boolean> {
-  if (!(await claimRow(tx, orgId, row.id, options))) return false;
-  return linkDocumentToExpense(tx, orgId, row, expenseId, method);
+  basis: { amount: string | null; currency: string | null },
+  afterLink?: AfterLink,
+): Promise<LinkAndFillResult> {
+  const expense = await lockExpense(tx, orgId, expenseId);
+  if (!expense) return "lost";
+  if (
+    basis.amount !== null
+      ? !isDraftFor(expense, basis)
+      : basis.currency && expense.currencyCode !== basis.currency.toUpperCase()
+  ) {
+    return "amount_differs";
+  }
+  if (!(await linkDocumentToExpense(tx, orgId, row, expenseId, method))) {
+    return "lost";
+  }
+  if (!afterLink)
+    return bookedVatAgrees(row, expense) ? "linked" : "amount_differs";
+  await afterLink(tx, row, expenseId);
+  const [after] = await tx
+    .select({ taxAmount: expenses.taxAmount })
+    .from(expenses)
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  return after && bookedVatAgrees(row, after) ? "linked" : "amount_differs";
 }
 
-export type LinkAndFillResult = "linked" | "lost" | "vat_differs";
-
-/**
- * Claims the row, links it to an expense and lets `afterLink` fill in what the
- * expense lacks, in one transaction. A match may count an expense with no VAT
- * yet as the same document because the fill will give it the record's VAT; if
- * the fill did not (lines that do not build, another currency) the link is
- * undone and the result is `vat_differs`, for the caller to flag. `lost` means
- * someone else claimed the row or the target is gone.
- */
+/** Roll back on a lost claim or disagreement; only disagreements are flagged. */
 export async function linkAndFill(
   orgId: string,
   row: InboundDocument,
   expenseId: string,
   method: string,
-  options: ClaimOptions & { afterLink?: AfterLink } = {},
+  options: ClaimOptions & {
+    afterLink?: AfterLink;
+    amount?: string | null;
+  } = {},
 ): Promise<LinkAndFillResult> {
-  const { afterLink, ...claim } = options;
+  const { afterLink, amount = row.amount, ...claim } = options;
   let result: LinkAndFillResult = "lost";
   await inOneTransaction(async (tx) => {
-    if (!(await claimAndLink(tx, orgId, row, expenseId, method, claim))) {
-      return null;
-    }
-    await afterLink?.(tx, row, expenseId);
-    const [after] = await tx
-      .select({ taxAmount: expenses.taxAmount })
-      .from(expenses)
-      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-    if (!after || !bookedVatAgrees(row, after)) {
-      result = "vat_differs";
-      return null;
-    }
-    result = "linked";
-    return true;
+    if (!(await claimRow(tx, orgId, row.id, claim))) return null;
+    result = await fillAndLink(
+      tx,
+      orgId,
+      row,
+      expenseId,
+      method,
+      { amount, currency: row.currency },
+      afterLink,
+    );
+    return result === "linked" ? true : null;
   });
   return result;
 }
@@ -182,13 +196,8 @@ export async function linkAndFill(
  * Claims the row, makes its draft expense and links the two, in `tx`, so a
  * failure at any step leaves no draft behind. Returns the expense id, or null.
  *
- * A draft left under the row's key by an older, two-step try is reused only
- * when its total, currency and booked VAT agree with the row's. Another one
- * is left alone (it may have been edited) and this draft is made without the
- * key. A keyed draft whose VAT the record disagrees with throws
- * `KeyedDraftVatMismatchError`, and the transaction rolls back. A fresh draft
- * books tax 0.00; when the record's booked VAT disagrees with it, the claim
- * sets `outcome.freshMismatch` and returns null without writing anything.
+ * A reusable keyed draft goes through the same locked check and fill as a
+ * match. Never create a fresh draft that would book different VAT.
  */
 export async function claimDraftAndLink(
   tx: Tx,
@@ -196,7 +205,7 @@ export async function claimDraftAndLink(
   row: InboundDocument,
   prepared: PreparedDraftExpense,
   method: string,
-  options: ClaimOptions = {},
+  options: ClaimOptions & { afterLink?: AfterLink } = {},
   outcome: FreshOutcome = {},
 ): Promise<string | null> {
   // Only a purchase among the transmitted records may become an expense; a
@@ -209,35 +218,35 @@ export async function claimDraftAndLink(
   }
   if (!(await claimRow(tx, orgId, row.id, options))) return null;
   const left = await findDraftForRow(tx, orgId, row.id);
-  const reusable =
-    left &&
-    isDraftFor(left, {
-      amount: prepared.totals.total,
-      currency: prepared.currencyCode,
-    });
-  // As with a link by number: a keyed draft that books a different VAT is not
-  // adopted. The throw rolls the claim back; the caller raises the flag.
-  if (reusable && !bookedVatAgrees(row, { taxAmount: left.taxAmount }))
-    throw new KeyedDraftVatMismatchError(left.id);
-  // A fresh draft books tax 0.00. When the record's booked VAT disagrees, no
-  // draft is made: the caller raises the flag and leaves the row unmatched.
-  if (
-    !reusable &&
-    !bookedVatAgrees(row, { taxAmount: prepared.totals.taxAmount })
-  ) {
+  const basis = {
+    amount: prepared.totals.total,
+    currency: prepared.currencyCode,
+  };
+  if (left && isDraftFor(left, basis)) {
+    const linked = await fillAndLink(
+      tx,
+      orgId,
+      row,
+      left.id,
+      method,
+      basis,
+      options.afterLink,
+    );
+    if (linked === "amount_differs") throw new KeyedDraftMismatchError(left.id);
+    return linked === "linked" ? left.id : null;
+  }
+  if (!bookedVatAgrees(row, { taxAmount: prepared.totals.taxAmount })) {
     outcome.freshMismatch = true;
     return null;
   }
-  const expenseId = reusable
-    ? left.id
-    : (
-        await insertDraftExpense(
-          tx,
-          orgId,
-          prepared,
-          draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
-        )
-      ).expense.id;
+  const {
+    expense: { id: expenseId },
+  } = await insertDraftExpense(
+    tx,
+    orgId,
+    prepared,
+    draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
+  );
   return (await linkDocumentToExpense(tx, orgId, row, expenseId, method))
     ? expenseId
     : null;
