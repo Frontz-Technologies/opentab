@@ -2,3 +2,5 @@
 2e14c5f4aeaac78b412c550daab0f0933605b4eb:apps/web/components/reports/period-selector.tsx:generic-api-key:8
 # False positive: the list of characters share passwords are made from.
 cba27fafcf847a6132c441dbd1a95902b0eac7fc:apps/web/lib/accountant-package/share-secrets.ts:generic-api-key:5
+# False positive: a made-up token in a log redaction test, not a secret.
+2f4f089959c5be8e649593532c1ab9054ec4aed4:apps/web/__tests__/logging/remote-request-path.test.ts:generic-api-key:7
