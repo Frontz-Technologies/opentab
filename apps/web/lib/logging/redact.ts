@@ -46,11 +46,7 @@ export function redactLocal(
 
 const EVENT_MAX = 128;
 
-/**
- * `module.kebab-case-of-message`, for calls that pass no `event`. The slug is
- * cut at a hyphen so the whole name stays within 128 characters, the cap
- * remote code names must meet.
- */
+/** `module.kebab-case-of-message`, cut at a hyphen to fit 128 characters. */
 export function defaultEvent(module: string, message: string): string {
   const slug = message
     .toLowerCase()

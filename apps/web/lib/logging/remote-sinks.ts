@@ -1,7 +1,5 @@
-// Remote sinks for log lines: Sentry-compatible Logs (opt-in by
-// LOG_FORWARD_LEVEL) and Issues (error level). The caller writes stdout
-// first; a remote failure never reaches the caller. Every remote value goes
-// through `redactRemote`, which keeps allow-listed fields only.
+// Remote sinks: Sentry Logs (opt-in by LOG_FORWARD_LEVEL) and Issues (error
+// level). A remote failure never reaches the caller; values go through `redactRemote`.
 
 import { defaultEvent, redactRemote } from "./redact";
 import { scrubText } from "./scrub-text";
