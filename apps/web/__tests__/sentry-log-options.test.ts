@@ -83,3 +83,22 @@ describe("sentryLogOptions.beforeSendLog", () => {
     expect(run({ level: "info", message: "hi", attributes })).toBeNull();
   });
 });
+
+describe("sentryDataCollection", () => {
+  it("sets every key off (the type check requires every SDK key)", () => {
+    expect(sentryLogOptions.dataCollection).toEqual({
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
+      stackFrameVariables: false,
+      frameContextLines: 0,
+    });
+  });
+});

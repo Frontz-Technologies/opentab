@@ -2,23 +2,36 @@ import type { Log, NodeOptions } from "@sentry/nextjs";
 import { redactRemote } from "@/lib/logging";
 
 /**
+ * Every `dataCollection` key, set explicitly: remote events carry only
+ * allow-listed fields, so no key may fall back to an SDK default. `Required`
+ * makes a key added by a later SDK version fail the type check until it is
+ * set here.
+ */
+export const sentryDataCollection = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: false,
+  httpBodies: [],
+  urlQueryParams: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  stackFrameVariables: false,
+  frameContextLines: 0,
+} satisfies Required<NonNullable<NodeOptions["dataCollection"]>>;
+
+/**
  * Last-line backstop for remote logs: they carry only allow-listed fields,
  * whatever the caller of `Sentry.logger` passed. SDK `sentry.*` attributes
  * stay, except template parameters. A throw drops the log.
  */
 export const sentryLogOptions: {
   beforeSendLog: (log: Log) => Log | null;
-  dataCollection: NonNullable<NodeOptions["dataCollection"]>;
+  dataCollection: typeof sentryDataCollection;
 } = {
-  // Remote events carry only allow-listed fields: no SDK-collected request
-  // data (URL query, headers, cookies, bodies) or client address.
-  dataCollection: {
-    userInfo: false,
-    cookies: false,
-    httpHeaders: false,
-    httpBodies: [],
-    urlQueryParams: false,
-  },
+  dataCollection: sentryDataCollection,
   beforeSendLog: (log) => {
     try {
       const attributes = log.attributes ?? {};
