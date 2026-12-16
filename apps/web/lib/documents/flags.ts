@@ -369,7 +369,8 @@ export async function raiseAmountMismatch(
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
       ),
     )
-    .limit(1);
+    .limit(1)
+    .for("update");
   const [inserted] = existing
     ? []
     : await tx
