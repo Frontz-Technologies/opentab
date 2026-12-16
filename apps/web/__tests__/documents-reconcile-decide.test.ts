@@ -316,6 +316,15 @@ describe("decide", () => {
     });
   });
 
+  it("reviews when any candidate of the target needs a person, not only the first", () => {
+    expect(
+      decide(idn({ sourceUid: "U1" }), {
+        booked: [exp("e1", { sourceUid: "U1", reviewReason: "base_differs" })],
+        pool: [exp("e1")],
+      }),
+    ).toMatchObject({ kind: "review", reason: "needs_person" });
+  });
+
   it("matches only the same doc type", () => {
     const credit = idn({ docType: "credit_note" });
     expect(decide(credit, { booked: [], pool: [exp("e1")] })).toEqual({

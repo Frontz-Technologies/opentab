@@ -268,10 +268,10 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
 export function decide(id: DocumentIdentity, input: DecideInput): Decision {
   const result = decideInner(id, input);
   if (result.kind !== "link") return result;
-  const linked = [...input.pool, ...input.booked].find((c) =>
-    sameTarget(c.target, result.target),
+  const needsPerson = [...input.pool, ...input.booked].some(
+    (c) => sameTarget(c.target, result.target) && c.identity.reviewReason,
   );
-  return id.reviewReason || linked?.identity.reviewReason
+  return id.reviewReason || needsPerson
     ? review("needs_person", [result.target], [])
     : result;
 }
