@@ -19,7 +19,11 @@ import { vatStatedBySource } from "./vat-stated";
  * The to-do list, the Expenses tab with its count and "confirm no VAT" all use
  * it, so they cannot disagree. Combine it with the org scope yourself.
  */
-export function missingVatCondition(orgId: string): SQL {
+export function missingVatCondition(
+  orgId: string,
+  /** Also match an expense already confirmed, so a second confirm stays idempotent. */
+  options: { includeConfirmed?: boolean } = {},
+): SQL {
   const confirmedNoVat = db
     .select({ one: sql`1` })
     .from(documentFlags)
@@ -54,7 +58,7 @@ export function missingVatCondition(orgId: string): SQL {
       ),
     );
   return and(
-    notExists(confirmedNoVat),
+    options.includeConfirmed ? sql`true` : notExists(confirmedNoVat),
     sql`exists (${hasItem})`,
     notExists(hasTax),
     notExists(foreignSupplier),

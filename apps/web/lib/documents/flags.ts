@@ -457,7 +457,7 @@ export async function confirmNoVat(
         and(
           eq(expenses.id, expenseId),
           eq(expenses.orgId, orgId),
-          missingVatCondition(orgId),
+          missingVatCondition(orgId, { includeConfirmed: true }),
         ),
       );
     if (!missing) return { kind: "unsupported" };
