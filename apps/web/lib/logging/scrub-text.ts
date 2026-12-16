@@ -48,8 +48,17 @@ function reduceUrlsAndIps(text: string): string {
     // parsers can disagree on where the host starts. Otherwise the WHATWG
     // parser gives protocol and host.
     if (body.includes("@")) return `[url]${trail}`;
+    // An already masked IPv6 host stays as it is, so scrubbing twice agrees.
+    const masked = body.match(
+      /^([a-z][a-z0-9+.-]*:\/\/)\[ip\](:\d+)?(?:[/?#].*)?$/i,
+    );
+    if (masked) {
+      return `${masked[1].toLowerCase()}[ip]${masked[2] ?? ""}${trail}`;
+    }
     try {
       const url = new URL(body);
+      const v6 = url.host.match(/^\[[0-9a-f:.]+\](:\d+)?$/i);
+      if (v6) return `${url.protocol}//[ip]${v6[1] ?? ""}${trail}`;
       return safeHost(url.host)
         ? `${url.protocol}//${url.host}${trail}`
         : `[url]${trail}`;

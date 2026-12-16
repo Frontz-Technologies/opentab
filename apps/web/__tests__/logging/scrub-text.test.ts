@@ -52,9 +52,20 @@ const CASES: [string, string][] = [
 describe("scrubText", () => {
   it("masks an IPv6 address in a URL and keeps the port", () => {
     expect(scrubText("dial http://[2001:db8::1]:8080/x now")).toBe(
-      "dial http://[[ip]]:8080 now",
+      "dial http://[ip]:8080 now",
+    );
+    expect(scrubText("dial http://[::1]:8080 now")).toBe(
+      "dial http://[ip]:8080 now",
     );
   });
+
+  it.each(["dial http://[2001:db8::1]:8080/x now", "dial http://[::1]/p now"])(
+    "is idempotent for the IPv6 URL %j",
+    (input) => {
+      const once = scrubText(input);
+      expect(scrubText(once)).toBe(once);
+    },
+  );
 
   it.each(CASES)("scrubs %j", (input, expected) => {
     expect(scrubText(input)).toBe(expected);

@@ -250,6 +250,30 @@ describe("code identifier fields", () => {
       expect(attributes).not.toHaveProperty("jobId");
       expect(attributes.droppedKeys).toContain("jobId");
     });
+
+    it("drops a scheduler id whose segment is over 100 characters", () => {
+      const segment = Array.from({ length: 12 }, () => "abcdefghij").join("-");
+      const jobId = `repeat:${segment}:1734300000000`;
+
+      expect(segment.length).toBeGreaterThan(100);
+      expect(jobId.length).toBeGreaterThan(64);
+
+      const { attributes } = redactRemote("job scheduled", { jobId });
+
+      expect(attributes).not.toHaveProperty("jobId");
+      expect(attributes.droppedKeys).toContain("jobId");
+    });
+
+    it("keeps a scheduler id whose hyphen-chunked segment is within 100", () => {
+      const segment = Array.from({ length: 9 }, () => "abcdefghij").join("-");
+      const jobId = `repeat:${segment}:1734300000000`;
+
+      expect(segment.length).toBe(98);
+      expect(jobId.length).toBeGreaterThan(64);
+      expect(redactRemote("job scheduled", { jobId }).attributes.jobId).toBe(
+        jobId,
+      );
+    });
   });
 
   describe("defaultEvent length", () => {
@@ -286,6 +310,15 @@ describe("code identifier fields", () => {
     it("falls back to log for an empty message", () => {
       expect(defaultEvent("x", "")).toBe("x.log");
     });
+
+    it.each(["m".repeat(130), "a".repeat(125)])(
+      "stays within 128 characters for a very long module name (%#)",
+      (module) => {
+        expect(
+          defaultEvent(module, "mydata sync failed").length,
+        ).toBeLessThanOrEqual(128);
+      },
+    );
 
     it("keeps a short message slug whole", () => {
       expect(defaultEvent("x", "mydata sync failed")).toBe(

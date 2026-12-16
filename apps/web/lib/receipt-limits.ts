@@ -35,7 +35,8 @@ export const RECEIPT_TYPES = [
       startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
       startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8),
   },
-];
+] as const;
 
 /** File extensions that log scrubbing recognises as receipt file names, derived from the table. The upload check reads the file's first bytes, not its name. */
-export const RECEIPT_FILE_EXTENSIONS = RECEIPT_TYPES.map((t) => t.ext);
+export const RECEIPT_FILE_EXTENSIONS: readonly (typeof RECEIPT_TYPES)[number]["ext"][] =
+  RECEIPT_TYPES.map((t) => t.ext);

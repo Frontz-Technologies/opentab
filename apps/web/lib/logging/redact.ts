@@ -56,8 +56,9 @@ export function defaultEvent(module: string, message: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  const max = EVENT_MAX - module.length - 1;
-  if (max < 1) return `${module}.log`;
+  // Room for ".log" at least, so the name fits even for a huge module.
+  const name = module.slice(0, EVENT_MAX - 4);
+  const max = EVENT_MAX - name.length - 1;
 
   let cut = slug;
   if (slug.length > max) {
@@ -67,7 +68,7 @@ export function defaultEvent(module: string, message: string): string {
   }
   cut = cut.replace(/-+$/, "");
 
-  return `${module}.${cut || "log"}`;
+  return `${name}.${cut || "log"}`;
 }
 
 type KeyKind = "id" | "code" | "jobId" | "token" | "text" | "num" | "list";
