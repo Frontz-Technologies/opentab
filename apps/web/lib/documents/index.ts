@@ -23,6 +23,7 @@
 export {
   ingestSourceRecord,
   isLegitimatelyUnmatched,
+  refreshStoredRow,
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";

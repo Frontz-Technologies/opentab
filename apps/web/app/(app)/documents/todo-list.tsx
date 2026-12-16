@@ -18,6 +18,15 @@ function hrefFor(row: ExceptionView): string | null {
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
+/** The groups whose cards print the mismatch line; one rule for both lists. */
+export function showsMismatchLine(groupKey: string): boolean {
+  return (
+    groupKey === "amount_mismatch" ||
+    groupKey === "source_review" ||
+    groupKey === "number_conflict"
+  );
+}
+
 /** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
 export function mismatchLine(
   t: Translate,
@@ -200,9 +209,7 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {(group.key === "amount_mismatch" ||
-                      group.key === "number_conflict") &&
-                    flag ? (
+                    {showsMismatchLine(group.key) && flag ? (
                       <p className="text-sm">
                         {mismatchLine(t, row, flag, numberFormat)}
                       </p>

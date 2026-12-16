@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "../documents/format-amount";
-import { mismatchLine } from "../documents/todo-list";
+import { mismatchLine, showsMismatchLine } from "../documents/todo-list";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
 import { cn } from "@/lib/utils";
@@ -113,10 +113,7 @@ export async function InboxList({
                   ) : null}
                 </p>
               ) : null}
-              {(key === "amount_mismatch" ||
-                key === "source_review" ||
-                key === "number_conflict") &&
-              flag ? (
+              {showsMismatchLine(key) && flag ? (
                 <p className="text-sm">
                   {mismatchLine(t, row, flag, numberFormat)}
                 </p>
