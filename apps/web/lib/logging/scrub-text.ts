@@ -3,18 +3,16 @@
  * origin only), emails, IBANs, long digit runs, file names and token-like
  * runs become placeholders, then the result is truncated to `max` characters.
  */
-const FILE_RE = /(?:[^\s]*\/)?[^\s/]*\.(?:pdf|jpe?g|png|heic|xml|csv|zip)\b/gi;
+const FILE_RE = /[^\s]+\.(?:pdf|jpe?g|png|heic|xml|csv|zip)\b/gi;
 
 export function scrubText(input: string, max = 200): string {
-  let out = input;
+  // Bound the work first: nothing past the output size can matter.
+  let out = input.slice(0, max * 4);
   // Share paths go first so the URL rule never sees the secret segment.
   out = out.replace(/(\/share\/package\/)[^/?#\s]+/g, "$1[token]");
   out = out.replace(/https?:\/\/[^\s]+/g, (m) => {
-    let trail = "";
-    while (/[.,;:)]$/.test(m)) {
-      trail = m.slice(-1) + trail;
-      m = m.slice(0, -1);
-    }
+    const trail = m.match(/[.,;:)]+$/)?.[0] ?? "";
+    if (trail) m = m.slice(0, -trail.length);
     try {
       return new URL(m).origin + trail;
     } catch {

@@ -41,4 +41,15 @@ describe("scrubText", () => {
   it("turns a long file name into [file], not [token]", () => {
     expect(scrubText("x".repeat(30) + ".pdf")).toBe("[file]");
   });
+
+  it.each([
+    ["a 1 MB string with no spaces", "a".repeat(1_000_000)],
+    ["a 1 MB string of repeated path segments", "a/".repeat(500_000)],
+    ["a 1 MB string of dots and slashes", "./,;:)".repeat(170_000)],
+  ])("scrubs %s fast and within max", (_name, input) => {
+    const start = performance.now();
+    const out = scrubText(input);
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(out.length).toBeLessThanOrEqual(200);
+  });
 });
