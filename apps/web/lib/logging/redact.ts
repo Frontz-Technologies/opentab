@@ -71,7 +71,8 @@ export function defaultEvent(module: string, message: string): string {
   return `${name}.${cut || "log"}`;
 }
 
-type KeyKind = "id" | "code" | "jobId" | "token" | "text" | "num" | "list";
+type KeyKind =
+  "id" | "traceId" | "code" | "jobId" | "token" | "text" | "num" | "list";
 
 /**
  * Remote allow-list: the only keys that leave the process. Exact names, no
@@ -81,7 +82,7 @@ export const REMOTE_KEYS: Record<string, KeyKind> = {
   module: "code",
   event: "code",
   errorCode: "code",
-  traceId: "id",
+  traceId: "traceId",
   orgId: "id",
   invoiceId: "id",
   expenseId: "id",
@@ -149,6 +150,11 @@ function isJobId(value: unknown): boolean {
   return /^[A-Za-z0-9:_-]{1,64}$/.test(value) && !/[A-Za-z0-9]{24}/.test(value);
 }
 
+// Row ids are uuid columns (packages/db/src/schema); trace ids are the 32
+// hex digits of a W3C trace id. No allow-listed id is a text or integer column.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TRACE_ID = /^[0-9a-f]{32}$/;
+
 function passes(kind: KeyKind, value: unknown): boolean {
   if (kind === "num") {
     return isFiniteNumber(value) || typeof value === "boolean";
@@ -163,9 +169,11 @@ function passes(kind: KeyKind, value: unknown): boolean {
   }
   if (kind === "code") return isCode(value);
   if (kind === "jobId") return isJobId(value);
+  if (kind === "traceId")
+    return typeof value === "string" && TRACE_ID.test(value);
+  if (kind === "id") return typeof value === "string" && UUID.test(value);
   if (isFiniteNumber(value)) return true;
   if (typeof value !== "string") return false;
-  if (kind === "id") return /^(?=.*\D)[A-Za-z0-9_-]{6,64}$/.test(value);
   return /^[A-Za-z0-9._:/-]{1,64}$/.test(value) && scrubText(value) === value;
 }
 

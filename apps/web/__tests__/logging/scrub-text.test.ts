@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import { scrubText } from "@/lib/logging";
 
 const CASES: [string, string][] = [
@@ -142,5 +143,26 @@ describe("scrubText", () => {
     const result = scrubText(input);
     expect(performance.now() - start).toBeLessThan(50);
     expect(result.length).toBeLessThanOrEqual(200);
+  });
+
+  it("turns a whole token with digit runs into one placeholder", () => {
+    expect(scrubText("bad tok_CNRYabcdef0123456789abcdef012345 end")).toBe(
+      "bad [token] end",
+    );
+  });
+
+  it("keeps the first useful line of a zod error message", () => {
+    const message = new z.ZodError([
+      {
+        code: "invalid_type",
+        expected: "string",
+        received: "undefined",
+        path: ["orgId"],
+        message: "Required",
+      },
+    ]).message;
+    const result = scrubText(message);
+    expect(result).not.toBe("[");
+    expect(result).toContain("invalid_type");
   });
 });

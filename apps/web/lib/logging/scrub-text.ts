@@ -80,8 +80,9 @@ export function scrubText(input: string, max = 200): string {
     while (end > 0 && !/\s/.test(out[end - 1])) end--;
     out = out.slice(0, end);
   }
-  // First line only, and no `params:` tail (bound query values).
-  out = out.split(/\r?\n/, 1)[0];
+  // First line with text in it (a JSON-like message starts with "["), and no
+  // `params:` tail (bound query values).
+  out = out.split(/\r?\n/).find((l) => /[\p{L}\p{N}]/u.test(l)) ?? "";
   out = out.replace(/\bparams:.*$/i, "").trimEnd();
   // Share paths go first so the URL rule never sees the secret segment.
   out = scrubSharePath(out);
@@ -95,9 +96,10 @@ export function scrubText(input: string, max = 200): string {
     /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b/g,
     "[iban]",
   );
-  out = out.replace(/\d(?:[ -]?\d){5,}/g, "[number]");
   // File names before token runs, so a long name still becomes [file].
   out = out.replace(FILE_RE, "[file]");
+  // Tokens before digit runs, so a token holding digits goes whole.
   out = out.replace(/[A-Za-z0-9+/=_-]{24,}/g, "[token]");
+  out = out.replace(/\d(?:[ -]?\d){5,}/g, "[number]");
   return out.length > max ? out.slice(0, max - 1) + "…" : out;
 }

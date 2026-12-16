@@ -42,7 +42,7 @@ describe("remote logging canary leak test", () => {
     const log = createLogger("billing");
     log.info(`sent to ${CANARY_EMAIL} vat ${CANARY_VAT}`, {
       event: "billing.sent",
-      orgId: "org-12345678",
+      orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
       userEmail: CANARY_EMAIL,
       displayName: CANARY_NAME,
       fileName: CANARY_FILE,
@@ -85,7 +85,7 @@ describe("remote logging canary leak test", () => {
 
   it("keeps the allowed fields", () => {
     const json = JSON.stringify(collected);
-    expect(json).toContain("org-12345678");
+    expect(json).toContain("3f2b8c1e-aaaa-bbbb-cccc-1234567890ab");
     expect(json).toContain("billing.sent");
   });
 

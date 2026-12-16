@@ -88,7 +88,7 @@ describe("logger error level → Sentry", () => {
       to: "u@x",
       password: "hunter2",
       apiKey: "sk-secret",
-      orgId: "org-12345678",
+      orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
       errorCode: "auth.failed",
       attempt: 3,
     });
@@ -99,7 +99,7 @@ describe("logger error level → Sentry", () => {
     const extras = setExtras.mock.calls[0][0];
     expect(extras).toMatchObject({
       module: "auth",
-      orgId: "org-12345678",
+      orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
       errorCode: "auth.failed",
       attempt: 3,
       droppedKeys: "to,password,apiKey",

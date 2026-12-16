@@ -8,7 +8,7 @@ describe("redactRemote", () => {
       module: "invoices",
       event: "invoices.sent",
       traceId: "a".repeat(32),
-      orgId: "org-12345678",
+      orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
       errorCode: "mail.failed",
     };
     expect(redactRemote("m", fields).attributes).toEqual(fields);
@@ -43,6 +43,26 @@ describe("redactRemote", () => {
     });
     const id = "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab";
     expect(redactRemote("m", { orgId: id }).attributes).toEqual({ orgId: id });
+  });
+
+  it("drops token-shaped id values and keeps uuids and trace ids", () => {
+    const fake = "tok_CNRYabcdef0123456789abcdef012345";
+    const uuid = "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab";
+    const trace = "0af7651916cd43dd8448eb211c80319c";
+    for (const key of ["invoiceId", "contactId"]) {
+      expect(redactRemote("m", { [key]: fake }).attributes).toEqual({
+        droppedKeys: key,
+      });
+      expect(redactRemote("m", { [key]: uuid }).attributes).toEqual({
+        [key]: uuid,
+      });
+    }
+    expect(redactRemote("m", { traceId: trace }).attributes).toEqual({
+      traceId: trace,
+    });
+    expect(redactRemote("m", { traceId: fake }).attributes).toEqual({
+      droppedKeys: "traceId",
+    });
   });
 
   it("drops token keys with spaced or email-like values", () => {
@@ -83,7 +103,8 @@ describe("redactRemote", () => {
   it("has exact key names, and every *Id key is an id", () => {
     for (const [key, kind] of Object.entries(REMOTE_KEYS)) {
       expect(key).not.toMatch(/[*?]/);
-      if (key.endsWith("Id") && key !== "jobId") expect(kind).toBe("id");
+      if (key.endsWith("Id") && key !== "jobId" && key !== "traceId")
+        expect(kind).toBe("id");
     }
   });
 });

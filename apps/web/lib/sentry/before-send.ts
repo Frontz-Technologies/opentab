@@ -64,6 +64,19 @@ export function beforeSend(
   }
   if (event.message) event.message = scrubText(event.message, 500);
 
-  // The accountant share link holds a secret token in its path.
-  return scrubShareEventUrls(event);
+  // The accountant share link holds a secret token in its path. It goes
+  // first: it also drops the request body and cookies of a share request.
+  scrubShareEventUrls(event);
+  // Request paths are scrubbed like log text: ids and tokens in a path
+  // become placeholders, an absolute URL keeps its origin only.
+  const request = event.request;
+  if (request?.url) request.url = scrubText(request.url, 500);
+  if (event.transaction) event.transaction = scrubText(event.transaction, 500);
+  for (const crumb of event.breadcrumbs ?? []) {
+    const url = crumb.data?.url;
+    if (crumb.data && typeof url === "string") {
+      crumb.data.url = scrubText(url, 500);
+    }
+  }
+  return event;
 }

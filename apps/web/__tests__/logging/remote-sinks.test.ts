@@ -72,9 +72,9 @@ describe("remote log sinks", () => {
     process.env.LOG_FORWARD_LEVEL = "info";
     const log = await load();
     log.info("sent invoice", {
-      orgId: "org-12345678",
+      orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
       errorCode: "x.y",
-      invoiceId: "inv-123456",
+      invoiceId: "7a1d9e22-aaaa-bbbb-cccc-0987654321fe",
       event: "billing.sent",
     });
     log.warn("w");
@@ -88,9 +88,9 @@ describe("remote log sinks", () => {
       expect.objectContaining({
         module: "billing",
         event: "billing.sent",
-        orgId: "org-12345678",
+        orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
         errorCode: "x.y",
-        invoiceId: "inv-123456",
+        invoiceId: "7a1d9e22-aaaa-bbbb-cccc-0987654321fe",
       }),
     );
     expect(sentry.logger.warn).toHaveBeenCalledTimes(1);

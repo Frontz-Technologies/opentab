@@ -10,7 +10,7 @@ describe("sentryLogOptions.beforeSendLog", () => {
   it("keeps allow-listed attributes and SDK attributes", () => {
     const attributes = {
       module: "billing",
-      orgId: "org-12345678",
+      orgId: "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
       "sentry.release": "1.2.3",
       "sentry.sdk.name": "sentry.javascript.nextjs",
     };
