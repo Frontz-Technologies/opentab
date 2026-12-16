@@ -75,11 +75,9 @@ function input(
 }
 
 const apiError = (status: number) =>
-  new (MyDataApiError as unknown as new (
-    m: string,
-    s: number,
-    b: string,
-  ) => Error)("x", status, "");
+  new (
+    MyDataApiError as unknown as new (m: string, s: number, b: string) => Error
+  )("x", status, "");
 
 beforeEach(() => {
   sendInvoicesMock.mockReset();

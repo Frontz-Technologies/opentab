@@ -55,9 +55,7 @@ interface Row {
 
 /** reverse_charge: no VAT booked; issuer_country: input VAT only from a GR issuer; as_received: as sent. */
 export type PurchaseVatRule =
-  | "reverse_charge"
-  | "issuer_country"
-  | "as_received";
+  "reverse_charge" | "issuer_country" | "as_received";
 
 const ROWS: Record<string, Row> = {};
 const set = (codes: string[], row: Row) => {

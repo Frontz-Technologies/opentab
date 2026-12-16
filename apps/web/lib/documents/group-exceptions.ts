@@ -12,9 +12,7 @@ export type KnownFlagKind =
   | "cancelled_in_source";
 
 export type GroupKey =
-  | Exclude<ExceptionKind, "open_flag">
-  | KnownFlagKind
-  | "other_flag";
+  Exclude<ExceptionKind, "open_flag"> | KnownFlagKind | "other_flag";
 
 /**
  * Display order of the groups. A `Record` on purpose: adding an exception
