@@ -143,7 +143,7 @@ export function monthsBetween(start: string, end: string): string[] {
   const [sy, sm] = parseIso(start);
   const [ey, em] = parseIso(end);
   const out: string[] = [];
-  for (let y = sy, m = sm; y < ey || (y === ey && m <= em); ) {
+  for (let y = sy, m = sm; y < ey || (y === ey && m <= em);) {
     out.push(`${y}-${pad(m)}`);
     if (m === 12) {
       y += 1;

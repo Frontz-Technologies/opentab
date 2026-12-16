@@ -110,15 +110,10 @@ export async function saveStartDate(date: string): Promise<SyncActionResult> {
 }
 
 export type MarkPaidError =
-  | "forbidden"
-  | "noCredentials"
-  | "invalidDate"
-  | "invalidInput"
-  | "nothing";
+  "forbidden" | "noCredentials" | "invalidDate" | "invalidInput" | "nothing";
 
 export type MarkPaidPreviewResult =
-  | { ok: true; preview: MarkPaidPreview }
-  | { ok: false; error: MarkPaidError };
+  { ok: true; preview: MarkPaidPreview } | { ok: false; error: MarkPaidError };
 
 export type MarkPaidConfirmResult =
   | { ok: true; count: number }

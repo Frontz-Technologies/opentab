@@ -52,7 +52,10 @@ export function ContactQuickCreateDialog({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
+  // Reset the fields each time the dialog opens.
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setName(prefill.supplierName);
       setVat(prefill.supplierVat);
@@ -62,7 +65,7 @@ export function ContactQuickCreateDialog({
       setTaxOffice(prefill.taxOffice ?? "");
       setError(null);
     }
-  }, [open, prefill]);
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();

@@ -149,9 +149,7 @@ export function createMessageHandler(
             buffer: read.buffer,
             name: fileName,
             mimeType: type.mime as
-              | "application/pdf"
-              | "image/jpeg"
-              | "image/png",
+              "application/pdf" | "image/jpeg" | "image/png",
             externalRef: `${mailKey}#${read.sha256}`,
             mailDate: day,
           })

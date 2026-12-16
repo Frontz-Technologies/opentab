@@ -360,9 +360,7 @@ export async function resolveFlag(
 }
 
 export type ConfirmNoVatResult =
-  | { kind: "confirmed" }
-  | { kind: "not_found" }
-  | { kind: "unsupported" };
+  { kind: "confirmed" } | { kind: "not_found" } | { kind: "unsupported" };
 
 /**
  * The one place that raises `amount_mismatch`, in the caller's transaction: a

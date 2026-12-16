@@ -27,9 +27,7 @@ async function linkedTo(
   orgId: string,
   docId: string,
   target:
-    | { expenseId: string }
-    | { invoiceId: string }
-    | { creditNoteId: string },
+    { expenseId: string } | { invoiceId: string } | { creditNoteId: string },
 ): Promise<boolean> {
   const [row] = await tx
     .select({

@@ -14,8 +14,7 @@ export const AMOUNT_REASONS = [
 export type AmountReason = (typeof AMOUNT_REASONS)[number];
 
 export type AmountResult =
-  | { ok: true; value: string }
-  | { ok: false; reason: AmountReason };
+  { ok: true; value: string } | { ok: false; reason: AmountReason };
 
 // The form the sync always accepted; returned as is so stored text does not change.
 const PLAIN = /^\d{1,13}(\.\d{1,2})?$/;

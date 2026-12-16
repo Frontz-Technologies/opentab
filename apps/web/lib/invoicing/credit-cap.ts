@@ -7,8 +7,7 @@ type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type DbOrTx = Db | Transaction;
 
 export type CreditCheckResult =
-  | { ok: true }
-  | { ok: false; code: CreditCheckCode; remaining?: string };
+  { ok: true } | { ok: false; code: CreditCheckCode; remaining?: string };
 
 type Refusal = Extract<CreditCheckResult, { ok: false }>;
 

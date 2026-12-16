@@ -1,8 +1,5 @@
 export type MailboxCardState =
-  | "not_connected"
-  | "paused"
-  | "needs_attention"
-  | "reading";
+  "not_connected" | "paused" | "needs_attention" | "reading";
 
 /**
  * What the card on the integrations list says, from the same facts the
