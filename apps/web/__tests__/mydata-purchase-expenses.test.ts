@@ -17,7 +17,11 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  seedExpense,
+  seedOrg,
+  resolveWithShownAmounts,
+} from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -202,7 +206,7 @@ describe("AC-1: the issuer is the supplier", () => {
 });
 
 describe("use the source total on a transmitted purchase", () => {
-  it("scales the expense to the tax office total", async () => {
+  it("sets the expense to the tax office record's lines and total", async () => {
     const mine = await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
@@ -217,9 +221,10 @@ describe("use the source total on a transmitted purchase", () => {
     const [flag] = await flagRows();
     expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
     const { resolveFlag } = await import("@/lib/documents");
-    expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
-      kind: "resolved",
-    });
+    const { fillMissingVat } = await import(`${base}/fill-vat`);
+    expect(
+      await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
+    ).toEqual({ kind: "resolved" });
     const [e] = await expenseRows();
     expect(e.total).toBe("100.00");
   });
@@ -246,7 +251,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       .where(eq(inboundDocuments.orgId, orgId));
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
-    await resolveFlag(orgId, flag.id, "use_source", fillMissingVat);
+    await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat);
     return (await expenseRows())[0];
   };
 
@@ -315,7 +320,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
-      await resolveFlag(orgId, flag.id, "use_source", fillMissingVat),
+      await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
     ).toEqual({ kind: "unsupported" });
     expect((await expenseRows())[0].total).toBe("120.00");
   });

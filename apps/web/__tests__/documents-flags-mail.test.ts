@@ -12,9 +12,11 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
+  fillOf,
   seedExpense,
   seedOrg,
   sourceRecord,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -129,7 +131,7 @@ describe("flags on a mail file", () => {
       .where(eq(documentFlags.id, flagId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
 
-    expect(await resolveFlag(orgId, flagId, "use_source")).toEqual({
+    expect(await resolveWithShownAmounts(db(), orgId, flagId)).toEqual({
       kind: "unsupported",
     });
     const [after] = await db()
@@ -147,9 +149,14 @@ describe("flags on a mail file", () => {
       sourceRecord({ amount: "104.00" }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
-    expect(await resolveFlag(orgId, out.flagIds[0], "use_source")).toEqual({
-      kind: "resolved",
-    });
+    expect(
+      await resolveWithShownAmounts(
+        db(),
+        orgId,
+        out.flagIds[0],
+        fillOf("104.00", "20.14"),
+      ),
+    ).toEqual({ kind: "resolved" });
     const [after] = await db()
       .select()
       .from(expenses)

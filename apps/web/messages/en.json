@@ -1344,6 +1344,8 @@
     },
     "action": {
       "useSource": "Use myDATA values",
+      "useSourceTitle": "Replace your lines with the myDATA lines?",
+      "useSourceBody": "Your expense: {expenseTotal} total, {expenseVat} VAT. The myDATA record: {recordTotal} total, {recordVat} VAT. The lines you typed are replaced by the record's lines. The change is recorded together with the old lines.",
       "keepMine": "Keep mine",
       "notDuplicate": "Not a duplicate",
       "itIsDuplicate": "It is a duplicate",
@@ -1382,6 +1384,7 @@
       "notFound": "Already handled or no longer available. The list was refreshed.",
       "unsupported": "This action is not available for this item.",
       "forbidden": "Your role cannot change documents.",
+      "changed": "The amounts changed. Check them again.",
       "error": "Something went wrong. Try again.",
       "categorySaved": "Category saved."
     },

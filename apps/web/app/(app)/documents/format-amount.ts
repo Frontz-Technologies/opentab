@@ -1,5 +1,6 @@
 import { formatMoney } from "@/lib/currency";
 import type { FormatMoneyOptions } from "@/lib/currency";
+import type { SourceChange } from "@/lib/documents";
 
 /**
  * A stored decimal-string amount for the documents lists, through the shared
@@ -19,4 +20,30 @@ export function formatAmount(
   } catch {
     return `${amount} ${currency}`;
   }
+}
+
+/** The `useSource` prop of a row: the amounts to send back, and the same formatted for the dialog; null when the action would refuse. */
+export function sourceChangeProp(
+  change: SourceChange | null,
+  currency: string | null,
+  numberFormat?: FormatMoneyOptions["numberFormat"],
+): { change: SourceChange; shown: SourceChange } | null {
+  return change
+    ? { change, shown: formatSourceChange(change, currency, numberFormat) }
+    : null;
+}
+
+/** The amounts of a "Use myDATA values" change, formatted for the confirm dialog. */
+export function formatSourceChange(
+  change: SourceChange,
+  currency: string | null,
+  numberFormat?: FormatMoneyOptions["numberFormat"],
+): SourceChange {
+  const show = (v: string) => formatAmount(v, currency, numberFormat);
+  return {
+    expenseTotal: show(change.expenseTotal),
+    expenseVat: show(change.expenseVat),
+    recordTotal: show(change.recordTotal),
+    recordVat: show(change.recordVat),
+  };
 }
