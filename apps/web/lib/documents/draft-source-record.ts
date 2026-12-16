@@ -26,7 +26,7 @@ import { canBecomeExpense } from "./expense-source";
 import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
 import { isUuid } from "./ids";
-import { createFlag } from "./ingest";
+import { createFlag } from "./create-flag";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch } from "./match";
 import {
