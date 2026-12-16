@@ -23,10 +23,10 @@
 export {
   ingestSourceRecord,
   isLegitimatelyUnmatched,
-  refreshStoredRow,
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
+export { refreshStoredRow } from "./refresh-stored-row";
 export {
   linkDocumentToCreditNote,
   linkDocumentToExpense,
