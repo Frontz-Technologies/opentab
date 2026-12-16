@@ -340,14 +340,14 @@ export async function createDraftExpense(
 export interface PreparedLineReplacement {
   items: z.output<typeof draftExpenseItemSchema>[];
   lines: ReturnType<typeof draftLine>[];
-  subtotal: number;
-  taxAmount: number;
+  subtotal: string;
+  taxAmount: string;
   total: string;
 }
 
 /**
  * Validates `items` as exclusive-tax draft lines and computes their lines and
- * the sums they produce. Pure — no database access; the caller decides what
+ * the sums they produce, as 2-decimal strings. Pure — no database access; the caller decides what
  * to do with the totals.
  */
 export function prepareLineReplacement(
@@ -355,14 +355,19 @@ export function prepareLineReplacement(
 ): PreparedLineReplacement {
   const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
   const lines = parsed.map((item) => draftLine(item, false));
-  const subtotal = round2(
+  const subtotalNum = round2(
     lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
   );
-  const taxAmount = round2(
+  const taxNum = round2(
     lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
   );
-  const total = round2(subtotal + taxAmount).toFixed(2);
-  return { items: parsed, lines, subtotal, taxAmount, total };
+  return {
+    items: parsed,
+    lines,
+    subtotal: subtotalNum.toFixed(2),
+    taxAmount: taxNum.toFixed(2),
+    total: round2(subtotalNum + taxNum).toFixed(2),
+  };
 }
 
 /**
@@ -420,8 +425,8 @@ export async function writePreparedLineReplacement(
   await tx
     .update(expenses)
     .set({
-      subtotal: prepared.subtotal.toFixed(2),
-      taxAmount: prepared.taxAmount.toFixed(2),
+      subtotal: prepared.subtotal,
+      taxAmount: prepared.taxAmount,
       usesInclusiveTax: false,
       updatedAt: new Date(),
     })
