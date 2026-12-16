@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { pingRedis } from "@/lib/jobs/queues";
+import { pingRedis } from "@/lib/jobs";
 import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
