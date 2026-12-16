@@ -6,8 +6,14 @@
 const FILE_RE = /[^\s]+\.(?:pdf|jpe?g|png|heic|xml|csv|zip)\b/gi;
 
 export function scrubText(input: string, max = 200): string {
-  // Bound the work first: nothing past the output size can matter.
+  // Bound the work first: nothing past the output size can matter. A cut
+  // input loses its last partial word, so no secret is left half-matched.
   let out = input.slice(0, max * 4);
+  if (input.length > out.length) {
+    let end = out.length;
+    while (end > 0 && !/\s/.test(out[end - 1])) end--;
+    out = out.slice(0, end);
+  }
   // Share paths go first so the URL rule never sees the secret segment.
   out = out.replace(/(\/share\/package\/)[^/?#\s]+/g, "$1[token]");
   out = out.replace(/https?:\/\/[^\s]+/g, (m) => {

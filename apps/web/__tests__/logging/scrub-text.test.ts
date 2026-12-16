@@ -52,4 +52,20 @@ describe("scrubText", () => {
     expect(performance.now() - start).toBeLessThan(50);
     expect(out.length).toBeLessThanOrEqual(200);
   });
+
+  it.each([
+    ["email", "jane.doe.longname@example.com"],
+    ["token", "abcdefghijklmnopqrstuvwxyz0123456789"],
+    ["iban", "GR1601101250000000012300695"],
+  ])("never leaks any part of a %s that straddles the cap", (_name, secret) => {
+    // Cap is 4 * 100 = 400 characters. The file names shrink to "[file]", so
+    // the cut part of the secret would land inside the 100-character output.
+    const prefix = `${"f".repeat(60)}.pdf `.repeat(5);
+    for (let pad = 0; pad < 90; pad++) {
+      const out = scrubText(`${prefix}${" ".repeat(pad)}${secret} end`, 100);
+      for (let i = 0; i + 5 <= secret.length; i++) {
+        expect(out).not.toContain(secret.slice(i, i + 5));
+      }
+    }
+  });
 });
