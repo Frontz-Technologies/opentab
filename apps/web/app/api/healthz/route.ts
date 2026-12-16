@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { getRedisConnection } from "@/lib/jobs/queues";
+import { pingRedis } from "@/lib/jobs/queues";
 import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET(): Promise<Response> {
   }
 
   try {
-    const pong = await getRedisConnection().ping();
+    const pong = await pingRedis();
     if (pong !== "PONG") checks.redis = "fail";
   } catch {
     checks.redis = "fail";

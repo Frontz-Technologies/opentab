@@ -13,3 +13,4 @@ export {
   scheduleMydataSync,
   unscheduleMydataSync,
 } from "./queues";
+export { QueueUnavailableError } from "./deadline";

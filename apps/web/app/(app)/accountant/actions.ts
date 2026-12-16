@@ -41,10 +41,12 @@ export async function startBuild(period: string): Promise<StartBuildResult> {
 
   try {
     const { enqueue, QUEUE } = await import("@/lib/jobs");
-    await enqueue(QUEUE.BUILD_ACCOUNTANT_PACKAGE, {
-      orgId,
-      packageId: pkg.id,
-    });
+    // The package id is the job id: a retry after a lost reply adds nothing.
+    await enqueue(
+      QUEUE.BUILD_ACCOUNTANT_PACKAGE,
+      { orgId, packageId: pkg.id },
+      { jobId: pkg.id },
+    );
   } catch (err) {
     log.error("could not enqueue package build", {
       orgId,

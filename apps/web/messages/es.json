@@ -1776,7 +1776,8 @@
         "actionForbidden": "Solo el propietario o un administrador puede hacerlo.",
         "actionNoCredentials": "Conecta myDATA primero.",
         "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
-        "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine."
+        "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
+        "actionUnavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos."
       },
       "markPaid": {
         "title": "Marcar facturas importadas como pagadas",
