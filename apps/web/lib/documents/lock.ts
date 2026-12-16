@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { createLockClient } from "@opentab/db";
 
 /** Thrown when an ingest cannot get its organisation's turn in time. */
@@ -11,6 +13,9 @@ export class OrgLockTimeoutError extends Error {
 type LockClient = ReturnType<typeof createLockClient>;
 
 let client: LockClient | undefined;
+
+/** Org ids whose lock the current async call chain already holds. */
+const lockedOrgs = new AsyncLocalStorage<ReadonlySet<string>>();
 
 /** Created on first use, so importing this module (or building) opens nothing. */
 function getClient(): LockClient {
@@ -39,17 +44,24 @@ function isTimeout(error: unknown): boolean {
  *
  * Throws `OrgLockTimeoutError` before `fn` runs when the turn does not come
  * in about two minutes.
+ *
+ * A nested call for the same org runs `fn` directly, because it already holds
+ * the lock. A nested call for another org takes its own lock.
  */
 export async function withOrgLock<T>(
   orgId: string,
   fn: () => Promise<T>,
 ): Promise<T> {
+  if (lockedOrgs.getStore()?.has(orgId)) return fn();
   let started = false;
   try {
     return await getClient().begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtextextended(${"documents:" + orgId}::text, 0))`;
       started = true;
-      return fn();
+      return lockedOrgs.run(
+        new Set([...(lockedOrgs.getStore() ?? []), orgId]),
+        fn,
+      );
     });
   } catch (error) {
     if (!started && isTimeout(error)) throw new OrgLockTimeoutError();
