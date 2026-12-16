@@ -129,7 +129,7 @@ export async function claimRow(
   );
 }
 
-type LinkAndFillResult = "linked" | "lost" | "amount_differs";
+export type LinkAndFillResult = "linked" | "lost" | "amount_differs";
 
 /** Recheck the matched expense under lock before filling or attaching. */
 async function fillAndLink(
@@ -163,8 +163,12 @@ async function fillAndLink(
   return after && bookedVatAgrees(row, after) ? "linked" : "amount_differs";
 }
 
-/** Roll back on a lost claim or disagreement; only disagreements are flagged. */
-export async function linkAndFill(
+/**
+ * Claims the row and fills and links the expense, in the caller's `tx`; the
+ * caller rolls back unless the result is "linked".
+ */
+export async function claimAndFill(
+  tx: Tx,
   orgId: string,
   row: InboundDocument,
   expenseId: string,
@@ -175,18 +179,29 @@ export async function linkAndFill(
   } = {},
 ): Promise<LinkAndFillResult> {
   const { afterLink, amount = row.amount, ...claim } = options;
+  if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
+  return fillAndLink(
+    tx,
+    orgId,
+    row,
+    expenseId,
+    method,
+    { amount, currency: row.currency },
+    afterLink,
+  );
+}
+
+/** Roll back on a lost claim or disagreement; only disagreements are flagged. */
+export async function linkAndFill(
+  orgId: string,
+  row: InboundDocument,
+  expenseId: string,
+  method: string,
+  options: Parameters<typeof claimAndFill>[5] = {},
+): Promise<LinkAndFillResult> {
   let result: LinkAndFillResult = "lost";
   await inOneTransaction(async (tx) => {
-    if (!(await claimRow(tx, orgId, row.id, claim))) return null;
-    result = await fillAndLink(
-      tx,
-      orgId,
-      row,
-      expenseId,
-      method,
-      { amount, currency: row.currency },
-      afterLink,
-    );
+    result = await claimAndFill(tx, orgId, row, expenseId, method, options);
     return result === "linked" ? true : null;
   });
   return result;

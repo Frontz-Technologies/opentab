@@ -1,4 +1,15 @@
-import { and, asc, eq, gte, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  isNull,
+  lt,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   expenses,
   inboundDocuments,
@@ -8,6 +19,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
+import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
@@ -85,6 +97,8 @@ async function loadWaiting(
         isNull(inboundDocuments.matchedExpenseId),
         isNull(inboundDocuments.matchedInvoiceId),
         isNull(inboundDocuments.matchedCreditNoteId),
+        // A flagged record waits for its card; claimRow refuses it as well.
+        notExists(openFlagOn(orgId)),
         id.docType === "credit_note"
           ? eq(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE)
           : ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
