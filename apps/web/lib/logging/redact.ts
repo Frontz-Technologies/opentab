@@ -3,7 +3,6 @@ import { scrubText } from "./scrub-text";
 
 /** Fields that must never appear in stdout log output. */
 const REDACTED_KEYS = new Set([
-  "apiKey",
   "apikey",
   "api_key",
   "password",
@@ -61,12 +60,9 @@ export function defaultEvent(module: string, message: string): string {
   const name = module.slice(0, EVENT_MAX - 4);
   const max = EVENT_MAX - name.length - 1;
 
-  let cut = slug;
-  if (slug.length > max) {
-    cut = slug.slice(0, max);
-    const lastHyphen = cut.lastIndexOf("-");
-    if (lastHyphen > 0) cut = cut.slice(0, lastHyphen);
-  }
+  let cut = slug.slice(0, max);
+  const lastHyphen = cut.lastIndexOf("-");
+  if (slug.length > max && lastHyphen > 0) cut = cut.slice(0, lastHyphen);
   cut = cut.replace(/-+$/, "");
 
   return `${name}.${cut || "log"}`;
@@ -167,9 +163,11 @@ function passes(kind: KeyKind, value: unknown): boolean {
   }
   if (kind === "code") return isCode(value);
   if (kind === "jobId") return isJobId(value);
-  if (kind === "traceId")
-    return typeof value === "string" && TRACE_ID.test(value);
-  if (kind === "id") return typeof value === "string" && UUID.test(value);
+  if (kind === "traceId" || kind === "id") {
+    return (
+      typeof value === "string" && (kind === "id" ? UUID : TRACE_ID).test(value)
+    );
+  }
   if (isFiniteNumber(value)) return true;
   if (typeof value !== "string") return false;
   return /^[A-Za-z0-9._:/-]{1,64}$/.test(value) && scrubText(value) === value;

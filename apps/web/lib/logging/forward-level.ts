@@ -7,13 +7,8 @@ export function parseForwardLevel(
 ): ForwardLevel | null {
   const value = (raw ?? "").trim().toLowerCase();
   if (value === "") return "off";
-  if (
-    value === "off" ||
-    value === "info" ||
-    value === "warn" ||
-    value === "error"
-  ) {
-    return value;
+  if (["off", "info", "warn", "error"].includes(value)) {
+    return value as ForwardLevel;
   }
   return null;
 }
@@ -21,11 +16,6 @@ export function parseForwardLevel(
 /** True when a line of `level` is sent under the `forward` setting. */
 export function shouldForward(level: LogLevel, forward: ForwardLevel): boolean {
   if (forward === "off" || level === "debug") return false;
-  const rank: Record<LogLevel, number> = {
-    debug: 0,
-    info: 1,
-    warn: 2,
-    error: 3,
-  };
-  return rank[level] >= rank[forward];
+  const rank = ["debug", "info", "warn", "error"];
+  return rank.indexOf(level) >= rank.indexOf(forward);
 }

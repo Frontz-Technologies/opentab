@@ -64,12 +64,10 @@ export function forwardLog(input: RemoteLogInput): void {
   try {
     if (!process.env.SENTRY_DSN) return;
     if (!shouldForward(input.level, forwardLevel())) return;
-    const level = input.level;
-    if (level === "debug") return;
     const { message, attributes } = remoteRecord(input);
     void import("@sentry/nextjs")
       .then((Sentry) => {
-        Sentry.logger[level](message, attributes);
+        Sentry.logger[input.level](message, attributes);
       })
       .catch(() => {});
   } catch {
