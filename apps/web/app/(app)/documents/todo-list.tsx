@@ -18,7 +18,7 @@ function hrefFor(row: ExceptionView): string | null {
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
-/** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. */
+/** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,
@@ -32,11 +32,40 @@ export function mismatchLine(
   >,
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
-  if (row.needsPerson) return t("todo.reverseChargeVat");
-  if (!row.expenseId) {
-    // A flag with no expense yet: a stored VAT difference is the real reason;
-    // only a number conflict says nothing more when the VATs agree.
-    if (flag.vatDiffers)
+  switch (row.reason) {
+    case "reverse_charge_vat":
+      return t("todo.reverseChargeVat");
+    case "no_expense_reverse_charge":
+      return t("todo.noExpenseReverseCharge");
+    case "amounts": {
+      const show = (
+        key: "yourAmount" | "sourceAmount",
+        value: string | null,
+        currency: string | null,
+      ) =>
+        value
+          ? t(`todo.${key}`, {
+              amount: formatAmount(value, currency, numberFormat),
+            })
+          : "";
+      return [
+        show("yourAmount", flag.canonicalAmount, row.currency),
+        show("sourceAmount", flag.documentAmount, row.documentCurrency),
+        flag.vatDiffers
+          ? t("todo.vatLine", {
+              yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
+              source: formatAmount(
+                flag.documentVat!,
+                row.documentCurrency,
+                numberFormat,
+              ),
+            })
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    case "vat_line":
       return t("todo.vatLine", {
         yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
         source: formatAmount(
@@ -45,36 +74,17 @@ export function mismatchLine(
           numberFormat,
         ),
       });
-    return row.flagKind === "number_conflict"
-      ? ""
-      : t("todo.noExpenseReverseCharge");
+    case "number_conflict":
+      return "";
+    case "source_amount":
+      return t("todo.sourceAmount", {
+        amount: formatAmount(
+          flag.documentAmount!,
+          row.documentCurrency,
+          numberFormat,
+        ),
+      });
   }
-  const show = (
-    key: "yourAmount" | "sourceAmount",
-    value: string | null,
-    currency: string | null,
-  ) =>
-    value
-      ? t(`todo.${key}`, {
-          amount: formatAmount(value, currency, numberFormat),
-        })
-      : "";
-  return [
-    show("yourAmount", flag.canonicalAmount, row.currency),
-    show("sourceAmount", flag.documentAmount, row.documentCurrency),
-    flag.vatDiffers
-      ? t("todo.vatLine", {
-          yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
-          source: formatAmount(
-            flag.documentVat!,
-            row.documentCurrency,
-            numberFormat,
-          ),
-        })
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 /**

@@ -15,6 +15,21 @@ import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 
+/**
+ * What the cards say about an amount mismatch, chosen from the row's own data:
+ * a genuine reverse charge first (a person decides, the amounts are never set
+ * from it), then the expense amounts, then what a flag with no expense can
+ * still say — the stored VAT difference, silence on a number conflict, or the
+ * neutral source amount. Never the reverse-charge copy on an ordinary flag.
+ */
+export type MismatchReason =
+  | "reverse_charge_vat"
+  | "no_expense_reverse_charge"
+  | "amounts"
+  | "vat_line"
+  | "number_conflict"
+  | "source_amount";
+
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
   number: string | null;
@@ -35,6 +50,8 @@ export type ExceptionView = ExceptionRow & {
   recordSource: string | null;
   /** The record is a purchase whose VAT a person must decide: amounts are never set from it. */
   needsPerson: boolean;
+  /** What the cards say about a mismatch row: the real reason, chosen from the row. */
+  reason: MismatchReason;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -172,6 +189,21 @@ export async function describeExceptions(
   return rows.map((row) => withDetails(row, byExpense, byInvoice, byDoc));
 }
 
+/**
+ * What the cards say about a mismatch, from the row alone: a genuine reverse
+ * charge first, then the expense amounts, then what a flag with no expense can
+ * still say — the stored VAT difference, silence on a number conflict, or the
+ * neutral source amount. Never the reverse-charge copy on an ordinary flag.
+ */
+function reasonOf(row: ExceptionRow, needsPerson: boolean): MismatchReason {
+  if (needsPerson)
+    return row.expenseId ? "reverse_charge_vat" : "no_expense_reverse_charge";
+  if (row.expenseId) return "amounts";
+  if (row.flagDetail?.vatDiffers) return "vat_line";
+  if (row.flagKind === "number_conflict") return "number_conflict";
+  return "source_amount";
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -188,6 +220,7 @@ function withDetails(
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
+  const needsPerson = own.needsPerson ?? doc?.needsPerson ?? false;
   return {
     ...row,
     number: null,
@@ -200,8 +233,9 @@ function withDetails(
     draftBlockedBy: null,
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
-    needsPerson: doc?.needsPerson ?? false,
+    needsPerson,
     ...own,
+    reason: reasonOf(row, needsPerson),
   };
 }
 

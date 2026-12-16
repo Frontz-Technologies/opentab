@@ -427,6 +427,132 @@ describe("documents: create expense and ignore from a source record", () => {
       });
     });
 
+    // A 14.1 whose VAT is charged on a line: the amounts belong to a person.
+    const reverseChargePayload = {
+      invoiceHeader: { invoiceType: "14.1", issueDate: "2026-03-10" },
+      issuer: { name: "Fictional Supplies Ltd", vatNumber: "099999999" },
+      counterpart: { name: "Fictional Business Ltd", vatNumber: "088888888" },
+      invoiceDetails: [
+        {
+          lineNumber: 1,
+          netValue: "100.00",
+          vatAmount: "24.00",
+          expensesClassification: [],
+        },
+      ],
+      invoiceSummary: {
+        totalNetValue: "100.00",
+        totalVatAmount: "24.00",
+        totalGrossValue: "124.00",
+        totalWithheldAmount: "0.00",
+      },
+    };
+    const seedNeedsPerson = () =>
+      seedRecord({
+        source: "mydata_transmitted",
+        rawPayloadJson: reverseChargePayload,
+      });
+
+    it("picks the reason a reverse-charge flag says, with and without an expense", async () => {
+      const target = await seedExpense(dbHolder.current, orgId);
+      const withExpense = await seedNeedsPerson();
+      const withoutExpense = await seedNeedsPerson();
+      await dbHolder.current.insert(documentFlags).values([
+        {
+          orgId,
+          kind: "amount_mismatch",
+          expenseId: target.id,
+          inboundDocumentId: withExpense.id,
+          detailJson: { documentAmount: "124.00", canonicalAmount: "100.00" },
+        },
+        {
+          orgId,
+          kind: "amount_mismatch",
+          inboundDocumentId: withoutExpense.id,
+          detailJson: { documentAmount: "124.00", canonicalAmount: null },
+        },
+      ]);
+      const rows = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) =>
+            r.kind === "open_flag" &&
+            [withExpense.id, withoutExpense.id].includes(r.inboundDocumentId!),
+        ),
+      );
+      const byDoc = new Map(rows.map((r) => [r.inboundDocumentId, r]));
+      expect(byDoc.get(withExpense.id)).toMatchObject({
+        expenseId: target.id,
+        needsPerson: true,
+        reason: "reverse_charge_vat",
+      });
+      expect(byDoc.get(withoutExpense.id)).toMatchObject({
+        expenseId: null,
+        needsPerson: true,
+        reason: "no_expense_reverse_charge",
+      });
+    });
+
+    it("names the amounts reason for an ordinary flag with an expense", async () => {
+      const target = await seedExpense(dbHolder.current, orgId);
+      const doc = await seedRecord();
+      await dbHolder.current.insert(documentFlags).values({
+        orgId,
+        kind: "amount_mismatch",
+        expenseId: target.id,
+        inboundDocumentId: doc.id,
+        detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+      });
+      const [row] = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+        ),
+      );
+      expect(row).toMatchObject({
+        expenseId: target.id,
+        needsPerson: false,
+        reason: "amounts",
+      });
+    });
+
+    it("never shows reverse-charge copy on an ordinary flag without an expense", async () => {
+      const docs = [await seedRecord(), await seedRecord(), await seedRecord()];
+      await dbHolder.current.insert(documentFlags).values([
+        {
+          orgId,
+          kind: "amount_mismatch",
+          inboundDocumentId: docs[0].id,
+          detailJson: { documentVat: "24.00", canonicalVat: "0.00" },
+        },
+        {
+          orgId,
+          kind: "number_conflict",
+          inboundDocumentId: docs[1].id,
+          detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+        },
+        {
+          orgId,
+          kind: "amount_mismatch",
+          inboundDocumentId: docs[2].id,
+          detailJson: { documentAmount: "130.00", canonicalAmount: null },
+        },
+      ]);
+      const rows = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) =>
+            r.kind === "open_flag" &&
+            docs.some((d) => d.id === r.inboundDocumentId),
+        ),
+      );
+      const reasonOf = (docId: string) =>
+        rows.find((r) => r.inboundDocumentId === docId)?.reason;
+      expect(reasonOf(docs[0].id)).toBe("vat_line");
+      expect(reasonOf(docs[1].id)).toBe("number_conflict");
+      expect(reasonOf(docs[2].id)).toBe("source_amount");
+    });
+
     it.each([
       ["a credit with the same VAT", "-24.00", "24.00", false],
       ["a credit with another VAT", "-20.67", "24.00", true],

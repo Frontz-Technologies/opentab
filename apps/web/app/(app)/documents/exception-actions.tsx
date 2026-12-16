@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
+import { canUseSource } from "./use-source";
 import {
   Dialog,
   DialogContent,
@@ -44,22 +45,6 @@ export interface ExceptionActionsProps {
   needsPerson?: boolean;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
-}
-
-/**
- * A transmitted record only has an expense to overwrite when it is a purchase
- * (a sale is matched with invoices); the server checks it too.
- */
-function canUseSource(
-  recordSource: string | null | undefined,
-  expenseId: string | null | undefined,
-  needsPerson: boolean | undefined,
-): boolean {
-  if (needsPerson) return false;
-  return (
-    recordSource === "mydata_received" ||
-    (recordSource === "mydata_transmitted" && !!expenseId)
-  );
 }
 
 type RowButton = { label: string; onClick: () => void };

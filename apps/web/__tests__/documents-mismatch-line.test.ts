@@ -18,6 +18,7 @@ const row = {
   expenseId: "e1",
   needsPerson: false,
   currency: null,
+  reason: "amounts",
 } as Parameters<typeof mismatchLine>[1];
 const detail = (over: Record<string, string | boolean | null>) => ({
   canonicalAmount: "100.00",
@@ -68,11 +69,13 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     needsPerson: false,
     currency: null,
     documentCurrency: null,
+    reason: "vat_line",
   } as Parameters<typeof mismatchLine>[1];
   const saleRow = {
     ...noExpense,
     invoiceId: "inv1",
     flagKind: "number_conflict",
+    reason: "number_conflict",
   } as Parameters<typeof mismatchLine>[1];
 
   it("shows the VAT difference on a fresh-draft mismatch with no expense", () => {
@@ -90,7 +93,9 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     expect(
       mismatchLine(
         t,
-        saleRow,
+        { ...saleRow, reason: "vat_line" } as Parameters<
+          typeof mismatchLine
+        >[1],
         detail({ documentVat: "24.00", canonicalVat: "0.00", vatDiffers: true }),
         undefined,
       ),
@@ -101,21 +106,45 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     expect(mismatchLine(t, saleRow, detail({}), undefined)).toBe("");
   });
 
-  it("still says no expense was made when no VAT is stored", () => {
-    expect(mismatchLine(t, noExpense, detail({}), undefined)).toBe(
-      "todo.noExpenseReverseCharge",
-    );
+  it("says the neutral source amount when no VAT is stored", () => {
+    expect(
+      mismatchLine(
+        t,
+        { ...noExpense, reason: "source_amount" } as Parameters<
+          typeof mismatchLine
+        >[1],
+        detail({}),
+        undefined,
+      ),
+    ).toBe("todo.sourceAmount 100.00");
   });
 
   it("keeps the reverse-charge copy for a record a person must decide", () => {
     expect(
       mismatchLine(
         t,
-        { ...row, needsPerson: true } as Parameters<typeof mismatchLine>[1],
+        { ...row, needsPerson: true, reason: "reverse_charge_vat" } as Parameters<
+          typeof mismatchLine
+        >[1],
         detail({}),
         undefined,
       ),
     ).toBe("todo.reverseChargeVat");
+  });
+
+  it("says no expense was made for a reverse charge without one", () => {
+    expect(
+      mismatchLine(
+        t,
+        {
+          ...noExpense,
+          needsPerson: true,
+          reason: "no_expense_reverse_charge",
+        } as Parameters<typeof mismatchLine>[1],
+        detail({}),
+        undefined,
+      ),
+    ).toBe("todo.noExpenseReverseCharge");
   });
 });
 
@@ -125,6 +154,7 @@ describe("mismatchLine labels each amount with its own currency", () => {
     needsPerson: false,
     currency: "EUR",
     documentCurrency: "USD",
+    reason: "amounts",
   } as Parameters<typeof mismatchLine>[1];
 
   it("shows the source amounts in the document currency, not the expense one", () => {
