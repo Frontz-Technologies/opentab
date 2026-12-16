@@ -33,10 +33,12 @@ export function mismatchLine(
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
   switch (row.reason) {
-    case "reverse_charge_vat":
-      return t("todo.reverseChargeVat");
-    case "no_expense_reverse_charge":
-      return t("todo.noExpenseReverseCharge");
+    case "supplier_vat_charged":
+    case "base_differs":
+    case "totals_differ":
+    case "gross_differs":
+    case "extra_charges":
+      return t(`todo.review.${row.reason}`);
     case "amounts": {
       const show = (
         key: "yourAmount" | "sourceAmount",

@@ -9,7 +9,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { isPurchaseRecord, purchaseNeedsPerson } from "./purchase-record";
+import { isPurchaseRecord } from "./purchase-record";
 import {
   lockExpenseWithMissingVat,
   type AfterLink,
@@ -40,7 +40,7 @@ function prepareFill(row: InboundDocument): PreparedVatFill | null {
   ) {
     return null;
   }
-  if (purchaseNeedsPerson(row)) return null;
+  if (row.reviewReason !== null) return null;
   let prepared;
   try {
     prepared = prepareLineReplacement(

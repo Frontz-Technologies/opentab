@@ -28,6 +28,7 @@ const doc = (over: Record<string, unknown> = {}) => ({
   currency: "EUR",
   bookedVat: "24.00" as string | null,
   matchedExpenseId: null as string | null,
+  reviewReason: null as string | null,
   ...over,
 });
 
@@ -44,13 +45,11 @@ function run(
     expense?: Record<string, unknown> | null;
     fill?: PreparedVatFill | null;
     isPurchase?: boolean;
-    needsPerson?: boolean;
   } = {},
 ) {
   return prepareSourceOverwrite({
     doc: doc(over.doc),
     isPurchase: over.isPurchase ?? false,
-    needsPerson: over.needsPerson ?? false,
     expense: over.expense === null ? null : expense(over.expense),
     fill: over.fill === undefined ? fillOf("124.00", "24.00") : over.fill,
   });
@@ -120,7 +119,10 @@ describe("prepareSourceOverwrite", () => {
       { doc: { amount: "119.00" } },
     ],
     ["a booked VAT the lines do not have", { doc: { bookedVat: "20.00" } }],
-    ["a purchase that needs a person", { needsPerson: true }],
+    [
+      "a record with a review reason",
+      { doc: { reviewReason: "base_differs" } },
+    ],
     ["an invoice on a credit expense", { expense: { total: "-50.00" } }],
     [
       "a credit note on a positive expense",

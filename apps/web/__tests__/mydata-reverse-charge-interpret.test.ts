@@ -369,7 +369,7 @@ describe("AC-3: other records are unchanged", () => {
       reviewReason: "supplier_vat_charged",
     });
     expect(await expenseRows()).toHaveLength(1);
-    expect((await flagRows()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["source_review"]);
   });
 });
 
