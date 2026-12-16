@@ -50,18 +50,6 @@ export interface SourceChange {
   recordVat: string;
 }
 
-export function sourceChangeOf(
-  expense: { total: string; taxAmount: string },
-  overwrite: Pick<SourceOverwrite, "total" | "taxAmount">,
-): SourceChange {
-  return {
-    expenseTotal: expense.total,
-    expenseVat: expense.taxAmount,
-    recordTotal: overwrite.total,
-    recordVat: overwrite.taxAmount,
-  };
-}
-
 /**
  * What "Use myDATA values" would leave on the expense, or null when it cannot
  * run. The card and the action both ask this one question. The record's own

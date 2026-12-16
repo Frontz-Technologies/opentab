@@ -111,9 +111,9 @@ test("use-source writes the record's lines: 100, tax 0, and the dialog shows bot
     .click();
   const dialog = page.getByRole("dialog");
   // The typed expense is 124 with 24 VAT; the record is 100 with none.
-  await expect(dialog).toContainText(/124[.,]00/);
-  await expect(dialog).toContainText(/24[.,]00/);
-  await expect(dialog).toContainText(/100[.,]00/);
+  await expect(dialog).toContainText(/(?<!\d)124[.,]00/);
+  await expect(dialog).toContainText(/(?<!\d)24[.,]00/);
+  await expect(dialog).toContainText(/(?<!\d)100[.,]00/);
   await dialog.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.reconciled)).toHaveCount(0);
   await goReady(page, "/expenses");
@@ -125,7 +125,7 @@ test("use-source writes the record's lines: 100, tax 0, and the dialog shows bot
   await row.click();
   const amount = (label: RegExp) =>
     page.getByText(label).last().locator("xpath=..");
-  await expect(amount(/^Tax( Amount)?$/)).toContainText("0.00");
+  await expect(amount(/^Tax( Amount)?$/)).toContainText(/(?<!\d)0\.00/);
   await expect(amount(/^Subtotal$/)).toContainText("100.00");
 });
 

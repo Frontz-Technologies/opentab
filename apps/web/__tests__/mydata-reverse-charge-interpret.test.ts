@@ -17,7 +17,11 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  seedExpense,
+  seedOrg,
+  useSourceValues,
+} from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -604,7 +608,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } =
       await import("../lib/country/providers/gr/integrations/mydata/inbound/fill-vat");
-    return resolveFlag(orgId, flagId, "use_source", fillMissingVat);
+    return useSourceValues(db(), orgId, flagId, fillMissingVat);
   };
 
   it("replaces a typed 100 with 19.35 VAT by the record's 100 with no VAT", async () => {
@@ -651,6 +655,50 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     expect(await confirmNoVat(orgId, mine.id)).toEqual({
       kind: "unsupported",
     });
+  });
+
+  it("a reverse-charge credit note (14.31) becomes minus 100 with no VAT", async () => {
+    next(reconciled(1, { type: "14.31" }));
+    await sync();
+    // The sync built its own expense; drop it so the record is unlinked.
+    const [built] = await expenseRows();
+    await db().delete(expenses).where(eq(expenses.id, built.id));
+    await db()
+      .update(inboundDocuments)
+      .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED })
+      .where(eq(inboundDocuments.orgId, orgId));
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).toBeNull();
+    const mine = await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      supplierInvoiceNumber: "A 0001",
+      expenseDate: `${year}-03-10`,
+      total: "-124.00",
+      subtotal: "-100.00",
+      taxAmount: "-24.00",
+    });
+    const [flag] = await db()
+      .insert(documentFlags)
+      .values({
+        orgId,
+        kind: "amount_mismatch",
+        expenseId: mine.id,
+        inboundDocumentId: row.id,
+      })
+      .returning();
+
+    expect(await useSource(flag.id)).toEqual({ kind: "resolved" });
+    const [after] = await expenseRows();
+    expect([after.id, after.total, after.subtotal, after.taxAmount]).toEqual([
+      mine.id,
+      "-100.00",
+      "-100.00",
+      "0.00",
+    ]);
+    expect(
+      (await itemsOf(mine.id)).map((i) => [i.lineTotal, i.taxRate]),
+    ).toEqual([["-100.00", "0.00"]]);
   });
 });
 

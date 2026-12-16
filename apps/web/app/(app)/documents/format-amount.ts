@@ -22,6 +22,17 @@ export function formatAmount(
   }
 }
 
+/** The `useSource` prop of a row: the amounts to send back, and the same formatted for the dialog; null when the action would refuse. */
+export function sourceChangeProp(
+  change: SourceChange | null,
+  currency: string | null,
+  numberFormat?: FormatMoneyOptions["numberFormat"],
+): { change: SourceChange; shown: SourceChange } | null {
+  return change
+    ? { change, shown: formatSourceChange(change, currency, numberFormat) }
+    : null;
+}
+
 /** The amounts of a "Use myDATA values" change, formatted for the confirm dialog. */
 export function formatSourceChange(
   change: SourceChange,

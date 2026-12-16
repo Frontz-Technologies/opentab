@@ -132,6 +132,9 @@ describe("documents page actions", () => {
     getSessionMock.mockResolvedValue(null);
     await expect(keepMine(NIL_UUID)).rejects.toThrow("Unauthorized");
     await expect(ignoreRecord(NIL_UUID)).rejects.toThrow("Unauthorized");
+    await expect(applySourceValues("not-a-uuid", {} as never)).rejects.toThrow(
+      "Unauthorized",
+    );
   });
 
   it("rejects the accountant role without changing anything", async () => {

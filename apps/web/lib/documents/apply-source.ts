@@ -27,14 +27,14 @@ const sameAmount = (a: string, b: string) => toCents(a) === toCents(b);
 
 /** Who chose it, and what they were shown (see `sourceChangeSchema`). */
 export interface OverwriteContext {
-  userId?: string | null;
-  /** The dialog's amounts; when given, the write happens only if they still hold. */
-  expected?: SourceChange;
+  userId: string;
+  /** The dialog's amounts: the write happens only if they still hold. */
+  expected: SourceChange;
 }
 
 /** The audit row's payload: the expense as it was (with its lines) and as it is now. */
 function replacedPayload(
-  doc: { id: string },
+  docId: string,
   before: {
     subtotal: string;
     taxAmount: string;
@@ -42,10 +42,10 @@ function replacedPayload(
     usesInclusiveTax: boolean;
   },
   after: { subtotal: string; taxAmount: string; total: string },
-  oldLines: (typeof expenseItems.$inferSelect)[],
+  oldLines: ExpenseLinesReplacedPayload["oldLines"],
 ): ExpenseLinesReplacedPayload {
   return {
-    inboundDocumentId: doc.id,
+    inboundDocumentId: docId,
     oldSubtotal: before.subtotal,
     oldVat: before.taxAmount,
     oldTotal: before.total,
@@ -53,19 +53,14 @@ function replacedPayload(
     newSubtotal: after.subtotal,
     newVat: after.taxAmount,
     newTotal: after.total,
-    oldLines: oldLines.map((i) => ({
-      name: i.name,
-      description: i.description,
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-      taxAmount: i.taxAmount,
-      lineTotal: i.lineTotal,
-    })),
+    oldLines,
   };
 }
 
-type Outcome = Exclude<ResolveFlagResult["kind"], "dismissed" | "created">;
+type Outcome = Exclude<
+  ResolveFlagResult["kind"],
+  "dismissed" | "created" | "invalid"
+>;
 
 /**
  * "Use myDATA values": the record's own lines replace the expense's, in one
@@ -85,8 +80,8 @@ export async function overwriteWithSourceLines(
     inboundDocumentId: string | null;
   },
   status: string,
-  afterLink?: AfterLink,
-  context: OverwriteContext = {},
+  afterLink: AfterLink | undefined,
+  context: OverwriteContext,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
@@ -97,7 +92,7 @@ export async function overwriteWithSourceLines(
   }
   const expenseId = flag.expenseId;
   const docId = flag.inboundDocumentId;
-  const { expected } = context;
+  const { expected, userId } = context;
 
   let outcome: Outcome = "resolved";
   await db
@@ -123,7 +118,6 @@ export async function overwriteWithSourceLines(
       const expense = await lockExpense(tx, orgId, expenseId);
       if (!expense) return fail("unsupported");
       if (
-        expected &&
         !(
           sameAmount(expected.expenseTotal, expense.total) &&
           sameAmount(expected.expenseVat, expense.taxAmount)
@@ -140,7 +134,6 @@ export async function overwriteWithSourceLines(
       });
       if (!overwrite) return fail("unsupported");
       if (
-        expected &&
         !(
           sameAmount(expected.recordTotal, overwrite.total) &&
           sameAmount(expected.recordVat, overwrite.taxAmount)
@@ -161,7 +154,15 @@ export async function overwriteWithSourceLines(
         return fail("not_found");
       }
       const oldLines = await tx
-        .select()
+        .select({
+          name: expenseItems.name,
+          description: expenseItems.description,
+          quantity: expenseItems.quantity,
+          unitPrice: expenseItems.unitPrice,
+          taxRate: expenseItems.taxRate,
+          taxAmount: expenseItems.taxAmount,
+          lineTotal: expenseItems.lineTotal,
+        })
         .from(expenseItems)
         .where(eq(expenseItems.expenseId, expenseId))
         .orderBy(asc(expenseItems.sortOrder));
@@ -187,9 +188,9 @@ export async function overwriteWithSourceLines(
         orgId,
         entityType: ENTITY_TYPE.EXPENSE,
         entityId: expenseId,
-        userId: context.userId ?? null,
+        userId,
         type: ACTIVITY_TYPE.EXPENSE_LINES_REPLACED,
-        payload: replacedPayload(doc, expense, after, oldLines),
+        payload: replacedPayload(doc.id, expense, after, oldLines),
       });
     })
     .catch((err: unknown) => {

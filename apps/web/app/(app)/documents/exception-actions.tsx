@@ -54,13 +54,6 @@ type RowButton = { label: string; onClick: () => void };
 /** The decisions that leave the list only after a confirm dialog. */
 type ConfirmKind = "ignore" | "done" | "useSource";
 
-/** The label of each dialog's confirm button: the action's own name. */
-const CONFIRM_LABEL = {
-  ignore: "ignore",
-  done: "markDone",
-  useSource: "useSource",
-} as const;
-
 /**
  * The buttons of an amount-mismatch flag. With no expense there is nothing of
  * the user's to keep: the flag is closed and the record ignored, which "Mark as
@@ -250,7 +243,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
               {t("action.cancel")}
             </Button>
             <Button disabled={pending} onClick={confirmAction}>
-              {t(`action.${CONFIRM_LABEL[confirm]}`)}
+              {t(`action.${confirm === "done" ? "markDone" : confirm}`)}
             </Button>
           </DialogFooter>
         </DialogContent>

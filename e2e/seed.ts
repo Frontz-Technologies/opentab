@@ -140,17 +140,19 @@ export async function seedDocuments(email: string): Promise<void> {
         status?: number;
         expenseId?: string;
         counterparty?: string;
+        bookedVat?: string;
         payload?: object;
       },
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
           external_ref, document_number, counterparty_name, amount, currency,
-          issue_date, status, matched_expense_id, raw_payload_json)
+          issue_date, status, matched_expense_id, booked_vat, raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
           ${fields.source ?? "mydata_received"}, ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
           '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
+          ${fields.bookedVat ?? null},
           ${fields.payload ? sql.json(fields.payload) : null})
         RETURNING id`;
       return row.id;
@@ -183,6 +185,7 @@ export async function seedDocuments(email: string): Promise<void> {
     // The record's own lines: "Use myDATA values" writes them to the expense.
     const mismatchDoc = await source(`${SEEDED.mismatch}-SRC`, {
       amount: "130.00",
+      bookedVat: "0.00",
       payload: {
         invoiceHeader: {
           series: "",
@@ -363,6 +366,7 @@ export async function seedDocuments(email: string): Promise<void> {
     );
     const reconDoc = await source(`${SEEDED.reconciled}-SRC`, {
       amount: "100.00",
+      bookedVat: "0.00",
       source: "mydata_transmitted",
       payload: {
         invoiceHeader: header("14.1"),

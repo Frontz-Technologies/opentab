@@ -11,16 +11,12 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
-  type Expense,
-  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   overwriteWithSourceLines,
   type OverwriteContext,
 } from "./apply-source";
-import { bookedVatAgrees } from "./booked-vat";
-import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -29,7 +25,6 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 import { vatStatedBySource } from "./vat-stated";
@@ -50,6 +45,8 @@ export type ResolveFlagResult =
   | { kind: "not_found" }
   /** "Use myDATA values": the amounts differ from what the dialog showed. */
   | { kind: "changed" }
+  /** "Use myDATA values" without the user or the amounts the dialog showed. */
+  | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
@@ -199,8 +196,9 @@ async function closeAndFill(
  * flags (any other kind is `unsupported`, nothing changes) and replaces the
  * expense's lines with the record's and links the source row when it is not
  * linked yet, with method `manual` (see `overwriteWithSourceLines`); it is
- * `unsupported` when `prepareSourceOverwrite` refuses, and `changed` when
- * the amounts differ from the ones the dialog showed.
+ * `unsupported` when `prepareSourceOverwrite` refuses, `changed` when
+ * the amounts differ from the ones the dialog showed, and `invalid` without
+ * a user or those amounts.
  * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
@@ -217,7 +215,7 @@ export async function resolveFlag(
   action: FlagAction,
   afterLink?: AfterLink,
   /** For `use_source`: who chose it, and the amounts the dialog showed. */
-  context?: OverwriteContext,
+  context?: Partial<OverwriteContext>,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -239,7 +237,12 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceLines(orgId, flag, status, afterLink, context);
+    const { userId, expected } = context ?? {};
+    if (!userId || !expected) return { kind: "invalid" };
+    return overwriteWithSourceLines(orgId, flag, status, afterLink, {
+      userId,
+      expected,
+    });
   }
 
   if (

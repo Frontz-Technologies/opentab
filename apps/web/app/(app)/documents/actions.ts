@@ -71,6 +71,8 @@ async function settleFlag(
       return { success: false, error: "unsupported", reason: result.reason };
     case "changed":
       return { success: false, error: "changed" };
+    case "invalid":
+      return { success: false, error: "invalid" };
     default:
       return { success: false, error: "not_found" };
   }
@@ -85,6 +87,7 @@ export async function applySourceValues(
   flagId: string,
   shown: SourceChange,
 ): Promise<ActionResult> {
+  await authorize();
   const expected = sourceChangeSchema.safeParse(shown);
   if (!expected.success) return { success: false, error: "invalid" };
   return settleFlag({ flagId }, "use_source", expected.data);

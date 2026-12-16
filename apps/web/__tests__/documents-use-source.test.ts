@@ -354,6 +354,18 @@ describe("Use myDATA values: the action", () => {
     await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
   });
 
+  it("needs the shown amounts and a user, and writes nothing without them", async () => {
+    const s = await seed();
+    const fill = fillOf("124.00", "24.00");
+    const run = (context?: { userId?: string; expected?: SourceChange }) =>
+      resolveFlag(orgId, s.flag.id, "use_source", fill, context);
+
+    expect(await run()).toEqual({ kind: "invalid" });
+    expect(await run({ userId: "u1" })).toEqual({ kind: "invalid" });
+    expect(await run({ expected: confirm() })).toEqual({ kind: "invalid" });
+    await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
+  });
+
   describe("the card and the action agree", () => {
     const cases: [
       string,
@@ -361,39 +373,58 @@ describe("Use myDATA values: the action", () => {
         expense?: Partial<typeof expenses.$inferInsert>;
         doc?: Partial<typeof inboundDocuments.$inferInsert>;
         fill?: [string, string];
+        shown: boolean;
       },
     ][] = [
-      ["a VAT-only difference", { expense: { taxAmount: "13.00" } }],
+      [
+        "a VAT-only difference",
+        { expense: { taxAmount: "13.00" }, shown: true },
+      ],
       [
         "30 VAT against 24",
-        { doc: { bookedVat: "30.00" }, fill: ["124.00", "30.00"] },
+        { doc: { bookedVat: "30.00" }, fill: ["124.00", "30.00"], shown: true },
       ],
       [
         "a zero-total expense",
-        { expense: { total: "0.00", subtotal: "0.00", taxAmount: "0.00" } },
+        {
+          expense: { total: "0.00", subtotal: "0.00", taxAmount: "0.00" },
+          shown: true,
+        },
       ],
       [
         "a credit note on a zero-total expense",
         {
           expense: { total: "0.00", subtotal: "0.00", taxAmount: "0.00" },
           doc: { kind: "credit_note" },
+          shown: true,
         },
       ],
       [
         "a USD record on a USD expense",
-        { expense: { currencyCode: "USD" }, doc: { currency: "USD" } },
+        {
+          expense: { currencyCode: "USD" },
+          doc: { currency: "USD" },
+          shown: true,
+        },
       ],
-      ["a currency mismatch", { doc: { currency: "USD" } }],
-      ["lines that miss the amount", { fill: ["119.00", "24.00"] }],
-      ["a booked VAT the lines lack", { doc: { bookedVat: "20.00" } }],
+      ["a currency mismatch", { doc: { currency: "USD" }, shown: false }],
+      [
+        "lines that miss the amount",
+        { fill: ["119.00", "24.00"], shown: false },
+      ],
+      [
+        "a booked VAT the lines lack",
+        { doc: { bookedVat: "20.00" }, shown: false },
+      ],
       [
         "a sign flip",
         {
           expense: { total: "-50.00", subtotal: "-40.32", taxAmount: "-9.68" },
+          shown: false,
         },
       ],
-      ["a sale", { doc: { source: "mydata_transmitted" } }],
-      ["a mail file", { doc: { source: "mailbox" } }],
+      ["a sale", { doc: { source: "mydata_transmitted" }, shown: false }],
+      ["a mail file", { doc: { source: "mailbox" }, shown: false }],
     ];
 
     it.each(cases)("%s", async (_name, spec) => {
@@ -415,7 +446,8 @@ describe("Use myDATA values: the action", () => {
             expenseVat: s.expense.taxAmount,
           }),
       });
-      expect(result.kind).toBe(row.sourceChange ? "resolved" : "unsupported");
+      expect(Boolean(row.sourceChange)).toBe(spec.shown);
+      expect(result.kind).toBe(spec.shown ? "resolved" : "unsupported");
     });
 
     it("a record linked to another expense", async () => {

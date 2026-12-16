@@ -14,11 +14,7 @@ import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { bookedVatAgrees } from "./booked-vat";
 import type { AfterLink } from "./missing-vat";
-import {
-  prepareSourceOverwrite,
-  sourceChangeOf,
-  type SourceChange,
-} from "./source-overwrite";
+import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import {
@@ -135,7 +131,14 @@ function sourceChecker(
       expense,
       fill,
     });
-    return overwrite ? sourceChangeOf(expense, overwrite) : null;
+    return overwrite
+      ? {
+          expenseTotal: expense.total,
+          expenseVat: expense.taxAmount,
+          recordTotal: overwrite.total,
+          recordVat: overwrite.taxAmount,
+        }
+      : null;
   };
 }
 

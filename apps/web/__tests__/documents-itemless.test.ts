@@ -2,7 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { expenseItems, expenses } from "@opentab/db/schema";
-import { fillOf, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import {
+  fillOf,
+  seedOrg,
+  sourceRecord,
+  useSourceValues,
+} from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -78,10 +83,10 @@ describe("to-do fixes on an expense without line items", () => {
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
     expect(
-      await resolveFlag(
+      await useSourceValues(
+        dbHolder.current,
         orgId,
         outcome.flagIds[0],
-        "use_source",
         fillOf("150.00", "29.03"),
       ),
     ).toEqual({ kind: "resolved" });

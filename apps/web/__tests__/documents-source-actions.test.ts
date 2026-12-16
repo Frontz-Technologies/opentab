@@ -10,7 +10,12 @@ import {
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import { fillOf, seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  fillOf,
+  seedExpense,
+  seedOrg,
+  useSourceValues,
+} from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -647,10 +652,10 @@ describe("documents: create expense and ignore from a source record", () => {
       expect(byDoc(noExpenseDoc.id).sourceChange).toBeNull();
       // The server refuses what the card does not offer.
       expect(
-        await resolveFlag(orgId, usdFlag.id, "use_source", afterLink),
+        await useSourceValues(dbHolder.current, orgId, usdFlag.id, afterLink),
       ).toEqual({ kind: "unsupported" });
       expect(
-        await resolveFlag(orgId, eurFlag.id, "use_source", afterLink),
+        await useSourceValues(dbHolder.current, orgId, eurFlag.id, afterLink),
       ).toEqual({ kind: "resolved" });
     });
 
@@ -760,7 +765,7 @@ describe("documents: create expense and ignore from a source record", () => {
       );
       expect(row.sourceChange).toBeNull();
       expect(
-        await resolveFlag(orgId, flag.id, "use_source", afterLink),
+        await useSourceValues(dbHolder.current, orgId, flag.id, afterLink),
       ).toEqual({ kind: "unsupported" });
     });
 
@@ -792,7 +797,7 @@ describe("documents: create expense and ignore from a source record", () => {
         recordVat: "25.16",
       });
       expect(
-        await resolveFlag(orgId, flag.id, "use_source", afterLink),
+        await useSourceValues(dbHolder.current, orgId, flag.id, afterLink),
       ).toEqual({ kind: "resolved" });
     });
 
