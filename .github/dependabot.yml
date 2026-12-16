@@ -13,6 +13,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # PGlite 0.x minor releases can move to a newer PostgreSQL major.
+    # Tests must run the deployed version (16).
+    ignore:
+      - dependency-name: "@electric-sql/pglite"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
