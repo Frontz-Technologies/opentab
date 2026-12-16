@@ -74,6 +74,26 @@ test("use the source values on an amount mismatch", async () => {
   await expect(card(SEEDED.mismatch)).toHaveCount(0);
 });
 
+test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () => {
+  const original = page.viewportSize();
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await goReady(page, inbox);
+    await expect(
+      card(SEEDED.vatMismatch).getByText(
+        /VAT: yours .*0[.,]00.*, source .*24[.,]00/,
+      ),
+    ).toBeVisible();
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, `VAT mismatch card at ${width}px`).toBeLessThanOrEqual(0);
+  }
+  if (original) await page.setViewportSize(original);
+});
+
 test("a possible duplicate can be kept as its own expense", async () => {
   await goReady(page, inbox);
   const row = card(SEEDED.duplicate);

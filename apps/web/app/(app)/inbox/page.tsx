@@ -10,6 +10,7 @@ import {
   describeExceptions,
   listInbox,
 } from "@/lib/documents";
+import { fillMissingVat } from "@/lib/country";
 import { inboxFilterSchema } from "@/lib/entities";
 import {
   clampPage,
@@ -63,6 +64,7 @@ export default async function InboxPage({
   const rows = await describeExceptions(
     orgId,
     items.slice(offset, offset + DEFAULT_PAGE_SIZE),
+    fillMissingVat,
   );
   const needAttention = expenseCounts.any;
   const range = [filters.from, filters.to].filter(Boolean).join(" - ");

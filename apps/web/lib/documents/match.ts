@@ -55,12 +55,32 @@ function closestInWindow<T extends { expenseDate: string }>(
 export type MatchTarget =
   { type: "expense"; id: string } | { type: "invoice"; id: string };
 
+type LinkMethod =
+  (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
+
 export type CanonicalMatch =
   | { kind: "none" }
   | {
       kind: "linked";
-      target: MatchTarget;
-      method: (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
+      target: { type: "expense"; id: string };
+      method: LinkMethod;
+      orgCountryCode?: never;
+    }
+  | {
+      kind: "linked";
+      target: { type: "invoice"; id: string };
+      method: Exclude<
+        LinkMethod,
+        typeof INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT
+      >;
+      orgCountryCode?: never;
+    }
+  | {
+      /** The sale match: the country its tax IDs were compared in, for the check under the lock. */
+      kind: "linked";
+      target: { type: "invoice"; id: string };
+      method: typeof INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT;
+      orgCountryCode: string | null;
     }
   | { kind: "possible_duplicate"; target: MatchTarget }
   | { kind: "amount_mismatch"; target: MatchTarget }
@@ -76,7 +96,7 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
   isExact: (c: T) => boolean,
   issueDate: string | null,
 ): CanonicalMatch | null {
-  const expense = (id: string): MatchTarget => ({ type: "expense", id });
+  const expense = (id: string) => ({ type: "expense" as const, id });
   if (issueDate === null) {
     const exact = sameNumber.find(isExact);
     if (exact) {

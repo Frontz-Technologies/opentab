@@ -11,10 +11,13 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
+  type Expense,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
 import { bookedVatAgrees } from "./booked-vat";
+import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -24,7 +27,7 @@ import {
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import type { AfterLink } from "./missing-vat";
+import { canFillMissingVat, type AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -151,6 +154,26 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
   return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
 }
 
+/** What "Use myDATA values" would leave on the expense, from the stored rows. */
+async function sourceProposal(
+  orgId: string,
+  doc: InboundDocument,
+  expense: Expense | undefined,
+  afterLink?: AfterLink,
+) {
+  const mayFill =
+    !!expense &&
+    !!afterLink?.prepare &&
+    (await canFillMissingVat(db, orgId, expense, true));
+  return prepareSourceOverwrite({
+    doc,
+    isPurchase: (await purchaseSupplier(doc)) !== null,
+    needsPerson: await purchaseNeedsPerson(doc),
+    expense: expense ?? null,
+    fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
+  });
+}
+
 /** "Use myDATA values": scales the expense to the tax office total. */
 async function overwriteWithSourceTotal(
   orgId: string,
@@ -182,15 +205,17 @@ async function overwriteWithSourceTotal(
     );
   // Only a document from the tax office may overwrite the amounts: a received
   // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
-  const fromTaxOffice =
-    doc?.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-    (doc !== undefined && (await purchaseSupplier(doc)) !== null);
-  if (
-    !doc ||
-    !fromTaxOffice ||
-    !doc.amount ||
-    (await purchaseNeedsPerson(doc))
-  ) {
+  // The same proposal the card was offered on, so a button shown is a button that works.
+  const [expense] = doc
+    ? await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
+    : [];
+  const proposal = doc
+    ? await sourceProposal(orgId, doc, expense, afterLink)
+    : null;
+  if (!doc || !proposal) {
     return { kind: "unsupported" };
   }
 

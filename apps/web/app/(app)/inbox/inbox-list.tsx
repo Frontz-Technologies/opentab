@@ -113,7 +113,8 @@ export async function InboxList({
                   ) : null}
                 </p>
               ) : null}
-              {key === "amount_mismatch" && flag ? (
+              {(key === "amount_mismatch" || key === "number_conflict") &&
+              flag ? (
                 <p className="text-sm">
                   {mismatchLine(t, row, flag, numberFormat)}
                 </p>
@@ -121,15 +122,14 @@ export async function InboxList({
             </div>
             {canEdit ? (
               <ExceptionActions
+                canUseSource={row.canUseSource}
                 kind={row.kind}
                 flagId={row.flagId}
                 flagKind={row.flagKind}
                 expenseId={row.expenseId}
                 inboundDocumentId={row.inboundDocumentId}
                 draftBlockedBy={row.draftBlockedBy}
-                needsPerson={row.needsPerson}
                 readState={row.readState}
-                recordSource={row.recordSource}
               />
             ) : null}
           </li>
