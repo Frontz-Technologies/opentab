@@ -187,6 +187,37 @@ describe("the migration that rekeys expenses of inbound records", () => {
     expect(await keyOf(b.expenseId)).toBe(draftKeyFor(b.row));
   });
 
+  it("keeps the older builder-key expense of two MARKs of one UID", async () => {
+    const org = await seedOrg(db, "rekey-builder-uid");
+    const older = await seedKeyed(db, org, null, {
+      sourceUid: "UID-3",
+      externalRef: "MARK-1",
+    });
+    const newer = await seedKeyed(db, org, null, {
+      sourceUid: "UID-3",
+      externalRef: "MARK-2",
+    });
+    await setKey(
+      db,
+      older.expenseId,
+      oldBuilderKey(org, "mydata_received", "MARK-1"),
+    );
+    await setKey(
+      db,
+      newer.expenseId,
+      oldBuilderKey(org, "mydata_received", "MARK-2"),
+    );
+    await db
+      .update(expenses)
+      .set({ createdAt: new Date(Date.now() + 60_000) })
+      .where(eq(expenses.id, newer.expenseId));
+
+    await runRekey(db);
+
+    expect(await keyOf(older.expenseId)).toBe(draftKeyFor(older.row));
+    expect(await keyOf(newer.expenseId)).toBeNull();
+  });
+
   it("changes nothing the second time", async () => {
     const org = await seedOrg(db, "rekey-twice");
     const uid = await seedKeyed(db, org, null, { sourceUid: "UID-2" });

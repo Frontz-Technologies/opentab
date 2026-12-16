@@ -120,4 +120,36 @@ describe("prepareReceived and buildReceivedExpense", () => {
     const detail = flags[0].detailJson as Record<string, string>;
     expect(detail.documentAmount.startsWith("-")).toBe(false);
   });
+
+  it("does not link a second record of one UID that differs in amount", async () => {
+    const first = await park("500000000000006", {}, "UID-D");
+    const second = await park(
+      "500000000000007",
+      { lines: [{ net: "200.00", vat: "48.00" }] },
+      "UID-D",
+    );
+    const a = await buildReceivedExpense(orgId, first, parsed(first));
+    const b = await buildReceivedExpense(orgId, second, parsed(second));
+    if (!("expenseId" in a)) throw new Error("no link");
+    expect("flagIds" in b && b.flagIds).toHaveLength(1);
+    const [stored] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, second.id));
+    expect(stored.matchedExpenseId).toBeNull();
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, second.id));
+    expect(flags).toHaveLength(1);
+    expect(flags[0].expenseId).toBe(a.expenseId);
+  });
+
+  it("links a second record of one UID with the same amount", async () => {
+    const first = await park("500000000000008", {}, "UID-S");
+    const second = await park("500000000000009", {}, "UID-S");
+    const a = await buildReceivedExpense(orgId, first, parsed(first));
+    const b = await buildReceivedExpense(orgId, second, parsed(second));
+    expect(b).toEqual(a);
+  });
 });

@@ -15,7 +15,7 @@ WITH "keys" AS (
     ON i."org_id" = e."org_id"
    AND (
      e."import_idempotency_key" = 'doc:' || i."id"::text
-     OR e."import_idempotency_key" = encode(sha256(convert_to(i."org_id"::text || E'\nmydata\n' || i."source" || E'\n' || coalesce(i."external_ref", ''), 'UTF8')), 'hex')
+     OR (i."external_ref" IS NOT NULL AND e."import_idempotency_key" = encode(sha256(convert_to(i."org_id"::text || E'\nmydata\n' || i."source" || E'\n' || coalesce(i."external_ref", ''), 'UTF8')), 'hex'))
    )
 ), "ranked" AS (
   SELECT "id", "new_key",

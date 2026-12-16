@@ -251,6 +251,24 @@ export async function buildReceivedExpense(
         importIdempotencyKey: draftKeyFor(row),
       },
     );
+    // The key was taken: another record of one UID booked this expense. It
+    // is the same document only when the totals agree; else a person decides.
+    const { total, taxAmount } = plan.prepared.totals;
+    if (
+      !created &&
+      (Number(expense.total) !== Number(total) ||
+        Number(expense.taxAmount) !== Number(taxAmount))
+    ) {
+      const flag = await raiseAmountMismatch(tx, orgId, {
+        expenseId: expense.id,
+        inboundDocumentId: row.id,
+        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
+        canonicalAmount: expense.total,
+        documentVat: row.bookedVat,
+        canonicalVat: expense.taxAmount,
+      });
+      return { flagIds: [flag.id] };
+    }
     const linked = await linkDocumentToExpense(
       tx,
       orgId,
