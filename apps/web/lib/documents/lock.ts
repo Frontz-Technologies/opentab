@@ -46,7 +46,9 @@ function isTimeout(error: unknown): boolean {
  * in about two minutes.
  *
  * A nested call for the same org runs `fn` directly, because it already holds
- * the lock. A nested call for another org takes its own lock.
+ * the lock. A nested call for another org takes its own lock. Nested same-org
+ * calls are not serialised among themselves, so inside a locked callback await
+ * them one at a time and never run write paths with `Promise.all`.
  */
 export async function withOrgLock<T>(
   orgId: string,

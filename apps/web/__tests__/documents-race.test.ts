@@ -167,6 +167,19 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     expect((await waiting).kind).toBe("created");
   }, 30_000);
 
+  it("AC-5: a nested lock for the same organisation does not wait for itself", async () => {
+    const orgId = await newOrg();
+
+    const t0 = Date.now();
+    const result = await withOrgLock(orgId, () =>
+      withOrgLock(orgId, async () => "inner"),
+    );
+    const elapsed = Date.now() - t0;
+
+    expect(result).toBe("inner");
+    expect(elapsed).toBeLessThan(5_000);
+  }, 30_000);
+
   it("AC-4: 30 ingests across 12 organisations in parallel all finish", async () => {
     const orgIds = await Promise.all(Array.from({ length: 12 }, newOrg));
     const outcomes = await Promise.all(
