@@ -98,6 +98,36 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+// Fixed code names (module, event, queue, error code, status): letters and
+// digits joined by `. _ : -`, no long digit or unbroken alphanumeric run.
+function isCode(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    value.length <= 128 &&
+    /^[A-Za-z0-9]+(?:[._:-][A-Za-z0-9]+)*$/.test(value) &&
+    !/\d{6}|[A-Za-z0-9]{24}/.test(value)
+  );
+}
+
+// BullMQ ids: counters ("42"), uuids, the default repeat id
+// "repeat:<md5>:<ms>", and short names such as "nightly-backup" or
+// "repeat:<scheduler id>:<ms>". Any other string must hold no 24-character
+// alphanumeric run, so a token never passes as an id.
+function isJobId(value: unknown): boolean {
+  if (isFiniteNumber(value)) return true;
+  if (typeof value !== "string") return false;
+  if (
+    /^\d{1,15}$/.test(value) ||
+    /^repeat:[a-f0-9]{32}:\d{10,13}$/.test(value) ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  ) {
+    return true;
+  }
+  return /^[A-Za-z0-9:_-]{1,64}$/.test(value) && !/[A-Za-z0-9]{24}/.test(value);
+}
+
 function passes(kind: KeyKind, value: unknown): boolean {
   if (kind === "num") {
     return isFiniteNumber(value) || typeof value === "boolean";
@@ -110,36 +140,8 @@ function passes(kind: KeyKind, value: unknown): boolean {
       scrubText(value, 500) === value
     );
   }
-  // Fixed code names (module, event, queue, error code, status): letters and
-  // digits joined by `. _ : -`, no long digit or unbroken alphanumeric run.
-  if (kind === "code") {
-    return (
-      typeof value === "string" &&
-      value.length <= 128 &&
-      /^[A-Za-z0-9]+(?:[._:-][A-Za-z0-9]+)*$/.test(value) &&
-      !/\d{6}|[A-Za-z0-9]{24}/.test(value)
-    );
-  }
-  // BullMQ ids: counters ("42"), uuids, the default repeat id
-  // "repeat:<md5>:<ms>", and short names such as "nightly-backup" or
-  // "repeat:<scheduler id>:<ms>". Any other string must hold no 24-character
-  // alphanumeric run, so a token never passes as an id.
-  if (kind === "jobId") {
-    if (isFiniteNumber(value)) return true;
-    if (typeof value !== "string") return false;
-    if (
-      /^\d{1,15}$/.test(value) ||
-      /^repeat:[a-f0-9]{32}:\d{10,13}$/.test(value) ||
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        value,
-      )
-    ) {
-      return true;
-    }
-    return (
-      /^[A-Za-z0-9:_-]{1,64}$/.test(value) && !/[A-Za-z0-9]{24}/.test(value)
-    );
-  }
+  if (kind === "code") return isCode(value);
+  if (kind === "jobId") return isJobId(value);
   if (isFiniteNumber(value)) return true;
   if (typeof value !== "string") return false;
   if (kind === "id") return /^(?=.*\D)[A-Za-z0-9_-]{6,64}$/.test(value);
