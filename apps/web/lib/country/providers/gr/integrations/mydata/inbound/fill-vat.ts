@@ -52,7 +52,7 @@ function prepareFill(row: InboundDocument): PreparedVatFill | null {
   }
   return {
     total: prepared.total,
-    taxAmount: prepared.taxAmount.toFixed(2),
+    taxAmount: prepared.taxAmount,
     apply: async (tx, row, expenseId, options) => {
       const expense = await lockExpenseWithMissingVat(
         tx,
