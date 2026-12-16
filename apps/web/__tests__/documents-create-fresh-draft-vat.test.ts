@@ -266,8 +266,8 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
         detailJson: {},
       })
       .returning();
-    const raise = (tx: Parameters<typeof raiseAmountMismatch>[0]) =>
-      raiseAmountMismatch(tx, org, {
+    const raise = (tx: unknown) =>
+      raiseAmountMismatch(tx as never, org, {
         expenseId: null,
         inboundDocumentId: doc.id,
         documentAmount: "124.00",
