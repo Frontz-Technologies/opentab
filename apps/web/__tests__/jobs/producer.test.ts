@@ -87,6 +87,28 @@ describe("jobs producer", () => {
     expect(logs.warn).toHaveBeenCalledTimes(2);
   });
 
+  it("logs the joined messages of an AggregateError with an empty message", async () => {
+    const mod = await import("../../lib/jobs/producer");
+    const client = mod.getProducerConnection() as unknown as FakeClient;
+    client.emit(
+      "error",
+      new AggregateError(
+        [
+          Object.assign(new Error(""), { code: "ECONNREFUSED" }),
+          Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:6379"), {
+            code: "ECONNREFUSED",
+          }),
+        ],
+        "",
+      ),
+    );
+    expect(logs.warn).toHaveBeenCalledTimes(1);
+    expect(logs.warn).toHaveBeenCalledWith(
+      "redis unavailable for job producer",
+      { errorMessage: "ECONNREFUSED, connect ECONNREFUSED 127.0.0.1:6379" },
+    );
+  });
+
   it("throws when REDIS_URL is unset", async () => {
     delete process.env.REDIS_URL;
     const mod = await import("../../lib/jobs/producer");

@@ -47,7 +47,12 @@ const WAITING: readonly StoredReadState[] = [
 ];
 
 export type SourceReadStatus =
-  "skipped" | "stopped" | "no_ai" | "not_invoice" | "incomplete" | "done";
+  | "skipped"
+  | "stopped"
+  | "no_ai"
+  | "not_invoice"
+  | "incomplete"
+  | "done";
 
 /**
  * Why a file may not be sent to the model now, or the key to use. The
