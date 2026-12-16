@@ -86,7 +86,7 @@ export function isExactSale(
 export async function matchIssuedInvoice(
   orgId: string,
   row: InboundDocument,
-  orgCountryCode: string | null | undefined,
+  orgCountryCode: string | null,
 ): Promise<CanonicalMatch> {
   const taxId = row.counterpartyTaxId ?? "";
   const numbers = acceptedNumbers(row);

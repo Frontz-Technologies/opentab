@@ -256,7 +256,7 @@ export async function describeExceptions(
   return rows.map((row) =>
     withDetails(row, byExpense, byInvoice, byDoc, {
       canUseSource,
-      expenseVat: (id) => (id ? expenseById.get(id)?.taxAmount : undefined),
+      currentExpense: (id) => (id ? expenseById.get(id) : undefined),
       // Issued by the user, not received: no purchase supplier, no expense source.
       isIssued: (id) => {
         const doc = id ? docById.get(id) : undefined;
@@ -280,17 +280,22 @@ function reasonOf(
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
 
-/** The VAT line compares with the expense as it is now: an edit after the flag shows. */
-function withCurrentVat(detail: FlagDetail | null, vat: string | undefined) {
-  if (!detail || vat === undefined || detail.documentVat === null) {
-    return detail;
+/** The card compares with the expense as it is now: an edit after the flag shows. */
+function withCurrentExpense(
+  detail: FlagDetail | null,
+  current: { total: string; taxAmount: string } | undefined,
+) {
+  if (!detail || current === undefined) return detail;
+  if (detail.documentVat === null) {
+    return { ...detail, canonicalAmount: current.total };
   }
   return {
     ...detail,
-    canonicalVat: vat,
+    canonicalAmount: current.total,
+    canonicalVat: current.taxAmount,
     vatDiffers: !bookedVatAgrees(
       { bookedVat: detail.documentVat },
-      { taxAmount: vat },
+      { taxAmount: current.taxAmount },
     ),
   };
 }
@@ -304,8 +309,10 @@ function withDetails(
   ctx: {
     canUseSource: (row: ExceptionRow, needsPerson: boolean) => boolean;
     isIssued: (docId: string | null) => boolean;
-    /** The expense's VAT as it is now, not as it was when the flag was raised. */
-    expenseVat: (expenseId: string | null) => string | undefined;
+    /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
+    currentExpense: (
+      expenseId: string | null,
+    ) => { total: string; taxAmount: string } | undefined;
   },
 ): ExceptionView {
   // A flag on an unread file needs the file's read state too.
@@ -332,7 +339,10 @@ function withDetails(
     recordSource: doc?.recordSource ?? null,
     needsPerson,
     ...own,
-    flagDetail: withCurrentVat(row.flagDetail, ctx.expenseVat(row.expenseId)),
+    flagDetail: withCurrentExpense(
+      row.flagDetail,
+      ctx.currentExpense(row.expenseId),
+    ),
     reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
     canUseSource: ctx.canUseSource(row, needsPerson),
   };

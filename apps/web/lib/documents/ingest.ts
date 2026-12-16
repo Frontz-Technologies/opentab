@@ -155,7 +155,8 @@ async function applyLink(
       row,
       target.id,
       method,
-      match.orgCountryCode,
+      // Only the exact-sale match carries it; a MARK link never reads it.
+      match.orgCountryCode ?? null,
     );
     if (linked === "lost") return null;
     if (linked === "differs") {

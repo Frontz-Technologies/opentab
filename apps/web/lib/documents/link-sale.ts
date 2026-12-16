@@ -19,7 +19,7 @@ export function linkSale(
   invoiceId: string,
   method: string,
   /** The country the match compared tax IDs in. */
-  orgCountryCode?: string | null,
+  orgCountryCode: string | null,
 ) {
   return db.transaction((tx) =>
     linkDocumentToInvoice(

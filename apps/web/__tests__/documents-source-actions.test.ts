@@ -683,6 +683,37 @@ describe("documents: create expense and ignore from a source record", () => {
       });
     });
 
+    it("prints the expense's current total as Yours, not the one stored with the flag", async () => {
+      const e = await seedExpense(dbHolder.current, orgId);
+      const doc = await seedRecord({ amount: "130.00", bookedVat: "30.00" });
+      await dbHolder.current.insert(documentFlags).values({
+        orgId,
+        kind: "amount_mismatch",
+        expenseId: e.id,
+        inboundDocumentId: doc.id,
+        detailJson: {
+          documentAmount: "130.00",
+          canonicalAmount: "124.00",
+          documentVat: "30.00",
+          canonicalVat: "24.00",
+        },
+      });
+      await dbHolder.current
+        .update(expenses)
+        .set({ total: "130.00", taxAmount: "30.00" })
+        .where(eq(expenses.id, e.id));
+      const [row] = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+        ),
+      );
+      expect(row.flagDetail).toMatchObject({
+        canonicalAmount: "130.00",
+        canonicalVat: "30.00",
+      });
+    });
+
     it("gives an issued record with no owner no expense copy", async () => {
       const doc = await seedRecord({
         source: "mydata_transmitted",
