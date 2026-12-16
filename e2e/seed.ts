@@ -134,17 +134,19 @@ export async function seedDocuments(email: string): Promise<void> {
         status?: number;
         expenseId?: string;
         counterparty?: string;
+        direction?: string;
+        reviewReason?: string;
         payload?: object;
       },
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
           direction, external_ref, document_number, counterparty_name, amount, currency,
-          issue_date, status, matched_expense_id, raw_payload_json)
+          issue_date, status, matched_expense_id, review_reason, raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
-          ${fields.source ?? "mydata_received"}, 'purchase', ${`SEED-${number}`}, ${number},
+          ${fields.source ?? "mydata_received"}, ${fields.direction ?? "purchase"}, ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
-          '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
+          '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null}, ${fields.reviewReason ?? null},
           ${fields.payload ? sql.json(fields.payload) : null})
         RETURNING id`;
       return row.id;
@@ -225,7 +227,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await source(SEEDED.purchaseRecord, {
       amount: "66.00",
       source: "mydata_transmitted",
-      counterparty: SEEDED.purchaseBusiness,
+      counterparty: SEEDED.purchaseSupplier,
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: SEEDED.purchaseSupplier, vatNumber: "123456789" },
@@ -234,6 +236,7 @@ export async function seedDocuments(email: string): Promise<void> {
     const rcDoc = await source(SEEDED.reverseCharge, {
       amount: "124.00",
       source: "mydata_transmitted",
+      reviewReason: "supplier_vat_charged",
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: {
@@ -269,6 +272,7 @@ export async function seedDocuments(email: string): Promise<void> {
     const rcMatchedDoc = await source(`${SEEDED.reverseChargeMatched}-SRC`, {
       amount: "124.00",
       source: "mydata_transmitted",
+      reviewReason: "supplier_vat_charged",
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
@@ -296,6 +300,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await source(SEEDED.issuedRecord, {
       amount: "88.00",
       source: "mydata_transmitted",
+      direction: "sale",
     });
     await source(SEEDED.exoticRecord, { amount: "9.00", currency: "XYZ" });
     await source(SEEDED.longRecord, {
