@@ -278,11 +278,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
         ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
-      {
-        id: row.id,
-        amount: d.record.amount,
-        bookedVat: row.bookedVat,
-      },
+      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
     );
     // The undone link took the close of the named flag with it: one card only.
     const named = d.claim.closeFlagId;
@@ -322,10 +318,7 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
         row,
         prepared,
         method,
-        {
-          ...d.claim,
-          afterLink: d.afterLink,
-        },
+        { ...d.claim, afterLink: d.afterLink },
         outcome,
       ),
     );
