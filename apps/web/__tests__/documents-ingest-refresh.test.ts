@@ -74,6 +74,7 @@ import { ingestSourceRecord, refreshStoredRow } from "@/lib/documents";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import { claimRow } from "@/lib/documents/claim";
+import { fillMissingVat } from "@/lib/country/providers/gr/integrations/mydata/inbound/fill-vat";
 import { db } from "@/lib/db";
 
 describe("ingest of a myDATA record read again", () => {
@@ -540,6 +541,82 @@ describe("ingest of a myDATA record read again", () => {
     expect(
       (await row(first.inboundDocumentId)).updatedAt.getTime(),
     ).toBeGreaterThan(old.getTime());
+  });
+
+  const seedLinked = async (ref: string) => {
+    const expense = await seedExpense(dbHolder.current, orgId, {
+      total: "124.00",
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      supplierInvoiceNumber: ref,
+      contactVatNumber: "123456789",
+    });
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: `REF-${ref}`,
+        amount: "124.00",
+        documentNumber: ref,
+        counterpartyTaxId: "EL123456789",
+      }),
+    );
+    const stored = await row(first.inboundDocumentId);
+    expect(stored.matchedExpenseId).toBe(expense.id);
+    expect(stored.reviewReason).toBeNull();
+    return { expense, id: first.inboundDocumentId };
+  };
+
+  it("stores the review reason of a linked row and leaves its expense, link and cards alone", async () => {
+    const { expense, id } = await seedLinked("LRR1");
+    const rowBefore = await row(id);
+    const expenseOf = async () =>
+      (
+        await dbHolder.current
+          .select()
+          .from(expenses)
+          .where(eq(expenses.id, expense.id))
+      )[0]!;
+    const flagsOf = () =>
+      dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId));
+    const expenseBefore = await expenseOf();
+    const flagsBefore = await flagsOf();
+
+    const outcome = await refreshStoredRow(orgId, id, {
+      source: "mydata_received",
+      amount: "124.00",
+      reviewReason: "supplier_vat_charged",
+    });
+
+    expect(outcome).toBeNull();
+    const after = await row(id);
+    expect(after.reviewReason).toBe("supplier_vat_charged");
+    expect(after.matchedExpenseId).toBe(expense.id);
+    expect(after.status).toBe(rowBefore.status);
+    expect(after.amount).toBe(rowBefore.amount);
+    expect(await expenseOf()).toEqual(expenseBefore);
+    expect(await flagsOf()).toEqual(flagsBefore);
+    // A row that needs a person gets no VAT fill.
+    expect(fillMissingVat.prepare?.(after) ?? null).toBeNull();
+  });
+
+  it("writes nothing when a linked row is read again unchanged", async () => {
+    const { id } = await seedLinked("LRR2");
+    const old = new Date("2020-01-01T00:00:00Z");
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ updatedAt: old })
+      .where(eq(inboundDocuments.id, id));
+
+    await refreshStoredRow(orgId, id, {
+      source: "mydata_received",
+      amount: "124.00",
+    });
+
+    expect((await row(id)).updatedAt).toEqual(old);
   });
 
   it("skips an ignored row", async () => {

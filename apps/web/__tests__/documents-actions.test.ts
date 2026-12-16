@@ -19,6 +19,7 @@ import {
   users,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { refreshStoredRow } from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -204,6 +205,31 @@ describe("documents page actions", () => {
     ]) {
       expect(await call()).toEqual({ success: false, error: "invalid" });
     }
+  });
+
+  it("refuses to use the source values of a linked row whose record needs a person", async () => {
+    const { flag, doc, expense } = await seedMismatch();
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: expense.id,
+      })
+      .where(eq(inboundDocuments.id, doc.id));
+    await refreshStoredRow(orgId, doc.id, {
+      source: "mydata_received",
+      amount: "130.00",
+      reviewReason: "supplier_vat_charged",
+    });
+
+    expect(await applySourceValues(flag.id, shown)).toMatchObject({
+      success: false,
+    });
+    const [still] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
   it("settles a flag once; the second click is not_found", async () => {
