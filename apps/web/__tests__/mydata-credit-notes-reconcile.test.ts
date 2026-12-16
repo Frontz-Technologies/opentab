@@ -1,0 +1,216 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import { documentFlags, expenses, inboundDocuments } from "@opentab/db/schema";
+import {
+  seedExpense,
+  seedOrg,
+  sourceRecord,
+} from "./helpers/documents-fixtures";
+import {
+  invoice,
+  page,
+  type InvoiceSpec,
+} from "./helpers/mydata-sync-fixtures";
+
+// #739: a supplier credit note and the negative expense it belongs to are one
+// document, whichever arrives first. Amounts are compared unsigned, against
+// negative expenses only. No test here calls the tax authority.
+
+const { dbHolder, m } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  m: {
+    received: vi.fn(),
+    transmitted: vi.fn(),
+    loadMydataConfig: vi.fn(),
+  },
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(async () => "key"),
+  getFile: vi.fn(),
+  deleteTempFile: vi.fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
+  () => ({ loadMydataConfig: m.loadMydataConfig }),
+);
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/request-docs",
+  async (orig) => {
+    const actual =
+      await orig<
+        typeof import("../lib/country/providers/gr/integrations/mydata/inbound/request-docs")
+      >();
+    return {
+      ...actual,
+      requestPage: (c: unknown, op: string, q: unknown) =>
+        op === "RequestTransmittedDocs"
+          ? m.transmitted(c, op, q)
+          : m.received(c, op, q),
+    };
+  },
+);
+
+const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { runMydataSync } = await import(`${base}/sync`);
+
+const production = {
+  aadeUserId: "user1",
+  subscriptionKey: "key",
+  environment: "production",
+};
+const year = new Date().getUTCFullYear();
+
+let teardown: () => Promise<void>;
+let orgId: string;
+let slug = 0;
+
+const db = () => dbHolder.current;
+const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
+// 1,000.00 gross: 806.45 net and 193.55 VAT.
+const THOUSAND: InvoiceSpec["lines"] = [{ net: "806.45", vat: "193.55" }];
+const credit = (n: number, spec: InvoiceSpec = {}) =>
+  invoice(mark(n), { lines: THOUSAND, type: "5.1", ...spec });
+
+const expenseRows = () =>
+  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const sourceRows = () =>
+  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+const flagRows = () =>
+  db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+const sync = () => runMydataSync(orgId, { trigger: "schedule" });
+const next = (...docs: ReturnType<typeof invoice>[]) =>
+  m.received.mockResolvedValueOnce(page(docs));
+/** The negative expense of credit(2): number "A 0002" from the default issuer. */
+const typedCredit = (overrides: Parameters<typeof seedExpense>[2] = {}) =>
+  seedExpense(db(), orgId, {
+    contactName: "Supplier SA",
+    contactVatNumber: "123456789",
+    supplierInvoiceNumber: "A 0002",
+    expenseDate: `${year}-03-10`,
+    total: "-1000.00",
+    subtotal: "-806.45",
+    taxAmount: "-193.55",
+    ...overrides,
+  });
+
+beforeAll(async () => {
+  const ctx = await createTestDb();
+  dbHolder.current = ctx.db;
+  teardown = ctx.teardown;
+});
+afterAll(async () => {
+  await teardown();
+});
+beforeEach(async () => {
+  orgId = await seedOrg(db(), `credit-reconcile-${++slug}`);
+  m.received.mockReset();
+  m.received.mockResolvedValue(page([]));
+  m.transmitted.mockReset();
+  m.transmitted.mockResolvedValue(page([]));
+  m.loadMydataConfig.mockReset();
+  m.loadMydataConfig.mockResolvedValue(production);
+});
+
+describe("AC-7 (#739): a supplier credit note and its negative expense are one document", () => {
+  it("the expense came first: the credit note links to it, nothing new is booked", async () => {
+    const typed = await typedCredit();
+    next(credit(2));
+    await sync();
+
+    expect(await expenseRows()).toHaveLength(1);
+    expect(await flagRows()).toHaveLength(0);
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).toBe(typed.id);
+  });
+
+  it("the credit note came first: a second record of it links to the same expense", async () => {
+    next(credit(2));
+    await sync();
+    const [expense] = await expenseRows();
+    expect(expense.total).toBe("-1000.00");
+
+    const build = vi.fn();
+    const { ingestSourceRecord } = await import("@/lib/documents");
+    const outcome = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        direction: "purchase",
+        kind: "credit_note",
+        externalRef: "OTHER-CR-1",
+        counterpartyTaxId: "123456789",
+        counterpartyName: "Supplier SA",
+        amount: "1000.00",
+        issueDate: `${year}-03-10`,
+        documentNumber: "A 0002",
+      }),
+      { build },
+    );
+
+    expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
+    expect(build).not.toHaveBeenCalled();
+    expect(await expenseRows()).toHaveLength(1);
+  });
+
+  it("a negative expense with another amount is flagged, not linked or doubled", async () => {
+    const typed = await typedCredit({
+      total: "-900.00",
+      subtotal: "-900.00",
+      taxAmount: "0.00",
+    });
+    next(credit(2));
+    await sync();
+
+    expect(await expenseRows()).toHaveLength(1);
+    const [flag] = await flagRows();
+    expect(flag).toMatchObject({
+      kind: "possible_duplicate",
+      expenseId: typed.id,
+    });
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).toBeNull();
+  });
+
+  it("a positive expense of the same number and amount is never the credit note", async () => {
+    await typedCredit({
+      total: "1000.00",
+      subtotal: "806.45",
+      taxAmount: "193.55",
+    });
+    next(credit(2));
+    await sync();
+
+    expect((await expenseRows()).map((e) => e.total).sort()).toEqual([
+      "-1000.00",
+      "1000.00",
+    ]);
+    expect(await flagRows()).toHaveLength(0);
+  });
+});

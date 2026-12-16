@@ -190,7 +190,7 @@ describe("findCanonicalMatch", () => {
       amount: "130.00",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+    expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
       kind: "amount_mismatch",
       target: { type: "expense", id: expense.id },
     });
@@ -207,7 +207,7 @@ describe("findCanonicalMatch", () => {
       issueDate: "2026-03-17",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+    expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
       kind: "possible_duplicate",
       target: { type: "expense", id: expense.id },
     });
@@ -409,29 +409,28 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000004", { amount: "99.00" }));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
         kind: "amount_mismatch",
         target: { type: "expense", id: expense.id },
       });
     });
 
-    it("picks the closest date, not the oldest expense", async () => {
-      await seedExpense(dbHolder.current, orgId, {
+    it("flags instead of picking one when two expenses of that number agree", async () => {
+      const older = await seedExpense(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000005",
         expenseDate: "2026-01-20",
       });
-      const closer = await seedExpense(dbHolder.current, orgId, {
+      await seedExpense(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000005",
         expenseDate: "2026-03-08",
       });
       const doc = await stored(orgId, stub("600000005"));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
-        kind: "linked",
-        target: { type: "expense", id: closer.id },
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
+        kind: "possible_duplicate",
+        target: { type: "expense", id: older.id },
       });
     });
 
@@ -636,7 +635,7 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000006", { issueDate: null }));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
         kind: "possible_duplicate",
         target: { type: "expense", id: expense.id },
       });

@@ -185,10 +185,24 @@ describe("AC-1: the issuer is the supplier", () => {
     expect(await expenseRows()).toHaveLength(0);
   });
 
-  it("a same-supplier expense within 7 days raises a flag and nothing is drafted", async () => {
+  it("a same-supplier expense with another number is another bill: both are booked, no flag", async () => {
     await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: null,
+      expenseDate: `${year}-03-12`,
+      total: "55.00",
+    });
+    next(bought(1));
+    await sync();
+    expect(await expenseRows()).toHaveLength(2);
+    expect(await flagRows()).toEqual([]);
+  });
+
+  it("a same-supplier expense within 7 days with no number raises a flag and nothing is drafted", async () => {
+    await seedExpense(db(), orgId, {
+      contactName: "Supplier SA",
+      contactVatNumber: null,
+      supplierInvoiceNumber: null,
       expenseDate: `${year}-03-12`,
       total: "55.00",
     });
@@ -294,6 +308,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
         countryCode: "GR",
         kind: "invoice",
         source: "mydata_transmitted",
+        reviewReason: "supplier_vat_charged",
         externalRef: mark(1),
         counterpartyName: "Supplier SA",
         amount: "124.00",
@@ -332,6 +347,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
         countryCode: "GR",
         kind: "invoice",
         source: "mydata_transmitted",
+        reviewReason: "supplier_vat_charged",
         externalRef: mark(1),
         counterpartyName: "Supplier SA",
         amount: "124.00",

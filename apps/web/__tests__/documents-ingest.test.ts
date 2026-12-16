@@ -127,6 +127,54 @@ describe("ingestSourceRecord", () => {
     ).toBe(1);
   });
 
+  it("links a second record with the same UID by uid, and stores what differs on a review flag", async () => {
+    const org = await seedOrg(dbHolder.current, "ingest-uid");
+    const first = await ingestSourceRecord(
+      org,
+      sourceRecord({ sourceUid: "UID-S3", documentNumber: "UIDA 1" }),
+    );
+    expect(first.kind).toBe("created");
+    const second = await ingestSourceRecord(
+      org,
+      sourceRecord({ sourceUid: "UID-S3", documentNumber: "UIDA 1" }),
+    );
+    expect(second.kind).toBe("linked");
+    const [linked] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, second.inboundDocumentId));
+    expect(linked.linkMethod).toBe("uid");
+
+    const third = await ingestSourceRecord(
+      org,
+      sourceRecord({
+        sourceUid: "UID-S3",
+        documentNumber: "UIDA 1",
+        amount: "130.00",
+      }),
+    );
+    expect(third.kind).toBe("flagged");
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, third.inboundDocumentId));
+    expect(flag.detailJson).toMatchObject({
+      differences: [{ field: "amount", ours: "124.00", theirs: "130.00" }],
+    });
+  });
+
+  it("links by the number and amount with its own method", async () => {
+    const org = await seedOrg(dbHolder.current, "ingest-num");
+    await seedExpense(dbHolder.current, org);
+    const out = await ingestSourceRecord(org, sourceRecord());
+    expect(out.kind).toBe("linked");
+    const [row] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, out.inboundDocumentId));
+    expect(row.linkMethod).toBe("vat_number_amount");
+  });
+
   it("rejects a lone surrogate before storing a row or a file", async () => {
     const rowsBefore = await dbHolder.current.select().from(inboundDocuments);
     const filesBefore = files.size;
@@ -185,7 +233,7 @@ describe("ingestSourceRecord", () => {
 
     const outcome = await ingestSourceRecord(
       orgId,
-      sourceRecord({ source: "mydata_transmitted" }),
+      sourceRecord({ source: "mydata_transmitted", direction: "sale" }),
     );
 
     expect(outcome.kind).toBe("unmatched");

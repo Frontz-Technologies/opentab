@@ -15,7 +15,7 @@ import type { ExceptionGroup } from "./group-exceptions";
 import { bookedVatAgrees } from "./booked-vat";
 import { expensesTakingFill, type AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite } from "./source-overwrite";
-import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
+import { isTransmittedPurchase, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import {
   SOURCE_RECORD_KIND,
@@ -114,7 +114,7 @@ async function fillingExpenses(
 function sourceChecker(
   expenseById: Map<string, Expense>,
   docById: Map<string, InboundDocument>,
-  suppliers: Map<string, unknown>,
+  suppliers: ReadonlySet<string>,
   filling: Set<string>,
   afterLink?: AfterLink,
 ) {
@@ -210,17 +210,16 @@ export async function describeExceptions(
   )
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
-  const suppliers = await purchaseSuppliers(docRows);
-  const needing = await purchasesNeedingPerson(docRows);
+  const suppliers = new Set(
+    docRows.filter(isTransmittedPurchase).map((d) => d.id),
+  );
+  const needing = purchasesNeedingPerson(docRows);
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
       {
         number: d.documentNumber,
-        // A purchase names its issuer; the stored counterparty may be the business.
-        counterparty: suppliers.has(d.id)
-          ? (suppliers.get(d.id)?.name ?? null)
-          : d.counterpartyName,
+        counterparty: d.counterpartyName,
         amount: d.amount,
         currency: d.currency,
         fileName: d.fileName,

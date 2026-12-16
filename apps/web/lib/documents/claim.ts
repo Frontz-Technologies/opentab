@@ -31,7 +31,7 @@ import {
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
-import { purchaseSupplier } from "./purchase";
+import { isTransmittedPurchase } from "./purchase";
 
 /** Thrown when a reusable draft no longer agrees with the record. */
 export class KeyedDraftMismatchError extends Error {
@@ -211,7 +211,7 @@ export async function claimDraftAndLink(
   // sale would be booked as one.
   if (
     row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
-    !(await purchaseSupplier(row))
+    !isTransmittedPurchase(row)
   ) {
     throw new Error("A transmitted sale cannot become an expense");
   }

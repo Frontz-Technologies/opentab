@@ -31,7 +31,7 @@ import {
   type MatchTarget,
 } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
-import { purchaseSupplier } from "./purchase";
+import { isTransmittedPurchase } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
 import {
   SOURCE_RECORD_KIND,
@@ -292,6 +292,7 @@ export async function isLegitimatelyUnmatched(
     .select({
       kind: inboundDocuments.kind,
       source: inboundDocuments.source,
+      direction: inboundDocuments.direction,
       currency: inboundDocuments.currency,
       issueDate: inboundDocuments.issueDate,
       rawPayloadJson: inboundDocuments.rawPayloadJson,
@@ -309,7 +310,7 @@ export async function isLegitimatelyUnmatched(
   // received document, in any currency with a rate.
   if (
     row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
-    !(await purchaseSupplier(row))
+    !isTransmittedPurchase(row)
   ) {
     return !isEuroOrUnstated(row.currency);
   }
@@ -390,14 +391,13 @@ export async function settleStoredRow(
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   // A record with a stored review reason is never matched, linked or drafted
-  // by a machine. Other paths (the expense builder, "Use myDATA values")
-  // still ask `purchaseNeedsPerson` until the next part moves them here.
+  // by a machine.
   if (row.reviewReason !== null) return settleForReview(orgId, row, options);
 
   // A credit note is never matched with expenses: an issued one is matched with
   // credit notes or built as one, a received one becomes a negative expense.
   // A transmitted purchase is a received document: its supplier is the issuer.
-  const purchase = (await purchaseSupplier(row)) !== null;
+  const purchase = isTransmittedPurchase(row);
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options, purchase);
   }
@@ -462,6 +462,7 @@ export async function settleStoredRow(
         id: row.id,
         amount: row.amount ?? "0",
         bookedVat: row.bookedVat,
+        ...("differences" in match && { differences: match.differences }),
       },
     );
     return {
@@ -501,7 +502,12 @@ async function settleForReview(
       orgId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       match.target,
-      { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      {
+        id: row.id,
+        amount: row.amount ?? "0",
+        bookedVat: row.bookedVat,
+        ...("differences" in match && { differences: match.differences }),
+      },
     );
     return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
   }

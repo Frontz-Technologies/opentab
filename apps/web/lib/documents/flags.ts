@@ -26,7 +26,8 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
+import type { Difference } from "./reconcile-types";
+import { isTransmittedPurchase, purchaseNeedsPerson } from "./purchase";
 import { canFillMissingVat, type AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -167,8 +168,8 @@ async function sourceProposal(
     (await canFillMissingVat(db, orgId, expense, true));
   return prepareSourceOverwrite({
     doc,
-    isPurchase: (await purchaseSupplier(doc)) !== null,
-    needsPerson: await purchaseNeedsPerson(doc),
+    isPurchase: isTransmittedPurchase(doc),
+    needsPerson: purchaseNeedsPerson(doc),
     expense: expense ?? null,
     fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
   });
@@ -381,6 +382,7 @@ export async function raiseAmountMismatch(
     canonicalAmount: string | null;
     documentVat?: string | null;
     canonicalVat?: string | null;
+    differences?: Difference[];
     closeFlagId?: string;
   },
 ): Promise<{ id: string; created: boolean }> {
@@ -411,6 +413,7 @@ export async function raiseAmountMismatch(
             canonicalAmount: target.canonicalAmount,
             documentVat: target.documentVat ?? null,
             canonicalVat: target.canonicalVat ?? null,
+            ...(target.differences && { differences: target.differences }),
           },
         })
         .returning({ id: documentFlags.id });

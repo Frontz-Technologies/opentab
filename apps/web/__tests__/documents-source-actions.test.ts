@@ -143,7 +143,10 @@ describe("documents: create expense and ignore from a source record", () => {
   it("refuses a credit note, an issued record and an unsupported currency", async () => {
     const before = await expenseCount();
     const credit = await seedRecord({ kind: "credit_note" });
-    const issued = await seedRecord({ source: "mydata_transmitted" });
+    const issued = await seedRecord({
+      source: "mydata_transmitted",
+      direction: "sale",
+    });
     const exotic = await seedRecord({ currency: "XYZ" });
     expect(await createExpenseFromSourceRecord(orgId, credit.id)).toEqual({
       kind: "unsupported",
@@ -196,7 +199,10 @@ describe("documents: create expense and ignore from a source record", () => {
 
   it("ignores any unmatched record once, credit notes included", async () => {
     const credit = await seedRecord({ kind: "credit_note" });
-    const issued = await seedRecord({ source: "mydata_transmitted" });
+    const issued = await seedRecord({
+      source: "mydata_transmitted",
+      direction: "sale",
+    });
     expect(await ignoreSourceRecord(orgId, credit.id)).toBe("ignored");
     expect(await ignoreSourceRecord(orgId, credit.id)).toBe("not_found");
     expect(await ignoreSourceRecord(orgId, issued.id)).toBe("ignored");
@@ -453,6 +459,7 @@ describe("documents: create expense and ignore from a source record", () => {
     const seedNeedsPerson = () =>
       seedRecord({
         source: "mydata_transmitted",
+        reviewReason: "supplier_vat_charged",
         rawPayloadJson: reverseChargePayload,
       });
 
@@ -575,6 +582,7 @@ describe("documents: create expense and ignore from a source record", () => {
         .returning();
       const doc = await seedRecord({
         source: "mydata_transmitted",
+        direction: "sale",
         amount: "130.00",
       });
       await dbHolder.current.insert(documentFlags).values({
@@ -718,6 +726,7 @@ describe("documents: create expense and ignore from a source record", () => {
     it("gives an issued record with no owner no expense copy", async () => {
       const doc = await seedRecord({
         source: "mydata_transmitted",
+        direction: "sale",
         kind: "credit_note",
         amount: "50.00",
       });

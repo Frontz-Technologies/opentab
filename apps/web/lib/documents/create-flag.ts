@@ -8,6 +8,7 @@ import {
 import { db } from "@/lib/db";
 import { raiseAmountMismatch } from "./flags";
 import type { MatchTarget } from "./match";
+import type { Difference } from "./reconcile-types";
 
 /**
  * Raises a flag against a source row. A flag of the same kind for the same
@@ -20,7 +21,13 @@ export async function createFlag(
   orgId: string,
   kind: string,
   target: MatchTarget,
-  doc: { id: string; amount: string; bookedVat?: string | null },
+  doc: {
+    id: string;
+    amount: string;
+    bookedVat?: string | null;
+    /** What differs, from a review decision; stored in the flag's detail. */
+    differences?: Difference[];
+  },
   closeFlagId?: string,
 ) {
   const [existing] = await db
@@ -57,6 +64,7 @@ export async function createFlag(
         canonicalAmount: canonical?.total ?? null,
         documentVat: doc.bookedVat ?? null,
         canonicalVat: canonical?.taxAmount ?? null,
+        differences: doc.differences,
         closeFlagId,
       }),
     );
@@ -74,6 +82,7 @@ export async function createFlag(
         canonicalAmount: canonical?.total ?? null,
         documentVat: doc.bookedVat ?? null,
         canonicalVat: canonical?.taxAmount ?? null,
+        ...(doc.differences && { differences: doc.differences }),
       },
     })
     .returning({ id: documentFlags.id });
