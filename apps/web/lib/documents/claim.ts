@@ -68,7 +68,7 @@ export interface ClaimOptions {
   wasUnread?: boolean;
 }
 
-/** A fresh draft would book different VAT; the caller flags it after rollback. */
+/** A fresh draft ended with different VAT after the fill; the caller flags it after rollback. */
 export interface FreshOutcome {
   freshMismatch?: boolean;
 }
@@ -196,8 +196,8 @@ export async function linkAndFill(
  * Claims the row, makes its draft expense and links the two, in `tx`, so a
  * failure at any step leaves no draft behind. Returns the expense id, or null.
  *
- * A reusable keyed draft goes through the same locked check and fill as a
- * match. Never create a fresh draft that would book different VAT.
+ * A reusable keyed draft and a fresh one go through the same locked check and
+ * fill as a match. A draft that still books different VAT is rolled back.
  */
 export async function claimDraftAndLink(
   tx: Tx,
@@ -222,32 +222,32 @@ export async function claimDraftAndLink(
     amount: prepared.totals.total,
     currency: prepared.currencyCode,
   };
-  if (left && isDraftFor(left, basis)) {
-    const linked = await fillAndLink(
-      tx,
-      orgId,
-      row,
-      left.id,
-      method,
-      basis,
-      options.afterLink,
-    );
-    if (linked === "amount_differs") throw new KeyedDraftMismatchError(left.id);
-    return linked === "linked" ? left.id : null;
-  }
-  if (!bookedVatAgrees(row, { taxAmount: prepared.totals.taxAmount })) {
+  // A reusable keyed draft or a fresh one: both then take the same locked
+  // check and fill as a match.
+  const keyed = left && isDraftFor(left, basis) ? left : null;
+  const expenseId =
+    keyed?.id ??
+    (
+      await insertDraftExpense(
+        tx,
+        orgId,
+        prepared,
+        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
+      )
+    ).expense.id;
+  const linked = await fillAndLink(
+    tx,
+    orgId,
+    row,
+    expenseId,
+    method,
+    basis,
+    options.afterLink,
+  );
+  if (linked === "amount_differs") {
+    if (keyed) throw new KeyedDraftMismatchError(keyed.id);
     outcome.freshMismatch = true;
     return null;
   }
-  const {
-    expense: { id: expenseId },
-  } = await insertDraftExpense(
-    tx,
-    orgId,
-    prepared,
-    draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
-  );
-  return (await linkDocumentToExpense(tx, orgId, row, expenseId, method))
-    ? expenseId
-    : null;
+  return linked === "linked" ? expenseId : null;
 }

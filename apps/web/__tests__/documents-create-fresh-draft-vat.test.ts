@@ -5,18 +5,21 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
+  expenseItems,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 
 /**
- * With no keyed draft to adopt, a fresh draft is made for the row. It always
- * books tax at 0.00 (the record's amount is the line, inclusive). When the
- * record states a VAT the fresh draft cannot match, the claim makes no draft,
- * an `amount_mismatch` flag is raised on the row (no expense), and the row
- * stays unmatched.
+ * With no keyed draft to adopt, a fresh draft is made for the row and goes
+ * through the same fill-and-check as a keyed draft or a match. It starts at
+ * 0.00 VAT (the record's amount is the line, inclusive). When the fill gives
+ * it the record's VAT, the expense is created. When nothing fills it (no
+ * `afterLink`, no lines), the claim makes no draft, an `amount_mismatch` flag
+ * is raised on the row (no expense), and the row stays unmatched.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -53,6 +56,9 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
 
 import { createExpenseFromSourceRecord } from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+
+const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { fillMissingVat } = await import(`${provider}/fill-vat`);
 
 describe("create expense from a document: the fresh draft's VAT cannot match", () => {
   let teardown: () => Promise<void>;
@@ -130,5 +136,49 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .from(expenses)
       .where(eq(expenses.orgId, org));
     expect(rows).toHaveLength(0);
+  });
+
+  it("books a fresh draft with the record's VAT when afterLink fills it", async () => {
+    const org = await seedOrg(dbHolder.current, "fresh-vat-fill");
+    const doc = await seedDoc(
+      {
+        bookedVat: "24.00",
+        rawPayloadJson: invoice("400000000000001", {
+          lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
+        }),
+      },
+      org,
+    );
+
+    const result = await createExpenseFromSourceRecord(org, doc.id, {
+      afterLink: fillMissingVat,
+    });
+
+    expect(result).toEqual({ kind: "created", expenseId: expect.any(String) });
+
+    const [expense] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, org));
+    expect(expense.total).toBe("124.00");
+    expect(expense.taxAmount).toBe("24.00");
+
+    const items = await dbHolder.current
+      .select({ taxAmount: expenseItems.taxAmount })
+      .from(expenseItems)
+      .where(eq(expenseItems.expenseId, expense.id));
+    expect(items.map((i) => i.taxAmount)).toEqual(["24.00"]);
+
+    const [after] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, doc.id));
+    expect(after.matchedExpenseId).toBe(expense.id);
+
+    const flags = await dbHolder.current
+      .select({ id: documentFlags.id })
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    expect(flags).toHaveLength(0);
   });
 });

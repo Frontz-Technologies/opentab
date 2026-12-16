@@ -242,6 +242,7 @@ async function createLocked(
  */
 async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   const { orgId, row } = d;
+  let sure = false;
   let match = await findCanonicalMatch(orgId, row.id, {
     ...matchOptions(row, d.saved),
     fillProposal: d.fillProposal,
@@ -261,10 +262,13 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     });
     if (linked === "linked") return { kind: "exists", expenseId: target };
     if (linked === "lost") return { kind: "not_found" };
+    // The match was sure and the record belongs to it: flag it, whoever settled.
     match = { kind: "amount_mismatch", target: match.target };
+    sure = true;
   }
-  // A person who says "not a duplicate" about a read file has settled it.
-  if (match.kind !== "none" && (d.unread || !d.claim.closeFlagId)) {
+  // A person who says "not a duplicate" about a read file has settled a
+  // match that was not sure; a sure one that failed is flagged, never copied.
+  if (match.kind !== "none" && (sure || d.unread || !d.claim.closeFlagId)) {
     // Totals differ: show the difference and let the user decide. The other
     // kinds are not sure enough to link, and a second expense would be a copy.
     const mismatch = match.kind === "amount_mismatch";
@@ -331,8 +335,8 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
     return { kind: "unsupported", reason: "amount_mismatch" };
   }
   if (outcome.freshMismatch) {
-    // No keyed draft existed and the fresh one would book a different VAT:
-    // flag the row and leave it unmatched, as the keyed path does.
+    // The fresh draft still booked a different VAT after the fill: it was
+    // rolled back; flag the row and leave it unmatched, as the keyed path does.
     await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         expenseId: null,
