@@ -75,6 +75,26 @@ function identityOf(row: InboundDocument, record: RefreshRecord) {
   };
 }
 
+/** Whether the new read changes a source column (figures or identity). */
+function sourceDiffers(
+  row: InboundDocument,
+  record: RefreshRecord,
+  identity: ReturnType<typeof identityOf>,
+) {
+  return (
+    !sameMoney(row.sourceGrossAmount, record.sourceGrossAmount ?? null) ||
+    !sameMoney(row.selfAssessedVat, record.selfAssessedVat ?? null) ||
+    !sameMoney(row.bookedVat, record.bookedVat ?? null) ||
+    !sameMoney(row.withheldAmount, record.withheldAmount ?? null) ||
+    row.sourceUid !== identity.sourceUid ||
+    row.bareNumber !== identity.bareNumber ||
+    row.direction !== identity.direction ||
+    ("counterpartyName" in identity &&
+      (row.counterpartyName !== identity.counterpartyName ||
+        row.counterpartyTaxId !== identity.counterpartyTaxId))
+  );
+}
+
 /**
  * What a new read changes on a stored row, or null when nothing. `settle` is
  * true when the amount or the review reason changed on an unlinked row.
@@ -86,17 +106,7 @@ function changesOf(row: InboundDocument, record: RefreshRecord) {
     unlinked &&
     (!sameMoney(row.amount, record.amount) || row.reviewReason !== reason);
   const identity = identityOf(row, record);
-  const sourceChanged =
-    !sameMoney(row.sourceGrossAmount, record.sourceGrossAmount ?? null) ||
-    !sameMoney(row.selfAssessedVat, record.selfAssessedVat ?? null) ||
-    !sameMoney(row.bookedVat, record.bookedVat ?? null) ||
-    !sameMoney(row.withheldAmount, record.withheldAmount ?? null) ||
-    row.sourceUid !== identity.sourceUid ||
-    row.bareNumber !== identity.bareNumber ||
-    row.direction !== identity.direction ||
-    ("counterpartyName" in identity &&
-      (row.counterpartyName !== identity.counterpartyName ||
-        row.counterpartyTaxId !== identity.counterpartyTaxId));
+  const sourceChanged = sourceDiffers(row, record, identity);
   if (!settle && !sourceChanged) return null;
   return {
     settle,
