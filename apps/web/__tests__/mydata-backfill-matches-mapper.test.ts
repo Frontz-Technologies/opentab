@@ -21,6 +21,8 @@ type Case = {
   direction: Direction;
   mark: string;
   parsed: ParsedInvoice;
+  /** The organisation's own country; the rows all store country_code GR. */
+  orgCountry: string;
 };
 
 type Row = {
@@ -38,6 +40,7 @@ const specs: Array<{
   type: string;
   issuerVat: string | null;
   issuerName: string;
+  orgCountry?: string;
 }> = [
   ...["1.1", "5.1", "11.1"].map((type) => ({
     direction: "received" as const,
@@ -71,6 +74,15 @@ const specs: Array<{
     issuerVat: "EL 123456789",
     issuerName: "Name\tWith\nControl",
   },
+  // An organisation whose country differs from the row's stored country_code:
+  // the prefix stripped is the organisation's, as the mapper does.
+  ...["DE 123456789", "EL 123456789"].map((issuerVat) => ({
+    direction: "transmitted" as const,
+    type: "13.1",
+    issuerVat,
+    issuerName: "German org supplier",
+    orgCountry: "DE",
+  })),
 ];
 
 const cases: Case[] = specs.map((spec, index) => {
@@ -93,6 +105,7 @@ const cases: Case[] = specs.map((spec, index) => {
     direction: spec.direction,
     mark,
     parsed,
+    orgCountry: spec.orgCountry ?? "GR",
   };
 });
 
@@ -110,14 +123,18 @@ describe("identity backfill agrees with the mapper", () => {
     const db = test.db;
     teardown = test.teardown;
 
-    const [org] = await db
-      .insert(organisations)
-      .values({
-        name: "Org A",
-        slug: "org-a-matches-mapper",
-        countryCode: "GR",
-      })
-      .returning();
+    const orgs = new Map<string, string>();
+    for (const countryCode of ["GR", "DE"]) {
+      const [org] = await db
+        .insert(organisations)
+        .values({
+          name: `Org ${countryCode}`,
+          slug: `org-${countryCode}-matches-mapper`,
+          countryCode,
+        })
+        .returning();
+      orgs.set(countryCode, org!.id);
+    }
 
     await db.execute(
       sql.raw(
@@ -131,11 +148,11 @@ describe("identity backfill agrees with the mapper", () => {
       const party =
         c.direction === "received" ? c.parsed.issuer : c.parsed.counterpart;
       const taxId = party?.vatNumber
-        ? normalizeTaxId(party.vatNumber, "GR")
+        ? normalizeTaxId(party.vatNumber, c.orgCountry)
         : null;
       await db.execute(
         sql.raw(
-          `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref, counterparty_tax_id, counterparty_name, raw_payload_json) VALUES ('${org!.id}', 'GR', 'invoice', 'mydata_${c.direction}', '${c.mark}', ${quote(taxId)}, ${quote(party?.name)}, ${quote(JSON.stringify(c.parsed))}::jsonb)`,
+          `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref, counterparty_tax_id, counterparty_name, raw_payload_json) VALUES ('${orgs.get(c.orgCountry)}', 'GR', 'invoice', 'mydata_${c.direction}', '${c.mark}', ${quote(taxId)}, ${quote(party?.name)}, ${quote(JSON.stringify(c.parsed))}::jsonb)`,
         ),
       );
     }
@@ -143,7 +160,7 @@ describe("identity backfill agrees with the mapper", () => {
     const migration = readFileSync(
       join(
         __dirname,
-        "../../../packages/db/migrations/20261216163939_awesome_lily_hollister.sql",
+        "../../../packages/db/migrations/20261216172348_melted_shiver_man.sql",
       ),
       "utf8",
     );
@@ -174,8 +191,16 @@ describe("identity backfill agrees with the mapper", () => {
     expect(row.counterparty_tax_id).toBe(
       rec.counterpartyTaxId === null
         ? null
-        : normalizeTaxId(rec.counterpartyTaxId, "GR"),
+        : normalizeTaxId(rec.counterpartyTaxId, c.orgCountry),
     );
+  });
+
+  it("strips the organisation's own prefix, not the row's country", () => {
+    const de = cases.filter((c) => c.orgCountry === "DE");
+    expect(de.map((c) => rows.get(c.mark)?.counterparty_tax_id)).toEqual([
+      "123456789",
+      "EL123456789",
+    ]);
   });
 
   it("compares both directions", () => {

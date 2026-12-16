@@ -73,6 +73,7 @@ describe("documents: create expense and ignore from a source record", () => {
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: forOrg,
         countryCode: "GR",
         kind: "invoice",

@@ -11,13 +11,13 @@ export type { MydataDirection };
 export interface MydataSourceRecord {
   source: "mydata_received" | "mydata_transmitted";
   externalRef: string;
-  /** Purchase: the business is the buyer (every received document, and a transmitted 13.x, 14.x or 16.1). Sale: any other transmitted one. */
+  /** Purchase: the business is the buyer (every received document, and a transmitted type with a purchase VAT rule: 13.x, 14.1-14.4, 14.30, 14.31, 16.1). Sale: any other transmitted one, 14.5 included. */
   direction: "purchase" | "sale";
   /** AADE's UID string for the document, as sent; null when the record has none. */
   sourceUid: string | null;
   /** The `aa` number alone, without the series; null when empty. */
   bareNumber: string | null;
-  /** `totalWithheldAmount` as printed; null when absent. Unsigned. */
+  /** `totalWithheldAmount` as printed, "0.00" when nothing is withheld. Unsigned. */
   withheldAmount: string | null;
   kind: "invoice" | "receipt" | "credit_note";
   counterpartyTaxId: string | null;

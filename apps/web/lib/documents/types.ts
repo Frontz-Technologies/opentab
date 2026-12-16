@@ -107,13 +107,13 @@ const rawPayload = z.unknown().refine((v) => {
 export const sourceRecordSchema = z.object({
   source: z.enum(sources),
   externalRef: text(255).min(1),
-  /** Whether the business is the buyer or the seller; a connector that has no sales leaves it out. */
-  direction: z.enum(directions).default(INBOUND_DOCUMENT_DIRECTION.PURCHASE),
+  /** Whether the business is the buyer or the seller. Every connector states it. */
+  direction: z.enum(directions),
   /** The tax authority's own UID string, as sent; never computed. */
   sourceUid: text(100).nullish(),
   /** The document's own number as sent, without its series. */
   bareNumber: text(100).nullish(),
-  /** Withheld part of the total, unsigned; null when not stated. */
+  /** Withheld part of the total, unsigned; "0.00" when nothing is withheld, null for sources without the field. */
   withheldAmount: z
     .string()
     .regex(/^\d{1,10}(\.\d{1,2})?$/)

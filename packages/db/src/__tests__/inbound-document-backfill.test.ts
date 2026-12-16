@@ -38,7 +38,7 @@ function payload(p: Payload): Record<string, unknown> {
 
 const MIGRATION = join(
   __dirname,
-  "../../migrations/20261216163939_awesome_lily_hollister.sql",
+  "../../migrations/20261216172348_melted_shiver_man.sql",
 );
 
 const quote = (v: string | null | undefined) =>
@@ -299,23 +299,22 @@ describe("inbound_document identity backfill migration", () => {
     });
   });
 
-  it("leaves direction NOT NULL with a purchase default", async () => {
-    await db.execute(
-      sql.raw(
-        `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref) VALUES ('${orgId}', 'GR', 'invoice', 'mailbox', 'ref-default-direction')`,
+  it("leaves direction NOT NULL with no default", async () => {
+    await expect(
+      db.execute(
+        sql.raw(
+          `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref) VALUES ('${orgId}', 'GR', 'invoice', 'mailbox', 'ref-no-direction')`,
+        ),
       ),
-    );
-    const inserted = await db.execute(
-      sql.raw(
-        `SELECT direction FROM inbound_document WHERE external_ref = 'ref-default-direction'`,
-      ),
-    );
-    expect(inserted.rows[0]!.direction).toBe("purchase");
+    ).rejects.toThrow();
     const col = await db.execute(
       sql.raw(
-        `SELECT is_nullable FROM information_schema.columns WHERE table_name = 'inbound_document' AND column_name = 'direction'`,
+        `SELECT is_nullable, column_default FROM information_schema.columns WHERE table_name = 'inbound_document' AND column_name = 'direction'`,
       ),
     );
-    expect(col.rows[0]!.is_nullable).toBe("NO");
+    expect(col.rows[0]).toMatchObject({
+      is_nullable: "NO",
+      column_default: null,
+    });
   });
 });

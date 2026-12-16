@@ -182,17 +182,16 @@ export const inboundDocuments = pgTable(
     // The tax authority's own UID string for the document, kept as sent and
     // never computed. Null when the source has none (mail, older rows).
     sourceUid: varchar("source_uid", { length: 100 }),
-    // Withheld part of the total as stated on the record, unsigned. Null means
-    // not stated.
+    // Withheld part of the total as stated on the record, unsigned. "0.00" when
+    // nothing is withheld; null only for sources without the field (mail).
     withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
     // The document's own number as sent (the `aa` field), without its series.
     // `documentNumber` joins series and number; this is the raw number alone.
     bareNumber: varchar("bare_number", { length: 100 }),
-    // Purchase or sale, set by whoever stores the row. Mail rows are purchases.
+    // Purchase or sale. No default: every writer states it. Mail rows are purchases.
     direction: varchar("direction", { length: 10 })
       .$type<InboundDocumentDirection>()
-      .notNull()
-      .default(INBOUND_DOCUMENT_DIRECTION.PURCHASE),
+      .notNull(),
     // As printed on the document, and the same value normalised for matching
     // (see normalizeDocumentNumber in lib/documents).
     documentNumber: varchar("document_number", { length: 100 }),

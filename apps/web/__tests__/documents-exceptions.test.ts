@@ -258,6 +258,7 @@ describe("listExceptions", () => {
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

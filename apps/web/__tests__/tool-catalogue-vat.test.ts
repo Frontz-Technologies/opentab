@@ -221,6 +221,7 @@ describe("get_vat_position", () => {
       line("24.00", "500.00", "1.00"),
     ]);
     await db.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId: ORG_A,
       countryCode: "GR",
       kind: "invoice",
@@ -351,6 +352,7 @@ describe("get_vat_position", () => {
     const [inbound] = await db
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: ORG_A,
         countryCode: "GR",
         kind: "invoice",

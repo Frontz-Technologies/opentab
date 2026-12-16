@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import {
   inboundDocuments,
+  INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   organisations,
@@ -45,6 +46,7 @@ export async function completeSourceRecord(
     if (!row?.externalRef) return { kind: "not_found" };
     const record = sourceRecordSchema.parse({
       source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+      direction: INBOUND_DOCUMENT_DIRECTION.PURCHASE,
       externalRef: row.externalRef,
       ...read,
     });

@@ -115,6 +115,7 @@ describe("getMonthChecklist", () => {
     const inv = await seedInvoice(db, flagOrg, { issueDate: "2026-03-09" });
     const oldInv = await seedInvoice(db, flagOrg, { issueDate: "2026-01-09" });
     const src = (n: string, issueDate: string) => ({
+      direction: "purchase" as const,
       orgId: flagOrg.orgId,
       countryCode: "GR",
       kind: "invoice",

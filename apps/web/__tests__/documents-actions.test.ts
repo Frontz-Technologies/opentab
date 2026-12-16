@@ -85,6 +85,7 @@ describe("documents page actions", () => {
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: forOrg,
         countryCode: "GR",
         kind: "invoice",
@@ -269,6 +270,7 @@ describe("documents page actions", () => {
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: org,
         countryCode: "GR",
         kind: "invoice",

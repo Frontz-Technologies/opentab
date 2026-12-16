@@ -375,6 +375,7 @@ describe("the review gate in matching", () => {
     const [row] = await db()
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

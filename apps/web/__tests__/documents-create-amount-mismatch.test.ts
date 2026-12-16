@@ -61,6 +61,7 @@ describe("create expense from a document: the VAT differs", () => {
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: forOrg,
         countryCode: "GR",
         kind: "invoice",

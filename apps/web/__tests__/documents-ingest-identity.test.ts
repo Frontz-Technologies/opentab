@@ -70,7 +70,7 @@ describe("ingest stores the source identity columns", () => {
     });
   });
 
-  it("stores a purchase when the connector gives no direction", async () => {
+  it("stores the null identity fields of a source without them", async () => {
     const record = sourceRecord();
     await ingestSourceRecord(orgId, record);
     expect(await stored(record.externalRef)).toMatchObject({
@@ -79,6 +79,11 @@ describe("ingest stores the source identity columns", () => {
       bareNumber: null,
       withheldAmount: null,
     });
+  });
+
+  it("refuses a record that does not state its direction", () => {
+    const { direction: _direction, ...withoutDirection } = sourceRecord();
+    expect(() => sourceRecordSchema.parse(withoutDirection)).toThrow();
   });
 
   it("refuses an unknown direction", () => {

@@ -44,6 +44,7 @@ describe("listInbox", () => {
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: org,
         countryCode: "GR",
         kind: "invoice",
