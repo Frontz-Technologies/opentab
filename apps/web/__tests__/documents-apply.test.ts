@@ -1,0 +1,456 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
+} from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { serialReentrantLock } from "./helpers/org-lock-stub";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: serialReentrantLock(),
+}));
+
+import { identityFromFields } from "@/lib/documents";
+import {
+  applyReconciled,
+  type ApplyOptions,
+  type ReconciledDoc,
+  type WriteFailure,
+} from "@/lib/documents/apply";
+import * as reconcileModule from "@/lib/documents/reconcile";
+import { insertDraftExpense, prepareDraftExpense } from "@/lib/expenses";
+
+describe("applyReconciled", () => {
+  let teardown: () => Promise<void>;
+  let counter = 0;
+  const db = () => dbHolder.current;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+  });
+  afterAll(async () => teardown());
+
+  const identity = () =>
+    identityFromFields(
+      {
+        direction: "purchase",
+        partyTaxId: "EL123456789",
+        partyName: "Supplier SA",
+        number: "TPY 0012",
+        issueDate: "2026-03-10",
+        currency: "EUR",
+        amount: "124.00",
+        bookedVat: "24.00",
+      },
+      "GR",
+    );
+
+  /** A doc that inserts one 124.00 purchase expense and counts its hook calls. */
+  async function makeDoc(
+    orgId: string,
+    over: Partial<ReconciledDoc> = {},
+  ): Promise<ReconciledDoc & { calls: { insert: number; link: number } }> {
+    const prepared = await prepareDraftExpense(orgId, {
+      contactId: "",
+      expenseDate: "2026-03-10",
+      currencyCode: "EUR",
+      usesInclusiveTax: false,
+      supplierInvoiceNumber: "TPY 0012",
+      contactName: "Supplier SA",
+      contactVatNumber: "123456789",
+      categoryId: "",
+      description: "",
+      notes: "",
+      items: [
+        {
+          sortOrder: 0,
+          name: "Item",
+          description: "",
+          quantity: "1",
+          unitPrice: "100.00",
+          taxRate: "24",
+        },
+      ],
+    });
+    const calls = { insert: 0, link: 0 };
+    return {
+      entity: "expense",
+      identity: identity(),
+      insert: async (tx, key) => {
+        calls.insert += 1;
+        const { expense } = await insertDraftExpense(tx, orgId, prepared, {
+          importIdempotencyKey: key,
+        });
+        return expense.id;
+      },
+      ...over,
+      calls,
+    };
+  }
+
+  const key = () => `K-${(counter += 1)}-${randomUUID()}`;
+  const expenseRows = (orgId: string) =>
+    db().select().from(expenses).where(eq(expenses.orgId, orgId));
+  /** The result, with every field readable so a case can assert on it. */
+  type Loose = { kind: string; id: string; replayed?: true; decision: unknown };
+  const apply = async (
+    orgId: string,
+    doc: ReconciledDoc,
+    o: Partial<ApplyOptions>,
+  ) =>
+    (await applyReconciled(orgId, doc, {
+      idempotencyKey: key(),
+      ...o,
+    })) as Loose;
+
+  /** An UNMATCHED purchase record with the same supplier, number and amount. */
+  async function seedWaiting(
+    orgId: string,
+    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+  ): Promise<InboundDocument> {
+    counter += 1;
+    const [row] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        direction: "purchase",
+        externalRef: `W-${counter}`,
+        counterpartyTaxId: "123456789",
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        bookedVat: "24.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        documentNumber: "TPY 0012",
+        documentNumberNormalized: "TPY12",
+        ...over,
+      })
+      .returning();
+    return row;
+  }
+
+  async function seedOpenFlag(orgId: string, rowId: string) {
+    await db().insert(documentFlags).values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      inboundDocumentId: rowId,
+    });
+  }
+
+  function failingDoc(
+    base: ReconciledDoc,
+    hook: "insert" | "link",
+    failed: WriteFailure["failed"],
+  ): ReconciledDoc {
+    return { ...base, [hook]: async () => ({ failed }) };
+  }
+
+  const newOrg = () => seedOrg(db(), `apply-${(counter += 1)}-${randomUUID()}`);
+
+  it("creates the expense on the first apply", async () => {
+    const org = await newOrg();
+    const K = key();
+    const res = await apply(org, await makeDoc(org), { idempotencyKey: K });
+    expect(res.kind).toBe("created");
+    const rows = await expenseRows(org);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].importIdempotencyKey).toBe(K);
+  });
+
+  it("replays the same key without inserting again", async () => {
+    const org = await newOrg();
+    const doc = await makeDoc(org);
+    const K = key();
+    const first = await apply(org, doc, { idempotencyKey: K });
+    const again = await apply(org, doc, { idempotencyKey: K });
+    expect(again).toMatchObject({ kind: "created", replayed: true });
+    expect(again.id).toBe(first.id);
+    expect(await expenseRows(org)).toHaveLength(1);
+    expect(doc.calls.insert).toBe(1);
+  });
+
+  it("links to a stored candidate instead of inserting", async () => {
+    const org = await newOrg();
+    const doc = await makeDoc(org);
+    const seeded = await seedExpense(db(), org);
+    const res = await apply(org, doc, {});
+    expect(res.kind).toBe("linked");
+    expect(res.id).toBe(seeded.id);
+    expect(await expenseRows(org)).toHaveLength(1);
+    expect(doc.calls.insert).toBe(0);
+  });
+
+  it("returns a review and writes nothing", async () => {
+    const org = await newOrg();
+    const doc = await makeDoc(org);
+    await seedExpense(db(), org);
+    await seedExpense(db(), org);
+    const res = await apply(org, doc, {});
+    expect(res.kind).toBe("review");
+    expect(await expenseRows(org)).toHaveLength(2);
+    expect(doc.calls.insert).toBe(0);
+  });
+
+  it("reports changed when new was expected but a candidate exists", async () => {
+    const org = await newOrg();
+    const doc = await makeDoc(org);
+    await seedExpense(db(), org);
+    const res = await apply(org, doc, { expect: { kind: "new" } });
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(1);
+    expect(doc.calls.insert).toBe(0);
+  });
+
+  it("links when the expected link still holds", async () => {
+    const org = await newOrg();
+    const e1 = await seedExpense(db(), org);
+    const res = await apply(org, await makeDoc(org), {
+      expect: {
+        kind: "link",
+        target: { type: "expense", id: e1.id },
+        via: "number_amount",
+      },
+    });
+    expect(res.kind).toBe("linked");
+    expect(res.id).toBe(e1.id);
+    expect(await expenseRows(org)).toHaveLength(1);
+  });
+
+  it("returns the review when the expected review still holds", async () => {
+    const org = await newOrg();
+    await seedExpense(db(), org);
+    await seedExpense(db(), org);
+    const first = await apply(org, await makeDoc(org), {});
+    expect(first.kind).toBe("review");
+    const res = await apply(org, await makeDoc(org), {
+      expect: first.decision as ApplyOptions["expect"],
+    });
+    expect(res.kind).toBe("review");
+    expect(await expenseRows(org)).toHaveLength(2);
+  });
+
+  it("rejects an expected decision with a pending target", async () => {
+    const org = await newOrg();
+    await expect(
+      apply(org, await makeDoc(org), {
+        expect: {
+          kind: "link",
+          target: { type: "pending", index: 0 },
+          via: "uid",
+        },
+      }),
+    ).rejects.toThrow(/pending/);
+    expect(await expenseRows(org)).toHaveLength(0);
+  });
+
+  it("never takes another organisation's expense as a candidate", async () => {
+    const orgA = await newOrg();
+    const orgB = await newOrg();
+    await seedExpense(db(), orgB);
+    const res = await apply(orgA, await makeDoc(orgA), {});
+    expect(res.kind).toBe("created");
+    expect(await expenseRows(orgA)).toHaveLength(1);
+    expect(await expenseRows(orgB)).toHaveLength(1);
+  });
+
+  it("resolve new writes without deciding", async () => {
+    const org = await newOrg();
+    await seedExpense(db(), org);
+    const spy = vi.spyOn(reconcileModule, "reconcileDocument");
+    const res = await apply(org, await makeDoc(org), {
+      resolve: { kind: "new" },
+    });
+    expect(res.kind).toBe("created");
+    expect(await expenseRows(org)).toHaveLength(2);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("resolve link to an expense fills only its empty fields", async () => {
+    const org = await newOrg();
+    const empty = await seedExpense(db(), org, { description: null });
+    const kept = await seedExpense(db(), org, { description: "Keep" });
+    const link = (id: string) => ({
+      kind: "link" as const,
+      target: { type: "expense" as const, id },
+    });
+    const first = await apply(org, await makeDoc(org), {
+      resolve: link(empty.id),
+      fill: { description: "Hello" },
+    });
+    const second = await apply(org, await makeDoc(org), {
+      resolve: link(kept.id),
+      fill: { description: "New" },
+    });
+    expect(first).toMatchObject({ kind: "linked", id: empty.id });
+    expect(second).toMatchObject({ kind: "linked", id: kept.id });
+    const rows = await expenseRows(org);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.id === empty.id)?.description).toBe("Hello");
+    expect(rows.find((r) => r.id === kept.id)?.description).toBe("Keep");
+  });
+
+  it("resolve link to a missing expense is changed", async () => {
+    const org = await newOrg();
+    const res = await apply(org, await makeDoc(org), {
+      resolve: { kind: "link", target: { type: "expense", id: randomUUID() } },
+    });
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(0);
+  });
+
+  it("resolve link to another organisation's expense is changed", async () => {
+    const org = await newOrg();
+    const other = await newOrg();
+    const foreign = await seedExpense(db(), other, { description: null });
+    const res = await apply(org, await makeDoc(org), {
+      resolve: { kind: "link", target: { type: "expense", id: foreign.id } },
+      fill: { description: "Hello" },
+    });
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(0);
+    const rows = await expenseRows(other);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].description).toBeNull();
+  });
+
+  it("expect review with a resolve outside its candidates is changed", async () => {
+    const org = await newOrg();
+    await seedExpense(db(), org);
+    await seedExpense(db(), org);
+    const far = await seedExpense(db(), org, {
+      contactVatNumber: "999999999",
+      supplierInvoiceNumber: "ZZ1",
+      expenseDate: "2025-01-01",
+    });
+    const first = await apply(org, await makeDoc(org), {});
+    expect(first.kind).toBe("review");
+    const res = await apply(org, await makeDoc(org), {
+      expect: first.decision as ApplyOptions["expect"],
+      resolve: { kind: "link", target: { type: "expense", id: far.id } },
+    });
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(3);
+  });
+
+  it("resolve link to a waiting record writes the expense and links it", async () => {
+    const org = await newOrg();
+    const w = await seedWaiting(org);
+    const res = await apply(org, await makeDoc(org), {
+      resolve: { kind: "link", target: { type: "source", id: w.id } },
+    });
+    expect(res.kind).toBe("created");
+    expect(await expenseRows(org)).toHaveLength(1);
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, w.id));
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(row.linkMethod).toBe(INBOUND_DOCUMENT_LINK_METHOD.NEW);
+    expect(row.matchedExpenseId).toBe(res.id);
+  });
+
+  it("resolve link to a flagged waiting record is changed", async () => {
+    const org = await newOrg();
+    const w = await seedWaiting(org);
+    await seedOpenFlag(org, w.id);
+    const res = await apply(org, await makeDoc(org), {
+      resolve: { kind: "link", target: { type: "source", id: w.id } },
+    });
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(0);
+    const [row] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, w.id));
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+  });
+
+  it("a lost insert is changed and leaves nothing", async () => {
+    const org = await newOrg();
+    const res = await apply(
+      org,
+      failingDoc(await makeDoc(org), "insert", "lost"),
+      {},
+    );
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(0);
+  });
+
+  it("a link that differs becomes a review of the target", async () => {
+    const org = await newOrg();
+    const e1 = await seedExpense(db(), org);
+    const res = await apply(
+      org,
+      failingDoc(await makeDoc(org), "link", "amount_differs"),
+      { resolve: { kind: "link", target: { type: "expense", id: e1.id } } },
+    );
+    expect(res.kind).toBe("review");
+    expect(res.decision).toMatchObject({
+      reason: "values_differ",
+      candidates: [{ type: "expense", id: e1.id }],
+    });
+  });
+
+  it("a resolve link skips the replay", async () => {
+    const org = await newOrg();
+    const K = key();
+    const first = await apply(org, await makeDoc(org), { idempotencyKey: K });
+    expect(first.kind).toBe("created");
+    const e1 = await seedExpense(db(), org, {
+      contactVatNumber: "999999999",
+      supplierInvoiceNumber: "ZZ1",
+    });
+    const res = await apply(org, await makeDoc(org), {
+      idempotencyKey: K,
+      resolve: { kind: "link", target: { type: "expense", id: e1.id } },
+    });
+    expect(res).toMatchObject({ kind: "linked", id: e1.id });
+    expect(res.replayed).toBeUndefined();
+  });
+
+  it("rolls back when the insert throws after writing", async () => {
+    const org = await newOrg();
+    const base = await makeDoc(org);
+    const doc: ReconciledDoc = {
+      ...base,
+      insert: async (tx, k) => {
+        await base.insert(tx, k);
+        throw new Error("boom");
+      },
+    };
+    await expect(apply(org, doc, {})).rejects.toThrow("boom");
+    expect(await expenseRows(org)).toHaveLength(0);
+  });
+});

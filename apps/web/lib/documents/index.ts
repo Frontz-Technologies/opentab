@@ -46,6 +46,14 @@ export {
   identityOfRow,
 } from "./identity";
 export { reconcileDocument } from "./reconcile";
+export { applyReconciled } from "./apply";
+export type {
+  ApplyOptions,
+  ApplyResult,
+  ReconciledDoc,
+  WriteFailure,
+} from "./apply";
+export { sameDecision } from "./same-decision";
 export type {
   Decision,
   Difference,
