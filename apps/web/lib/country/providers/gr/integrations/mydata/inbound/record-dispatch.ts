@@ -289,7 +289,7 @@ export function creatingAction(
 async function dispatchKnown(
   ctx: RecordContext,
   invoice: ParsedInvoice,
-  known: InboundDocument,
+  known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
   settleOptions: IngestOptions,
 ): Promise<void> {
