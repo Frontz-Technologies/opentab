@@ -599,8 +599,15 @@ describe("a received document books the VAT it states", () => {
   });
 });
 
-describe("Use myDATA values keeps to the VAT the record books", () => {
-  it("is unsupported for S1 against a typed 100 with 19.35 VAT: nothing changes", async () => {
+describe("Use myDATA values on a reconciled reverse-charge record", () => {
+  const useSource = async (flagId: string) => {
+    const { resolveFlag } = await import("@/lib/documents");
+    const { fillMissingVat } =
+      await import("../lib/country/providers/gr/integrations/mydata/inbound/fill-vat");
+    return resolveFlag(orgId, flagId, "use_source", fillMissingVat);
+  };
+
+  it("replaces a typed 100 with 19.35 VAT by the record's 100 with no VAT", async () => {
     const mine = await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
@@ -617,15 +624,33 @@ describe("Use myDATA values keeps to the VAT the record books", () => {
       documentVat: "0.00",
       canonicalVat: "19.35",
     });
-    const { resolveFlag } = await import("@/lib/documents");
-    expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
+    expect(await useSource(flag.id)).toEqual({ kind: "resolved" });
+    const [after] = await expenseRows();
+    expect([after.id, after.total, after.subtotal, after.taxAmount]).toEqual([
+      mine.id,
+      "100.00",
+      "100.00",
+      "0.00",
+    ]);
+    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+  });
+
+  it("a typed 124 with 24 VAT becomes 100 with none, and is not listed as missing VAT", async () => {
+    const mine = await typed124();
+    next(reconciled(1));
+    await sync();
+    const [flag] = await flagRows();
+    expect(await useSource(flag.id)).toEqual({ kind: "resolved" });
+    const [e] = await expenseRows();
+    expect([e.id, e.total, e.taxAmount]).toEqual([mine.id, "100.00", "0.00"]);
+    expect((await itemsOf(e.id)).map((i) => i.taxRate)).toEqual(["0.00"]);
+
+    const { listExceptions, confirmNoVat } = await import("@/lib/documents");
+    const kinds = (await listExceptions(orgId)).map((x) => x.kind);
+    expect(kinds).not.toContain("expense_missing_vat");
+    expect(await confirmNoVat(orgId, mine.id)).toEqual({
       kind: "unsupported",
     });
-    const [after] = await expenseRows();
-    expect([after.total, after.taxAmount]).toEqual(["100.00", "19.35"]);
-    expect((await flagRows())[0].status).toBe("open");
-    expect((await sourceRows())[0].matchedExpenseId).toBeNull();
-    expect(after.id).toBe(mine.id);
   });
 });
 
