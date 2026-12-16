@@ -32,9 +32,9 @@ export interface ReconcileOptions {
 type ExpenseRow = typeof expenses.$inferSelect;
 
 /**
- * Expenses of the org the arriving document may be: within the window and of
- * the same supplier (same tax ID, or no tax ID on either side), or dated
- * within a week, which the same-name suggestion needs.
+ * Expenses of the org the arriving document may be: the same supplier (same
+ * tax ID) within the window, or any expense dated within a week, which every
+ * rule that fires without equal tax IDs needs at most.
  */
 export async function loadExpenses(
   orgId: string,
@@ -42,20 +42,14 @@ export async function loadExpenses(
   countryCode: string | null,
 ): Promise<ExpenseRow[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
+  const week = windowOf(id.issueDate, DUPLICATE_DAYS);
   // Without a date only the supplier's tax ID can narrow the search.
   if (!range && id.partyTaxId === "") return [];
   const taxId = taxIdSql(expenses.contactVatNumber, countryCode);
-  const week = windowOf(id.issueDate, DUPLICATE_DAYS);
-  const supplier =
-    id.partyTaxId === ""
-      ? undefined
-      : or(
-          sql`${taxId} = ${id.partyTaxId}`,
-          sql`coalesce(${taxId}, '') = ''`,
-          week
-            ? sql`${expenses.expenseDate} between ${week.from} and ${week.to}`
-            : undefined,
-        );
+  const between = (w: NonNullable<typeof range>) =>
+    sql`${expenses.expenseDate} between ${w.from} and ${w.to}`;
+  const sameSupplier =
+    id.partyTaxId === "" ? undefined : sql`${taxId} = ${id.partyTaxId}`;
   return db
     .select()
     .from(expenses)
@@ -65,10 +59,9 @@ export async function loadExpenses(
         id.docType === "credit_note"
           ? lt(expenses.total, "0")
           : gte(expenses.total, "0"),
-        range
-          ? sql`${expenses.expenseDate} between ${range.from} and ${range.to}`
-          : sql`${taxId} = ${id.partyTaxId}`,
-        range ? supplier : undefined,
+        range && week
+          ? or(sameSupplier && and(sameSupplier, between(range)), between(week))
+          : sameSupplier,
       ),
     )
     .orderBy(asc(expenses.createdAt));

@@ -218,16 +218,33 @@ describe("reconcileDocument", () => {
     });
   });
 
-  it("loads the same supplier, one without a tax ID, and anything within a week, not an unrelated supplier", async () => {
-    const org = await seedOrg(dbHolder.current, "reconcile-load");
-    const same = await seedExpense(dbHolder.current, org, {
-      expenseDate: "2026-02-01",
+  it("a document without a tax ID loads only expenses within a week", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-load-notax");
+    const near = await seedExpense(dbHolder.current, org, {
+      expenseDate: "2026-03-08",
     });
-    const noTaxId = await seedExpense(dbHolder.current, org, {
+    await seedExpense(dbHolder.current, org, { expenseDate: "2026-02-01" });
+    const nearNoTaxId = await seedExpense(dbHolder.current, org, {
+      contactVatNumber: null,
+      expenseDate: "2026-03-12",
+    });
+    await seedExpense(dbHolder.current, org, {
       contactVatNumber: null,
       expenseDate: "2026-02-02",
     });
-    const nearby = await seedExpense(dbHolder.current, org, {
+    const rows = await loadExpenses(org, arriving({ partyTaxId: "" }), "GR");
+    expect(rows.map((e) => e.id).sort()).toEqual(
+      [near.id, nearNoTaxId.id].sort(),
+    );
+  });
+
+  it("a document with a tax ID loads the same supplier within 90 days plus anything within a week", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-load-taxid");
+    const same = await seedExpense(dbHolder.current, org, {
+      expenseDate: "2026-02-01",
+    });
+    await seedExpense(dbHolder.current, org, { expenseDate: "2025-11-01" });
+    const nearOther = await seedExpense(dbHolder.current, org, {
       contactVatNumber: "987654321",
       expenseDate: "2026-03-12",
     });
@@ -235,9 +252,17 @@ describe("reconcileDocument", () => {
       contactVatNumber: "987654321",
       expenseDate: "2026-02-01",
     });
+    const nearNoTaxId = await seedExpense(dbHolder.current, org, {
+      contactVatNumber: null,
+      expenseDate: "2026-03-11",
+    });
+    await seedExpense(dbHolder.current, org, {
+      contactVatNumber: null,
+      expenseDate: "2026-02-02",
+    });
     const rows = await loadExpenses(org, arriving(), "GR");
     expect(rows.map((e) => e.id).sort()).toEqual(
-      [same.id, noTaxId.id, nearby.id].sort(),
+      [same.id, nearOther.id, nearNoTaxId.id].sort(),
     );
   });
 });
