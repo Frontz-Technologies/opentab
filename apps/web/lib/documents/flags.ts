@@ -29,6 +29,7 @@ import { linkDocumentToExpense, type Tx } from "./link";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import { canFillMissingVat, type AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
+import { vatStatedBySource } from "./vat-stated";
 
 const FLAG_ACTIONS = [
   "use_source",
@@ -475,6 +476,8 @@ export async function confirmNoVat(
     ) {
       return { kind: "unsupported" };
     }
+    const [stated] = await vatStatedBySource(tx, orgId, expenseId).limit(1);
+    if (stated) return { kind: "unsupported" };
 
     const [existing] = await tx
       .select({ id: documentFlags.id })
