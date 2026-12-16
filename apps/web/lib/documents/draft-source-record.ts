@@ -1,12 +1,10 @@
-import { and, eq, exists, ne, notExists } from "drizzle-orm";
+import { and, eq, exists, notExists } from "drizzle-orm";
 import {
-  documentFlags,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_KIND,
-  DOCUMENT_FLAG_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -24,7 +22,6 @@ import {
   prepareExpenseFromRecord,
   type DraftableRecord,
 } from "./draft-expense";
-import { closeFlag } from "./close-flag";
 import { canBecomeExpense } from "./expense-source";
 import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
@@ -280,38 +277,15 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
       { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+      // The undone link took the close of the named flag with it.
+      sure ? d.claim.closeFlagId : undefined,
     );
-    if (sure) await closeNamedFlag(d);
     return {
       kind: "unsupported",
       reason: mismatch ? "amount_mismatch" : "duplicate_found",
     };
   }
   return null;
-}
-
-/**
- * The rollback that raised an amount_mismatch card also undid the claim's
- * close of the flag the user settled. Close it now, but only while the row has
- * another open amount_mismatch card: an already handled one leaves it open.
- */
-async function closeNamedFlag(d: Draft): Promise<void> {
-  const named = d.claim.closeFlagId;
-  if (!named) return;
-  const [open] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, d.orgId),
-        eq(documentFlags.inboundDocumentId, d.row.id),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
-        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-        ne(documentFlags.id, named),
-      ),
-    )
-    .limit(1);
-  if (open) await closeFlag(db, d.orgId, named, DOCUMENT_FLAG_STATUS.RESOLVED);
 }
 
 /** Makes the draft, claims the row and links them, in one transaction. */
@@ -351,12 +325,14 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
   if (keyedId || outcome.freshMismatch) {
     // A reusable keyed draft, or else the fresh one, would book a different
     // VAT: flag the row and leave it unmatched.
+    const { closeFlagId } = d.claim;
     if (keyedId) {
       await createFlag(
         orgId,
         DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
         { type: "expense", id: keyedId },
         { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+        closeFlagId,
       );
     } else {
       await db.transaction((tx) =>
@@ -367,10 +343,10 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
           canonicalAmount: null,
           documentVat: row.bookedVat,
           canonicalVat: prepared.totals.taxAmount,
+          closeFlagId,
         }),
       );
     }
-    await closeNamedFlag(d);
     return { kind: "unsupported", reason: "amount_mismatch" };
   }
   return expenseId ? { kind: "created", expenseId } : { kind: "not_found" };

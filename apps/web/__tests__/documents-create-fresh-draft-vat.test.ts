@@ -54,7 +54,10 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
   };
 });
 
-import { createExpenseFromSourceRecord } from "@/lib/documents";
+import {
+  createExpenseFromSourceRecord,
+  raiseAmountMismatch,
+} from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
@@ -249,5 +252,57 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     const open = flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN);
     expect(open).toHaveLength(1);
     expect(open[0].id).toBe(named.id);
+  });
+
+  it("raises the card and closes the named flag in one transaction", async () => {
+    const org = await seedOrg(dbHolder.current, "fresh-vat-atomic");
+    const doc = await seedDoc({}, org);
+    const [named] = await dbHolder.current
+      .insert(documentFlags)
+      .values({
+        orgId: org,
+        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+        inboundDocumentId: doc.id,
+        detailJson: {},
+      })
+      .returning();
+    const raise = (tx: Parameters<typeof raiseAmountMismatch>[0]) =>
+      raiseAmountMismatch(tx, org, {
+        expenseId: null,
+        inboundDocumentId: doc.id,
+        documentAmount: "124.00",
+        canonicalAmount: null,
+        closeFlagId: named.id,
+      });
+
+    // The card and the close are one unit: a later failure rolls both back.
+    await expect(
+      dbHolder.current.transaction(async (tx) => {
+        await raise(tx);
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    const afterRollback = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    expect(afterRollback).toHaveLength(1);
+    expect(afterRollback[0]).toMatchObject({
+      id: named.id,
+      status: DOCUMENT_FLAG_STATUS.OPEN,
+    });
+
+    const result = await dbHolder.current.transaction(raise);
+    expect(result.created).toBe(true);
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    const open = flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN);
+    expect(open).toHaveLength(1);
+    expect(open[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(flags.find((f) => f.id === named.id)?.status).toBe(
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    );
   });
 });
