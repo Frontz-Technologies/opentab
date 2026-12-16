@@ -4,21 +4,29 @@ import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<Response> {
-  const checks = { db: "ok" as "ok" | "fail", redis: "ok" as "ok" | "fail" };
-
+async function checkDb(): Promise<"ok" | "fail"> {
   try {
     await db.execute(sql`SELECT 1`);
+    return "ok";
   } catch {
-    checks.db = "fail";
+    return "fail";
   }
+}
 
+async function checkRedis(): Promise<"ok" | "fail"> {
   try {
     const pong = await pingRedis();
-    if (pong !== "PONG") checks.redis = "fail";
+    return pong === "PONG" ? "ok" : "fail";
   } catch {
-    checks.redis = "fail";
+    return "fail";
   }
+}
+
+// Both checks run at once, so a Redis outage that waits for its 3 s deadline
+// does not add to the DB check.
+export async function GET(): Promise<Response> {
+  const [dbResult, redisResult] = await Promise.all([checkDb(), checkRedis()]);
+  const checks = { db: dbResult, redis: redisResult };
 
   const allOk = checks.db === "ok" && checks.redis === "ok";
   return Response.json(

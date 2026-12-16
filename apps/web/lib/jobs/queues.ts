@@ -51,9 +51,11 @@ function ignoreQueueError(): void {}
 
 // A Queue is created only on a ready connection and kept only once its own
 // start-up worked. BullMQ needs Redis online while it starts a Queue, so one
-// that failed to start is closed and never cached.
+// that failed to start is closed and never cached. skipVersionCheck is
+// inherited by the JobScheduler BullMQ creates lazily on the Queue, so it runs
+// no INFO start-up command that could fail once and stay cached for good.
 async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
-  const q = new Queue(name, { connection: client });
+  const q = new Queue(name, { connection: client, skipVersionCheck: true });
   q.on("error", ignoreQueueError);
   try {
     await q.waitUntilReady();
@@ -64,18 +66,52 @@ async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
   return q;
 }
 
-async function getQueue(name: QueueName): Promise<Queue> {
-  if (workerMode) {
-    let q = queueRegistry.get(name);
-    if (!q) {
-      q = new Queue(name, { connection: getRedisConnection() });
-      q.on("error", ignoreQueueError);
-      queueRegistry.set(name, q);
-    }
-    return q;
+/**
+ * Runs `fn` on the producer connection under one deadline that covers the
+ * wait for Redis, Queue start-up and the command. Any failure becomes
+ * QueueUnavailableError. After the deadline the caller has been told
+ * "failed", so nothing may run later when Redis comes back: `fn` calls
+ * `live()` before each step that would send a command.
+ */
+async function withProducer<T>(
+  fn: (client: IORedis, live: () => void) => Promise<T>,
+): Promise<T> {
+  requireRedisUrl(); // a missing config is a plain error, not an outage
+  let expired = false;
+  const live = () => {
+    if (expired) throw new QueueUnavailableError();
+  };
+  try {
+    return await withDeadline(
+      (async () => {
+        const client = getProducerConnection();
+        await waitForReady(client);
+        live();
+        return fn(client, live);
+      })(),
+      ENQUEUE_DEADLINE_MS,
+    );
+  } catch (err) {
+    expired = true;
+    if (err instanceof QueueUnavailableError) throw err;
+    throw new QueueUnavailableError(undefined, { cause: err });
   }
-  const client = getProducerConnection();
-  await waitForReady(client);
+}
+
+function getWorkerQueue(name: QueueName): Queue {
+  let q = queueRegistry.get(name);
+  if (!q) {
+    q = new Queue(name, { connection: getRedisConnection() });
+    q.on("error", ignoreQueueError);
+    queueRegistry.set(name, q);
+  }
+  return q;
+}
+
+async function getProducerQueue(
+  name: QueueName,
+  client: IORedis,
+): Promise<Queue> {
   const cached = queueRegistry.get(name);
   if (cached) return cached;
   let pending = starting.get(name);
@@ -100,46 +136,20 @@ async function withQueue<T>(
   name: QueueName,
   fn: (q: Queue) => Promise<T>,
 ): Promise<T> {
-  requireRedisUrl(); // a missing config is a plain error, not an outage
-  if (workerMode) return fn(await getQueue(name));
-  // After the deadline the caller has been told "failed", so the command must
-  // not run later when Redis comes back: that would be an unreported job.
-  let expired = false;
-  try {
-    return await withDeadline(
-      getQueue(name).then((q) => {
-        if (expired) throw new QueueUnavailableError();
-        return fn(q);
-      }),
-      ENQUEUE_DEADLINE_MS,
-    );
-  } catch (err) {
-    expired = true;
-    if (err instanceof QueueUnavailableError) throw err;
-    throw new QueueUnavailableError(undefined, { cause: err });
+  if (workerMode) {
+    requireRedisUrl();
+    return fn(getWorkerQueue(name));
   }
+  return withProducer(async (client, live) => {
+    const q = await getProducerQueue(name, client);
+    live();
+    return fn(q);
+  });
 }
 
 /** Health check: Redis's reply to PING, or QueueUnavailableError within the deadline. */
-export async function pingRedis(): Promise<string> {
-  requireRedisUrl();
-  // Same as withQueue: a probe that outlived its deadline must not PING later.
-  let expired = false;
-  try {
-    return await withDeadline(
-      (async () => {
-        const client = getProducerConnection();
-        await waitForReady(client);
-        if (expired) throw new QueueUnavailableError();
-        return client.ping();
-      })(),
-      ENQUEUE_DEADLINE_MS,
-    );
-  } catch (err) {
-    expired = true;
-    if (err instanceof QueueUnavailableError) throw err;
-    throw new QueueUnavailableError(undefined, { cause: err });
-  }
+export function pingRedis(): Promise<string> {
+  return withProducer((client) => client.ping());
 }
 
 // Default retry policy: 3 attempts, exponential backoff starting 5s.
