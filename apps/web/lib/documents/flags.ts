@@ -340,29 +340,27 @@ export type ConfirmNoVatResult =
   | { kind: "unsupported" };
 
 /**
- * Opens an `amount_mismatch` flag for a drafted expense whose total cannot
- * follow the source document (or, with no expense, for a document that is not
- * drafted at all), so the user checks it on the to-do list. Returns the new
- * flag's id, or undefined when one exists. A flag
- * of this kind for the same source row, open or already handled, is never
- * raised twice. Meant to run in the same transaction as the draft. The target
- * may carry the document's and the draft's booked VAT; null is stored when
- * the caller has none.
+ * The one place that raises `amount_mismatch`, in the caller's transaction: a
+ * flag of this kind for the same source row is never raised twice, open or
+ * handled. Returns the flag's id and whether it is new. `closeFlagId` is the
+ * flag this one supersedes, and is closed only when the returned flag is open.
  */
 export async function raiseAmountMismatch(
   tx: Tx,
   orgId: string,
   target: {
     expenseId: string | null;
+    invoiceId?: string | null;
     inboundDocumentId: string;
     documentAmount: string;
     canonicalAmount: string | null;
     documentVat?: string | null;
     canonicalVat?: string | null;
+    closeFlagId?: string;
   },
-): Promise<string | undefined> {
+): Promise<{ id: string; created: boolean }> {
   const [existing] = await tx
-    .select({ id: documentFlags.id })
+    .select({ id: documentFlags.id, status: documentFlags.status })
     .from(documentFlags)
     .where(
       and(
@@ -371,24 +369,39 @@ export async function raiseAmountMismatch(
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
       ),
     )
-    .limit(1);
-  if (existing) return undefined;
-  const [flag] = await tx
-    .insert(documentFlags)
-    .values({
+    .limit(1)
+    .for("update");
+  const [inserted] = existing
+    ? []
+    : await tx
+        .insert(documentFlags)
+        .values({
+          orgId,
+          kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+          expenseId: target.expenseId,
+          invoiceId: target.invoiceId ?? null,
+          inboundDocumentId: target.inboundDocumentId,
+          detailJson: {
+            documentAmount: target.documentAmount,
+            canonicalAmount: target.canonicalAmount,
+            documentVat: target.documentVat ?? null,
+            canonicalVat: target.canonicalVat ?? null,
+          },
+        })
+        .returning({ id: documentFlags.id });
+  const id = (inserted ?? existing).id;
+  // The caller's rollback undid the close of the flag the user settled, so the
+  // row keeps exactly one open card; a handled flag leaves the named one open.
+  const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
+  if (target.closeFlagId && id !== target.closeFlagId && open) {
+    await closeFlag(
+      tx,
       orgId,
-      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: target.expenseId,
-      inboundDocumentId: target.inboundDocumentId,
-      detailJson: {
-        documentAmount: target.documentAmount,
-        canonicalAmount: target.canonicalAmount,
-        documentVat: target.documentVat ?? null,
-        canonicalVat: target.canonicalVat ?? null,
-      },
-    })
-    .returning({ id: documentFlags.id });
-  return flag?.id;
+      target.closeFlagId,
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    );
+  }
+  return { id, created: Boolean(inserted) };
 }
 
 /**

@@ -2,9 +2,7 @@ import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
@@ -23,6 +21,7 @@ import {
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
+import { createFlag } from "./create-flag";
 import { ignoreStillUnmatched } from "./ignore-row";
 import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
@@ -72,57 +71,6 @@ async function storeFile(orgId: string, record: SourceRecord) {
     mimeType: record.file.mimeType,
     fileSize: record.file.buffer.length,
   };
-}
-
-/**
- * Raises a flag against a source row. A flag of the same kind for the same
- * source row is never raised twice, open or already handled: the existing
- * flag's id is returned instead.
- */
-export async function createFlag(
-  orgId: string,
-  kind: string,
-  target: MatchTarget,
-  doc: { id: string; amount: string; bookedVat?: string | null },
-) {
-  const [existing] = await db
-    .select({ id: documentFlags.id })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, doc.id),
-        eq(documentFlags.kind, kind),
-      ),
-    )
-    .limit(1);
-  if (existing) return existing.id;
-  const isInvoice = target.type === "invoice";
-  const [canonical] = isInvoice
-    ? await db
-        .select({ total: invoices.total, taxAmount: invoices.taxAmount })
-        .from(invoices)
-        .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
-    : await db
-        .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-        .from(expenses)
-        .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
-  const [flag] = await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind,
-      ...(isInvoice ? { invoiceId: target.id } : { expenseId: target.id }),
-      inboundDocumentId: doc.id,
-      detailJson: {
-        documentAmount: doc.amount,
-        canonicalAmount: canonical?.total ?? null,
-        documentVat: doc.bookedVat ?? null,
-        canonicalVat: canonical?.taxAmount ?? null,
-      },
-    })
-    .returning({ id: documentFlags.id });
-  return flag.id;
 }
 
 async function insertRow(

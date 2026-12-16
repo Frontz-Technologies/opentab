@@ -41,7 +41,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/documents";
-import { createFlag } from "@/lib/documents/ingest";
+import { createFlag } from "@/lib/documents/create-flag";
 
 describe("document flags", () => {
   let teardown: () => Promise<void>;
