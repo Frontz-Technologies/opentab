@@ -11,7 +11,7 @@ import {
 import { db } from "@/lib/db";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { withOrgLock } from "./lock";
-import type { SourceRecordInput } from "./types";
+import type { IngestOutcome, SourceRecordInput } from "./types";
 
 const MYDATA_SOURCES: string[] = [
   INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
@@ -78,17 +78,18 @@ function changesOf(row: InboundDocument, record: RefreshRecord) {
  * locked and written once, and only when a figure changed. The source columns
  * are always refreshed; the amount and the review reason only while no
  * document is linked (a link was decided on the old figures and stays). When
- * those two change, the open flags the sync raised are closed and the row is
+ * those two change, the open flags the sync raised are deleted and the row is
  * settled again, review gate first. An ignored row is left alone. Never
- * touches an expense. The caller holds the organisation's lock.
+ * touches an expense. Returns the outcome of the new settle, or null when
+ * the row was not settled again. The caller holds the organisation's lock.
  */
 export async function refreshStoredRowLocked(
   orgId: string,
   id: string,
   record: RefreshRecord,
   options: IngestOptions = {},
-): Promise<void> {
-  if (!MYDATA_SOURCES.includes(record.source)) return;
+): Promise<IngestOutcome | null> {
+  if (!MYDATA_SOURCES.includes(record.source)) return null;
   const own = and(
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.id, id),
@@ -109,9 +110,9 @@ export async function refreshStoredRowLocked(
       .returning();
     if (!changes.settle) return null;
     // The amount or the review reason changed: the cards of the old reading are stale.
+    // Deleted, not closed: a closed card would stop the new reading from raising its own.
     await tx
-      .update(documentFlags)
-      .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+      .delete(documentFlags)
       .where(
         and(
           eq(documentFlags.orgId, orgId),
@@ -122,7 +123,7 @@ export async function refreshStoredRowLocked(
       );
     return updated;
   });
-  if (resettle) await settleStoredRow(orgId, resettle, options);
+  return resettle ? settleStoredRow(orgId, resettle, options) : null;
 }
 
 /** `refreshStoredRowLocked` for a caller that does not hold the lock yet (the sync's repeat read). */
@@ -131,7 +132,7 @@ export function refreshStoredRow(
   id: string,
   record: RefreshRecord,
   options: IngestOptions = {},
-): Promise<void> {
+): Promise<IngestOutcome | null> {
   return withOrgLock(orgId, () =>
     refreshStoredRowLocked(orgId, id, record, options),
   );

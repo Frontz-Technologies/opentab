@@ -1,9 +1,5 @@
-import { and, eq, ne } from "drizzle-orm";
-import {
-  documentFlags,
-  DOCUMENT_FLAG_KIND,
-  DOCUMENT_FLAG_STATUS,
-} from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
+import { documentFlags, DOCUMENT_FLAG_KIND } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 
 /**
@@ -26,8 +22,6 @@ export async function raiseSourceReview(
         eq(documentFlags.orgId, orgId),
         eq(documentFlags.inboundDocumentId, doc.id),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.SOURCE_REVIEW),
-        // A card closed as stale (resolved on a row that is still unlinked) does not count.
-        ne(documentFlags.status, DOCUMENT_FLAG_STATUS.RESOLVED),
       ),
     )
     .limit(1);

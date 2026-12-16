@@ -324,27 +324,34 @@ export async function dispatchInvoice(
       buildExternalCreditNote(orgId, row, invoice),
   };
   if (known) {
-    counts.skipped++;
-    await refreshStoredRow(
+    const settled = await refreshStoredRow(
       orgId,
       known.id,
       toSourceRecord(invoice, direction),
       settleOptions,
     );
+    // A row settled again counts like a fresh one; any other known row is skipped.
+    if (settled) tally(counts, settled, null, policy.kind === "credit_note");
+    else counts.skipped++;
     // The cancellation is applied after the link; a crash in between would
     // otherwise lose it for good. Applying it twice changes nothing.
-    if (
-      invoice.cancelledByMark &&
-      (known.matchedExpenseId ||
+    if (invoice.cancelledByMark) {
+      if (settled) {
+        if (hasCancellableTarget(settled)) {
+          await applyCancelledTarget(orgId, settled);
+        }
+      } else if (
+        known.matchedExpenseId ||
         known.matchedInvoiceId ||
-        known.matchedCreditNoteId)
-    ) {
-      await applyCancelledTarget(orgId, {
-        inboundDocumentId: known.id,
-        expenseId: known.matchedExpenseId ?? undefined,
-        invoiceId: known.matchedInvoiceId ?? undefined,
-        creditNoteId: known.matchedCreditNoteId ?? undefined,
-      });
+        known.matchedCreditNoteId
+      ) {
+        await applyCancelledTarget(orgId, {
+          inboundDocumentId: known.id,
+          expenseId: known.matchedExpenseId ?? undefined,
+          invoiceId: known.matchedInvoiceId ?? undefined,
+          creditNoteId: known.matchedCreditNoteId ?? undefined,
+        });
+      }
     }
     return;
   }
