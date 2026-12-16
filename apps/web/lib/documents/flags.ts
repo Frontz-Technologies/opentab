@@ -433,8 +433,8 @@ export async function raiseAmountMismatch(
  * Records that a zero-VAT expense is correct, so it never shows up as
  * `expense_missing_vat` again. Idempotent, also for parallel calls: the
  * expense row is locked while the flag is checked and added. Only an expense
- * that the list shows as missing VAT (domestic supplier, every item at a zero
- * rate) can be confirmed; any other is `unsupported` and gets no flag.
+ * that matches `missingVatCondition` (an earlier confirmation included) can be
+ * confirmed; any other is `unsupported` and gets no flag.
  * `not_found` when the expense is not in the org.
  */
 export async function confirmNoVat(
