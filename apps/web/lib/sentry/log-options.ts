@@ -2,10 +2,8 @@ import type { Log, NodeOptions } from "@sentry/nextjs";
 import { redactRemote, scrubText } from "@/lib/logging";
 
 /**
- * Every `dataCollection` key, set explicitly: remote events carry only
- * allow-listed fields, so no key may fall back to an SDK default. `Required`
- * makes a key added by a later SDK version fail the type check until it is
- * set here.
+ * Every `dataCollection` key, set explicitly, so none falls back to an SDK
+ * default. `Required` makes a new SDK key fail the type check until set here.
  */
 export const sentryDataCollection = {
   userInfo: false,
@@ -24,11 +22,8 @@ export const sentryDataCollection = {
 } satisfies Required<NonNullable<NodeOptions["dataCollection"]>>;
 
 /**
- * The attributes the SDK adds to every log itself (release, environment, SDK
- * name and version, parent span id). The SDK also adds `user.*` and replay
- * keys before `beforeSendLog` runs: they are not listed, so the allow-list
- * drops them. Any other `sentry.*` key, template and parameters included, is
- * caller data and goes through the allow-list.
+ * The attributes the SDK adds to every log itself. Other keys, `user.*` and
+ * replay keys included, go through the allow-list and are dropped.
  */
 const SDK_LOG_ATTRIBUTES = new Set([
   "sentry.release",
@@ -38,11 +33,7 @@ const SDK_LOG_ATTRIBUTES = new Set([
   "sentry.trace.parent_span_id",
 ]);
 
-/**
- * Last-line backstop for remote logs: they carry only allow-listed fields,
- * whatever the caller of `Sentry.logger` passed, plus the exact SDK keys
- * above. A throw drops the log.
- */
+/** Last-line backstop: remote logs keep allow-listed fields and the SDK keys. */
 export const sentryLogOptions: {
   beforeSendLog: (log: Log) => Log | null;
   dataCollection: typeof sentryDataCollection;
