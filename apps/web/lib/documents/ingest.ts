@@ -2,9 +2,7 @@ import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
@@ -15,16 +13,17 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import { claimAndLink, claimDraftAndLink, inOneTransaction } from "./claim";
-import type { AfterLink } from "./missing-vat";
+import { claimDraftAndLink, inOneTransaction, linkAndFill } from "./claim";
+import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
+import { createFlag } from "./create-flag";
 import { ignoreStillUnmatched } from "./ignore-row";
-import { linkDocumentToInvoice } from "./link";
+import { linkSale } from "./link-sale";
 import { withOrgLock } from "./lock";
 import {
   findCanonicalMatch,
@@ -32,7 +31,7 @@ import {
   type MatchTarget,
 } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
+import { purchaseSupplier } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
 import {
   SOURCE_RECORD_KIND,
@@ -74,38 +73,6 @@ async function storeFile(orgId: string, record: SourceRecord) {
   };
 }
 
-export async function createFlag(
-  orgId: string,
-  kind: string,
-  target: MatchTarget,
-  doc: { id: string; amount: string },
-) {
-  const isInvoice = target.type === "invoice";
-  const [canonical] = isInvoice
-    ? await db
-        .select({ total: invoices.total })
-        .from(invoices)
-        .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
-    : await db
-        .select({ total: expenses.total })
-        .from(expenses)
-        .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
-  const [flag] = await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind,
-      ...(isInvoice ? { invoiceId: target.id } : { expenseId: target.id }),
-      inboundDocumentId: doc.id,
-      detailJson: {
-        documentAmount: doc.amount,
-        canonicalAmount: canonical?.total ?? null,
-      },
-    })
-    .returning({ id: documentFlags.id });
-  return flag.id;
-}
-
 async function insertRow(
   orgId: string,
   record: SourceRecord,
@@ -131,6 +98,10 @@ async function insertRow(
         : null,
       counterpartyName: record.counterpartyName ?? null,
       amount: record.amount,
+      sourceGrossAmount: record.sourceGrossAmount ?? null,
+      selfAssessedVat: record.selfAssessedVat ?? null,
+      bookedVat: record.bookedVat ?? null,
+      reviewReason: record.reviewReason ?? null,
       currency: record.currency?.toUpperCase() ?? null,
       issueDate: record.issueDate,
       documentNumber: record.documentNumber ?? null,
@@ -164,19 +135,40 @@ async function applyLink(
   afterLink?: AfterLink,
 ): Promise<IngestOutcome | null> {
   const { target, method } = match;
-  const linked =
-    target.type === "expense"
-      ? await inOneTransaction(async (tx) => {
-          if (!(await claimAndLink(tx, orgId, row, target.id, method))) {
-            return null;
-          }
-          await afterLink?.(tx, row, target.id);
-          return true;
-        })
-      : await db.transaction((tx) =>
-          linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
-        );
-  if (!linked) return null;
+  if (target.type === "expense") {
+    const linked = await linkAndFill(orgId, row, target.id, method, {
+      afterLink,
+    });
+    if (linked === "lost") return null;
+    if (linked === "amount_differs") {
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        target,
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+  } else {
+    const linked = await linkSale(
+      orgId,
+      row,
+      target.id,
+      method,
+      // Only the exact-sale match carries it; a MARK link never reads it.
+      match.orgCountryCode ?? null,
+    );
+    if (linked === "lost") return null;
+    if (linked === "differs") {
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+        target,
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+  }
   return {
     kind: "linked",
     inboundDocumentId: row.id,
@@ -393,6 +385,11 @@ export async function settleStoredRow(
   row: StoredRow,
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
+  // A record with a stored review reason is never matched, linked or drafted
+  // by a machine. Other paths (the expense builder, "Use myDATA values")
+  // still ask `purchaseNeedsPerson` until the next part moves them here.
+  if (row.reviewReason !== null) return settleForReview(orgId, row, options);
+
   // A credit note is never matched with expenses: an issued one is matched with
   // credit notes or built as one, a received one becomes a negative expense.
   // A transmitted purchase is a received document: its supplier is the issuer.
@@ -400,39 +397,50 @@ export async function settleStoredRow(
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options, purchase);
   }
-  const flagged = purchase ? await flagForPerson(row, options) : null;
-  if (flagged) return flagged;
+
+  const { afterLink } = options;
+  const { fill, slot } = prepareSlot(afterLink, row);
 
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
   // Only when it is the expense this row would make: a draft of a row that
-  // was not read yet has another total.
+  // was not read yet has another total. Like a normal link, it fills or flags
+  // the VAT before adopting: a draft edited to another VAT keeps it, and a
+  // person decides.
   const earlier = await findDraftForRow(db, orgId, row.id);
   if (earlier && isDraftFor(earlier, row)) {
-    const linked = await inOneTransaction(async (tx) =>
-      (await claimAndLink(
-        tx,
-        orgId,
-        row,
-        earlier.id,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      ))
-        ? true
-        : null,
+    const linked = await linkAndFill(
+      orgId,
+      row,
+      earlier.id,
+      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      { afterLink: slot },
     );
-    if (linked) {
+    if (linked === "linked") {
       return {
         kind: "created",
         inboundDocumentId: row.id,
         expenseId: earlier.id,
       };
     }
+    if (linked === "amount_differs") {
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        { type: "expense", id: earlier.id },
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+    // "lost": the draft vanished between find and link; match normally.
   }
 
-  const match = await findCanonicalMatch(orgId, row.id);
+  const match = await findCanonicalMatch(orgId, row.id, {
+    fillProposal: fill ?? undefined,
+  });
 
   if (match.kind === "linked") {
-    const outcome = await applyLink(orgId, row, match, options.afterLink);
+    const outcome = await applyLink(orgId, row, match, slot);
     if (outcome) return outcome;
     // The target vanished between match and link: treat the record as unmatched.
   }
@@ -449,6 +457,7 @@ export async function settleStoredRow(
       {
         id: row.id,
         amount: row.amount ?? "0",
+        bookedVat: row.bookedVat,
       },
     );
     return {
@@ -470,29 +479,31 @@ export async function settleStoredRow(
 }
 
 /**
- * A reverse-charge purchase that carries VAT is never linked to an expense (it
- * may book the VAT wrongly): the builder flags it for a person instead.
+ * A record with a review reason is never linked to an expense (its amounts
+ * may be wrong): the builder flags it for a person instead. The user's own
+ * matching expense goes on the flag, so the card shows it.
  */
-async function flagForPerson(
+async function settleForReview(
+  orgId: string,
   row: StoredRow,
   options: IngestOptions,
-): Promise<IngestOutcome | null> {
-  if (!options.build || options.manualOnly) return null;
-  if (!(await purchaseNeedsPerson(row))) return null;
-  // The user's own matching expense goes on the flag, so the card shows it.
-  const match = await findCanonicalMatch(row.orgId, row.id);
+): Promise<IngestOutcome> {
+  if (!options.build || options.manualOnly) {
+    return { kind: "unmatched", inboundDocumentId: row.id };
+  }
+  const match = await findCanonicalMatch(orgId, row.id);
   if (match.kind !== "none" && match.target.type === "expense") {
     const flagId = await createFlag(
-      row.orgId,
+      orgId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       match.target,
-      { id: row.id, amount: row.amount ?? "0" },
+      { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
     );
     return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
   }
   // Cancelled before it was first seen: nothing for a person to decide.
   if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(row.orgId, row.id, options.ignoreIfUnmatched);
+    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   return builtOutcome(row.id, await options.build(row));

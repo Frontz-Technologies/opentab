@@ -213,7 +213,7 @@ export async function buildExternalInvoice(
       invoiceId!,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     );
-    if (!linked) throw new BuildError("link_failed");
+    if (linked !== "linked") throw new BuildError("link_failed");
     return { invoiceId: invoiceId! };
   });
 }

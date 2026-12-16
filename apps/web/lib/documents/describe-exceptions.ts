@@ -4,6 +4,7 @@ import {
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_SOURCE,
+  type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -11,9 +12,33 @@ import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
+import { bookedVatAgrees } from "./booked-vat";
+import { expensesTakingFill, type AfterLink } from "./missing-vat";
+import { prepareSourceOverwrite } from "./source-overwrite";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
-import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
+import {
+  SOURCE_RECORD_KIND,
+  type ExceptionRow,
+  type FlagDetail,
+} from "./types";
+
+/**
+ * What the cards say about an amount mismatch, chosen from the row's own data:
+ * a genuine reverse charge first (a person decides, the amounts are never set
+ * from it); then the amounts, whenever the flag has an expense or an invoice of
+ * the user's; a flag with neither says only what the source states, because
+ * nothing was booked. An issued record (a sale or an issued credit note) never
+ * gets expense copy: with no owner it says nothing about amounts. Never the
+ * reverse-charge copy on an ordinary flag.
+ */
+export type MismatchReason =
+  | "reverse_charge_vat"
+  | "no_expense_reverse_charge"
+  | "amounts"
+  | "no_expense_vat"
+  | "no_expense_amount"
+  | "no_amount";
 
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
@@ -21,6 +46,8 @@ export type ExceptionView = ExceptionRow & {
   counterparty: string | null;
   amount: string | null;
   currency: string | null;
+  /** The source document's currency behind a flag, when there is one. */
+  documentCurrency: string | null;
   /** Stored file name of a source record. */
   fileName: string | null;
   /** For a source record: `credit_note`, `invoice` or `receipt`. */
@@ -33,6 +60,10 @@ export type ExceptionView = ExceptionRow & {
   recordSource: string | null;
   /** The record is a purchase whose VAT a person must decide: amounts are never set from it. */
   needsPerson: boolean;
+  /** What the cards say about a mismatch row: the real reason, chosen from the row. */
+  reason: MismatchReason;
+  /** "Use myDATA values" would work: the proposal of `prepareSourceOverwrite` exists and books the record's VAT. */
+  canUseSource: boolean;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -66,14 +97,56 @@ function blockedBy(
   return null;
 }
 
+/** The expenses of amount mismatch rows that may take the country's fill. */
+async function fillingExpenses(
+  orgId: string,
+  rows: ExceptionRow[],
+  afterLink?: AfterLink,
+) {
+  if (!afterLink?.prepare) return new Set<string>();
+  const ids = rows
+    .filter((r) => r.flagKind === "amount_mismatch")
+    .map((r) => r.expenseId);
+  return expensesTakingFill(db, orgId, unique(ids));
+}
+
+/** The card's test for "Use myDATA values", over rows already loaded. */
+function sourceChecker(
+  expenseById: Map<string, Expense>,
+  docById: Map<string, InboundDocument>,
+  suppliers: Map<string, unknown>,
+  filling: Set<string>,
+  afterLink?: AfterLink,
+) {
+  return (row: ExceptionRow, needsPerson: boolean) => {
+    const doc = row.inboundDocumentId
+      ? docById.get(row.inboundDocumentId)
+      : undefined;
+    if (row.flagKind !== "amount_mismatch" || !doc) return false;
+    const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
+    return !!prepareSourceOverwrite({
+      doc,
+      isPurchase: suppliers.has(doc.id),
+      needsPerson,
+      expense: expense ?? null,
+      fill:
+        expense && filling.has(expense.id)
+          ? (afterLink?.prepare?.(doc) ?? null)
+          : null,
+    });
+  };
+}
+
 /**
  * Adds number, counterparty and amount to exception rows, for the to-do list.
- * Three batched queries, each scoped to `orgId`; a row whose document is not
+ * Batched queries (one per table, plus two for the fill check), each scoped to `orgId`; a row whose document is not
  * in the org simply gets no details.
  */
 export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
+  /** The country's fill, so the card knows the VAT a fill would book. */
+  afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
   const expenseIds = unique(rows.map((r) => r.expenseId));
   const invoiceIds = unique(rows.map((r) => r.invoiceId));
@@ -167,7 +240,64 @@ export async function describeExceptions(
     ]),
   );
 
-  return rows.map((row) => withDetails(row, byExpense, byInvoice, byDoc));
+  // The overwrite is judged on what it would leave, from rows already loaded;
+  // only the fill check reads more, once for all rows.
+  const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
+  const docById = new Map(docRows.map((d) => [d.id, d]));
+  const filling = await fillingExpenses(orgId, rows, afterLink);
+  const canUseSource = sourceChecker(
+    expenseById,
+    docById,
+    suppliers,
+    filling,
+    afterLink,
+  );
+
+  return rows.map((row) =>
+    withDetails(row, byExpense, byInvoice, byDoc, {
+      canUseSource,
+      currentExpense: (id) => (id ? expenseById.get(id) : undefined),
+      // Issued by the user, not received: no purchase supplier, no expense source.
+      isIssued: (id) => {
+        const doc = id ? docById.get(id) : undefined;
+        return !!doc && !canBecomeExpense(doc.source) && !suppliers.has(doc.id);
+      },
+    }),
+  );
+}
+
+/** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
+function reasonOf(
+  row: ExceptionRow,
+  needsPerson: boolean,
+  issued: boolean,
+): MismatchReason {
+  const owned = !!(row.expenseId || row.invoiceId);
+  if (issued && !owned) return "no_amount";
+  if (needsPerson)
+    return owned ? "reverse_charge_vat" : "no_expense_reverse_charge";
+  if (owned) return "amounts";
+  return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
+}
+
+/** The card compares with the expense as it is now: an edit after the flag shows. */
+function withCurrentExpense(
+  detail: FlagDetail | null,
+  current: { total: string; taxAmount: string } | undefined,
+) {
+  if (!detail || current === undefined) return detail;
+  if (detail.documentVat === null) {
+    return { ...detail, canonicalAmount: current.total };
+  }
+  return {
+    ...detail,
+    canonicalAmount: current.total,
+    canonicalVat: current.taxAmount,
+    vatDiffers: !bookedVatAgrees(
+      { bookedVat: detail.documentVat },
+      { taxAmount: current.taxAmount },
+    ),
+  };
 }
 
 /** One row with what is known about its expense, invoice or document. */
@@ -176,6 +306,14 @@ function withDetails(
   byExpense: Map<string, Described>,
   byInvoice: Map<string, Described>,
   byDoc: Map<string, Described>,
+  ctx: {
+    canUseSource: (row: ExceptionRow, needsPerson: boolean) => boolean;
+    isIssued: (docId: string | null) => boolean;
+    /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
+    currentExpense: (
+      expenseId: string | null,
+    ) => { total: string; taxAmount: string } | undefined;
+  },
 ): ExceptionView {
   // A flag on an unread file needs the file's read state too.
   const doc = row.inboundDocumentId
@@ -186,19 +324,27 @@ function withDetails(
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
+  const needsPerson = own.needsPerson ?? doc?.needsPerson ?? false;
   return {
     ...row,
     number: null,
     counterparty: null,
     amount: null,
     currency: null,
+    documentCurrency: doc?.currency ?? null,
     fileName: null,
     recordKind: null,
     draftBlockedBy: null,
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
-    needsPerson: doc?.needsPerson ?? false,
+    needsPerson,
     ...own,
+    flagDetail: withCurrentExpense(
+      row.flagDetail,
+      ctx.currentExpense(row.expenseId),
+    ),
+    reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
+    canUseSource: ctx.canUseSource(row, needsPerson),
   };
 }
 
@@ -209,10 +355,12 @@ function withDetails(
 export async function describeGroups(
   orgId: string,
   groups: ExceptionGroup<ExceptionRow>[],
+  afterLink?: AfterLink,
 ): Promise<ExceptionGroup<ExceptionView>[]> {
   const described = await describeExceptions(
     orgId,
     groups.flatMap((g) => g.rows),
+    afterLink,
   );
   let start = 0;
   return groups.map((group) => {

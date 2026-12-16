@@ -10,6 +10,7 @@ import {
   listDocuments,
   listExceptions,
 } from "@/lib/documents";
+import { fillMissingVat } from "@/lib/country";
 import { documentFilterSchema } from "@/lib/entities";
 import {
   clampPage,
@@ -85,7 +86,11 @@ export default async function DocumentsPage({
     }
     body = (
       <TodoList
-        groups={await describeGroups(orgId, groupExceptions(exceptions))}
+        groups={await describeGroups(
+          orgId,
+          groupExceptions(exceptions),
+          fillMissingVat,
+        )}
         canEdit={canEdit}
         numberFormat={numberFormat}
         categories={await activeCategories(orgId)}

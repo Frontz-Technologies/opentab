@@ -698,6 +698,7 @@ async function pushSchema(pglite: PGlite) {
       "amount" numeric(12,2),
       "source_gross_amount" numeric(12,2),
       "self_assessed_vat" numeric(12,2),
+      "booked_vat" numeric(12,2),
       "review_reason" varchar(40),
       "currency" varchar(3),
       "issue_date" date,

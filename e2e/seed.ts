@@ -49,6 +49,8 @@ const tag = TEST_USER.email.split("@")[0].replace(/^e2e-/, "");
 export const SEEDED = {
   linked: `LNK-${tag}`,
   mismatch: `MIS-${tag}`,
+  /** The same total on both sides; only the VAT differs. */
+  vatMismatch: `VAT-${tag}`,
   duplicate: `DUP-${tag}`,
   duplicateSource: `DUPSRC-${tag}`,
   noVat: `NOV-${tag}`,
@@ -180,6 +182,22 @@ export async function seedDocuments(email: string): Promise<void> {
       canonicalAmount: "100.00",
     });
 
+    const vatMismatch = await expense(
+      "8",
+      SEEDED.vatMismatch,
+      "124.00",
+      "0.00",
+    );
+    const vatMismatchDoc = await source(`${SEEDED.vatMismatch}-SRC`, {
+      amount: "124.00",
+    });
+    await flag("amount_mismatch", vatMismatch, vatMismatchDoc, {
+      documentAmount: "124.00",
+      canonicalAmount: "124.00",
+      documentVat: "24.00",
+      canonicalVat: "0.00",
+    });
+
     const duplicate = await expense("3", SEEDED.duplicate, "55.00", "24.00");
     const duplicateDoc = await source(SEEDED.duplicateSource, {
       amount: "55.00",
@@ -216,6 +234,27 @@ export async function seedDocuments(email: string): Promise<void> {
     const rcDoc = await source(SEEDED.reverseCharge, {
       amount: "124.00",
       source: "mydata_transmitted",
+      payload: {
+        invoiceHeader: { invoiceType: "14.2" },
+        issuer: {
+          name: `Supplier ${SEEDED.reverseCharge}`,
+          vatNumber: "123456789",
+        },
+        invoiceDetails: [
+          {
+            netValue: "100.00",
+            vatAmount: "24.00",
+            vatCategory: "1",
+            expensesClassification: [],
+          },
+        ],
+        invoiceSummary: {
+          totalNetValue: "100.00",
+          totalVatAmount: "24.00",
+          totalWithheldAmount: "0.00",
+          totalGrossValue: "124.00",
+        },
+      },
     });
     await sql`
       INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
@@ -234,9 +273,19 @@ export async function seedDocuments(email: string): Promise<void> {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
         invoiceDetails: [
-          { netValue: "100.00", vatAmount: "24.00", vatCategory: "1" },
+          {
+            netValue: "100.00",
+            vatAmount: "24.00",
+            vatCategory: "1",
+            expensesClassification: [],
+          },
         ],
-        invoiceSummary: { totalVatAmount: "24.00" },
+        invoiceSummary: {
+          totalNetValue: "100.00",
+          totalVatAmount: "24.00",
+          totalWithheldAmount: "0.00",
+          totalGrossValue: "124.00",
+        },
       },
     });
     await flag("amount_mismatch", rcExpense, rcMatchedDoc, {

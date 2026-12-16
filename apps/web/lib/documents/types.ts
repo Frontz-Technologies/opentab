@@ -18,6 +18,31 @@ export const SOURCE_RECORD_KIND = {
 
 const kinds = Object.values(SOURCE_RECORD_KIND) as [string, ...string[]];
 
+/**
+ * Why a purchase record is left to a person instead of a match. Short codes:
+ * they are stored on the source row.
+ */
+export const SOURCE_REVIEW_REASON = {
+  /** VAT on lines, and no line marked as the buyer's own calculation. */
+  SUPPLIER_VAT_CHARGED: "supplier_vat_charged",
+  /** The base of the calculation lines is not the base of the other lines. */
+  BASE_DIFFERS: "base_differs",
+  /** The lines do not add up to the summary net and VAT. */
+  TOTALS_DIFFER: "totals_differ",
+  /** The summary gross is not net plus VAT. */
+  GROSS_DIFFERS: "gross_differs",
+  /** Fees, stamp duty, other taxes, deductions or withholding are present. */
+  EXTRA_CHARGES: "extra_charges",
+} as const;
+
+export type SourceReviewReason =
+  (typeof SOURCE_REVIEW_REASON)[keyof typeof SOURCE_REVIEW_REASON];
+
+const reviewReasons = Object.values(SOURCE_REVIEW_REASON) as [
+  SourceReviewReason,
+  ...SourceReviewReason[],
+];
+
 /** Largest source file accepted, in bytes (25 MB). */
 export const SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
 
@@ -77,8 +102,42 @@ export const sourceRecordSchema = z.object({
   kind: z.enum(kinds),
   counterpartyTaxId: text(50).nullish(),
   counterpartyName: text(255).nullish(),
-  /** Gross total, non-negative decimal that fits numeric(12,2). */
+  /**
+   * What the document cost, as a non-negative decimal that fits numeric(12,2),
+   * unsigned (a credit note's sign comes from its kind). Comparable with other
+   * documents only when `reviewReason` is null; on a review record it is the
+   * source total, for display.
+   */
   amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  /**
+   * Total as printed on the source record: display and audit, never matching.
+   * Unsigned, like `selfAssessedVat` and `bookedVat`: a credit note's sign
+   * comes from its kind.
+   */
+  sourceGrossAmount: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
+  /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT, in the record's currency. */
+  selfAssessedVat: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
+  /**
+   * The VAT the source says this document books, in the record's currency:
+   * the summary VAT for a received document or a sale, the reading's value
+   * for a purchase. A link needs the expense's VAT to match it. Null or
+   * absent when the source does not state it (a record left to a person).
+   */
+  bookedVat: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
+  /**
+   * Why the record needs a person instead of a match (a short code); null or
+   * absent when `amount` is comparable. A record with a reason never links.
+   */
+  reviewReason: z.enum(reviewReasons).nullish(),
   currency: z
     .string()
     .regex(/^[A-Za-z]{3}$/)
@@ -138,6 +197,11 @@ export type ExceptionKind =
 export type FlagDetail = {
   documentAmount: string | null;
   canonicalAmount: string | null;
+  /** The VAT the source says the document books, and the VAT of the expense; null when not stored. */
+  documentVat: string | null;
+  canonicalVat: string | null;
+  /** Both VATs are stored and the expense does not book the record's (the one rule, `bookedVatAgrees`). */
+  vatDiffers: boolean;
 };
 
 export type ExceptionRow = {

@@ -38,28 +38,10 @@ export interface ExceptionActionsProps {
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
-  /** Where the record behind the row came from. Only the tax office may overwrite amounts. */
-  recordSource?: string | null;
-  /** The server would refuse "Use myDATA values": a person decides the VAT. */
-  needsPerson?: boolean;
+  /** "Use myDATA values" would work: the server decided (`canUseSource` of the row). */
+  canUseSource?: boolean;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
-}
-
-/**
- * A transmitted record only has an expense to overwrite when it is a purchase
- * (a sale is matched with invoices); the server checks it too.
- */
-function canUseSource(
-  recordSource: string | null | undefined,
-  expenseId: string | null | undefined,
-  needsPerson: boolean | undefined,
-): boolean {
-  if (needsPerson) return false;
-  return (
-    recordSource === "mydata_received" ||
-    (recordSource === "mydata_transmitted" && !!expenseId)
-  );
 }
 
 type RowButton = { label: string; onClick: () => void };
@@ -86,9 +68,7 @@ function mismatchButtons(
         onClick: () => run(() => keepMine(flagId), t("result.done")),
       }
     : { label: t("action.markDone"), onClick: () => askConfirm("done") };
-  return canUseSource(props.recordSource, props.expenseId, props.needsPerson)
-    ? [useSource, decide]
-    : [decide];
+  return props.canUseSource ? [useSource, decide] : [decide];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
@@ -122,6 +102,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         // A duplicate found is a warning for the user to decide, not a failure.
         const show =
           outcome.reason === "duplicate_found" ||
+          outcome.reason === "amount_mismatch" ||
           outcome.reason === "reverse_charge_vat"
             ? toast.info
             : toast.error;

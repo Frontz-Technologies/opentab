@@ -11,9 +11,13 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
+  type Expense,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
+import { bookedVatAgrees } from "./booked-vat";
+import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -23,7 +27,7 @@ import {
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import type { AfterLink } from "./missing-vat";
+import { canFillMissingVat, type AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -73,6 +77,7 @@ async function ignoreUnlinkedSource(
 async function resolveNotDuplicate(
   orgId: string,
   flag: { id: string; kind: string; inboundDocumentId: string | null },
+  afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
@@ -83,7 +88,7 @@ async function resolveNotDuplicate(
   const drafted = await createExpenseFromSourceRecord(
     orgId,
     flag.inboundDocumentId,
-    { closeFlagId: flag.id },
+    { closeFlagId: flag.id, afterLink },
   );
   if (drafted.kind === "created" || drafted.kind === "exists") {
     return { kind: "created", expenseId: drafted.expenseId };
@@ -149,6 +154,26 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
   return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
 }
 
+/** What "Use myDATA values" would leave on the expense, from the stored rows. */
+async function sourceProposal(
+  orgId: string,
+  doc: InboundDocument,
+  expense: Expense | undefined,
+  afterLink?: AfterLink,
+) {
+  const mayFill =
+    !!expense &&
+    !!afterLink?.prepare &&
+    (await canFillMissingVat(db, orgId, expense, true));
+  return prepareSourceOverwrite({
+    doc,
+    isPurchase: (await purchaseSupplier(doc)) !== null,
+    needsPerson: await purchaseNeedsPerson(doc),
+    expense: expense ?? null,
+    fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
+  });
+}
+
 /** "Use myDATA values": scales the expense to the tax office total. */
 async function overwriteWithSourceTotal(
   orgId: string,
@@ -180,15 +205,17 @@ async function overwriteWithSourceTotal(
     );
   // Only a document from the tax office may overwrite the amounts: a received
   // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
-  const fromTaxOffice =
-    doc?.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-    (doc !== undefined && (await purchaseSupplier(doc)) !== null);
-  if (
-    !doc ||
-    !fromTaxOffice ||
-    !doc.amount ||
-    (await purchaseNeedsPerson(doc))
-  ) {
+  // The same proposal the card was offered on, so a button shown is a button that works.
+  const [expense] = doc
+    ? await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
+    : [];
+  const proposal = doc
+    ? await sourceProposal(orgId, doc, expense, afterLink)
+    : null;
+  if (!doc || !proposal) {
     return { kind: "unsupported" };
   }
 
@@ -209,6 +236,12 @@ async function overwriteWithSourceTotal(
       }
       // The total is the record's now, so the lines can follow it.
       await afterLink?.(tx, doc, expenseId, { allowEdited: true });
+      // Scaling keeps the old VAT share: it must now be the VAT the record books.
+      const [after] = await tx
+        .select({ taxAmount: expenses.taxAmount })
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+      if (!after || !bookedVatAgrees(doc, after)) tx.rollback();
       return "applied";
     })
     .catch((err: unknown) => {
@@ -258,8 +291,9 @@ async function closeAndFill(
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
  * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
  * source total and links the source row when it is not linked yet, with
- * method `manual`; it is `unsupported` when the currencies differ or the
- * expense total is zero. `keep` leaves the expense untouched and resolves.
+ * method `manual`; it is `unsupported` when the currencies differ, the
+ * expense total is zero, or the VAT would not match the record's.
+ * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted.
@@ -286,7 +320,8 @@ export async function resolveFlag(
     return { kind: "not_found" };
   }
 
-  if (action === "not_duplicate") return resolveNotDuplicate(orgId, flag);
+  if (action === "not_duplicate")
+    return resolveNotDuplicate(orgId, flag, afterLink);
 
   const status =
     action === "dismiss"
@@ -330,25 +365,27 @@ export type ConfirmNoVatResult =
   | { kind: "unsupported" };
 
 /**
- * Opens an `amount_mismatch` flag for a drafted expense whose total cannot
- * follow the source document (or, with no expense, for a document that is not
- * drafted at all), so the user checks it on the to-do list. Returns the new
- * flag's id, or undefined when one exists. A flag
- * of this kind for the same source row, open or already handled, is never
- * raised twice. Meant to run in the same transaction as the draft.
+ * The one place that raises `amount_mismatch`, in the caller's transaction: a
+ * flag of this kind for the same source row is never raised twice, open or
+ * handled. Returns the flag's id and whether it is new. `closeFlagId` is the
+ * flag this one supersedes, and is closed only when the returned flag is open.
  */
 export async function raiseAmountMismatch(
   tx: Tx,
   orgId: string,
   target: {
     expenseId: string | null;
+    invoiceId?: string | null;
     inboundDocumentId: string;
     documentAmount: string;
     canonicalAmount: string | null;
+    documentVat?: string | null;
+    canonicalVat?: string | null;
+    closeFlagId?: string;
   },
-): Promise<string | undefined> {
+): Promise<{ id: string; created: boolean }> {
   const [existing] = await tx
-    .select({ id: documentFlags.id })
+    .select({ id: documentFlags.id, status: documentFlags.status })
     .from(documentFlags)
     .where(
       and(
@@ -357,22 +394,39 @@ export async function raiseAmountMismatch(
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
       ),
     )
-    .limit(1);
-  if (existing) return undefined;
-  const [flag] = await tx
-    .insert(documentFlags)
-    .values({
+    .limit(1)
+    .for("update");
+  const [inserted] = existing
+    ? []
+    : await tx
+        .insert(documentFlags)
+        .values({
+          orgId,
+          kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+          expenseId: target.expenseId,
+          invoiceId: target.invoiceId ?? null,
+          inboundDocumentId: target.inboundDocumentId,
+          detailJson: {
+            documentAmount: target.documentAmount,
+            canonicalAmount: target.canonicalAmount,
+            documentVat: target.documentVat ?? null,
+            canonicalVat: target.canonicalVat ?? null,
+          },
+        })
+        .returning({ id: documentFlags.id });
+  const id = (inserted ?? existing).id;
+  // The caller's rollback undid the close of the flag the user settled, so the
+  // row keeps exactly one open card; a handled flag leaves the named one open.
+  const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
+  if (target.closeFlagId && id !== target.closeFlagId && open) {
+    await closeFlag(
+      tx,
       orgId,
-      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: target.expenseId,
-      inboundDocumentId: target.inboundDocumentId,
-      detailJson: {
-        documentAmount: target.documentAmount,
-        canonicalAmount: target.canonicalAmount,
-      },
-    })
-    .returning({ id: documentFlags.id });
-  return flag?.id;
+      target.closeFlagId,
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    );
+  }
+  return { id, created: Boolean(inserted) };
 }
 
 /**
