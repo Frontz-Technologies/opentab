@@ -123,6 +123,56 @@ function codeSpans(text: string): string[] {
   return [...inline, ...fenced];
 }
 
+// Pure: takes a repo-relative path and its text, resolves against the real
+// tree, returns the missing references. Links resolve against the file's own
+// folder only. In folder guides, inline file names (`name.ext`) resolve against
+// the guide's folder (bare names), or the guide's folder, apps/web and the root.
+function checkGuideRefs(relPath: string, text: string): string[] {
+  const dir = path.dirname(path.join(root, relPath));
+  const nested = relPath.endsWith("/AGENTS.md");
+  const prose = text.replace(/```[\s\S]*?```/g, "");
+  const missing: string[] = [];
+
+  for (const m of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const raw = m[1];
+    const target = raw.replace(/#.*$/, "");
+    if (!target || /^(https?:|mailto:)/.test(target)) continue;
+    if (/[<>*{}$]/.test(target)) continue;
+    if (!fs.existsSync(path.resolve(dir, target))) {
+      missing.push(`${relPath}: ${raw}`);
+    }
+  }
+
+  for (const m of prose.matchAll(/`([^`\n]+)`/g)) {
+    const raw = m[1];
+    if (
+      nested &&
+      !IGNORED.has(raw) &&
+      /^[\w@./()-]+\.(ts|tsx|mjs|md|json)$/.test(raw)
+    ) {
+      let ok: boolean;
+      if (raw.startsWith("@/")) {
+        ok = exists(root, "apps/web/" + raw.slice(2));
+      } else if (!raw.includes("/")) {
+        ok = exists(dir, raw);
+      } else {
+        const bases = [dir];
+        if (relPath.startsWith("apps/web/")) {
+          bases.push(path.join(root, "apps/web"));
+        }
+        bases.push(root);
+        ok = bases.some((base) => exists(base, raw));
+      }
+      if (!ok) missing.push(`${relPath}: ${raw}`);
+      continue;
+    }
+    const c = cleanCandidate(raw);
+    if (!c || IGNORED.has(c)) continue;
+    if (!exists(root, c) && !exists(dir, c)) missing.push(`${relPath}: ${c}`);
+  }
+  return missing;
+}
+
 function scripts(file: string): Record<string, string> {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, file), "utf-8"));
   return pkg.scripts ?? {};
@@ -132,32 +182,77 @@ describe("docs and skills references", () => {
   it("point at paths that exist", () => {
     const missing: string[] = [];
     for (const rel of mdFiles()) {
-      const text = fs.readFileSync(path.join(root, rel), "utf-8");
-      const dir = path.dirname(path.join(root, rel));
-      const nested = rel.endsWith("/AGENTS.md");
-      const prose = text.replace(/```[\s\S]*?```/g, "");
-      const raws = [
-        ...[...prose.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]),
-        ...[...prose.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]),
-      ];
-      for (const raw of raws) {
-        // Folder guides also name files bare ("meta.ts") or from apps/web.
-        if (
-          nested &&
-          !IGNORED.has(raw) &&
-          /^[\w@./()-]+\.(ts|tsx|mjs|md|json)$/.test(raw) &&
-          ![dir, path.join(root, "apps/web"), root].some((b) => exists(b, raw))
-        ) {
-          missing.push(`${rel}: ${raw}`);
-        }
-        const c = cleanCandidate(raw);
-        if (!c || IGNORED.has(c)) continue;
-        if (!exists(root, c) && !exists(dir, c)) {
-          missing.push(`${rel}: ${c}`);
-        }
-      }
+      missing.push(
+        ...checkGuideRefs(rel, fs.readFileSync(path.join(root, rel), "utf-8")),
+      );
     }
     expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("AC-2: a Markdown link resolves against its own folder only", () => {
+    expect(
+      checkGuideRefs("e2e/AGENTS.md", "[c](CONTRIBUTING.md)"),
+    ).toHaveLength(1);
+    expect(checkGuideRefs("e2e/AGENTS.md", "[c](../CONTRIBUTING.md)")).toEqual(
+      [],
+    );
+    expect(
+      checkGuideRefs("docs/ARCHITECTURE.md", "[c](CONTRIBUTING.md)"),
+    ).toHaveLength(1);
+    expect(
+      checkGuideRefs(
+        "e2e/AGENTS.md",
+        "[a](#anchor) [b](https://example.com) [m](mailto:a@b.co)",
+      ),
+    ).toEqual([]);
+  });
+
+  it("AC-3: @/ aliases map to apps/web", () => {
+    const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
+    expect(checkGuideRefs(rel, "`@/lib/reports/basis.ts`")).toEqual([]);
+    expect(checkGuideRefs(rel, "`@/lib/reports/nope.ts`")).toHaveLength(1);
+  });
+
+  it("AC-4: a bare name resolves against the guide's own folder", () => {
+    expect(
+      checkGuideRefs("apps/web/lib/tool-catalogue/AGENTS.md", "`README.md`"),
+    ).toHaveLength(1);
+    expect(
+      checkGuideRefs(
+        "apps/web/__tests__/assistant-eval/AGENTS.md",
+        "`README.md`",
+      ),
+    ).toEqual([]);
+  });
+
+  it("AC-7: guide-relative paths pass", () => {
+    expect(
+      checkGuideRefs(
+        "apps/web/lib/tool-catalogue/AGENTS.md",
+        "`tools/get-tax-set-aside.ts`",
+      ),
+    ).toEqual([]);
+    expect(
+      checkGuideRefs(
+        "apps/web/__tests__/AGENTS.md",
+        "`helpers/mailbox-sync.ts` and `assistant-eval/README.md`",
+      ),
+    ).toEqual([]);
+  });
+
+  it("AC-8: the root guide lists every folder guide", () => {
+    const text = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
+    const line = text
+      .split(/\r?\n/)
+      .find((l) => l.startsWith("Folders may carry their own `AGENTS.md`"));
+    expect(line).toBeDefined();
+    const listed = [...(line as string).matchAll(/`([^`]+)`/g)]
+      .map((m) => m[1])
+      .filter((span) => span.endsWith("/"));
+    const expected = folderGuides("")
+      .map((g) => path.posix.dirname(g) + "/")
+      .sort();
+    expect(listed.sort()).toEqual(expected);
   });
 
   it("name pnpm scripts that exist", () => {
