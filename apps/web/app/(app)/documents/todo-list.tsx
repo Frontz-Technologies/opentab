@@ -77,6 +77,8 @@ export function mismatchLine(
           numberFormat,
         ),
       });
+    case "no_amount":
+      return "";
     case "no_expense_amount":
       return flag.documentAmount
         ? t("todo.noExpenseAmount", {

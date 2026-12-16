@@ -15,7 +15,7 @@ import {
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
 import { bookedVatAgrees } from "./booked-vat";
-import { canOverwriteFromSource } from "./source-overwrite";
+import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -25,7 +25,7 @@ import {
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import type { AfterLink } from "./missing-vat";
+import { canFillMissingVat, type AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -183,24 +183,31 @@ async function overwriteWithSourceTotal(
     );
   // Only a document from the tax office may overwrite the amounts: a received
   // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
+  // The same proposal the card was offered on, so a button shown is a button that works.
   const [expense] = doc
     ? await db
-        .select({ currencyCode: expenses.currencyCode })
+        .select()
         .from(expenses)
         .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
     : [];
-  if (
-    !doc ||
-    !canOverwriteFromSource({
-      fromTaxOffice:
-        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-        (await purchaseSupplier(doc)) !== null,
-      amount: doc.amount,
-      currency: doc.currency,
-      needsPerson: await purchaseNeedsPerson(doc),
-      expenseCurrency: expense?.currencyCode ?? null,
-    })
-  ) {
+  const mayFill =
+    !!doc &&
+    !!expense &&
+    !!afterLink?.prepare &&
+    (await canFillMissingVat(db, orgId, expense, true));
+  const proposal = doc
+    ? prepareSourceOverwrite({
+        fromTaxOffice:
+          doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+          (await purchaseSupplier(doc)) !== null,
+        amount: doc.amount,
+        currency: doc.currency,
+        needsPerson: await purchaseNeedsPerson(doc),
+        expense: expense ?? null,
+        fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
+      })
+    : null;
+  if (!doc || !proposal || !bookedVatAgrees(doc, proposal)) {
     return { kind: "unsupported" };
   }
 

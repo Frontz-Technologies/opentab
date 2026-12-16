@@ -156,3 +156,16 @@ describe("mismatchLine labels each amount with its own currency", () => {
     );
   });
 });
+
+describe("mismatchLine for an issued record with no owner", () => {
+  it("prints no amount line", () => {
+    expect(
+      mismatchLine(
+        t,
+        { ...row, expenseId: null, reason: "no_amount" } as typeof row,
+        detail({ canonicalAmount: null, documentAmount: "50.00" }),
+        undefined,
+      ),
+    ).toBe("");
+  });
+});

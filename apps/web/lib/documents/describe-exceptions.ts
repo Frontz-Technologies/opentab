@@ -11,7 +11,9 @@ import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
-import { canOverwriteFromSource } from "./source-overwrite";
+import { bookedVatAgrees } from "./booked-vat";
+import { expensesTakingFill, type AfterLink } from "./missing-vat";
+import { prepareSourceOverwrite } from "./source-overwrite";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
@@ -21,14 +23,17 @@ import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
  * a genuine reverse charge first (a person decides, the amounts are never set
  * from it); then the amounts, whenever the flag has an expense or an invoice of
  * the user's; a flag with neither says only what the source states, because
- * nothing was booked. Never the reverse-charge copy on an ordinary flag.
+ * nothing was booked. An issued record (a sale or an issued credit note) never
+ * gets expense copy: with no owner it says nothing about amounts. Never the
+ * reverse-charge copy on an ordinary flag.
  */
 export type MismatchReason =
   | "reverse_charge_vat"
   | "no_expense_reverse_charge"
   | "amounts"
   | "no_expense_vat"
-  | "no_expense_amount";
+  | "no_expense_amount"
+  | "no_amount";
 
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
@@ -52,7 +57,7 @@ export type ExceptionView = ExceptionRow & {
   needsPerson: boolean;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
-  /** "Use myDATA values" would work: the server's own rule (`canOverwriteFromSource`). */
+  /** "Use myDATA values" would work: the proposal of `prepareSourceOverwrite` exists and books the record's VAT. */
   canUseSource: boolean;
 };
 
@@ -95,6 +100,8 @@ function blockedBy(
 export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
+  /** The country's fill, so the card knows the VAT a fill would book. */
+  afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
   const expenseIds = unique(rows.map((r) => r.expenseId));
   const invoiceIds = unique(rows.map((r) => r.invoiceId));
@@ -188,40 +195,59 @@ export async function describeExceptions(
     ]),
   );
 
+  // The overwrite is judged on what it would leave, from rows already loaded;
+  // only the fill check reads more, once for all rows.
+  const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
+  const docById = new Map(docRows.map((d) => [d.id, d]));
+  const filling = afterLink?.prepare
+    ? await expensesTakingFill(db, orgId, [...expenseById.keys()])
+    : new Set<string>();
+  const canUseSource = (row: ExceptionRow, needsPerson: boolean) => {
+    const doc = row.inboundDocumentId
+      ? docById.get(row.inboundDocumentId)
+      : undefined;
+    if (row.flagKind !== "amount_mismatch" || !doc) return false;
+    const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
+    const proposal = prepareSourceOverwrite({
+      fromTaxOffice:
+        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+        suppliers.has(doc.id),
+      amount: doc.amount,
+      currency: doc.currency,
+      needsPerson,
+      expense: expense ?? null,
+      fill:
+        expense && filling.has(expense.id)
+          ? (afterLink?.prepare?.(doc) ?? null)
+          : null,
+    });
+    return !!proposal && bookedVatAgrees(doc, proposal);
+  };
+
   return rows.map((row) =>
-    withDetails(row, byExpense, byInvoice, byDoc, suppliers),
+    withDetails(row, byExpense, byInvoice, byDoc, {
+      canUseSource,
+      // Issued by the user, not received: no purchase supplier, no expense source.
+      isIssued: (id) => {
+        const doc = id ? docById.get(id) : undefined;
+        return !!doc && !canBecomeExpense(doc.source) && !suppliers.has(doc.id);
+      },
+    }),
   );
 }
 
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
-function reasonOf(row: ExceptionRow, needsPerson: boolean): MismatchReason {
+function reasonOf(
+  row: ExceptionRow,
+  needsPerson: boolean,
+  issued: boolean,
+): MismatchReason {
   const owned = !!(row.expenseId || row.invoiceId);
+  if (issued && !owned) return "no_amount";
   if (needsPerson)
     return owned ? "reverse_charge_vat" : "no_expense_reverse_charge";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
-}
-
-/** The server's own rule for "Use myDATA values", read for one flag row. */
-function canUseSourceOf(
-  row: ExceptionRow,
-  doc: Described | undefined,
-  expense: Described | undefined,
-  needsPerson: boolean,
-  suppliers: Map<string, unknown>,
-): boolean {
-  return (
-    row.flagKind === "amount_mismatch" &&
-    canOverwriteFromSource({
-      fromTaxOffice:
-        doc?.recordSource === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-        (!!row.inboundDocumentId && suppliers.has(row.inboundDocumentId)),
-      amount: doc?.amount ?? null,
-      currency: doc?.currency ?? null,
-      needsPerson,
-      expenseCurrency: expense?.currency ?? null,
-    })
-  );
 }
 
 /** One row with what is known about its expense, invoice or document. */
@@ -230,7 +256,10 @@ function withDetails(
   byExpense: Map<string, Described>,
   byInvoice: Map<string, Described>,
   byDoc: Map<string, Described>,
-  suppliers: Map<string, unknown>,
+  ctx: {
+    canUseSource: (row: ExceptionRow, needsPerson: boolean) => boolean;
+    isIssued: (docId: string | null) => boolean;
+  },
 ): ExceptionView {
   // A flag on an unread file needs the file's read state too.
   const doc = row.inboundDocumentId
@@ -242,7 +271,6 @@ function withDetails(
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const needsPerson = own.needsPerson ?? doc?.needsPerson ?? false;
-  const expense = row.expenseId ? byExpense.get(row.expenseId) : undefined;
   return {
     ...row,
     number: null,
@@ -257,8 +285,8 @@ function withDetails(
     recordSource: doc?.recordSource ?? null,
     needsPerson,
     ...own,
-    reason: reasonOf(row, needsPerson),
-    canUseSource: canUseSourceOf(row, doc, expense, needsPerson, suppliers),
+    reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
+    canUseSource: ctx.canUseSource(row, needsPerson),
   };
 }
 
@@ -269,10 +297,12 @@ function withDetails(
 export async function describeGroups(
   orgId: string,
   groups: ExceptionGroup<ExceptionRow>[],
+  afterLink?: AfterLink,
 ): Promise<ExceptionGroup<ExceptionView>[]> {
   const described = await describeExceptions(
     orgId,
     groups.flatMap((g) => g.rows),
+    afterLink,
   );
   let start = 0;
   return groups.map((group) => {
