@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+} from "@opentab/db/schema";
 import {
   seedExpense,
   seedOrg,
@@ -51,7 +57,9 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord } from "@/lib/documents";
+import { ingestSourceRecord, refreshStoredRow } from "@/lib/documents";
+import { claimRow } from "@/lib/documents/claim";
+import { db } from "@/lib/db";
 
 describe("ingest of a myDATA record read again", () => {
   let teardown: () => Promise<void>;
@@ -111,6 +119,15 @@ describe("ingest of a myDATA record read again", () => {
     expect(stored.selfAssessedVat).toBe("24.00");
     expect(stored.bookedVat).toBe("0.00");
     expect(stored.reviewReason).toBeNull();
+    // The card of the old reading is closed and the row is settled again.
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
+    expect(flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toEqual(
+      [],
+    );
+    expect(stored.matchedExpenseId).not.toBeNull();
   });
 
   it("refreshes only the source columns of a linked row and leaves its expense alone", async () => {
@@ -212,5 +229,137 @@ describe("ingest of a myDATA record read again", () => {
         ),
       );
     expect(orgARow!.sourceGrossAmount).toBe("10.00");
+  });
+
+  it("gives a clean unlinked row a source_review card when a re-read brings a review reason", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-CLEAN",
+        amount: "100.00",
+        documentNumber: "DOC-CLEAN",
+        counterpartyTaxId: "EL123456789",
+      }),
+      { manualOnly: true },
+    );
+
+    const afterFirst = await row(first.inboundDocumentId);
+    expect(afterFirst.matchedExpenseId).toBeNull();
+    expect(afterFirst.reviewReason).toBeNull();
+
+    const second = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-CLEAN",
+        amount: "224.00",
+        reviewReason: "base_differs",
+        documentNumber: "DOC-CLEAN",
+        counterpartyTaxId: "EL123456789",
+      }),
+      { manualOnly: true },
+    );
+
+    expect(second.kind).toBe("duplicate");
+
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(
+        and(
+          eq(documentFlags.inboundDocumentId, first.inboundDocumentId),
+          eq(documentFlags.orgId, orgId),
+        ),
+      );
+    expect(flags).toHaveLength(1);
+    expect(flags[0]!.kind).toBe(DOCUMENT_FLAG_KIND.SOURCE_REVIEW);
+    expect(flags[0]!.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+
+    const stored = await row(first.inboundDocumentId);
+    expect(stored.amount).toBe("224.00");
+    expect(stored.reviewReason).toBe("base_differs");
+  });
+
+  it("refreshStoredRow of another organisation changes nothing", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "ORG-DIRECT",
+        amount: "10.00",
+        sourceGrossAmount: "10.00",
+      }),
+      { manualOnly: true },
+    );
+
+    const orgB = await seedOrg(dbHolder.current, "refresh-direct-b");
+
+    const before = await row(first.inboundDocumentId);
+
+    await refreshStoredRow(orgB, first.inboundDocumentId, {
+      source: "mydata_received",
+      amount: "99.00",
+      sourceGrossAmount: "99.00",
+      selfAssessedVat: "5.00",
+      bookedVat: "5.00",
+      reviewReason: "base_differs",
+    });
+
+    const after = await row(first.inboundDocumentId);
+    expect(after).toEqual(before);
+  });
+
+  it("claimRow refuses a row that has a review reason", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "CLAIM-REVIEW",
+        amount: "224.00",
+        reviewReason: "base_differs",
+      }),
+    );
+
+    await dbHolder.current
+      .update(documentFlags)
+      .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED })
+      .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
+
+    const claimed = await db.transaction((tx) =>
+      claimRow(tx, orgId, first.inboundDocumentId),
+    );
+    expect(claimed).toBe(false);
+
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ reviewReason: null })
+      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+
+    const claimedAfter = await db.transaction((tx) =>
+      claimRow(tx, orgId, first.inboundDocumentId),
+    );
+    expect(claimedAfter).toBe(true);
+  });
+
+  it("skips an ignored row", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "IGN-1",
+        amount: "10.00",
+        sourceGrossAmount: "10.00",
+      }),
+      { ignoreReason: "type_not_used" },
+    );
+    await refreshStoredRow(orgId, first.inboundDocumentId, {
+      source: "mydata_received",
+      amount: "99.00",
+      sourceGrossAmount: "99.00",
+    });
+    expect((await row(first.inboundDocumentId)).sourceGrossAmount).toBe(
+      "10.00",
+    );
   });
 });

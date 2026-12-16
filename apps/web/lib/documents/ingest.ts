@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
   inboundDocuments,
@@ -61,54 +61,108 @@ const MYDATA_SOURCES: string[] = [
   INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
 ];
 
+/** Amounts are numeric(12,2): "100" and "100.00" are the same figure. */
+const sameMoney = (a: string | null, b: string | null) =>
+  a === b || (a !== null && b !== null && Number(a) === Number(b));
+
+/** The flags a sync raises on a row; a person's own decisions are never open ones of another kind. */
+const SYNC_FLAG_KINDS = [
+  DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
+  DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+  DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+  DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+];
+
+type RefreshRecord = Pick<
+  SourceRecordInput,
+  | "source"
+  | "amount"
+  | "sourceGrossAmount"
+  | "selfAssessedVat"
+  | "bookedVat"
+  | "reviewReason"
+>;
+
 /**
  * A myDATA record read again: the stored row takes the figures of the new
- * read, so rows stored by an older reader heal on the next sync. The source
- * columns are always refreshed; the amount and the review reason only while no
- * document is linked (a link was decided on the old figures and stays). Never
- * touches an expense and never raises a flag.
+ * read, so rows stored by an older reader heal on the next sync. The row is
+ * locked and written once, and only when a figure changed. The source columns
+ * are always refreshed; the amount and the review reason only while no
+ * document is linked (a link was decided on the old figures and stays). When
+ * those two change, the open flags the sync raised are closed and the row is
+ * settled again, review gate first. An ignored row is left alone. Never
+ * touches an expense. The caller holds the organisation's lock.
  */
-export async function refreshStoredRow(
+export async function refreshStoredRowLocked(
   orgId: string,
   id: string,
-  record: Pick<
-    SourceRecordInput,
-    | "source"
-    | "amount"
-    | "sourceGrossAmount"
-    | "selfAssessedVat"
-    | "bookedVat"
-    | "reviewReason"
-  >,
-) {
+  record: RefreshRecord,
+  options: IngestOptions = {},
+): Promise<void> {
   if (!MYDATA_SOURCES.includes(record.source)) return;
-  const own = and(
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.id, id),
+  const changed = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(inboundDocuments)
+      .where(
+        and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, id)),
+      )
+      .for("update");
+    if (!row || row.status === INBOUND_DOCUMENT_STATUS.IGNORED) return null;
+    const unlinked =
+      row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED &&
+      !row.matchedExpenseId &&
+      !row.matchedInvoiceId &&
+      !row.matchedCreditNoteId;
+    const reason = record.reviewReason ?? null;
+    const figuresChanged =
+      unlinked &&
+      (!sameMoney(row.amount, record.amount) || row.reviewReason !== reason);
+    const sourceChanged =
+      !sameMoney(row.sourceGrossAmount, record.sourceGrossAmount ?? null) ||
+      !sameMoney(row.selfAssessedVat, record.selfAssessedVat ?? null) ||
+      !sameMoney(row.bookedVat, record.bookedVat ?? null);
+    if (!figuresChanged && !sourceChanged) return null;
+    const [updated] = await tx
+      .update(inboundDocuments)
+      .set({
+        sourceGrossAmount: record.sourceGrossAmount ?? null,
+        selfAssessedVat: record.selfAssessedVat ?? null,
+        bookedVat: record.bookedVat ?? null,
+        ...(unlinked ? { amount: record.amount, reviewReason: reason } : {}),
+      })
+      .where(
+        and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, id)),
+      )
+      .returning();
+    if (!figuresChanged) return null;
+    // The review reason or the amount changed: the cards of the old reading are stale.
+    await tx
+      .update(documentFlags)
+      .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+      .where(
+        and(
+          eq(documentFlags.orgId, orgId),
+          eq(documentFlags.inboundDocumentId, id),
+          eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+          inArray(documentFlags.kind, SYNC_FLAG_KINDS),
+        ),
+      );
+    return updated;
+  });
+  if (changed) await settleStoredRow(orgId, changed, options);
+}
+
+/** `refreshStoredRowLocked` for a caller that does not hold the lock yet (the sync's repeat read). */
+export function refreshStoredRow(
+  orgId: string,
+  id: string,
+  record: RefreshRecord,
+  options: IngestOptions = {},
+): Promise<void> {
+  return withOrgLock(orgId, () =>
+    refreshStoredRowLocked(orgId, id, record, options),
   );
-  await db
-    .update(inboundDocuments)
-    .set({
-      sourceGrossAmount: record.sourceGrossAmount ?? null,
-      selfAssessedVat: record.selfAssessedVat ?? null,
-      bookedVat: record.bookedVat ?? null,
-    })
-    .where(own);
-  await db
-    .update(inboundDocuments)
-    .set({
-      amount: record.amount,
-      reviewReason: record.reviewReason ?? null,
-    })
-    .where(
-      and(
-        own,
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        isNull(inboundDocuments.matchedExpenseId),
-        isNull(inboundDocuments.matchedInvoiceId),
-        isNull(inboundDocuments.matchedCreditNoteId),
-      ),
-    );
 }
 
 async function storeFile(orgId: string, record: SourceRecord) {
@@ -407,7 +461,7 @@ async function ingestLocked(
     if (existing.status === INBOUND_DOCUMENT_STATUS.IGNORED) {
       return { kind: "ignored", inboundDocumentId: existing.id };
     }
-    await refreshStoredRow(orgId, existing.id, record);
+    await refreshStoredRowLocked(orgId, existing.id, record, options);
     return { kind: "duplicate", inboundDocumentId: existing.id };
   }
 
