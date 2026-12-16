@@ -47,8 +47,9 @@ async function settleFlag(
   input: unknown,
   action: FlagAction,
   expected?: SourceChange,
+  signedIn?: NonNullable<Awaited<ReturnType<typeof authorize>>>,
 ): Promise<ActionResult> {
-  const auth = await authorize();
+  const auth = signedIn ?? (await authorize());
   const parsed = flagIdSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
   if (!auth) return { success: false, error: "forbidden" };
@@ -87,10 +88,11 @@ export async function applySourceValues(
   flagId: string,
   shown: SourceChange,
 ): Promise<ActionResult> {
-  await authorize();
+  const auth = await authorize();
+  if (!auth) return { success: false, error: "forbidden" };
   const expected = sourceChangeSchema.safeParse(shown);
   if (!expected.success) return { success: false, error: "invalid" };
-  return settleFlag({ flagId }, "use_source", expected.data);
+  return settleFlag({ flagId }, "use_source", expected.data, auth);
 }
 
 /** Keeps the user's own record and settles the flag. */

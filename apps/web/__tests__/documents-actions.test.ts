@@ -159,6 +159,17 @@ describe("documents page actions", () => {
     expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
+  it("an accountant sending a malformed token gets forbidden, not invalid", async () => {
+    const { flag } = await seedMismatch();
+    asRole("accountant");
+    for (const token of [undefined, {}, { ...shown, recordVat: "30,00" }]) {
+      expect(await applySourceValues(flag.id, token as never)).toEqual({
+        success: false,
+        error: "forbidden",
+      });
+    }
+  });
+
   it("rejects ids that are not UUIDs", async () => {
     for (const call of [
       () => keepMine("nope"),

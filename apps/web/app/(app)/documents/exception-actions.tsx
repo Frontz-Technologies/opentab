@@ -122,6 +122,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         toast.error(t("result.changed"));
       } else if (outcome.error === "unsupported") {
         toast.error(t("result.unsupported"));
+      } else if (outcome.error === "invalid") {
+        toast.error(t("result.error"));
       } else {
         toast.error(t("result.notFound"));
       }
