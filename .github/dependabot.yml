@@ -18,6 +18,9 @@ updates:
       - dependency-name: "@electric-sql/pglite"
         update-types:
           ["version-update:semver-minor", "version-update:semver-major"]
+      # Select 2.4 restores the first value on form reset; keep 2.2 until the forms are fixed.
+      - dependency-name: "@radix-ui/react-select"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
