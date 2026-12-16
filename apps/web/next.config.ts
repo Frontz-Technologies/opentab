@@ -12,12 +12,16 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: devOrigins,
   transpilePackages: ["@opentab/db"],
-  serverExternalPackages: [
-    "@sentry/node",
-    "@opentelemetry/instrumentation",
-    "require-in-the-middle",
-    "@fastify/otel",
-  ],
+  // The package build runs in the worker; keep archiver out of the bundle.
+  serverExternalPackages: ["archiver"],
+  experimental: {
+    // The default body limit is 1 MB, too small for a phone photo of a
+    // receipt. The upload action itself refuses files over 10 MiB.
+    serverActions: { bodySizeLimit: "11mb" },
+    // Middleware buffers the request body first and cuts it at 10 MB by
+    // default, so a 10 MiB file would reach the action truncated.
+    middlewareClientMaxBodySize: "11mb",
+  },
   async redirects() {
     return [
       {
@@ -34,6 +38,12 @@ const nextConfig: NextConfig = {
         source: "/settings/ai",
         destination: "/settings/integrations/ai",
         permanent: true,
+      },
+      // Not permanent: the page moves again if Documents returns as a list.
+      {
+        source: "/documents",
+        destination: "/inbox",
+        permanent: false,
       },
     ];
   },

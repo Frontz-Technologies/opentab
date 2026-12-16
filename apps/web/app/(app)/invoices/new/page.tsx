@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
+import { todayForSession } from "@/lib/tool-catalogue";
 import { InvoiceForm } from "./invoice-form";
 
 export default async function NewInvoicePage() {
@@ -32,6 +33,7 @@ export default async function NewInvoicePage() {
 
   const provider = getCountryProvider(session.org.countryCode ?? null);
   const defaultTaxRate = String(provider.getDefaultVatRate());
+  const today = await todayForSession(session);
 
   return (
     <div className="p-6 space-y-6">
@@ -43,6 +45,7 @@ export default async function NewInvoicePage() {
         products={activeProducts}
         defaultCurrency={session.org.defaultCurrency}
         defaultTaxRate={defaultTaxRate}
+        today={today}
       />
     </div>
   );

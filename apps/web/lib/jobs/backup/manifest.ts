@@ -8,7 +8,7 @@ const uuid = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 // The storage layer uses the original filename's extension. Allow safe
 // spaces and Unicode in it, but never a path separator or an rclone delimiter.
 const attachmentKey = new RegExp(
-  `^${uuid}/expenses/${uuid}(?:\\.[^/\\\\\\u0000-\\u001f]+)?$(?![\\s\\S])`,
+  `^${uuid}/expenses/(?:${uuid}/)?${uuid}(?:\\.[^/\\\\\\u0000-\\u001f]+)?$(?![\\s\\S])`,
   "i",
 );
 

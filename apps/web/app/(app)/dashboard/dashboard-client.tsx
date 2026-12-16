@@ -13,7 +13,8 @@ import { RevenueByClientBar } from "@/components/reports/charts/revenue-by-clien
 import { InsightCardsRow } from "@/components/reports/insight-cards-row";
 import { getDashboardData } from "./actions";
 import { useTranslations } from "next-intl";
-import { formatCurrencyCompact } from "@/lib/utils";
+import { formatMoney, formatPercent } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 function mergeChartData(
   revenue: Array<{ bucket: string; total: number }>,
@@ -50,10 +51,15 @@ function mergeChartData(
 export function DashboardClient({
   initialData,
   initialInsights,
+  currency,
 }: {
   initialData: DashboardData;
   initialInsights: InsightCard[];
+  currency: string;
 }) {
+  const numberFormat = useNumberFormat();
+  const money = (n: number) =>
+    formatMoney(n, currency, { compact: "auto", numberFormat });
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -93,10 +99,48 @@ export function DashboardClient({
     data.cashFlow.expenses,
   );
 
+  const { revenue, expenses, outstanding, netProfit } = data;
+  // A card whose query failed shows a dash and one line, never a zero.
+  const figure = (k: { value: number; unavailable?: boolean }) =>
+    k.unavailable ? "–" : money(k.value);
+  const percent = (k: {
+    changePercent: number | null;
+    unavailable?: boolean;
+  }) => (k.unavailable ? null : k.changePercent);
+  const outstandingSecondary = outstanding.unavailable
+    ? t("cardUnavailable")
+    : `${
+        outstanding.overdueCount > 0
+          ? t("overdueCount", {
+              count: outstanding.overdueCount,
+              total: money(outstanding.overdueTotal),
+            })
+          : t("pendingCount", { count: outstanding.count })
+      } · ${t("outstandingVatHint")}`;
+  const marginSecondary = netProfit.unavailable
+    ? t("cardUnavailable")
+    : netProfit.marginPercent === null
+      ? ""
+      : t("marginLabel", {
+          value: formatPercent(netProfit.marginPercent, numberFormat),
+        });
+
+  // The three smaller cards share the size the longest of them needs.
+  const sharedChars = Math.max(
+    figure(outstanding).length,
+    figure(expenses).length,
+    figure(netProfit).length,
+  );
+
   return (
     <div className={isPending ? "opacity-60 transition-opacity" : ""}>
       <div className="mb-6">
         <PeriodSelector selected={period} onChange={handlePeriodChange} />
+        <p className="mt-3 text-xs text-on-surface-variant">
+          {data.expensesExcludeVat
+            ? t("basisNote")
+            : t("basisNoteVatNotReclaimed")}
+        </p>
       </div>
 
       {/* Insights go above the KPIs — actionable call-outs (overdue,
@@ -111,32 +155,42 @@ export function DashboardClient({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KpiCard
           label={t("revenue")}
-          value={formatCurrencyCompact(data.revenue.value, "EUR")}
+          value={figure(revenue)}
           icon={TrendingUp}
-          changePercent={data.revenue.changePercent}
-          secondary={data.revenue.secondary}
+          changePercent={percent(revenue)}
+          secondary={
+            revenue.unavailable ? t("cardUnavailable") : revenue.secondary
+          }
+          comparisonLabel={data.comparisonLabel}
           variant="hero"
         />
         <KpiCard
           label={t("outstanding")}
-          value={formatCurrencyCompact(data.outstanding.value, "EUR")}
+          value={figure(outstanding)}
+          sizeChars={sharedChars}
           icon={Clock}
-          changePercent={data.outstanding.changePercent}
-          secondary={data.outstanding.secondary}
+          changePercent={percent(outstanding)}
+          secondary={outstandingSecondary}
         />
         <KpiCard
           label={t("expenses")}
-          value={formatCurrencyCompact(data.expenses.value, "EUR")}
+          value={figure(expenses)}
+          sizeChars={sharedChars}
           icon={CreditCard}
-          changePercent={data.expenses.changePercent}
-          secondary={data.expenses.secondary}
+          changePercent={percent(expenses)}
+          secondary={
+            expenses.unavailable ? t("cardUnavailable") : expenses.secondary
+          }
+          comparisonLabel={data.comparisonLabel}
         />
         <KpiCard
           label={t("netProfit")}
-          value={formatCurrencyCompact(data.netProfit.value, "EUR")}
+          value={figure(netProfit)}
+          sizeChars={sharedChars}
           icon={PiggyBank}
-          changePercent={data.netProfit.changePercent}
-          secondary={data.netProfit.secondary}
+          changePercent={percent(netProfit)}
+          secondary={marginSecondary}
+          comparisonLabel={data.comparisonLabel}
         />
       </div>
 
@@ -145,7 +199,7 @@ export function DashboardClient({
           {t("revenue")} vs {t("expenses")}
         </h3>
         {chartData.length > 0 ? (
-          <RevenueExpensesChart data={chartData} />
+          <RevenueExpensesChart data={chartData} currency={currency} />
         ) : (
           <div className="flex items-center justify-center h-[300px]">
             <p className="text-on-surface-variant text-sm">{t("noData")}</p>
@@ -161,7 +215,12 @@ export function DashboardClient({
           {data.expensesByCategory.length > 0 ? (
             <ExpenseCategoryDonut
               data={data.expensesByCategory}
-              totalExpenses={data.expenses.value}
+              totalExpenses={
+                expenses.unavailable
+                  ? data.expensesByCategory.reduce((n, r) => n + r.total, 0)
+                  : expenses.value
+              }
+              currency={currency}
             />
           ) : (
             <div className="flex items-center justify-center h-[200px]">
@@ -174,7 +233,10 @@ export function DashboardClient({
             {t("revenue")}
           </h3>
           {data.revenueByClient.length > 0 ? (
-            <RevenueByClientBar data={data.revenueByClient} />
+            <RevenueByClientBar
+              data={data.revenueByClient}
+              currency={currency}
+            />
           ) : (
             <div className="flex items-center justify-center h-[200px]">
               <p className="text-on-surface-variant text-sm">{t("noData")}</p>

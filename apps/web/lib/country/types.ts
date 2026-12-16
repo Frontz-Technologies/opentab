@@ -222,6 +222,24 @@ export interface IntegrationSubmitResult {
   responsePayload?: unknown;
 }
 
+/**
+ * Error code of a send that may have reached the authority: it timed out,
+ * dropped, got a 5xx or an unreadable reply. A retry must ask first.
+ */
+export const SEND_UNCLEAR_CODE = "SEND_UNCLEAR";
+
+/** Answer of `findSent`: is this invoice already at the authority? */
+export type FindSentResult =
+  | {
+      state: "found";
+      externalId: string;
+      qrUrl?: string;
+      /** Document type the integration would have sent, for the stored row. */
+      documentType?: string;
+    }
+  | { state: "not_found" }
+  | { state: "unknown" };
+
 export interface IntegrationStatusResult {
   status: "pending" | "submitted" | "confirmed" | "failed" | "cancelled";
   detail?: string;
@@ -266,6 +284,11 @@ export interface Integration {
   // Invoice flow
   validate?(input: IntegrationInvoiceInput): Promise<IntegrationValidateResult>;
   submit?(input: IntegrationInvoiceInput): Promise<IntegrationSubmitResult>;
+  /**
+   * Asks the authority whether this invoice was already accepted. Read-only.
+   * `not_found` only when the answer is complete; any doubt is `unknown`.
+   */
+  findSent?(input: IntegrationInvoiceInput): Promise<FindSentResult>;
 
   // Credit-note flow. Sibling of submit() — separate so the existing
   // invoice path is untouched. Refactor to a generic submitDocument()
@@ -301,12 +324,21 @@ export interface Integration {
   settingsPage?: IntegrationSettingsPage;
   syncInbound?: IntegrationInboundSync;
 
+  /**
+   * Called after credentials were saved or removed, from the generic
+   * settings actions. Must not throw: a failure here never fails a save.
+   */
+  onCredentialsSaved?: (orgId: string) => Promise<void>;
+  onCredentialsRemoved?: (orgId: string) => Promise<void>;
+
   aiTools?: AiTool[];
 }
 
 export interface CountryProvider {
   code: string;
   name: string;
+  /** IANA zone used for "today" when a user has not saved a time zone. */
+  defaultTimeZone?: string;
 
   capabilities: {
     taxOfficeList: boolean;
@@ -339,6 +371,9 @@ export interface CountryProvider {
   incomeTaxBrackets?: TaxBracket[];
   corporateTax?: CorporateTaxRates;
   socialSecurity?: SocialSecurityConfig;
+
+  /** The one tax year the rates above are for, and when an accountant last checked them. */
+  taxRules?: { year: number; reviewedOn: string | null };
 
   // Country plugin surface (Phase 1 foundation — populated per-provider in Phase 2+)
   integrations: Integration[];

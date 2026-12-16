@@ -67,7 +67,7 @@ export function DatePicker({
               {value ? (
                 format(value, displayFormat)
               ) : (
-                <span>{resolvedPlaceholder}</span>
+                <span className="truncate">{resolvedPlaceholder}</span>
               )}
             </Button>
           }

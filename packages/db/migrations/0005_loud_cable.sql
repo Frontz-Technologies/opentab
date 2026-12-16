@@ -1,0 +1,1 @@
+ALTER TABLE "organisation" ADD COLUMN "vat_registered" boolean;

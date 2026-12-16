@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Landmark, Loader2 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { authErrorMessage, trackRetryAfter } from "@/lib/auth-errors";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -44,12 +45,14 @@ function ResetPasswordForm() {
     setLoading(true);
 
     try {
+      const wait = trackRetryAfter();
       const result = await authClient.resetPassword({
         newPassword: password,
         token,
+        fetchOptions: wait.fetchOptions,
       });
       if (result.error) {
-        setError(result.error.message ?? t("resetFailed"));
+        setError(authErrorMessage(t, result.error, wait.seconds()));
       } else {
         router.push("/login");
       }

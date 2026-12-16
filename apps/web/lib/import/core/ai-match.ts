@@ -8,13 +8,6 @@ const log = createLogger("import:ai-match");
 
 const AUTO_APPLY_THRESHOLD = 0.85;
 const SUGGESTION_THRESHOLD = 0.5;
-const MAX_SAMPLE_CHARS = 32;
-const MAX_SAMPLES_PER_COLUMN = 3;
-// Bound the sample-collection scan to the first N rows. Without this,
-// a column that's mostly empty in a 50k-row CSV walks the entire array
-// looking for 3 non-empty values. 200 is generous: even if a column is
-// 95% empty, we'll still find ≥3 non-empty samples in expectation.
-const MAX_ROWS_SCANNED_FOR_SAMPLES = 200;
 // Cap how many unmapped headers we ask the LLM to consider in one call.
 // Real-world Greek expense exports have observed 50+ columns (`Γραμμή 1
 // - Δημιουργία` x4 sub-rows etc.) — at that scale the structured-output
@@ -35,12 +28,18 @@ export interface AiSuggestion {
 
 export interface AiMatchInput {
   apiKey: string;
+  baseUrl?: string;
   model: string;
   entityKey: string;
-  fields: { name: string; required: boolean }[];
+  fields: {
+    name: string;
+    required: boolean;
+    hint?: string;
+    confirmOnly?: boolean;
+  }[];
   unmappedHeaders: string[];
-  // Pre-trimmed by the client: ≤ MAX_SAMPLES_PER_COLUMN entries per
-  // header, each ≤ MAX_SAMPLE_CHARS. Computing this client-side keeps
+  // Pre-trimmed by the client (`buildSamplesByHeader`): ≤ 3 entries per
+  // header, each ≤ 32 chars. Computing this client-side keeps
   // the React Server Action payload small even for 50k-row CSVs.
   samplesByHeader: Record<string, string[]>;
 }
@@ -56,33 +55,7 @@ const matchSchema = z.object({
   ),
 });
 
-// Client-side helper. Used by the wizard before invoking the server
-// action so the action only ever receives a few KB of samples instead
-// of the full CSV.
-export function buildSamplesByHeader(
-  rows: Record<string, string>[],
-  headers: string[],
-): Record<string, string[]> {
-  const scanned =
-    rows.length > MAX_ROWS_SCANNED_FOR_SAMPLES
-      ? rows.slice(0, MAX_ROWS_SCANNED_FOR_SAMPLES)
-      : rows;
-  const out: Record<string, string[]> = {};
-  for (const header of headers) {
-    const samples: string[] = [];
-    for (const row of scanned) {
-      const v = row[header];
-      if (v && v.trim().length > 0) {
-        samples.push(
-          v.length > MAX_SAMPLE_CHARS ? v.slice(0, MAX_SAMPLE_CHARS) : v,
-        );
-        if (samples.length >= MAX_SAMPLES_PER_COLUMN) break;
-      }
-    }
-    out[header] = samples;
-  }
-  return out;
-}
+export { buildSamplesByHeader } from "./samples";
 
 // Caller (the import server action) resolves apiKey + model via
 // `getAiSettingsSecret(orgId, "extraction")` and passes both. Keeping
@@ -104,14 +77,22 @@ export async function getAiColumnMatches(
       : input.unmappedHeaders;
 
   const fieldNames = new Set(input.fields.map((f) => f.name));
+  const confirmOnly = new Set(
+    input.fields.filter((f) => f.confirmOnly).map((f) => f.name),
+  );
   const unmappedSet = new Set(truncated);
 
   const promptObject = {
     entity: input.entityKey,
     instruction:
       "Match each unmappedHeader to the best ourField name. Confidence 0-1. " +
-      "Use the sample values to disambiguate similar field names.",
-    ourFields: input.fields,
+      "Use the sample values to disambiguate similar field names. " +
+      "Read each field's hint: do not match a column the hint rules out.",
+    ourFields: input.fields.map(({ name, required, hint }) => ({
+      name,
+      required,
+      hint,
+    })),
     theirColumns: truncated.map((header) => ({
       header,
       samples: input.samplesByHeader[header] ?? [],
@@ -119,7 +100,7 @@ export async function getAiColumnMatches(
   };
 
   try {
-    const provider = createAiProvider(input.apiKey, input.model);
+    const provider = createAiProvider(input.apiKey, input.model, input.baseUrl);
     const { object } = await generateObject({
       model: provider,
       schema: matchSchema,
@@ -138,7 +119,8 @@ export async function getAiColumnMatches(
         theirHeader: m.theirHeader,
         confidence: m.confidence,
         reason: m.reason,
-        autoApply: m.confidence >= AUTO_APPLY_THRESHOLD,
+        autoApply:
+          m.confidence >= AUTO_APPLY_THRESHOLD && !confirmOnly.has(m.ourField),
       }));
   } catch (err) {
     // Distinguish "schema-shape mismatch on LLM output" from "everything

@@ -8,12 +8,24 @@ import { db } from "@/lib/db";
 import {
   invoices,
   countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
-import { eq, desc, count, and, inArray } from "drizzle-orm";
+import {
+  eq,
+  desc,
+  count,
+  and,
+  inArray,
+  sql,
+  getTableColumns,
+} from "drizzle-orm";
+import { openBalance } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
+import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { InvoiceList } from "./invoice-list";
+import { overdueWhere } from "./overdue-where";
 import { Pagination } from "@/components/ui/pagination";
 import {
   parsePage,
@@ -32,19 +44,29 @@ export default async function InvoicesPage({
   const t = await getTranslations("invoices");
   const params = await searchParams;
   const page = parsePage(params);
+  const ctx = await getToolContext(session);
+  const today = todayInZone(ctx.now(), ctx.timeZone);
+  const overdueOnly = params.filter === "overdue";
+  const initialFilter = (["draft", "sent", "paid"] as const).find(
+    (f) => f === params.status,
+  );
+  const where = overdueOnly
+    ? overdueWhere(session.org.id, today)
+    : eq(invoices.orgId, session.org.id);
 
   const [allInvoices, [{ total }]] = await Promise.all([
     db
-      .select()
+      // `balance` is the open balance (not the stored column), so the overdue chip ignores credited invoices.
+      .select({
+        ...getTableColumns(invoices),
+        balance: sql<string>`${openBalance("invoice")}::numeric(12,2)::text`,
+      })
       .from(invoices)
-      .where(eq(invoices.orgId, session.org.id))
-      .orderBy(desc(invoices.createdAt))
+      .where(where)
+      .orderBy(desc(invoices.createdAt), desc(invoices.id))
       .limit(DEFAULT_PAGE_SIZE)
       .offset(paginationOffset(page)),
-    db
-      .select({ total: count() })
-      .from(invoices)
-      .where(eq(invoices.orgId, session.org.id)),
+    db.select({ total: count() }).from(invoices).where(where),
   ]);
 
   const provider = getCountryProvider(session.org.countryCode);
@@ -92,7 +114,11 @@ export default async function InvoicesPage({
           ),
         ),
       )
-      .orderBy(desc(countryIntegrationSubmissions.createdAt));
+      // A confirmed row wins over a newer failed one.
+      .orderBy(
+        sql`${countryIntegrationSubmissions.status} = ${COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED} desc`,
+        desc(countryIntegrationSubmissions.createdAt),
+      );
 
     for (const s of submissions) {
       if (s.invoiceId && mydataStatusByInvoice[s.invoiceId] === undefined) {
@@ -130,7 +156,14 @@ export default async function InvoicesPage({
       />
       <div className="px-6 py-6">
         <InvoiceList
+          key={overdueOnly ? "overdue" : (initialFilter ?? "all")}
           invoices={allInvoices}
+          today={today}
+          overdueOnly={overdueOnly}
+          initialFilter={initialFilter}
+          initialSearch={
+            typeof params.q === "string" ? params.q.slice(0, 200) : undefined
+          }
           baseCurrency={session.org.defaultCurrency}
           showMyData={mydataConnected}
           mydataStatusByInvoice={mydataStatusByInvoice}

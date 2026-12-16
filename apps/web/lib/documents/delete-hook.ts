@@ -19,13 +19,15 @@ export const USER_DELETED_REASON = "user_deleted";
 export async function markSourceRecordsDeleted(
   tx: Tx,
   orgId: string,
-  target: { expenseId?: string; invoiceId?: string },
+  target: { expenseId?: string; invoiceId?: string; creditNoteId?: string },
 ): Promise<void> {
   const link = isUuid(target.expenseId)
     ? eq(inboundDocuments.matchedExpenseId, target.expenseId)
     : isUuid(target.invoiceId)
       ? eq(inboundDocuments.matchedInvoiceId, target.invoiceId)
-      : null;
+      : isUuid(target.creditNoteId)
+        ? eq(inboundDocuments.matchedCreditNoteId, target.creditNoteId)
+        : null;
   if (!link) return;
 
   await tx

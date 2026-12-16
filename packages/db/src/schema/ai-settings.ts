@@ -20,6 +20,7 @@ export const aiSettings = pgTable(
     apiKeyEncrypted: text("api_key_encrypted"),
     apiKeyIv: varchar("api_key_iv", { length: 32 }),
     apiKeyLast4: varchar("api_key_last4", { length: 4 }),
+    baseUrl: text("base_url"),
     chatModel: text("chat_model"),
     extractionModel: text("extraction_model"),
     receiptExtractionEnabled: boolean("receipt_extraction_enabled")

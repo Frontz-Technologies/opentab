@@ -15,15 +15,16 @@ import {
 } from "./helpers/tool-catalogue-db";
 
 // Today is 2026-07-15. April 2026 is the period under test.
-// Counted in April (gross, base currency):
-//   04-01 SENT 100 (subtotal 80 + VAT 20), 04-10 PAID 200, 04-15 PARTIAL 300,
+// Counted in April (net of VAT, base currency):
+//   04-01 SENT 100 gross with VAT 20 = 80, 04-10 PAID 200, 04-15 PARTIAL 300,
+//   04-22 PUBLISHED 600 gross with VAT 120 = 480,
 //   04-30 SENT USD 1000 at 0.9 = 900, minus PUBLISHED credit note 50
-//   = 100 + 200 + 300 + 900 - 50 = 1450 over 4 invoices.
-// Not counted: 03-31 and 05-01 (outside), draft, cancelled, published
-// invoices, cancelled and draft credit notes, and org B.
+//   = 80 + 200 + 300 + 480 + 900 - 50 = 1910 over 5 invoices.
+// Not counted: 03-31 and 05-01 (outside), draft and cancelled invoices,
+// cancelled and draft credit notes, and org B.
 const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
-const APRIL_TOTAL = 1450;
-const APRIL_COUNT = 4;
+const APRIL_TOTAL = 1910;
+const APRIL_COUNT = 5;
 
 describe("get_revenue_summary", () => {
   let db: TestDb;
@@ -54,12 +55,12 @@ describe("get_revenue_summary", () => {
         ...extra,
       });
     await inv("2026-03-31", S.SENT, "1000.00");
-    await inv("2026-04-01", S.SENT, "100.00", { subtotal: "80.00" });
+    await inv("2026-04-01", S.SENT, "100.00", { taxAmount: "20.00" });
     await inv("2026-04-10", S.PAID, "200.00");
     await inv("2026-04-15", S.PARTIAL, "300.00");
     await inv("2026-04-20", S.DRAFT, "400.00");
     await inv("2026-04-21", S.CANCELLED, "500.00");
-    await inv("2026-04-22", S.PUBLISHED, "600.00");
+    await inv("2026-04-22", S.PUBLISHED, "600.00", { taxAmount: "120.00" });
     await inv("2026-04-30", S.SENT, "1000.00", {
       currencyCode: "USD",
       exchangeRate: "0.900000",
@@ -105,20 +106,24 @@ describe("get_revenue_summary", () => {
     expect(out.currency).toBe("EUR");
   });
 
-  // The one place that states the VAT assumption. When revenue stops being
-  // VAT-inclusive, change this test together with lib/reports/basis.ts.
-  it("assumption: revenue is gross, so VAT is included", async () => {
+  // The one place that states the VAT assumption: revenue is net of VAT.
+  it("assumption: revenue is net, so VAT is excluded", async () => {
     const out = await run(APRIL);
-    const netTotal = 80 + 200 + 300 + 900 - 50;
-    expect(REVENUE_BASIS.amounts).toBe("gross_incl_vat");
+    const gross = 100 + 200 + 300 + 600 + 900 - 50;
+    expect(REVENUE_BASIS.amounts).toBe("net_excl_vat");
     expect(out.meta.basis.amounts).toBe(REVENUE_BASIS.amounts);
-    expect(out.total).toBe(netTotal + 20);
+    expect(out.total).toBe(gross - 20 - 120);
   });
 
   it("reads the basis from the reports module", async () => {
     const out = await run(APRIL);
     expect(out.meta.basis).toEqual(REVENUE_BASIS);
-    expect(out.meta.basis.statuses).toEqual(["sent", "partially_paid", "paid"]);
+    expect(out.meta.basis.statuses).toEqual([
+      "sent",
+      "partially_paid",
+      "paid",
+      "published",
+    ]);
   });
 
   it("compares with the same dates one year earlier", async () => {
@@ -128,8 +133,8 @@ describe("get_revenue_summary", () => {
       end: "2025-04-30",
       total: 725,
       invoiceCount: 1,
-      deltaAmount: 725,
-      deltaPercent: 100,
+      deltaAmount: 1185,
+      deltaPercent: 163.4,
     });
   });
 
@@ -160,9 +165,9 @@ describe("get_revenue_summary", () => {
       "2026-07",
     ]);
     expect(out.series.map((s: { total: number }) => s.total)).toEqual([
-      0, 0, 1000, 1450, 700, 0, 0,
+      0, 0, 1000, 1910, 700, 0, 0,
     ]);
-    expect(out.total).toBe(3150);
+    expect(out.total).toBe(3610);
   });
 
   it("includes meta with sources and no sync time", async () => {

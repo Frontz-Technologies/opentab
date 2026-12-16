@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { renderInvoiceNumberPattern } from "@/lib/invoicing/numbering";
+import { renderInvoiceNumberPattern } from "@/lib/sequences";
 import { updateInvoiceNumbering } from "./actions";
 
 interface InitialState {

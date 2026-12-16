@@ -1,25 +1,20 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
-  registerTestUser,
-  loginTestUser,
   createContact,
   pickSupplier,
   pickFirstCategory,
   fillLineItem,
 } from "./helpers";
 
-// retries:1 mitigates a dev-server instability class (socket hang-up
-// / page-closed mid-navigation on the auth redirect chain).
-// Short-term — the real fix is a separate investigation into HMR
-// recompile / shared apiRequestContext keep-alive.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Expenses", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await registerTestUser(page);
+    await signUp(page);
 
     // Ensure a supplier contact exists for expense creation
     await createContact(page, {
@@ -34,7 +29,7 @@ test.describe("Expenses", () => {
   });
 
   test("expenses list page renders", async () => {
-    await page.goto("/expenses");
+    await goReady(page, "/expenses");
     await expect(
       page.getByRole("heading", { name: "Expenses", exact: true }),
     ).toBeVisible();
@@ -116,7 +111,7 @@ test.describe("Expenses", () => {
 
   test("created expense appears in list", async () => {
     if (!page.url().endsWith("/expenses")) {
-      await page.goto("/expenses");
+      await goReady(page, "/expenses");
     }
     // The expense should show the supplier name or description
     await expect(
@@ -129,7 +124,7 @@ test.describe("Expenses", () => {
   });
 
   test("recurring expenses page renders", async () => {
-    await page.goto("/recurring-expenses");
+    await goReady(page, "/recurring-expenses");
     await expect(
       page.getByRole("heading", { name: /Recurring Expenses/i }),
     ).toBeVisible();
@@ -139,7 +134,7 @@ test.describe("Expenses", () => {
   });
 
   test("expense categories management page renders", async () => {
-    await page.goto("/expenses/categories");
+    await goReady(page, "/expenses/categories");
     await expect(
       page.getByRole("heading", { name: /Categories/i }),
     ).toBeVisible();

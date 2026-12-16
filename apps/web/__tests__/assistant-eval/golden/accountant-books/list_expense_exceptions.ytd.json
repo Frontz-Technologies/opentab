@@ -1,0 +1,21 @@
+{
+  "tool": "list_expense_exceptions",
+  "fixture": "accountant-books",
+  "input": {
+    "period": "ytd"
+  },
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "counts": {
+      "byKind": {
+        "missing_receipt": 1,
+        "missing_category": 1,
+        "missing_vat": 1,
+        "received_missing_pdf": 0,
+        "open_flag": 1
+      },
+      "distinctExpenses": 4
+    }
+  }
+}

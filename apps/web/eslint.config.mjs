@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url);
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
+const realDateSelectors = require("./eslint-rules/real-date-selectors.cjs");
 
 // Modules on the strict-list get the boundary rule at error level.
 // Add a module here when its migration to the deep-module pattern lands.
@@ -20,8 +21,15 @@ const STRICT_LIB_MODULES = [
   "storage",
   "fx",
   "net-safety",
+  "ai-threads",
   "tool-catalogue",
   "documents",
+  "accountant-package",
+  "mailbox",
+  "mcp",
+  "document-fetch",
+  "dashboard-widgets",
+  "sequences",
 ];
 
 const eslintConfig = [
@@ -168,6 +176,72 @@ const eslintConfig = [
             },
           ],
         },
+      ],
+    },
+  },
+  // Widgets show what the tool catalogue returns; they never compute a figure
+  // from report queries themselves.
+  {
+    files: [
+      "components/dashboard/**/*.{ts,tsx}",
+      "lib/dashboard-widgets/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@/lib/reports",
+                "@/lib/reports/*",
+                "**/lib/reports",
+                "**/lib/reports/*",
+                "../reports",
+                "../reports/*",
+              ],
+              message:
+                "Dashboard widgets read tool-catalogue results; do not import report queries.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // A `mailbox:<id>` sync row counts only while its mailbox account exists, so
+  // a test that inserts one without the account silently checks
+  // `no_connectors`. Seed both with `seedMailboxSync` instead.
+  {
+    files: ["__tests__/**/*.{ts,tsx}"],
+    ignores: ["__tests__/helpers/mailbox-sync.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Property[key.name='connector'][value.type='TemplateLiteral'][value.quasis.0.value.raw=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'][value.type='Literal'][value.value=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'] > BinaryExpression[left.value=/^mailbox:/]",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        {
+          selector:
+            "Property[key.name='connector'] > CallExpression[callee.name='mailboxConnector']",
+          message:
+            "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
+        },
+        ...realDateSelectors,
       ],
     },
   },

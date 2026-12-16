@@ -4,6 +4,9 @@ import { expenses, expenseItems } from "@opentab/db/schema";
 export { expenses, expenseItems };
 
 export const expenseLineItemSchema = z.object({
+  // The stored line this one stands for, sent by the edit form. Client input:
+  // the update only honours ids of the expense's own lines.
+  id: z.string().max(64).optional(),
   sortOrder: z.coerce.number().int().min(0),
   name: z.string().min(1).max(255),
   description: z.string().optional().default(""),
@@ -43,7 +46,11 @@ export const expenseAttachmentInputSchema = z.object({
   fileHash: z.string().min(1).max(64),
 });
 
-export const updateExpenseSchema = createExpenseSchema;
+// A save without lines is valid when the stored expense has none either
+// (an imported one). The action checks that against the stored row.
+export const updateExpenseSchema = createExpenseSchema.extend({
+  items: z.array(expenseLineItemSchema),
+});
 
 export type ExpenseAttachmentInput = z.infer<
   typeof expenseAttachmentInputSchema

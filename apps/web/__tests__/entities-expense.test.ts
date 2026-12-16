@@ -33,8 +33,11 @@ describe("expense entity schemas", () => {
     expect(parsed.success).toBe(false);
   });
 
-  it("updateExpenseSchema matches createExpenseSchema behaviour", () => {
+  it("updateExpenseSchema matches createExpenseSchema, but allows no lines", () => {
     expect(updateExpenseSchema.safeParse(validExpense).success).toBe(true);
+    expect(
+      updateExpenseSchema.safeParse({ ...validExpense, items: [] }).success,
+    ).toBe(true);
   });
 
   it("expenseLineItemSchema rejects non-numeric unitPrice", () => {

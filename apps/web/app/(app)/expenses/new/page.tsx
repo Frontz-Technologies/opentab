@@ -9,7 +9,7 @@ import { getCountryProvider } from "@/lib/country";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { loadSeedFromSource } from "@/lib/expenses/seed-from-source";
 import { ExpenseForm } from "./expense-form";
-import { isReceiptExtractionEnabled } from "@/lib/actions/ai-settings";
+import { isReceiptExtractionEnabled } from "@/lib/ai/settings";
 
 const fromIdSchema = z.string().uuid();
 

@@ -21,10 +21,7 @@ vi.mock("@/lib/ai/encryption", () => ({
   decryptApiKey: () => "decrypted-db-key",
 }));
 
-import {
-  getAiSettingsSecret,
-  isAiChatEnabled,
-} from "@/lib/actions/ai-settings";
+import { getAiSettingsSecret, isAiChatEnabled } from "@/lib/ai/settings";
 
 const ENVS = [
   "OPENROUTER_API_KEY",

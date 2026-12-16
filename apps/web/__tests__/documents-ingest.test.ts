@@ -29,6 +29,12 @@ const { dbHolder, files, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -119,6 +125,31 @@ describe("ingestSourceRecord", () => {
           .where(and(eq(expenses.orgId, orgId), eq(expenses.source, "mydata")))
       ).length,
     ).toBe(1);
+  });
+
+  it("rejects a lone surrogate before storing a row or a file", async () => {
+    const rowsBefore = await dbHolder.current.select().from(inboundDocuments);
+    const filesBefore = files.size;
+
+    await expect(
+      ingestSourceRecord(
+        orgId,
+        sourceRecord({
+          externalRef: "MARK-BAD",
+          rawPayload: { note: "x\ud83d" },
+          file: {
+            buffer: Buffer.from("pdf"),
+            name: "a.pdf",
+            mimeType: "application/pdf",
+          },
+        }),
+      ),
+    ).rejects.toThrow();
+
+    expect(await dbHolder.current.select().from(inboundDocuments)).toHaveLength(
+      rowsBefore.length,
+    );
+    expect(files.size).toBe(filesBefore);
   });
 
   it("drafts a mydata expense for an unmatched received record", async () => {

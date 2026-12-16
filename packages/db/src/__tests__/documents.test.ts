@@ -90,6 +90,29 @@ describe("documents schema org isolation", () => {
     await teardown();
   });
 
+  it("inbound_document: source amount columns default to null and round-trip", async () => {
+    const [plain] = await db
+      .insert(inboundDocuments)
+      .values(inboundValues(orgBId, "REF-AMOUNTS-1"))
+      .returning();
+    expect(plain.sourceGrossAmount).toBeNull();
+    expect(plain.selfAssessedVat).toBeNull();
+    expect(plain.reviewReason).toBeNull();
+
+    const [row] = await db
+      .insert(inboundDocuments)
+      .values({
+        ...inboundValues(orgBId, "REF-AMOUNTS-2"),
+        sourceGrossAmount: "224.00",
+        selfAssessedVat: "24.00",
+        reviewReason: "totals_differ",
+      })
+      .returning();
+    expect(row.sourceGrossAmount).toBe("224.00");
+    expect(row.selfAssessedVat).toBe("24.00");
+    expect(row.reviewReason).toBe("totals_differ");
+  });
+
   it("inbound_document: scoped select and update isolate by org", async () => {
     await db.insert(inboundDocuments).values(inboundValues(orgAId, "REF-1"));
     const [rowB] = await db

@@ -34,6 +34,15 @@ export const INBOUND_DOCUMENT_STATUS = {
   CONFIRMED: 4,
 } as const;
 
+export const INBOUND_DOCUMENT_PDF_STATE = {
+  PENDING: "pending",
+  FETCHED: "fetched",
+  UNAVAILABLE: "unavailable",
+  BLOCKED: "blocked",
+  FAILED: "failed",
+  SKIPPED: "skipped",
+} as const;
+
 export const INBOUND_DOCUMENT_SOURCE = {
   MYDATA_RECEIVED: "mydata_received",
   MYDATA_TRANSMITTED: "mydata_transmitted",
@@ -45,6 +54,8 @@ export const INBOUND_DOCUMENT_LINK_METHOD = {
   VAT_NUMBER_AMOUNT: "vat_number_amount",
   NEW: "new",
   MANUAL: "manual",
+  /** A draft made by hand from an unread file: its amount is typed, so it stays editable. */
+  ENTERED: "entered",
 } as const;
 
 export const countryIntegrationCredentials = pgTable(
@@ -135,6 +146,24 @@ export const inboundDocuments = pgTable(
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     amount: numeric("amount", { precision: 12, scale: 2 }),
+    // Total as printed on the source record: display and audit, never matching.
+    // Null means not stated (mailbox rows keep their printed total in `amount`).
+    sourceGrossAmount: numeric("source_gross_amount", {
+      precision: 12,
+      scale: 2,
+    }),
+    // Self-assessed VAT as stated on the record, unsigned (the sign comes from
+    // `kind`), in the row's `currency`. Null means not stated on the record,
+    // not "no reverse charge": a zero-VAT 14.3/14.4 still self-assesses.
+
+    selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
+    // The VAT the document books (input or output by direction), unsigned,
+    // in `currency`. A link needs the expense's or invoice's VAT to match it. Null means
+    // not stated (only the total is compared), not zero.
+    bookedVat: numeric("booked_vat", { precision: 12, scale: 2 }),
+    // Why the record needs a person instead of a match; null when `amount`
+    // is comparable.
+    reviewReason: varchar("review_reason", { length: 40 }),
     currency: varchar("currency", { length: 3 }),
     issueDate: date("issue_date"),
     // MARK, or "<message-id>#<sha256>" for mailbox documents
@@ -155,6 +184,15 @@ export const inboundDocuments = pgTable(
     mimeType: varchar("mime_type", { length: 100 }),
     fileSize: integer("file_size"),
     fetchedAt: timestamp("fetched_at"),
+    // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
+    // Null state: no link, or not looked at yet.
+    pdfState: varchar("pdf_state", { length: 20 }),
+    pdfReason: varchar("pdf_reason", { length: 40 }),
+    pdfAttempts: integer("pdf_attempts").notNull().default(0),
+    pdfNextAttemptAt: timestamp("pdf_next_attempt_at"),
+    // sha256 of the link and the host only: the link itself can act as a token
+    pdfUrlHash: varchar("pdf_url_hash", { length: 64 }),
+    pdfHost: varchar("pdf_host", { length: 255 }),
     linkMethod: varchar("link_method", { length: 30 }),
     ignoreReason: text("ignore_reason"),
     status: integer("status")
@@ -166,6 +204,10 @@ export const inboundDocuments = pgTable(
     matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id, {
       onDelete: "set null",
     }),
+    matchedCreditNoteId: uuid("matched_credit_note_id").references(
+      () => creditNotes.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -181,6 +223,10 @@ export const inboundDocuments = pgTable(
     index("inbound_document_org_sha256_idx").on(
       table.orgId,
       table.contentSha256,
+    ),
+    index("inbound_document_pdf_state_idx").on(
+      table.pdfState,
+      table.pdfNextAttemptAt,
     ),
   ],
 );

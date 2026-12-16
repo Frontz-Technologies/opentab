@@ -24,6 +24,12 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -35,6 +41,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/documents";
+import { createFlag } from "@/lib/documents/create-flag";
 
 describe("document flags", () => {
   let teardown: () => Promise<void>;
@@ -156,8 +163,12 @@ describe("document flags", () => {
       taxRate: "0.00",
     });
 
-    expect(await confirmNoVat(orgId, expense.id)).toBe(true);
-    expect(await confirmNoVat(orgId, expense.id)).toBe(true);
+    expect(await confirmNoVat(orgId, expense.id)).toEqual({
+      kind: "confirmed",
+    });
+    expect(await confirmNoVat(orgId, expense.id)).toEqual({
+      kind: "confirmed",
+    });
 
     const flags = await dbHolder.current
       .select()
@@ -175,7 +186,39 @@ describe("document flags", () => {
   it("confirmNoVat refuses another org's expense", async () => {
     const expense = await seedExpense(dbHolder.current, orgId);
 
-    expect(await confirmNoVat(otherOrgId, expense.id)).toBe(false);
+    expect(await confirmNoVat(otherOrgId, expense.id)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("confirmNoVat adds one flag when called in parallel", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId, {
+      taxRate: "0.00",
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => confirmNoVat(orgId, expense.id)),
+    );
+
+    expect(results.every((r) => r.kind === "confirmed")).toBe(true);
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.expenseId, expense.id));
+    expect(flags).toHaveLength(1);
+  });
+
+  it("confirmNoVat refuses an expense that has VAT and adds no flag", async () => {
+    const expense = await seedExpense(dbHolder.current, orgId);
+
+    expect(await confirmNoVat(orgId, expense.id)).toEqual({
+      kind: "unsupported",
+    });
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.expenseId, expense.id));
+    expect(flags).toHaveLength(0);
   });
 
   it("use_source is unsupported when the source currency differs", async () => {
@@ -221,7 +264,7 @@ describe("document flags", () => {
       expect(await resolveFlag(orgId, id, "keep")).toEqual({
         kind: "not_found",
       });
-      expect(await confirmNoVat(orgId, id)).toBe(false);
+      expect(await confirmNoVat(orgId, id)).toEqual({ kind: "not_found" });
     }
   });
 
@@ -328,5 +371,27 @@ describe("document flags", () => {
       .where(eq(documentFlags.id, flag.id));
     expect(after.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+  });
+
+  it("createFlag returns the existing flag for the same source row and kind, open or dismissed", async () => {
+    const { expense, outcome, flagId } = await mismatch(orgId, "F10");
+    const doc = { id: outcome.inboundDocumentId, amount: "150.00" };
+    const target = { type: "expense" as const, id: expense.id };
+
+    expect(
+      await createFlag(orgId, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, target, doc),
+    ).toBe(flagId);
+
+    await resolveFlag(orgId, flagId, "dismiss");
+
+    expect(
+      await createFlag(orgId, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, target, doc),
+    ).toBe(flagId);
+
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, outcome.inboundDocumentId));
+    expect(flags).toHaveLength(1);
   });
 });

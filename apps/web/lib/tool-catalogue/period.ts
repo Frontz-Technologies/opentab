@@ -57,7 +57,7 @@ function parseIso(value: string): [number, number, number] {
   return [y, mo, d];
 }
 
-function yearEarlier(value: string): string {
+export function yearEarlier(value: string): string {
   const [y, m, d] = parseIso(value);
   return iso(y - 1, m, Math.min(d, daysIn(y - 1, m)));
 }

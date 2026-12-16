@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ReviewCard } from "./review-card";
 import { formatCard } from "@/lib/import/preview-formatter";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 interface ReviewListProps {
   entityKey: string;
@@ -24,6 +25,7 @@ export function ReviewList({
   onToggleSkip,
 }: ReviewListProps) {
   const t = useTranslations("import");
+  const numberFormat = useNumberFormat();
   const [visible, setVisible] = useState(INITIAL_VISIBLE);
   const ready = rows.length - skipped.size;
   return (
@@ -45,7 +47,7 @@ export function ReviewList({
             <ReviewCard
               key={rowNumber}
               rowNumber={rowNumber}
-              card={formatCard(entityKey, mapped)}
+              card={formatCard(entityKey, mapped, numberFormat)}
               rawRow={row}
               skipped={skipped.has(rowNumber)}
               onToggleSkip={() => onToggleSkip(rowNumber)}

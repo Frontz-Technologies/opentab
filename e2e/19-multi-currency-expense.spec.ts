@@ -1,7 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
-  registerTestUser,
-  loginTestUser,
   createContact,
   fillLineItem,
   pickSupplier,
@@ -39,7 +38,7 @@ import {
 // hint will not appear and the save will surface the
 // "rate-unavailable" toast — the test asserts the rate hint to fail
 // loudly in that environment rather than producing a false green.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Multi-currency expense happy path", () => {
   let page: Page;
@@ -47,11 +46,7 @@ test.describe("Multi-currency expense happy path", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     // Seed a supplier contact (required for expense creation in this
     // app's UX — the supplier select is mandatory unless free-text
@@ -69,7 +64,7 @@ test.describe("Multi-currency expense happy path", () => {
   });
 
   test("USD expense in EUR-base org snapshots ECB rate and shows base equivalent", async () => {
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
 
     // 1. Open the currency Combobox (rendered by CurrencyCombobox →
     //    Combobox → PopoverTrigger that renders a Button with
@@ -151,7 +146,7 @@ test.describe("Multi-currency expense happy path", () => {
 
   test("expense detail page persists the snapshot rate across reloads", async () => {
     test.skip(!expenseDetailUrl, "previous test did not capture a detail URL");
-    await page.goto(expenseDetailUrl!);
+    await goReady(page, expenseDetailUrl!);
     // Re-rendering from the persisted exchange_rate column (not from
     // a fresh getFxRate call) — proves the snapshot was committed at
     // save time rather than re-derived per request.

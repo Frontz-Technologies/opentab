@@ -7,10 +7,16 @@
 // won't resolve under the edge-runtime bundle. Validation logic is
 // trivial, duplicating it here keeps the boot path zero-cost.
 //
+// OpenTelemetry is registered for trace context only: Next opens one root
+// span per request and the logger reads its trace id. No exporter is set, so
+// nothing leaves the process. Sentry must not set up its own provider on top
+// (see lib/sentry/trace-options.ts), or two providers would fight.
+//
 // Sentry init is skipped if SENTRY_DSN is unset.
 
 import { beforeSend } from "./lib/sentry/before-send";
 import { isInsecureAppUrl } from "./lib/insecure-app-url";
+import { sentryTraceOptions } from "./lib/sentry/trace-options";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -22,15 +28,32 @@ export async function register() {
       throw new Error("ENCRYPTION_KEY must be a 32-byte hex string (64 chars)");
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    // Exits on a bad allowlist or an override that is not listed. Dynamic
+    // import keeps node:dns out of the edge bundle.
+    const { checkOutboundConfigOrExit } = await import("./lib/net-safety");
+    checkOutboundConfigOrExit();
+
+    const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
     if (isInsecureAppUrl(appUrl)) {
       console.warn(
-        `[security] NEXT_PUBLIC_APP_URL is ${appUrl}: plain HTTP on a ` +
+        `[security] OpenTab is configured for ${appUrl}: plain HTTP on a ` +
           "non-localhost host. Passwords, session cookies and tax-authority " +
           "keys cross the network unencrypted. Serve OpenTab over HTTPS " +
-          "through a reverse proxy (see README, 'HTTPS').",
+          "through a reverse proxy (see docs/self-hosting.md).",
       );
     }
+
+    // Dynamic import keeps the OpenTelemetry SDK out of the edge bundle.
+    // `spanProcessors: []` also drops the default Vercel and env-driven
+    // OTLP exporters.
+    const { registerOTel } = await import("@vercel/otel");
+    registerOTel({ serviceName: "opentab-web", spanProcessors: [] });
+
+    // The trace id comes from the middleware only: drop the caller's trace
+    // headers before Sentry or Next read them.
+    const { stripInboundTraceHeaders } =
+      await import("./lib/logging/inbound-trace");
+    stripInboundTraceHeaders();
 
     if (process.env.DEMO_SAMPLE_DATA_ENABLED === "true") {
       console.info(
@@ -44,13 +67,16 @@ export async function register() {
 
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const Sentry = await import("@sentry/nextjs");
+    // Init after stripInboundTraceHeaders() above: Sentry reads request
+    // headers through the same hook.
+    const { withTraceTag } = await import("./lib/sentry/trace-tag");
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
+      ...sentryTraceOptions,
       debug: false,
-      beforeSend,
-      _experiments: { enableLogs: true },
+      beforeSend: (event, hint) => beforeSend(withTraceTag(event), hint),
     });
   }
 
@@ -61,7 +87,6 @@ export async function register() {
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
       beforeSend,
-      _experiments: { enableLogs: true },
     });
   }
 }

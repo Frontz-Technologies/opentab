@@ -8,6 +8,7 @@
 // Kept testable by avoiding any direct dependency on the SDK.
 
 import type { ErrorEvent, EventHint } from "@sentry/nextjs";
+import { scrubShareEventUrls } from "./scrub-share-url";
 
 // Path-prefix matches. We compare against the URL's PATHNAME (parsed
 // out below), not the raw URL string, so a path like "/foo/api/healthz"
@@ -55,5 +56,6 @@ export function beforeSend(
     return null;
   }
 
-  return event;
+  // The accountant share link holds a secret token in its path.
+  return scrubShareEventUrls(event);
 }

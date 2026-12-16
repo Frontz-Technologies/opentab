@@ -43,7 +43,7 @@ describe("invoices importer descriptor", () => {
       } as never,
       "org-1",
     );
-    expect(k).toEqual(["org-1", "nonum", "acme co", "2026-04-26", "100.00"]);
+    expect(k).toEqual(["org-1", "nonum", "acme co", "2026-04-26", "100"]);
   });
 });
 

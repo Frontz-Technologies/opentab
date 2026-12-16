@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -8,11 +8,8 @@ test.describe("Reports", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
+    await goReady(page, "/dashboard");
     // Expand the sidebar so nav-link labels enter the accessible-name
     // tree; the first test clicks the Reports link via `getByRole`.
     // Same pattern used in 04-navigation.spec.ts.
@@ -26,7 +23,7 @@ test.describe("Reports", () => {
   });
 
   test("reports page is accessible via sidebar", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     const sidebar = page.locator('[data-slot="sidebar"]');
     await expect(sidebar.getByRole("link", { name: /Reports/ })).toBeVisible();
     await sidebar.getByRole("link", { name: /Reports/ }).click();
@@ -36,7 +33,7 @@ test.describe("Reports", () => {
   test("reports landing redirects to the P&L report", async () => {
     // /reports has no index page any more: it redirects to /reports/pnl and
     // the report tab strip links between the reports.
-    await page.goto("/reports");
+    await goReady(page, "/reports");
     await page.waitForURL("**/reports/pnl");
     await expect(
       page.getByRole("heading", { name: "Profit & Loss", level: 1 }),
@@ -48,7 +45,7 @@ test.describe("Reports", () => {
   });
 
   test("P&L report page loads", async () => {
-    await page.goto("/reports/pnl");
+    await goReady(page, "/reports/pnl");
     // PnlClient renders a DateRangePicker (button trigger) and presets.
     await expect(
       page.getByRole("button", { name: /date range/i }).first(),
@@ -72,7 +69,7 @@ test.describe("Reports", () => {
   });
 
   test("VAT report page loads (or redirects if not GR org)", async () => {
-    await page.goto("/reports/vat");
+    await goReady(page, "/reports/vat");
     // For non-GR orgs, this will redirect back to /reports
     // For GR orgs, it shows the VAT report with date inputs
     const url = page.url();
@@ -93,7 +90,7 @@ test.describe("Reports", () => {
   });
 
   test("tax projection page loads (or redirects if not GR org)", async () => {
-    await page.goto("/reports/tax-projection");
+    await goReady(page, "/reports/tax-projection");
     const url = page.url();
     if (url.includes("/reports/tax-projection")) {
       // GR org — page renders
@@ -109,7 +106,7 @@ test.describe("Reports", () => {
 
   test("Reports tab strip does not wrap labels on a 360px viewport", async () => {
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto("/reports/pnl");
+    await goReady(page, "/reports/pnl");
 
     const tabs = page.locator("a, button").filter({
       hasText:
@@ -129,7 +126,7 @@ test.describe("Reports", () => {
 
   test('active Reports tab carries aria-current="page"', async () => {
     await page.setViewportSize({ width: 1200, height: 800 });
-    await page.goto("/reports/pnl");
+    await goReady(page, "/reports/pnl");
     // The active link in the Reports tab strip is the one with
     // aria-current="page". AnimatedFilterBar in link mode sets this on
     // the active item only, so exactly one match should exist.

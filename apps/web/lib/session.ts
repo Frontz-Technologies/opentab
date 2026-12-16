@@ -1,8 +1,16 @@
 import { headers } from "next/headers";
 import { auth } from "./auth-server";
-import { orgMemberships, organisations } from "@opentab/db/schema";
+import {
+  orgMemberships,
+  organisations,
+  userPreferences,
+} from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
+import { parseTaxSettings } from "./reports/tax/settings";
+import type { OrgTaxSettings } from "./reports/tax/types";
+
+const LOCALES = ["en", "el", "es"];
 
 export type SessionContext = {
   user: { id: string; name: string; email: string; locale: string };
@@ -24,6 +32,15 @@ export type SessionContext = {
     email: string | null;
     setupCompletedSteps: string[];
     isDemo: boolean;
+    /** null = not set; reports detect it. */
+    vatRegistered: boolean | null;
+    /** How often the business files VAT; null = not set. */
+    vatPeriod: "monthly" | "quarterly" | null;
+    /** Stored tax profile keys; each is undefined when not set. */
+    taxProfile: Pick<
+      OrgTaxSettings,
+      "entityType" | "efkaCategory" | "isFirstYear"
+    >;
   };
   role: "owner" | "admin" | "member" | "accountant";
 };
@@ -35,13 +52,19 @@ export async function getSession(): Promise<SessionContext | null> {
 
   if (!session?.user) return null;
 
-  const [membership] = await db
-    .select()
+  // The language is a stored preference, not a Better Auth user field.
+  const [row] = await db
+    .select({ membership: orgMemberships, locale: userPreferences.locale })
     .from(orgMemberships)
+    .leftJoin(
+      userPreferences,
+      eq(userPreferences.userId, orgMemberships.userId),
+    )
     .where(eq(orgMemberships.userId, session.user.id))
     .limit(1);
 
-  if (!membership) return null;
+  if (!row) return null;
+  const { membership } = row;
 
   const [org] = await db
     .select()
@@ -51,12 +74,14 @@ export async function getSession(): Promise<SessionContext | null> {
 
   if (!org) return null;
 
+  const taxSettings = parseTaxSettings(org.taxSettings);
+
   return {
     user: {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
-      locale: (session.user as any).locale || "en",
+      locale: row.locale && LOCALES.includes(row.locale) ? row.locale : "en",
     },
     org: {
       id: org.id,
@@ -76,6 +101,13 @@ export async function getSession(): Promise<SessionContext | null> {
       email: org.email ?? null,
       setupCompletedSteps: (org.setupCompletedSteps as string[]) || [],
       isDemo: org.isDemo,
+      vatRegistered: org.vatRegistered ?? null,
+      vatPeriod: taxSettings.vatPeriod ?? null,
+      taxProfile: {
+        entityType: taxSettings.entityType,
+        efkaCategory: taxSettings.efkaCategory,
+        isFirstYear: taxSettings.isFirstYear,
+      },
     },
     role: membership.role as SessionContext["role"],
   };

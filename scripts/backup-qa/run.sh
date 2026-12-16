@@ -12,7 +12,7 @@ BACKUP_AGE_PUBLIC_KEY=$(age-keygen -y "$scratch/identity")
 export RESTIC_PASSWORD_FILE="$scratch/restic-password"
 printf 'disposable repository password\n' >"$RESTIC_PASSWORD_FILE"
 export UPLOADS_DIR="$scratch/source"
-attachment=$(pnpm exec tsx backup-test/records.ts seed "$UPLOADS_DIR" | tail -n 1)
+attachment=$(pnpm exec tsx --conditions=react-server backup-test/records.ts seed "$UPLOADS_DIR" | tail -n 1)
 test -s "$UPLOADS_DIR/$attachment"
 printf 'synthetic secret that must not be backed up\n' >"$UPLOADS_DIR/.env"
 
@@ -115,7 +115,7 @@ expect_failure() {
     echo "An env file entered the backup" >&2
     exit 1
   fi
-  DATABASE_URL="$BACKUP_RESTORE_DATABASE_URL" pnpm exec tsx backup-test/records.ts check
+  DATABASE_URL="$BACKUP_RESTORE_DATABASE_URL" pnpm exec tsx --conditions=react-server backup-test/records.ts check
   mkdir "$scratch/no-replace"
   BACKUP_RESTORE_UPLOADS_DIR="$scratch/no-replace" \
     expect_failure "Creating a fresh recovery database" recover restore
@@ -177,7 +177,7 @@ expect_failure() {
   recover restore
   rclone copyto "test:recovered-bucket/$attachment" "$scratch/receipt-from-s3"
   cmp "$UPLOADS_DIR/$attachment" "$scratch/receipt-from-s3"
-  DATABASE_URL="$BACKUP_RESTORE_DATABASE_URL" pnpm exec tsx backup-test/records.ts check
+  DATABASE_URL="$BACKUP_RESTORE_DATABASE_URL" pnpm exec tsx --conditions=react-server backup-test/records.ts check
   before=$(restic snapshots --json --tag opentab-complete-v1)
   rclone deletefile "test:source-bucket/$attachment"
   expect_failure "Backup failed:" backup
@@ -254,7 +254,7 @@ expect_failure() {
   recover retention-preview
   test "$before" = "$(snapshot_ids)"
   other=$(snapshot_ids --host another-set)
-  pnpm exec tsx backup-test/records.ts prune
+  pnpm exec tsx --conditions=react-server backup-test/records.ts prune
   test "$other" = "$(snapshot_ids --host another-set)"
   retained=$(restic snapshots --json --host "$BACKUP_SET")
   printf '%s\n' "$retained" | grep -qF '2020-01-02T'

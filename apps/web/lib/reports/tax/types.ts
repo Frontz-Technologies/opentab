@@ -1,4 +1,4 @@
-export type EntityType = "freelancer" | "ike" | "epe" | "ae";
+export type EntityType = "freelancer" | "oe" | "ee" | "ike" | "epe" | "ae";
 
 export interface TaxProjectionInput {
   annualRevenue: number;
@@ -6,7 +6,13 @@ export interface TaxProjectionInput {
   entityType: EntityType;
   birthDate?: string;
   efkaCategory: number;
+  /**
+   * Freelancer: first year of business. Company: new entity in its first
+   * three financial years (art. 71 par. 3 ν. 4172/2013), not a conversion or merger.
+   */
   isFirstYear: boolean;
+  /** Tax year the figures are for. Defaults to the latest rules year (2026). */
+  taxYear?: number;
 }
 
 export interface BracketBreakdown {
@@ -32,4 +38,6 @@ export interface OrgTaxSettings {
   efkaCategory?: number;
   ownerBirthDate?: string;
   isFirstYear?: boolean;
+  /** How often the business files its VAT return. */
+  vatPeriod?: "monthly" | "quarterly";
 }

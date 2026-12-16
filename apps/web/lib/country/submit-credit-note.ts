@@ -134,6 +134,23 @@ export async function submitCreditNoteThroughPlugins(
     return [{ kind: "unknown", ok: false, error: "Credit note not found" }];
   }
 
+  // A credit note received from another system was never issued by this org:
+  // nothing of it goes to the tax authority.
+  if (cn.origin === "external") {
+    log.warn("submit-cn: refusing external credit note", {
+      creditNoteId,
+      orgId: orgCtx.id,
+    });
+    return [
+      {
+        kind: "unknown",
+        ok: false,
+        errorCode: "EXTERNAL_CREDIT_NOTE",
+        error: "External credit notes cannot be submitted",
+      },
+    ];
+  }
+
   // Scope the parent-invoice lookup by orgId. cn.invoiceId is a
   // foreign-key field that the create/update flow does not validate
   // as same-org (the schema accepts any UUID). Without the orgId

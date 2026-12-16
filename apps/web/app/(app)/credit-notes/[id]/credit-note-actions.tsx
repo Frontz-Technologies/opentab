@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { CreditNote } from "@opentab/db/schema";
 import { CREDIT_NOTE_STATUS } from "@opentab/db/schema";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   publishCreditNote,
@@ -12,14 +13,19 @@ import {
   cancelCreditNote,
   deleteCreditNote,
 } from "../actions";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { creditRefusalMessage } from "../credit-refusal";
 
 export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
   const t = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   function handleAction(
-    action: (id: string) => Promise<{ success: boolean; error?: string }>,
+    action: (
+      id: string,
+    ) => Promise<{ success: boolean; error?: string; remaining?: string }>,
     confirmMessage: string,
     redirectTo?: string,
   ) {
@@ -27,11 +33,44 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
     startTransition(async () => {
       const result = await action(creditNote.id);
       if (result.success && redirectTo) router.push(redirectTo);
+      const refusal = result.success
+        ? null
+        : creditRefusalMessage(
+            t,
+            result.error,
+            creditNote.currencyCode,
+            numberFormat,
+            result.remaining,
+          );
+      if (refusal) toast.error(refusal);
     });
   }
 
+  // A copy of a document issued elsewhere: nothing here changes or prints it.
+  if (creditNote.origin === "external") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-on-surface-variant">
+          {t("importedReadOnly")}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            window.open(
+              `/api/credit-notes/${creditNote.id}/activity.csv`,
+              "_blank",
+            )
+          }
+        >
+          {t("downloadActivityCsv")}
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       {creditNote.status === CREDIT_NOTE_STATUS.DRAFT && (
         <>
           <Button

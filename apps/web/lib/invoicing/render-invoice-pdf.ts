@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { invoices, invoiceItems, organisations } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
+import { isExternalInvoice } from "./assert-not-external";
 import { generatePdfFromHtml } from "./pdf";
 import { collectPdfFooterBlocks } from "./pdf-footer-blocks";
 import { renderInvoicePdfHtml } from "@/components/invoicing/invoice-pdf-template";
@@ -20,7 +21,8 @@ export interface RenderedPdf {
 
 /**
  * Renders an invoice PDF. Returns null when the invoice does not exist in
- * the org. Throws when rendering fails.
+ * the org, or is external (a read-only copy of a document issued elsewhere).
+ * Throws when rendering fails.
  */
 export async function renderInvoicePdf(
   orgId: string,
@@ -40,6 +42,9 @@ export async function renderInvoicePdf(
   ]);
 
   if (!invoice) return null;
+  // A PDF in this app's layout would look like a second legal document for
+  // something issued elsewhere.
+  if (isExternalInvoice(invoice)) return null;
 
   const provider = getCountryProvider(org.countryCode);
   const pdfBlocks = { footer: await collectPdfFooterBlocks(invoice, provider) };

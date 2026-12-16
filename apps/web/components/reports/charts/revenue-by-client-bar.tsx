@@ -9,14 +9,15 @@ import {
   Tooltip,
 } from "recharts";
 import { useChartTheme } from "@/hooks/use-chart-theme";
+import { formatPercent } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { useChartMoney } from "./use-chart-money";
 
 interface ClientData {
   displayName: string;
   total: number;
-}
-
-function formatCurrency(value: number): string {
-  return `\u20AC${value.toLocaleString("en", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  /** Percent of the revenue of the clients with positive net revenue; null when none. */
+  share: number | null;
 }
 
 function truncate(s: string, max: number): string {
@@ -26,9 +27,11 @@ function truncate(s: string, max: number): string {
 function CustomTooltip({
   active,
   payload,
+  formatCurrency,
 }: {
   active?: boolean;
   payload?: Array<{ payload: ClientData }>;
+  formatCurrency: (n: number) => string;
 }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
@@ -42,11 +45,18 @@ function CustomTooltip({
   );
 }
 
-export function RevenueByClientBar({ data }: { data: ClientData[] }) {
+export function RevenueByClientBar({
+  data,
+  currency,
+}: {
+  data: ClientData[];
+  currency: string;
+}) {
   const theme = useChartTheme();
+  const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
+  const numberFormat = useNumberFormat();
   if (!data.length) return null;
   const height = Math.max(200, data.length * 40);
-  const sum = data.reduce((acc, d) => acc + d.total, 0);
   // Chart + legend row below — mirrors the ExpenseCategoryDonut layout
   // so the two dashboard cards line up visually rather than leaving
   // empty space under this one.
@@ -56,7 +66,7 @@ export function RevenueByClientBar({ data }: { data: ClientData[] }) {
         <BarChart data={data} layout="vertical" margin={{ left: 10 }}>
           <XAxis
             type="number"
-            tickFormatter={formatCurrency}
+            tickFormatter={formatAxis}
             tick={{ fill: theme.tickText, fontSize: 12 }}
             axisLine={false}
             tickLine={false}
@@ -70,7 +80,9 @@ export function RevenueByClientBar({ data }: { data: ClientData[] }) {
             axisLine={false}
             tickLine={false}
           />
-          <Tooltip content={<CustomTooltip />} />
+          <Tooltip
+            content={<CustomTooltip formatCurrency={formatCurrency} />}
+          />
           <Bar dataKey="total" fill={theme.primary} radius={[0, 4, 4, 0]} />
         </BarChart>
       </ResponsiveContainer>
@@ -78,7 +90,7 @@ export function RevenueByClientBar({ data }: { data: ClientData[] }) {
         {[...data]
           .sort((a, b) => b.total - a.total)
           .map((d) => {
-            const pct = sum > 0 ? Math.round((d.total / sum) * 1000) / 10 : 0;
+            const pct = d.share;
             return (
               <div key={d.displayName} className="flex items-center gap-1.5">
                 <span
@@ -86,7 +98,10 @@ export function RevenueByClientBar({ data }: { data: ClientData[] }) {
                   style={{ backgroundColor: theme.primary }}
                 />
                 <span className="text-xs text-on-surface-variant">
-                  {d.displayName} {formatCurrency(d.total)} ({pct}%)
+                  {d.displayName} {formatCurrency(d.total)}
+                  {pct !== null
+                    ? ` (${formatPercent(pct, numberFormat)}%)`
+                    : null}
                 </span>
               </div>
             );

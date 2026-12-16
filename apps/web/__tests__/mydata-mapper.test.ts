@@ -59,9 +59,9 @@ describe("toSourceRecord", () => {
       counterpartyName: null,
       kind: "invoice",
     });
-    // Gross is after withholding; the breakdown stays in rawPayload.
+    // The amount is gross + withheld (what the document cost); the breakdown stays in rawPayload.
     const w = toSourceRecord(withheld, "transmitted");
-    expect(w.amount).toBe("1040.00");
+    expect(w.amount).toBe("1240.00");
     expect(w.rawPayload.invoiceSummary.totalWithheldAmount).toBe("200.00");
   });
 

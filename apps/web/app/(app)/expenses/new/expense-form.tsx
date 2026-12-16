@@ -41,6 +41,11 @@ import {
   discardPreview,
   exitFieldPreview,
   exitItemPreview,
+  emptyReceiptOrigin,
+  recordReceiptOrigin,
+  recordVatMatch,
+  releaseSupplierPreview,
+  removeReceiptValues,
   type PreviewableFieldName,
   type Snapshot,
 } from "@/lib/expenses/extraction-preview-state";
@@ -57,6 +62,7 @@ import {
 import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
+import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-create-dialog";
 
 type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
@@ -66,14 +72,29 @@ type FieldErrors = Record<string, string[] | undefined>;
 const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
 type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
 
+/** Codes of a refused receipt file: the same texts as on a saved expense. */
+const FILE_ERROR_CODES = [
+  "empty",
+  "tooLarge",
+  "type",
+  "usedElsewhere",
+  "forbidden",
+] as const;
+type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
+const isFileError = (code: unknown): code is FileErrorCode =>
+  (FILE_ERROR_CODES as readonly unknown[]).includes(code);
+
 function formatExpenseError(
   error: FieldErrors | string | undefined,
-  t: (key: KnownErrorKey) => string,
+  t: (key: KnownErrorKey | `fileError.${FileErrorCode}`) => string,
 ): string {
-  if (typeof error === "string") return error;
+  if (typeof error === "string") {
+    return isFileError(error) ? t(`fileError.${error}`) : error;
+  }
   if (error) {
     for (const messages of Object.values(error)) {
       const first = messages?.[0];
+      if (isFileError(first)) return t(`fileError.${first}`);
       if (first && (KNOWN_ERROR_KEYS as readonly string[]).includes(first)) {
         return t(first as KnownErrorKey);
       }
@@ -119,6 +140,10 @@ export function ExpenseForm({
   const [expenseDate, setExpenseDate] = useState(
     new Date().toISOString().split("T")[0],
   );
+  // Date and currency start with a value, so only a change by the user
+  // marks them as typed; a receipt read leaves those alone.
+  const [dateTouched, setDateTouched] = useState(false);
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [paymentDate, setPaymentDate] = useState("");
   const [currencyCode, setCurrencyCode] = useState(
     seed?.currencyCode ?? defaultCurrency,
@@ -147,12 +172,44 @@ export function ExpenseForm({
   const [preExtractionSnapshot, setPreExtractionSnapshot] = useState<Snapshot>(
     {},
   );
+  // Values that came from the attached receipt and that the user has not
+  // changed since. Outlives Apply, so removing the file can undo them.
+  const [receiptOrigin, setReceiptOrigin] = useState(emptyReceiptOrigin);
   const [isUploading, setIsUploading] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tCommon = useTranslations("common");
 
   const selectedContact = contacts.find((c) => c.id === contactId);
+
+  // The read takes seconds; applyAutofill runs after it from the render in
+  // which the file was picked. Read the form as it is now, not as it was.
+  const latestForm = useRef({
+    contactId,
+    supplierName,
+    supplierVat,
+    expenseDate,
+    currencyCode,
+    description,
+    categoryId,
+    items,
+    dateTouched,
+    currencyTouched,
+  });
+  useEffect(() => {
+    latestForm.current = {
+      contactId,
+      supplierName,
+      supplierVat,
+      expenseDate,
+      currencyCode,
+      description,
+      categoryId,
+      items,
+      dateTouched,
+      currencyTouched,
+    };
+  });
 
   // Auto-promote to a matching contact when the VAT field exactly
   // matches one we've already saved. Runs both for typed VAT and for
@@ -173,6 +230,20 @@ export function ExpenseForm({
       if (cancelled) return;
       setVatMatchChecked(trimmed);
       if (match) {
+        const before = latestForm.current;
+        setReceiptOrigin((o) =>
+          recordVatMatch(o, {
+            before: {
+              supplierName: before.supplierName,
+              supplierVat: before.supplierVat,
+            },
+            match: {
+              contactId: match.id,
+              supplierName: match.displayName ?? "",
+              supplierVat: match.vatNumber ?? "",
+            },
+          }),
+        );
         setContactId(match.id);
         setSupplierName(match.displayName ?? "");
         setSupplierVat(match.vatNumber ?? "");
@@ -232,9 +303,10 @@ export function ExpenseForm({
   function applyAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
     if (!data) return;
+    const cur = latestForm.current;
 
     const builtItems =
-      items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
+      cur.items.length === 0 && (data.lineItems.length > 0 || data.totalAmount)
         ? buildAutofilledLineItems({
             lineItems: data.lineItems,
             totalAmount: data.totalAmount,
@@ -246,14 +318,14 @@ export function ExpenseForm({
 
     const accepted = acceptExtractionPreview({
       state: {
-        contactId,
-        supplierName,
-        supplierVat,
-        expenseDate,
-        currencyCode,
-        description,
-        categoryId,
-        items,
+        contactId: cur.contactId,
+        supplierName: cur.supplierName,
+        supplierVat: cur.supplierVat,
+        expenseDate: cur.expenseDate,
+        currencyCode: cur.currencyCode,
+        description: cur.description,
+        categoryId: cur.categoryId,
+        items: cur.items,
       },
       defaultCurrency,
       defaultTaxRate,
@@ -261,6 +333,7 @@ export function ExpenseForm({
       supplierMatch: result.supplierMatch ?? null,
       data,
       builtItems,
+      userSet: { date: cur.dateTouched, currency: cur.currencyTouched },
     });
 
     setContactId(accepted.nextState.contactId);
@@ -275,6 +348,7 @@ export function ExpenseForm({
     setPreviewFields(accepted.previewFields);
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
+    setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
   }
 
   function handleApplyPanel() {
@@ -314,6 +388,32 @@ export function ExpenseForm({
     setShowAutofillPrompt(false);
   }
 
+  // Supplier name, VAT and contact are one unit: once the user gives one a
+  // value, the receipt's other two leave the preview and revert. `null`: a
+  // contact was picked or cleared, so all three leave the preview.
+  function handleSupplierEdit(edited: "supplierName" | "supplierVat" | null) {
+    const result = releaseSupplierPreview({
+      state: {
+        contactId,
+        supplierName,
+        supplierVat,
+        expenseDate,
+        currencyCode,
+        description,
+        categoryId,
+        items,
+      },
+      edited,
+      previewFields,
+      snapshot: preExtractionSnapshot,
+    });
+    setContactId(result.nextState.contactId);
+    setSupplierName(result.nextState.supplierName);
+    setSupplierVat(result.nextState.supplierVat);
+    setPreviewFields(result.previewFields);
+    setPreExtractionSnapshot(result.snapshot);
+  }
+
   function handleExitFieldPreview(name: PreviewableFieldName) {
     if (!previewFields.has(name)) return;
     const result = exitFieldPreview({
@@ -339,8 +439,13 @@ export function ExpenseForm({
   }
 
   async function handleReceiptUpload(file: File) {
-    setIsUploading(true);
     setError(null);
+    // Refuse here too: a file the server will not take is not worth sending.
+    if (file.size > MAX_RECEIPT_BYTES) {
+      setError(t("fileError.tooLarge"));
+      return;
+    }
+    setIsUploading(true);
     const formData = new FormData();
     formData.set("file", file);
     try {
@@ -357,7 +462,7 @@ export function ExpenseForm({
           setIsUploading(false);
           return;
         }
-        setError(result.error ?? "Upload failed");
+        setError(formatExpenseError(result.error ?? "Upload failed", t));
         setIsUploading(false);
         return;
       }
@@ -386,13 +491,39 @@ export function ExpenseForm({
         setShowNoDataNotice(true);
       }
     } catch {
-      setError("Failed to upload receipt");
+      setError(t("fileError.failed"));
     }
     setIsUploading(false);
   }
 
   async function handleRemoveAttachment() {
     if (uploadedFile) {
+      // Values from this receipt that the user did not change go with it.
+      const next = removeReceiptValues({
+        state: {
+          contactId,
+          supplierName,
+          supplierVat,
+          expenseDate,
+          currencyCode,
+          description,
+          categoryId,
+          items,
+        },
+        origin: receiptOrigin,
+      });
+      setContactId(next.contactId);
+      setSupplierName(next.supplierName);
+      setSupplierVat(next.supplierVat);
+      setExpenseDate(next.expenseDate);
+      setCurrencyCode(next.currencyCode);
+      setDescription(next.description);
+      setCategoryId(next.categoryId);
+      setItems(next.items);
+      setPreviewFields(new Set());
+      setPreviewLineItems(new Set());
+      setPreExtractionSnapshot({});
+      setReceiptOrigin(emptyReceiptOrigin());
       await cleanupTempAttachment(uploadedFile.filePath);
       setUploadedFile(null);
       setExtractResult(null);
@@ -461,13 +592,19 @@ export function ExpenseForm({
     setSupplierVat("");
     setCategoryId("");
     setExpenseDate(new Date().toISOString().split("T")[0]);
+    setDateTouched(false);
     setPaymentDate("");
     setCurrencyCode(defaultCurrency);
+    setCurrencyTouched(false);
     setUsesInclusiveTax(false);
     setSupplierInvoiceNumber("");
     setDescription("");
     setNotes("");
     setItems([]);
+    setPreviewFields(new Set());
+    setPreviewLineItems(new Set());
+    setPreExtractionSnapshot({});
+    setReceiptOrigin(emptyReceiptOrigin());
     setError(null);
     setUploadedFile(null);
     setExtractResult(null);
@@ -478,6 +615,7 @@ export function ExpenseForm({
   }
 
   function handleSubmit() {
+    if (isUploading) return;
     if (!categoryId) {
       setError(t("categoryRequired"));
       return;
@@ -515,6 +653,9 @@ export function ExpenseForm({
         const result = await createExpense(formData);
         if (result.success) {
           submittedRef.current = true;
+          if ("fileNotAttached" in result) {
+            toast.warning(t("fileNotAttached"));
+          }
           router.push("/expenses");
         } else {
           setError(formatExpenseError(result.error, t));
@@ -534,14 +675,17 @@ export function ExpenseForm({
       <UnsavedChangesGuard isDirty={isDirty} />
       <div className="bg-surface-container rounded-xl p-6">
         {!uploadedFile ? (
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                // Empty the input so choosing the same file after a failed
+                // read fires a change again.
+                e.target.value = "";
                 if (file) handleReceiptUpload(file);
               }}
             />
@@ -549,7 +693,7 @@ export function ExpenseForm({
               variant="outline"
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              disabled={isUploading || isPending}
             >
               {isUploading ? (
                 <Hourglass className="h-[18px] w-[18px] mr-1" />
@@ -621,12 +765,12 @@ export function ExpenseForm({
             )}
 
             {showAutofillPrompt && (
-              <div className="flex items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-primary/10 px-4 py-3">
                 <Sparkles className="h-5 w-5 text-primary" />
-                <span className="text-sm text-on-surface flex-1">
+                <span className="text-sm text-on-surface flex-1 min-w-48">
                   {t("autofillPrompt")}
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button size="sm" type="button" onClick={handleApplyPanel}>
                     {t("autofillApply")}
                   </Button>
@@ -687,7 +831,7 @@ export function ExpenseForm({
             <button
               type="button"
               onClick={() => {
-                handleExitFieldPreview("contactId");
+                handleSupplierEdit(null);
                 setContactId("");
                 setSupplierName("");
                 setSupplierVat("");
@@ -704,10 +848,11 @@ export function ExpenseForm({
               <SupplierCombobox
                 value={supplierName}
                 onChange={(v) => {
-                  handleExitFieldPreview("supplierName");
+                  handleSupplierEdit("supplierName");
                   setSupplierName(v);
                 }}
                 onSelect={(c) => {
+                  handleSupplierEdit(null);
                   setContactId(c.id);
                   setSupplierName(c.displayName);
                   setSupplierVat(c.vatNumber ?? "");
@@ -724,10 +869,9 @@ export function ExpenseForm({
                 <Input
                   value={supplierVat}
                   onChange={(e) => {
-                    handleExitFieldPreview("supplierVat");
+                    handleSupplierEdit("supplierVat");
                     setSupplierVat(e.target.value);
                   }}
-                  onFocus={() => handleExitFieldPreview("supplierVat")}
                   placeholder={tContacts("vatNumber")}
                   inputMode="text"
                 />
@@ -790,7 +934,7 @@ export function ExpenseForm({
         <h2 className="font-headline text-lg font-semibold text-on-surface">
           {t("details")}
         </h2>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("category")} <span className="text-tertiary">*</span>
@@ -847,6 +991,7 @@ export function ExpenseForm({
                 value={expenseDate ? parseISO(expenseDate) : undefined}
                 onChange={(d) => {
                   handleExitFieldPreview("expenseDate");
+                  setDateTouched(true);
                   setExpenseDate(d ? format(d, "yyyy-MM-dd") : "");
                 }}
                 ariaLabel={t("expenseDate")}
@@ -872,6 +1017,7 @@ export function ExpenseForm({
                 value={currencyCode as SupportedCurrencyCode}
                 onChange={(v) => {
                   handleExitFieldPreview("currencyCode");
+                  setCurrencyTouched(true);
                   setCurrencyCode(v);
                 }}
                 name="currencyCode"
@@ -975,8 +1121,13 @@ export function ExpenseForm({
         >
           {t("clearAll")}
         </Button>
-        <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? t("saving") : t("save")}
+        {/* Saving now would leave the file out and in the temp folder. */}
+        <Button
+          onClick={handleSubmit}
+          disabled={isPending || isUploading}
+          data-testid="expense-save"
+        >
+          {isPending ? t("saving") : isUploading ? t("uploading") : t("save")}
         </Button>
       </div>
 

@@ -1,0 +1,27 @@
+{
+  "tool": "search_documents",
+  "fixture": "accountant-books",
+  "input": {
+    "query": "papyros",
+    "from": "2026-03-15",
+    "to": "2026-03-15"
+  },
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "documents": [
+      {
+        "type": "expense",
+        "date": "2026-03-15",
+        "counterparty": "Papyros Stationery",
+        "amount": "999.00",
+        "currency": "EUR"
+      }
+    ],
+    "page": {
+      "limit": 20,
+      "hasMore": false,
+      "nextCursor": null
+    }
+  }
+}

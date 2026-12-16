@@ -1,0 +1,110 @@
+import type { FindSentResult } from "@/lib/country/types";
+import { createLogger } from "@/lib/logging";
+import type { MyDataConfig } from "../types";
+import { MydataInboundError } from "./errors";
+import { iteratePages } from "./request-docs";
+import type { RequestedDocPage } from "./types";
+
+const log = createLogger("mydata-find-sent");
+
+const MAX_PAGES = 10;
+/** After this long the check gives up rather than keep the user waiting. */
+const MAX_CHECK_MS = 2 * 60_000;
+
+/** What the invoice looked like when it was sent. */
+export interface ExpectedSent {
+  series: string;
+  aa: string;
+  /** `YYYY-MM-DD`. */
+  issueDate: string;
+  invoiceType: string;
+  issuerVatNumber: string;
+}
+
+/**
+ * Looks for the invoice in the pages read. Pure.
+ * `found`: a record with the same series, number, date, type and issuer VAT
+ * (the smallest MARK when several do). `not_found`: no record matches and
+ * every page was read without an unreadable record. Anything else, including
+ * the same number with another type, is `unknown`.
+ */
+export function matchSent(
+  pages: RequestedDocPage[],
+  expected: ExpectedSent,
+): FindSentResult {
+  let best: { mark: string; qrUrl?: string } | null = null;
+  let typeDiffers = false;
+
+  for (const page of pages) {
+    for (const inv of page.invoices) {
+      const h = inv.invoiceHeader;
+      if (
+        h.series !== expected.series ||
+        h.aa !== expected.aa ||
+        h.issueDate !== expected.issueDate
+      ) {
+        continue;
+      }
+      if (inv.issuer && inv.issuer.vatNumber !== expected.issuerVatNumber) {
+        continue;
+      }
+      if (h.invoiceType !== expected.invoiceType) {
+        typeDiffers = true;
+        continue;
+      }
+      if (best === null || BigInt(inv.mark) < BigInt(best.mark)) {
+        best = { mark: inv.mark, qrUrl: inv.qrCodeUrl };
+      }
+    }
+  }
+
+  if (best) {
+    return {
+      state: "found",
+      externalId: best.mark,
+      ...(best.qrUrl ? { qrUrl: best.qrUrl } : {}),
+    };
+  }
+  const last = pages[pages.length - 1];
+  const incomplete =
+    !last ||
+    last.continuation !== null ||
+    pages.some((p) => p.rejected.some((r) => r.list === "invoices"));
+  return typeDiffers || incomplete
+    ? { state: "unknown" }
+    : { state: "not_found" };
+}
+
+/** Asks myDATA for the invoices sent on the issue date and matches them. */
+export async function findSentInvoice(
+  config: MyDataConfig,
+  expected: ExpectedSent,
+  now: () => number = Date.now,
+): Promise<FindSentResult> {
+  const started = now();
+  const pages: RequestedDocPage[] = [];
+  try {
+    const query = {
+      mark: "0",
+      dateFrom: expected.issueDate,
+      dateTo: expected.issueDate,
+    };
+    for await (const page of iteratePages(
+      config,
+      "RequestTransmittedDocs",
+      query,
+      { maxPages: MAX_PAGES },
+    )) {
+      pages.push(page);
+      if (page.continuation && now() - started > MAX_CHECK_MS) break;
+    }
+  } catch (err) {
+    // Codes only: never the reply, the keys or the MARKs.
+    log.warn("find sent failed", {
+      code: err instanceof MydataInboundError ? err.code : "unexpected",
+    });
+    const partial = matchSent(pages, expected);
+    return partial.state === "found" ? partial : { state: "unknown" };
+  }
+  return matchSent(pages, expected);
+}

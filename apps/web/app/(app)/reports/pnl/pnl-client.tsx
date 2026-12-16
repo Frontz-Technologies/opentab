@@ -4,19 +4,17 @@ import { useState, useTransition, useEffect } from "react";
 import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { LineChart, Plus } from "lucide-react";
 import { type DateRange } from "react-day-picker";
 import type { PnlReportData } from "@/lib/reports/types";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { getPnlReport, exportPnlCsv } from "../actions";
+import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";
+import { useCategoryLabel } from "@/components/reports/use-category-label";
 import { ExpenseCategoryDonut } from "@/components/reports/charts/expense-category-donut";
-import { getLastYearRange } from "@/lib/reports/presets";
 
 type Preset = "month" | "quarter" | "year" | "lastYear";
-
-function formatEur(n: number): string {
-  return `\u20AC${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function ChangeIndicator({ value }: { value: number | null }) {
   if (value === null) return null;
@@ -47,11 +45,16 @@ function SkeletonGrid() {
 export function PnlClient({
   defaultStart,
   defaultEnd,
+  currency,
 }: {
   defaultStart: string;
   defaultEnd: string;
+  currency: string;
 }) {
   const t = useTranslations("reports");
+  const categoryLabel = useCategoryLabel();
+  const numberFormat = useNumberFormat();
+  const formatTotal = (n: number) => formatMoney(n, currency, { numberFormat });
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [data, setData] = useState<PnlReportData | null>(null);
@@ -78,35 +81,14 @@ export function PnlClient({
     });
   };
 
+  // The server works out the dates from today in the user's time zone.
   const setPreset = (preset: Preset) => {
-    const now = new Date();
-    let s: Date;
-    let e: Date;
-    switch (preset) {
-      case "month":
-        s = new Date(now.getFullYear(), now.getMonth(), 1);
-        e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        break;
-      case "quarter": {
-        const q = Math.floor(now.getMonth() / 3);
-        s = new Date(now.getFullYear(), q * 3, 1);
-        e = new Date(now.getFullYear(), q * 3 + 3, 0);
-        break;
-      }
-      case "year":
-        s = new Date(now.getFullYear(), 0, 1);
-        e = new Date(now.getFullYear(), 11, 31);
-        break;
-      case "lastYear": {
-        const range = getLastYearRange(now);
-        s = range.start;
-        e = range.end;
-        break;
-      }
-    }
-    setActivePreset(preset);
-    setStartDate(s.toISOString().slice(0, 10));
-    setEndDate(e.toISOString().slice(0, 10));
+    startTransition(async () => {
+      const { start, end } = await resolveReportPeriod(preset);
+      setActivePreset(preset);
+      setStartDate(start);
+      setEndDate(end);
+    });
   };
 
   const handleRangeChange = (range: DateRange | undefined) => {
@@ -130,14 +112,14 @@ export function PnlClient({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-8">
-        <div className="w-72">
+        <div className="w-full sm:w-72">
           <DateRangePicker
             value={range}
             onChange={handleRangeChange}
             ariaLabel={t("dateRange")}
           />
         </div>
-        <div className="flex gap-1 ml-auto">
+        <div className="flex flex-wrap gap-1 ml-auto">
           {(["month", "quarter", "year", "lastYear"] as const).map((p) => {
             const active = activePreset === p;
             return (
@@ -156,6 +138,14 @@ export function PnlClient({
           })}
         </div>
       </div>
+
+      {data && !isEmpty && (
+        <p className="-mt-4 mb-6 text-xs text-on-surface-variant">
+          {data.expensesExcludeVat
+            ? t("basisNote")
+            : t("basisNoteVatNotReclaimed")}
+        </p>
+      )}
 
       {data === null && isPending && <SkeletonGrid />}
 
@@ -190,13 +180,13 @@ export function PnlClient({
       {data && !isEmpty && (
         <div className={isPending ? "opacity-60 transition-opacity" : ""}>
           {/* Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-2">
             <div className="bg-surface-container-low rounded-2xl p-4">
               <p className="text-xs text-on-surface-variant uppercase tracking-widest mb-1">
                 {t("revenue")}
               </p>
               <p className="text-xl font-bold text-on-surface">
-                {formatEur(data.revenue.total)}
+                {formatTotal(data.revenue.total)}
               </p>
               <ChangeIndicator value={data.comparison.revenueChange} />
             </div>
@@ -205,7 +195,7 @@ export function PnlClient({
                 {t("expenses")}
               </p>
               <p className="text-xl font-bold text-on-surface">
-                {formatEur(data.expenses.total)}
+                {formatTotal(data.expenses.total)}
               </p>
               <ChangeIndicator value={data.comparison.expenseChange} />
             </div>
@@ -214,7 +204,7 @@ export function PnlClient({
                 {t("netProfit")}
               </p>
               <p className="text-xl font-bold text-on-surface">
-                {formatEur(data.netProfit)}
+                {formatTotal(data.netProfit)}
               </p>
               <ChangeIndicator value={data.comparison.profitChange} />
             </div>
@@ -227,9 +217,16 @@ export function PnlClient({
               </p>
             </div>
           </div>
+          <p className="mb-8 text-xs text-on-surface-variant">
+            {t(
+              data.comparison.periodRunning
+                ? "pnlComparedWithSoFar"
+                : "pnlComparedWith",
+            )}
+          </p>
 
           {/* Revenue by Client */}
-          <div className="bg-surface-container-low rounded-2xl p-6 mb-8">
+          <div className="bg-surface-container-low rounded-2xl p-6 mb-8 overflow-x-auto">
             <h3 className="font-label text-sm text-on-surface-variant mb-4">
               {t("revenue")} {t("byClient")}
             </h3>
@@ -252,7 +249,7 @@ export function PnlClient({
                       {c.invoiceCount}
                     </td>
                     <td className="py-2 text-right font-mono text-on-surface">
-                      {formatEur(c.total)}
+                      {formatTotal(c.total)}
                     </td>
                   </tr>
                 ))}
@@ -270,12 +267,13 @@ export function PnlClient({
                 <ExpenseCategoryDonut
                   data={data.expenses.byCategory}
                   totalExpenses={data.expenses.total}
+                  currency={currency}
                 />
               ) : (
                 <p className="text-on-surface-variant text-sm">{t("noData")}</p>
               )}
             </div>
-            <div className="bg-surface-container-low rounded-2xl p-6">
+            <div className="bg-surface-container-low rounded-2xl p-6 overflow-x-auto">
               <h3 className="font-label text-sm text-on-surface-variant mb-4">
                 {t("expenses")} {t("byCategory")}
               </h3>
@@ -293,9 +291,11 @@ export function PnlClient({
                       key={c.categoryId}
                       className="border-b border-outline-variant/5"
                     >
-                      <td className="py-2 text-on-surface">{c.category}</td>
+                      <td className="py-2 text-on-surface">
+                        {categoryLabel(c)}
+                      </td>
                       <td className="py-2 text-right font-mono text-on-surface">
-                        {formatEur(c.total)}
+                        {formatTotal(c.total)}
                       </td>
                       <td className="py-2 text-right font-mono text-on-surface-variant">
                         {c.percentage.toFixed(1)}%

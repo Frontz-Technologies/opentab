@@ -38,6 +38,9 @@ export const organisations = pgTable("organisation", {
   // shell and expose the "Reset demo" button in Settings. Set on the
   // seed user's org when the deploy opts into DEMO_SAMPLE_DATA_ENABLED.
   isDemo: boolean("is_demo").notNull().default(false),
+  // Whether the business is VAT registered and reclaims VAT on purchases.
+  // null = not set, reports detect it from issued invoices.
+  vatRegistered: boolean("vat_registered"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

@@ -1,25 +1,20 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
-  registerTestUser,
-  loginTestUser,
   createContact,
   pickSupplier,
   pickFirstCategory,
   fillLineItem,
 } from "./helpers";
 
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Expenses — Create like this", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     // Seed a supplier contact so the source expense can reference it.
     await createContact(page, {
@@ -35,7 +30,7 @@ test.describe("Expenses — Create like this", () => {
 
   test("clones an expense, forces today's date, saves a second one", async () => {
     // 1. Create the source expense.
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
 
     await pickSupplier(page, "Clone-Source Supplier");
     await pickFirstCategory(page);
@@ -56,7 +51,7 @@ test.describe("Expenses — Create like this", () => {
 
     // 2. Open the source detail page.
     if (!/\/expenses\/[a-z0-9-]+$/i.test(page.url())) {
-      await page.goto("/expenses");
+      await goReady(page, "/expenses");
       await page
         .getByRole("row")
         .filter({ hasText: /Clone-Source Supplier/ })
@@ -88,7 +83,7 @@ test.describe("Expenses — Create like this", () => {
     await page.waitForURL(/\/expenses$/, { timeout: 15000 });
 
     // 6. List should have ≥ 2 rows referencing the supplier.
-    await page.goto("/expenses");
+    await goReady(page, "/expenses");
     const rows = page
       .getByRole("row")
       .filter({ hasText: /Clone-Source Supplier/ });

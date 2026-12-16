@@ -8,5 +8,10 @@ import { LegalFooter } from "@/components/auth/legal-footer";
 // links that 404 on their deployments.
 
 export default function LoginPage() {
-  return <LoginForm legalFooter={<LegalFooter />} />;
+  return (
+    <LoginForm
+      publicRegistration={process.env.PUBLIC_REGISTRATION !== "off"}
+      legalFooter={<LegalFooter />}
+    />
+  );
 }

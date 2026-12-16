@@ -1,18 +1,11 @@
 // Mobile bottom nav: a glass surface with four primary links plus More, and
 // pages that clear both the nav and the AI button at the end of the scroll.
 // CI runs desktop chromium only, so each test sets a phone viewport itself.
-import {
-  test,
-  expect,
-  type BrowserContext,
-  type Locator,
-  type Page,
-} from "@playwright/test";
-import { ensureLoggedIn, loginTestUser, registerTestUser } from "./helpers";
+import type { Locator, Page } from "@playwright/test";
+import { test, expect, goReady, reloadHydrated } from "./fixtures";
+import { expectNoHorizontalOverflow } from "./helpers";
 
 type Box = { x: number; y: number; width: number; height: number };
-type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
-
 const PHONES = [
   { width: 390, height: 844 },
   { width: 375, height: 812 },
@@ -56,24 +49,10 @@ function alphaOf(color: string): number {
 test.describe("Mobile bottom nav", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  // Sign in once and reuse the session: many short tests would otherwise hit
-  // the auth rate limit (about 3 sign-ins per 10 s).
-  let session: Cookies = [];
-
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
-    session = await page.context().cookies();
-    await page.close();
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await page.context().addCookies(session);
-    await ensureLoggedIn(page);
+  // Each test signs up its own user, then opens the dashboard.
+  test.beforeEach(async ({ account, gotoReady }) => {
+    void account;
+    await gotoReady("/dashboard");
   });
 
   test("has four primary links plus More, and Products lives in More", async ({
@@ -94,11 +73,19 @@ test.describe("Mobile bottom nav", () => {
     await expect(page).toHaveURL(/\/products/);
   });
 
+  test("the More menu links to the Inbox", async ({ page }) => {
+    await mobileNav(page).getByRole("button", { name: /more/i }).click();
+    const inbox = page.getByRole("link", { name: /inbox/i });
+    await expect(inbox).toBeVisible();
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox/);
+  });
+
   test("nav items are at least 44px and 8px apart at 360px width", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.reload();
+    await reloadHydrated(page);
     const nav = mobileNav(page);
     const items = [
       ...(await nav.getByRole("link").all()),
@@ -131,7 +118,7 @@ test.describe("Mobile bottom nav", () => {
         page,
       }) => {
         await page.setViewportSize(phone);
-        await page.goto(path);
+        await goReady(page, path);
         await page.waitForLoadState("networkidle");
         await page.evaluate(() =>
           window.scrollTo(0, document.documentElement.scrollHeight),
@@ -145,6 +132,7 @@ test.describe("Mobile bottom nav", () => {
             ),
           )
           .toBe(true);
+        await expectNoHorizontalOverflow(page);
         // Bottom edge of the lowest visible leaf element in the page content.
         const contentBottom = await page.evaluate(() => {
           const main = document.querySelector("main");
@@ -221,7 +209,7 @@ test.describe("Mobile bottom nav", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     await expect(mobileNav(page)).toBeHidden();
     const bottom = await page
       .getByRole("button", { name: "Open AI assistant" })

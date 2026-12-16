@@ -43,8 +43,25 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
     required: boolean;
     type: "string" | "number" | "date" | "uuid" | "enum";
     enum?: readonly string[];
+    // Tells the AI column matcher what the field is, and what it is not.
+    hint?: string;
+    // The AI matcher may suggest this field but never fills it unasked.
+    confirmOnly?: boolean;
   }>;
   aliases: AliasMap;
+  // Amount columns and their decimal places. The validator reads each one in
+  // the user's number format before the row schema runs, so the schema only
+  // ever sees "1234.56". A required one that is missing is a row error.
+  amountFields?: Record<string, 2 | 4>;
+  // Highest value an amount column may hold (a tax rate is at most 100).
+  amountMax?: Record<string, number>;
+  // Amount columns read strictly: a lone separator with three digits after it
+  // ("1.500") is asked about, not guessed. Quantities (4 decimals) are always
+  // strict; list a 2-decimal column here when it needs the same, such as a rate.
+  strictAmounts?: readonly string[];
+  // Also refuse a row whose quantity x unit price, tax included, is above
+  // the money limit. Needs quantity, unitPrice and taxRate columns.
+  checksLineTotal?: boolean;
   // Per-row Zod schema. Unmapped optional fields default to null/empty
   // before parsing — handled in validator.ts.
   rowSchema: ZodSchema<T>;

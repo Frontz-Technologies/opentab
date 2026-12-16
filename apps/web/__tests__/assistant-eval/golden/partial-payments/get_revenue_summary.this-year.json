@@ -1,0 +1,17 @@
+{
+  "tool": "get_revenue_summary",
+  "fixture": "partial-payments",
+  "input": { "period": "this_year" },
+  "now": "2026-07-15T12:00:00Z",
+  "timeZone": "UTC",
+  "expect": {
+    "total": 4870,
+    "invoiceCount": 8,
+    "comparison": {
+      "total": 0,
+      "invoiceCount": 0,
+      "deltaAmount": 4870,
+      "deltaPercent": null
+    }
+  }
+}

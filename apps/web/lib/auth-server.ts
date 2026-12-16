@@ -1,29 +1,80 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
 import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
+import { mcpAuthOptions } from "./mcp";
 
 const log = createLogger("auth");
 
+function readTrustedProxies(value: string | undefined): string[] {
+  if (!value?.trim()) return [];
+
+  const proxies = value.split(",").map((entry) => entry.trim());
+  for (const proxy of proxies) {
+    const [address, prefix, extra] = proxy.split("/");
+    const family = address.includes("%") ? 0 : isIP(address);
+    // Better Auth matches IPv4-mapped IPv6 addresses as IPv4.
+    const mappedIPv4 =
+      family === 6 &&
+      new URL(`http://[${address}]`).hostname.startsWith("[::ffff:");
+    const maxPrefix = family === 4 || mappedIPv4 ? 32 : 128;
+    if (
+      !family ||
+      extra !== undefined ||
+      (prefix !== undefined &&
+        (!/^\d+$/.test(prefix) ||
+          Number(prefix) === 0 ||
+          Number(prefix) > maxPrefix))
+    ) {
+      throw new Error(
+        "TRUSTED_PROXIES must list proxy IP addresses or CIDRs with nonzero prefixes, separated by commas",
+      );
+    }
+  }
+  return proxies;
+}
+
+const trustedProxies = readTrustedProxies(process.env.TRUSTED_PROXIES);
+
+// Off by default (FEATURE_MCP). When on, a bad NEXT_PUBLIC_APP_URL throws here.
+const mcpOptions = mcpAuthOptions();
+
+const mcpDisabledPaths: string[] =
+  "disabledPaths" in mcpOptions ? (mcpOptions.disabledPaths as string[]) : [];
+
 export const auth = betterAuth({
-  // When unset, Better Auth derives the base URL from the incoming request
-  // (apps/.../utils/url.mjs:getBaseURL → request origin). That is what we
-  // want in production where the env may not propagate from Coolify into
-  // the container — falling back to localhost would silently bake the
-  // wrong origin into password-reset email links. Keeping `undefined`
-  // here means a misconfigured env still produces correct, request-based
-  // URLs.
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // APP_URL is set at container runtime and is also used for reset links
+  // created by the owner provisioning command, which has no HTTP request.
+  baseURL: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || undefined,
+  // Last, so that with MCP on its pinned base URL wins.
+  ...mcpOptions,
   trustedOrigins: deriveTrustedOrigins,
+  // Disable the HTTP endpoint while keeping auth.api.signUpEmail available
+  // to the in-process owner provisioning command.
+  // Keeps the paths MCP turns off (`/token`) instead of replacing them.
+  disabledPaths: [
+    ...mcpDisabledPaths,
+    ...(process.env.PUBLIC_REGISTRATION === "off" ? ["/sign-up/email"] : []),
+  ],
+  advanced: {
+    ipAddress: {
+      // In local-only mode no request headers are trusted. Better Auth uses
+      // its shared per-path bucket when it cannot resolve a client IP.
+      ipAddressHeaders: trustedProxies.length ? ["x-forwarded-for"] : [],
+      trustedProxies,
+    },
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
   }),
   emailAndPassword: {
     enabled: true,
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       // Self-hosters without SMTP configured: log the reset URL so they
       // can copy it into the user's chat. Never block the reset flow.
@@ -55,10 +106,6 @@ If you didn't request this, you can safely ignore this email.`,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 30,
-    cookieCache: {
-      enabled: true,
-      maxAge: 60 * 5,
-    },
   },
   databaseHooks: {
     user: {

@@ -1,0 +1,31 @@
+{
+  "tool": "search_documents",
+  "fixture": "accountant-books",
+  "input": {
+    "query": "ne",
+    "types": ["invoice"],
+    "limit": 2
+  },
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "documents": [
+      {
+        "type": "invoice",
+        "date": "2026-03-10",
+        "counterparty": "Nea Techni IKE",
+        "amount": "2000.00"
+      },
+      {
+        "type": "invoice",
+        "date": "2026-02-20",
+        "counterparty": "Nea Techni IKE",
+        "amount": "1500.00"
+      }
+    ],
+    "page": {
+      "limit": 2,
+      "hasMore": true
+    }
+  }
+}

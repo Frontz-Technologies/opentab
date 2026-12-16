@@ -1,0 +1,3 @@
+ALTER TABLE "credit_note" ADD COLUMN "origin" varchar(20) DEFAULT 'opentab' NOT NULL;--> statement-breakpoint
+ALTER TABLE "inbound_document" ADD COLUMN "matched_credit_note_id" uuid;--> statement-breakpoint
+ALTER TABLE "inbound_document" ADD CONSTRAINT "inbound_document_matched_credit_note_id_credit_note_id_fk" FOREIGN KEY ("matched_credit_note_id") REFERENCES "public"."credit_note"("id") ON DELETE set null ON UPDATE no action;

@@ -248,9 +248,61 @@ describe("parseRequestedDoc: page-level rejections", () => {
     expect(page.rejected).toHaveLength(2000);
   });
 
-  it("limits the length of one text value", () => {
-    const xml = `<RequestedDoc xmlns="${NS}"><x>${"a".repeat(XML_LIMITS.maxTextLength + 1)}</x></RequestedDoc>`;
-    expect(parseError(Buffer.from(xml)).code).toBe("unsafe_xml");
+  describe("an over-long text value", () => {
+    const single = () => fixture("single-invoice-no-list.xml").toString("utf8");
+    const long = (n = XML_LIMITS.maxTextLength * 3) => "9".repeat(n);
+
+    it("is cut at the cap and spoils only its own field", () => {
+      const xml = single().replace(
+        "<country>GR</country>",
+        `<country>GR</country><name>${"é".repeat(XML_LIMITS.maxTextLength * 3)}</name>`,
+      );
+      const page = parseRequestedDoc(Buffer.from(xml));
+      expect(page.rejected).toEqual([]);
+      expect(page.invoices).toHaveLength(1);
+      expect(page.invoices[0].issuer?.name).toHaveLength(
+        XML_LIMITS.maxTextLength,
+      );
+    });
+
+    it("never leaves half a surrogate pair at the cut", () => {
+      const name = "a".repeat(XML_LIMITS.maxTextLength - 1) + "😀";
+      const xml = single().replace(
+        "<country>GR</country>",
+        `<country>GR</country><name>${name}</name>`,
+      );
+      const got = parseRequestedDoc(Buffer.from(xml)).invoices[0].issuer?.name;
+      expect(got).toHaveLength(XML_LIMITS.maxTextLength - 1);
+    });
+
+    it("rejects only the document whose MARK is over-long", () => {
+      const bad = single().replace(
+        "<mark>999000000030</mark>",
+        `<mark>${long()}</mark>`,
+      );
+      const good = single().replace(
+        "<mark>999000000030</mark>",
+        "<mark>999000000031</mark>",
+      );
+      const both = bad.replace(
+        "</invoicesDoc>",
+        good.slice(good.indexOf("<invoice>"), good.indexOf("</invoicesDoc>")) +
+          "</invoicesDoc>",
+      );
+      const page = parseRequestedDoc(Buffer.from(both));
+      expect(page.invoices.map((i) => i.mark)).toEqual(["999000000031"]);
+      expect(page.rejected).toHaveLength(1);
+    });
+
+    it("rejects only the document whose date is over-long", () => {
+      const xml = single().replace(
+        "<issueDate>2025-06-01</issueDate>",
+        `<issueDate>2025-06-01${long()}</issueDate>`,
+      );
+      const page = parseRequestedDoc(Buffer.from(xml));
+      expect(page.invoices).toEqual([]);
+      expect(page.rejected).toHaveLength(1);
+    });
   });
 
   it("rejects a declared non-UTF-8 encoding and invalid UTF-8 bytes", () => {
@@ -292,6 +344,8 @@ describe("parseRequestedDoc: per-record validation", () => {
         index: 0,
         mark: "999000000040",
         paths: ["invoiceSummary.totalGrossValue"],
+        reasons: ["not_number"],
+        issueDate: "2025-06-02",
       },
     ]);
   });
@@ -300,7 +354,14 @@ describe("parseRequestedDoc: per-record validation", () => {
     const page = parseRequestedDoc(fixture("bad-missing-mark.xml"));
     expect(page.invoices.map((i) => i.mark)).toEqual(["999000000041"]);
     expect(page.rejected).toEqual([
-      { list: "invoices", index: 0, mark: null, paths: ["mark"] },
+      {
+        list: "invoices",
+        index: 0,
+        mark: null,
+        paths: ["mark"],
+        reasons: [null],
+        issueDate: "2025-06-02",
+      },
     ]);
   });
 

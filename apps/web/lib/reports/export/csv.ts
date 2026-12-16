@@ -10,6 +10,10 @@ function escapeCsv(value: string): string {
 export function pnlToCsv(data: PnlReportData): string {
   const lines: string[] = [];
   lines.push("Section,Item,Amount");
+  lines.push("Basis,Revenue,Excluding VAT");
+  lines.push(
+    `Basis,Expenses,${data.expensesExcludeVat ? "Excluding VAT" : "Including VAT"}`,
+  );
 
   lines.push(`Revenue,Total,${data.revenue.total.toFixed(2)}`);
   for (const client of data.revenue.byClient) {

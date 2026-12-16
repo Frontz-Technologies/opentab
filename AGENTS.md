@@ -78,7 +78,8 @@ apps/web/
 │   ├── expenses/       # AI extraction, category seeding, duplicate detection
 │   ├── invoicing/      # Calculations, numbering, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
-│   └── ...             # Auth, DB, session, utils
+│   ├── ...             # Auth, DB, session, utils
+│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, tool-catalogue, documents, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 
@@ -87,22 +88,22 @@ packages/db/
 ├── src/test-utils.ts   # PGlite test helpers
 └── src/seed.ts         # Development seed data
 
-e2e/                    # Playwright end-to-end tests (specs + helpers.ts shared utilities)
+e2e/                    # Playwright end-to-end tests (specs, fixtures.ts, helpers.ts shared utilities)
 ```
 
 ## Commands
 
-| Task             | Command                                                                                                                                                                                 |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start everything | `docker compose -f docker/docker-compose.dev.yml up`                                                                                                                                    |
-| Dev server only  | `pnpm dev` (turbo: web + job worker; needs Postgres and Redis running separately)                                                                                                       |
-| Build            | `pnpm build`                                                                                                                                                                            |
-| Unit tests       | `pnpm test`                                                                                                                                                                             |
-| E2E tests        | `pnpm e2e` (locally Playwright builds and starts the app itself; needs Postgres + Redis)                                                                                                |
-| Format           | `pnpm format`                                                                                                                                                                           |
-| Lint             | `pnpm lint`                                                                                                                                                                             |
-| DB schema sync   | `pnpm db:push` — applies the Drizzle schema to the live DB. This is what the dev and prod docker entrypoints run on start.                                                              |
-| DB migration     | `pnpm db:generate` after a schema change — commit the generated SQL in `packages/db/migrations/`. Deploys still apply via `db:push`; `db:migrate` is available but not the deploy path. |
+| Task             | Command                                                                                                                                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Start everything | `docker compose -f docker/docker-compose.dev.yml up`                                                                                                                                                                                                                                 |
+| Dev server only  | `pnpm dev` (turbo: web + job worker; needs Postgres and Redis running separately)                                                                                                                                                                                                    |
+| Build            | `pnpm build`                                                                                                                                                                                                                                                                         |
+| Unit tests       | `pnpm test`                                                                                                                                                                                                                                                                          |
+| E2E tests        | `pnpm e2e` (locally Playwright builds and starts the app itself; needs Postgres + Redis)                                                                                                                                                                                             |
+| Format           | `pnpm format`                                                                                                                                                                                                                                                                        |
+| Lint             | `pnpm lint`                                                                                                                                                                                                                                                                          |
+| DB schema sync   | `pnpm db:push` — applies the Drizzle schema to your local dev DB only (dev entrypoint, e2e setup). Never run it against a shared or production DB.                                                                                                                                   |
+| DB migration     | `pnpm db:generate` after a schema change — commit the generated SQL in `packages/db/migrations/`. Deploys (compose `db-sync`, e2e CI) apply them with `pnpm db:migrate`. New files are named with a timestamp; CI runs `pnpm --filter @opentab/db db:check` for clashing migrations. |
 
 ---
 
@@ -122,6 +123,8 @@ e2e/                    # Playwright end-to-end tests (specs + helpers.ts shared
 ## Project skills
 
 Task playbooks live in `.claude/skills/<name>/SKILL.md` and load automatically by description — invoke by name if one does not trigger. How to write or edit one: `.claude/skills/AGENTS.md`.
+
+Some folders carry their own `AGENTS.md` with local rules, read when you work there: `apps/web/lib/country/providers/gr/integrations/mydata/`, `apps/web/app/(app)/settings/integrations/`, `apps/web/lib/mailbox/`.
 
 - `running-local-stack` — start/stop/debug the dev stack, DB, worker, env vars. `.claude/skills/running-local-stack/SKILL.md`
 - `checking-changes` — format, lint, typecheck and unit tests before a commit or PR. `.claude/skills/checking-changes/SKILL.md`
@@ -154,6 +157,8 @@ Review agent: `.claude/agents/reviewing-changes.md` reviews a branch against mai
 
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - Small PRs and short descriptions: `docs/CONVENTIONS.md#git-workflow`
+- A ready PR, test-only ones too, passes `node scripts/pr-evidence.mjs --pr <n>`: an evidence table (`AC | Check | Result | Evidence`) with an `AC-n` row per criterion, or the line `Evidence: none (docs only)`, with a real reason
+- Folders may carry their own `AGENTS.md` with local rules: `apps/web/__tests__`
 - File naming: kebab-case (`user-menu.tsx`), PascalCase components (`UserMenu`)
 - All user-facing strings through next-intl
 - Zod validation on all server action inputs
@@ -183,8 +188,7 @@ When you finish migrating something, remove its row, or tighten the rule that en
 
 Before completing any task:
 
-- [ ] `pnpm test` passes
-- [ ] TypeScript compiles: `cd apps/web && npx tsc --noEmit`
+- [ ] The four commands of the `checking-changes` skill pass (format, `pnpm check`, lint ceiling, quality gate). `.husky/pre-push` runs the lint ceiling, typecheck and quality gate from them
 - [ ] Changes are minimal and surgical
 - [ ] Dev server stopped after testing
 - [ ] No hardcoded English strings (use i18n)

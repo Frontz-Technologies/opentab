@@ -20,6 +20,12 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -343,6 +349,296 @@ describe("findCanonicalMatch", () => {
       kind: "linked",
       target: { type: "invoice", id: invoice.id },
       method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+    });
+  });
+
+  describe("90-day number window", () => {
+    const stub = (taxId: string, fields = {}) => ({
+      counterpartyTaxId: taxId,
+      documentNumberNormalized: "WIN1",
+      ...fields,
+    });
+
+    it("links a same-number document dated 20 days apart", async () => {
+      const expense = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000001",
+        expenseDate: "2026-02-18",
+      });
+      const doc = await stored(orgId, stub("600000001"));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: expense.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("does not link a same-number, same-total document 11 months apart", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000002",
+        expenseDate: "2025-04-10",
+      });
+      const doc = await stored(orgId, stub("600000002"));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "none",
+      });
+    });
+
+    it("raises no mismatch for a different total 11 months apart", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000003",
+        expenseDate: "2025-04-10",
+      });
+      const doc = await stored(orgId, stub("600000003", { amount: "99.00" }));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "none",
+      });
+    });
+
+    it("still raises a mismatch for a different total inside the window", async () => {
+      const expense = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000004",
+        expenseDate: "2026-02-18",
+      });
+      const doc = await stored(orgId, stub("600000004", { amount: "99.00" }));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "amount_mismatch",
+        target: { type: "expense", id: expense.id },
+      });
+    });
+
+    it("picks the closest date, not the oldest expense", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000005",
+        expenseDate: "2026-01-20",
+      });
+      const closer = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000005",
+        expenseDate: "2026-03-08",
+      });
+      const doc = await stored(orgId, stub("600000005"));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: closer.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("prefers the farther candidate whose booked VAT agrees over the closer 0% one", async () => {
+      const closer = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000007",
+        expenseDate: "2026-03-08",
+        total: "119.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      const farther = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000007",
+        expenseDate: "2026-02-18",
+        total: "119.00",
+        taxAmount: "24.00",
+      });
+      const doc = await stored(
+        orgId,
+        stub("600000007", {
+          amount: "119.00",
+          bookedVat: "24.00",
+          rawPayloadJson: {
+            invoiceSummary: {
+              totalNetValue: "100.00",
+              totalVatAmount: "24.00",
+              totalWithheldAmount: "5.00",
+            },
+          },
+        }),
+      );
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: farther.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("does not bridge to a nearer 0-VAT candidate when the fill would write a different total", async () => {
+      const nearer = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000008",
+        expenseDate: "2026-03-08",
+        total: "125.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      const farther = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000008",
+        expenseDate: "2026-03-20",
+        total: "125.00",
+        taxAmount: "24.00",
+      });
+      const doc = await stored(
+        orgId,
+        stub("600000008", {
+          amount: "125.00",
+          bookedVat: "24.00",
+          rawPayloadJson: {
+            invoiceHeader: { invoiceType: "1.1", issueDate: "2026-03-10" },
+            invoiceDetails: [
+              { netValue: "100.00", vatAmount: "24.00", vatCategory: 1 },
+            ],
+            invoiceSummary: {
+              totalNetValue: "100.00",
+              totalVatAmount: "24.00",
+              totalWithheldAmount: "0.00",
+              totalFeesAmount: "0.00",
+              totalStampDutyAmount: "0.00",
+              totalOtherTaxesAmount: "0.00",
+              totalDeductionsAmount: "0.00",
+              totalGrossValue: "0.00",
+            },
+          },
+        }),
+      );
+
+      // The fill would write 124.00 (100.00 net + 24.00 VAT), not the nearer
+      // candidate's 125.00: the bridge is refused, and the farther candidate,
+      // whose booked VAT already agrees, wins.
+      expect(
+        await findCanonicalMatch(orgId, doc.id, {
+          fillProposal: { total: "124.00", taxAmount: "24.00" },
+        }),
+      ).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: farther.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("bridges a same-total 0-VAT candidate the fill can write", async () => {
+      const fillable = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000009",
+        expenseDate: "2026-03-12",
+        total: "124.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      const farther = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000009",
+        expenseDate: "2026-03-08",
+        total: "125.00",
+        taxAmount: "24.00",
+      });
+      const doc = await stored(
+        orgId,
+        stub("600000009", {
+          bookedVat: "24.00",
+          rawPayloadJson: {
+            invoiceHeader: { invoiceType: "1.1", issueDate: "2026-03-10" },
+            invoiceDetails: [
+              { netValue: "100.00", vatAmount: "24.00", vatCategory: 1 },
+            ],
+            invoiceSummary: {
+              totalNetValue: "100.00",
+              totalVatAmount: "24.00",
+              totalWithheldAmount: "0.00",
+              totalFeesAmount: "0.00",
+              totalStampDutyAmount: "0.00",
+              totalOtherTaxesAmount: "0.00",
+              totalDeductionsAmount: "0.00",
+              totalGrossValue: "0.00",
+            },
+          },
+        }),
+      );
+
+      expect(
+        await findCanonicalMatch(orgId, doc.id, {
+          fillProposal: { total: "124.00", taxAmount: "24.00" },
+        }),
+      ).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: fillable.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("skips a nearer candidate when the fill would write the wrong VAT", async () => {
+      await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000011",
+        expenseDate: "2026-03-11",
+        total: "124.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      const farther = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000011",
+        expenseDate: "2026-03-20",
+        total: "124.00",
+        taxAmount: "24.00",
+      });
+      const doc = await stored(
+        orgId,
+        stub("600000011", {
+          bookedVat: "24.00",
+          rawPayloadJson: {
+            invoiceHeader: { invoiceType: "1.1", issueDate: "2026-03-10" },
+            invoiceDetails: [
+              { netValue: "101.00", vatAmount: "23.00", vatCategory: 1 },
+            ],
+            invoiceSummary: {
+              totalNetValue: "101.00",
+              totalVatAmount: "23.00",
+              totalWithheldAmount: "0.00",
+              totalFeesAmount: "0.00",
+              totalStampDutyAmount: "0.00",
+              totalOtherTaxesAmount: "0.00",
+              totalDeductionsAmount: "0.00",
+              totalGrossValue: "124.00",
+            },
+          },
+        }),
+      );
+
+      // The proposal totals €124 but would write €23, not the record's €24.
+      expect(
+        await findCanonicalMatch(orgId, doc.id, {
+          fillProposal: { total: "124.00", taxAmount: "23.00" },
+        }),
+      ).toEqual({
+        kind: "linked",
+        target: { type: "expense", id: farther.id },
+        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      });
+    });
+
+    it("flags, and never links, a record without a date", async () => {
+      const expense = await seedExpense(dbHolder.current, orgId, {
+        supplierInvoiceNumber: "WIN1",
+        contactVatNumber: "600000006",
+        expenseDate: "2026-03-10",
+      });
+      const doc = await stored(orgId, stub("600000006", { issueDate: null }));
+
+      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
+        kind: "possible_duplicate",
+        target: { type: "expense", id: expense.id },
+      });
     });
   });
 });

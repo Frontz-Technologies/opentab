@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { getSession } from "@/lib/session";
 import { renderInvoicePdf } from "@/lib/invoicing";
 import { createLogger } from "@/lib/logging";
+import { attachmentDisposition } from "@/lib/content-disposition";
 
 const log = createLogger("invoice-pdf-route");
 
@@ -42,7 +43,7 @@ export async function GET(
     return new NextResponse(new Uint8Array(rendered.pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${rendered.filename}"`,
+        "Content-Disposition": attachmentDisposition(rendered.filename),
       },
     });
   } catch (err) {
