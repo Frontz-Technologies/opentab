@@ -75,6 +75,10 @@ async function ignoreUnlinkedSource(
     );
 }
 
+/** A review card allows only "Mark as done" (`dismiss`), never `keep`. */
+const isKeepOnReview = (kind: string, action: FlagAction) =>
+  action === "keep" && kind === DOCUMENT_FLAG_KIND.SOURCE_REVIEW;
+
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
   orgId: string,
@@ -230,10 +234,7 @@ export async function resolveFlag(
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink);
 
-  // A review card allows only "Mark as done" (`dismiss`).
-  if (action === "keep" && flag.kind === DOCUMENT_FLAG_KIND.SOURCE_REVIEW) {
-    return { kind: "unsupported" };
-  }
+  if (isKeepOnReview(flag.kind, action)) return { kind: "unsupported" };
 
   const status =
     action === "dismiss"
