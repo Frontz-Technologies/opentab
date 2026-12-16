@@ -63,7 +63,7 @@ export const SEEDED = {
   issuedRecord: `ISS-${tag}`,
   /** A record that needs review (supplier VAT charged): its own flag, no expense. */
   reverseCharge: `RCV-${tag}`,
-  /** A partial reverse charge (base differs) next to an expense of the user: a candidate only, never linked. */
+  /** A reverse charge whose calculation line has another base than the cost lines (base_differs), next to an expense of the user: a candidate only, never linked. */
   reverseChargeMatched: `RCM-${tag}`,
   /** A reconciled reverse-charge purchase against a typed expense of 124 with 24 VAT: "Use myDATA values" writes 100, tax 0. */
   reconciled: `RCR-${tag}`,
@@ -308,8 +308,10 @@ export async function seedDocuments(email: string): Promise<void> {
       "120.00",
       "0.00",
     );
+    // A real base_differs record: the cost line (base 100) and the line of the
+    // buyer's own VAT calculation (base 80) do not carry the same base.
     const rcMatchedDoc = await source(`${SEEDED.reverseChargeMatched}-SRC`, {
-      amount: "124.00",
+      amount: "199.20",
       reviewReason: "base_differs",
       source: "mydata_transmitted",
       payload: {
@@ -318,21 +320,37 @@ export async function seedDocuments(email: string): Promise<void> {
         invoiceDetails: [
           {
             netValue: "100.00",
-            vatAmount: "24.00",
+            vatAmount: "0.00",
+            vatCategory: "7",
+            expensesClassification: [
+              {
+                classificationType: "E3_102_001",
+                classificationCategory: "category2_1",
+              },
+            ],
+          },
+          {
+            netValue: "80.00",
+            vatAmount: "19.20",
             vatCategory: "1",
-            expensesClassification: [],
+            expensesClassification: [
+              {
+                classificationType: "E3_102_001",
+                classificationCategory: "category2_95",
+              },
+            ],
           },
         ],
         invoiceSummary: {
-          totalNetValue: "100.00",
-          totalVatAmount: "24.00",
+          totalNetValue: "180.00",
+          totalVatAmount: "19.20",
           totalWithheldAmount: "0.00",
-          totalGrossValue: "124.00",
+          totalGrossValue: "199.20",
         },
       },
     });
     await flag("source_review", rcExpense, rcMatchedDoc, {
-      documentAmount: "124.00",
+      documentAmount: "199.20",
       canonicalAmount: null,
     });
     const classified = (category: string) => [

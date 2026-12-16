@@ -23,6 +23,7 @@
 export {
   ingestSourceRecord,
   isLegitimatelyUnmatched,
+  refreshStoredRow,
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
@@ -31,6 +32,7 @@ export {
   linkDocumentToExpense,
   linkDocumentToInvoice,
 } from "./link";
+export { lockInboundRow } from "./lock-row";
 export { isUuid } from "./ids";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";

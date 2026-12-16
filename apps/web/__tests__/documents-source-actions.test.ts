@@ -478,11 +478,17 @@ describe("documents: create expense and ignore from a source record", () => {
               ),
           ),
         );
-        expect(rows.map((r) => r.reason)).toEqual([reviewReason, reviewReason]);
-        expect(rows.map((r) => r.reviewReason)).toEqual([
+        const byDoc = new Map(rows.map((r) => [r.inboundDocumentId, r]));
+        expect(byDoc.get(withExpense.id)).toMatchObject({
+          expenseId: target.id,
           reviewReason,
+          reason: reviewReason,
+        });
+        expect(byDoc.get(withoutExpense.id)).toMatchObject({
+          expenseId: null,
           reviewReason,
-        ]);
+          reason: reviewReason,
+        });
       },
     );
 

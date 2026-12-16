@@ -88,14 +88,15 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // The amounts the dialog shows are kept from the click: after the action a
-  // refresh drops `useSource`, and the closing dialog must not lose its values.
-  const [confirmValues, setConfirmValues] = useState<
-    SourceChange | undefined
+  // The amounts the dialog shows and the change it applies are kept from the
+  // click: a refresh while it is open must not swap in values the user never
+  // saw, and the action's refresh drops `useSource` from the closing dialog.
+  const [snapshot, setSnapshot] = useState<
+    { change: SourceChange; shown: SourceChange } | undefined
   >();
   const askConfirm = (kind: ConfirmKind) => {
     setConfirmKind(kind);
-    setConfirmValues(props.useSource?.shown);
+    setSnapshot(props.useSource ?? undefined);
     setConfirmOpen(true);
   };
 
@@ -196,8 +197,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   }
 
   function confirmAction() {
-    if (confirm === "useSource" && flagId && props.useSource) {
-      const { change } = props.useSource;
+    if (confirm === "useSource" && flagId && snapshot) {
+      const { change } = snapshot;
       run(() => applySourceValues(flagId, change), t("result.done"));
     } else if (confirm === "done" && flagId) {
       run(() => markFlagDone(flagId), t("result.done"));
@@ -239,7 +240,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           <DialogHeader className="pr-8">
             <DialogTitle>{t(`action.${confirm}Title`)}</DialogTitle>
             <DialogDescription>
-              {t(`action.${confirm}Body`, { ...confirmValues })}
+              {t(`action.${confirm}Body`, { ...snapshot?.shown })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

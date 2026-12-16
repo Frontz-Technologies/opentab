@@ -17,7 +17,7 @@ const PRIMARY_FIELDS: Record<string, string[]> = {
   invoices: ["invoiceNumber", "contactName"],
   "credit-notes": ["creditNoteNumber", "contactName"],
   contacts: ["company", "firstName", "lastName"],
-  expenses: ["supplierName", "expenseNumber"],
+  expenses: ["supplierName", "supplierInvoiceNumber"],
 };
 
 const SECONDARY_FIELDS: Record<string, string[]> = {

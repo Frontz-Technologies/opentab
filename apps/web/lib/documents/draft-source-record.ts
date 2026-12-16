@@ -51,7 +51,7 @@ export type NotDraftableReason =
   | "incomplete"
   | "reading"
   | "flagged"
-  /** VAT on a reverse-charge document: a person decides, nothing is drafted. */
+  /** A record with a stored review reason: a person decides, nothing is drafted. */
   | "source_review"
   /** A possible duplicate was just found and flagged by this call. */
   | "duplicate_found"

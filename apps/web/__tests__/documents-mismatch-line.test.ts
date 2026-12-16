@@ -8,7 +8,8 @@ vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn(),
 }));
 
-const { mismatchLine } = await import("@/app/(app)/documents/todo-list");
+const { mismatchLine, showsMismatchLine } =
+  await import("@/app/(app)/documents/todo-list");
 
 const t = ((key: string, vars?: Record<string, string>) =>
   vars ? `${key} ${Object.values(vars).join("|")}` : key) as Parameters<
@@ -167,5 +168,19 @@ describe("mismatchLine for an issued record with no owner", () => {
         undefined,
       ),
     ).toBe("");
+  });
+});
+
+describe("showsMismatchLine", () => {
+  it("is true for every group that prints a mismatch line, source_review included", () => {
+    for (const key of ["amount_mismatch", "source_review", "number_conflict"]) {
+      expect(showsMismatchLine(key)).toBe(true);
+    }
+  });
+
+  it("is false for the other groups", () => {
+    for (const key of ["unmatched", "cancelled_in_source", "other"]) {
+      expect(showsMismatchLine(key)).toBe(false);
+    }
   });
 });

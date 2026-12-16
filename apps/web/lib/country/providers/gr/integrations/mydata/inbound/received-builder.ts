@@ -13,7 +13,11 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { linkDocumentToExpense, raiseAmountMismatch } from "@/lib/documents";
+import {
+  linkDocumentToExpense,
+  lockInboundRow,
+  raiseAmountMismatch,
+} from "@/lib/documents";
 import {
   insertDraftExpense,
   matchSupplier,
@@ -209,6 +213,11 @@ export async function buildReceivedExpense(
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
   return db.transaction(async (tx) => {
+    // The source row first, then the number: the order of `claimRow` ("Create
+    // expense"), so the two paths on one row queue on the row, not each other.
+    if (!(await lockInboundRow(tx, orgId, row.id))) {
+      throw new BuildError("link_failed");
+    }
     const { expense } = await insertDraftExpense(tx, orgId, prepared, {
       source: EXPENSE_SOURCE.MYDATA,
       importIdempotencyKey: key,

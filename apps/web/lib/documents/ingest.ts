@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   documentFlags,
   inboundDocuments,
@@ -54,6 +54,61 @@ async function findExisting(orgId: string, record: SourceRecord) {
       ),
     );
   return row;
+}
+
+const MYDATA_SOURCES: string[] = [
+  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
+  INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+];
+
+/**
+ * A myDATA record read again: the stored row takes the figures of the new
+ * read, so rows stored by an older reader heal on the next sync. The source
+ * columns are always refreshed; the amount and the review reason only while no
+ * document is linked (a link was decided on the old figures and stays). Never
+ * touches an expense and never raises a flag.
+ */
+export async function refreshStoredRow(
+  orgId: string,
+  id: string,
+  record: Pick<
+    SourceRecordInput,
+    | "source"
+    | "amount"
+    | "sourceGrossAmount"
+    | "selfAssessedVat"
+    | "bookedVat"
+    | "reviewReason"
+  >,
+) {
+  if (!MYDATA_SOURCES.includes(record.source)) return;
+  const own = and(
+    eq(inboundDocuments.orgId, orgId),
+    eq(inboundDocuments.id, id),
+  );
+  await db
+    .update(inboundDocuments)
+    .set({
+      sourceGrossAmount: record.sourceGrossAmount ?? null,
+      selfAssessedVat: record.selfAssessedVat ?? null,
+      bookedVat: record.bookedVat ?? null,
+    })
+    .where(own);
+  await db
+    .update(inboundDocuments)
+    .set({
+      amount: record.amount,
+      reviewReason: record.reviewReason ?? null,
+    })
+    .where(
+      and(
+        own,
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        isNull(inboundDocuments.matchedExpenseId),
+        isNull(inboundDocuments.matchedInvoiceId),
+        isNull(inboundDocuments.matchedCreditNoteId),
+      ),
+    );
 }
 
 async function storeFile(orgId: string, record: SourceRecord) {
@@ -349,13 +404,11 @@ async function ingestLocked(
 ): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
-    return {
-      kind:
-        existing.status === INBOUND_DOCUMENT_STATUS.IGNORED
-          ? "ignored"
-          : "duplicate",
-      inboundDocumentId: existing.id,
-    };
+    if (existing.status === INBOUND_DOCUMENT_STATUS.IGNORED) {
+      return { kind: "ignored", inboundDocumentId: existing.id };
+    }
+    await refreshStoredRow(orgId, existing.id, record);
+    return { kind: "duplicate", inboundDocumentId: existing.id };
   }
 
   const inserted = await insertRow(orgId, record, options.ignoreReason);

@@ -105,6 +105,41 @@ describe("getAiColumnMatches", () => {
     });
   });
 
+  it("sends a field's hint to the model and never auto-applies a confirm-only field", async () => {
+    generateObjectMock.mockResolvedValue({
+      object: {
+        matches: [
+          { ourField: "invoiceNumber", theirHeader: "#", confidence: 0.95 },
+          { ourField: "contactName", theirHeader: "Name", confidence: 0.95 },
+        ],
+      },
+    });
+    const out = await getAiColumnMatches({
+      ...FIXED_INPUT,
+      fields: [
+        {
+          name: "invoiceNumber",
+          required: true,
+          hint: "The supplier's own number",
+          confirmOnly: true,
+        },
+        { name: "contactName", required: true },
+      ],
+      unmappedHeaders: ["#", "Name"],
+      samplesByHeader: {},
+    });
+    const prompt = JSON.parse(generateObjectMock.mock.calls[0][0].prompt) as {
+      ourFields: { name: string; hint?: string; confirmOnly?: boolean }[];
+    };
+    expect(prompt.ourFields[0].hint).toBe("The supplier's own number");
+    expect(prompt.ourFields[0].confirmOnly).toBeUndefined();
+    expect(out.find((m) => m.ourField === "invoiceNumber")).toMatchObject({
+      confidence: 0.95,
+      autoApply: false,
+    });
+    expect(out.find((m) => m.ourField === "contactName")?.autoApply).toBe(true);
+  });
+
   it("filters out hallucinated ourField values", async () => {
     generateObjectMock.mockResolvedValue({
       object: {

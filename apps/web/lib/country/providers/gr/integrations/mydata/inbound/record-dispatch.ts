@@ -18,7 +18,11 @@ import {
   invoices,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
+import {
+  ingestSourceRecord,
+  refreshStoredRow,
+  type IngestOutcome,
+} from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
@@ -299,9 +303,12 @@ export async function dispatchInvoice(
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
   // A row that exists is never ingested again. A half-finished one is
-  // completed by the repair step at the start of the next run.
+  // completed by the repair step at the start of the next run. Its source
+  // columns are refreshed from this read, so rows stored by an older reader
+  // heal; nothing it links is changed.
   if (known) {
     counts.skipped++;
+    await refreshStoredRow(orgId, known.id, toSourceRecord(invoice, direction));
     // The cancellation is applied after the link; a crash in between would
     // otherwise lose it for good. Applying it twice changes nothing.
     if (

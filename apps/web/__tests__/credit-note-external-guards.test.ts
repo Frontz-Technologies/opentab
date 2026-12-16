@@ -59,9 +59,8 @@ vi.mock("@/lib/invoicing/pdf", () => ({
 }));
 
 const creditNoteActions = await import("@/app/(app)/credit-notes/actions");
-const { assignCreditNoteNumberIfMissing } =
-  await import("@/lib/invoicing/credit-note-numbering");
-const { renderCreditNotePdf } = await import("@/lib/invoicing");
+const { assignDocumentNumber, renderCreditNotePdf } =
+  await import("@/lib/invoicing");
 const realSubmit = await vi.importActual<
   typeof import("@/lib/country/submit-credit-note")
 >("@/lib/country/submit-credit-note");
@@ -272,12 +271,10 @@ describe("numbering, PDF and submission", () => {
   it("never gives an external credit note a number", async () => {
     const note = await external(CREDIT_NOTE_STATUS.SENT);
     await expect(
-      assignCreditNoteNumberIfMissing(note.id, orgId),
+      assignDocumentNumber("credit_note", note.id, orgId, dbHolder.current),
     ).rejects.toThrow("external_credit_note");
     expect((await reload(note.id)).creditNoteNumber).toBeNull();
-    expect(await sequences()).toEqual([
-      expect.objectContaining({ type: "credit_note", nextNumber: 1 }),
-    ]);
+    expect(await sequences()).toHaveLength(0);
   });
 
   it("renders a PDF for a credit note issued here", async () => {
