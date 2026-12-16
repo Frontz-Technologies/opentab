@@ -265,8 +265,7 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     match = { kind: "amount_mismatch", target: match.target };
     sure = true;
   }
-  // A person who says "not a duplicate" about a read file has settled a
-  // match that was not sure; a sure one that failed is flagged, never copied.
+  // "Not a duplicate" settles an unsure match, not a sure one that failed.
   if (match.kind !== "none" && (sure || d.unread || !d.claim.closeFlagId)) {
     // Totals differ: show the difference and let the user decide. The other
     // kinds are not sure enough to link, and a second expense would be a copy.

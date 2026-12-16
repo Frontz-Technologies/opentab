@@ -196,8 +196,7 @@ export async function linkAndFill(
  * Claims the row, makes its draft expense and links the two, in `tx`, so a
  * failure at any step leaves no draft behind. Returns the expense id, or null.
  *
- * A reusable keyed draft and a fresh one go through the same locked check and
- * fill as a match. A draft that still books different VAT is rolled back.
+ * A keyed or fresh draft goes through the same locked check and fill as a match.
  */
 export async function claimDraftAndLink(
   tx: Tx,
@@ -222,6 +221,8 @@ export async function claimDraftAndLink(
     amount: prepared.totals.total,
     currency: prepared.currencyCode,
   };
+  const fill = (id: string) =>
+    fillAndLink(tx, orgId, row, id, method, basis, options.afterLink);
   const keyed = left && isDraftFor(left, basis) ? left : null;
   const expenseId =
     keyed?.id ??
@@ -233,15 +234,7 @@ export async function claimDraftAndLink(
         draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
       )
     ).expense.id;
-  const linked = await fillAndLink(
-    tx,
-    orgId,
-    row,
-    expenseId,
-    method,
-    basis,
-    options.afterLink,
-  );
+  const linked = await fill(expenseId);
   if (linked === "amount_differs") {
     if (keyed) throw new KeyedDraftMismatchError(keyed.id);
     outcome.freshMismatch = true;
