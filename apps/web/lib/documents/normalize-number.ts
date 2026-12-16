@@ -88,3 +88,17 @@ export function normalizeTaxId(
   if (prefixes.length === 0) return id;
   return id.replace(new RegExp(`^(${prefixes.join("|")})(?=[0-9])`), "");
 }
+
+/** Lower case, accents, dots and apostrophes gone, other punctuation a space, spaces collapsed. */
+export function normalizeSupplierName(raw: string): string {
+  return (
+    raw
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      // S.A. and SA are the same name; other punctuation separates words.
+      .replace(/[.'\u2019]/g, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  );
+}
