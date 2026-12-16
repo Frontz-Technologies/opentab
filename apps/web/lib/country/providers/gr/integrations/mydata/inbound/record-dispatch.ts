@@ -16,6 +16,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   INVOICE_STATUS,
   invoices,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
@@ -303,12 +304,33 @@ export async function dispatchInvoice(
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
   // A row that exists is never ingested again. A half-finished one is
-  // completed by the repair step at the start of the next run. Its source
-  // columns are refreshed from this read, so rows stored by an older reader
-  // heal; nothing it links is changed.
+  // completed by the repair step at the start of the next run. Its figures are
+  // refreshed from this read, so rows stored by an older reader heal; a row
+  // whose figures changed is settled again; nothing it links is changed.
+  const settleOptions = {
+    // Only money documents of this direction become records. Everything
+    // else is stored and left for the user.
+    manualOnly: policy.action !== creates,
+    // A document cancelled before it was first seen is usually reissued:
+    // creating it would count the money twice. A match is still linked.
+    ...(cancelledNew
+      ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
+      : {}),
+    afterLink: fillMissingVat,
+    build: (row: InboundDocument) => buildReceivedExpense(orgId, row, invoice),
+    buildInvoice: (row: InboundDocument) =>
+      buildExternalInvoice(orgId, row, invoice),
+    buildCreditNote: (row: InboundDocument) =>
+      buildExternalCreditNote(orgId, row, invoice),
+  };
   if (known) {
     counts.skipped++;
-    await refreshStoredRow(orgId, known.id, toSourceRecord(invoice, direction));
+    await refreshStoredRow(
+      orgId,
+      known.id,
+      toSourceRecord(invoice, direction),
+      settleOptions,
+    );
     // The cancellation is applied after the link; a crash in between would
     // otherwise lose it for good. Applying it twice changes nothing.
     if (
@@ -333,18 +355,7 @@ export async function dispatchInvoice(
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
     {
       ...(ignoreReason ? { ignoreReason } : {}),
-      // Only money documents of this direction become records. Everything
-      // else is stored and left for the user.
-      manualOnly: policy.action !== creates,
-      // A document cancelled before it was first seen is usually reissued:
-      // creating it would count the money twice. A match is still linked.
-      ...(cancelledNew
-        ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
-        : {}),
-      afterLink: fillMissingVat,
-      build: (row) => buildReceivedExpense(orgId, row, invoice),
-      buildInvoice: (row) => buildExternalInvoice(orgId, row, invoice),
-      buildCreditNote: (row) => buildExternalCreditNote(orgId, row, invoice),
+      ...settleOptions,
     },
   );
   tally(

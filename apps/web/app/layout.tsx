@@ -84,8 +84,7 @@ export default async function RootLayout({
   // the `system` case before paint, which server rendering cannot know.
   const cookieStore = await cookies();
   const cookiePref = cookieStore.get(THEME_COOKIE_NAME)?.value as
-    | ThemePreference
-    | undefined;
+    ThemePreference | undefined;
   let pref: ThemePreference = cookiePref ?? "dark";
   try {
     const userPref = await getUserPreferences();
