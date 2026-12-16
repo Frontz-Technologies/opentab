@@ -4,12 +4,9 @@ import { sentryLogOptions } from "./log-options";
 import { hostOnlyBreadcrumb, sentryTraceOptions } from "./trace-options";
 
 /**
- * The one set of `Sentry.init` options for every runtime: DSN, environment,
- * no tracing, no outbound trace headers, explicit `dataCollection`, and the
- * `beforeSend`, `beforeSendLog` and `beforeBreadcrumb` hooks. Each entry point
- * spreads it, so no runtime can start without the redaction hooks.
- * `enableOpenTelemetrySetup` is Node-only, so the edge takes the breadcrumb
- * hook and the empty propagation targets alone.
+ * The one set of `Sentry.init` options for every runtime, redaction hooks
+ * included. `enableOpenTelemetrySetup` is Node-only, so the edge takes the
+ * breadcrumb hook and the empty propagation targets alone.
  */
 export function sentryInitOptions(
   runtime: "nodejs" | "edge" | "worker",
