@@ -80,8 +80,7 @@ export function scrubText(input: string, max = 200): string {
     while (end > 0 && !/\s/.test(out[end - 1])) end--;
     out = out.slice(0, end);
   }
-  // First line with text in it (a JSON-like message starts with "["), and no
-  // `params:` tail (bound query values).
+  // First line with text (JSON starts with "["), no `params:` tail.
   out = out.split(/\r?\n/).find((l) => /[\p{L}\p{N}]/u.test(l)) ?? "";
   out = out.replace(/\bparams:.*$/i, "").trimEnd();
   // Share paths go first so the URL rule never sees the secret segment.
