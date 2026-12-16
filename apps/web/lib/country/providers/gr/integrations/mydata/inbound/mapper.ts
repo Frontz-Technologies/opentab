@@ -1,7 +1,8 @@
-import { fromCents, toCents } from "./money-cents";
+import type { SourceReviewReason } from "@/lib/documents";
+import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "./types";
 
-export type MydataDirection = "received" | "transmitted";
+export type { MydataDirection };
 
 /**
  * Local copy of the shape the documents module ingests (`sourceRecordSchema`),
@@ -16,9 +17,19 @@ export interface MydataSourceRecord {
   /**
    * What the document cost: `totalGrossValue` plus the withheld part, never
    * negative. Withholding is paid to the tax office and does not lower the
-   * cost, so this equals the expense or invoice total.
+   * cost, so this equals the expense or invoice total. For a purchase it is
+   * what `interpretPurchase` reads; when `reviewReason` is set it is the
+   * source total, for display only.
    */
   amount: string;
+  /** `totalGrossValue` as printed, whatever the direction. Unsigned. */
+  sourceGrossAmount: string;
+  /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. Unsigned. */
+  selfAssessedVat: string | null;
+  /** The VAT the document books (input or output by direction); null when not stated. Unsigned. */
+  bookedVat: string | null;
+  /** Why a purchase is left to a person; null when `amount` is comparable. */
+  reviewReason: SourceReviewReason | null;
   currency: string;
   issueDate: string;
   documentNumber: string | null;
@@ -63,15 +74,18 @@ function cleanText(value: string, max: number): string {
 /**
  * Maps one parsed invoice to a source record. For a received document the
  * counterparty is the issuer; for a transmitted one it is the counterpart,
- * or none (a retail receipt has no counterpart). The full breakdown (net,
- * VAT, withheld) stays in `rawPayload`.
+ * or none (a retail receipt has no counterpart). A transmitted purchase (the
+ * business is the buyer: 13.x, 14.1-14.4, 14.30, 16.1) names its issuer, the
+ * supplier. The full breakdown (net, VAT, withheld) stays in `rawPayload`.
  */
 export function toSourceRecord(
   invoice: ParsedInvoice,
   direction: MydataDirection,
 ): MydataSourceRecord {
-  const party = direction === "received" ? invoice.issuer : invoice.counterpart;
   const header = invoice.invoiceHeader;
+  const purchase = isPurchase(invoice, direction);
+  const party =
+    direction === "received" || purchase ? invoice.issuer : invoice.counterpart;
   const documentNumber = cleanText(
     [header.series, header.aa]
       .map((part) => part.trim())
@@ -88,10 +102,7 @@ export function toSourceRecord(
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,
-    amount: fromCents(
-      toCents(invoice.invoiceSummary.totalGrossValue) +
-        toCents(invoice.invoiceSummary.totalWithheldAmount),
-    ),
+    ...readAmounts(invoice, direction),
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
     documentNumber: documentNumber === "" ? null : documentNumber,

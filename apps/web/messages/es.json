@@ -34,7 +34,7 @@
     "creditNotes": "Notas de crédito",
     "dashboard": "Panel",
     "expand": "Expandir",
-    "documents": "Documentos",
+    "inbox": "Bandeja de entrada",
     "expenses": "Gastos",
     "insights": "Estadísticas",
     "integrations": "Integraciones",
@@ -231,7 +231,7 @@
           "setAsideYear": "A reservar, escenario del año completo",
           "status": {
             "needs_settings": "Rellene su perfil fiscal en los ajustes para obtener una estimación.",
-            "entity_not_supported": "La estimación cubre solo a autónomos.",
+            "entity_not_supported": "La estimación cubre solo a autónomos y sociedades de personas.",
             "rules_not_available": "Todavía no hay normas fiscales disponibles para este año.",
             "currency_not_supported": "La estimación requiere que la moneda del negocio sea el euro.",
             "unsupported_country": "Las estimaciones de impuestos aún no están disponibles para este país."
@@ -264,6 +264,7 @@
           "vat_period_assumed": "No hay periodo de presentación de IVA, así que se supone mensual.",
           "carry_forward_not_modelled": "El IVA a favor de periodos anteriores y el IVA ya pagado no están incluidos.",
           "tax_freelancer_only": "La estimación es solo para un autónomo (empresario individual).",
+          "tax_partnership_estimate": "La estimación usa el tipo del impuesto sobre la renta de la sociedad, del 22 %. Con contabilidad por partida doble, no se incluye el 5 % de impuesto sobre el beneficio distribuido. No se incluye la tasa de actividad empresarial (τέλος επιτηδεύματος). El anticipo se reduce a la mitad si está activado el primer año; la ley lo reduce durante los tres primeros años de una sociedad nueva. El EFKA se muestra para un socio (la categoría elegida); cada uno de los demás socios asegurados paga el suyo.",
           "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
           "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
@@ -393,7 +394,7 @@
       },
       "unavailable": {
         "unsupported": "Aún no está disponible para tu país",
-        "entity": "La estimación solo cubre autónomos",
+        "entity": "La estimación solo cubre autónomos y sociedades de personas",
         "no_rules": "Aún no hay reglas fiscales para este año",
         "currency": "La estimación necesita tu contabilidad en euros"
       },
@@ -550,7 +551,7 @@
         "lastRun": "Última ejecución: {received, plural, =0 {sin archivos nuevos} one {# archivo nuevo} other {# archivos nuevos}}, {known} ya conocidos, {skipped} omitidos.",
         "waiting": "{count, plural, =0 {Ningún archivo espera ser leído.} one {# archivo espera ser leído.} other {# archivos esperan ser leídos.}}",
         "attention": "{count, plural, =0 {Ningún archivo necesita tu atención.} one {# archivo necesita tu atención.} other {# archivos necesitan tu atención.}}",
-        "todoLink": "Abrir la lista de pendientes",
+        "todoLink": "Abrir la bandeja de entrada",
         "paused": "La lectura está en pausa. No se lee nada hasta que la actives.",
         "runLimit": "La lectura se detuvo tras {count} archivos en una ejecución. Continúa en la siguiente.",
         "dayLimit": "Se leyeron {count} archivos en las últimas 24 horas. La lectura continuará más tarde.",
@@ -616,12 +617,14 @@
     "vatPeriodHelp": "Con qué frecuencia presenta la declaración de IVA. El informe de IVA y el asistente la usan para elegir el periodo.",
     "saveFailed": "No se guardaron los cambios. Revise los campos e inténtelo de nuevo.",
     "taxProfile": "Perfil para la estimación de impuestos",
-    "taxProfileHelp": "Se usa para la estimación aproximada de impuestos del asistente. Cubre solo a autónomos y no es asesoramiento fiscal.",
+    "taxProfileHelp": "Se usa para la estimación aproximada de impuestos del asistente. Cubre solo a autónomos y sociedades de personas y no es asesoramiento fiscal.",
     "notSet": "Sin definir",
     "yes": "Sí",
     "no": "No",
     "entityType": "Tipo de negocio",
     "entityFreelancer": "Autónomo",
+    "entityOe": "Sociedad colectiva (ΟΕ)",
+    "entityEe": "Sociedad comanditaria (ΕΕ)",
     "entityIke": "Sociedad privada (IKE)",
     "entityEpe": "Sociedad limitada (EPE)",
     "entityAe": "Sociedad anónima (AE)",
@@ -629,6 +632,8 @@
     "efkaCategoryOption": "Categoría {level}: {amount} al mes",
     "efkaCategoryHelp": "La estimación usa este importe mensual por cada mes iniciado este año, y durante 12 meses en el escenario del año completo.",
     "firstYear": "Primer año de actividad",
+    "firstYearPartnership": "Nueva sociedad (primeros tres años)",
+    "firstYearPartnershipHelp": "Elija Sí solo para un negocio nuevo en sus tres primeros años. Una transformación o una fusión no cuenta. Esto reduce a la mitad el anticipo del impuesto.",
     "address": "Dirección",
     "contact": "Contacto",
     "branding": "Marca",
@@ -1065,7 +1070,18 @@
     "sendInProgress": "Esta factura aún se está enviando. Espera un momento y revisa su estado.",
     "sendAlreadyConfirmed": "Esta factura ya está confirmada por la administración tributaria, así que no se envió nada.",
     "issueCreditNote": "Emitir nota de crédito",
-    "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema."
+    "importedReadOnly": "Importada de myDATA. Solo lectura: se emitió en otro sistema.",
+    "creditSectionTitle": "Notas de crédito",
+    "creditNumber": "Número",
+    "creditDate": "Fecha",
+    "creditStatus": "Estado",
+    "creditAmount": "Importe",
+    "creditDraftNumber": "Borrador",
+    "creditInvoiceTotal": "Total de la factura",
+    "creditCredited": "Acreditado",
+    "creditNet": "Importe neto",
+    "creditOpenBalance": "Saldo pendiente",
+    "creditOverWarning": "Las notas de crédito de esta factura superan el total de la factura en {excess}. El saldo pendiente se muestra como 0 y no se cambió nada."
   },
   "creditNotes": {
     "title": "Notas de crédito",
@@ -1101,7 +1117,8 @@
       "CREDIT_EXCEEDS_INVOICE": "Las notas de crédito de esta factura superarían su total. Aún puede acreditar hasta {amount}.",
       "CREDIT_CLIENT_MISMATCH": "Una nota de crédito debe ser del mismo cliente que su factura.",
       "CREDIT_CURRENCY_MISMATCH": "Una nota de crédito debe usar la misma moneda que su factura.",
-      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo."
+      "CREDIT_NOTE_CHANGED": "Esta nota de crédito se cambió en otra pestaña. Recargue la página e inténtelo de nuevo.",
+      "CREDIT_FULLY_CREDITED": "Esta factura ya está totalmente acreditada, por lo que no queda nada por acreditar."
     },
     "lineItems": "Líneas",
     "itemName": "Concepto",
@@ -1242,6 +1259,14 @@
     "taxes_contributions": "Impuestos y contribuciones",
     "other": "Otros"
   },
+  "inbox": {
+    "title": "Bandeja de entrada",
+    "heading": "Bandeja de entrada ({count})",
+    "empty": "Estás al día.",
+    "expensesNeedAttention": "{count, plural, one {# gasto necesita atención} other {# gastos necesitan atención}}",
+    "periodHint": "Las alertas abiertas, los gastos que necesitan atención y los archivos sin fecha se muestran para todas las fechas.",
+    "clearPeriod": "Limpiar el filtro de fecha"
+  },
   "documents": {
     "title": "Documentos",
     "tabs": {
@@ -1301,13 +1326,18 @@
         "issued_missing_pdf": "No se ha guardado ningún archivo para este documento emitido.",
         "received_missing_pdf": "No se ha guardado ningún archivo para este documento recibido.",
         "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
-        "amount_mismatch": "El origen muestra un total diferente al de tu registro.",
+        "amount_mismatch": "El origen muestra un total o IVA diferente al de tu registro.",
         "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
         "other_flag": "Abre el documento para revisarlo.",
         "number_conflict": "Dos documentos llevan el mismo número.",
         "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí."
       },
       "sourceAmount": "Origen: {amount}",
+      "noExpenseReverseCharge": "No se creó ningún gasto: el IVA de un documento con inversión del sujeto pasivo no se registra.",
+      "reverseChargeVat": "El IVA de un documento con inversión del sujeto pasivo no se registra. Revisa el IVA de tu gasto.",
+      "vatLine": "IVA: el tuyo {yours}, origen {source}",
+      "noExpenseVat": "No se creó ningún gasto: la fuente indica IVA {source}.",
+      "noExpenseAmount": "No se creó ningún gasto: la fuente indica {amount}.",
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."
@@ -1339,7 +1369,9 @@
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
       "flagged": "Resuelve primero la alerta abierta de este registro.",
+      "reverse_charge_vat": "Este documento incluye IVA aunque es de inversión del sujeto pasivo. Consúltalo con tu contable: no se crea ningún gasto.",
       "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
+      "amount_mismatch": "El total o el IVA difieren. Revisa la diferencia en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
     "result": {
@@ -1468,7 +1500,7 @@
     "noCategories": "No se encontraron categorías",
     "edit": "Editar",
     "lockedBanner": "El total y la moneda vienen de un documento recibido y no se pueden cambiar aquí. Puede cambiar la categoría, el desglose del IVA, el proveedor y las fechas.",
-    "lockedBannerLink": "Para corregir el importe, vaya a Pendientes en Documentos",
+    "lockedBannerLink": "Para corregir el importe, abra la bandeja de entrada",
     "lockedBannerDelete": "Para cambiar el importe, elimine este gasto y añádalo de nuevo.",
     "dateRequired": "Introduzca la fecha del gasto.",
     "lineNameRequired": "Introduzca un nombre para esta línea.",
@@ -1616,6 +1648,8 @@
     "year": "2026",
     "entityType": "Tipo de entidad",
     "freelancer": "Freelancer",
+    "oe": "Sociedad colectiva (ΟΕ)",
+    "ee": "Sociedad comanditaria (ΕΕ)",
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
@@ -1836,6 +1870,7 @@
     "errorNameTooLong": "el nombre y el apellido juntos tienen más de {max} caracteres",
     "errorInvalidDate": "no es una fecha real (use AAAA-MM-DD)",
     "errorTextTooLong": "tiene más de {max} caracteres",
+    "errorTaxExceedsTotal": "el impuesto es mayor que el total",
     "errorDocumentTaxTooHigh": "{number}: no se importó porque el impuesto de sus líneas suma más de {max}",
     "errorDocumentRefused": "{number}: no se importó porque la fila {row} tiene un error",
     "errorInvalidAiInput": "La solicitud de sugerencias de columnas no era válida.",
@@ -1872,7 +1907,7 @@
     "ai": {
       "lookingForMatches": "Buscando coincidencias con IA…",
       "autoMatched": "IA emparejó",
-      "suggests": "IA sugiere",
+      "suggestsField": "IA sugiere {field}: aplicar",
       "matchedSummary": "{count, plural, one {IA emparejó 1 columna} other {IA emparejó # columnas}}"
     }
   },

@@ -38,10 +38,37 @@ export interface ExceptionActionsProps {
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
-  /** Where the record behind the row came from. Only the tax office may overwrite amounts. */
-  recordSource?: string | null;
+  /** "Use myDATA values" would work: the server decided (`canUseSource` of the row). */
+  canUseSource?: boolean;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
+}
+
+type RowButton = { label: string; onClick: () => void };
+
+/**
+ * The buttons of an amount-mismatch flag. With no expense there is nothing of
+ * the user's to keep: the flag is closed and the record ignored, which "Mark as
+ * done" says out loud.
+ */
+function mismatchButtons(
+  props: ExceptionActionsProps,
+  flagId: string,
+  t: ReturnType<typeof useTranslations>,
+  run: (call: () => Promise<Outcome>, done: string) => void,
+  askConfirm: (kind: "ignore" | "done") => void,
+): RowButton[] {
+  const useSource = {
+    label: t("action.useSource"),
+    onClick: () => run(() => applySourceValues(flagId), t("result.done")),
+  };
+  const decide = props.expenseId
+    ? {
+        label: t("action.keepMine"),
+        onClick: () => run(() => keepMine(flagId), t("result.done")),
+      }
+    : { label: t("action.markDone"), onClick: () => askConfirm("done") };
+  return props.canUseSource ? [useSource, decide] : [decide];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
@@ -72,7 +99,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           router.push(`/expenses/${outcome.expenseId}/edit`);
         }
       } else if (outcome.error === "unsupported" && outcome.reason) {
-        toast.error(t(`notDraftable.${outcome.reason}`));
+        // A duplicate found is a warning for the user to decide, not a failure.
+        const show =
+          outcome.reason === "duplicate_found" ||
+          outcome.reason === "amount_mismatch" ||
+          outcome.reason === "reverse_charge_vat"
+            ? toast.info
+            : toast.error;
+        show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));
       } else if (outcome.error === "unsupported") {
@@ -86,20 +120,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   }
 
   const { flagId, expenseId, inboundDocumentId } = props;
-  const buttons: { label: string; onClick: () => void }[] = [];
+  const buttons: RowButton[] = [];
 
   if (props.kind === "open_flag" && flagId) {
     if (props.flagKind === "amount_mismatch") {
-      if (props.recordSource === "mydata_received") {
-        buttons.push({
-          label: t("action.useSource"),
-          onClick: () => run(() => applySourceValues(flagId), t("result.done")),
-        });
-      }
-      buttons.push({
-        label: t("action.keepMine"),
-        onClick: () => run(() => keepMine(flagId), t("result.done")),
-      });
+      buttons.push(...mismatchButtons(props, flagId, t, run, askConfirm));
     } else if (props.flagKind === "possible_duplicate") {
       buttons.push(
         {

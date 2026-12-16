@@ -242,6 +242,7 @@ describe("an invoice that exists already is linked, never made twice", () => {
       invoiceNumber: "A-0011",
       contactVatNumber: "EL987654321",
       total: "124.00",
+      taxAmount: "24.00",
       importIdempotencyKey: "csv-key-11",
     });
     nextIssued(issued(11));
@@ -538,7 +539,7 @@ describe("cancelled at the tax authority", () => {
 
 describe("other issued documents", () => {
   it("a credit note of a type that is not built is stored for the user and never becomes an invoice", async () => {
-    nextIssued(issued(40, { type: "13.31" }));
+    nextIssued(issued(40, { type: "8.5" }));
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({

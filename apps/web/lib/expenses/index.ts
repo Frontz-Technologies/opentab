@@ -10,12 +10,15 @@ export {
   createDraftExpenseInputSchema,
   insertDraftExpense,
   prepareDraftExpense,
+  prepareLineReplacement,
   replaceExpenseLines,
+  writePreparedLineReplacement,
 } from "./draft-expenses";
 export type {
   CreateDraftExpenseInput,
   DraftExpenseOptions,
   PreparedDraftExpense,
+  PreparedLineReplacement,
 } from "./draft-expenses";
 export { negatePreparedExpense } from "./negate-draft";
 export { matchSupplier } from "./supplier-matching";

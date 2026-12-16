@@ -37,7 +37,7 @@ async function authorize() {
 }
 
 function refresh() {
-  revalidatePath("/documents");
+  revalidatePath("/inbox");
   revalidatePath("/expenses");
 }
 
@@ -136,6 +136,7 @@ export async function createExpenseFromRecord(
   const result = await createExpenseFromSourceRecord(
     input.orgId,
     input.inboundDocumentId,
+    { afterLink: fillMissingVat },
   );
   refresh();
   if (result.kind === "created") {

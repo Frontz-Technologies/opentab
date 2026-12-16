@@ -7,7 +7,7 @@ const DOCUMENT_HREF = {
   invoice: "/invoices",
   "credit-note": "/credit-notes",
   expense: "/expenses",
-  "source-record": "/documents",
+  "source-record": "/inbox",
 } as const;
 
 const DOCUMENT_TYPE_KEY = {
@@ -24,7 +24,7 @@ const SHOWN_EXCEPTION_KINDS = [
   "open_flag",
 ] as const;
 
-/** A month can have hundreds of open items; the rest is on the documents page. */
+/** A month can have hundreds of open items; the rest is on the Expenses and Inbox pages. */
 const MAX_REVIEW_ROWS = 20;
 
 function exceptionHref(row: MonthChecklist["exceptions"][number]) {
@@ -33,7 +33,7 @@ function exceptionHref(row: MonthChecklist["exceptions"][number]) {
   return null;
 }
 
-/** A source record has no page of its own: send the user to the documents list. */
+/** A source record has no page of its own: send the user to the Inbox. */
 function documentHref(row: MonthChecklist["missing"][number]) {
   const base = DOCUMENT_HREF[row.documentType];
   return row.documentType === "source-record"
@@ -64,11 +64,22 @@ export async function ChecklistSection({
     (SHOWN_EXCEPTION_KINDS as readonly string[]).includes(e.kind),
   );
   const shownRows = reviewRows.slice(0, MAX_REVIEW_ROWS);
-  const hiddenCount = reviewRows.length - shownRows.length;
+  const hiddenRows = reviewRows.slice(MAX_REVIEW_ROWS);
+  // Expense checks are fixed on the Expenses list, the rest in the Inbox.
+  // An expense with two issues counts once.
+  const hiddenExpenseRows = hiddenRows.filter((r) =>
+    r.kind.startsWith("expense_"),
+  );
+  const hiddenExpenses = new Set(hiddenExpenseRows.map((r) => r.expenseId))
+    .size;
+  const hiddenInbox = hiddenRows.length - hiddenExpenseRows.length;
   const shownUnmatched = unmatched.slice(0, MAX_REVIEW_ROWS);
   const hiddenUnmatched = unmatched.length - shownUnmatched.length;
   const { from, to } = monthRange(checklist.period);
-  const todoHref = `/documents?tab=todo&from=${from}&to=${to}`;
+  const period = `from=${from}&to=${to}`;
+  const inboxHref = `/inbox?${period}`;
+  // The Expenses list does not filter by period, so the link carries none.
+  const expensesHref = "/expenses?needs=any";
 
   return (
     <Card className="min-w-0">
@@ -137,7 +148,7 @@ export async function ChecklistSection({
             </ul>
             {hiddenUnmatched > 0 && (
               <Link
-                href={todoHref}
+                href={inboxHref}
                 className="mt-2 inline-block text-sm text-primary hover:underline"
                 data-testid="accountant-unmatched-more"
               >
@@ -210,13 +221,22 @@ export async function ChecklistSection({
                 );
               })}
             </ul>
-            {hiddenCount > 0 && (
+            {hiddenExpenses > 0 && (
               <Link
-                href={todoHref}
-                className="mt-2 inline-block text-sm text-primary hover:underline"
+                href={expensesHref}
+                className="mt-2 mr-4 inline-block text-sm text-primary hover:underline"
                 data-testid="accountant-exceptions-more"
               >
-                {t("checklist.andMore", { count: hiddenCount })}
+                {t("checklist.andMore", { count: hiddenExpenses })}
+              </Link>
+            )}
+            {hiddenInbox > 0 && (
+              <Link
+                href={inboxHref}
+                className="mt-2 inline-block text-sm text-primary hover:underline"
+                data-testid="accountant-inbox-more"
+              >
+                {t("checklist.andMore", { count: hiddenInbox })}
               </Link>
             )}
           </section>

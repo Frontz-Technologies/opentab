@@ -43,5 +43,10 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs,json,md,yml,yaml}": "prettier --write"
+  },
+  "pnpm": {
+    "overrides": {
+      "@opentelemetry/api": "~1.9.1"
+    }
   }
 }

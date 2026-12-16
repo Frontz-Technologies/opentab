@@ -11,6 +11,7 @@ export interface AmountMessages {
   nameTooLong(max: number): string;
   invalidDate(): string;
   textTooLong(max: number): string;
+  taxExceedsTotal(): string;
 }
 
 // What is left must be plain digits with at most one decimal part, or digits

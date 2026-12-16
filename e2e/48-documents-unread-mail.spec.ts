@@ -2,11 +2,11 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { seedUnreadMail, UNREAD_FILES, UNREAD_PERIOD } from "./seed";
 
-// Mail files nobody could read, on the documents page. The rows come from
+// Mail files nobody could read, on the Inbox page. The rows come from
 // e2e/seed.ts and carry only the mail date (12 June 2031), so a June 2031
 // filter finds them and no other month does.
 
-const todo = `/documents?tab=todo&from=${UNREAD_PERIOD.from}&to=${UNREAD_PERIOD.to}`;
+const todo = `/inbox?from=${UNREAD_PERIOD.from}&to=${UNREAD_PERIOD.to}`;
 
 test.beforeEach(async ({ account }) => {
   await seedUnreadMail(account.email);
@@ -21,7 +21,7 @@ test("an unread file shows up in the month of its mail, and in no other", async 
 }) => {
   await gotoReady(todo);
   await expect(card(page, UNREAD_FILES.failed)).toBeVisible();
-  await gotoReady("/documents?tab=todo&from=2031-07-01&to=2031-07-31");
+  await gotoReady("/inbox?from=2031-07-01&to=2031-07-31");
   await expect(card(page, UNREAD_FILES.failed)).toHaveCount(0);
 });
 
@@ -80,7 +80,7 @@ test("Create expense on an unread file opens the form, and the amount can be typ
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText(/42[.,]00/).first()).toBeVisible();
 
-  // The file left the to-do list: the expense holds it now.
+  // The file left the Inbox: the expense holds it now.
   await gotoReady(todo);
   await expect(card(page, UNREAD_FILES.failed)).toHaveCount(0);
 });

@@ -13,6 +13,16 @@ import { matchIssuedCreditNote } from "./match-credit-note";
 import type { IngestOptions } from "./ingest";
 import type { IngestOutcome } from "./types";
 
+/** The outcome of a builder: a created expense, or the flags it raised instead. */
+export function builtOutcome(
+  inboundDocumentId: string,
+  built: { expenseId: string } | { flagIds: string[] },
+): IngestOutcome {
+  return "expenseId" in built
+    ? { kind: "created", inboundDocumentId, expenseId: built.expenseId }
+    : { kind: "flagged", inboundDocumentId, flagIds: built.flagIds };
+}
+
 /**
  * A received credit note becomes an expense with negative amounts. It is never
  * compared with the org's expenses: it must not link to a positive one. The
@@ -35,18 +45,18 @@ async function settleReceivedCreditNote(
     issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
   });
   if (!usable) return { kind: "unmatched", inboundDocumentId: row.id };
-  const { expenseId } = await options.build(row);
-  return { kind: "created", inboundDocumentId: row.id, expenseId };
+  return builtOutcome(row.id, await options.build(row));
 }
 
-/** Settles one credit note row: a received one becomes a negative expense; an issued one is linked, flagged, ignored or built as a credit note. */
+/** Settles one credit note row: a received one, or a transmitted purchase (13.31, 14.31), becomes a negative expense; an issued one is linked, flagged, ignored or built as a credit note. */
 export async function settleCreditNote(
   orgId: string,
   row: InboundDocument,
   options: IngestOptions,
+  purchase = false,
 ): Promise<IngestOutcome> {
   const { buildCreditNote } = options;
-  if (row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED) {
+  if (purchase || row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED) {
     return settleReceivedCreditNote(orgId, row, options);
   }
   if (

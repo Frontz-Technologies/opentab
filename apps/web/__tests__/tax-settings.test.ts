@@ -32,6 +32,8 @@ describe("parseTaxSettings", () => {
     [{}, {}],
     [{ vatPeriod: "weekly" }, {}],
     [{ vatPeriod: 3, entityType: "ike" }, { entityType: "ike" }],
+    [{ entityType: "oe" }, { entityType: "oe" }],
+    [{ entityType: "ee" }, { entityType: "ee" }],
     [{ vatPeriod: "monthly", other: "x" }, { vatPeriod: "monthly" }],
     [{ efkaCategory: 9, vatPeriod: "quarterly" }, { vatPeriod: "quarterly" }],
   ])("reads %j as %j", (stored, expected) => {

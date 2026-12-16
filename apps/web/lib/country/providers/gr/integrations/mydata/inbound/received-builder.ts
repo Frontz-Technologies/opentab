@@ -9,10 +9,15 @@ import {
   contacts,
   EXPENSE_SOURCE,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { linkDocumentToExpense, raiseAmountMismatch } from "@/lib/documents";
+import {
+  linkDocumentToExpense,
+  lockInboundRow,
+  raiseAmountMismatch,
+} from "@/lib/documents";
 import {
   insertDraftExpense,
   matchSupplier,
@@ -20,6 +25,9 @@ import {
   prepareDraftExpense,
 } from "@/lib/expenses";
 import { receivedExpenseExtras } from "./external-totals";
+import { fromCents, toCents } from "./money-cents";
+import { purchaseSupplierOf } from "./purchase-record";
+import { interpretPurchase, type PurchaseReading } from "./interpret";
 import type { ParsedInvoice } from "./types";
 import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
 
@@ -98,9 +106,22 @@ async function supplierContactId(
   return existing?.id ?? null;
 }
 
+/** How a transmitted purchase is read; null for a received document, booked as sent. */
+function purchaseReading(
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): PurchaseReading | null {
+  return row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED
+    ? interpretPurchase(invoice)
+    : null;
+}
+
 /**
  * The expense lines of a received document, one per VAT group with the tax
- * office's own VAT, and the extras of its summary. Throws
+ * office's own VAT, and the extras of its summary. A purchase of the business
+ * whose VAT is not input VAT (`to_cost`) has tax 0 and the VAT in the
+ * unit price; a reverse-charge purchase is built from its expense lines only,
+ * without the lines that repeat the base for the VAT calculation. Throws
  * `BuildError("totals_mismatch")` when the lines do not add up to the
  * document's own totals.
  */
@@ -111,21 +132,25 @@ export function receivedExpenseLines(
   if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
     throw new BuildError("totals_mismatch");
   }
-  const groups = groupDetailsByVat(invoice.invoiceDetails);
-  const extras = receivedExpenseExtras(invoice.invoiceSummary);
-  const label = (row.counterpartyName || row.documentNumber || "myDATA").slice(
-    0,
-    255,
+  const reading = purchaseReading(row, invoice);
+  const groups = groupDetailsByVat(
+    reading?.expenseLines ?? invoice.invoiceDetails,
   );
+  const toCost = reading !== null && reading.treatment !== "book";
+  const extras = receivedExpenseExtras(invoice.invoiceSummary);
+  // A purchase row not repaired yet still names the business: use the issuer.
+  const supplier = purchaseSupplierOf(row);
+  const name = supplier ? supplier.name : row.counterpartyName;
+  const label = (name || row.documentNumber || "myDATA").slice(0, 255);
   const items = [
     ...groups.map((g, i) => ({
       sortOrder: i,
       name: label,
       description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
       quantity: "1",
-      unitPrice: g.net,
-      taxRate: g.taxRate,
-      taxAmount: g.vat,
+      unitPrice: toCost ? fromCents(toCents(g.net) + toCents(g.vat)) : g.net,
+      taxRate: toCost ? "0.00" : g.taxRate,
+      taxAmount: toCost ? "0.00" : g.vat,
     })),
     ...(extras.itemAmount
       ? [
@@ -157,7 +182,20 @@ export async function buildReceivedExpense(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
-): Promise<{ expenseId: string }> {
+): Promise<{ expenseId: string } | { flagIds: string[] }> {
+  if (purchaseReading(row, invoice)?.reviewReason) {
+    // A purchase that does not reconcile: nothing is booked, a person decides.
+    const raised = await db.transaction((tx) =>
+      raiseAmountMismatch(tx, orgId, {
+        expenseId: null,
+        inboundDocumentId: row.id,
+        documentAmount: `${row.kind === "credit_note" ? "-" : ""}${row.amount ?? invoice.invoiceSummary.totalGrossValue}`,
+        canonicalAmount: null,
+        documentVat: row.bookedVat,
+      }),
+    );
+    return { flagIds: raised.created ? [raised.id] : [] };
+  }
   const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
@@ -186,6 +224,11 @@ export async function buildReceivedExpense(
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
   return db.transaction(async (tx) => {
+    // The source row first, then the number: the order of `claimRow` ("Create
+    // expense"), so the two paths on one row queue on the row, not each other.
+    if (!(await lockInboundRow(tx, orgId, row.id))) {
+      throw new BuildError("link_failed");
+    }
     const { expense } = await insertDraftExpense(tx, orgId, prepared, {
       source: EXPENSE_SOURCE.MYDATA,
       importIdempotencyKey: key,
@@ -206,6 +249,8 @@ export async function buildReceivedExpense(
           row.amount ?? invoice.invoiceSummary.totalGrossValue,
         ),
         canonicalAmount: expense.total,
+        documentVat: row.bookedVat,
+        canonicalVat: expense.taxAmount,
       });
     }
     return { expenseId: expense.id };

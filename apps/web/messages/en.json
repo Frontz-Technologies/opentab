@@ -34,7 +34,7 @@
     "creditNotes": "Credit Notes",
     "dashboard": "Dashboard",
     "expand": "Expand",
-    "documents": "Documents",
+    "inbox": "Inbox",
     "expenses": "Expenses",
     "insights": "Insights",
     "integrations": "Integrations",
@@ -231,7 +231,7 @@
           "setAsideYear": "To set aside, full-year scenario",
           "status": {
             "needs_settings": "Fill in your tax profile in settings to get an estimate.",
-            "entity_not_supported": "The estimate covers freelancers only.",
+            "entity_not_supported": "The estimate covers freelancers and partnerships only.",
             "rules_not_available": "No tax rules are available for this year yet.",
             "currency_not_supported": "The estimate needs the business currency to be euro.",
             "unsupported_country": "Tax estimates are not set up for this country yet."
@@ -264,6 +264,7 @@
           "vat_period_assumed": "No VAT filing period is set, so monthly is assumed.",
           "carry_forward_not_modelled": "VAT credit carried forward and VAT already paid are not included.",
           "tax_freelancer_only": "The estimate is for a freelancer (sole trader) only.",
+          "tax_partnership_estimate": "The estimate uses the partnership's 22% income tax rate. On double-entry books, 5% tax on distributed profit is not included. The business fee (τέλος επιτηδεύματος) is not included. The advance is halved when the first-year setting is on; the law halves it for the first three years of a new partnership. EFKA is shown for one partner (the chosen category); each other insured partner pays their own.",
           "tax_rules_unreviewed": "The tax rates and brackets used cover one tax year and have not been reviewed by an accountant.",
           "tax_rules_prior_year": "The tax rules for this year are not in OpenTab yet, so the latest earlier rules are used.",
           "tax_income_basis": "Income is sales without VAT by invoice issue date, not money received. Credit notes are subtracted.",
@@ -393,7 +394,7 @@
       },
       "unavailable": {
         "unsupported": "Not available for your country yet",
-        "entity": "The estimate covers freelancers only",
+        "entity": "The estimate covers freelancers and partnerships only",
         "no_rules": "No tax rules for this year are available yet",
         "currency": "The estimate needs your books in euro"
       },
@@ -550,7 +551,7 @@
         "lastRun": "Last run: {received, plural, =0 {no new files} one {# new file} other {# new files}}, {known} already known, {skipped} skipped.",
         "waiting": "{count, plural, =0 {No files waiting to be read.} one {# file waiting to be read.} other {# files waiting to be read.}}",
         "attention": "{count, plural, =0 {No files need your attention.} one {# file needs your attention.} other {# files need your attention.}}",
-        "todoLink": "Open the to-do list",
+        "todoLink": "Open the Inbox",
         "paused": "Reading is paused. Nothing is read until you press Resume.",
         "runLimit": "Reading stopped after {count} files in one run. It continues at the next run.",
         "dayLimit": "{count} files were read in the last 24 hours. Reading continues later.",
@@ -616,12 +617,14 @@
     "vatPeriodHelp": "How often you file your VAT return. The VAT report and the assistant use it to pick the period.",
     "saveFailed": "The changes were not saved. Check the fields and try again.",
     "taxProfile": "Tax estimate profile",
-    "taxProfileHelp": "Used for the rough tax estimate in the assistant. The estimate covers freelancers only and is not tax advice.",
+    "taxProfileHelp": "Used for the rough tax estimate in the assistant. The estimate covers freelancers and partnerships only and is not tax advice.",
     "notSet": "Not set",
     "yes": "Yes",
     "no": "No",
     "entityType": "Business type",
     "entityFreelancer": "Freelancer (sole trader)",
+    "entityOe": "General partnership (ΟΕ)",
+    "entityEe": "Limited partnership (ΕΕ)",
     "entityIke": "Private company (IKE)",
     "entityEpe": "Limited company (EPE)",
     "entityAe": "Corporation (AE)",
@@ -629,6 +632,8 @@
     "efkaCategoryOption": "Category {level}: {amount} a month",
     "efkaCategoryHelp": "The estimate uses this monthly amount for each month begun this year, and for 12 months in the full-year scenario.",
     "firstYear": "First year of business",
+    "firstYearPartnership": "New partnership (first three years)",
+    "firstYearPartnershipHelp": "Choose Yes only for a new business in its first three years. A conversion or a merger does not count. This halves the advance tax payment.",
     "address": "Address",
     "contact": "Contact",
     "branding": "Branding",
@@ -1065,7 +1070,18 @@
     "sendInProgress": "This invoice is still being sent. Wait a moment, then check its status.",
     "sendAlreadyConfirmed": "This invoice is already confirmed with the tax authority, so nothing was sent.",
     "issueCreditNote": "Issue Credit Note",
-    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere."
+    "importedReadOnly": "Imported from myDATA. Read-only: it was issued elsewhere.",
+    "creditSectionTitle": "Credit notes",
+    "creditNumber": "Number",
+    "creditDate": "Date",
+    "creditStatus": "Status",
+    "creditAmount": "Amount",
+    "creditDraftNumber": "Draft",
+    "creditInvoiceTotal": "Invoice total",
+    "creditCredited": "Credited",
+    "creditNet": "Net amount",
+    "creditOpenBalance": "Open balance",
+    "creditOverWarning": "The credit notes on this invoice add up to {excess} more than the invoice total. The open balance is shown as 0 and nothing was changed."
   },
   "creditNotes": {
     "title": "Credit Notes",
@@ -1101,7 +1117,8 @@
       "CREDIT_EXCEEDS_INVOICE": "The credit notes on this invoice would be more than the invoice total. You can still credit up to {amount}.",
       "CREDIT_CLIENT_MISMATCH": "A credit note must be for the same client as its invoice.",
       "CREDIT_CURRENCY_MISMATCH": "A credit note must use the same currency as its invoice.",
-      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again."
+      "CREDIT_NOTE_CHANGED": "This credit note was changed in another tab. Reload the page and try again.",
+      "CREDIT_FULLY_CREDITED": "This invoice is already fully credited, so there is nothing left to credit."
     },
     "lineItems": "Line items",
     "itemName": "Item name",
@@ -1242,6 +1259,14 @@
     "taxes_contributions": "Taxes & Contributions",
     "other": "Other"
   },
+  "inbox": {
+    "title": "Inbox",
+    "heading": "Inbox ({count})",
+    "empty": "You're all caught up.",
+    "expensesNeedAttention": "{count, plural, one {# expense needs attention} other {# expenses need attention}}",
+    "periodHint": "Open flags, the expenses needing attention and files without a date are shown for all dates.",
+    "clearPeriod": "Clear the date filter"
+  },
   "documents": {
     "title": "Documents",
     "tabs": {
@@ -1301,13 +1326,18 @@
         "issued_missing_pdf": "No file is stored for this issued document.",
         "received_missing_pdf": "No file is stored for this received document.",
         "unprocessed_source_record": "Found in a source and not yet turned into a document.",
-        "amount_mismatch": "The source shows a different total than your record.",
+        "amount_mismatch": "The source shows a different total or VAT than your record.",
         "possible_duplicate": "A received document looks like an expense you already have.",
         "other_flag": "Open the document to review it.",
         "number_conflict": "Two documents carry the same number.",
         "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there."
       },
       "sourceAmount": "Source: {amount}",
+      "noExpenseReverseCharge": "No expense was made: VAT on a reverse-charge document is not booked.",
+      "reverseChargeVat": "VAT on a reverse-charge document is not booked. Check the VAT on your expense.",
+      "vatLine": "VAT: yours {yours}, source {source}",
+      "noExpenseVat": "No expense was made. The source states VAT {source}.",
+      "noExpenseAmount": "No expense was made. The source states {amount}.",
       "yourAmount": "Yours: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Showing {shown} of {total}. Settle some, or choose a shorter date range."
@@ -1339,7 +1369,9 @@
       "currency": "This currency cannot be converted, so no expense can be created.",
       "incomplete": "The record has no amount or date, so no expense can be created.",
       "flagged": "Settle the open flag on this record first.",
+      "reverse_charge_vat": "This document carries VAT although it is reverse charge. Check it with your accountant: no expense is created.",
       "duplicate_found": "A possible duplicate was found. Review it in the to-do list.",
+      "amount_mismatch": "The total or VAT differs. Check the difference in the to-do list.",
       "reading": "This file is being read. It needs nothing from you yet."
     },
     "result": {
@@ -1468,7 +1500,7 @@
     "noCategories": "No categories found",
     "edit": "Edit",
     "lockedBanner": "The total and currency come from a received document and cannot be changed here. You can change the category, VAT split, supplier and dates.",
-    "lockedBannerLink": "To fix the amount, go to To do in Documents",
+    "lockedBannerLink": "To fix the amount, open the Inbox",
     "lockedBannerDelete": "To change the amount, delete this expense and add it again.",
     "dateRequired": "Enter the expense date.",
     "lineNameRequired": "Enter a name for this line.",
@@ -1616,6 +1648,8 @@
     "year": "2026",
     "entityType": "Entity Type",
     "freelancer": "Freelancer",
+    "oe": "General partnership (ΟΕ)",
+    "ee": "Limited partnership (ΕΕ)",
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
@@ -1836,6 +1870,7 @@
     "errorNameTooLong": "first and last name together are longer than {max} characters",
     "errorInvalidDate": "is not a real date (use YYYY-MM-DD)",
     "errorTextTooLong": "is longer than {max} characters",
+    "errorTaxExceedsTotal": "the tax is more than the total",
     "errorDocumentTaxTooHigh": "{number}: not imported because the tax on its lines adds up to more than {max}",
     "errorDocumentRefused": "{number}: not imported because row {row} has an error",
     "errorInvalidAiInput": "The column suggestions request was not valid.",
@@ -1872,7 +1907,7 @@
     "ai": {
       "lookingForMatches": "Looking for column matches with AI…",
       "autoMatched": "AI auto-matched",
-      "suggests": "AI suggests",
+      "suggestsField": "AI suggests {field}: apply",
       "matchedSummary": "{count, plural, one {AI matched 1 column} other {AI matched # columns}}"
     }
   },

@@ -28,7 +28,9 @@ const companySettingsSchema = z.object({
   email: z.string().email().max(255).optional().or(z.literal("")),
   vatStatus: z.enum(["auto", "yes", "no"]).optional(),
   vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
-  entityType: z.enum(["unset", "freelancer", "ike", "epe", "ae"]).optional(),
+  entityType: z
+    .enum(["unset", "freelancer", "oe", "ee", "ike", "epe", "ae"])
+    .optional(),
   efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
   firstYear: z.enum(["unset", "yes", "no"]).optional(),
 });

@@ -15,6 +15,9 @@ import { eq, and, asc, desc, sql } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
+import { CreditNotesSection } from "./credit-notes-section";
+import { loadInvoiceCredit } from "@/lib/invoicing";
+import { getUserNumberFormat } from "../../documents/user-number-format";
 import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
@@ -58,6 +61,9 @@ export default async function InvoiceDetailPage({
     .from(invoiceItems)
     .where(eq(invoiceItems.invoiceId, id))
     .orderBy(asc(invoiceItems.sortOrder));
+
+  const creditData = await loadInvoiceCredit(db, session.org.id, id);
+  const numberFormat = await getUserNumberFormat(session.user.id);
 
   const provider = getCountryProvider(session.org.countryCode);
   // With direct submission switched off there is no submission UI or status.
@@ -125,7 +131,11 @@ export default async function InvoiceDetailPage({
             {statusLabels[invoice.status]}
           </Badge>
         </div>
-        <InvoiceActions invoice={invoice} mydataStatus={mydataStatus} />
+        <InvoiceActions
+          invoice={invoice}
+          mydataStatus={mydataStatus}
+          fullyCredited={creditData?.credit.fullyCredited ?? false}
+        />
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
@@ -260,6 +270,15 @@ export default async function InvoiceDetailPage({
           </div>
         </div>
       </div>
+
+      {creditData && (
+        <CreditNotesSection
+          notes={creditData.notes}
+          credit={creditData.credit}
+          currencyCode={invoice.currencyCode}
+          numberFormat={numberFormat}
+        />
+      )}
 
       {(invoice.notes || invoice.terms) && (
         <div className="bg-surface-container rounded-xl p-6 space-y-4">

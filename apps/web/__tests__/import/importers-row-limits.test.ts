@@ -18,6 +18,7 @@ const texts = {
   nameTooLong: (max: number) => `name is longer than ${max}`,
   invalidDate: () => "invalid date",
   textTooLong: (max: number) => `longer than ${max}`,
+  taxExceedsTotal: () => "tax is more than the total",
 };
 
 const invoiceBase = {

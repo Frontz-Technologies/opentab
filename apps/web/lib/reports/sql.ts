@@ -60,6 +60,11 @@ function creditedSum(ref: string): string {
       AND cn.status IN (${COUNTED_CREDIT_NOTES}))`;
 }
 
+/** What the counted credit notes of invoice `ref` add up to, in its currency. */
+export function creditedAmount(ref: "invoice"): SQL {
+  return sql.raw(creditedSum(ref));
+}
+
 function fullyCredited(ref: string): string {
   return `(${ref}.total::numeric > 0 AND ${creditedSum(ref)} > 0 AND ${creditedSum(ref)} >= ${ref}.total::numeric - ${FULL_CREDIT_TOLERANCE})`;
 }

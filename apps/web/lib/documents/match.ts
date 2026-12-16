@@ -9,6 +9,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { bookedVatAgrees } from "./booked-vat";
 import { daysApart, withinDays } from "./date-window";
 import { isUuid } from "./ids";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -19,6 +20,7 @@ import {
   purchaseSupplier,
   type PurchaseSupplier,
 } from "./purchase";
+import { canFillMissingVat } from "./missing-vat";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -54,12 +56,32 @@ export type MatchTarget =
   | { type: "expense"; id: string }
   | { type: "invoice"; id: string };
 
+type LinkMethod =
+  (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
+
 export type CanonicalMatch =
   | { kind: "none" }
   | {
       kind: "linked";
-      target: MatchTarget;
-      method: (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
+      target: { type: "expense"; id: string };
+      method: LinkMethod;
+      orgCountryCode?: never;
+    }
+  | {
+      kind: "linked";
+      target: { type: "invoice"; id: string };
+      method: Exclude<
+        LinkMethod,
+        typeof INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT
+      >;
+      orgCountryCode?: never;
+    }
+  | {
+      /** The sale match: the country its tax IDs were compared in, for the check under the lock. */
+      kind: "linked";
+      target: { type: "invoice"; id: string };
+      method: typeof INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT;
+      orgCountryCode: string | null;
     }
   | { kind: "possible_duplicate"; target: MatchTarget }
   | { kind: "amount_mismatch"; target: MatchTarget }
@@ -75,7 +97,7 @@ function matchByNumber<T extends { id: string; expenseDate: string }>(
   isExact: (c: T) => boolean,
   issueDate: string | null,
 ): CanonicalMatch | null {
-  const expense = (id: string): MatchTarget => ({ type: "expense", id });
+  const expense = (id: string) => ({ type: "expense" as const, id });
   if (issueDate === null) {
     const exact = sameNumber.find(isExact);
     if (exact) {
@@ -262,10 +284,12 @@ async function findSameBillWithoutVatNumber(
  * Order, strongest first:
  * 1. MARK equals the submission id of an invoice OpenTab sent (`mark`).
  * 2. Same tax ID, number, total and currency as a received expense dated
- *    within 90 days, the closest in date (`vat_number_amount`). A record
- *    without a date gets `possible_duplicate`, no link.
- * 3. Same tax ID and number within 90 days, different total:
- *    `amount_mismatch`, no link.
+ *    within 90 days, the closest in date (`vat_number_amount`), and the same
+ *    VAT when the record states it (`bookedVat`; an expense with no VAT yet
+ *    counts as not stated). A record without a date gets
+ *    `possible_duplicate`, no link.
+ * 3. Same tax ID and number within 90 days, different total or different
+ *    VAT: `amount_mismatch`, no link.
  * 4. Same tax ID and total, dates within 7 days, number missing on either
  *    side: `possible_duplicate`, no link.
  * 5. A transmitted sale is compared with invoices instead, see
@@ -287,6 +311,8 @@ export async function findCanonicalMatch(
      * number nothing can match.
      */
     amountUnknown?: boolean;
+    /** The total and VAT the provider would write on a fill. */
+    fillProposal?: { total: string; taxAmount: string };
   } = {},
 ): Promise<CanonicalMatch> {
   if (!isUuid(inboundDocumentId)) return { kind: "none" };
@@ -303,6 +329,25 @@ export async function findCanonicalMatch(
   // A credit note reverses an invoice; it is never the invoice itself.
   if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { kind: "none" };
 
+  const match = await matchRecord(orgId, record, options);
+  // A record that needs a person never links (the stored reason is the gate
+  // here; other paths still ask `purchaseNeedsPerson` until the next part).
+  // What it matched stays as a candidate for the person to look at.
+  return record.reviewReason !== null && match.kind === "linked"
+    ? { kind: "possible_duplicate", target: match.target }
+    : match;
+}
+
+/** The matching rules for one stored record (see `findCanonicalMatch`). */
+async function matchRecord(
+  orgId: string,
+  record: InboundDocument,
+  options: {
+    amount?: string | null;
+    amountUnknown?: boolean;
+    fillProposal?: { total: string; taxAmount: string };
+  },
+): Promise<CanonicalMatch> {
   const [submission] = await db
     .select({ invoiceId: countryIntegrationSubmissions.invoiceId })
     .from(countryIntegrationSubmissions)
@@ -346,8 +391,11 @@ export async function findCanonicalMatch(
           id: expenses.id,
           expenseDate: expenses.expenseDate,
           total: expenses.total,
+          taxAmount: expenses.taxAmount,
           currencyCode: expenses.currencyCode,
           supplierInvoiceNumber: expenses.supplierInvoiceNumber,
+          createdAt: expenses.createdAt,
+          updatedAt: expenses.updatedAt,
         })
         .from(expenses)
         .where(
@@ -370,10 +418,25 @@ export async function findCanonicalMatch(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
+  // Only rank a fill candidate if the prepared values agree with both sides.
+  const noVatYet = new Set<string>();
+  const proposal = options.fillProposal;
+  if (proposal && bookedVatAgrees(record, proposal)) {
+    const needsFill = sameNumber.filter((c) => !bookedVatAgrees(record, c));
+    for (const c of needsFill) {
+      if (
+        cents(c.total) === proposal.total &&
+        (await canFillMissingVat(db, orgId, c))
+      ) {
+        noVatYet.add(c.id);
+      }
+    }
+  }
   const byNumber = matchByNumber(
     sameNumber,
     (c) =>
       (total === null || cents(c.total) === total) &&
+      (noVatYet.has(c.id) || bookedVatAgrees(record, c)) &&
       (!record.currency || c.currencyCode === record.currency),
     record.issueDate,
   );

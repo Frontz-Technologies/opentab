@@ -434,6 +434,51 @@ describe("get_tax_set_aside", () => {
       const other = "abababab-abab-4bab-8bab-abababababab";
       await newOrg(other, { entityType: "ae" });
       expect((await run(other)).status).toBe("entity_not_supported");
+      expect(out.note).toContain("partnerships");
+    });
+
+    it.each(["oe", "ee"])(
+      "gives a %s the partnership figures and one partnership caveat",
+      async (entityType) => {
+        const id =
+          entityType === "oe"
+            ? "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+            : "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+        await newOrg(id, { entityType, efkaCategory: 3 });
+        const client = await addContact(db, id, `Client ${entityType}`);
+        await addInvoice(db, {
+          orgId: id,
+          contactId: client,
+          issueDate: "2026-02-01",
+          status: S.SENT,
+          total: "40000.00",
+        });
+        const out = await run(id);
+        expect(out.status).toBe("ok");
+        const ytd = out.scenarios.yearToDate;
+        // 40,000 x 22% = 8,800. Advance 8,800 x 80% = 7,040. EFKA of one
+        // partner, category 3: 370.63 x 3 months = 1,111.89.
+        expect(ytd.incomeTaxForYear).toBe(8800);
+        expect(ytd.advanceDueNextYear).toBe(7040);
+        expect(ytd.efkaForYear).toBe(1111.89);
+        expect(ytd.setAsideNow).toBe(16951.89);
+        const codes = out.meta.caveats.map((c: { code: string }) => c.code);
+        expect(codes).toContain("tax_partnership_estimate");
+        expect(codes).not.toContain("tax_first_year_advance_halved");
+        expect(codes).not.toContain("tax_freelancer_only");
+        expect(codes).not.toContain("tax_youth_relief_not_applied");
+        expect(codes).not.toContain("tax_minimum_income_not_modelled");
+      },
+    );
+
+    it("keeps the partnership caveat in en, el and es", () => {
+      for (const m of [en, el, es]) {
+        expect(
+          (m.ai.tool.card.caveat as Record<string, string>)
+            .tax_partnership_estimate,
+        ).toBeTruthy();
+      }
+      expect(CAVEAT_TEXT.tax_partnership_estimate).toContain("22%");
     });
 
     it("pins the unreviewed wording until an accountant has reviewed", () => {

@@ -31,17 +31,18 @@ export {
   linkDocumentToExpense,
   linkDocumentToInvoice,
 } from "./link";
+export { lockInboundRow } from "./lock-row";
 export { isUuid } from "./ids";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export { lockExpenseWithMissingVat } from "./missing-vat";
-export type { AfterLink } from "./missing-vat";
+export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { taxIdSql } from "./tax-id-sql";
-export { listExceptions } from "./exceptions";
+export { listExceptions, listInbox } from "./exceptions";
 export {
   countExpenseIssues,
   expenseIssueCondition,
@@ -86,7 +87,7 @@ export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
-export { sourceRecordSchema } from "./types";
+export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export type { StageInput, StageOutcome } from "./stage";
@@ -127,4 +128,5 @@ export type {
   IngestOutcome,
   SourceRecord,
   SourceRecordInput,
+  SourceReviewReason,
 } from "./types";
