@@ -82,21 +82,44 @@ describe("logger error level → Sentry", () => {
     });
   });
 
-  it("attaches sanitized data as extras (secrets redacted)", async () => {
+  it("attaches only allow-listed fields as extras", async () => {
     const log = createLogger("auth");
     log.error("failed", {
       to: "u@x",
       password: "hunter2",
       apiKey: "sk-secret",
+      orgId: "org-12345678",
+      errorCode: "auth.failed",
+      attempt: 3,
     });
 
     await vi.waitFor(() => {
       expect(setExtras).toHaveBeenCalled();
     });
     const extras = setExtras.mock.calls[0][0];
-    expect(extras.password).toBe("[REDACTED]");
-    expect(extras.apiKey).toBe("[REDACTED]");
-    expect(extras.to).toBe("u@x");
+    expect(extras).toMatchObject({
+      module: "auth",
+      orgId: "org-12345678",
+      errorCode: "auth.failed",
+      attempt: 3,
+      droppedKeys: "to,password,apiKey",
+    });
+    expect(JSON.stringify(extras)).not.toMatch(/hunter2|sk-secret|u@x/);
+  });
+
+  it("builds the Error and the fingerprint from the scrubbed message", async () => {
+    const log = createLogger("mail");
+    log.error("send failed for jane@example.com");
+
+    await vi.waitFor(() => {
+      expect(captureException).toHaveBeenCalled();
+    });
+    const captured = captureException.mock.calls[0][0] as Error;
+    expect(captured.message).toBe("send failed for [email]");
+    expect(setFingerprint).toHaveBeenCalledWith([
+      "mail",
+      "send failed for [email]",
+    ]);
   });
 
   it("constructs an Error with the log message for the stack", async () => {

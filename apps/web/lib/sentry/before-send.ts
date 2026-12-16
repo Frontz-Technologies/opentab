@@ -8,6 +8,7 @@
 // Kept testable by avoiding any direct dependency on the SDK.
 
 import type { ErrorEvent, EventHint } from "@sentry/nextjs";
+import { scrubText } from "@/lib/logging";
 import { scrubShareEventUrls } from "./scrub-share-url";
 
 // Path-prefix matches. We compare against the URL's PATHNAME (parsed
@@ -55,6 +56,13 @@ export function beforeSend(
   ) {
     return null;
   }
+
+  // Messages are free text: the exception values and the event message go
+  // through the same scrubber as remote log lines.
+  for (const value of event.exception?.values ?? []) {
+    if (value.value) value.value = scrubText(value.value, 500);
+  }
+  if (event.message) event.message = scrubText(event.message, 500);
 
   // The accountant share link holds a secret token in its path.
   return scrubShareEventUrls(event);

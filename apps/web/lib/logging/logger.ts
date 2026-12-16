@@ -18,6 +18,8 @@
  */
 
 import { currentTraceId } from "./trace";
+import { defaultEvent, redactLocal } from "./redact";
+import { captureIssue, forwardLog } from "./remote-sinks";
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -35,51 +37,6 @@ function shouldLog(level: LogLevel): boolean {
   return LOG_LEVELS[level] >= LOG_LEVELS[MIN_LEVEL];
 }
 
-/** Fields that must never appear in log output. */
-const REDACTED_KEYS = new Set([
-  "apiKey",
-  "apikey",
-  "api_key",
-  "password",
-  "secret",
-  "token",
-  "authorization",
-  "cookie",
-  "apiKeyEncrypted",
-  "apiKeyIv",
-  "secretAccessKey",
-  "accessKeyId",
-  "subscriptionKey",
-  "aadeUserId",
-  "configJson",
-  "responseBody",
-  "requestXml",
-  "responseXml",
-]);
-
-function sanitize(data: Record<string, unknown>): Record<string, unknown> {
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(data)) {
-    if (REDACTED_KEYS.has(key) || REDACTED_KEYS.has(key.toLowerCase())) {
-      clean[key] = "[REDACTED]";
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
-      clean[key] = sanitize(value as Record<string, unknown>);
-    } else {
-      clean[key] = value;
-    }
-  }
-  return clean;
-}
-
-/** `module.kebab-case-of-message`, for calls that pass no `event`. */
-function defaultEvent(module: string, message: string): string {
-  const slug = message
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return `${module}.${slug || "log"}`;
-}
-
 function emit(
   level: LogLevel,
   module: string,
@@ -88,18 +45,14 @@ function emit(
 ) {
   if (!shouldLog(level)) return;
 
-  // Sanitize once and reuse for both the stdout JSON line and the Sentry
-  // extras. If sanitize ever grows from "redact-by-keyname" into something
-  // that mutates or normalises (e.g. trims long strings), the two surfaces
-  // would otherwise diverge.
-  const safe = data ? sanitize(data) : null;
+  // Stdout keeps the key deny-list. Remote sinks do not use `safe`: they
+  // build their own fields from `data` through the allow-list.
+  const safe = data ? redactLocal(data) : null;
 
   // `traceId` is never taken from caller data. Fixed fields go first in a
   // set order so every line starts the same way.
   const { event, orgId, errorCode, ...rest } = safe ?? {};
   delete rest.traceId;
-  const extras = { ...(safe ?? {}) };
-  delete extras.traceId;
   const entry = {
     ts: new Date().toISOString(),
     level,
@@ -117,30 +70,13 @@ function emit(
   switch (level) {
     case "error":
       console.error(output);
-      // Pipe error-level logs to Sentry/GlitchTip with module-scoped
-      // fingerprint so the same failure deduplicates into one issue.
+      // Error lines also become Issues, fingerprinted by [module, message].
       //
       // Convention: log messages are STATIC strings ("email send failed",
       // "redis connection lost"); dynamic data goes in `data`. The
-      // fingerprint `[module, message]` only dedupes well when callers
-      // honour this — interpolating IDs into the message
-      // (e.g. `failed to fetch invoice ${id}`) splits the issue list per
-      // ID and defeats the dedup. Code review for new log.error sites.
-      //
-      // Dynamic import keeps the logger usable in test/dev without the
-      // SDK installed; .catch() swallows missing-module in those envs.
-      void import("@sentry/nextjs")
-        .then((Sentry) => {
-          Sentry.withScope((scope) => {
-            scope.setTag("module", module);
-            scope.setExtras(extras);
-            scope.setFingerprint([module, message]);
-            Sentry.captureException(new Error(message));
-          });
-        })
-        .catch(() => {
-          // Sentry not present (dev/test/edge runtime without SDK) — no-op.
-        });
+      // fingerprint only dedupes well when callers honour this: an ID in
+      // the message splits the issue list per ID. Code review for new
+      // log.error sites.
       break;
     case "warn":
       console.warn(output);
@@ -148,6 +84,11 @@ function emit(
     default:
       console.log(output);
   }
+
+  // After stdout. Remote sinks never throw and never block the caller.
+  const remote = { level, module, message, traceId: entry.traceId, data };
+  forwardLog(remote);
+  if (level === "error") captureIssue(remote);
 }
 
 export interface Logger {

@@ -32,6 +32,8 @@ import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accou
 import { createLogger } from "./lib/logging/logger";
 import { assertOutboundConfig } from "./lib/net-safety";
 import { beforeSend } from "./lib/sentry/before-send";
+import { sentryLogOptions } from "./lib/sentry/log-options";
+import { sentryTraceOptions } from "./lib/sentry/trace-options";
 
 const log = createLogger("worker");
 
@@ -140,6 +142,8 @@ async function main() {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
+      ...sentryTraceOptions,
+      ...sentryLogOptions,
       beforeSend,
     });
   }

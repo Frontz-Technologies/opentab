@@ -1,0 +1,34 @@
+/**
+ * Scrubs free text before it leaves the process: share tokens, URLs (kept as
+ * origin only), emails, IBANs, long digit runs, file names and token-like
+ * runs become placeholders, then the result is truncated to `max` characters.
+ */
+const FILE_RE = /(?:[^\s]*\/)?[^\s/]*\.(?:pdf|jpe?g|png|heic|xml|csv|zip)\b/gi;
+
+export function scrubText(input: string, max = 200): string {
+  let out = input;
+  // Share paths go first so the URL rule never sees the secret segment.
+  out = out.replace(/(\/share\/package\/)[^/?#\s]+/g, "$1[token]");
+  out = out.replace(/https?:\/\/[^\s]+/g, (m) => {
+    let trail = "";
+    while (/[.,;:)]$/.test(m)) {
+      trail = m.slice(-1) + trail;
+      m = m.slice(0, -1);
+    }
+    try {
+      return new URL(m).origin + trail;
+    } catch {
+      return "[url]" + trail;
+    }
+  });
+  out = out.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]");
+  out = out.replace(
+    /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b/g,
+    "[iban]",
+  );
+  out = out.replace(/\d(?:[ -]?\d){5,}/g, "[number]");
+  // File names before token runs, so a long name still becomes [file].
+  out = out.replace(FILE_RE, "[file]");
+  out = out.replace(/[A-Za-z0-9_-]{24,}/g, "[token]");
+  return out.length > max ? out.slice(0, max - 1) + "…" : out;
+}

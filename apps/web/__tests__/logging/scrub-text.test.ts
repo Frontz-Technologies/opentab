@@ -1,0 +1,44 @@
+import { describe, it, expect } from "vitest";
+import { scrubText } from "@/lib/logging";
+
+const CASES: [string, string][] = [
+  ["send to jane.doe@example.com now", "send to [email] now"],
+  [
+    "GET https://app.example.com/invoices/42?token=abc failed",
+    "GET https://app.example.com failed",
+  ],
+  ["see https://app.example.com/x.", "see https://app.example.com."],
+  ["open /share/package/abcDEF123xyz/view", "open /share/package/[token]/view"],
+  ["VAT 123456789 bad", "VAT [number] bad"],
+  ["card 4111 1111 1111 1111", "card [number]"],
+  ["pay GR1601101250000000012300695 today", "pay [iban] today"],
+  ["could not read Invoice-Acme.PDF", "could not read [file]"],
+  ["failed /tmp/uploads/receipt.jpeg here", "failed [file] here"],
+  ["key abcdefghijklmnopqrstuvwxyz0123 used", "key [token] used"],
+  ["retry 3 times", "retry 3 times"],
+];
+
+describe("scrubText", () => {
+  it.each(CASES)("scrubs %j", (input, expected) => {
+    expect(scrubText(input)).toBe(expected);
+  });
+
+  it.each(CASES)("is idempotent for %j", (input) => {
+    const once = scrubText(input);
+    expect(scrubText(once)).toBe(once);
+  });
+
+  it("truncates to 200 characters by default", () => {
+    const out = scrubText("ab cd ".repeat(100));
+    expect(out).toHaveLength(200);
+    expect(out.endsWith("…")).toBe(true);
+  });
+
+  it("truncates to a custom max", () => {
+    expect(scrubText("hello world", 5)).toBe("hell…");
+  });
+
+  it("turns a long file name into [file], not [token]", () => {
+    expect(scrubText("x".repeat(30) + ".pdf")).toBe("[file]");
+  });
+});

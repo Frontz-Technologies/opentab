@@ -16,7 +16,11 @@
 
 import { beforeSend } from "./lib/sentry/before-send";
 import { isInsecureAppUrl } from "./lib/insecure-app-url";
-import { sentryTraceOptions } from "./lib/sentry/trace-options";
+import { sentryLogOptions } from "./lib/sentry/log-options";
+import {
+  hostOnlyBreadcrumb,
+  sentryTraceOptions,
+} from "./lib/sentry/trace-options";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -75,6 +79,7 @@ export async function register() {
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
       ...sentryTraceOptions,
+      ...sentryLogOptions,
       debug: false,
       beforeSend: (event, hint) => beforeSend(withTraceTag(event), hint),
     });
@@ -86,6 +91,9 @@ export async function register() {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
       tracesSampleRate: 0,
+      // `enableOpenTelemetrySetup` is Node-only: take the breadcrumb hook alone.
+      beforeBreadcrumb: hostOnlyBreadcrumb,
+      ...sentryLogOptions,
       beforeSend,
     });
   }
