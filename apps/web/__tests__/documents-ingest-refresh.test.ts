@@ -71,6 +71,8 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { ingestSourceRecord, refreshStoredRow } from "@/lib/documents";
+import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
+import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import { claimRow } from "@/lib/documents/claim";
 import { db } from "@/lib/db";
 
@@ -353,6 +355,191 @@ describe("ingest of a myDATA record read again", () => {
       claimRow(tx, orgId, first.inboundDocumentId),
     );
     expect(claimedAfter).toBe(true);
+  });
+
+  it("deletes the open flags a sync raised and keeps a person's decided ones when the amount changes", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-DEL",
+        amount: "100.00",
+        documentNumber: "DOC-DEL",
+        counterpartyTaxId: "EL123456789",
+      }),
+      { manualOnly: true },
+    );
+    const forRow = and(
+      eq(documentFlags.orgId, orgId),
+      eq(documentFlags.inboundDocumentId, first.inboundDocumentId),
+    );
+    await dbHolder.current.insert(documentFlags).values([
+      {
+        orgId,
+        inboundDocumentId: first.inboundDocumentId,
+        detailJson: {},
+        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+        status: DOCUMENT_FLAG_STATUS.OPEN,
+      },
+      {
+        orgId,
+        inboundDocumentId: first.inboundDocumentId,
+        detailJson: {},
+        kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+        status: DOCUMENT_FLAG_STATUS.OPEN,
+      },
+      {
+        orgId,
+        inboundDocumentId: first.inboundDocumentId,
+        detailJson: {},
+        kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        status: DOCUMENT_FLAG_STATUS.DISMISSED,
+      },
+    ]);
+    const before = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(forRow);
+    const openIds = before
+      .filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)
+      .map((f) => f.id);
+    expect(openIds.length).toBeGreaterThanOrEqual(2);
+
+    await refreshStoredRow(
+      orgId,
+      first.inboundDocumentId,
+      {
+        source: "mydata_received",
+        amount: "150.00",
+        sourceGrossAmount: "150.00",
+      },
+      { manualOnly: true },
+    );
+
+    const after = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(forRow);
+    for (const id of openIds)
+      expect(after.some((f) => f.id === id)).toBe(false);
+    const dismissed = after.filter(
+      (f) => f.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+    );
+    expect(dismissed).toHaveLength(1);
+    expect(dismissed[0]!.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
+  });
+
+  it("gives one open amount_mismatch card at the new figure when a re-read changes the amount", async () => {
+    await seedExpense(dbHolder.current, orgId, {
+      total: "124.00",
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      supplierInvoiceNumber: "MIS-1",
+      contactVatNumber: "123456789",
+    });
+    const record = (amount: string) =>
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-MIS",
+        amount,
+        documentNumber: "MIS-1",
+        counterpartyTaxId: "EL123456789",
+      });
+    const first = await ingestSourceRecord(orgId, record("130.00"));
+    const flagsOf = () =>
+      dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(
+          and(
+            eq(documentFlags.orgId, orgId),
+            eq(documentFlags.inboundDocumentId, first.inboundDocumentId),
+          ),
+        );
+    const opened = await flagsOf();
+    expect(opened.map((f) => [f.kind, f.status])).toEqual([
+      [DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, DOCUMENT_FLAG_STATUS.OPEN],
+    ]);
+
+    await ingestSourceRecord(orgId, record("131.00"));
+
+    const after = await flagsOf();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({
+      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      status: DOCUMENT_FLAG_STATUS.OPEN,
+    });
+    expect(JSON.stringify(after[0]!.detailJson)).toContain("131");
+  });
+
+  it("repairableRows picks up a row whose flags were deleted but never settled", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-CRASH",
+        amount: "100.00",
+        reviewReason: "base_differs",
+        rawPayload: { invoiceHeader: { invoiceType: "1.1" } },
+      }),
+    );
+    const repairable = async () =>
+      (
+        await dbHolder.current
+          .select({ id: inboundDocuments.id })
+          .from(inboundDocuments)
+          .where(
+            repairableRows(
+              orgId,
+              "received",
+              emptyCursor("2026-01-01", "production", "acct"),
+            ),
+          )
+      ).map((r) => r.id);
+    expect(await repairable()).not.toContain(first.inboundDocumentId);
+
+    await dbHolder.current
+      .delete(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
+
+    expect(await repairable()).toContain(first.inboundDocumentId);
+  });
+
+  it("sets updated_at when a refresh writes and leaves the row alone when nothing changed", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-UPD",
+        amount: "100.00",
+        sourceGrossAmount: "100.00",
+      }),
+      { manualOnly: true },
+    );
+    const old = new Date("2020-01-01T00:00:00Z");
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ updatedAt: old })
+      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+    const same = {
+      source: "mydata_received" as const,
+      amount: "100.00",
+      sourceGrossAmount: "100.00",
+    };
+    await refreshStoredRow(orgId, first.inboundDocumentId, same, {
+      manualOnly: true,
+    });
+    expect((await row(first.inboundDocumentId)).updatedAt).toEqual(old);
+
+    await refreshStoredRow(
+      orgId,
+      first.inboundDocumentId,
+      { ...same, bookedVat: "24.00" },
+      { manualOnly: true },
+    );
+    expect(
+      (await row(first.inboundDocumentId)).updatedAt.getTime(),
+    ).toBeGreaterThan(old.getTime());
   });
 
   it("skips an ignored row", async () => {
