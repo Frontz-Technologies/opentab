@@ -10,6 +10,15 @@ import {
 import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
 
+/** What the lock check of a sale reads from its invoice. */
+export type SaleInvoice = {
+  invoiceNumber: string | null;
+  contactVatNumber: string | null;
+  total: string;
+  taxAmount: string;
+  status: number;
+};
+
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** True when the row already is linked to this very target: a repeat is not a failure. */
@@ -119,7 +128,7 @@ export async function linkDocumentToExpense(
 /**
  * Links a source row to an invoice of the same org. No file is attached. Like
  * the expense link it claims the row only while it is UNMATCHED. The invoice is
- * locked first; `agrees` re-checks its total and VAT under the lock, and a
+ * locked first; `agrees` re-checks it under the lock, and a
  * disagreement links nothing and returns `"differs"`.
  */
 export async function linkDocumentToInvoice(
@@ -128,13 +137,16 @@ export async function linkDocumentToInvoice(
   docId: string,
   invoiceId: string,
   method: string,
-  agrees?: (invoice: { total: string; taxAmount: string }) => boolean,
+  agrees?: (invoice: SaleInvoice) => boolean,
 ): Promise<"linked" | "lost" | "differs"> {
   const [invoice] = await tx
     .select({
       id: invoices.id,
+      invoiceNumber: invoices.invoiceNumber,
+      contactVatNumber: invoices.contactVatNumber,
       total: invoices.total,
       taxAmount: invoices.taxAmount,
+      status: invoices.status,
     })
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))

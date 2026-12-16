@@ -327,6 +327,9 @@ describe("a sale is checked again under the invoice lock before it is linked", (
   it.each([
     ["total", { total: "130.00", taxAmount: "24.00" }],
     ["VAT", { total: "124.00", taxAmount: "0.00" }],
+    ["number", { invoiceNumber: "B 0099" }],
+    ["client VAT number", { contactVatNumber: "111222333" }],
+    ["status (cancelled)", { status: INVOICE_STATUS.CANCELLED }],
   ])(
     "flags instead of linking when the invoice %s changed after the match",
     async (_name, edit) => {

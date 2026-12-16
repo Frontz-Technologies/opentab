@@ -7,6 +7,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
+import type { SaleInvoice } from "./link";
 import { withinDays } from "./date-window";
 import type { CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
@@ -47,6 +48,28 @@ export function acceptedNumbers(row: InboundDocument): string[] {
     row.documentNumberNormalized ?? "",
     typeof aa === "string" ? normalizeDocumentNumber(aa) : "",
   ].filter((n, i, all) => n !== "" && all.indexOf(n) === i);
+}
+
+/**
+ * The one rule for "this issued record is that invoice": same number, same
+ * client tax ID, an accepted total, a VAT the invoice books, and not cancelled.
+ * The match and the check under the invoice lock both use it.
+ */
+export function isExactSale(
+  row: InboundDocument,
+  invoice: SaleInvoice,
+  orgCountryCode: string | null | undefined,
+): boolean {
+  const number = normalizeDocumentNumber(invoice.invoiceNumber ?? "");
+  return (
+    number !== "" &&
+    acceptedNumbers(row).includes(number) &&
+    normalizeTaxId(invoice.contactVatNumber ?? "", orgCountryCode) ===
+      (row.counterpartyTaxId ?? "") &&
+    acceptedTotals(row).includes(cents(invoice.total)) &&
+    bookedVatAgrees(row, invoice) &&
+    invoice.status !== INVOICE_STATUS.CANCELLED
+  );
 }
 
 /**
@@ -99,20 +122,16 @@ export async function matchIssuedInvoice(
     number: normalizeDocumentNumber(c.invoiceNumber ?? ""),
     taxId: normalizeTaxId(c.contactVatNumber ?? "", orgCountryCode),
     totalMatches: totals.includes(cents(c.total)),
-    vatAgrees: bookedVatAgrees(row, c),
     issueDate: c.issueDate,
-    cancelled: c.status === INVOICE_STATUS.CANCELLED,
   }));
   const sameNumber = (c: (typeof candidates)[number]) =>
     c.number !== "" && numbers.includes(c.number);
   const target = (id: string) => ({ type: "invoice" as const, id });
 
-  const exact = candidates.find(
-    (c) => sameNumber(c) && c.taxId === taxId && c.totalMatches && c.vatAgrees,
-  );
   // A cancelled invoice is not the document sent again under the same number:
-  // linking would hide the valid one, so a person decides.
-  if (exact && !exact.cancelled) {
+  // `isExactSale` refuses it, so a person decides.
+  const exact = found.find((i) => isExactSale(row, i, orgCountryCode));
+  if (exact) {
     return {
       kind: "linked",
       target: target(exact.id),
