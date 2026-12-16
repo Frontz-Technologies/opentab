@@ -5,7 +5,6 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_KIND,
-  DOCUMENT_FLAG_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -23,12 +22,11 @@ import {
   prepareExpenseFromRecord,
   type DraftableRecord,
 } from "./draft-expense";
-import { closeFlag } from "./close-flag";
 import { canBecomeExpense } from "./expense-source";
 import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
 import { isUuid } from "./ids";
-import { createFlag } from "./ingest";
+import { createFlag } from "./create-flag";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch } from "./match";
 import {
@@ -272,19 +270,16 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     // Totals differ: show the difference and let the user decide. The other
     // kinds are not sure enough to link, and a second expense would be a copy.
     const mismatch = match.kind === "amount_mismatch";
-    const flagId = await createFlag(
+    await createFlag(
       orgId,
       mismatch
         ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
       { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+      // The undone link took the close of the named flag with it.
+      sure ? d.claim.closeFlagId : undefined,
     );
-    // The undone link took the close of the named flag with it: one card only.
-    const named = d.claim.closeFlagId;
-    if (sure && named && named !== flagId) {
-      await closeFlag(db, orgId, named, DOCUMENT_FLAG_STATUS.RESOLVED);
-    }
     return {
       kind: "unsupported",
       reason: mismatch ? "amount_mismatch" : "duplicate_found",
@@ -308,7 +303,8 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
   const method = unread
     ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED
     : INBOUND_DOCUMENT_LINK_METHOD.NEW;
-  let expenseId: string | null;
+  let expenseId: string | null = null;
+  let keyedId: string | undefined;
   const outcome: FreshOutcome = {};
   try {
     expenseId = await inOneTransaction((tx) =>
@@ -324,27 +320,33 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
     );
   } catch (err) {
     if (!(err instanceof KeyedDraftMismatchError)) throw err;
-    await createFlag(
-      orgId,
-      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      { type: "expense", id: err.expenseId },
-      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
-    );
-    return { kind: "unsupported", reason: "amount_mismatch" };
+    keyedId = err.expenseId;
   }
-  if (outcome.freshMismatch) {
-    // No reusable keyed draft existed and the fresh one would book a different VAT:
-    // flag the row and leave it unmatched, as the keyed path does.
-    await db.transaction((tx) =>
-      raiseAmountMismatch(tx, orgId, {
-        expenseId: null,
-        inboundDocumentId: row.id,
-        documentAmount: d.record.amount,
-        canonicalAmount: null,
-        documentVat: row.bookedVat,
-        canonicalVat: prepared.totals.taxAmount,
-      }),
-    );
+  if (keyedId || outcome.freshMismatch) {
+    // A reusable keyed draft, or else the fresh one, would book a different
+    // VAT: flag the row and leave it unmatched.
+    const { closeFlagId } = d.claim;
+    if (keyedId) {
+      await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        { type: "expense", id: keyedId },
+        { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+        closeFlagId,
+      );
+    } else {
+      await db.transaction((tx) =>
+        raiseAmountMismatch(tx, orgId, {
+          expenseId: null,
+          inboundDocumentId: row.id,
+          documentAmount: d.record.amount,
+          canonicalAmount: null,
+          documentVat: row.bookedVat,
+          canonicalVat: prepared.totals.taxAmount,
+          closeFlagId,
+        }),
+      );
+    }
     return { kind: "unsupported", reason: "amount_mismatch" };
   }
   return expenseId ? { kind: "created", expenseId } : { kind: "not_found" };

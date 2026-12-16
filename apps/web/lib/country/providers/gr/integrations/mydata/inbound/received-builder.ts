@@ -181,7 +181,7 @@ export async function buildReceivedExpense(
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
   if (purchaseReading(row, invoice)?.reviewReason) {
     // A purchase that does not reconcile: nothing is booked, a person decides.
-    const flagId = await db.transaction((tx) =>
+    const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         expenseId: null,
         inboundDocumentId: row.id,
@@ -190,7 +190,7 @@ export async function buildReceivedExpense(
         documentVat: row.bookedVat,
       }),
     );
-    return { flagIds: flagId ? [flagId] : [] };
+    return { flagIds: raised.created ? [raised.id] : [] };
   }
   const { items, extras } = receivedExpenseLines(row, invoice);
 
