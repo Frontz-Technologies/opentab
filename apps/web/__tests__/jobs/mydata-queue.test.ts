@@ -6,9 +6,17 @@ const q = vi.hoisted(() => ({
   removeJobScheduler: vi.fn().mockResolvedValue(true),
   getJobSchedulers: vi.fn(),
   setGlobalConcurrency: vi.fn().mockResolvedValue(undefined),
+  on: vi.fn(),
+  waitUntilReady: vi.fn().mockResolvedValue(undefined),
+  close: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("ioredis", () => ({ default: vi.fn() }));
+// A connection that is already ready, so the producer path does not wait.
+vi.mock("ioredis", () => ({
+  default: vi.fn().mockImplementation(function () {
+    return { status: "ready", on: vi.fn(), once: vi.fn() };
+  }),
+}));
 vi.mock("bullmq", () => ({
   Queue: vi.fn().mockImplementation(function () {
     return q;

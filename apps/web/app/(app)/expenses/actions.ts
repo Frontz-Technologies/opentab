@@ -649,7 +649,7 @@ export async function deleteExpense(id: string) {
     // cleanup-temp-files (24h repeatable) is the safety net that
     // sweeps up the orphaned files.
     try {
-      const { enqueue } = await import("@/lib/jobs/queues");
+      const { enqueue } = await import("@/lib/jobs");
       await enqueue("delete-expense-files", {
         orgId: session.org.id,
         expenseId: id,

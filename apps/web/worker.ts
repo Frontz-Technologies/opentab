@@ -15,9 +15,12 @@ import {
   getRegisteredQueues,
   limitDocumentFetchConcurrency,
   limitMydataSyncConcurrency,
+  runAsWorker,
   scheduleMailboxTick,
+  scheduleMydataReconcile,
 } from "./lib/jobs/queues";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
+import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
@@ -38,6 +41,10 @@ const log = createLogger("worker");
 
 // Sentry first, so a crash in the checks below is reported too.
 if (process.env.SENTRY_DSN) Sentry.init(sentryInitOptions("worker"));
+
+// The worker waits for Redis instead of failing fast: queues use the patient
+// connection and have no deadline. Must come before any queue is created.
+runAsWorker();
 
 // Refuse to start on a bad outbound setting, before any job can run.
 for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
@@ -120,6 +127,9 @@ async function registerRepeatables(
   await scheduleMailboxTick();
   log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
 
+  await scheduleMydataReconcile();
+  log.info("registered repeatable mydata-reconcile (every 15 minutes)");
+
   const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
     connection: getRedisConnection(),
   });
@@ -201,6 +211,11 @@ async function main() {
           async (job) => processMydataSync(job.data),
           { connection: getRedisConnection(), lockDuration: 60_000 },
         ),
+        new Worker(
+          QUEUE.MYDATA_RECONCILE,
+          async () => processMydataReconcile(),
+          { connection: getRedisConnection() },
+        ),
         new Worker(QUEUE.MAILBOX_POLL_TICK, async () => processMailboxTick(), {
           connection: getRedisConnection(),
         }),
@@ -247,7 +262,7 @@ async function main() {
     try {
       await limitMydataSyncConcurrency();
       await limitDocumentFetchConcurrency();
-      const r = await reconcileMydataSchedulers();
+      const r = await reconcileMydataSchedulers({ refresh: true });
       log.info("reconciled mydata schedulers", r);
     } catch (err) {
       log.error("mydata scheduler setup failed", {
