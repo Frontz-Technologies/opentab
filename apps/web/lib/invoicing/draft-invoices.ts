@@ -7,6 +7,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { addDaysIso } from "@/lib/iso-date";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
@@ -55,12 +56,6 @@ export type CreateDraftInvoiceInput = z.infer<
   typeof createDraftInvoiceInputSchema
 >;
 
-function addDays(dateString: string, days: number) {
-  const date = new Date(dateString);
-  date.setDate(date.getDate() + days);
-  return date.toISOString().split("T")[0];
-}
-
 function formatContactAddress(contact: {
   addressLine1: string | null;
   addressLine2: string | null;
@@ -105,7 +100,7 @@ export async function createDraftInvoice(
   const dueDate =
     data.dueDate ||
     (contact.defaultPaymentTerms
-      ? addDays(data.issueDate, contact.defaultPaymentTerms)
+      ? addDaysIso(data.issueDate, contact.defaultPaymentTerms)
       : "");
 
   const totals = calculateInvoiceTotals(
@@ -146,7 +141,7 @@ export async function createDraftInvoice(
   }
 
   // Drafts do not reserve an invoice number. The number is assigned
-  // on the first publish/send via assignInvoiceNumberIfMissing.
+  // on the first publish/send via assignDocumentNumber.
   const [invoice] = await db
     .insert(invoices)
     .values({

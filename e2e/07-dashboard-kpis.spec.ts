@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -8,11 +8,7 @@ test.describe("Dashboard KPIs", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -20,7 +16,7 @@ test.describe("Dashboard KPIs", () => {
   });
 
   test("dashboard page renders with time-based greeting", async () => {
-    await page.goto("/dashboard");
+    await goReady(page, "/dashboard");
     // The hero h1 is "Good morning/afternoon/evening, {firstName}".
     // Match the greeting pattern without pinning to a specific time.
     await expect(

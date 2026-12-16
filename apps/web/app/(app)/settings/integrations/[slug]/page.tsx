@@ -23,7 +23,8 @@ export default async function IntegrationSettingsPage({ params }: Props) {
   const integration = provider.integrations.find(
     (i) => i.settingsPage?.slug === slug || i.kind === slug,
   );
-  if (!integration) notFound();
+  // Integrations with their own settings page are served there, not here.
+  if (!integration || integration.settingsPage) notFound();
 
   const tNav = await getTranslations("nav");
   const tInt = await getTranslations("settingsIntegrations");

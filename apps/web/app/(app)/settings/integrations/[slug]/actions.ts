@@ -21,7 +21,8 @@ function findIntegrationBySlug(
   const integration = provider.integrations.find(
     (i) => i.settingsPage?.slug === slug || i.kind === slug,
   );
-  if (!integration) return null;
+  // Integrations with their own settings page are not served by the generic form.
+  if (!integration || integration.settingsPage) return null;
   return { integration, countryCode: provider.code };
 }
 
@@ -122,6 +123,9 @@ export async function saveIntegrationCredentials(
       kind: integration.kind,
     });
   }
+
+  // Lets an integration react to a save.
+  await integration.onCredentialsSaved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };
@@ -230,6 +234,8 @@ export async function deleteIntegrationCredentials(slug: string) {
     countryCode,
     kind: integration.kind,
   });
+
+  await integration.onCredentialsRemoved?.(session.org.id);
 
   revalidatePath(`/settings/integrations/${slug}`);
   return { success: true };

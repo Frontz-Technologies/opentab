@@ -8,6 +8,7 @@ import {
   lte,
   ne,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import type { AnyColumn, SQL } from "drizzle-orm";
@@ -26,7 +27,10 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { bookedVatAgrees } from "./booked-vat";
+import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
+import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
@@ -51,16 +55,23 @@ function row(
 
 function flagDetail(detail: unknown): FlagDetail | null {
   if (!detail || typeof detail !== "object") return null;
-  const { documentAmount, canonicalAmount } = detail as Record<string, unknown>;
+  const { documentAmount, canonicalAmount, documentVat, canonicalVat } =
+    detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
+  const bookedVat = amount(documentVat);
+  const taxAmount = amount(canonicalVat);
   return {
     documentAmount: amount(documentAmount),
     canonicalAmount: amount(canonicalAmount),
+    documentVat: bookedVat,
+    canonicalVat: taxAmount,
+    vatDiffers:
+      taxAmount !== null && !bookedVatAgrees({ bookedVat }, { taxAmount }),
   };
 }
 
 /** A fixed order for a to-do group: newest first, then id for ties. */
-const newestFirst = (date: AnyColumn, id: AnyColumn) => [
+const newestFirst = (date: AnyColumn | SQL, id: AnyColumn) => [
   sql`${date} desc nulls last`,
   asc(id),
 ];
@@ -205,6 +216,7 @@ async function invoiceExceptions(
 async function sourceExceptions(
   orgId: string,
   period?: ExceptionPeriod,
+  keepUndated = false,
 ): Promise<ExceptionRow[]> {
   const openFlag = db
     .select({ one: sql`1` })
@@ -220,14 +232,22 @@ async function sourceExceptions(
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
   ];
-  if (period?.from)
-    conditions.push(gte(inboundDocuments.issueDate, period.from));
-  if (period?.to) conditions.push(lte(inboundDocuments.issueDate, period.to));
+  const inPeriod = [];
+  if (period?.from) inPeriod.push(gte(sourceDateSql, period.from));
+  if (period?.to) inPeriod.push(lte(sourceDateSql, period.to));
+  // A record with no real date is a to-do in any period (the Inbox keeps it).
+  if (inPeriod.length > 0) {
+    conditions.push(
+      (keepUndated
+        ? or(undatedSourceSql, and(...inPeriod))
+        : and(...inPeriod)) as SQL,
+    );
+  }
   const unprocessed = await db
-    .select({ id: inboundDocuments.id, date: inboundDocuments.issueDate })
+    .select({ id: inboundDocuments.id, date: sourceDateSql })
     .from(inboundDocuments)
     .where(and(...conditions, notExists(openFlag)))
-    .orderBy(...newestFirst(inboundDocuments.issueDate, inboundDocuments.id));
+    .orderBy(...newestFirst(sourceDateSql, inboundDocuments.id));
 
   const flags = await db
     .select({
@@ -286,4 +306,16 @@ export async function listExceptions(
     sourceExceptions(orgId, period),
   ]);
   return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];
+}
+
+/**
+ * The Inbox: open flags, then unmatched source records, newest first in each
+ * kind. Checks on booked expenses and invoices are not here. Its length is
+ * the number the page shows, so count the returned array, not a page of it.
+ */
+export async function listInbox(
+  orgId: string,
+  options: { period?: ExceptionPeriod } = {},
+): Promise<ExceptionRow[]> {
+  return sortByGroup(await sourceExceptions(orgId, options.period, true));
 }

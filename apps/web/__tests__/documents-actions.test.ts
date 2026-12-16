@@ -17,6 +17,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -35,6 +36,11 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -254,6 +260,34 @@ describe("documents page actions", () => {
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, b.doc.id));
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+  });
+
+  it("says the expense already exists when the invoice is one the user typed in", async () => {
+    const org = await seedOrg(dbHolder.current, "pg-act-exists");
+    asRole("owner", org);
+    const typed = await seedExpense(dbHolder.current, org);
+    const [doc] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        orgId: org,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: "PG-EXISTS",
+        counterpartyTaxId: "EL123456789",
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        documentNumber: "TPY 0012",
+        documentNumberNormalized: normalizeDocumentNumber("TPY 0012"),
+      })
+      .returning();
+    expect(await createExpenseFromRecord(doc.id)).toEqual({
+      success: true,
+      expenseId: typed.id,
+      existing: true,
+    });
   });
 
   it("reports why a record cannot become an expense", async () => {

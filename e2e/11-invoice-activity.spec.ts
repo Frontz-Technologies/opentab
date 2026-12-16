@@ -1,11 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  createContact,
-  pickClient,
-  fillLineItem,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact, pickClient, fillLineItem } from "./helpers";
 
 // Smoke test for /api/invoices/[id]/activity.csv. Failure-surface
 // coverage (RFC-4180 quoting, system-row formatting, helper
@@ -16,7 +11,7 @@ import {
 // This spec drives an invoice through create → publish → send → mark-
 // as-paid via the UI, then asserts the CSV endpoint returns rows for
 // each transition.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice activity log CSV", () => {
   let page: Page;
@@ -24,11 +19,7 @@ test.describe("Invoice activity log CSV", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     // Seed a client.
     await createContact(page, {
@@ -37,7 +28,7 @@ test.describe("Invoice activity log CSV", () => {
     });
 
     // Create a draft invoice with one line item.
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, "Activity Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {

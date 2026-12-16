@@ -110,6 +110,8 @@ describe("normalizeExtractedData", () => {
       currency: null,
       description: null,
       categoryCode: null,
+      documentNumber: null,
+      documentType: null,
       lineItems: [],
     });
   });

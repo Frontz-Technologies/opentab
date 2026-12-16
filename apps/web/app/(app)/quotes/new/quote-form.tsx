@@ -31,6 +31,8 @@ interface QuoteFormProps {
   products: Product[];
   defaultCurrency: string;
   defaultTaxRate: string;
+  /** Org-local calendar day, from the server. */
+  today: string;
 }
 
 export function QuoteForm({
@@ -38,6 +40,7 @@ export function QuoteForm({
   products,
   defaultCurrency,
   defaultTaxRate,
+  today,
 }: QuoteFormProps) {
   const t = useTranslations("quotes");
   const tInv = useTranslations("invoices");
@@ -46,9 +49,7 @@ export function QuoteForm({
   const [isPending, startTransition] = useTransition();
 
   const [contactId, setContactId] = useState("");
-  const [issueDate, setIssueDate] = useState(
-    new Date().toISOString().split("T")[0],
-  );
+  const [issueDate, setIssueDate] = useState(today);
   const [validUntil, setValidUntil] = useState("");
   const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
   const [usesInclusiveTax, setUsesInclusiveTax] = useState(false);

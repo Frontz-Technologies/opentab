@@ -11,13 +11,18 @@ import {
   INVOICE_STATUS,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
 } from "@opentab/db/schema";
-import { eq, and, asc, desc } from "drizzle-orm";
+import { eq, and, asc, desc, sql } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { InvoiceActions } from "./invoice-actions";
+import { CreditNotesSection } from "./credit-notes-section";
+import { loadInvoiceCredit } from "@/lib/invoicing";
+import { getUserNumberFormat } from "../../documents/user-number-format";
+import { MydataQr } from "./mydata-qr";
 import { MYDATA_DOCUMENT_TYPES } from "@/lib/country/providers/gr/integrations/mydata/document-types";
 import { getCountryProvider } from "@/lib/country";
 import { isDirectSubmissionEnabled } from "@/lib/config";
+import { storedErrorText } from "@/lib/stored-transport-error";
 
 // Unified with the list-view map in ../invoice-list.tsx — same states,
 // same tokens (semantic, not raw Tailwind), same chips across detail
@@ -57,6 +62,9 @@ export default async function InvoiceDetailPage({
     .where(eq(invoiceItems.invoiceId, id))
     .orderBy(asc(invoiceItems.sortOrder));
 
+  const creditData = await loadInvoiceCredit(db, session.org.id, id);
+  const numberFormat = await getUserNumberFormat(session.user.id);
+
   const provider = getCountryProvider(session.org.countryCode);
   // With direct submission switched off there is no submission UI or status.
   const mydataIntegration = isDirectSubmissionEnabled()
@@ -76,14 +84,20 @@ export default async function InvoiceDetailPage({
           eq(countryIntegrationSubmissions.kind, "mydata"),
         ),
       )
-      .orderBy(desc(countryIntegrationSubmissions.createdAt))
+      // A confirmed row wins over a newer failed one.
+      .orderBy(
+        sql`${countryIntegrationSubmissions.status} = ${COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED} desc`,
+        desc(countryIntegrationSubmissions.createdAt),
+      )
       .limit(1);
     latestTransmission = tx ?? null;
   }
   const hasMyData = latestTransmission !== null;
   const mydataStatus = latestTransmission?.status ?? null;
   const mydataMark = latestTransmission?.externalId ?? null;
-  const mydataError = latestTransmission?.errorMessage ?? null;
+  const mydataError = latestTransmission?.errorMessage
+    ? storedErrorText(latestTransmission.errorMessage, t)
+    : null;
   const mydataDocumentType =
     (latestTransmission?.requestJson as { documentType?: string } | null)
       ?.documentType ?? null;
@@ -99,7 +113,7 @@ export default async function InvoiceDetailPage({
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/invoices"
@@ -117,18 +131,22 @@ export default async function InvoiceDetailPage({
             {statusLabels[invoice.status]}
           </Badge>
         </div>
-        <InvoiceActions invoice={invoice} mydataStatus={mydataStatus} />
+        <InvoiceActions
+          invoice={invoice}
+          mydataStatus={mydataStatus}
+          fullyCredited={creditData?.credit.fullyCredited ?? false}
+        />
       </div>
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
             <h3 className="font-label text-sm text-on-surface/60 mb-1">
               {t("client")}
             </h3>
             <p className="text-on-surface font-medium">{invoice.contactName}</p>
             {invoice.contactEmail && (
-              <p className="text-on-surface/60 text-sm">
+              <p className="text-on-surface/60 text-sm break-all">
                 {invoice.contactEmail}
               </p>
             )}
@@ -148,7 +166,8 @@ export default async function InvoiceDetailPage({
               <span className="font-label text-sm text-on-surface/60">
                 {t("issueDate")}:
               </span>{" "}
-              <span className="text-on-surface text-sm">
+              {/* Browsers can break an ISO date after a hyphen. */}
+              <span className="text-on-surface text-sm whitespace-nowrap">
                 {invoice.issueDate}
               </span>
             </div>
@@ -157,7 +176,7 @@ export default async function InvoiceDetailPage({
                 <span className="font-label text-sm text-on-surface/60">
                   {t("dueDate")}:
                 </span>{" "}
-                <span className="text-on-surface text-sm">
+                <span className="text-on-surface text-sm whitespace-nowrap">
                   {invoice.dueDate}
                 </span>
               </div>
@@ -174,7 +193,7 @@ export default async function InvoiceDetailPage({
         </div>
       </div>
 
-      <div className="bg-surface-container rounded-xl p-6">
+      <div className="bg-surface-container rounded-xl p-6 overflow-x-auto">
         <h3 className="font-headline text-lg font-semibold text-on-surface mb-4">
           {t("lineItems")}
         </h3>
@@ -251,6 +270,15 @@ export default async function InvoiceDetailPage({
           </div>
         </div>
       </div>
+
+      {creditData && (
+        <CreditNotesSection
+          notes={creditData.notes}
+          credit={creditData.credit}
+          currencyCode={invoice.currencyCode}
+          numberFormat={numberFormat}
+        />
+      )}
 
       {(invoice.notes || invoice.terms) && (
         <div className="bg-surface-container rounded-xl p-6 space-y-4">
@@ -344,6 +372,10 @@ export default async function InvoiceDetailPage({
               </div>
             )}
           </div>
+          <MydataQr
+            qrUrl={latestTransmission?.qrUrl ?? null}
+            status={mydataStatus}
+          />
         </div>
       )}
     </div>

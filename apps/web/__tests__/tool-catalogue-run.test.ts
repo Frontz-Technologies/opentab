@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { z } from "zod";
 import { asSchema } from "ai";
 import { count, max } from "drizzle-orm";
@@ -30,6 +30,16 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 
+// `listExceptions` reads the global db; point it at the test database.
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: { current: null as unknown },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
 describe("tool catalogue", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
@@ -37,6 +47,7 @@ describe("tool catalogue", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await setupToolDb());
+    dbHolder.current = db;
     const c = await addContact(db, ORG_A, "Alpha Secret");
     aInvoiceId = await addInvoice(db, {
       orgId: ORG_A,

@@ -15,12 +15,17 @@ import {
 } from "@/lib/config";
 import type { Integration, IntegrationInvoiceInput } from "@/lib/country/types";
 import { createLogger } from "@/lib/logging";
+import { refuseExternalCancel } from "./external-invoice-refusal";
 import {
   loadContactLocation,
   type ContactLocation,
 } from "@/lib/country/contact-location";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
+import { NO_ERROR, openAttempt, refuseIfConfirmed } from "./retry-check";
+import { persistPreflightFailure } from "./preflight-failure";
+
+export { persistPreflightFailure };
 
 const log = createLogger("country-submit");
 
@@ -67,7 +72,7 @@ function buildInput(
 ): IntegrationInvoiceInput {
   // invoice_number is nullable on drafts. submit-invoice only runs
   // from sendInvoice / scheduler paths AFTER
-  // assignInvoiceNumberIfMissing has assigned a number, so this
+  // assignDocumentNumber has assigned a number, so this
   // should never fire — guard defensively rather than crash on a
   // hypothetical mis-ordering.
   if (invoice.invoiceNumber === null) {
@@ -190,6 +195,16 @@ export async function submitInvoiceThroughPlugins(
       credId = cred.id;
     }
 
+    const refused = await refuseIfConfirmed(
+      orgCtx.id,
+      invoiceId,
+      integration.kind,
+    );
+    if (refused) {
+      results.push(refused);
+      continue;
+    }
+
     if (integration.validate) {
       let validation;
       try {
@@ -229,16 +244,21 @@ export async function submitInvoiceThroughPlugins(
       }
     }
 
-    const [submission] = await db
-      .insert(countryIntegrationSubmissions)
-      .values({
-        orgId: orgCtx.id,
-        countryCode: provider.code,
-        kind: integration.kind,
-        invoiceId,
-        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
-      })
-      .returning();
+    // Opens the attempt row. An integration that can look a document up asks
+    // first when the last attempt may have reached the authority.
+    const opened = await openAttempt({
+      integration,
+      input: buildInput(orgCtx, invoice, items, contact, credentials),
+      ...ctx,
+      credId,
+      userId,
+      record: recordActivity,
+    });
+    if (opened.done) {
+      results.push(opened.done);
+      continue;
+    }
+    const submission = { id: opened.submissionId };
 
     // Audit log: only myDATA in v1; future country plugins get their
     // own activity types when they land. The kind check keeps
@@ -322,6 +342,7 @@ export async function submitInvoiceThroughPlugins(
           qrUrl: result.qrUrl,
           requestJson: result.requestPayload ?? null,
           responseJson: result.responsePayload ?? null,
+          ...NO_ERROR,
           attemptCount: 1,
           submittedAt: new Date(),
           updatedAt: new Date(),
@@ -398,41 +419,19 @@ export async function submitInvoiceThroughPlugins(
       submissionId: submission.id,
       externalId: result.externalId,
       error: result.errorMessage,
+      errorCode: result.errorCode,
     });
   }
 
   return results;
 }
 
-export async function persistPreflightFailure(
-  input: {
-    invoiceId: string;
-    orgId: string;
-    countryCode: string;
-    kind: string;
-    errorMessage: string;
-  },
-  dbInstance: Db = db,
-) {
-  const [row] = await dbInstance
-    .insert(countryIntegrationSubmissions)
-    .values({
-      orgId: input.orgId,
-      countryCode: input.countryCode,
-      kind: input.kind,
-      invoiceId: input.invoiceId,
-      status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.FAILED,
-      errorMessage: input.errorMessage,
-      attemptCount: 0,
-    })
-    .returning();
-  return row;
-}
-
 export async function cancelInvoiceOnPlugins(
   invoiceId: string,
   orgCtx: OrgContext,
 ): Promise<SubmitInvoiceResult[]> {
+  const refusal = await refuseExternalCancel(invoiceId, orgCtx.id);
+  if (refusal) return refusal;
   const provider = getCountryProvider(orgCtx.countryCode);
   if (provider.integrations.length === 0) return [];
   if (!isDirectSubmissionEnabled()) {

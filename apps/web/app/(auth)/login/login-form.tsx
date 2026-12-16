@@ -6,24 +6,28 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Landmark } from "lucide-react";
 import { signIn } from "@/lib/auth-client";
+import { authErrorMessage, trackRetryAfter } from "@/lib/auth-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormError } from "@/components/auth/form-error";
+import { useOAuthContinue } from "@/hooks/use-oauth-continue";
 import { getDemoCredentialsAction } from "./actions";
 
 const DEMO_ENABLED =
   process.env.NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED === "true";
 
 interface LoginFormProps {
+  publicRegistration: boolean;
   // Server-rendered legal footer slot. Renders only when at least one
   // of LEGAL_TERMS_URL / LEGAL_PRIVACY_URL is set on the server.
   legalFooter?: ReactNode;
 }
 
-export function LoginForm({ legalFooter }: LoginFormProps) {
+export function LoginForm({ publicRegistration, legalFooter }: LoginFormProps) {
   const router = useRouter();
+  const oauth = useOAuthContinue();
   const t = useTranslations("auth");
   const tDemo = useTranslations("demo");
   const [email, setEmail] = useState("");
@@ -38,11 +42,19 @@ export function LoginForm({ legalFooter }: LoginFormProps) {
     setLoading(true);
 
     try {
-      const result = await signIn.email({ email, password });
+      const wait = trackRetryAfter();
+      const result = await signIn.email({
+        email,
+        password,
+        fetchOptions: wait.fetchOptions,
+      });
       if (result.error) {
-        setError(result.error.message ?? t("invalidCredentials"));
+        setError(authErrorMessage(t, result.error, wait.seconds()));
       } else {
-        router.push("/dashboard");
+        // An outside app's authorize request continues where the server says.
+        const next = oauth.nextUrl(result.data);
+        if (next) window.location.href = next;
+        else router.push("/dashboard");
       }
     } catch {
       setError(t("somethingWentWrong"));
@@ -62,12 +74,14 @@ export function LoginForm({ legalFooter }: LoginFormProps) {
       }
       setEmail(result.email);
       setPassword(result.password);
+      const wait = trackRetryAfter();
       const signInResult = await signIn.email({
         email: result.email,
         password: result.password,
+        fetchOptions: wait.fetchOptions,
       });
       if (signInResult.error) {
-        setError(signInResult.error.message ?? t("invalidCredentials"));
+        setError(authErrorMessage(t, signInResult.error, wait.seconds()));
       } else {
         // router.replace (not push) so Next.js's auto-revalidation of
         // the /login route triggered by the earlier getDemoCredentials
@@ -177,15 +191,17 @@ export function LoginForm({ legalFooter }: LoginFormProps) {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-on-surface-variant text-sm">
-        {t("noAccount")}{" "}
-        <Link
-          href="/register"
-          className="text-primary hover:text-primary-container transition-colors font-medium"
-        >
-          {t("register")}
-        </Link>
-      </p>
+      {publicRegistration && (
+        <p className="mt-6 text-center text-on-surface-variant text-sm">
+          {t("noAccount")}{" "}
+          <Link
+            href={`/register${oauth.search}`}
+            className="text-primary hover:text-primary-container transition-colors font-medium"
+          >
+            {t("register")}
+          </Link>
+        </p>
+      )}
 
       {legalFooter}
     </div>

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Landmark } from "lucide-react";
 import { signUp } from "@/lib/auth-client";
+import { authErrorMessage, trackRetryAfter } from "@/lib/auth-errors";
+import { useOAuthContinue } from "@/hooks/use-oauth-continue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +31,7 @@ export function RegisterClient({
   legalFooter,
 }: RegisterClientProps) {
   const router = useRouter();
+  const oauth = useOAuthContinue();
   const t = useTranslations("auth");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -54,11 +57,19 @@ export function RegisterClient({
     setLoading(true);
 
     try {
-      const result = await signUp.email({ name, email, password });
+      const wait = trackRetryAfter();
+      const result = await signUp.email({
+        name,
+        email,
+        password,
+        fetchOptions: wait.fetchOptions,
+      });
       if (result.error) {
-        setError(result.error.message ?? t("signUpFailed"));
+        setError(authErrorMessage(t, result.error, wait.seconds()));
       } else {
-        router.push("/dashboard");
+        const next = oauth.nextUrl(result.data);
+        if (next) window.location.href = next;
+        else router.push("/dashboard");
       }
     } catch {
       setError(t("somethingWentWrong"));
@@ -190,7 +201,7 @@ export function RegisterClient({
       <p className="mt-6 text-center text-on-surface-variant text-sm">
         {t("hasAccount")}{" "}
         <Link
-          href="/login"
+          href={`/login${oauth.search}`}
           className="text-primary hover:text-primary-container transition-colors font-medium"
         >
           {t("login")}

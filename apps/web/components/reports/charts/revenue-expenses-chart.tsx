@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { useLocale, useTranslations } from "next-intl";
 import { useChartTheme } from "@/hooks/use-chart-theme";
+import { useChartMoney } from "./use-chart-money";
 
 interface DataPoint {
   bucket: string;
@@ -36,20 +37,18 @@ function formatBucketLabel(bucket: string, locale: string): string {
   return monthLabel;
 }
 
-function formatCurrency(value: number): string {
-  return `\u20AC${value.toLocaleString("en", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
-
 function CustomTooltip({
   active,
   payload,
   label,
   locale,
+  formatCurrency,
 }: {
   active?: boolean;
   payload?: Array<{ value: number; name: string; color: string }>;
   label?: string;
   locale: string;
+  formatCurrency: (n: number) => string;
 }) {
   if (!active || !payload?.length) return null;
   return (
@@ -70,8 +69,15 @@ function CustomTooltip({
   );
 }
 
-export function RevenueExpensesChart({ data }: { data: DataPoint[] }) {
+export function RevenueExpensesChart({
+  data,
+  currency,
+}: {
+  data: DataPoint[];
+  currency: string;
+}) {
   const theme = useChartTheme();
+  const { full: formatCurrency, axis: formatAxis } = useChartMoney(currency);
   const locale = useLocale();
   const t = useTranslations("dashboard");
   if (!data.length) return null;
@@ -87,13 +93,17 @@ export function RevenueExpensesChart({ data }: { data: DataPoint[] }) {
           tickLine={false}
         />
         <YAxis
-          tickFormatter={formatCurrency}
+          tickFormatter={formatAxis}
           tick={{ fill: theme.tickText, fontSize: 12 }}
           axisLine={false}
           tickLine={false}
           width={70}
         />
-        <Tooltip content={<CustomTooltip locale={locale} />} />
+        <Tooltip
+          content={
+            <CustomTooltip locale={locale} formatCurrency={formatCurrency} />
+          }
+        />
         <Area
           type="monotone"
           dataKey="revenue"

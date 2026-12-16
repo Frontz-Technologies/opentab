@@ -1,5 +1,6 @@
-import { safeFetch, SafeFetchError } from "@/lib/net-safety";
+import { AllowlistError, safeFetch, SafeFetchError } from "@/lib/net-safety";
 import { createLogger } from "@/lib/logging";
+import { mydataBaseUrl } from "../base-url";
 import { MYDATA_BASE_URLS } from "../endpoints";
 import type { MyDataConfig } from "../types";
 import { MydataInboundError } from "./errors";
@@ -51,12 +52,17 @@ function buildUrl(
   operation: MydataReadOperation,
   query: RequestDocsQuery,
 ): string {
-  // Base and path are fixed constants; only the validated query string varies.
-  return `${MYDATA_BASE_URLS[config.environment]}/${operation}?${buildRequestQuery(query)}`;
+  // The path is fixed; only the validated query string varies.
+  const base = mydataBaseUrl(config.environment);
+  return `${base}/${operation}?${buildRequestQuery(query)}`;
 }
 
 /** Maps a transport failure to an error. Never keeps the original message. */
 function transportError(err: unknown): MydataInboundError {
+  // A bad allowlist is a setup fault, not a network one: do not retry it.
+  if (err instanceof AllowlistError) {
+    return new MydataInboundError("server_error");
+  }
   if (err instanceof SafeFetchError) {
     if (err.message === "Request timed out") {
       return new MydataInboundError("timeout");
@@ -64,7 +70,10 @@ function transportError(err: unknown): MydataInboundError {
     if (err.message === "Response too large") {
       return new MydataInboundError("too_large");
     }
-    if (err.message === "Too many redirects") {
+    if (
+      err.message === "Too many redirects" ||
+      err.message === "Redirects are not allowed"
+    ) {
       return new MydataInboundError("redirect");
     }
   }
@@ -121,9 +130,10 @@ async function attemptOnce(
       headers: {
         "aade-user-id": config.aadeUserId,
         "ocp-apim-subscription-key": config.subscriptionKey,
-        Accept: "application/xml",
+        Accept: "text/plain",
       },
       maxRedirects: 0,
+      allowListedHosts: true,
       timeoutMs: REQUEST_LIMITS.timeoutMs,
       maxBytes: REQUEST_LIMITS.maxBytes,
     });

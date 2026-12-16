@@ -34,6 +34,35 @@ describe("time zone fallback", () => {
     expect(build("UTC")).toBe("UTC");
   });
 
+  it("00:30 Athens on 1 Jan is 1 Jan, not 31 Dec", () => {
+    const ctx = buildToolContext({
+      userId: "u",
+      locale: "en",
+      orgId: "o",
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      role: "owner",
+      timeZone: "UTC",
+      defaultTimeZone: greeceProvider.defaultTimeZone,
+      now: () => new Date("2026-12-31T22:30:00Z"),
+    });
+    expect(todayInZone(ctx.now(), ctx.timeZone)).toBe("2027-01-01");
+  });
+
+  it("an org with no saved zone and no country default gets the UTC day", () => {
+    const ctx = buildToolContext({
+      userId: "u",
+      locale: "en",
+      orgId: "o",
+      countryCode: null,
+      baseCurrency: "EUR",
+      role: "owner",
+      timeZone: "UTC",
+      now: () => new Date("2026-12-31T22:30:00Z"),
+    });
+    expect(todayInZone(ctx.now(), ctx.timeZone)).toBe("2026-12-31");
+  });
+
   it("1 Dec 00:30 in Athens is December, not November", () => {
     const zone = build("UTC", "Europe/Athens");
     expect(todayInZone(new Date("2026-11-30T22:30:00Z"), zone)).toBe(

@@ -1,0 +1,394 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { desc, eq, sql } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  organisations,
+  contacts,
+  invoices,
+  countryIntegrationSubmissions as submissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+} from "@opentab/db/schema";
+
+// Retry after an unclear send asks the authority first. The integration is a
+// stub: nothing here calls a tax authority.
+
+const { dbHolder, getProviderMock } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  getProviderMock: vi.fn(),
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/activities/record", () => ({
+  recordActivity: vi.fn().mockResolvedValue(undefined),
+}));
+
+import { submitInvoiceThroughPlugins } from "../lib/country/submit-invoice";
+
+describe("Retry after an unclear send", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let otherOrgId: string;
+  let contactId: string;
+  let n = 0;
+
+  const submit = vi.fn();
+  const findSent = vi.fn();
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    const [org] = await ctx.db
+      .insert(organisations)
+      .values({ name: "Org A", slug: "org-a-retry", countryCode: "GR" })
+      .returning();
+    const [other] = await ctx.db
+      .insert(organisations)
+      .values({ name: "Org B", slug: "org-b-retry", countryCode: "GR" })
+      .returning();
+    orgId = org.id;
+    otherOrgId = other.id;
+    const [contact] = await ctx.db
+      .insert(contacts)
+      .values({ orgId, displayName: "Client" })
+      .returning();
+    contactId = contact.id;
+    getProviderMock.mockReturnValue({
+      code: "GR",
+      integrations: [
+        {
+          kind: "mydata",
+          label: "myDATA stub",
+          requiresCredentials: false,
+          submit,
+          findSent,
+        },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    await teardown();
+  });
+
+  beforeEach(() => {
+    submit.mockReset().mockResolvedValue({
+      ok: true,
+      externalId: "400000000099",
+    });
+    findSent.mockReset().mockResolvedValue({ state: "not_found" });
+  });
+
+  const db = () => dbHolder.current;
+  const org = (id = orgId) => ({ id, taxId: "123456789", countryCode: "GR" });
+
+  /** An invoice with one earlier attempt, as a row of the given shape. */
+  async function invoiceWith(
+    row: Partial<typeof submissions.$inferInsert> | null,
+    ageMinutes = 0,
+  ) {
+    const [inv] = await db()
+      .insert(invoices)
+      .values({
+        orgId,
+        contactId,
+        invoiceNumber: `INV-${++n}`,
+        issueDate: "2026-04-25",
+        contactName: "Client",
+      })
+      .returning();
+    if (row) {
+      const [r] = await db()
+        .insert(submissions)
+        .values({
+          orgId,
+          countryCode: "GR",
+          kind: "mydata",
+          invoiceId: inv.id,
+          status: STATUS.FAILED,
+          attemptCount: 1,
+          ...row,
+        })
+        .returning();
+      if (ageMinutes) {
+        await db().execute(
+          sql`update country_integration_submission set updated_at = now() - make_interval(mins => ${ageMinutes}) where id = ${r.id}`,
+        );
+      }
+    }
+    return inv;
+  }
+
+  const rows = (invoiceId: string) =>
+    db().select().from(submissions).where(eq(submissions.invoiceId, invoiceId));
+
+  it("AC-3: a found MARK confirms the row and sends nothing", async () => {
+    findSent.mockResolvedValue({
+      state: "found",
+      externalId: "400000000123",
+      qrUrl: "https://qr.example/1",
+      documentType: "2.1",
+    });
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      errorMessage: "transport:timeout",
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([{ ok: true, externalId: "400000000123" }]);
+    expect(submit).not.toHaveBeenCalled();
+    const all = await rows(inv.id);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000123",
+      qrUrl: "https://qr.example/1",
+      requestJson: { documentType: "2.1" },
+      errorCode: null,
+      errorMessage: null,
+    });
+    expect(all[0].submittedAt).not.toBeNull();
+    const [after] = await db()
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, inv.id));
+    expect(after.status).toBe(inv.status);
+  });
+
+  it("AC-3: a row from before this change (no code, no reply) is unclear", async () => {
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000124" });
+    const inv = await invoiceWith({ errorCode: null });
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(findSent).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("AC-4: no match sends once on the claimed row", async () => {
+    const inv = await invoiceWith({
+      errorCode: "SEND_UNCLEAR",
+      errorMessage: "transport:timeout",
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([{ ok: true }]);
+    expect(findSent).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledTimes(1);
+    const all = await rows(inv.id);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000099",
+      errorCode: null,
+      errorMessage: null,
+    });
+  });
+
+  it.each([
+    ["could not check", () => findSent.mockResolvedValue({ state: "unknown" })],
+    ["threw", () => findSent.mockRejectedValue(new Error("secret host"))],
+  ])(
+    "AC-5: a check that %s sends nothing and stays retryable",
+    async (_n, arrange) => {
+      arrange();
+      const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+      const results = await submitInvoiceThroughPlugins(inv.id, org());
+      expect(results).toMatchObject([
+        { ok: false, errorCode: "SEND_CHECK_FAILED" },
+      ]);
+      expect(JSON.stringify(results)).not.toContain("secret host");
+      expect(submit).not.toHaveBeenCalled();
+      const [row] = await rows(inv.id);
+      expect(row).toMatchObject({
+        status: STATUS.FAILED,
+        errorCode: "SEND_UNCLEAR",
+      });
+      // The next click is still checked, not sent blind.
+      findSent.mockResolvedValue({ state: "not_found" });
+      await submitInvoiceThroughPlugins(inv.id, org());
+      expect(submit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("AC-6: a clear rejection retries without a check", async () => {
+    const inv = await invoiceWith({
+      errorCode: "HTTP_400",
+      responseJson: { xml: "<x/>" },
+    });
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(await rows(inv.id)).toHaveLength(2);
+  });
+
+  it("AC-6: a first send makes no check call", async () => {
+    const inv = await invoiceWith(null);
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("a preflight row after an unclear send does not hide it", async () => {
+    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    await db().insert(submissions).values({
+      orgId,
+      countryCode: "GR",
+      kind: "mydata",
+      invoiceId: inv.id,
+      status: STATUS.FAILED,
+      attemptCount: 0,
+      errorMessage: "Organisation has no tax ID",
+    });
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000125" });
+    await submitInvoiceThroughPlugins(inv.id, org());
+    expect(findSent).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    // The confirmed row is the newest attempt, so the invoice page shows it
+    // and the next click sends nothing blind.
+    const [newest] = await db()
+      .select()
+      .from(submissions)
+      .where(eq(submissions.invoiceId, inv.id))
+      .orderBy(desc(submissions.createdAt))
+      .limit(1);
+    expect(newest.status).toBe(STATUS.CONFIRMED);
+  });
+
+  it("AC-7: two clicks at once make one check and at most one send", async () => {
+    findSent.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+      return { state: "not_found" };
+    });
+    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    const [a, b] = await Promise.all([
+      submitInvoiceThroughPlugins(inv.id, org()),
+      submitInvoiceThroughPlugins(inv.id, org()),
+    ]);
+    expect(findSent).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledTimes(1);
+    const codes = [a[0].errorCode, b[0].errorCode];
+    expect(codes).toContain("SEND_IN_PROGRESS");
+    expect(codes.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("AC-8: a row pending for over 15 minutes counts as unclear", async () => {
+    const inv = await invoiceWith(
+      { status: STATUS.PENDING, attemptCount: 0 },
+      20,
+    );
+    findSent.mockResolvedValue({ state: "found", externalId: "400000000126" });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([{ ok: true }]);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("AC-8: a stale pending row whose check fails stays unclear", async () => {
+    const inv = await invoiceWith(
+      { status: STATUS.PENDING, attemptCount: 0 },
+      20,
+    );
+    findSent.mockResolvedValue({ state: "unknown" });
+    await submitInvoiceThroughPlugins(inv.id, org());
+    const [row] = await rows(inv.id);
+    expect(row).toMatchObject({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+  });
+
+  it("AC-8: a newer pending row is refused as still sending", async () => {
+    const inv = await invoiceWith(
+      { status: STATUS.PENDING, attemptCount: 0 },
+      5,
+    );
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_IN_PROGRESS" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("an already confirmed invoice is refused: nothing sent, no new row", async () => {
+    const inv = await invoiceWith({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000200",
+    });
+    // A newer failed row from another tab must not reopen the send.
+    await db()
+      .insert(submissions)
+      .values({
+        orgId,
+        countryCode: "GR",
+        kind: "mydata",
+        invoiceId: inv.id,
+        status: STATUS.FAILED,
+        attemptCount: 1,
+        errorCode: "HTTP_400",
+        responseJson: { xml: "<x/>" },
+      });
+    const before = await rows(inv.id);
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_ALREADY_CONFIRMED" },
+    ]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(await rows(inv.id)).toHaveLength(before.length);
+  });
+
+  it("a confirmed invoice whose preflight would fail writes no row", async () => {
+    const validate = vi
+      .fn()
+      .mockResolvedValue({ ok: false, errors: ["Organisation has no tax ID"] });
+    getProviderMock.mockReturnValueOnce({
+      code: "GR",
+      integrations: [
+        {
+          kind: "mydata",
+          label: "myDATA stub",
+          requiresCredentials: false,
+          validate,
+          submit,
+          findSent,
+        },
+      ],
+    });
+    const inv = await invoiceWith({
+      status: STATUS.CONFIRMED,
+      externalId: "400000000201",
+    });
+    const results = await submitInvoiceThroughPlugins(inv.id, org());
+    expect(results).toMatchObject([
+      { ok: false, errorCode: "SEND_ALREADY_CONFIRMED" },
+    ]);
+    expect(validate).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(await rows(inv.id)).toHaveLength(1);
+  });
+
+  it("another organisation's invoice is not found and not checked", async () => {
+    const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
+    const results = await submitInvoiceThroughPlugins(inv.id, org(otherOrgId));
+    expect(results).toMatchObject([{ ok: false, error: "Invoice not found" }]);
+    expect(findSent).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    const [row] = await rows(inv.id);
+    expect(row.status).toBe(STATUS.FAILED);
+  });
+});

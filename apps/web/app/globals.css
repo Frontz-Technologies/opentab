@@ -96,8 +96,6 @@
   /* Typography */
   --font-headline: "Manrope", sans-serif;
   --font-body: "Inter", sans-serif;
-  --font-label: "Space Grotesk", monospace;
-  --font-mono: "JetBrains Mono", monospace;
 
   /* Surface hierarchy (warm dark) */
   --color-surface-dim: #131313;
@@ -213,7 +211,7 @@ body {
 }
 
 .status-badge {
-  font-family: var(--font-label);
+  @apply font-label;
   font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -223,8 +221,12 @@ body {
 }
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: var(--font-sans);
+  /* Latin font first, Inter (which ships Greek) next: the browser picks a font per letter. */
+  --font-label: var(--font-space-grotesk), var(--font-body), sans-serif;
+  --font-mono:
+    var(--font-jetbrains-mono), var(--font-body), ui-monospace, monospace;
+  --font-sans: var(--font-geist), var(--font-body), system-ui, sans-serif;
+  --font-heading: var(--font-geist), var(--font-body), system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

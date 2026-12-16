@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 
@@ -8,11 +8,7 @@ test.describe("Last Year preset", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -20,7 +16,7 @@ test.describe("Last Year preset", () => {
   });
 
   test("PnL report has a Last Year preset button", async () => {
-    await page.goto("/reports/pnl");
+    await goReady(page, "/reports/pnl");
     const btn = page.getByRole("button", {
       name: /last year|πέρυσι|año pasado/i,
     });

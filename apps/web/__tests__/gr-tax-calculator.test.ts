@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   calculateGreekTax,
   getDefaultProjectionInput,
+  pickBrackets,
 } from "../lib/country/providers/gr/tax-calculator";
 import type { TaxProjectionInput } from "../lib/reports/tax/types";
-import { GREEK_EFKA_2026 } from "../lib/country/providers/gr";
+import {
+  GREEK_EFKA_2026,
+  GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY,
+} from "../lib/country/providers/gr";
 
 function makeInput(
   overrides: Partial<TaxProjectionInput> = {},
@@ -80,11 +84,10 @@ describe("calculateGreekTax", () => {
 
   describe("youth discount", () => {
     it("applies 0% for first two brackets when under 25", () => {
-      const birthYear = new Date().getFullYear() - 22;
       const result = calculateGreekTax(
         makeInput({
           annualRevenue: 30000,
-          birthDate: `${birthYear}-06-15`,
+          birthDate: "2004-06-15",
         }),
       );
       // First two brackets at 0%: 0 + 0 + 10000*0.26 = 2600
@@ -92,11 +95,10 @@ describe("calculateGreekTax", () => {
     });
 
     it("applies 9% for second bracket when age 26-30", () => {
-      const birthYear = new Date().getFullYear() - 28;
       const result = calculateGreekTax(
         makeInput({
           annualRevenue: 30000,
-          birthDate: `${birthYear}-06-15`,
+          birthDate: "1998-06-15",
         }),
       );
       // 10000*0.09 + 10000*0.09 + 10000*0.26 = 900 + 900 + 2600 = 4400
@@ -104,7 +106,7 @@ describe("calculateGreekTax", () => {
     });
   });
 
-  // Characterisation of current behaviour: these pass on the
+  // Characterisation (age 25 default is unconfirmed, see #352): these pass on the
   // code as it was before the bracket loop was split into helpers.
   describe("youth discount characterisation (fixed clock)", () => {
     // Age is measured at 31 Dec 2026. Mid-year birth dates avoid timezone
@@ -122,7 +124,7 @@ describe("calculateGreekTax", () => {
 
     it.each([
       ["age 24 gets 0% on the first two brackets", "2002-06-15", 2600],
-      ["age 25 gets no youth discount (current behaviour)", "2001-06-15", 5500],
+      ["age 25 gets no youth discount (unconfirmed, #352)", "2001-06-15", 5500],
       ["age 26 gets 9% on the second bracket", "2000-06-15", 4400],
       ["age 30 gets 9% on the second bracket", "1996-06-15", 4400],
       ["age 31 gets no youth discount", "1995-06-15", 5500],
@@ -197,7 +199,7 @@ describe("calculateGreekTax", () => {
         makeInput({ annualRevenue: 50000, entityType: "ike" }),
       );
       expect(result.incomeTax).toBe(11000); // 50000 * 0.22
-      expect(result.dividendTax).toBe(2500); // 50000 * 0.05
+      expect(result.dividendTax).toBe(1950); // (50000 - 11000) * 0.05
     });
 
     it("applies corporate bracket for EPE and AE too", () => {
@@ -206,8 +208,83 @@ describe("calculateGreekTax", () => {
           makeInput({ annualRevenue: 100000, entityType }),
         );
         expect(result.incomeTax).toBe(22000);
-        expect(result.dividendTax).toBe(5000);
+        expect(result.dividendTax).toBe(3900); // (100000 - 22000) * 0.05
       }
+    });
+
+    it("takes the advance at 80%, or 40% in the first three years", () => {
+      for (const entityType of ["ike", "epe", "ae"] as const) {
+        const normal = calculateGreekTax(
+          makeInput({ annualRevenue: 100000, entityType, isFirstYear: false }),
+        );
+        const firstYears = calculateGreekTax(
+          makeInput({ annualRevenue: 100000, entityType, isFirstYear: true }),
+        );
+        expect(normal.taxPrepayment).toBe(17600); // 22000 * 0.8
+        expect(firstYears.taxPrepayment).toBe(8800); // 22000 * 0.4
+      }
+      const ike = (isFirstYear: boolean) =>
+        calculateGreekTax(
+          makeInput({ annualRevenue: 50000, entityType: "ike", isFirstYear }),
+        );
+      expect(ike(false).taxPrepayment).toBe(8800);
+      expect(ike(true).taxPrepayment).toBe(4400);
+    });
+
+    it("keeps the same company rates in 2027", () => {
+      const result = calculateGreekTax(
+        makeInput({ annualRevenue: 10000, entityType: "ike", taxYear: 2027 }),
+      );
+      expect(result.incomeTax).toBe(2200);
+      expect(result.taxPrepayment).toBe(1760);
+      expect(result.dividendTax).toBe(390); // (10000 - 2200) * 0.05
+      const firstYears = calculateGreekTax(
+        makeInput({
+          annualRevenue: 10000,
+          entityType: "ike",
+          taxYear: 2027,
+          isFirstYear: true,
+        }),
+      );
+      expect(firstYears.taxPrepayment).toBe(880); // 2200 * 0.4
+    });
+  });
+
+  describe("partnerships (OE, EE)", () => {
+    it("taxes 40000 profit at a flat 22% with an 80% advance", () => {
+      for (const entityType of ["oe", "ee"] as const) {
+        const result = calculateGreekTax(
+          makeInput({ annualRevenue: 40000, entityType }),
+        );
+        expect(result.incomeTax).toBe(8800);
+        expect(result.taxPrepayment).toBe(7040); // 8800 * 0.8
+        expect(result.bracketBreakdown).toEqual([
+          { from: 0, to: 40000, rate: 0.22, taxAmount: 8800 },
+        ]);
+      }
+    });
+
+    it("halves the advance in the first three years", () => {
+      for (const entityType of ["oe", "ee"] as const) {
+        const result = calculateGreekTax(
+          makeInput({ annualRevenue: 40000, entityType, isFirstYear: true }),
+        );
+        expect(result.taxPrepayment).toBe(3520); // 8800 * 0.4
+      }
+    });
+
+    it("gives no dividend tax figure, unlike IKE", () => {
+      const oe = calculateGreekTax(
+        makeInput({ annualRevenue: 40000, entityType: "oe" }),
+      );
+      const ike = calculateGreekTax(
+        makeInput({ annualRevenue: 40000, entityType: "ike" }),
+      );
+      expect(oe.dividendTax).toBeNull();
+      expect(ike.dividendTax).toBe(1560); // (40000 - 8800) * 0.05
+      expect(oe.totalObligations).toBe(
+        Math.round((8800 + 7040 + oe.efkaAnnual) * 100) / 100,
+      );
     });
   });
 
@@ -222,20 +299,115 @@ describe("calculateGreekTax", () => {
       // incomeTax = 900, prepayment = 900 * 0.55 = 495
       expect(result.taxPrepayment).toBe(495);
     });
+  });
 
-    it("uses 50% for first year", () => {
-      const result = calculateGreekTax(
-        makeInput({
-          annualRevenue: 10000,
-          isFirstYear: true,
-        }),
+  describe("tax year", () => {
+    const base = { annualRevenue: 18000 };
+
+    it("advance is 55% in 2026", () => {
+      // 10000 x 9% + 8000 x 20% = 2500; 2500 x 0.55 = 1375
+      const r = calculateGreekTax(makeInput({ ...base, taxYear: 2026 }));
+      expect(r.incomeTax).toBe(2500);
+      expect(r.taxPrepayment).toBe(1375);
+    });
+
+    it("advance is 50% in 2027", () => {
+      // 2500 x 0.50 = 1250
+      const r = calculateGreekTax(makeInput({ ...base, taxYear: 2027 }));
+      expect(r.taxPrepayment).toBe(1250);
+    });
+
+    it("first year halves the advance in 2026", () => {
+      // 2500 x 0.55 x 0.5 = 687.5
+      const r = calculateGreekTax(
+        makeInput({ ...base, taxYear: 2026, isFirstYear: true }),
       );
-      // incomeTax = 900, prepayment = 900 * 0.50 = 450
-      expect(result.taxPrepayment).toBe(450);
+      expect(r.taxPrepayment).toBe(687.5);
+    });
+
+    it("first year halves the advance in 2027", () => {
+      // 2500 x 0.50 x 0.5 = 625
+      const r = calculateGreekTax(
+        makeInput({ ...base, taxYear: 2027, isFirstYear: true }),
+      );
+      expect(r.taxPrepayment).toBe(625);
+    });
+
+    it("defaults to 2026", () => {
+      // 2500 x 0.55 = 1375
+      expect(calculateGreekTax(makeInput(base)).taxPrepayment).toBe(1375);
+    });
+
+    it("2025 scale gives 13,900 on 50,000", () => {
+      // 900 + 2200 + 2800 + 3600 + 4400 = 13900. The 2026 scale gives 12800.
+      const r2025 = calculateGreekTax(makeInput({ taxYear: 2025 }));
+      expect(r2025.incomeTax).toBe(13900);
+      expect(calculateGreekTax(makeInput({ taxYear: 2026 })).incomeTax).toBe(
+        12800,
+      );
+    });
+
+    it("2025 has no youth discount", () => {
+      // 900 + 2200 + 2800 = 5900, whatever the birth date
+      // Fixed clock: in 2026 the same person (24) would pay 2,600.
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+      try {
+        const input = { annualRevenue: 30000, taxYear: 2025 };
+        const young = calculateGreekTax(
+          makeInput({ ...input, birthDate: "2002-06-15" }),
+        );
+        expect(young.incomeTax).toBe(5900);
+        expect(young.incomeTax).toBe(
+          calculateGreekTax(makeInput(input)).incomeTax,
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([
+      ["2026-06-01", "2002-06-15", 2600],
+      ["2027-03-01", "2002-06-15", 2600],
+      ["2026-06-01", "1996-06-15", 4400],
+      ["2027-03-01", "1996-06-15", 4400],
+    ])(
+      "tax year 2026 on %s, born %s: age is counted at 31 Dec 2026",
+      (today, birthDate, expected) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+        try {
+          const r = calculateGreekTax(
+            makeInput({ annualRevenue: 30000, taxYear: 2026, birthDate }),
+          );
+          expect(r.incomeTax).toBe(expected);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it("a year before 2025 is an error", () => {
+      expect(() => calculateGreekTax(makeInput({ taxYear: 2024 }))).toThrow();
     });
   });
 
   describe("EFKA categories", () => {
+    it("is the circular total plus the 10 EUR levy, per class", () => {
+      const circular = [250.77, 300.93, 360.63, 433.47, 519.45, 675.87];
+      expect(GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY).toBe(10);
+      GREEK_EFKA_2026.selfEmployed.categories.forEach((c, i) => {
+        expect(c.monthly).toBe(
+          Math.round(
+            (circular[i] + GREEK_EFKA_UNEMPLOYMENT_LEVY_MONTHLY) * 100,
+          ) / 100,
+        );
+      });
+      // Class 3: 370.63 x 12 = 4,447.56.
+      const r = calculateGreekTax(makeInput({ efkaCategory: 3 }));
+      expect(r.efkaAnnual).toBe(4447.56);
+    });
+
     it("calculates annual for all 6 categories", () => {
       const categories = GREEK_EFKA_2026.selfEmployed.categories;
       for (let i = 0; i < categories.length; i++) {
@@ -257,6 +429,30 @@ describe("calculateGreekTax", () => {
       expect(result.totalObligations).toBeCloseTo(expected, 2);
       expect(result.effectiveRate).toBeCloseTo((expected / 50000) * 100, 2);
     });
+  });
+});
+
+describe("pickBrackets", () => {
+  const a = [{ min: 0, max: Infinity, rate: 0.1 }];
+  const b = [{ min: 0, max: Infinity, rate: 0.2 }];
+  const c = [{ min: 0, max: Infinity, rate: 0.3 }];
+  const table = { 2025: a, 2026: b, 2030: c };
+
+  it.each([
+    [2025, a],
+    [2026, b],
+    [2027, b],
+    [2029, b],
+    [2030, c],
+    [2031, c],
+  ])("tax year %i uses the latest table at or before it", (year, expected) => {
+    expect(pickBrackets(table, year)).toBe(expected);
+  });
+
+  it("throws when no table starts at or before the year", () => {
+    expect(() => pickBrackets(table, 2024)).toThrow(
+      "No Greek tax rules for tax year 2024",
+    );
   });
 });
 

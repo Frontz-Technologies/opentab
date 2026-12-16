@@ -23,9 +23,13 @@ export default async function PnlPage() {
         userName={session.user.name}
         userEmail={session.user.email}
       />
-      <main className="px-8 py-8 max-w-7xl mx-auto">
+      <main className="w-full px-8 py-8 max-w-7xl mx-auto">
         <ReportsTabs active="pnl" provider={provider} />
-        <PnlClient defaultStart={startDate} defaultEnd={endDate} />
+        <PnlClient
+          defaultStart={startDate}
+          defaultEnd={endDate}
+          currency={session.org.defaultCurrency}
+        />
       </main>
     </>
   );

@@ -12,7 +12,13 @@ vi.mock("@/lib/logging", () => ({
 }));
 
 vi.mock("@ai-sdk/openai", () => ({
-  createOpenAI: () => (model: string) => ({ realModelId: model }),
+  createOpenAI: (options: { baseURL?: string }) =>
+    Object.assign((model: string) => ({ realModelId: model }), {
+      chat: (model: string) => ({
+        chatModelId: model,
+        baseURL: options.baseURL,
+      }),
+    }),
 }));
 
 vi.mock("@/lib/ai/mock-model", () => ({
@@ -49,6 +55,33 @@ describe("createChatModel", () => {
       expect(warnMock).not.toHaveBeenCalled();
     },
   );
+
+  it("passes the base URL to the chat-completions model", async () => {
+    delete process.env.OPENTAB_E2E_MOCK_MODEL;
+    const { createChatModel } = await import("@/lib/ai/provider");
+    const result = await createChatModel(
+      "key",
+      "m",
+      "https://llm.example.com/v1",
+    );
+
+    expect(result).toEqual({
+      chatModelId: "m",
+      baseURL: "https://llm.example.com/v1",
+    });
+  });
+
+  it("ignores the base URL when the mock model is on", async () => {
+    vi.stubEnv("OPENTAB_E2E_MOCK_MODEL", "1");
+    const { createChatModel } = await import("@/lib/ai/provider");
+    const result = await createChatModel(
+      "key",
+      "m",
+      "https://llm.example.com/v1",
+    );
+
+    expect(result).toHaveProperty("specificationVersion", "v4");
+  });
 
   it("returns the real model when the variable is unset", async () => {
     delete process.env.OPENTAB_E2E_MOCK_MODEL;

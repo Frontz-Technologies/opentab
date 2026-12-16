@@ -1,0 +1,183 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { randomBytes } from "crypto";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  connectorSyncStates,
+  countryIntegrationCredentials,
+} from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
+
+// Saving or deleting myDATA credentials must keep
+// the scheduler right, and a Redis failure must never fail the action.
+
+const { dbHolder, m } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  m: {
+    getSession: vi.fn(),
+    scheduleMydataSync: vi.fn(),
+    unscheduleMydataSync: vi.fn(),
+    enqueueMydataSync: vi.fn(),
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: m.getSession }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/jobs", () => ({
+  scheduleMydataSync: m.scheduleMydataSync,
+  unscheduleMydataSync: m.unscheduleMydataSync,
+  enqueueMydataSync: m.enqueueMydataSync,
+}));
+
+process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
+
+const mydata =
+  await import("../app/(app)/settings/integrations/mydata/actions");
+
+function form() {
+  const f = new FormData();
+  f.set("aadeUserId", "user1");
+  f.set("subscriptionKey", "fictional-key");
+  f.set("environment", "sandbox");
+  return f;
+}
+
+describe("myDATA credential actions", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let n = 0;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+  beforeEach(async () => {
+    orgId = await seedOrg(dbHolder.current, `cred-actions-${++n}`);
+    m.getSession.mockResolvedValue({
+      role: "owner",
+      org: { id: orgId, countryCode: "GR" },
+    });
+    for (const f of Object.values(m)) {
+      if (f !== m.getSession) f.mockReset().mockResolvedValue(undefined);
+    }
+  });
+
+  async function seedAuthError() {
+    await dbHolder.current.insert(connectorSyncStates).values({
+      orgId,
+      connector: "mydata:received",
+      lastError: "auth",
+    });
+  }
+
+  for (const [name, save, remove] of [
+    [
+      "settings page",
+      () => mydata.saveMyDataCredentials(form()),
+      () => mydata.deleteMyDataCredentials(),
+    ],
+  ] as const) {
+    describe(name, () => {
+      it("schedules the sync after a save", async () => {
+        expect(await save()).toMatchObject({ success: true });
+        expect(m.scheduleMydataSync).toHaveBeenCalledWith(orgId);
+        expect(m.enqueueMydataSync).not.toHaveBeenCalled();
+      });
+
+      it("queues a run at once when the save cleared an auth error", async () => {
+        await seedAuthError();
+        await save();
+        expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+        const [row] = await dbHolder.current
+          .select()
+          .from(connectorSyncStates)
+          .where(eq(connectorSyncStates.orgId, orgId));
+        expect(row.lastError).toBeNull();
+      });
+
+      it("a Redis failure does not fail the save or the delete", async () => {
+        m.scheduleMydataSync.mockRejectedValue(new Error("redis down"));
+        m.enqueueMydataSync.mockRejectedValue(new Error("redis down"));
+        m.unscheduleMydataSync.mockRejectedValue(new Error("redis down"));
+        expect(await save()).toMatchObject({ success: true });
+        const saved = await dbHolder.current
+          .select()
+          .from(countryIntegrationCredentials)
+          .where(eq(countryIntegrationCredentials.orgId, orgId));
+        expect(saved).toHaveLength(1);
+        expect(await remove()).toMatchObject({ success: true });
+        expect(m.unscheduleMydataSync).toHaveBeenCalledWith(orgId);
+        const left = await dbHolder.current
+          .select()
+          .from(countryIntegrationCredentials)
+          .where(eq(countryIntegrationCredentials.orgId, orgId));
+        expect(left).toHaveLength(0);
+      });
+    });
+  }
+
+  describe("revalidation", () => {
+    it("revalidates the myDATA settings page after a save", async () => {
+      const { revalidatePath } = await import("next/cache");
+      vi.mocked(revalidatePath).mockClear();
+
+      await mydata.saveMyDataCredentials(form());
+
+      expect(revalidatePath).toHaveBeenCalledWith(
+        "/settings/integrations/mydata",
+      );
+      expect(revalidatePath).not.toHaveBeenCalledWith("/settings/mydata");
+    });
+
+    it("revalidates the myDATA settings page after a good connection test", async () => {
+      const { MydataIntegration } =
+        await import("@/lib/country/providers/gr/integrations/mydata");
+      const spy = vi
+        .spyOn(MydataIntegration, "validateCredentials")
+        .mockResolvedValue({ ok: true });
+      await mydata.saveMyDataCredentials(form());
+      const { revalidatePath } = await import("next/cache");
+      vi.mocked(revalidatePath).mockClear();
+
+      expect(await mydata.testMyDataConnection()).toEqual({ success: true });
+
+      expect(revalidatePath).toHaveBeenCalledWith(
+        "/settings/integrations/mydata",
+      );
+      spy.mockRestore();
+    });
+
+    it("revalidates the myDATA settings page after a delete", async () => {
+      const { revalidatePath } = await import("next/cache");
+      vi.mocked(revalidatePath).mockClear();
+
+      await mydata.deleteMyDataCredentials();
+
+      expect(revalidatePath).toHaveBeenCalledWith(
+        "/settings/integrations/mydata",
+      );
+      expect(revalidatePath).not.toHaveBeenCalledWith("/settings/mydata");
+    });
+  });
+});

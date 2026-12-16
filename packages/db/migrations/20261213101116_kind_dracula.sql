@@ -1,0 +1,1 @@
+ALTER TABLE "inbound_document" ADD COLUMN "booked_vat" numeric(12, 2);

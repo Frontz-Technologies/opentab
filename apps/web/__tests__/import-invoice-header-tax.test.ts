@@ -19,6 +19,10 @@ const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   fakeFileBuffer: { current: Buffer.from("") },
 }));
 
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

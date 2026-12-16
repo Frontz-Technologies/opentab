@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { invoices } from "@opentab/db/schema";
+import { invoices, creditNotes, CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { getOutstanding, OUTSTANDING_BASIS } from "@/lib/reports";
 import { runCatalogueTool } from "@/lib/tool-catalogue";
 import {
@@ -232,5 +232,35 @@ describe("list_unpaid_invoices", () => {
     )) as Record<string, any>;
     expect(out.meta.asOfDate).toBe("2026-07-16");
     expect(out.totals.overdue).toBe(2049 + 200);
+  });
+
+  // Last on purpose: it adds a credit note that the tests above must not see.
+  it("lowers the figures by a published credit note, as the dashboard does", async () => {
+    const before = await run();
+    const target = before.invoices.find((i: any) => i.dueDate === "2026-07-15");
+    const [row] = await db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, target.id));
+    await db.insert(creditNotes).values({
+      orgId: ORG_A,
+      contactId: row.contactId,
+      invoiceId: target.id,
+      contactName: "Client",
+      issueDate: "2026-07-10",
+      status: 2,
+      subtotal: "40.00",
+      taxAmount: "0.00",
+      total: "40.00",
+      reason: CREDIT_NOTE_REASON.RETURN,
+    });
+    const out = await run();
+    const ref = await getOutstanding(ORG_A, db as never, { today: TODAY });
+    expect(out.totals.outstanding).toBe(ref.total);
+    expect(out.totals.outstanding).toBe(before.totals.outstanding - 40);
+    expect(out.totals.overdue).toBe(ref.overdueTotal);
+    expect(out.invoices.find((i: any) => i.id === target.id).balance).toBe(
+      target.balance - 40,
+    );
   });
 });

@@ -35,6 +35,22 @@ export const UNPAID_INVOICE_STATUSES = [
   INVOICE_STATUS.PUBLISHED,
 ] as const;
 
+/**
+ * The one "overdue" rule: still owed (unpaid status, balance above zero) and
+ * due before `today`. `today` is the user's calendar date (YYYY-MM-DD), so an
+ * invoice due today is not overdue. The SQL in `getOutstanding` and the
+ * invoices list filter apply the same rule.
+ */
+export function isInvoiceOverdue(
+  invoice: { status: number; dueDate: string | null; balance: string },
+  today: string,
+): boolean {
+  if (!(UNPAID_INVOICE_STATUSES as readonly number[]).includes(invoice.status))
+    return false;
+  if (!(Number(invoice.balance) > 0)) return false;
+  return invoice.dueDate !== null && invoice.dueDate < today;
+}
+
 export const invoices = pgTable(
   "invoice",
   {
@@ -48,7 +64,7 @@ export const invoices = pgTable(
     status: integer("status").notNull().default(INVOICE_STATUS.DRAFT),
     // Nullable: drafts hold no number. The number is assigned
     // atomically on the first publish/send via
-    // assignInvoiceNumberIfMissing(). The unique index on
+    // assignDocumentNumber(). The unique index on
     // (org_id, invoice_number) still enforces sequence uniqueness
     // once a number is set; Postgres allows multiple NULLs in a
     // standard UNIQUE INDEX.

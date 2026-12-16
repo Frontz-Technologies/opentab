@@ -1,5 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser, createContact } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -11,11 +12,7 @@ test.describe("Supplier combobox", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     await createContact(page, {
       company: SEED_NAME,
@@ -29,7 +26,7 @@ test.describe("Supplier combobox", () => {
   });
 
   test("typeahead filters and picks an existing supplier", async () => {
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
 
     const supplierInput = page.getByPlaceholder("Select or type a supplier");
     await supplierInput.fill("Combobox");
@@ -46,7 +43,7 @@ test.describe("Supplier combobox", () => {
   });
 
   test("free-text + new VAT shows Add-as-contact prompt", async () => {
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
 
     const supplierInput = page.getByPlaceholder("Select or type a supplier");
     await supplierInput.fill("BrandNew Vendor LLC");
@@ -67,7 +64,7 @@ test.describe("Supplier combobox", () => {
   });
 
   test("VAT matching an existing contact auto-promotes to contact-mode", async () => {
-    await page.goto("/expenses/new");
+    await goReady(page, "/expenses/new");
 
     const supplierInput = page.getByPlaceholder("Select or type a supplier");
     await supplierInput.fill("Unrelated Free Text");

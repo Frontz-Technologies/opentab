@@ -1,11 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  registerTestUser,
-  loginTestUser,
-  createContact,
-  pickClient,
-  fillLineItem,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact, pickClient, fillLineItem } from "./helpers";
 
 // Smoke test for the invoice-number-deferred-to-publish behaviour.
 // Failure-surface coverage (idempotency + concurrent-publish race
@@ -14,7 +9,7 @@ import {
 // This spec exercises the full Server-Action flow through the UI:
 // create draft → assert no number cell → publish → assert number
 // assigned and the chip flipped from DRAFT to PUBLISHED.
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice number deferral", () => {
   let page: Page;
@@ -22,11 +17,7 @@ test.describe("Invoice number deferral", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
 
     // Seed a client.
     await createContact(page, {
@@ -35,7 +26,7 @@ test.describe("Invoice number deferral", () => {
     });
 
     // Create draft invoice.
-    await page.goto("/invoices/new");
+    await goReady(page, "/invoices/new");
     await pickClient(page, "Deferral Test Client");
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, {
@@ -79,7 +70,7 @@ test.describe("Invoice number deferral", () => {
     ).toBeVisible({ timeout: 10000 });
 
     // Sanity: the row in the list now shows the number too.
-    await page.goto("/invoices");
+    await goReady(page, "/invoices");
     await expect(page.getByText("Deferral Test Client").first()).toBeVisible();
     await expect(page.locator("text=/INV-\\d+/").first()).toBeVisible();
   });

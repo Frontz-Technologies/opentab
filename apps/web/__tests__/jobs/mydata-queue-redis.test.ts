@@ -1,0 +1,123 @@
+// Runs the myDATA sync queue helpers against a real Redis, because the rules
+// that matter (deduplication, one active job across workers, schedulers) live
+// in BullMQ and Redis, not in our code. CI provides Redis; without one reachable
+// at REDIS_URL the whole file is skipped.
+
+import { describe, it, expect, afterAll } from "vitest";
+import { Worker } from "bullmq";
+import IORedis from "ioredis";
+
+const url = process.env.REDIS_URL;
+
+async function reachable(): Promise<boolean> {
+  if (!url) return false;
+  const probe = new IORedis(url, {
+    maxRetriesPerRequest: 1,
+    retryStrategy: () => null,
+    lazyConnect: true,
+  });
+  probe.on("error", () => undefined);
+  try {
+    await probe.connect();
+    return (await probe.ping()) === "PONG";
+  } catch {
+    return false;
+  } finally {
+    probe.disconnect();
+  }
+}
+
+const available = await reachable();
+
+const ORGS = [
+  "11111111-1111-4111-8111-111111111111",
+  "22222222-2222-4222-8222-222222222222",
+  "33333333-3333-4333-8333-333333333333",
+];
+
+describe.skipIf(!available)("myDATA sync queue on a real Redis", () => {
+  let queues: typeof import("../../lib/jobs/queues");
+
+  async function load() {
+    queues ??= await import("../../lib/jobs/queues");
+    const { QUEUE } = await import("../../lib/jobs/types");
+    return { queues, name: QUEUE.MYDATA_SYNC };
+  }
+
+  async function clean() {
+    const { queues } = await load();
+    for (const q of queues.getRegisteredQueues()) {
+      await q.obliterate({ force: true });
+    }
+  }
+
+  afterAll(async () => {
+    if (!available) return;
+    await clean();
+    const { queues } = await load();
+    for (const q of queues.getRegisteredQueues()) await q.close();
+    await queues.getRedisConnection().quit();
+  });
+
+  it("drops a second manual add while one is waiting, and keeps one scheduler per org", async () => {
+    const { queues, name } = await load();
+    await clean();
+    await queues.enqueueMydataSync(ORGS[0]!, "manual");
+    await queues.enqueueMydataSync(ORGS[0]!, "manual");
+    const q = queues.getRegisteredQueues().find((x) => x.name === name)!;
+    expect(await q.getWaitingCount()).toBe(1);
+
+    await queues.scheduleMydataSync(ORGS[0]!);
+    await queues.scheduleMydataSync(ORGS[0]!);
+    await queues.scheduleMydataSync(ORGS[1]!);
+    expect((await queues.listMydataScheduledOrgIds()).sort()).toEqual(
+      [ORGS[0]!, ORGS[1]!].sort(),
+    );
+    await queues.unscheduleMydataSync(ORGS[0]!);
+    expect(await queues.listMydataScheduledOrgIds()).toEqual([ORGS[1]!]);
+    await clean();
+  });
+
+  it("queues the follow-up run with a delay and no deduplication", async () => {
+    const { queues, name } = await load();
+    await clean();
+    await queues.enqueueMydataSync(ORGS[0]!, "manual");
+    await queues.enqueueMydataSync(ORGS[0]!, "continue", { delay: 60_000 });
+    const q = queues.getRegisteredQueues().find((x) => x.name === name)!;
+    expect(await q.getDelayedCount()).toBe(1);
+    expect(await q.getWaitingCount()).toBe(1);
+    await clean();
+  });
+
+  it("runs one job at a time across a worker with room for more", async () => {
+    const { queues, name } = await load();
+    await clean();
+    await queues.limitMydataSyncConcurrency();
+    let active = 0;
+    let maxActive = 0;
+    let done = 0;
+    let resolveAll!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      resolveAll = resolve;
+    });
+    const worker = new Worker(
+      name,
+      async () => {
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((r) => setTimeout(r, 150));
+        active--;
+        if (++done === ORGS.length) resolveAll();
+      },
+      { connection: queues.getRedisConnection(), concurrency: 5 },
+    );
+    try {
+      for (const org of ORGS) await queues.enqueueMydataSync(org, "manual");
+      await finished;
+      expect(maxActive).toBe(1);
+    } finally {
+      await worker.close();
+    }
+    await clean();
+  });
+});

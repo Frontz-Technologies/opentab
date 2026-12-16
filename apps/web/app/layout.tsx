@@ -13,6 +13,7 @@ import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { InsecureConnectionBanner } from "@/components/layout/insecure-connection-banner";
+import { HydrationMarker } from "@/components/layout/hydration-marker";
 import { getUserPreferences } from "@/lib/actions/user-preferences";
 import {
   resolveTheme,
@@ -21,7 +22,16 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+// Geist and Space Grotesk have no Greek letters, and JetBrains Mono loads its
+// Greek file only when a page uses it. next/font's "Fallback" face for each is
+// a local Arial copy with no unicode-range, so Greek would draw in Arial before
+// Inter. adjustFontFallback: false drops that face and globals.css puts Inter
+// next. Cost: Latin text may shift a little when these fonts swap in.
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+  adjustFontFallback: false,
+});
 
 const manrope = Manrope({
   subsets: ["latin", "greek"],
@@ -37,13 +47,15 @@ const inter = Inter({
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  variable: "--font-label",
+  variable: "--font-space-grotesk",
+  adjustFontFallback: false,
   display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains-mono",
+  adjustFontFallback: false,
   display: "swap",
 });
 
@@ -111,6 +123,7 @@ export default async function RootLayout({
       </head>
       <body className="font-body antialiased bg-surface-dim text-on-surface">
         <NextIntlClientProvider messages={messages}>
+          <HydrationMarker />
           <InsecureConnectionBanner />
           {children}
         </NextIntlClientProvider>

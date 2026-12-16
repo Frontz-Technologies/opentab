@@ -1,0 +1,28 @@
+{
+  "tool": "get_accountant_checklist",
+  "fixture": "accountant-books",
+  "input": {},
+  "now": "2026-03-14T12:00:00Z",
+  "timeZone": "Europe/Athens",
+  "expect": {
+    "period": "2026-02",
+    "monthStatus": "closed",
+    "counts": {
+      "issued": 3,
+      "received": 4,
+      "missing": 1,
+      "unavailable": 1,
+      "unmatched": 0
+    },
+    "noDocuments": false,
+    "allFilesPresent": false,
+    "exceptions": {
+      "byKind": {
+        "expense_missing_category": 1,
+        "expense_missing_vat": 1,
+        "open_flag": 1
+      },
+      "total": 3
+    }
+  }
+}

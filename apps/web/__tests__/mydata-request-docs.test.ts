@@ -108,11 +108,51 @@ describe("requestPage: URL and request shape", () => {
     expect(init.headers).toEqual({
       "aade-user-id": USER,
       "ocp-apim-subscription-key": KEY,
-      Accept: "application/xml",
+      Accept: "text/plain",
     });
     expect(init.maxRedirects).toBe(0);
     expect(init.timeoutMs).toBe(15_000);
     expect(init.maxBytes).toBe(16 * 1024 * 1024);
+  });
+
+  it("sets the allowlist flag on the request", async () => {
+    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
+    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
+    expect(safeFetchMock.mock.calls[0][1].allowListedHosts).toBe(true);
+  });
+
+  it("uses MYDATA_API_BASE_URL for both environments when it is set", async () => {
+    vi.stubEnv("MYDATA_API_BASE_URL", "http://fake.test:8081/");
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "fake.test:8081");
+    safeFetchMock.mockResolvedValue(ok("empty-requested-doc.xml"));
+    await requestPage(config, "RequestDocs", { mark: "0" }, opts());
+    await requestPage(sandbox, "RequestDocs", { mark: "0" }, opts());
+    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
+      "http://fake.test:8081/RequestDocs?mark=0",
+      "http://fake.test:8081/RequestDocs?mark=0",
+    ]);
+    vi.unstubAllEnvs();
+  });
+
+  it("makes no call when the override is not on the allowlist", async () => {
+    vi.stubEnv("MYDATA_API_BASE_URL", "https://other.test");
+    vi.stubEnv("OUTBOUND_ALLOWED_HOSTS", "");
+    const err = await failure(
+      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+    );
+    expect(err.code).toBe("server_error");
+    expect(safeFetchMock).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("maps a bad allowlist to a non-retried server_error", async () => {
+    const { AllowlistError } = await import("@/lib/net-safety");
+    safeFetchMock.mockRejectedValue(new AllowlistError("bad entry"));
+    const err = await failure(
+      requestPage(config, "RequestDocs", { mark: "0" }, opts()),
+    );
+    expect(err.code).toBe("server_error");
+    expect(safeFetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("makes no call for an invalid query or a header-unsafe user id", async () => {
@@ -275,6 +315,15 @@ describe("requestPage: status mapping and retries", () => {
     ).toBe("too_large");
     safeFetchMock.mockReset();
     safeFetchMock.mockRejectedValue(new SafeFetchError("Too many redirects"));
+    expect(
+      (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
+        .code,
+    ).toBe("redirect");
+    expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    safeFetchMock.mockReset();
+    safeFetchMock.mockRejectedValue(
+      new SafeFetchError("Redirects are not allowed"),
+    );
     expect(
       (await failure(requestPage(config, "RequestDocs", { mark: "0" }, opts())))
         .code,
@@ -486,17 +535,15 @@ describe("MyDataClient read methods and sandbox base", () => {
   });
 
   it("checkCredentials uses the sandbox base without /myDATA", async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
+    safeFetchMock.mockResolvedValue({
       status: 200,
-      statusText: "OK",
-      text: async () => "",
-    }));
-    vi.stubGlobal("fetch", fetchMock);
+      headers: {},
+      body: Buffer.from(""),
+      url: "",
+    });
     await new MyDataClient(sandbox).checkCredentials();
     await new MyDataClient(config).checkCredentials();
-    vi.unstubAllGlobals();
-    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+    expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([
       "https://mydataapidev.aade.gr/RequestTransmittedDocs?mark=0",
       "https://mydatapi.aade.gr/myDATA/RequestTransmittedDocs?mark=0",
     ]);

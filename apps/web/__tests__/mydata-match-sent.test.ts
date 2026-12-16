@@ -1,0 +1,126 @@
+import { describe, it, expect } from "vitest";
+import { matchSent } from "../lib/country/providers/gr/integrations/mydata/inbound/find-sent";
+import type { RequestedDocPage } from "../lib/country/providers/gr/integrations/mydata/inbound/types";
+
+const expected = {
+  series: "INV",
+  aa: "INV-0007",
+  issueDate: "2025-03-14",
+  invoiceType: "2.1",
+  issuerVatNumber: "000000001",
+};
+
+const other = {
+  series: "X",
+  aa: "X-1",
+  issueDate: "2025-01-01",
+  invoiceType: "2.1",
+};
+
+function page(invoices: unknown[], over: Record<string, unknown> = {}) {
+  return {
+    continuation: null,
+    invoices,
+    cancelledInvoices: [],
+    incomeClassifications: [],
+    expensesClassifications: [],
+    paymentMethods: [],
+    rejected: [],
+    ...over,
+  } as unknown as RequestedDocPage;
+}
+
+function inv(mark: string, over: Record<string, unknown> = {}) {
+  return {
+    mark,
+    qrCodeUrl: undefined,
+    issuer: { vatNumber: "000000001", country: "GR" },
+    invoiceHeader: {
+      series: "INV",
+      aa: "INV-0007",
+      issueDate: "2025-03-14",
+      invoiceType: "2.1",
+    },
+    ...over,
+  };
+}
+
+const more = { nextPartitionKey: "a", nextRowKey: "b" };
+
+describe("matchSent", () => {
+  it("finds the MARK and QR link of a matching record", () => {
+    const p = page([inv("123", { qrCodeUrl: "https://qr.example/1" })]);
+    expect(matchSent([p], expected)).toEqual({
+      state: "found",
+      externalId: "123",
+      qrUrl: "https://qr.example/1",
+    });
+  });
+
+  it("is not_found when every page was read and nothing matches", () => {
+    const p = page([inv("999", { invoiceHeader: other })]);
+    expect(matchSent([p], expected)).toEqual({ state: "not_found" });
+  });
+
+  it("is unknown without any page", () => {
+    expect(matchSent([], expected)).toEqual({ state: "unknown" });
+  });
+
+  it("finds a match on a later page", () => {
+    const p1 = page([], { continuation: more });
+    const p2 = page([inv("555")]);
+    expect(matchSent([p1, p2], expected)).toMatchObject({
+      state: "found",
+      externalId: "555",
+    });
+  });
+
+  it("is unknown when a record was unreadable and nothing matches", () => {
+    const p = page([inv("999", { invoiceHeader: other })], {
+      rejected: [{ list: "invoices" }],
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
+  it("is unknown when pages remain", () => {
+    const p = page([inv("999", { invoiceHeader: other })], {
+      continuation: more,
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
+  it("is unknown for the same number with another document type", () => {
+    const header = { ...expected, invoiceType: "1.1" };
+    const p = page([inv("123", { invoiceHeader: header })]);
+    expect(matchSent([p], expected)).toEqual({ state: "unknown" });
+  });
+
+  it("ignores a record of another issuer", () => {
+    const p = page([inv("123", { issuer: { vatNumber: "000000002" } })]);
+    expect(matchSent([p], expected)).toEqual({ state: "not_found" });
+  });
+
+  it("takes the smaller MARK as a number, not as text", () => {
+    const p = page([inv("400000000010"), inv("99999999999")]);
+    expect(matchSent([p], expected)).toMatchObject({
+      externalId: "99999999999",
+    });
+  });
+
+  it("still finds a match next to an unreadable record", () => {
+    const p = page([inv("123")], { rejected: [{ list: "invoices" }] });
+    expect(matchSent([p], expected)).toMatchObject({ state: "found" });
+  });
+
+  it("ignores an unreadable record of another list", () => {
+    const p = page([inv("999", { invoiceHeader: other })], {
+      rejected: [{ list: "paymentMethods" }],
+    });
+    expect(matchSent([p], expected)).toEqual({ state: "not_found" });
+  });
+
+  it("finds a record that carries no issuer", () => {
+    const p = page([inv("123", { issuer: undefined })]);
+    expect(matchSent([p], expected)).toMatchObject({ state: "found" });
+  });
+});

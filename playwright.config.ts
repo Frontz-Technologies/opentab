@@ -32,6 +32,8 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // A test that passes only on a retry fails the run in CI: it is flaky.
+  failOnFlakyTests: !!process.env.CI,
   // Stop slightly before the CI job timeout (45 min) so the report is always written.
   globalTimeout: process.env.CI ? 40 * 60_000 : undefined,
   workers: 1,
@@ -90,6 +92,10 @@ export default defineConfig({
         env: {
           DATABASE_URL: LOCAL_E2E_DB_URL,
           BETTER_AUTH_SECRET: "e2e-test-secret-at-least-32-chars!",
+          // The app listens on localhost behind no proxy. Trusting it makes the
+          // X-Forwarded-For header count, so each test account (e2e/fixtures.ts)
+          // signs up from its own address.
+          TRUSTED_PROXIES: "127.0.0.1",
           NEXT_PUBLIC_APP_URL: LOCAL_E2E_BASE_URL,
           PORT: String(LOCAL_E2E_PORT),
           // Own build dir: `next build` into .next would break a running `next dev`.
@@ -98,11 +104,15 @@ export default defineConfig({
           DEMO_SAMPLE_DATA_ENABLED: "true",
           NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true",
           NEXT_PUBLIC_FEATURE_AI_CHAT: "on",
-          // Scripted chat model and dummy settings, so the chat works with no
-          // real key. The mock is reachable only with OPENTAB_E2E_MOCK_MODEL=1.
+          FEATURE_MCP: "on",
+          // Scripted chat model, so the chat works with no real key. The mock
+          // is reachable only with OPENTAB_E2E_MOCK_MODEL=1. No deployment key
+          // here: it would hide the provider fields on the AI settings page.
+          // The chat spec saves a dummy key through that page instead.
           OPENTAB_E2E_MOCK_MODEL: "1",
-          OPENROUTER_API_KEY: "e2e-mock-key",
           AI_MODEL_CHAT: "e2e-mock",
+          AI_ENCRYPTION_KEY:
+            "1111111111111111111111111111111111111111111111111111111111111111",
         },
         url: LOCAL_E2E_BASE_URL,
         // An existing server may be connected to a different database.

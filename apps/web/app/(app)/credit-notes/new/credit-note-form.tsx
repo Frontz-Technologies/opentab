@@ -21,7 +21,10 @@ import {
 } from "@/components/ui/select";
 import { CREDIT_NOTE_REASON } from "@opentab/db/schema";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { EXTERNAL_INVOICE_CODE } from "@/lib/config";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { createCreditNote } from "../actions";
+import { creditRefusalMessage } from "../credit-refusal";
 
 interface ContactRow {
   id: string;
@@ -62,6 +65,7 @@ export function CreditNoteForm({
   prefilledInvoice,
 }: CreditNoteFormProps) {
   const t = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -72,7 +76,9 @@ export function CreditNoteForm({
   const [issueDate, setIssueDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
-  const [currencyCode, setCurrencyCode] = useState(defaultCurrency);
+  const [currencyCode, setCurrencyCode] = useState(
+    prefilledInvoice?.currencyCode ?? defaultCurrency,
+  );
   const [reason, setReason] = useState<string>(CREDIT_NOTE_REASON.RETURN);
   const [reasonNote, setReasonNote] = useState("");
   const [items, setItems] = useState<LineItem[]>([newLine(0)]);
@@ -144,9 +150,22 @@ export function CreditNoteForm({
     startTransition(async () => {
       try {
         const result = await createCreditNote(formData);
+        const refusal = result.success
+          ? null
+          : creditRefusalMessage(t, result.error, currencyCode, numberFormat);
         if (result.success && result.creditNote) {
           toast.success(t("created"));
           router.push(`/credit-notes/${result.creditNote.id}`);
+        } else if (
+          !result.success &&
+          result.error &&
+          typeof result.error === "object" &&
+          "_" in result.error &&
+          result.error._?.includes(EXTERNAL_INVOICE_CODE)
+        ) {
+          toast.error(tCommon("externalInvoiceRefused"));
+        } else if (refusal) {
+          toast.error(refusal);
         } else {
           toast.error(t("validationFailed"));
         }
@@ -174,7 +193,7 @@ export function CreditNoteForm({
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label
             htmlFor="cn-contactId"
@@ -192,6 +211,7 @@ export function CreditNoteForm({
             <Select
               value={contactId || undefined}
               onValueChange={(v) => setContactId(v)}
+              disabled={!!prefilledInvoice}
             >
               <SelectTrigger id="cn-contactId" className="w-full">
                 <SelectValue placeholder={t("selectClient")} />
@@ -300,9 +320,10 @@ export function CreditNoteForm({
         {items.map((item, idx) => (
           <div
             key={idx}
-            className="grid grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
+            className="grid grid-cols-[3rem_1fr_3.5rem] sm:grid-cols-[1fr_80px_120px_80px_auto] gap-2 items-center"
           >
             <Input
+              className="col-span-3 sm:col-span-1"
               id={`cn-item-name-${idx}`}
               aria-label={t("itemName")}
               placeholder={t("itemName")}
@@ -336,6 +357,7 @@ export function CreditNoteForm({
                 type="button"
                 variant="outline"
                 size="sm"
+                className="col-span-3 sm:col-span-1"
                 onClick={() => removeItem(idx)}
                 aria-label={t("removeItem")}
               >

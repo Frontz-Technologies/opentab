@@ -25,7 +25,7 @@ vi.mock("@/lib/ai/provider", () => ({
   createAiProvider: vi.fn(() => ({ provider: "mock" })),
 }));
 
-vi.mock("@/lib/actions/ai-settings", () => ({
+vi.mock("@/lib/ai/settings", () => ({
   getModelCapabilities: vi.fn(async () => ({
     text: true,
     image: true,
@@ -54,7 +54,7 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     infoSpy.mockReset();
   });
 
-  it("logs the raw model response (clipped to 1 KB) on NoObjectGeneratedError", async () => {
+  it("falls back to text parsing and logs no model answer on NoObjectGeneratedError", async () => {
     const rawText = "x".repeat(2048);
     generateObjectMock.mockRejectedValueOnce(
       new FakeNoObjectGeneratedError(
@@ -84,9 +84,9 @@ describe("extractReceiptData — NoObjectGeneratedError observability", () => {
     );
     expect(warnCall).toBeDefined();
     const meta = warnCall?.[1] as Record<string, unknown>;
-    expect(typeof meta.rawResponse).toBe("string");
-    expect((meta.rawResponse as string).length).toBeLessThanOrEqual(1024);
-    expect(meta.rawResponseClipped).toBe(true);
+    expect(meta).not.toHaveProperty("rawResponse");
+    expect(meta).not.toHaveProperty("error");
+    expect(meta.errorName).toBe("AI_NoObjectGeneratedError");
   });
 
   it("logs the generated JSON Schema at most once per category-code set per process", async () => {

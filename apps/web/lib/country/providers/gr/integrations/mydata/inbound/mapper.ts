@@ -1,6 +1,8 @@
+import type { SourceReviewReason } from "@/lib/documents";
+import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "./types";
 
-export type MydataDirection = "received" | "transmitted";
+export type { MydataDirection };
 
 /**
  * Local copy of the shape the documents module ingests (`sourceRecordSchema`),
@@ -9,11 +11,25 @@ export type MydataDirection = "received" | "transmitted";
 export interface MydataSourceRecord {
   source: "mydata_received" | "mydata_transmitted";
   externalRef: string;
-  kind: "invoice" | "credit_note";
+  kind: "invoice" | "receipt" | "credit_note";
   counterpartyTaxId: string | null;
   counterpartyName: string | null;
-  /** `totalGrossValue`: after withholding, never negative. */
+  /**
+   * What the document cost: `totalGrossValue` plus the withheld part, never
+   * negative. Withholding is paid to the tax office and does not lower the
+   * cost, so this equals the expense or invoice total. For a purchase it is
+   * what `interpretPurchase` reads; when `reviewReason` is set it is the
+   * source total, for display only.
+   */
   amount: string;
+  /** `totalGrossValue` as printed, whatever the direction. Unsigned. */
+  sourceGrossAmount: string;
+  /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. Unsigned. */
+  selfAssessedVat: string | null;
+  /** The VAT the document books (input or output by direction); null when not stated. Unsigned. */
+  bookedVat: string | null;
+  /** Why a purchase is left to a person; null when `amount` is comparable. */
+  reviewReason: SourceReviewReason | null;
   currency: string;
   issueDate: string;
   documentNumber: string | null;
@@ -25,7 +41,7 @@ export interface MydataSourceRecord {
  * and the POS refund receipt 8.5 (type table of the v2.0.2 spec). AADE amounts
  * are never negative.
  */
-const CREDIT_NOTE_TYPES = new Set([
+export const CREDIT_NOTE_TYPES = new Set([
   "5.1",
   "5.2",
   "8.5",
@@ -47,34 +63,49 @@ function truncate(value: string, max: number): string {
 }
 
 /**
+ * Text for a stored field: control characters (a line break or tab in a name)
+ * become a space and the ends are trimmed before the cut. The documents module
+ * rejects control characters, which would lose the whole record.
+ */
+function cleanText(value: string, max: number): string {
+  return truncate(value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), max);
+}
+
+/**
  * Maps one parsed invoice to a source record. For a received document the
  * counterparty is the issuer; for a transmitted one it is the counterpart,
- * or none (a retail receipt has no counterpart). The full breakdown (net,
- * VAT, withheld) stays in `rawPayload`.
+ * or none (a retail receipt has no counterpart). A transmitted purchase (the
+ * business is the buyer: 13.x, 14.1-14.4, 14.30, 16.1) names its issuer, the
+ * supplier. The full breakdown (net, VAT, withheld) stays in `rawPayload`.
  */
 export function toSourceRecord(
   invoice: ParsedInvoice,
   direction: MydataDirection,
 ): MydataSourceRecord {
-  const party = direction === "received" ? invoice.issuer : invoice.counterpart;
   const header = invoice.invoiceHeader;
-  const documentNumber = [header.series, header.aa]
-    .map((part) => part.trim())
-    .filter((part) => part !== "")
-    .join(" ");
+  const purchase = isPurchase(invoice, direction);
+  const party =
+    direction === "received" || purchase ? invoice.issuer : invoice.counterpart;
+  const documentNumber = cleanText(
+    [header.series, header.aa]
+      .map((part) => part.trim())
+      .filter((part) => part !== "")
+      .join(" "),
+    100,
+  );
+  const name = party?.name === undefined ? "" : cleanText(party.name, 255);
+  const taxId = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
 
   return {
     source: direction === "received" ? "mydata_received" : "mydata_transmitted",
     externalRef: invoice.mark,
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
-    counterpartyTaxId: party?.vatNumber ?? null,
-    counterpartyName:
-      party?.name === undefined ? null : truncate(party.name, 255),
-    amount: invoice.invoiceSummary.totalGrossValue,
+    counterpartyTaxId: taxId === "" ? null : taxId,
+    counterpartyName: name === "" ? null : name,
+    ...readAmounts(invoice, direction),
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
-    documentNumber:
-      documentNumber === "" ? null : truncate(documentNumber, 100),
+    documentNumber: documentNumber === "" ? null : documentNumber,
     rawPayload: invoice,
   };
 }

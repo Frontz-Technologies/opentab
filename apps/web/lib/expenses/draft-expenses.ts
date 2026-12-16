@@ -5,15 +5,16 @@ import {
   EXPENSE_SOURCE,
   expenses,
   expenseItems,
-  invoiceSequences,
   organisations,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
 import {
-  calculateInvoiceTotals,
-  calculateLineTotal,
-} from "@/lib/invoicing/calculations";
+  nextSequenceNumbers,
+  numberLandedRows,
+  pendingNumber,
+} from "@/lib/sequences";
+import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -34,6 +35,9 @@ const draftExpenseItemSchema = z.object({
   quantity: quantityString,
   unitPrice: moneyString,
   taxRate: taxRateString,
+  // The tax authority's own VAT for the line, kept as sent so that cents match
+  // the source. Only used on exclusive-tax drafts; otherwise it is derived.
+  taxAmount: moneyString.optional(),
 });
 
 // Derived from the action-layer `createExpenseSchema` so a future field
@@ -53,74 +57,75 @@ export type CreateDraftExpenseInput = z.infer<
   typeof createDraftExpenseInputSchema
 >;
 
-async function getOrCreateExpenseSequence(orgId: string) {
-  const [existing] = await db
-    .select()
-    .from(invoiceSequences)
-    .where(
-      and(
-        eq(invoiceSequences.orgId, orgId),
-        eq(invoiceSequences.type, "expense"),
-      ),
-    );
-
-  if (existing) {
-    return existing;
-  }
-
-  const [created] = await db
-    .insert(invoiceSequences)
-    .values({
-      orgId,
-      type: "expense",
-      prefix: "EXP-",
-    })
-    .returning();
-
-  return created;
+export interface DraftExpenseOptions {
+  source?: string;
+  /**
+   * Makes the insert idempotent per organisation: a second insert with the
+   * same key creates nothing and returns the existing expense.
+   */
+  importIdempotencyKey?: string;
 }
 
-async function generateExpenseNumber(orgId: string) {
-  await getOrCreateExpenseSequence(orgId);
+type DraftData = z.output<typeof createDraftExpenseInputSchema>;
 
-  return db.transaction(async (tx) => {
-    const [sequence] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.orgId, orgId),
-          eq(invoiceSequences.type, "expense"),
-        ),
-      )
-      .for("update");
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
-    const expenseNumber = formatInvoiceNumber({
-      prefix: sequence.prefix,
-      nextNumber: sequence.nextNumber,
-      digitCount: sequence.digitCount,
-      includeYear: sequence.includeYear,
-    });
-
-    await tx
-      .update(invoiceSequences)
-      .set({ nextNumber: sequence.nextNumber + 1 })
-      .where(
-        and(
-          eq(invoiceSequences.id, sequence.id),
-          eq(invoiceSequences.orgId, orgId),
-        ),
-      );
-
-    return expenseNumber;
+function draftLine(item: DraftData["items"][number], inclusive: boolean) {
+  if (item.taxAmount !== undefined && !inclusive) {
+    const net = round2(parseFloat(item.quantity) * parseFloat(item.unitPrice));
+    const tax = parseFloat(item.taxAmount);
+    return {
+      netAmount: net.toFixed(2),
+      taxAmount: tax.toFixed(2),
+      lineTotal: round2(net + tax).toFixed(2),
+    };
+  }
+  return calculateLineTotal({
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    taxRate: item.taxRate,
+    usesInclusiveTax: inclusive,
   });
 }
 
-export async function createDraftExpense(
+function draftTotals(data: DraftData) {
+  let subtotal = 0;
+  let taxAmount = 0;
+  for (const item of data.items) {
+    const line = draftLine(item, data.usesInclusiveTax);
+    subtotal += parseFloat(line.netAmount);
+    taxAmount += parseFloat(line.taxAmount);
+  }
+  subtotal = round2(subtotal);
+  taxAmount = round2(taxAmount);
+  return {
+    subtotal: subtotal.toFixed(2),
+    taxAmount: taxAmount.toFixed(2),
+    total: round2(subtotal + taxAmount).toFixed(2),
+  };
+}
+
+/** Everything `insertDraftExpense` needs, read or computed before any write. */
+export interface PreparedDraftExpense {
+  data: DraftData;
+  contactId: string | null;
+  contactDisplayName: string | null;
+  contactVatNumber: string | null;
+  totals: ReturnType<typeof draftTotals>;
+  currencyCode: string;
+  exchangeRate: string;
+}
+
+/**
+ * The reads and lookups of a draft: contact, category check, totals and FX
+ * rate. These use their own connections, so call before `insertDraftExpense`.
+ */
+export async function prepareDraftExpense(
   orgId: string,
   input: CreateDraftExpenseInput,
-  options: { source?: string } = {},
-) {
+): Promise<PreparedDraftExpense> {
   const data = createDraftExpenseInputSchema.parse(input);
   const contactId = data.contactId || "";
   const [contact] = contactId
@@ -142,14 +147,7 @@ export async function createDraftExpense(
     await assertExpenseCategoryInOrg(db, data.categoryId, orgId);
   }
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((item) => ({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-    })),
-    data.usesInclusiveTax,
-  );
+  const totals = draftTotals(data);
 
   const resolvedCurrency =
     data.currencyCode || contact?.defaultCurrency || "EUR";
@@ -179,18 +177,44 @@ export async function createDraftExpense(
     exchangeRate = fx.rate.toFixed(6);
   }
 
-  const expenseNumber = await generateExpenseNumber(orgId);
-  const [expense] = await db
+  return {
+    data,
+    contactId: contact?.id ?? null,
+    contactDisplayName: contact?.displayName ?? null,
+    contactVatNumber: contact?.vatNumber ?? null,
+    totals,
+    currencyCode: resolvedCurrency,
+    exchangeRate,
+  };
+}
+
+type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Inserts the expense and its items on `exec`, a transaction so that the
+ * number, the expense and its items land together. The insert runs first with
+ * a placeholder number; a repeat under an idempotency key returns the
+ * existing expense; `created` says which.
+ */
+export async function insertDraftExpense(
+  exec: Executor,
+  orgId: string,
+  prepared: PreparedDraftExpense,
+  options: DraftExpenseOptions = {},
+) {
+  const { data, totals } = prepared;
+  const key = options.importIdempotencyKey;
+  const [inserted] = await exec
     .insert(expenses)
     .values({
       orgId,
-      contactId: contact?.id || null,
+      contactId: prepared.contactId,
       categoryId: data.categoryId || null,
-      expenseNumber,
+      expenseNumber: pendingNumber(),
       expenseDate: data.expenseDate,
       paymentDate: data.paymentDate || null,
-      currencyCode: resolvedCurrency,
-      exchangeRate,
+      currencyCode: prepared.currencyCode,
+      exchangeRate: prepared.exchangeRate,
       usesInclusiveTax: data.usesInclusiveTax,
       subtotal: totals.subtotal,
       taxAmount: totals.taxAmount,
@@ -199,24 +223,42 @@ export async function createDraftExpense(
       // Empty string is treated as "fall through to contact lookup",
       // not "force NULL". Callers that want to clear a contact-derived
       // name explicitly should pass " " or call updateExpense.
-      contactName: data.contactName || contact?.displayName || null,
-      contactVatNumber: data.contactVatNumber || contact?.vatNumber || null,
+      contactName: data.contactName || prepared.contactDisplayName || null,
+      contactVatNumber:
+        data.contactVatNumber || prepared.contactVatNumber || null,
       description: data.description || null,
       notes: data.notes || null,
       source: options.source ?? EXPENSE_SOURCE.MANUAL,
+      ...(key ? { importIdempotencyKey: key } : {}),
     })
+    .onConflictDoNothing()
     .returning();
 
-  for (const item of data.items) {
-    const lineTotals = calculateLineTotal({
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-      usesInclusiveTax: data.usesInclusiveTax,
-    });
+  if (!inserted) {
+    if (!key) throw new Error("Expense insert returned no row");
+    const [existing] = await exec
+      .select()
+      .from(expenses)
+      .where(
+        and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+      );
+    if (!existing) throw new Error("Expense insert returned no row");
+    return { expense: existing, created: false };
+  }
 
-    await db.insert(expenseItems).values({
-      expenseId: expense.id,
+  const [expenseNumber] = await numberLandedRows(exec, {
+    table: expenses,
+    column: "expenseNumber",
+    orgId,
+    ids: [inserted.id],
+    next: (count) => nextSequenceNumbers(exec, orgId, "expense", count),
+  });
+
+  for (const item of data.items) {
+    const lineTotals = draftLine(item, data.usesInclusiveTax);
+
+    await exec.insert(expenseItems).values({
+      expenseId: inserted.id,
       sortOrder: item.sortOrder,
       name: item.name,
       description: item.description || null,
@@ -228,5 +270,115 @@ export async function createDraftExpense(
     });
   }
 
-  return { expense };
+  return { expense: { ...inserted, expenseNumber }, created: true };
+}
+
+export async function createDraftExpense(
+  orgId: string,
+  input: CreateDraftExpenseInput,
+  options: DraftExpenseOptions = {},
+) {
+  const prepared = await prepareDraftExpense(orgId, input);
+  return db.transaction(async (tx) => {
+    const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
+    return { expense };
+  });
+}
+
+/** Everything a line replacement needs, computed before any write. */
+export interface PreparedLineReplacement {
+  items: z.output<typeof draftExpenseItemSchema>[];
+  lines: ReturnType<typeof draftLine>[];
+  subtotal: string;
+  taxAmount: string;
+  total: string;
+}
+
+/**
+ * Validates `items` as exclusive-tax draft lines and computes their lines and
+ * the sums they produce, as 2-decimal strings. Pure — no database access; the caller decides what
+ * to do with the totals.
+ */
+export function prepareLineReplacement(
+  items: z.input<typeof draftExpenseItemSchema>[],
+): PreparedLineReplacement {
+  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
+  const lines = parsed.map((item) => draftLine(item, false));
+  const subtotalNum = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
+  );
+  const taxNum = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
+  );
+  return {
+    items: parsed,
+    lines,
+    subtotal: subtotalNum.toFixed(2),
+    taxAmount: taxNum.toFixed(2),
+    total: round2(subtotalNum + taxNum).toFixed(2),
+  };
+}
+
+/**
+ * Replaces the lines of an existing expense with `items`, computed as for a
+ * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
+ * never changes: when the lines do not add up to `expectedTotal` it returns
+ * false and changes nothing. The caller holds the expense lock.
+ */
+export async function replaceExpenseLines(
+  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  orgId: string,
+  expenseId: string,
+  items: z.input<typeof draftExpenseItemSchema>[],
+  expectedTotal: string,
+): Promise<boolean> {
+  return writePreparedLineReplacement(
+    tx,
+    orgId,
+    expenseId,
+    prepareLineReplacement(items),
+    expectedTotal,
+  );
+}
+
+/**
+ * Writes the lines and totals of a `prepared` replacement onto the expense:
+ * the old lines go, the prepared ones land, and subtotal and VAT match them.
+ * The total never changes: when the prepared total does not add up to
+ * `expectedTotal` it returns false and changes nothing. The caller holds the
+ * expense lock.
+ */
+export async function writePreparedLineReplacement(
+  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  orgId: string,
+  expenseId: string,
+  prepared: PreparedLineReplacement,
+  expectedTotal: string,
+): Promise<boolean> {
+  if (prepared.total !== round2(Number(expectedTotal)).toFixed(2)) return false;
+
+  await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
+  for (const [index, item] of prepared.items.entries()) {
+    await tx.insert(expenseItems).values({
+      expenseId,
+      sortOrder: item.sortOrder,
+      name: item.name,
+      description: item.description || null,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
+      taxAmount: prepared.lines[index].taxAmount,
+      lineTotal: prepared.lines[index].lineTotal,
+    });
+  }
+  await tx
+    .update(expenses)
+    .set({
+      subtotal: prepared.subtotal,
+      taxAmount: prepared.taxAmount,
+      usesInclusiveTax: false,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  return true;
 }

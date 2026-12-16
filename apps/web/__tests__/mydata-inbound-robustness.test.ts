@@ -125,7 +125,14 @@ describe("non-numeric MARK values reject only their record", () => {
       "999000000003",
     ]);
     expect(page.rejected).toEqual([
-      { list: "invoices", index: 1, mark: null, paths: ["mark"] },
+      {
+        list: "invoices",
+        index: 1,
+        mark: null,
+        paths: ["mark"],
+        reasons: [null],
+        issueDate: "2025-03-14",
+      },
     ]);
   });
 

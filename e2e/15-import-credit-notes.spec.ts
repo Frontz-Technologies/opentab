@@ -1,5 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import { registerTestUser, loginTestUser, createContact } from "./helpers";
+import type { Page } from "@playwright/test";
+import { test, expect, signUp, goReady } from "./fixtures";
+import { createContact } from "./helpers";
 
 // Credit-note CSV import happy-path. Credit-note imports require a
 // contact to already exist (matching invoice import behaviour).
@@ -8,18 +9,14 @@ import { registerTestUser, loginTestUser, createContact } from "./helpers";
 //   2. Upload a 1-row credit-note CSV
 //   3. Assert the row lands on /credit-notes
 //   4. Re-import — confirm idempotency dedup
-test.describe.configure({ mode: "serial", retries: 1 });
+test.describe.configure({ mode: "serial" });
 
 test.describe("Credit notes CSV import", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    try {
-      await registerTestUser(page);
-    } catch {
-      await loginTestUser(page);
-    }
+    await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -34,7 +31,7 @@ test.describe("Credit notes CSV import", () => {
       email: "cn-import@test.com",
     });
 
-    await page.goto("/import/credit-notes");
+    await goReady(page, "/import/credit-notes");
     const csv =
       "credit note number,issue date,client,total,reason,item name,quantity,unit price,tax rate\n" +
       "CN-IMPORT-0001,2026-04-25,CN Import Co,50.00,return,Refund,1,50.00,24\n";
@@ -51,12 +48,12 @@ test.describe("Credit notes CSV import", () => {
     await expect(page.getByText(/Import complete/i)).toBeVisible({
       timeout: 15000,
     });
-    await page.goto("/credit-notes");
+    await goReady(page, "/credit-notes");
 
     await expect(page.getByText("CN-IMPORT-0001").first()).toBeVisible();
 
     // Re-import — same idempotency key → 0 created + 1 skipped.
-    await page.goto("/import/credit-notes");
+    await goReady(page, "/import/credit-notes");
     await page.locator('input[type="file"]').setInputFiles({
       name: "credit-notes.csv",
       mimeType: "text/csv",

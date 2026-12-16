@@ -2,15 +2,24 @@ name: E2E
 
 on:
   pull_request:
-    branches: [main, develop, "feature/**"]
+  # The merge queue tests each pull request combined with the latest main.
+  merge_group:
+  # Two pull requests can each pass alone and break together, so main is tested too.
+  push:
+    branches: [main]
 
+# A new push cancels the older run of the same pull request. Runs on main and in
+# the merge queue get a group each: a shared group keeps only the newest pending
+# run and cancels the others, even with cancel-in-progress off.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     name: Detect code changes
+    # On main everything runs: a skipped result counts as code below.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -41,13 +50,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: opentab_dev
+          POSTGRES_DB: opentab_e2e
           POSTGRES_USER: opentab
           POSTGRES_PASSWORD: opentab_dev
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U opentab -d opentab_dev"
+          --health-cmd "pg_isready -U opentab -d opentab_e2e"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
@@ -67,23 +76,31 @@ jobs:
 
     # Test-only values. Same as the local Playwright webServer env.
     env:
-      DATABASE_URL: postgresql://opentab:opentab_dev@localhost:5432/opentab_dev
+      DATABASE_URL: postgresql://opentab:opentab_dev@localhost:5432/opentab_e2e
       REDIS_URL: redis://localhost:6379
       GOTENBERG_URL: http://localhost:3100
       BETTER_AUTH_SECRET: e2e-test-secret-at-least-32-chars!
+      # Each test account signs up from its own address (see e2e/fixtures.ts).
+      TRUSTED_PROXIES: 127.0.0.1
       ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
       AI_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       DEMO_SAMPLE_DATA_ENABLED: "true"
       NEXT_PUBLIC_DEMO_SAMPLE_DATA_ENABLED: "true"
       NEXT_PUBLIC_FEATURE_AI_CHAT: "on"
-      # Scripted chat model and dummy settings: the chat works with no real key.
+      FEATURE_MCP: "on"
+      # Scripted chat model: the chat works with no real key. No deployment
+      # key here, or the AI settings page hides the provider fields; the chat
+      # spec saves a dummy key through that page.
       OPENTAB_E2E_MOCK_MODEL: "1"
-      OPENROUTER_API_KEY: e2e-mock-key
       AI_MODEL_CHAT: e2e-mock
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Two commits: on a pull request HEAD is the merge of the base and the
+          # branch, and its first parent is the base. The repeat step compares to it.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
 
@@ -95,8 +112,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Push schema
-        run: pnpm --filter @opentab/db db:push
+      - name: Apply migrations
+        run: pnpm --filter @opentab/db db:migrate
 
       - name: Build app
         run: pnpm --filter @opentab/web build
@@ -110,6 +127,15 @@ jobs:
             sleep 2
           done
           echo "app did not become healthy"; cat app.log; exit 1
+
+      - name: Repeat changed specs
+        # A spec that passes only on a retry is flaky. Run the specs this pull
+        # request changes (and the specs that import a changed file) three times
+        # with no retries, so one bad run fails the check. HEAD^1 is the base as
+        # it was when the merge commit was made, so a later merge to main, or a
+        # re-run, does not add specs this pull request never touched.
+        if: github.event_name == 'pull_request'
+        run: pnpm e2e --only-changed=HEAD^1 --repeat-each=3 --retries=0 --pass-with-no-tests
 
       - name: Run Playwright
         run: pnpm e2e

@@ -1,13 +1,95 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { formatMoney } from "@/lib/currency";
-import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import type { FormatMoneyOptions } from "@/lib/currency";
+import { formatAmount } from "./format-amount";
+import type {
+  ExceptionGroup,
+  ExceptionView,
+  FlagDetail,
+} from "@/lib/documents";
+import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
 function hrefFor(row: ExceptionView): string | null {
   if (row.expenseId) return `/expenses/${row.expenseId}`;
   if (row.invoiceId) return `/invoices/${row.invoiceId}`;
   return null;
+}
+
+type Translate = Awaited<ReturnType<typeof getTranslations>>;
+
+/** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
+export function mismatchLine(
+  t: Translate,
+  row: ExceptionView,
+  flag: Pick<
+    FlagDetail,
+    | "canonicalAmount"
+    | "documentAmount"
+    | "canonicalVat"
+    | "documentVat"
+    | "vatDiffers"
+  >,
+  numberFormat: FormatMoneyOptions["numberFormat"],
+): string {
+  switch (row.reason) {
+    case "reverse_charge_vat":
+      return t("todo.reverseChargeVat");
+    case "no_expense_reverse_charge":
+      return t("todo.noExpenseReverseCharge");
+    case "amounts": {
+      const show = (
+        key: "yourAmount" | "sourceAmount",
+        value: string | null,
+        currency: string | null,
+      ) =>
+        value
+          ? t(`todo.${key}`, {
+              amount: formatAmount(value, currency, numberFormat),
+            })
+          : "";
+      return [
+        show("yourAmount", flag.canonicalAmount, row.currency),
+        show("sourceAmount", flag.documentAmount, row.documentCurrency),
+        flag.vatDiffers
+          ? t("todo.vatLine", {
+              yours: formatAmount(
+                flag.canonicalVat!,
+                row.currency,
+                numberFormat,
+              ),
+              source: formatAmount(
+                flag.documentVat!,
+                row.documentCurrency,
+                numberFormat,
+              ),
+            })
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    case "no_expense_vat":
+      return t("todo.noExpenseVat", {
+        source: formatAmount(
+          flag.documentVat!,
+          row.documentCurrency,
+          numberFormat,
+        ),
+      });
+    case "no_amount":
+      return "";
+    case "no_expense_amount":
+      return flag.documentAmount
+        ? t("todo.noExpenseAmount", {
+            amount: formatAmount(
+              flag.documentAmount,
+              row.documentCurrency,
+              numberFormat,
+            ),
+          })
+        : "";
+  }
 }
 
 /**
@@ -18,9 +100,13 @@ function hrefFor(row: ExceptionView): string | null {
 export async function TodoList({
   groups,
   canEdit,
+  numberFormat,
+  categories,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
+  numberFormat: FormatMoneyOptions["numberFormat"];
+  categories: CategoryOption[];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -88,44 +174,49 @@ export async function TodoList({
                         row.date,
                         row.counterparty,
                         row.amount
-                          ? formatMoney(row.amount, row.currency, locale)
+                          ? formatAmount(row.amount, row.currency, numberFormat)
                           : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {group.key === "amount_mismatch" && flag ? (
+                    {row.kind === "unprocessed_source_record" &&
+                    row.readState &&
+                    row.readState !== "reading" ? (
                       <p className="text-sm">
-                        {flag.canonicalAmount
-                          ? t("todo.yourAmount", {
-                              amount: formatMoney(
-                                flag.canonicalAmount,
-                                row.currency,
-                                locale,
-                              ),
-                            })
-                          : null}
-                        {" · "}
-                        {flag.documentAmount
-                          ? t("todo.sourceAmount", {
-                              amount: formatMoney(
-                                flag.documentAmount,
-                                row.currency,
-                                locale,
-                              ),
-                            })
-                          : null}
+                        {t(`readState.${row.readState}`)}
+                        {row.readState === "waiting_ai" ? (
+                          <>
+                            {" "}
+                            <Link
+                              href="/settings/integrations/ai"
+                              className="underline"
+                            >
+                              {t("readState.aiSettings")}
+                            </Link>
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
+                    {(group.key === "amount_mismatch" ||
+                      group.key === "number_conflict") &&
+                    flag ? (
+                      <p className="text-sm">
+                        {mismatchLine(t, row, flag, numberFormat)}
                       </p>
                     ) : null}
                   </div>
                   {canEdit ? (
                     <ExceptionActions
+                      canUseSource={row.canUseSource}
                       kind={row.kind}
                       flagId={row.flagId}
                       flagKind={row.flagKind}
                       expenseId={row.expenseId}
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
+                      readState={row.readState}
+                      categories={categories}
                     />
                   ) : null}
                 </li>

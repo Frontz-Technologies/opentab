@@ -14,6 +14,19 @@ describe("parseBackupManifest", () => {
     expect(parseBackupManifest({ version: 1, files: [] }).files).toEqual([]);
   });
 
+  it("accepts a file added to a saved expense (nested key)", () => {
+    const nested = {
+      ...file,
+      path: path.replace(
+        "/expenses/",
+        "/expenses/0e5c1c3a-6b1e-4a53-9d0b-2f7c8f1a9e11/",
+      ),
+    };
+    expect(parseBackupManifest({ version: 1, files: [nested] }).files).toEqual([
+      nested,
+    ]);
+  });
+
   it("accepts a legacy file with no extension or recorded hash", () => {
     const legacy = { path: path.slice(0, -4), size: 0, sha256: null };
     expect(parseBackupManifest({ version: 1, files: [legacy] }).files).toEqual([

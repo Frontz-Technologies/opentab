@@ -46,6 +46,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
   let orgAId: string;
   let numberedId: string;
   let draftId: string;
+  let greekId: string;
   let pendingId: string;
   let orgBInvoiceId: string;
   const renderOnPdf = vi.fn();
@@ -107,6 +108,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
       INVOICE_STATUS.SENT,
     );
     draftId = await mkInvoice(orgA.id, cA.id, null, INVOICE_STATUS.DRAFT);
+    greekId = await mkInvoice(orgA.id, cA.id, "ΤΙΜ-0001", INVOICE_STATUS.SENT);
     orgBInvoiceId = await mkInvoice(
       orgB.id,
       cB.id,
@@ -182,6 +184,17 @@ describe("GET /api/invoices/[id]/pdf", () => {
       invoice: { invoiceNumber: "INV-0001" },
       submission: { externalId: "MARK-1", qrUrl: "https://qr.example/1" },
     });
+  });
+
+  it("200 with an encoded Content-Disposition for a Greek invoice number", async () => {
+    resetMocks();
+    const res = await call(greekId);
+    expect(res.status).toBe(200);
+    const header = res.headers.get("Content-Disposition") ?? "";
+    expect(header).toContain("filename=");
+    expect(header).toContain("filename*=UTF-8''");
+    expect(header).toContain(encodeURIComponent("ΤΙΜ-0001.pdf"));
+    expect(header).toMatch(/^[\x20-\x7e]*$/);
   });
 
   it("no footer block for a PENDING submission", async () => {

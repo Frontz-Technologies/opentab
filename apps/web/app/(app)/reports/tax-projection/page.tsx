@@ -25,7 +25,7 @@ export default async function TaxProjectionPage() {
         userName={session.user.name}
         userEmail={session.user.email}
       />
-      <main className="px-8 py-8 max-w-7xl mx-auto">
+      <main className="w-full px-8 py-8 max-w-7xl mx-auto">
         <ReportsTabs active="taxProjection" provider={provider} />
         <div className="bg-surface-container-low rounded-2xl p-12 flex flex-col items-center text-center">
           <Clock className="h-12 w-12 text-on-surface-variant mb-4" />

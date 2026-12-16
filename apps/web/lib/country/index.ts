@@ -10,6 +10,17 @@ export type {
   TaxCodeMapping,
 } from "./types";
 
+export { encryptField, decryptField } from "./crypto";
+export { throttleTestConnection } from "./test-connection-throttle";
+export { fillMissingVat } from "./providers/gr/integrations/mydata";
+export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
+export {
+  isPurchaseRecord,
+  purchaseNeedsPerson,
+  purchaseSupplierOf,
+} from "./providers/gr/integrations/mydata/inbound/purchase-record";
+export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
+
 const providers = new Map<string, CountryProvider>();
 providers.set("GR", greeceProvider);
 

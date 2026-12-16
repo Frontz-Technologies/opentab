@@ -20,13 +20,42 @@
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
-export { ingestSourceRecord } from "./ingest";
+export {
+  ingestSourceRecord,
+  isLegitimatelyUnmatched,
+  resumeSourceRecord,
+} from "./ingest";
+export type { IngestOptions } from "./ingest";
+export {
+  linkDocumentToCreditNote,
+  linkDocumentToExpense,
+  linkDocumentToInvoice,
+} from "./link";
+export { lockInboundRow } from "./lock-row";
+export { isUuid } from "./ids";
+export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
+export type { AttachResult } from "./attach-file";
+export type { Tx } from "./link";
+export { lockExpenseWithMissingVat } from "./missing-vat";
+export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { findCanonicalMatch } from "./match";
 export type { CanonicalMatch, MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
-export { listExceptions } from "./exceptions";
+export { taxIdSql } from "./tax-id-sql";
+export { listExceptions, listInbox } from "./exceptions";
+export {
+  countExpenseIssues,
+  expenseIssueCondition,
+  listExpenseIssueKinds,
+} from "./expense-issues";
+export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";
+export { getScorecard } from "./scorecard";
+export type { Scorecard, ScorecardMonth } from "./scorecard";
+export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
+export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions, describeGroups } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
@@ -42,6 +71,7 @@ export type {
 } from "./group-exceptions";
 export {
   amountsChanged,
+  hasOpenAmountMismatch,
   isAmountEditBlocked,
   isAmountLocked,
 } from "./amount-lock";
@@ -54,11 +84,42 @@ export type {
   NotDraftableReason,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag, confirmNoVat } from "./flags";
+export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
-export { sourceRecordSchema } from "./types";
+export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { OrgLockTimeoutError } from "./lock";
+export { stageSourceFile, countSourceFilesSince } from "./stage";
+export type { StageInput, StageOutcome } from "./stage";
+export {
+  getStagedSource,
+  setReadState,
+  ignoreStagedSource,
+  importNotInvoice,
+  listNotInvoiceSources,
+  listWaitingSources,
+  claimUnsettledSources,
+  markSourceSettled,
+  releaseUnsettledTries,
+  NOT_INVOICE_REASON,
+} from "./staged";
+export {
+  claimExpiredNotInvoiceFile,
+  listOrgsWithExpiredFiles,
+  restoreExpiredFile,
+} from "./expire-files";
+export { completeSourceRecord } from "./complete";
+export type { CompleteOutcome } from "./complete";
+export { classifyExtraction, usableFields } from "./classify-extraction";
+export type {
+  Classification,
+  ReadRecord,
+  UsableFields,
+} from "./classify-extraction";
+export { countOpenMailFiles } from "./read-counts";
+export { saveIncompleteReading, savedTotal } from "./incomplete";
+export { readStateOf, storedReadState, READ_STATE } from "./read-state";
+export type { ReadState, StoredReadState } from "./read-state";
 export type {
   DocumentRow,
   ExceptionKind,
@@ -67,4 +128,5 @@ export type {
   IngestOutcome,
   SourceRecord,
   SourceRecordInput,
+  SourceReviewReason,
 } from "./types";

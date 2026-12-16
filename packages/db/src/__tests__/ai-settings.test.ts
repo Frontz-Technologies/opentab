@@ -36,5 +36,24 @@ describe("AiSettings", () => {
     // the AI Settings page populates them. A bare insert leaves them null.
     expect(rows[0]?.chatModel).toBeNull();
     expect(rows[0]?.extractionModel).toBeNull();
+    // No base URL means the default provider.
+    expect(rows[0]?.baseUrl).toBeNull();
+  });
+
+  it("stores a custom base URL", async () => {
+    const [org] = await db
+      .insert(organisations)
+      .values({ name: "OpenTab", slug: "opentab-ai-base-url" })
+      .returning();
+
+    await db
+      .insert(aiSettings)
+      .values({ orgId: org.id, baseUrl: "https://llm.example.com/v1" });
+
+    const [row] = await db
+      .select()
+      .from(aiSettings)
+      .where(eq(aiSettings.orgId, org.id));
+    expect(row.baseUrl).toBe("https://llm.example.com/v1");
   });
 });

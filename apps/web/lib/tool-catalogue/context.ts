@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import type { SessionContext } from "@/lib/session";
 import type { ToolContext } from "./types";
+import { todayInZone } from "./period";
 
 function validZone(zone: string | null | undefined): string {
   if (!zone) return "UTC";
@@ -66,4 +67,16 @@ export async function getToolContext(
     defaultTimeZone: getCountryProvider(session.org.countryCode)
       .defaultTimeZone,
   });
+}
+
+/**
+ * Today's calendar date (YYYY-MM-DD) in the session's zone: the user's saved
+ * zone, else the country default, else UTC. App-wide, not AI-only: forms and
+ * server actions use it for "today".
+ */
+export async function todayForSession(
+  session: SessionContext,
+): Promise<string> {
+  const ctx = await getToolContext(session);
+  return todayInZone(ctx.now(), ctx.timeZone);
 }

@@ -11,7 +11,11 @@ export function expenseSpikeInsight(ctx: InsightContext): InsightCard | null {
     id: "expense-spike",
     type: "risk",
     icon: "TrendingUp",
-    title: `Expense spike: ${spike.category}`,
-    description: `${spike.category} is ${(spike.total / avg).toFixed(1)}x the average category spend.`,
+    titleKey: "expenseSpikeTitle",
+    descriptionKey: "expenseSpikeDescription",
+    values: {
+      category: spike.category,
+      multiple: (spike.total / avg).toFixed(1),
+    },
   };
 }

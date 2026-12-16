@@ -6,6 +6,7 @@ import { and, eq, asc } from "drizzle-orm";
 import { activitiesToCsv } from "@/lib/activities/csv";
 import { ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { attachmentDisposition } from "@/lib/content-disposition";
 
 const log = createLogger("invoice-activity-csv");
 
@@ -67,7 +68,9 @@ export async function GET(
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="activity-${invoice.invoiceNumber}.csv"`,
+      "Content-Disposition": attachmentDisposition(
+        `activity-${invoice.invoiceNumber ?? `draft-${invoice.id.slice(0, 8)}`}.csv`,
+      ),
     },
   });
 }
