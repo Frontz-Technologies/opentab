@@ -97,6 +97,19 @@ function blockedBy(
   return null;
 }
 
+/** The expenses of amount mismatch rows that may take the country's fill. */
+async function fillingExpenses(
+  orgId: string,
+  rows: ExceptionRow[],
+  afterLink?: AfterLink,
+) {
+  if (!afterLink?.prepare) return new Set<string>();
+  const ids = rows
+    .filter((r) => r.flagKind === "amount_mismatch")
+    .map((r) => r.expenseId);
+  return expensesTakingFill(db, orgId, unique(ids));
+}
+
 /** The card's test for "Use myDATA values", over rows already loaded. */
 function sourceChecker(
   expenseById: Map<string, Expense>,
@@ -231,17 +244,7 @@ export async function describeExceptions(
   // only the fill check reads more, once for all rows.
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
-  const filling = afterLink?.prepare
-    ? await expensesTakingFill(
-        db,
-        orgId,
-        unique(
-          rows
-            .filter((r) => r.flagKind === "amount_mismatch")
-            .map((r) => r.expenseId),
-        ),
-      )
-    : new Set<string>();
+  const filling = await fillingExpenses(orgId, rows, afterLink);
   const canUseSource = sourceChecker(
     expenseById,
     docById,
