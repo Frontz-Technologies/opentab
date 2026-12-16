@@ -120,11 +120,24 @@ function passes(kind: KeyKind, value: unknown): boolean {
       !/\d{6}|[A-Za-z0-9]{24}/.test(value)
     );
   }
-  // BullMQ ids: "42", "nightly-backup", "repeat:<hash>:<timestamp>".
+  // BullMQ ids: counters ("42"), uuids, the default repeat id
+  // "repeat:<md5>:<ms>", and short names such as "nightly-backup" or
+  // "repeat:<scheduler id>:<ms>". Any other string must hold no 24-character
+  // alphanumeric run, so a token never passes as an id.
   if (kind === "jobId") {
+    if (isFiniteNumber(value)) return true;
+    if (typeof value !== "string") return false;
+    if (
+      /^\d{1,15}$/.test(value) ||
+      /^repeat:[a-f0-9]{32}:\d{10,13}$/.test(value) ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        value,
+      )
+    ) {
+      return true;
+    }
     return (
-      isFiniteNumber(value) ||
-      (typeof value === "string" && /^[A-Za-z0-9:_-]{1,64}$/.test(value))
+      /^[A-Za-z0-9:_-]{1,64}$/.test(value) && !/[A-Za-z0-9]{24}/.test(value)
     );
   }
   if (isFiniteNumber(value)) return true;

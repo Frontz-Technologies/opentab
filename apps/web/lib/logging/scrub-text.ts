@@ -19,6 +19,7 @@ const QUOTED_RE = new RegExp(
   "gi",
 );
 
+const HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$|^\[[0-9a-f:]+\](?::\d{1,5})?$/i;
 const H = "[0-9a-f]{1,4}";
 // Full, compressed ("2001:db8::1", "fe80::") and leading-"::" IPv6 forms.
 const IPV6_RES = [
@@ -36,12 +37,12 @@ function reduceUrlsAndIps(text: string): string {
     const trail = match.match(/[.,;:)]+$/)?.[0] ?? "";
     const body = trail ? match.slice(0, -trail.length) : match;
     const sep = body.indexOf("://");
+    // Cut at the LAST "@" first: a password may hold "/", "?" or "#".
     const rest = body.slice(sep + 3);
-    let end = rest.search(/[/?#]/);
-    if (end === -1) end = rest.length;
-    const authority = rest.slice(0, end);
-    const host = authority.slice(authority.lastIndexOf("@") + 1);
-    if (host === "") return "[url]" + trail;
+    const afterUser = rest.slice(rest.lastIndexOf("@") + 1);
+    const end = afterUser.search(/[/?#]/);
+    const host = end === -1 ? afterUser : afterUser.slice(0, end);
+    if (!HOST_RE.test(host)) return "[url]" + trail;
     return body.slice(0, sep).toLowerCase() + "://" + host + trail;
   });
   out = out.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]");

@@ -36,6 +36,11 @@ const CASES: [string, string][] = [
     "dial redis://:s3cret@cache.internal:6379/0.",
     "dial redis://cache.internal:6379.",
   ],
+  ["dial postgres://app:pa/ss@db:5432/x now", "dial postgres://db:5432 now"],
+  ["dial postgres://app:pa?ss@db:5432/x now", "dial postgres://db:5432 now"],
+  ["dial postgres://app:pa#ss@db:5432/x now", "dial postgres://db:5432 now"],
+  ["dial postgres://app:p@ss@db:5432/x now", "dial postgres://db:5432 now"],
+  ["dial http://bad_host!/x now", "dial [url] now"],
   ["connect 203.0.113.7:5432 failed", "connect [ip]:5432 failed"],
   ["from 2001:db8::1 refused", "from [ip] refused"],
   ["from ::1 refused", "from [ip] refused"],
@@ -45,6 +50,12 @@ const CASES: [string, string][] = [
 ];
 
 describe("scrubText", () => {
+  it("masks an IPv6 address in a URL and keeps the port", () => {
+    expect(scrubText("dial http://[2001:db8::1]:8080/x now")).toBe(
+      "dial http://[[ip]]:8080 now",
+    );
+  });
+
   it.each(CASES)("scrubs %j", (input, expected) => {
     expect(scrubText(input)).toBe(expected);
   });

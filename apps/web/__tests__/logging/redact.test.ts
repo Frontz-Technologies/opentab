@@ -201,15 +201,25 @@ describe("code identifier fields", () => {
   });
 
   describe("jobId", () => {
-    it.each(["42", "nightly-backup", "repeat:abc123:1734300000000"])(
-      "keeps jobId %s",
-      (jobId) => {
-        const { attributes } = redactRemote("m", { jobId });
-        expect(attributes.jobId).toBe(jobId);
-      },
-    );
+    it.each([
+      "42",
+      "1234567",
+      "nightly-backup",
+      "repeat:abc123:1734300000000",
+      "repeat:0123456789abcdef0123456789abcdef:1734300000000",
+      "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
+    ])("keeps jobId %s", (jobId) => {
+      const { attributes } = redactRemote("m", { jobId });
+      expect(attributes.jobId).toBe(jobId);
+    });
 
-    it.each(["a b", "x@y.com", "a".repeat(65)])("drops jobId %s", (jobId) => {
+    it.each([
+      "a b",
+      "x@y.com",
+      "a".repeat(65),
+      "sk1234567890abcdefghijklmnop",
+      "repeat:sk1234567890abcdefghijklmnop:1734300000000",
+    ])("drops jobId %s", (jobId) => {
       const { attributes } = redactRemote("m", { jobId });
       expect(attributes).not.toHaveProperty("jobId");
       expect(attributes.droppedKeys).toContain("jobId");
