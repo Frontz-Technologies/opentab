@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { redactRemote } from "@/lib/logging";
+import { redactRemote, SCHEDULER_JOB_IDS } from "@/lib/logging";
 import { defaultEvent, redactLocal, REMOTE_KEYS } from "@/lib/logging/redact";
-import { SCHEDULER_JOB_IDS } from "@/lib/jobs/scheduler-ids";
 
 describe("redactRemote", () => {
   it("keeps fixed fields", () => {

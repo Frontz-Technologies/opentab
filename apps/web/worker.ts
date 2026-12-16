@@ -19,7 +19,7 @@ import {
   scheduleMailboxTick,
   scheduleMydataReconcile,
 } from "./lib/jobs/queues";
-import { SCHEDULER_JOB_IDS } from "./lib/jobs/scheduler-ids";
+import { SCHEDULER_JOB_IDS } from "./lib/logging";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";

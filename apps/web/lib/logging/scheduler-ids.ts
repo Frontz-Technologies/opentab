@@ -1,4 +1,4 @@
-// Job ids of the schedulers worker.ts registers; the log redactor keeps them.
+// Job ids of the schedulers worker.ts registers; the redactor keeps them.
 export const SCHEDULER_JOB_IDS: readonly string[] = [
   "nightly-backup",
   "cleanup-temp-files-daily",

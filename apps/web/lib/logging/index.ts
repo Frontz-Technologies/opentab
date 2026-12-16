@@ -6,3 +6,4 @@ export type { Logger } from "./logger";
 export { currentTraceId } from "./trace";
 export { redactRemote } from "./redact";
 export { scrubText } from "./scrub-text";
+export { SCHEDULER_JOB_IDS } from "./scheduler-ids";

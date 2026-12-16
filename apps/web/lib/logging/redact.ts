@@ -1,4 +1,4 @@
-import { SCHEDULER_JOB_IDS } from "../jobs/scheduler-ids";
+import { SCHEDULER_JOB_IDS } from "./scheduler-ids";
 import { scrubText } from "./scrub-text";
 
 /** Fields that must never appear in stdout log output. */
