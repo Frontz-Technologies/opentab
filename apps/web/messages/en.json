@@ -1910,7 +1910,7 @@
     "ai": {
       "lookingForMatches": "Looking for column matches with AI…",
       "autoMatched": "AI auto-matched",
-      "suggests": "AI suggests",
+      "suggestsField": "AI suggests {field}: apply",
       "matchedSummary": "{count, plural, one {AI matched 1 column} other {AI matched # columns}}"
     }
   },

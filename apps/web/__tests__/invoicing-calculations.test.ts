@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, it, expect } from "vitest";
 import {
   calculateLineTotal,
@@ -216,5 +217,142 @@ describe("calculateInvoiceTotals", () => {
     expect(result.subtotal).toBe("1000.00");
     expect(result.taxAmount).toBe("240.00");
     expect(result.total).toBe("1240.00");
+  });
+});
+
+describe("invoice totals property tests", () => {
+  const SEED = 731731;
+  const NUM_RUNS = 1000;
+
+  function fmt(units: number, scale: number): string {
+    const s = String(units).padStart(scale + 1, "0");
+    return s.slice(0, s.length - scale) + "." + s.slice(s.length - scale);
+  }
+
+  function trim(s: string): string {
+    if (!s.includes(".")) return s;
+    return s.replace(/0+$/, "").replace(/\.$/, "");
+  }
+
+  function toCents(s: string): bigint {
+    return BigInt(s.replace(".", ""));
+  }
+
+  const lineArb = fc.record({
+    q: fc.oneof(
+      fc.integer({ min: 0, max: 1000000 }),
+      fc.constantFrom(5000, 50, 2500),
+    ),
+    p: fc.oneof(
+      fc.integer({ min: 0, max: 1000000 }),
+      fc.constantFrom(5, 15, 25, 150, 1),
+    ),
+    r: fc.oneof(
+      fc.constantFrom(0, 600, 1300, 2400, 2000, 2100, 500),
+      fc.integer({ min: 0, max: 3000 }),
+    ),
+    trimmed: fc.boolean(),
+  });
+
+  function toItem(l: { q: number; p: number; r: number; trimmed: boolean }) {
+    return {
+      quantity: l.trimmed ? trim(fmt(l.q, 4)) : fmt(l.q, 4),
+      unitPrice: l.trimmed ? trim(fmt(l.p, 2)) : fmt(l.p, 2),
+      taxRate: l.trimmed ? trim(fmt(l.r, 2)) : fmt(l.r, 2),
+    };
+  }
+
+  it("invoice totals are consistent with line totals", () => {
+    const two = BigInt(2);
+    const unit = BigInt(10000);
+    fc.assert(
+      fc.property(
+        fc.array(lineArb, { minLength: 1, maxLength: 8 }),
+        fc.boolean(),
+        (lines, inclusive) => {
+          const items = lines.map(toItem);
+          const results = items.map((item) =>
+            calculateLineTotal({ ...item, usesInclusiveTax: inclusive }),
+          );
+          const invoice = calculateInvoiceTotals(items, inclusive);
+          const sum = (pick: (r: (typeof results)[number]) => string) =>
+            results.reduce((a, r) => a + toCents(pick(r)), BigInt(0));
+
+          expect(sum((r) => r.lineTotal)).toBe(toCents(invoice.total));
+          expect(sum((r) => r.netAmount)).toBe(toCents(invoice.subtotal));
+          expect(sum((r) => r.taxAmount)).toBe(toCents(invoice.taxAmount));
+
+          lines.forEach((l, i) => {
+            const net = toCents(results[i].netAmount);
+            const tax = toCents(results[i].taxAmount);
+            const total = toCents(results[i].lineTotal);
+            const q = BigInt(l.q);
+            const p = BigInt(l.p);
+            const r = BigInt(l.r);
+            expect(net + tax).toBe(total);
+
+            const amount = inclusive ? total : net;
+            // Half away from zero on non-negative inputs: the rounded value
+            // is within (-half, +half] of the exact one, so a tie rounded
+            // down fails.
+            const halfUp = (d: bigint, half: bigint) => d > -half && d <= half;
+            // Half-up value of num/den, only used to word the failure message.
+            const expectedHalfUp = (num: bigint, den: bigint) =>
+              (two * num + den) / (two * den);
+            const money = (cents: bigint) =>
+              (cents < BigInt(0) ? "-" : "") +
+              fmt(Number(cents < BigInt(0) ? -cents : cents), 2);
+            const label = `Line ${i + 1}`;
+            const rate = `${items[i].taxRate}%`;
+            expect(
+              halfUp(two * unit * amount - two * q * p, unit),
+              `${label}: line amount for ${items[i].quantity} x ${items[i].unitPrice} must round half-up to ${money(expectedHalfUp(q * p, unit))}; got ${money(amount)}`,
+            ).toBe(true);
+            if (inclusive) {
+              expect(
+                halfUp(two * (unit + r) * net - two * amount * unit, unit + r),
+                `${label}: inclusive net on ${money(amount)} at ${rate} must round half-up to ${money(expectedHalfUp(amount * unit, unit + r))}; got ${money(net)}`,
+              ).toBe(true);
+            } else {
+              expect(
+                halfUp(two * unit * tax - two * amount * r, unit),
+                `${label}: exclusive VAT on ${money(amount)} at ${rate} must round half-up to ${money(expectedHalfUp(amount * r, unit))}; got ${money(tax)}`,
+              ).toBe(true);
+            }
+          });
+        },
+      ),
+      { seed: SEED, numRuns: NUM_RUNS },
+    );
+  });
+});
+
+describe("rounding known answers", () => {
+  const line = (
+    quantity: string,
+    unitPrice: string,
+    taxRate: string,
+    usesInclusiveTax: boolean,
+  ) => calculateLineTotal({ quantity, unitPrice, taxRate, usesInclusiveTax });
+
+  it("inclusive qty 0.5 x 0.15 at 24% shows 0.08, two lines 0.16", () => {
+    expect(line("0.5", "0.15", "24.00", true).lineTotal).toBe("0.08");
+    const item = { quantity: "0.5", unitPrice: "0.15", taxRate: "24.00" };
+    expect(calculateInvoiceTotals([item, item], true).total).toBe("0.16");
+  });
+
+  it("exclusive 42.50 at 21% gives tax 8.93", () => {
+    const r = line("1", "42.50", "21", false);
+    expect(r.taxAmount).toBe("8.93");
+    expect(r.lineTotal).toBe("51.43");
+  });
+
+  it("rounds a negative half cent away from zero", () => {
+    expect(line("-0.5", "0.15", "0", false).lineTotal).toBe("-0.08");
+  });
+
+  it("rounds under half a cent to 0.00 and a tie up", () => {
+    expect(line("0.0049", "1.00", "0", false).lineTotal).toBe("0.00");
+    expect(line("0.005", "1.00", "0", false).lineTotal).toBe("0.01");
   });
 });

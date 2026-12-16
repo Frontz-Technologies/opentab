@@ -141,7 +141,7 @@ export async function createDraftInvoice(
   }
 
   // Drafts do not reserve an invoice number. The number is assigned
-  // on the first publish/send via assignInvoiceNumberIfMissing.
+  // on the first publish/send via assignDocumentNumber.
   const [invoice] = await db
     .insert(invoices)
     .values({

@@ -5,7 +5,7 @@ import {
   lockCreditNoteForTransition,
   type CreditCheckResult,
 } from "./credit-cap";
-import { assignCreditNoteNumberIfMissing } from "./credit-note-numbering";
+import { assignDocumentNumber } from "./assign-document-number";
 
 /**
  * Publishes a draft, or sends a draft or published credit note, in one
@@ -50,7 +50,7 @@ export async function transitionCreditNote(
           inArray(creditNotes.status, from),
         ),
       );
-    await assignCreditNoteNumberIfMissing(id, orgId, tx);
+    await assignDocumentNumber("credit_note", id, orgId, tx);
     return null;
   });
 }

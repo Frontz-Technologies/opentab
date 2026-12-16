@@ -1910,7 +1910,7 @@
     "ai": {
       "lookingForMatches": "Αναζήτηση αντιστοιχίσεων με AI…",
       "autoMatched": "Αντιστοίχιση από AI",
-      "suggests": "Πρόταση AI",
+      "suggestsField": "Πρόταση AI: {field} (εφαρμογή)",
       "matchedSummary": "{count, plural, one {Η AI αντιστοίχισε 1 στήλη} other {Η AI αντιστοίχισε # στήλες}}"
     }
   },

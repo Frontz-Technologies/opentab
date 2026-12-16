@@ -43,6 +43,10 @@ export interface ImporterDescriptor<T extends Record<string, unknown>> {
     required: boolean;
     type: "string" | "number" | "date" | "uuid" | "enum";
     enum?: readonly string[];
+    // Tells the AI column matcher what the field is, and what it is not.
+    hint?: string;
+    // The AI matcher may suggest this field but never fills it unasked.
+    confirmOnly?: boolean;
   }>;
   aliases: AliasMap;
   // Amount columns and their decimal places. The validator reads each one in

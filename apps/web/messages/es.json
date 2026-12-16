@@ -1910,7 +1910,7 @@
     "ai": {
       "lookingForMatches": "Buscando coincidencias con IA…",
       "autoMatched": "IA emparejó",
-      "suggests": "IA sugiere",
+      "suggestsField": "IA sugiere {field}: aplicar",
       "matchedSummary": "{count, plural, one {IA emparejó 1 columna} other {IA emparejó # columnas}}"
     }
   },
