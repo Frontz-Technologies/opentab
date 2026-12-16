@@ -104,6 +104,7 @@ describe("enqueue", () => {
 
     expect(QueueMock).toHaveBeenCalledWith("delete-expense-files", {
       connection: FakeRedis.last,
+      skipVersionCheck: true,
     });
     expect(addMock).toHaveBeenCalledWith(
       "delete-expense-files",
@@ -123,6 +124,17 @@ describe("enqueue", () => {
     expect(QueueMock.mock.results[0].value.on).toHaveBeenCalledWith(
       "error",
       expect.any(Function),
+    );
+  });
+
+  it("creates producer Queues with skipVersionCheck so the lazy JobScheduler runs no start-up command", async () => {
+    const { enqueue } = await import("../../lib/jobs/queues");
+    const pending = enqueue("delete-expense-files", payload);
+    FakeRedis.last!.goReady();
+    await pending;
+    expect(QueueMock).toHaveBeenCalledWith(
+      "delete-expense-files",
+      expect.objectContaining({ skipVersionCheck: true }),
     );
   });
 

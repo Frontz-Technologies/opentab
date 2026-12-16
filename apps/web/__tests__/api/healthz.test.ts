@@ -35,4 +35,23 @@ describe("healthz route", () => {
     const body = await res.json();
     expect(body.redis).toBe("fail");
   });
+
+  it("starts the Redis check without waiting for the DB check", async () => {
+    redisPingMock.mockClear();
+    let resolveDb!: (value: unknown) => void;
+    dbExecMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDb = resolve;
+        }),
+    );
+
+    const pending = GET();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(redisPingMock).toHaveBeenCalled();
+
+    resolveDb([{ "?column?": 1 }]);
+    const res = await pending;
+    expect(res.status).toBe(200);
+  });
 });
