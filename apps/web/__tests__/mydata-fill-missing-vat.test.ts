@@ -414,4 +414,53 @@ describe("filling in the VAT of an expense that a mail made", () => {
       status: DOCUMENT_FLAG_STATUS.OPEN,
     });
   });
+
+  it("a sure match that fails under a possible_duplicate closeFlagId leaves one open card, the amount_mismatch", async () => {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    await mail(orgId);
+    const { expense: mine } = await expense(orgId);
+    await edit(mine.id);
+    await dispatchInvoice(ctx(orgId), taxOffice());
+    const [flag] = await flagsOf(orgId);
+    await db()
+      .update(documentFlags)
+      .set({ kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE })
+      .where(eq(documentFlags.id, flag.id));
+    // The edit is undone: the expense is untouched again.
+    await db()
+      .update(expenses)
+      .set({ updatedAt: mine.createdAt })
+      .where(eq(expenses.id, mine.id));
+    const row = await taxOfficeRow(orgId);
+
+    const noFill = Object.assign(async () => {}, {
+      prepare: () => ({
+        total: "124.00",
+        taxAmount: "24.00",
+        apply: async (tx: Tx, r: InboundDocument, id: string) => {
+          if (id === mine.id) return false;
+          await fillMissingVat(tx, r, id);
+          return true;
+        },
+      }),
+    });
+    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+      closeFlagId: flag.id,
+      afterLink: noFill,
+    });
+    expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
+    const rows = await db()
+      .select()
+      .from(expenses)
+      .where(eq(expenses.orgId, orgId));
+    expect(rows).toHaveLength(1);
+    expect((await taxOfficeRow(orgId)).matchedExpenseId).toBeNull();
+    const flags = await flagsOf(orgId);
+    const open = flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN);
+    expect(open).toHaveLength(1);
+    expect(open[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(flags.find((f) => f.id === flag.id)!.status).toBe(
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    );
+  });
 });
