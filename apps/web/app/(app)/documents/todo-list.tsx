@@ -53,7 +53,11 @@ export function mismatchLine(
         show("sourceAmount", flag.documentAmount, row.documentCurrency),
         flag.vatDiffers
           ? t("todo.vatLine", {
-              yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
+              yours: formatAmount(
+                flag.canonicalVat!,
+                row.currency,
+                numberFormat,
+              ),
               source: formatAmount(
                 flag.documentVat!,
                 row.documentCurrency,

@@ -83,7 +83,11 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
       mismatchLine(
         t,
         noExpense,
-        detail({ documentVat: "24.00", canonicalVat: "0.00", vatDiffers: true }),
+        detail({
+          documentVat: "24.00",
+          canonicalVat: "0.00",
+          vatDiffers: true,
+        }),
         undefined,
       ),
     ).toBe("todo.vatLine 0.00|24.00");
@@ -96,7 +100,11 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
         { ...saleRow, reason: "vat_line" } as Parameters<
           typeof mismatchLine
         >[1],
-        detail({ documentVat: "24.00", canonicalVat: "0.00", vatDiffers: true }),
+        detail({
+          documentVat: "24.00",
+          canonicalVat: "0.00",
+          vatDiffers: true,
+        }),
         undefined,
       ),
     ).toBe("todo.vatLine 0.00|24.00");
@@ -123,9 +131,11 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     expect(
       mismatchLine(
         t,
-        { ...row, needsPerson: true, reason: "reverse_charge_vat" } as Parameters<
-          typeof mismatchLine
-        >[1],
+        {
+          ...row,
+          needsPerson: true,
+          reason: "reverse_charge_vat",
+        } as Parameters<typeof mismatchLine>[1],
         detail({}),
         undefined,
       ),

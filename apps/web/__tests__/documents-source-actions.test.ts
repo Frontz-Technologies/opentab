@@ -421,6 +421,9 @@ describe("documents: create expense and ignore from a source record", () => {
       expect(flagRow?.flagDetail).toEqual({
         documentAmount: "130.00",
         canonicalAmount: "124.00",
+        documentVat: null,
+        canonicalVat: null,
+        vatDiffers: false,
       });
     });
 
