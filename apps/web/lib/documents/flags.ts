@@ -166,11 +166,8 @@ async function sourceProposal(
     !!afterLink?.prepare &&
     (await canFillMissingVat(db, orgId, expense, true));
   return prepareSourceOverwrite({
-    fromTaxOffice:
-      doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-      (await purchaseSupplier(doc)) !== null,
-    amount: doc.amount,
-    currency: doc.currency,
+    doc,
+    isPurchase: (await purchaseSupplier(doc)) !== null,
     needsPerson: await purchaseNeedsPerson(doc),
     expense: expense ?? null,
     fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
@@ -218,7 +215,7 @@ async function overwriteWithSourceTotal(
   const proposal = doc
     ? await sourceProposal(orgId, doc, expense, afterLink)
     : null;
-  if (!doc || !proposal || !bookedVatAgrees(doc, proposal)) {
+  if (!doc || !proposal) {
     return { kind: "unsupported" };
   }
 

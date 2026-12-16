@@ -1,3 +1,8 @@
+import {
+  INBOUND_DOCUMENT_SOURCE,
+  type InboundDocument,
+} from "@opentab/db/schema";
+import { bookedVatAgrees } from "./booked-vat";
 import type { PreparedVatFill } from "./missing-vat";
 
 const toCents = (v: string) => Math.round(Number(v) * 100);
@@ -68,33 +73,42 @@ export interface SourceOverwrite {
 
 /**
  * What "Use myDATA values" would leave on the expense, or null when it cannot
- * run. The scaled share is kept unless the record's own lines can fill the
- * expense and land on the same total.
+ * run or would not book the record's VAT. The scaled share is kept unless the
+ * record's own lines can fill the expense and land on the same total. The card
+ * and the action both ask this one question.
  */
 export function prepareSourceOverwrite(input: {
-  fromTaxOffice: boolean;
-  amount: string | null;
-  currency: string | null;
+  doc: Pick<InboundDocument, "source" | "amount" | "currency" | "bookedVat">;
+  /** The record is a purchase the user received (a transmitted one). */
+  isPurchase: boolean;
   needsPerson: boolean;
   expense: { total: string; subtotal: string; currencyCode: string } | null;
   /** What a fill of the record would write; pass it only when the expense may take one. */
   fill: PreparedVatFill | null;
 }): SourceOverwrite | null {
-  const { expense, fill, amount } = input;
+  const { doc, expense, fill } = input;
   if (
     !expense ||
-    !amount ||
+    !doc.amount ||
     !canOverwriteFromSource({
-      ...input,
+      fromTaxOffice:
+        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+        input.isPurchase,
+      amount: doc.amount,
+      currency: doc.currency,
+      needsPerson: input.needsPerson,
       expenseCurrency: expense.currencyCode,
     })
   ) {
     return null;
   }
-  const scaled = scaledTotals(expense, amount);
+  const scaled = scaledTotals(expense, doc.amount);
   if (!scaled) return null;
-  if (fill && toCents(fill.total) === toCents(scaled.total)) {
-    return { total: scaled.total, taxAmount: fill.taxAmount, fill };
-  }
-  return { total: scaled.total, taxAmount: scaled.taxAmount, fill: null };
+  const useFill = !!fill && toCents(fill.total) === toCents(scaled.total);
+  const result: SourceOverwrite = {
+    total: scaled.total,
+    taxAmount: useFill ? fill.taxAmount : scaled.taxAmount,
+    fill: useFill ? fill : null,
+  };
+  return bookedVatAgrees(doc, result) ? result : null;
 }

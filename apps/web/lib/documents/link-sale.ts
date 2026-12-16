@@ -1,8 +1,6 @@
-import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   INBOUND_DOCUMENT_LINK_METHOD,
-  organisations,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { linkDocumentToInvoice } from "./link";
@@ -15,16 +13,14 @@ import { isExactSale } from "./match-invoice";
  * `"differs"`, and nothing is linked. Only a match made on that rule is
  * re-checked; a MARK is an identity.
  */
-export async function linkSale(
+export function linkSale(
   orgId: string,
   row: InboundDocument,
   invoiceId: string,
   method: string,
+  /** The country the match compared tax IDs in. */
+  orgCountryCode?: string | null,
 ) {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
   return db.transaction((tx) =>
     linkDocumentToInvoice(
       tx,
@@ -33,7 +29,7 @@ export async function linkSale(
       invoiceId,
       method,
       method === INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT
-        ? (invoice) => isExactSale(row, invoice, org?.countryCode)
+        ? (invoice) => isExactSale(row, invoice, orgCountryCode)
         : undefined,
     ),
   );

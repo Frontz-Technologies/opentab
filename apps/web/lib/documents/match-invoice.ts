@@ -129,13 +129,15 @@ export async function matchIssuedInvoice(
   const target = (id: string) => ({ type: "invoice" as const, id });
 
   // A cancelled invoice is not the document sent again under the same number:
-  // `isExactSale` refuses it, so a person decides.
+  // `isExactSale` refuses it. A live invoice with the same exact match wins; with
+  // only a cancelled one, the record is flagged as a number conflict.
   const exact = found.find((i) => isExactSale(row, i, orgCountryCode));
   if (exact) {
     return {
       kind: "linked",
       target: target(exact.id),
       method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      orgCountryCode,
     };
   }
   const conflict = candidates.find(sameNumber);

@@ -150,7 +150,13 @@ async function applyLink(
       return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
     }
   } else {
-    const linked = await linkSale(orgId, row, target.id, method);
+    const linked = await linkSale(
+      orgId,
+      row,
+      target.id,
+      method,
+      match.orgCountryCode,
+    );
     if (linked === "lost") return null;
     if (linked === "differs") {
       const flagId = await createFlag(

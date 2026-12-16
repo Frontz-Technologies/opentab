@@ -17,7 +17,11 @@ import { expensesTakingFill, type AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite } from "./source-overwrite";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
-import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
+import {
+  SOURCE_RECORD_KIND,
+  type ExceptionRow,
+  type FlagDetail,
+} from "./types";
 
 /**
  * What the cards say about an amount mismatch, chosen from the row's own data:
@@ -107,12 +111,9 @@ function sourceChecker(
       : undefined;
     if (row.flagKind !== "amount_mismatch" || !doc) return false;
     const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
-    const proposal = prepareSourceOverwrite({
-      fromTaxOffice:
-        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-        suppliers.has(doc.id),
-      amount: doc.amount,
-      currency: doc.currency,
+    return !!prepareSourceOverwrite({
+      doc,
+      isPurchase: suppliers.has(doc.id),
       needsPerson,
       expense: expense ?? null,
       fill:
@@ -120,13 +121,12 @@ function sourceChecker(
           ? (afterLink?.prepare?.(doc) ?? null)
           : null,
     });
-    return !!proposal && bookedVatAgrees(doc, proposal);
   };
 }
 
 /**
  * Adds number, counterparty and amount to exception rows, for the to-do list.
- * Three batched queries, each scoped to `orgId`; a row whose document is not
+ * Batched queries (one per table, plus two for the fill check), each scoped to `orgId`; a row whose document is not
  * in the org simply gets no details.
  */
 export async function describeExceptions(
@@ -232,7 +232,15 @@ export async function describeExceptions(
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
   const filling = afterLink?.prepare
-    ? await expensesTakingFill(db, orgId, [...expenseById.keys()])
+    ? await expensesTakingFill(
+        db,
+        orgId,
+        unique(
+          rows
+            .filter((r) => r.flagKind === "amount_mismatch")
+            .map((r) => r.expenseId),
+        ),
+      )
     : new Set<string>();
   const canUseSource = sourceChecker(
     expenseById,
@@ -245,6 +253,7 @@ export async function describeExceptions(
   return rows.map((row) =>
     withDetails(row, byExpense, byInvoice, byDoc, {
       canUseSource,
+      expenseVat: (id) => (id ? expenseById.get(id)?.taxAmount : undefined),
       // Issued by the user, not received: no purchase supplier, no expense source.
       isIssued: (id) => {
         const doc = id ? docById.get(id) : undefined;
@@ -268,6 +277,21 @@ function reasonOf(
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
 
+/** The VAT line compares with the expense as it is now: an edit after the flag shows. */
+function withCurrentVat(detail: FlagDetail | null, vat: string | undefined) {
+  if (!detail || vat === undefined || detail.documentVat === null) {
+    return detail;
+  }
+  return {
+    ...detail,
+    canonicalVat: vat,
+    vatDiffers: !bookedVatAgrees(
+      { bookedVat: detail.documentVat },
+      { taxAmount: vat },
+    ),
+  };
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -277,6 +301,8 @@ function withDetails(
   ctx: {
     canUseSource: (row: ExceptionRow, needsPerson: boolean) => boolean;
     isIssued: (docId: string | null) => boolean;
+    /** The expense's VAT as it is now, not as it was when the flag was raised. */
+    expenseVat: (expenseId: string | null) => string | undefined;
   },
 ): ExceptionView {
   // A flag on an unread file needs the file's read state too.
@@ -303,6 +329,7 @@ function withDetails(
     recordSource: doc?.recordSource ?? null,
     needsPerson,
     ...own,
+    flagDetail: withCurrentVat(row.flagDetail, ctx.expenseVat(row.expenseId)),
     reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
     canUseSource: ctx.canUseSource(row, needsPerson),
   };

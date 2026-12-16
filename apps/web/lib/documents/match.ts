@@ -62,6 +62,8 @@ export type CanonicalMatch =
       kind: "linked";
       target: MatchTarget;
       method: (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
+      /** Set by the sale match: the country its tax IDs were compared in, for the check under the lock. */
+      orgCountryCode?: string | null;
     }
   | { kind: "possible_duplicate"; target: MatchTarget }
   | { kind: "amount_mismatch"; target: MatchTarget }

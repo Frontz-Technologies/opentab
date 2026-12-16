@@ -323,6 +323,27 @@ describe("issued document matches an invoice that exists", () => {
   });
 });
 
+describe("a cancelled and a live invoice with the same number", () => {
+  it("links the live one", async () => {
+    await seedInvoice(orgId, {
+      invoiceNumber: "A 0050",
+      contactVatNumber: "987654321",
+      total: "124.00",
+      taxAmount: "24.00",
+      status: INVOICE_STATUS.CANCELLED,
+    });
+    // The same number once normalised: the stored numbers are unique per org.
+    const live = await seedInvoice(orgId, {
+      invoiceNumber: "A0050",
+      contactVatNumber: "987654321",
+      total: "124.00",
+      taxAmount: "24.00",
+    });
+    const outcome = await ingest(orgId, issued(50, { aa: "0050" }));
+    expect(outcome).toMatchObject({ kind: "linked", invoiceId: live.id });
+  });
+});
+
 describe("a sale is checked again under the invoice lock before it is linked", () => {
   it.each([
     ["total", { total: "130.00", taxAmount: "24.00" }],

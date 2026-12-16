@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
   expenseItems,
+  expenses,
   DOCUMENT_FLAG_KIND,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -98,7 +99,7 @@ export async function canFillMissingVat(
 /**
  * The ids, among `expenseIds`, that `canFillMissingVat` accepts with
  * `allowEdited`, found in two queries however many there are (the list page
- * must not ask per row). `expenseIds` must already belong to `orgId`.
+ * must not ask per row). Both queries are scoped to `orgId`.
  */
 export async function expensesTakingFill(
   q: Pick<Tx, "select">,
@@ -112,7 +113,13 @@ export async function expensesTakingFill(
       taxRate: expenseItems.taxRate,
     })
     .from(expenseItems)
-    .where(inArray(expenseItems.expenseId, expenseIds));
+    .innerJoin(expenses, eq(expenses.id, expenseItems.expenseId))
+    .where(
+      and(
+        eq(expenses.orgId, orgId),
+        inArray(expenseItems.expenseId, expenseIds),
+      ),
+    );
   const ratesByExpense = new Map<string, string[]>();
   for (const id of expenseIds) ratesByExpense.set(id, []);
   for (const item of items)
