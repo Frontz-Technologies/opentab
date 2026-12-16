@@ -1,6 +1,6 @@
 # assistant-eval (goldens)
 
-`tools.eval.test.ts` runs each tool on a seeded PGlite database at a fixed clock and compares the result with `golden/<fixture>/<tool>.<case>.json`. Read `README.md` first: it works every number by hand. Skill: [writing-unit-tests](../../../../.claude/skills/writing-unit-tests/SKILL.md).
+`tools.eval.test.ts` runs each tool on a seeded PGlite database at a fixed clock and compares the result with `golden/<fixture>/<tool>.<case>.json`. More in `README.md`. Skill: [writing-unit-tests](../../../../.claude/skills/writing-unit-tests/SKILL.md).
 
 - Add rows to a new fixture, not an old one: each fixture feeds many goldens. Name every new golden in `README.md`.
 - Every golden carries the tool's `HEADLINE_FIELDS` (in the test). Arrays must match in length; objects match partly.

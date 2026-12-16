@@ -128,17 +128,23 @@ function checkGuideRefs(relPath: string, text: string): string[] {
   const prose = text.replace(/```[\s\S]*?```/g, "");
   const missing: string[] = [];
 
+  const linkProse = prose.replace(/`[^`\n]*`/g, "");
   const linkTargets = [
     ...[
-      ...prose.matchAll(/\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g),
+      ...linkProse.matchAll(
+        /\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g,
+      ),
     ].map((m) => m[1]),
-    ...[...prose.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm)].map((m) => m[1]),
+    ...[...linkProse.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm)].map((m) => m[1]),
   ];
   for (const raw of linkTargets) {
-    const target = raw.replace(/#.*$/, "");
+    const target = raw.replace(/[?#].*$/, "");
     if (!target || /^(https?:|mailto:)/.test(target)) continue;
     if (/[<>*{}$]/.test(target)) continue;
-    if (!fs.existsSync(path.resolve(dir, target))) {
+    const abs = target.startsWith("/")
+      ? path.join(root, target)
+      : path.resolve(dir, target);
+    if (!fs.existsSync(abs)) {
       missing.push(`${relPath}: ${raw}`);
     }
   }
@@ -274,6 +280,29 @@ describe("docs and skills references", () => {
     const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
     expect(checkGuideRefs(rel, "`scripts/nope.sh`")).toHaveLength(1);
     expect(checkGuideRefs(rel, "`nope.yml`")).toHaveLength(1);
+  });
+
+  it("a link example in inline code is not checked", () => {
+    expect(checkGuideRefs("e2e/AGENTS.md", "`[a](nope.md)`")).toEqual([]);
+    expect(checkGuideRefs("e2e/AGENTS.md", "[a](nope.md)")).toHaveLength(1);
+  });
+
+  it("a query string on a link is ignored", () => {
+    expect(checkGuideRefs("e2e/AGENTS.md", "[x](AGENTS.md?plain=1)")).toEqual(
+      [],
+    );
+    expect(
+      checkGuideRefs("e2e/AGENTS.md", "[x](nope.md?plain=1)"),
+    ).toHaveLength(1);
+  });
+
+  it("a repo-absolute link resolves against the repo root", () => {
+    expect(
+      checkGuideRefs("e2e/AGENTS.md", "[x](/docs/CONVENTIONS.md)"),
+    ).toEqual([]);
+    expect(checkGuideRefs("e2e/AGENTS.md", "[x](/docs/nope.md)")).toHaveLength(
+      1,
+    );
   });
 
   it("AC-8: the root guide lists every folder guide", () => {
