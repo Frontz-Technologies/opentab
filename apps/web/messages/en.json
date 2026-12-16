@@ -1382,6 +1382,7 @@
       "notFound": "Already handled or no longer available. The list was refreshed.",
       "unsupported": "This action is not available for this item.",
       "forbidden": "Your role cannot change documents.",
+      "changed": "The amounts changed. Check them again.",
       "error": "Something went wrong. Try again.",
       "categorySaved": "Category saved."
     },

@@ -10,11 +10,13 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   documentFlags,
   expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
+  users,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
@@ -64,6 +66,14 @@ import {
   notDuplicate,
 } from "@/app/(app)/documents/actions";
 
+/** What the dialog shows for seedMismatch: expense 124 / VAT 24, record 130 / VAT 30. */
+const shown = {
+  expenseTotal: "124.00",
+  expenseVat: "24.00",
+  recordTotal: "130.00",
+  recordVat: "30.00",
+};
+
 const NIL_UUID = "00000000-0000-4000-8000-000000000000";
 
 describe("documents page actions", () => {
@@ -84,6 +94,9 @@ describe("documents page actions", () => {
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "pg-act-a");
     otherOrgId = await seedOrg(ctx.db, "pg-act-b");
+    await ctx.db
+      .insert(users)
+      .values({ id: "u1", email: "u@example.test", name: "U" });
   });
   afterAll(async () => teardown());
   beforeEach(() => asRole("owner"));
@@ -128,7 +141,7 @@ describe("documents page actions", () => {
       success: false,
       error: "forbidden",
     });
-    expect(await applySourceValues(flag.id)).toMatchObject({
+    expect(await applySourceValues(flag.id, shown)).toMatchObject({
       error: "forbidden",
     });
     expect(await markNoVat(expense.id)).toMatchObject({ error: "forbidden" });
@@ -146,7 +159,7 @@ describe("documents page actions", () => {
   it("rejects ids that are not UUIDs", async () => {
     for (const call of [
       () => keepMine("nope"),
-      () => applySourceValues("nope"),
+      () => applySourceValues("nope", shown),
       () => confirmDuplicate("nope"),
       () => notDuplicate("nope"),
       () => markNoVat("nope"),
@@ -158,12 +171,52 @@ describe("documents page actions", () => {
   });
 
   it("settles a flag once; the second click is not_found", async () => {
-    const { flag } = await seedMismatch();
-    expect(await applySourceValues(flag.id)).toEqual({ success: true });
-    expect(await applySourceValues(flag.id)).toEqual({
+    const { flag, expense } = await seedMismatch();
+    expect(await applySourceValues(flag.id, shown)).toEqual({ success: true });
+    expect(await applySourceValues(flag.id, shown)).toEqual({
       success: false,
       error: "not_found",
     });
+    // One audit row, by the person who clicked.
+    const trace = await dbHolder.current
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, expense.id));
+    expect(trace.map((a) => [a.type, a.userId])).toEqual([
+      ["expense.lines_replaced", "u1"],
+    ]);
+  });
+
+  it("needs the amounts the dialog showed, well formed, and changes nothing without them", async () => {
+    const { flag } = await seedMismatch();
+    for (const token of [
+      undefined,
+      {},
+      { ...shown, recordVat: "30,00" },
+      { ...shown, expenseTotal: "abc" },
+    ]) {
+      expect(await applySourceValues(flag.id, token as never)).toEqual({
+        success: false,
+        error: "invalid",
+      });
+    }
+    const [open] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    expect(open.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  it("returns changed when the amounts are not the ones shown", async () => {
+    const { flag, expense } = await seedMismatch();
+    expect(
+      await applySourceValues(flag.id, { ...shown, expenseTotal: "125.00" }),
+    ).toEqual({ success: false, error: "changed" });
+    const trace = await dbHolder.current
+      .select()
+      .from(activities)
+      .where(eq(activities.entityId, expense.id));
+    expect(trace).toHaveLength(0);
   });
 
   it("cannot touch another org's flag, expense or record", async () => {

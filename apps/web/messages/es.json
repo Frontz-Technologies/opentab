@@ -1382,6 +1382,7 @@
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "unsupported": "Esta acción no está disponible para este elemento.",
       "forbidden": "Tu rol no puede modificar documentos.",
+      "changed": "Los importes han cambiado. Revísalos de nuevo.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada."
     },

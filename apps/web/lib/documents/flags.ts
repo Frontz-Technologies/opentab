@@ -15,7 +15,10 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { overwriteWithSourceLines } from "./apply-source";
+import {
+  overwriteWithSourceLines,
+  type OverwriteContext,
+} from "./apply-source";
 import { bookedVatAgrees } from "./booked-vat";
 import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
@@ -44,6 +47,8 @@ export type ResolveFlagResult =
   | { kind: "dismissed" }
   | { kind: "created"; expenseId: string }
   | { kind: "not_found" }
+  /** "Use myDATA values": the amounts differ from what the dialog showed. */
+  | { kind: "changed" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
@@ -190,10 +195,11 @@ async function closeAndFill(
 
 /**
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
- * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
- * source total and links the source row when it is not linked yet, with
- * method `manual`; it is `unsupported` when the currencies differ, the
- * expense total is zero, or the VAT would not match the record's.
+ * flags (any other kind is `unsupported`, nothing changes) and replaces the
+ * expense's lines with the record's and links the source row when it is not
+ * linked yet, with method `manual` (see `overwriteWithSourceLines`); it is
+ * `unsupported` when `prepareSourceOverwrite` refuses, and `changed` when
+ * the amounts differ from the ones the dialog showed.
  * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
@@ -209,6 +215,8 @@ export async function resolveFlag(
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
+  /** For `use_source`: who chose it, and the amounts the dialog showed. */
+  context?: OverwriteContext,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -230,7 +238,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceLines(orgId, flag, status, afterLink);
+    return overwriteWithSourceLines(orgId, flag, status, afterLink, context);
   }
 
   if (

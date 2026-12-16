@@ -8,10 +8,12 @@ import {
   resolveFlag,
   type FlagAction,
   type NotDraftableReason,
+  type SourceChange,
 } from "@/lib/documents";
 import {
   flagIdSchema,
   markNoVatSchema,
+  sourceChangeSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
 import { fillMissingVat } from "@/lib/country";
@@ -21,7 +23,7 @@ type ActionResult =
   | { success: true; expenseId?: string; existing?: true }
   | {
       success: false;
-      error: "invalid" | "forbidden" | "not_found" | "unsupported";
+      error: "invalid" | "forbidden" | "not_found" | "unsupported" | "changed";
       reason?: NotDraftableReason;
     };
 
@@ -33,7 +35,7 @@ async function authorize() {
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   if (session.role === "accountant") return null;
-  return session.org.id;
+  return { orgId: session.org.id, userId: session.user.id };
 }
 
 function refresh() {
@@ -44,17 +46,19 @@ function refresh() {
 async function settleFlag(
   input: unknown,
   action: FlagAction,
+  expected?: SourceChange,
 ): Promise<ActionResult> {
-  const orgId = await authorize();
+  const auth = await authorize();
   const parsed = flagIdSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "invalid" };
-  if (!orgId) return { success: false, error: "forbidden" };
+  if (!auth) return { success: false, error: "forbidden" };
 
   const result = await resolveFlag(
-    orgId,
+    auth.orgId,
     parsed.data.flagId,
     action,
     fillMissingVat,
+    { userId: auth.userId, expected },
   );
   refresh();
   switch (result.kind) {
@@ -65,14 +69,25 @@ async function settleFlag(
       return { success: true };
     case "unsupported":
       return { success: false, error: "unsupported", reason: result.reason };
+    case "changed":
+      return { success: false, error: "changed" };
     default:
       return { success: false, error: "not_found" };
   }
 }
 
-/** Applies the source (myDATA) total to the expense and settles the flag. */
-export async function applySourceValues(flagId: string): Promise<ActionResult> {
-  return settleFlag({ flagId }, "use_source");
+/**
+ * Replaces the expense's lines with the source (myDATA) record's and settles
+ * the flag. `shown` is what the confirm dialog showed; the write happens only
+ * if those amounts still hold.
+ */
+export async function applySourceValues(
+  flagId: string,
+  shown: SourceChange,
+): Promise<ActionResult> {
+  const expected = sourceChangeSchema.safeParse(shown);
+  if (!expected.success) return { success: false, error: "invalid" };
+  return settleFlag({ flagId }, "use_source", expected.data);
 }
 
 /** Keeps the user's own record and settles the flag. */
@@ -101,12 +116,12 @@ export async function markFlagDone(flagId: string): Promise<ActionResult> {
 
 /** Records that a zero-VAT expense is correct. */
 export async function markNoVat(expenseId: string): Promise<ActionResult> {
-  const orgId = await authorize();
+  const auth = await authorize();
   const parsed = markNoVatSchema.safeParse({ expenseId });
   if (!parsed.success) return { success: false, error: "invalid" };
-  if (!orgId) return { success: false, error: "forbidden" };
+  if (!auth) return { success: false, error: "forbidden" };
 
-  const result = await confirmNoVat(orgId, parsed.data.expenseId);
+  const result = await confirmNoVat(auth.orgId, parsed.data.expenseId);
   refresh();
   return result.kind === "confirmed"
     ? { success: true }
@@ -119,11 +134,14 @@ async function parseRecordId(
   | { orgId: string; inboundDocumentId: string }
   | Extract<ActionResult, { success: false }>
 > {
-  const orgId = await authorize();
+  const auth = await authorize();
   const parsed = sourceRecordIdSchema.safeParse({ inboundDocumentId: input });
   if (!parsed.success) return { success: false, error: "invalid" };
-  if (!orgId) return { success: false, error: "forbidden" };
-  return { orgId, inboundDocumentId: parsed.data.inboundDocumentId };
+  if (!auth) return { success: false, error: "forbidden" };
+  return {
+    orgId: auth.orgId,
+    inboundDocumentId: parsed.data.inboundDocumentId,
+  };
 }
 
 /** Drafts an expense from a received invoice or receipt record. */

@@ -208,7 +208,7 @@ export async function TodoList({
                   </div>
                   {canEdit ? (
                     <ExceptionActions
-                      canUseSource={row.sourceChange !== null}
+                      sourceChange={row.sourceChange}
                       kind={row.kind}
                       flagId={row.flagId}
                       flagKind={row.flagKind}

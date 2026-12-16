@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import type { SourceChange } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
 import {
@@ -38,8 +39,8 @@ export interface ExceptionActionsProps {
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
-  /** "Use myDATA values" would work: the server decided (`canUseSource` of the row). */
-  canUseSource?: boolean;
+  /** What "Use myDATA values" would change; null or missing when it is not offered. */
+  sourceChange?: SourceChange | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
@@ -58,9 +59,11 @@ function mismatchButtons(
   run: (call: () => Promise<Outcome>, done: string) => void,
   askConfirm: (kind: "ignore" | "done") => void,
 ): RowButton[] {
+  const change = props.sourceChange;
   const useSource = {
     label: t("action.useSource"),
-    onClick: () => run(() => applySourceValues(flagId), t("result.done")),
+    onClick: () =>
+      change && run(() => applySourceValues(flagId, change), t("result.done")),
   };
   const decide = props.expenseId
     ? {
@@ -68,7 +71,7 @@ function mismatchButtons(
         onClick: () => run(() => keepMine(flagId), t("result.done")),
       }
     : { label: t("action.markDone"), onClick: () => askConfirm("done") };
-  return props.canUseSource ? [useSource, decide] : [decide];
+  return change ? [useSource, decide] : [decide];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
@@ -109,6 +112,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));
+      } else if (outcome.error === "changed") {
+        toast.error(t("result.changed"));
       } else if (outcome.error === "unsupported") {
         toast.error(t("result.unsupported"));
       } else {

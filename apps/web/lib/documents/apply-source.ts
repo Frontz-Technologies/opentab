@@ -1,11 +1,18 @@
-import { and, eq, TransactionRollbackError } from "drizzle-orm";
+import { and, asc, eq, TransactionRollbackError } from "drizzle-orm";
 import {
+  expenseItems,
   expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { recordActivityInTx } from "@/lib/activities/record";
+import {
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
+  type ExpenseLinesReplacedPayload,
+} from "@/lib/entities";
 import { lockExpense, writePreparedLineReplacement } from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
@@ -13,12 +20,28 @@ import type { ResolveFlagResult } from "./flags";
 import { linkDocumentToExpense } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import { prepareSourceOverwrite } from "./source-overwrite";
+import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
+
+const toCents = (v: string) => Math.round(Number(v) * 100);
+const sameAmount = (a: string, b: string) => toCents(a) === toCents(b);
+
+/** Who chose it, and what they were shown (see `sourceChangeSchema`). */
+export interface OverwriteContext {
+  userId?: string | null;
+  /** The dialog's amounts; when given, the write happens only if they still hold. */
+  expected?: SourceChange;
+}
+
+type Outcome = Exclude<ResolveFlagResult["kind"], "dismissed" | "created">;
 
 /**
  * "Use myDATA values": the record's own lines replace the expense's, in one
- * transaction. The same `prepareSourceOverwrite` the card used decides, on the
- * locked expense; a no is `unsupported` and nothing stays written.
+ * transaction that takes its locks in the order of a link (record row, flag,
+ * expense). The same `prepareSourceOverwrite` the card used decides on the
+ * locked values; no is `unsupported`. Amounts that differ from what the dialog
+ * showed are `changed`: the expense half is compared first, so an edit of the
+ * expense is `changed` whatever else it did. Any failure undoes the link, the
+ * flag, the lines and the audit row, and leaves the flag open.
  */
 export async function overwriteWithSourceLines(
   orgId: string,
@@ -30,6 +53,7 @@ export async function overwriteWithSourceLines(
   },
   status: string,
   afterLink?: AfterLink,
+  context: OverwriteContext = {},
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
@@ -39,32 +63,58 @@ export async function overwriteWithSourceLines(
     return { kind: "unsupported" };
   }
   const expenseId = flag.expenseId;
-  const [doc] = await db
-    .select()
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, flag.inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
-  if (!doc) return { kind: "unsupported" };
-  const isPurchase = (await purchaseSupplier(doc)) !== null;
-  const needsPerson = await purchaseNeedsPerson(doc);
-  const fill = afterLink?.prepare?.(doc) ?? null;
+  const docId = flag.inboundDocumentId;
+  const { expected } = context;
 
-  const result = await db
+  let outcome: Outcome = "resolved";
+  await db
     .transaction(async (tx) => {
-      if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
+      const fail = (kind: Outcome): never => {
+        outcome = kind;
+        return tx.rollback();
+      };
+      const [doc] = await tx
+        .select()
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.id, docId),
+            eq(inboundDocuments.orgId, orgId),
+          ),
+        )
+        .for("update");
+      if (!doc) return fail("not_found");
+      if (!(await closeFlag(tx, orgId, flag.id, status))) {
+        return fail("not_found");
+      }
       const expense = await lockExpense(tx, orgId, expenseId);
+      if (!expense) return fail("unsupported");
+      if (
+        expected &&
+        !(
+          sameAmount(expected.expenseTotal, expense.total) &&
+          sameAmount(expected.expenseVat, expense.taxAmount)
+        )
+      ) {
+        return fail("changed");
+      }
       const overwrite = prepareSourceOverwrite({
         doc,
-        isPurchase,
-        needsPerson,
+        isPurchase: (await purchaseSupplier(doc)) !== null,
+        needsPerson: await purchaseNeedsPerson(doc),
         expense,
-        fill,
+        fill: afterLink?.prepare?.(doc) ?? null,
       });
-      if (!expense || !overwrite) return tx.rollback();
+      if (!overwrite) return fail("unsupported");
+      if (
+        expected &&
+        !(
+          sameAmount(expected.recordTotal, overwrite.total) &&
+          sameAmount(expected.recordVat, overwrite.taxAmount)
+        )
+      ) {
+        return fail("changed");
+      }
       if (
         !doc.matchedExpenseId &&
         !(await linkDocumentToExpense(
@@ -75,8 +125,13 @@ export async function overwriteWithSourceLines(
           INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
         ))
       ) {
-        return "stale_link";
+        return fail("not_found");
       }
+      const oldLines = await tx
+        .select()
+        .from(expenseItems)
+        .where(eq(expenseItems.expenseId, expenseId))
+        .orderBy(asc(expenseItems.sortOrder));
       const written = await writePreparedLineReplacement(
         tx,
         orgId,
@@ -85,21 +140,46 @@ export async function overwriteWithSourceLines(
         overwrite.total,
         { credit: overwrite.credit, setTotal: true },
       );
-      if (!written) return tx.rollback();
+      if (!written) return fail("unsupported");
       const [after] = await tx
-        .select({ taxAmount: expenses.taxAmount })
+        .select({
+          subtotal: expenses.subtotal,
+          taxAmount: expenses.taxAmount,
+          total: expenses.total,
+        })
         .from(expenses)
         .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-      if (!after || !bookedVatAgrees(doc, after)) return tx.rollback();
-      return "applied";
+      if (!after || !bookedVatAgrees(doc, after)) return fail("unsupported");
+      const payload: ExpenseLinesReplacedPayload = {
+        inboundDocumentId: doc.id,
+        oldSubtotal: expense.subtotal,
+        oldVat: expense.taxAmount,
+        oldTotal: expense.total,
+        oldUsesInclusiveTax: expense.usesInclusiveTax,
+        newSubtotal: after.subtotal,
+        newVat: after.taxAmount,
+        newTotal: after.total,
+        oldLines: oldLines.map((i) => ({
+          name: i.name,
+          description: i.description,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+          taxRate: i.taxRate,
+          taxAmount: i.taxAmount,
+          lineTotal: i.lineTotal,
+        })),
+      };
+      await recordActivityInTx(tx, {
+        orgId,
+        entityType: ENTITY_TYPE.EXPENSE,
+        entityId: expenseId,
+        userId: context.userId ?? null,
+        type: ACTIVITY_TYPE.EXPENSE_LINES_REPLACED,
+        payload,
+      });
     })
     .catch((err: unknown) => {
-      if (err instanceof TransactionRollbackError) return "unsupported";
-      throw err;
+      if (!(err instanceof TransactionRollbackError)) throw err;
     });
-  if (result === "stale" || result === "stale_link") {
-    return { kind: "not_found" };
-  }
-  if (result === "unsupported") return { kind: "unsupported" };
-  return { kind: "resolved" };
+  return { kind: outcome };
 }
