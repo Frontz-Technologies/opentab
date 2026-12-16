@@ -5,6 +5,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -22,6 +23,7 @@ import {
   prepareExpenseFromRecord,
   type DraftableRecord,
 } from "./draft-expense";
+import { closeFlag } from "./close-flag";
 import { canBecomeExpense } from "./expense-source";
 import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
@@ -242,6 +244,7 @@ async function createLocked(
  */
 async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   const { orgId, row } = d;
+  let sure = false;
   let match = await findCanonicalMatch(orgId, row.id, {
     ...matchOptions(row, d.saved),
     fillProposal: d.fillProposal,
@@ -262,24 +265,26 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     if (linked === "linked") return { kind: "exists", expenseId: target };
     if (linked === "lost") return { kind: "not_found" };
     match = { kind: "amount_mismatch", target: match.target };
+    sure = true;
   }
-  // A person who says "not a duplicate" about a read file has settled it.
-  if (match.kind !== "none" && (d.unread || !d.claim.closeFlagId)) {
+  // "Not a duplicate" settles an unsure match, not a sure one that failed.
+  if (match.kind !== "none" && (sure || d.unread || !d.claim.closeFlagId)) {
     // Totals differ: show the difference and let the user decide. The other
     // kinds are not sure enough to link, and a second expense would be a copy.
     const mismatch = match.kind === "amount_mismatch";
-    await createFlag(
+    const flagId = await createFlag(
       orgId,
       mismatch
         ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
-      {
-        id: row.id,
-        amount: d.record.amount,
-        bookedVat: row.bookedVat,
-      },
+      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
     );
+    // The undone link took the close of the named flag with it: one card only.
+    const named = d.claim.closeFlagId;
+    if (sure && named && named !== flagId) {
+      await closeFlag(db, orgId, named, DOCUMENT_FLAG_STATUS.RESOLVED);
+    }
     return {
       kind: "unsupported",
       reason: mismatch ? "amount_mismatch" : "duplicate_found",
@@ -313,10 +318,7 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
         row,
         prepared,
         method,
-        {
-          ...d.claim,
-          afterLink: d.afterLink,
-        },
+        { ...d.claim, afterLink: d.afterLink },
         outcome,
       ),
     );
@@ -331,7 +333,7 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
     return { kind: "unsupported", reason: "amount_mismatch" };
   }
   if (outcome.freshMismatch) {
-    // No keyed draft existed and the fresh one would book a different VAT:
+    // No reusable keyed draft existed and the fresh one would book a different VAT:
     // flag the row and leave it unmatched, as the keyed path does.
     await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
