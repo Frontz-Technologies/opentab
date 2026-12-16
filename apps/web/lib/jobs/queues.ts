@@ -1,21 +1,28 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
+import { createLogger } from "../logging";
+import {
+  ENQUEUE_DEADLINE_MS,
+  QueueUnavailableError,
+  withDeadline,
+} from "./deadline";
+import {
+  getProducerConnection,
+  requireRedisUrl,
+  waitForReady,
+} from "./producer";
 import { QUEUE, type QueueName, type JobPayload } from "./types";
 
-// Single Redis connection reused across queues + workers in this
-// process. Lazy so importing this module from a server action never
-// connects until the first enqueue.
+const log = createLogger("jobs");
+
+// Worker connection, shared by the workers and the schedulers in worker.ts.
+// BullMQ needs maxRetriesPerRequest: null here so workers wait for Redis
+// forever. Lazy so importing this module never connects until first use.
 let connection: IORedis | null = null;
 
 export function getRedisConnection(): IORedis {
   if (!connection) {
-    const url = process.env.REDIS_URL;
-    if (!url) {
-      throw new Error(
-        "REDIS_URL not set — cannot enqueue jobs. Configure it in .env.local or your deployment.",
-      );
-    }
-    connection = new IORedis(url, {
+    connection = new IORedis(requireRedisUrl(), {
       maxRetriesPerRequest: null, // BullMQ requirement
     });
   }
@@ -23,14 +30,130 @@ export function getRedisConnection(): IORedis {
 }
 
 const queueRegistry = new Map<QueueName, Queue>();
+const starting = new Map<QueueName, Promise<Queue>>();
+let workerMode = false;
 
-function getQueue(name: QueueName): Queue {
+/**
+ * Called first thing in the worker process. From then on queues use the
+ * patient worker connection and no call has a deadline, so the worker waits
+ * for Redis instead of failing. Must run before any queue is created.
+ */
+export function runAsWorker(): void {
+  if (queueRegistry.size > 0 || starting.size > 0) {
+    throw new Error("runAsWorker must run before any queue is created");
+  }
+  workerMode = true;
+}
+
+// BullMQ re-emits connection errors on the Queue. The connection already
+// logged them; a listener keeps Node from treating them as unhandled.
+function ignoreQueueError(): void {}
+
+// A Queue is created only on a ready connection and kept only once its own
+// start-up worked. BullMQ needs Redis online while it starts a Queue, so one
+// that failed to start is closed and never cached. skipVersionCheck is
+// inherited by the JobScheduler BullMQ creates lazily on the Queue, so it runs
+// no INFO start-up command that could fail once and stay cached for good.
+async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
+  const q = new Queue(name, { connection: client, skipVersionCheck: true });
+  q.on("error", ignoreQueueError);
+  try {
+    await q.waitUntilReady();
+  } catch (err) {
+    void q.close().catch(ignoreQueueError);
+    throw err;
+  }
+  return q;
+}
+
+/**
+ * Runs `fn` on the producer connection under one deadline that covers the
+ * wait for Redis, Queue start-up and the command. Any failure becomes
+ * QueueUnavailableError. After the deadline the caller has been told
+ * "failed", so nothing may run later when Redis comes back: `fn` calls
+ * `live()` before each step that would send a command.
+ */
+async function withProducer<T>(
+  fn: (client: IORedis, live: () => void) => Promise<T>,
+  deadlineMs: number = ENQUEUE_DEADLINE_MS,
+): Promise<T> {
+  requireRedisUrl(); // a missing config is a plain error, not an outage
+  let expired = false;
+  const live = () => {
+    if (expired) throw new QueueUnavailableError();
+  };
+  try {
+    return await withDeadline(
+      (async () => {
+        const client = getProducerConnection();
+        await waitForReady(client);
+        live();
+        return fn(client, live);
+      })(),
+      deadlineMs,
+    );
+  } catch (err) {
+    expired = true;
+    if (err instanceof QueueUnavailableError) throw err;
+    throw new QueueUnavailableError(undefined, { cause: err });
+  }
+}
+
+function getWorkerQueue(name: QueueName): Queue {
   let q = queueRegistry.get(name);
   if (!q) {
     q = new Queue(name, { connection: getRedisConnection() });
+    q.on("error", ignoreQueueError);
     queueRegistry.set(name, q);
   }
   return q;
+}
+
+async function getProducerQueue(
+  name: QueueName,
+  client: IORedis,
+): Promise<Queue> {
+  const cached = queueRegistry.get(name);
+  if (cached) return cached;
+  let pending = starting.get(name);
+  if (!pending) {
+    pending = startQueue(name, client)
+      .then((q) => {
+        queueRegistry.set(name, q);
+        return q;
+      })
+      .finally(() => starting.delete(name));
+    starting.set(name, pending);
+  }
+  return pending;
+}
+
+/**
+ * Runs a queue call. In the web app the whole call (wait for Redis, Queue
+ * start-up, the command) shares one deadline and any failure becomes
+ * QueueUnavailableError. In the worker there is no deadline.
+ */
+async function withQueue<T>(
+  name: QueueName,
+  fn: (q: Queue) => Promise<T>,
+): Promise<T> {
+  if (workerMode) {
+    requireRedisUrl();
+    return fn(getWorkerQueue(name));
+  }
+  return withProducer(async (client, live) => {
+    const q = await getProducerQueue(name, client);
+    live();
+    return fn(q);
+  });
+}
+
+// Shorter than ENQUEUE_DEADLINE_MS so the health route answers within 3 s.
+const PING_DEADLINE_MS = ENQUEUE_DEADLINE_MS - 500;
+
+/** Health check: Redis's reply to PING, or QueueUnavailableError within PING_DEADLINE_MS. */
+export function pingRedis(): Promise<string> {
+  return withProducer((client) => client.ping(), PING_DEADLINE_MS);
 }
 
 // Default retry policy: 3 attempts, exponential backoff starting 5s.
@@ -52,6 +175,9 @@ interface EnqueueOpts extends Partial<typeof DEFAULT_JOB_OPTS> {
   // or running (no ttl).
   deduplication?: { id: string; ttl?: number };
   delay?: number;
+  // Same id twice: the second add is ignored. Makes a retry after a lost
+  // reply safe. Must not contain ":" and must not be only digits.
+  jobId?: string;
 }
 
 export async function enqueue<Q extends QueueName>(
@@ -59,10 +185,9 @@ export async function enqueue<Q extends QueueName>(
   payload: JobPayload<Q>,
   opts: EnqueueOpts = {},
 ): Promise<{ id: string }> {
-  const job = await getQueue(queue).add(queue, payload, {
-    ...DEFAULT_JOB_OPTS,
-    ...opts,
-  });
+  const job = await withQueue(queue, (q) =>
+    q.add(queue, payload, { ...DEFAULT_JOB_OPTS, ...opts }),
+  );
   // BullMQ assigns an id on every successful add. Treat the absence
   // as a runtime invariant violation so callers tracking jobs by id
   // never get a silently-empty string.
@@ -83,31 +208,35 @@ export function mydataSchedulerId(orgId: string): string {
 
 /** Creates or updates the org's scheduler. Safe to call on every save and boot. */
 export async function scheduleMydataSync(orgId: string): Promise<void> {
-  await getQueue(QUEUE.MYDATA_SYNC).upsertJobScheduler(
-    mydataSchedulerId(orgId),
-    { every: MYDATA_SYNC_INTERVAL_MS },
-    {
-      name: QUEUE.MYDATA_SYNC,
-      data: { orgId, trigger: "schedule" },
-      opts: {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 60_000 },
-        removeOnComplete: DEFAULT_JOB_OPTS.removeOnComplete,
-        removeOnFail: DEFAULT_JOB_OPTS.removeOnFail,
+  await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+    q.upsertJobScheduler(
+      mydataSchedulerId(orgId),
+      { every: MYDATA_SYNC_INTERVAL_MS },
+      {
+        name: QUEUE.MYDATA_SYNC,
+        data: { orgId, trigger: "schedule" },
+        opts: {
+          attempts: 3,
+          backoff: { type: "exponential", delay: 60_000 },
+          removeOnComplete: DEFAULT_JOB_OPTS.removeOnComplete,
+          removeOnFail: DEFAULT_JOB_OPTS.removeOnFail,
+        },
       },
-    },
+    ),
   );
 }
 
 export async function unscheduleMydataSync(orgId: string): Promise<void> {
-  await getQueue(QUEUE.MYDATA_SYNC).removeJobScheduler(
-    mydataSchedulerId(orgId),
+  await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+    q.removeJobScheduler(mydataSchedulerId(orgId)),
   );
 }
 
 /** Org ids that have a scheduler right now (read from Redis). */
 export async function listMydataScheduledOrgIds(): Promise<string[]> {
-  const schedulers = await getQueue(QUEUE.MYDATA_SYNC).getJobSchedulers();
+  const schedulers = await withQueue(QUEUE.MYDATA_SYNC, (q) =>
+    q.getJobSchedulers(),
+  );
   return schedulers
     .map((s) => s.key)
     .filter((k) => k.startsWith(MYDATA_SCHEDULER_PREFIX))
@@ -161,18 +290,45 @@ export const MAILBOX_TICK_INTERVAL_MS = 10 * 60 * 1000;
 
 /** One repeating tick for all mailboxes; it queues a poll per mailbox that is due. */
 export async function scheduleMailboxTick(): Promise<void> {
-  await getQueue(QUEUE.MAILBOX_POLL_TICK).upsertJobScheduler(
-    "mailbox-poll-tick",
-    { every: MAILBOX_TICK_INTERVAL_MS },
-    {
-      name: QUEUE.MAILBOX_POLL_TICK,
-      data: {},
-      opts: {
-        attempts: 1,
-        removeOnComplete: { age: 60 * 60, count: 20 },
-        removeOnFail: { age: 60 * 60 * 24, count: 100 },
+  await withQueue(QUEUE.MAILBOX_POLL_TICK, (q) =>
+    q.upsertJobScheduler(
+      "mailbox-poll-tick",
+      { every: MAILBOX_TICK_INTERVAL_MS },
+      {
+        name: QUEUE.MAILBOX_POLL_TICK,
+        data: {},
+        opts: {
+          attempts: 1,
+          removeOnComplete: { age: 60 * 60, count: 20 },
+          removeOnFail: { age: 60 * 60 * 24, count: 100 },
+        },
       },
-    },
+    ),
+  );
+}
+
+export const MYDATA_RECONCILE_INTERVAL_MS = 15 * 60 * 1000;
+
+/**
+ * One repeating job that puts the myDATA schedulers back in line with the
+ * credentials. A save made while Redis was down leaves no scheduler; this
+ * heals it without a restart.
+ */
+export async function scheduleMydataReconcile(): Promise<void> {
+  await withQueue(QUEUE.MYDATA_RECONCILE, (q) =>
+    q.upsertJobScheduler(
+      "mydata-reconcile",
+      { every: MYDATA_RECONCILE_INTERVAL_MS },
+      {
+        name: QUEUE.MYDATA_RECONCILE,
+        data: {},
+        opts: {
+          attempts: 1,
+          removeOnComplete: { age: 60 * 60, count: 20 },
+          removeOnFail: { age: 60 * 60 * 24, count: 100 },
+        },
+      },
+    ),
   );
 }
 
@@ -195,12 +351,12 @@ export function enqueueMailboxPoll(
 
 /** At most one myDATA sync runs at a time across all worker processes. */
 export async function limitMydataSyncConcurrency(): Promise<void> {
-  await getQueue(QUEUE.MYDATA_SYNC).setGlobalConcurrency(1);
+  await withQueue(QUEUE.MYDATA_SYNC, (q) => q.setGlobalConcurrency(1));
 }
 
 /** At most one PDF sweep runs at a time across all worker processes (host spacing relies on it). */
 export async function limitDocumentFetchConcurrency(): Promise<void> {
-  await getQueue(QUEUE.DOCUMENT_FETCH).setGlobalConcurrency(1);
+  await withQueue(QUEUE.DOCUMENT_FETCH, (q) => q.setGlobalConcurrency(1));
 }
 
 export function getRegisteredQueues(): Queue[] {

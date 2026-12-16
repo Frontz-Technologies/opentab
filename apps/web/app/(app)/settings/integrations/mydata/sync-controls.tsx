@@ -148,4 +148,5 @@ const ERROR_KEY = {
   invalidDate: "startDateInvalid",
   busy: "actionBusy",
   running: "actionRunning",
+  unavailable: "actionUnavailable",
 } as const;
