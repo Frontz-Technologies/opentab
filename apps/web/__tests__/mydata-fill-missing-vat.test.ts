@@ -388,6 +388,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       prepare: () => ({
         total: "124.00",
         taxAmount: "24.00",
+        replacement: {} as never,
         apply: async (tx: Tx, r: InboundDocument, id: string) => {
           if (id === mine.id) return false;
           await fillMissingVat(tx, r, id);
@@ -437,6 +438,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       prepare: () => ({
         total: "124.00",
         taxAmount: "24.00",
+        replacement: {} as never,
         apply: async (tx: Tx, r: InboundDocument, id: string) => {
           if (id === mine.id) return false;
           await fillMissingVat(tx, r, id);

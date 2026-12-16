@@ -6,7 +6,7 @@ import {
   DOCUMENT_FLAG_KIND,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { lockExpense } from "@/lib/expenses";
+import { lockExpense, type PreparedLineReplacement } from "@/lib/expenses";
 import type { Tx } from "./link";
 import { allItemsZeroRate } from "./vat-rule";
 
@@ -19,6 +19,8 @@ import { allItemsZeroRate } from "./vat-rule";
 export interface PreparedVatFill {
   total: string;
   taxAmount: string;
+  /** The lines and sums of the record, positive: what "Use myDATA values" writes. */
+  replacement: PreparedLineReplacement;
   apply: (
     tx: Tx,
     row: InboundDocument,

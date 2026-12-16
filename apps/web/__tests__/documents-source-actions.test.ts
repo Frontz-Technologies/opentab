@@ -812,6 +812,7 @@ describe("documents: create expense and ignore from a source record", () => {
       const afterLink = Object.assign(vi.fn(), {
         prepare: () => ({
           total: "130.00",
+          replacement: {} as never,
           taxAmount: "30.00",
           apply: vi.fn(),
         }),
