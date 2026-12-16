@@ -1344,6 +1344,8 @@
     },
     "action": {
       "useSource": "Usar valores de myDATA",
+      "useSourceTitle": "¿Reemplazar tus líneas por las líneas de myDATA?",
+      "useSourceBody": "Tu gasto: total {expenseTotal}, IVA {expenseVat}. El registro de myDATA: total {recordTotal}, IVA {recordVat}. Las líneas que escribiste se reemplazan por las del registro. El cambio se guarda junto con las líneas anteriores.",
       "keepMine": "Mantener el mío",
       "notDuplicate": "No es un duplicado",
       "itIsDuplicate": "Es un duplicado",
@@ -1382,6 +1384,7 @@
       "notFound": "Ya se gestionó o ya no está disponible. La lista se actualizó.",
       "unsupported": "Esta acción no está disponible para este elemento.",
       "forbidden": "Tu rol no puede modificar documentos.",
+      "changed": "Los importes han cambiado. Revísalos de nuevo.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada."
     },

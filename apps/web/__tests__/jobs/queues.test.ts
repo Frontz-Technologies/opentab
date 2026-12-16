@@ -341,6 +341,32 @@ describe("pingRedis", () => {
     expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
   });
 
+  it("rejects before the enqueue deadline so the health route answers within it", async () => {
+    vi.useFakeTimers();
+    const { pingRedis } = await import("../../lib/jobs/queues");
+    const { QueueUnavailableError, ENQUEUE_DEADLINE_MS } =
+      await import("../../lib/jobs/deadline");
+    const pending = pingRedis();
+    const assertion = expect(pending).rejects.toBeInstanceOf(
+      QueueUnavailableError,
+    );
+    let settled = false;
+    pending.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS - 500 - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    await assertion;
+    expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
+  });
+
   it("does not PING after its deadline when Redis comes back later", async () => {
     vi.useFakeTimers();
     const { pingRedis } = await import("../../lib/jobs/queues");

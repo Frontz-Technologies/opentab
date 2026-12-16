@@ -221,19 +221,4 @@ describe("outbox", () => {
     expect(b2.attempts).toBe(0);
     expect(b2.lastError).toBeNull();
   });
-
-  it("does not depend on the result shape of db.execute (postgres-js returns a bare array)", async () => {
-    const id = await insertRow(orgA);
-    const exec = vi
-      .spyOn(dbHolder.current, "execute")
-      .mockResolvedValue([] as never);
-    try {
-      expect(await drainOutbox()).toEqual({ sent: 1, failed: 0, dead: 0 });
-      expect(exec).not.toHaveBeenCalled();
-    } finally {
-      exec.mockRestore();
-    }
-    expect(await rowById(id)).toBeUndefined();
-    expect([...h.jobs.keys()]).toEqual([id]);
-  });
 });

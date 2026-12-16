@@ -30,14 +30,14 @@ const steps: SetupStep[] = [
     id: "company_info",
     icon: Building2,
     labelKey: "companyInfo",
-    href: "/settings/company",
+    href: "/settings/organisation",
     enabled: true,
   },
   {
     id: "vat_number",
     icon: ReceiptText,
     labelKey: "vatNumber",
-    href: "/settings/company",
+    href: "/settings/organisation",
     enabled: true,
   },
   {

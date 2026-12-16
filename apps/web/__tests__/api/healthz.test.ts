@@ -6,7 +6,7 @@ const redisPingMock = vi.fn().mockResolvedValue("PONG");
 vi.mock("@/lib/db", () => ({
   db: { execute: (...args: unknown[]) => dbExecMock(...args) },
 }));
-vi.mock("@/lib/jobs/queues", () => ({
+vi.mock("@/lib/jobs", () => ({
   pingRedis: (...args: unknown[]) => redisPingMock(...args),
 }));
 

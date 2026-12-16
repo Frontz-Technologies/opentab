@@ -123,6 +123,9 @@ import {
   expenseCategories,
 } from "@opentab/db/schema";
 import {
+  activities,
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
   expenses,
   createExpenseSchema,
   expenseAttachmentInputSchema,
@@ -615,6 +618,18 @@ export async function deleteExpense(id: string) {
     if (!locked) return null;
 
     await markSourceRecordsDeleted(tx, session.org.id, { expenseId: id });
+    // The replaced-lines rows hold the old lines and have no foreign key to the
+    // expense: they go with it.
+    await tx
+      .delete(activities)
+      .where(
+        and(
+          eq(activities.orgId, session.org.id),
+          eq(activities.entityType, ENTITY_TYPE.EXPENSE),
+          eq(activities.entityId, id),
+          eq(activities.type, ACTIVITY_TYPE.EXPENSE_LINES_REPLACED),
+        ),
+      );
 
     const attachments = await tx
       .select({ filePath: expenseAttachments.filePath })

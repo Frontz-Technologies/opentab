@@ -7,6 +7,35 @@ let producer: IORedis | null = null;
 let outageLogged = false;
 let readyWaiter: Promise<void> | null = null;
 
+// ioredis throws an AggregateError with an empty message when localhost resolves to both ::1 and 127.0.0.1.
+function describeRedisError(err: unknown): string {
+  if (typeof err !== "object" || err === null) return "unknown error";
+
+  const obj = err as Record<string, unknown>;
+
+  if (typeof obj.message === "string" && obj.message.length > 0)
+    return obj.message;
+
+  if (Array.isArray(obj.errors)) {
+    const parts: string[] = [];
+    for (const e of obj.errors) {
+      if (e === null || typeof e !== "object") continue;
+      const entry = e as Record<string, unknown>;
+      if (typeof entry.message === "string" && entry.message.length > 0) {
+        parts.push(entry.message);
+      } else if (typeof entry.code === "string" && entry.code.length > 0) {
+        parts.push(entry.code);
+      }
+    }
+    if (parts.length > 0) return parts.join(", ");
+  }
+
+  if (typeof obj.code === "string" && obj.code.length > 0) return obj.code;
+  if (typeof obj.name === "string" && obj.name.length > 0) return obj.name;
+
+  return "unknown error";
+}
+
 /** The configured Redis URL. A missing one is a config error, not an outage. */
 export function requireRedisUrl(): string {
   const url = process.env.REDIS_URL;
@@ -38,7 +67,7 @@ export function getProducerConnection(): IORedis {
     if (outageLogged) return;
     outageLogged = true;
     log.warn("redis unavailable for job producer", {
-      errorMessage: err.message,
+      errorMessage: describeRedisError(err),
     });
   });
   client.on("ready", () => {

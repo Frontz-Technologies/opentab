@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
@@ -9,6 +10,14 @@ import {
 } from "./queues";
 
 const log = createLogger("job:mydata-schedulers");
+
+// Active myDATA credential condition, scoped by orgId when an org is named.
+export function activeMydataCredential(orgId?: string): SQL | undefined {
+  const { orgId: orgIdColumn, kind, isActive } = countryIntegrationCredentials;
+  return orgId !== undefined
+    ? and(eq(orgIdColumn, orgId), eq(kind, "mydata"), eq(isActive, true))
+    : and(eq(kind, "mydata"), eq(isActive, true));
+}
 
 /**
  * Makes the schedulers match the credentials: one per org with an active
@@ -26,12 +35,7 @@ export async function reconcileMydataSchedulers(
   const rows = await db
     .select({ orgId: countryIntegrationCredentials.orgId })
     .from(countryIntegrationCredentials)
-    .where(
-      and(
-        eq(countryIntegrationCredentials.kind, "mydata"),
-        eq(countryIntegrationCredentials.isActive, true),
-      ),
-    );
+    .where(activeMydataCredential());
   const wanted = new Set(rows.map((r) => r.orgId));
   const existing = new Set(await listMydataScheduledOrgIds());
   let scheduled = 0;
@@ -57,13 +61,7 @@ export async function reconcileMydataSchedulers(
       const active = await db
         .select({ orgId: countryIntegrationCredentials.orgId })
         .from(countryIntegrationCredentials)
-        .where(
-          and(
-            eq(countryIntegrationCredentials.orgId, orgId),
-            eq(countryIntegrationCredentials.kind, "mydata"),
-            eq(countryIntegrationCredentials.isActive, true),
-          ),
-        )
+        .where(activeMydataCredential(orgId))
         .limit(1);
       if (active.length > 0) continue;
       await unscheduleMydataSync(orgId);

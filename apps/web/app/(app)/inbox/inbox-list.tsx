@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import { formatAmount } from "../documents/format-amount";
+import { formatAmount, sourceChangeProp } from "../documents/format-amount";
 import { mismatchLine } from "../documents/todo-list";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
@@ -122,7 +122,11 @@ export async function InboxList({
             </div>
             {canEdit ? (
               <ExceptionActions
-                canUseSource={row.canUseSource}
+                useSource={sourceChangeProp(
+                  row.sourceChange,
+                  row.currency,
+                  numberFormat,
+                )}
                 kind={row.kind}
                 flagId={row.flagId}
                 flagKind={row.flagKind}

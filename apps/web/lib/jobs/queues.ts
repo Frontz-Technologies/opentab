@@ -75,6 +75,7 @@ async function startQueue(name: QueueName, client: IORedis): Promise<Queue> {
  */
 async function withProducer<T>(
   fn: (client: IORedis, live: () => void) => Promise<T>,
+  deadlineMs: number = ENQUEUE_DEADLINE_MS,
 ): Promise<T> {
   requireRedisUrl(); // a missing config is a plain error, not an outage
   let expired = false;
@@ -89,7 +90,7 @@ async function withProducer<T>(
         live();
         return fn(client, live);
       })(),
-      ENQUEUE_DEADLINE_MS,
+      deadlineMs,
     );
   } catch (err) {
     expired = true;
@@ -147,9 +148,12 @@ async function withQueue<T>(
   });
 }
 
-/** Health check: Redis's reply to PING, or QueueUnavailableError within the deadline. */
+// Shorter than ENQUEUE_DEADLINE_MS so the health route answers within 3 s.
+const PING_DEADLINE_MS = ENQUEUE_DEADLINE_MS - 500;
+
+/** Health check: Redis's reply to PING, or QueueUnavailableError within PING_DEADLINE_MS. */
 export function pingRedis(): Promise<string> {
-  return withProducer((client) => client.ping());
+  return withProducer((client) => client.ping(), PING_DEADLINE_MS);
 }
 
 // Default retry policy: 3 attempts, exponential backoff starting 5s.

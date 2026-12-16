@@ -15,10 +15,7 @@ import { isUuid } from "./ids";
 import type { Tx } from "./link";
 
 export type AttachResult =
-  | "attached"
-  | "skipped_user_file"
-  | "already_has_file"
-  | "gone";
+  "attached" | "skipped_user_file" | "already_has_file" | "gone";
 
 const LINKED = [
   INBOUND_DOCUMENT_STATUS.MATCHED,

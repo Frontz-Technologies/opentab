@@ -30,6 +30,8 @@ export async function enqueueInTx<Q extends QueueName>(
 /**
  * Claim due outbox rows (single UPDATE ... FOR UPDATE SKIP LOCKED) and deliver them
  * outside any transaction, deleting on success and recording backoff/errors on failure.
+ * The drain runs in the worker, which has no send deadline and only runs while Redis
+ * is up. A send that stalls is retried later with the same jobId, so it runs once.
  */
 export async function drainOutbox(): Promise<{
   sent: number;
@@ -105,9 +107,10 @@ export async function drainOutbox(): Promise<{
         });
       }
       if (giveUp) {
-        // Row id and queue only, never the payload. Reset steps: job-outbox schema.
+        // Never the payload. Reset steps: job-outbox schema.
         log.error("outbox row gave up", {
           rowId: row.id,
+          orgId: row.orgId,
           queue: row.queue,
           attempts: row.attempts,
           errorMessage,

@@ -1,6 +1,7 @@
 import type { PreparedDraftExpense } from "./draft-expenses";
 
-const negate = (amount: string): string => {
+/** An amount with its sign flipped; zero stays "0.00". */
+export const negateAmount = (amount: string): string => {
   const cents = Math.round(Number(amount) * 100);
   return cents === 0 ? "0.00" : (-cents / 100).toFixed(2);
 };
@@ -21,16 +22,16 @@ export function negatePreparedExpense(
       ...prepared.data,
       items: prepared.data.items.map((item) => ({
         ...item,
-        unitPrice: negate(item.unitPrice),
+        unitPrice: negateAmount(item.unitPrice),
         ...(item.taxAmount === undefined
           ? {}
-          : { taxAmount: negate(item.taxAmount) }),
+          : { taxAmount: negateAmount(item.taxAmount) }),
       })),
     },
     totals: {
-      subtotal: negate(totals.subtotal),
-      taxAmount: negate(totals.taxAmount),
-      total: negate(totals.total),
+      subtotal: negateAmount(totals.subtotal),
+      taxAmount: negateAmount(totals.taxAmount),
+      total: negateAmount(totals.total),
     },
   };
 }

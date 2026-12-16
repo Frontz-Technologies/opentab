@@ -87,6 +87,67 @@ describe("jobs producer", () => {
     expect(logs.warn).toHaveBeenCalledTimes(2);
   });
 
+  it("logs the joined messages of an AggregateError with an empty message", async () => {
+    const mod = await import("../../lib/jobs/producer");
+    const client = mod.getProducerConnection() as unknown as FakeClient;
+    client.emit(
+      "error",
+      new AggregateError(
+        [
+          Object.assign(new Error(""), { code: "ECONNREFUSED" }),
+          Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:6379"), {
+            code: "ECONNREFUSED",
+          }),
+        ],
+        "",
+      ),
+    );
+    expect(logs.warn).toHaveBeenCalledTimes(1);
+    expect(logs.warn).toHaveBeenCalledWith(
+      "redis unavailable for job producer",
+      { errorMessage: "ECONNREFUSED, connect ECONNREFUSED 127.0.0.1:6379" },
+    );
+  });
+
+  it("logs the code of an AggregateError entry when another entry is null", async () => {
+    const mod = await import("../../lib/jobs/producer");
+    const client = mod.getProducerConnection() as unknown as FakeClient;
+    client.emit(
+      "error",
+      new AggregateError(
+        [null, Object.assign(new Error(""), { code: "ECONNREFUSED" })],
+        "",
+      ),
+    );
+    expect(logs.warn).toHaveBeenCalledTimes(1);
+    expect(logs.warn).toHaveBeenCalledWith(
+      "redis unavailable for job producer",
+      { errorMessage: "ECONNREFUSED" },
+    );
+  });
+
+  it("logs the error name when no entry has a message or code", async () => {
+    const mod = await import("../../lib/jobs/producer");
+    const client = mod.getProducerConnection() as unknown as FakeClient;
+    client.emit("error", new AggregateError([new Error("")], ""));
+    expect(logs.warn).toHaveBeenCalledTimes(1);
+    expect(logs.warn).toHaveBeenCalledWith(
+      "redis unavailable for job producer",
+      { errorMessage: "AggregateError" },
+    );
+  });
+
+  it("does not throw on a non-Error value", async () => {
+    const mod = await import("../../lib/jobs/producer");
+    const client = mod.getProducerConnection() as unknown as FakeClient;
+    client.emit("error", "boom" as unknown as Error);
+    expect(logs.warn).toHaveBeenCalledTimes(1);
+    expect(logs.warn).toHaveBeenCalledWith(
+      "redis unavailable for job producer",
+      { errorMessage: "unknown error" },
+    );
+  });
+
   it("throws when REDIS_URL is unset", async () => {
     delete process.env.REDIS_URL;
     const mod = await import("../../lib/jobs/producer");

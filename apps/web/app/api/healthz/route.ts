@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { pingRedis } from "@/lib/jobs/queues";
+import { pingRedis } from "@/lib/jobs";
 import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ async function checkRedis(): Promise<"ok" | "fail"> {
   }
 }
 
-// Both checks run at once, so a Redis outage that waits for its 3 s deadline
+// Both checks run at once, so a Redis outage that waits for its 2.5 s ping deadline
 // does not add to the DB check.
 export async function GET(): Promise<Response> {
   const [dbResult, redisResult] = await Promise.all([checkDb(), checkRedis()]);

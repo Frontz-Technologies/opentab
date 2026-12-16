@@ -32,11 +32,7 @@ const SOURCES = [
 ];
 
 export type FetchDocumentResult =
-  | "gone"
-  | "no_link"
-  | "not_claimed"
-  | "skipped"
-  | PdfDecision["state"];
+  "gone" | "no_link" | "not_claimed" | "skipped" | PdfDecision["state"];
 
 /** The link as written in the provider payload, or null. Only a string counts. */
 function linkFromPayload(payload: unknown): string | null {
