@@ -53,8 +53,7 @@ function closestInWindow<T extends { expenseDate: string }>(
 }
 
 export type MatchTarget =
-  | { type: "expense"; id: string }
-  | { type: "invoice"; id: string };
+  { type: "expense"; id: string } | { type: "invoice"; id: string };
 
 export type CanonicalMatch =
   | { kind: "none" }

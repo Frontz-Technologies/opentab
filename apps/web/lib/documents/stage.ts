@@ -40,8 +40,7 @@ const stageSchema = z.object({
 export type StageInput = z.input<typeof stageSchema>;
 
 export type StageOutcome =
-  | { kind: "staged"; inboundDocumentId: string }
-  | { kind: "duplicate" };
+  { kind: "staged"; inboundDocumentId: string } | { kind: "duplicate" };
 
 /** True when the organisation already holds a file with these exact bytes. */
 async function holdsFile(orgId: string, sha: string): Promise<boolean> {
