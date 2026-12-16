@@ -50,7 +50,10 @@ describe("a record that states the VAT", () => {
   });
 
   /** A typed 100 with no VAT on a 0% line, linked to a record that books `bookedVat`. */
-  async function zeroRateExpense(bookedVat: string | null) {
+  async function zeroRateExpense(
+    bookedVat: string | null,
+    source = "mydata_received",
+  ) {
     const expense = await seedExpense(dbHolder.current, orgId, {
       total: "100.00",
       subtotal: "100.00",
@@ -61,7 +64,7 @@ describe("a record that states the VAT", () => {
       orgId,
       countryCode: "GR",
       kind: "invoice",
-      source: "mydata_received",
+      source,
       externalRef: `VS-${counter}`,
       amount: "100.00",
       currency: "EUR",
@@ -91,4 +94,10 @@ describe("a record that states the VAT", () => {
       expect(await confirmNoVat(orgId, e.id)).toEqual({ kind: "confirmed" });
     },
   );
+
+  it("a record from another source stating VAT 0 hides nothing: still listed, and confirmable", async () => {
+    const e = await zeroRateExpense("0.00", "mailbox");
+    expect(await missingVat(e.id)).toBe(true);
+    expect(await confirmNoVat(orgId, e.id)).toEqual({ kind: "confirmed" });
+  });
 });
