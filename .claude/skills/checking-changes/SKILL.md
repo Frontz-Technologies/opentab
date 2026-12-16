@@ -24,11 +24,11 @@ node scripts/quality-gate.mjs
 
 ### Before VM QA
 
-Commit the candidate and fetch its PR base and remote head. Run the existing push checks before spending a VM run on that commit:
+Commit the candidate and fetch its PR base branch, `origin/<pr base branch>`. That branch is the PR's real target, also when the PR targets another branch in a stack. Run the existing push checks before spending a VM run on that commit:
 
-- Run the lint ceiling and web typecheck from the pre-push hook; include the database typecheck when `packages/` changed.
-- Run `node scripts/quality-gate.mjs --base "$push_base"`, with `push_base` set to the current remote head of the branch being pushed. For a new remote branch, use `git merge-base HEAD origin/main`, as the hook does.
-- Run `bash scripts/pr-size.sh "$pr_base"`, with `pr_base` set to the PR's actual base, including when it targets another branch in a stack.
+- Run the lint ceiling and web typecheck from the pre-push hook. When `packages/` changed, also run the database typecheck: `pnpm --filter @opentab/db exec tsc --noEmit`.
+- Run `node scripts/quality-gate.mjs --base "origin/<pr base branch>"`. This is the same base CI uses.
+- Run `bash scripts/pr-size.sh "origin/<pr base branch>"`, the same base as the quality gate. Use the explicit `origin/` ref. A bare branch name can be a stale local ref.
 
 Fix any failures before recording the SHA for the VM. The size script excludes migrations, tests and translations; use its counted total rather than GitHub's raw diff size.
 
