@@ -85,7 +85,7 @@ describe("sentryLogOptions.beforeSendLog", () => {
 });
 
 describe("sentryDataCollection", () => {
-  it("sets every key off (the type check requires every SDK key)", () => {
+  it("sets every key off, except source context lines at the SDK default", () => {
     expect(sentryLogOptions.dataCollection).toEqual({
       userInfo: false,
       cookies: false,
@@ -98,7 +98,7 @@ describe("sentryDataCollection", () => {
       databaseQueryData: false,
       queues: false,
       stackFrameVariables: false,
-      frameContextLines: 0,
+      frameContextLines: 5,
     });
   });
 });

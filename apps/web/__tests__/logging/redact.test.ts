@@ -101,3 +101,30 @@ describe("redactLocal", () => {
     expect(redactLocal({ Token: "t" })).toEqual({ Token: "[REDACTED]" });
   });
 });
+
+describe("event field", () => {
+  it("keeps a long hyphenated event name", () => {
+    const attributes = redactRemote("m", {
+      event: "billing.read-file-for-email-at-file",
+    }).attributes;
+    expect(attributes.event).toBe("billing.read-file-for-email-at-file");
+    expect(attributes.droppedKeys).toBeUndefined();
+  });
+
+  it("keeps a short dotted event name", () => {
+    const attributes = redactRemote("m", { event: "billing.sent" }).attributes;
+    expect(attributes.event).toBe("billing.sent");
+  });
+
+  it.each([
+    "Has Spaces",
+    "billing.123456789012",
+    "a".repeat(30),
+    `${"a".repeat(81)}.x`,
+    "billing/../x",
+  ])("drops the malformed event name %j", (event) => {
+    const attributes = redactRemote("m", { event }).attributes;
+    expect(attributes.event).toBeUndefined();
+    expect(String(attributes.droppedKeys).split(",")).toContain("event");
+  });
+});

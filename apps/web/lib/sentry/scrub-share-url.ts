@@ -4,8 +4,6 @@
 
 import { scrubSharePath } from "@/lib/share-paths";
 
-export const scrubShareUrl = scrubSharePath;
-
 interface ScrubbableEvent {
   request?: {
     url?: string;
@@ -25,7 +23,7 @@ interface ScrubbableEvent {
 export function scrubShareEventUrls<T extends ScrubbableEvent>(event: T): T {
   const request = event.request;
   if (request?.url) {
-    const scrubbed = scrubShareUrl(request.url);
+    const scrubbed = scrubSharePath(request.url);
     if (scrubbed !== request.url) {
       delete request.data;
       delete request.cookies;
@@ -38,12 +36,12 @@ export function scrubShareEventUrls<T extends ScrubbableEvent>(event: T): T {
     }
     request.url = scrubbed;
   }
-  if (event.transaction) event.transaction = scrubShareUrl(event.transaction);
+  if (event.transaction) event.transaction = scrubSharePath(event.transaction);
   for (const crumb of event.breadcrumbs ?? []) {
-    if (crumb.message) crumb.message = scrubShareUrl(crumb.message);
+    if (crumb.message) crumb.message = scrubSharePath(crumb.message);
     const url = crumb.data?.url;
     if (crumb.data && typeof url === "string") {
-      crumb.data.url = scrubShareUrl(url);
+      crumb.data.url = scrubSharePath(url);
     }
   }
   return event;

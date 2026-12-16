@@ -19,7 +19,8 @@ export const sentryDataCollection = {
   databaseQueryData: false,
   queues: false,
   stackFrameVariables: false,
-  frameContextLines: 0,
+  // Source code around a frame, not user data: the SDK default.
+  frameContextLines: 5,
 } satisfies Required<NonNullable<NodeOptions["dataCollection"]>>;
 
 /**

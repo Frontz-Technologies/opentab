@@ -53,7 +53,7 @@ export function defaultEvent(module: string, message: string): string {
   return `${module}.${slug || "log"}`;
 }
 
-type KeyKind = "id" | "token" | "text" | "num" | "list";
+type KeyKind = "id" | "token" | "text" | "num" | "list" | "slug";
 
 /**
  * Remote allow-list: the only keys that leave the process. Exact names, no
@@ -61,7 +61,7 @@ type KeyKind = "id" | "token" | "text" | "num" | "list";
  */
 export const REMOTE_KEYS: Record<string, KeyKind> = {
   module: "token",
-  event: "token",
+  event: "slug",
   errorCode: "token",
   traceId: "id",
   orgId: "id",
@@ -104,6 +104,14 @@ function passes(kind: KeyKind, value: unknown): boolean {
   }
   if (kind === "text") return typeof value === "string";
   // Key names reported by a first pass, so a second pass keeps them.
+  if (kind === "slug") {
+    return (
+      typeof value === "string" &&
+      value.length <= 80 &&
+      /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(value) &&
+      !/\d{6}|[a-z0-9]{24}/.test(value)
+    );
+  }
   if (kind === "list") {
     return (
       typeof value === "string" &&
