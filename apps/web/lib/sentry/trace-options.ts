@@ -15,7 +15,10 @@ import type { Breadcrumb, NodeOptions } from "@sentry/nextjs";
 export function hostOnlyBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   // Console output is free text: remote events carry only scrubbed fields.
   if (breadcrumb.category === "console") return null;
-  if (breadcrumb.category !== "http" || !breadcrumb.data) return breadcrumb;
+  // Edge runtimes report outgoing requests as `fetch`.
+  const outgoing =
+    breadcrumb.category === "http" || breadcrumb.category === "fetch";
+  if (!outgoing || !breadcrumb.data) return breadcrumb;
   const { url, ...rest } = breadcrumb.data;
   // Query, fragment, path and full-URL attributes (`url.query`, `http.query`...).
   for (const key of Object.keys(rest)) {

@@ -2,11 +2,9 @@
 // reports must never ship it, so the segment after /share/package/ is
 // replaced wherever Sentry records a URL.
 
-const SHARE_SEGMENT = /(\/share\/package\/)[^/?#\s]+/g;
+import { scrubSharePath } from "@/lib/share-paths";
 
-export function scrubShareUrl(url: string): string {
-  return url.replace(SHARE_SEGMENT, "$1[token]");
-}
+export const scrubShareUrl = scrubSharePath;
 
 interface ScrubbableEvent {
   request?: {

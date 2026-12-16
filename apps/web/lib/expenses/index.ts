@@ -41,5 +41,9 @@ export {
   removeFileFromExpense,
 } from "./expense-files";
 export type { AddFileResult } from "./expense-files";
-export { MAX_RECEIPT_BYTES, checkReceiptFile } from "./file-checks";
+export {
+  MAX_RECEIPT_BYTES,
+  RECEIPT_FILE_EXTENSIONS,
+  checkReceiptFile,
+} from "./file-checks";
 export { ensureCategoriesSeeded } from "./category-seed";

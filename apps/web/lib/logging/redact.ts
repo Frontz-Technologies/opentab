@@ -53,7 +53,7 @@ export function defaultEvent(module: string, message: string): string {
   return `${module}.${slug || "log"}`;
 }
 
-type KeyKind = "id" | "token" | "text" | "num";
+type KeyKind = "id" | "token" | "text" | "num" | "list";
 
 /**
  * Remote allow-list: the only keys that leave the process. Exact names, no
@@ -91,6 +91,7 @@ export const REMOTE_KEYS: Record<string, KeyKind> = {
   errorMessage: "text",
   error: "text",
   reason: "text",
+  droppedKeys: "list",
 };
 
 function isFiniteNumber(value: unknown): value is number {
@@ -102,6 +103,14 @@ function passes(kind: KeyKind, value: unknown): boolean {
     return isFiniteNumber(value) || typeof value === "boolean";
   }
   if (kind === "text") return typeof value === "string";
+  // Key names reported by a first pass, so a second pass keeps them.
+  if (kind === "list") {
+    return (
+      typeof value === "string" &&
+      /^[A-Za-z0-9_,]{1,420}$/.test(value) &&
+      scrubText(value, 500) === value
+    );
+  }
   if (isFiniteNumber(value)) return true;
   if (typeof value !== "string") return false;
   if (kind === "id") return /^(?=.*\D)[A-Za-z0-9_-]{6,64}$/.test(value);

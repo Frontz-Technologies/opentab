@@ -137,4 +137,15 @@ describe("hostOnlyBreadcrumb", () => {
     const crumb = { category: "ui.click", message: "ok" };
     expect(hostOnlyBreadcrumb(crumb)).toBe(crumb);
   });
+
+  it.each(["http", "fetch"])(
+    "keeps the origin only on %s breadcrumbs",
+    (category) => {
+      const out = hostOnlyBreadcrumb({
+        category,
+        data: { url: "https://api.example.com/v1/x?email=a@b.com" },
+      });
+      expect(out?.data).toEqual({ url: "https://api.example.com" });
+    },
+  );
 });

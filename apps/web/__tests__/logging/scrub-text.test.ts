@@ -16,6 +16,21 @@ const CASES: [string, string][] = [
   ["failed /tmp/uploads/receipt.jpeg here", "failed [file] here"],
   ["key abcdefghijklmnopqrstuvwxyz0123 used", "key [token] used"],
   ["retry 3 times", "retry 3 times"],
+  ["could not read Receipt-Maria.webp", "could not read [file]"],
+  ["no file Scan.gif", "no file [file]"],
+  ["mail jörg@müller.de failed", "mail [email] failed"],
+  [
+    "Failed query: select * from t where id = $1\nparams: 42,jane",
+    "Failed query: select * from t where id = $1",
+  ],
+  ["bad insert params: jane,42", "bad insert"],
+  [
+    "cannot open '/uploads/John Smith tax return.pdf' now",
+    "cannot open [file] now",
+  ],
+  ['cannot open "John Smith tax return.pdf" now', "cannot open [file] now"],
+  ["it isn't ready, can't go", "it isn't ready, can't go"],
+  ["key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY used", "key [token] used"],
 ];
 
 describe("scrubText", () => {

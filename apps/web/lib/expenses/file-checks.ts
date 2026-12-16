@@ -6,6 +6,9 @@ export type ReceiptCheck =
   | { ok: true; mime: string; ext: string }
   | { ok: false; code: "empty" | "tooLarge" | "type" };
 
+/** Extensions of the receipt types `sniffReceiptType` accepts. */
+export const RECEIPT_FILE_EXTENSIONS = ["pdf", "jpg", "png", "webp"] as const;
+
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
   signature.every((byte, i) => bytes[offset + i] === byte);
 

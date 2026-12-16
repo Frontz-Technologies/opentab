@@ -37,9 +37,6 @@ import { sentryTraceOptions } from "./lib/sentry/trace-options";
 
 const log = createLogger("worker");
 
-// Refuse to start on a bad outbound setting, before any job can run.
-for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
-
 async function registerRepeatables(
   backupEnabled: boolean,
   backupOnly: boolean,
@@ -147,6 +144,9 @@ async function main() {
       beforeSend,
     });
   }
+  // Refuse to start on a bad outbound setting, before any job can run. After
+  // the SDK init, so these lines can reach the remote sinks.
+  for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
   log.info("worker starting", {
     redisUrl: process.env.REDIS_URL ? "set" : "MISSING",
   });

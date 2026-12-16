@@ -1,4 +1,4 @@
-import type { Log } from "@sentry/nextjs";
+import type { Log, NodeOptions } from "@sentry/nextjs";
 import { redactRemote } from "@/lib/logging";
 
 /**
@@ -6,7 +6,22 @@ import { redactRemote } from "@/lib/logging";
  * whatever the caller of `Sentry.logger` passed. SDK `sentry.*` attributes
  * stay, except template parameters. A throw drops the log.
  */
-export const sentryLogOptions: { beforeSendLog: (log: Log) => Log | null } = {
+export const sentryLogOptions: {
+  beforeSendLog: (log: Log) => Log | null;
+  dataCollection: NonNullable<NodeOptions["dataCollection"]>;
+} = {
+  // Remote events carry only allow-listed fields: no SDK-collected request
+  // data (URL query, headers, cookies, bodies), client address or DB values.
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: false,
+    httpBodies: [],
+    urlQueryParams: false,
+    databaseQueryData: false,
+    stackFrameVariables: false,
+    queues: false,
+  },
   beforeSendLog: (log) => {
     try {
       const attributes = log.attributes ?? {};
