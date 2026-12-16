@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   countryIntegrationCredentials,
@@ -34,8 +35,22 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("../../lib/jobs/queues", () => q);
 
-const { reconcileMydataSchedulers } =
+const { reconcileMydataSchedulers, activeMydataCredential } =
   await import("../../lib/jobs/mydata-schedulers");
+
+describe("activeMydataCredential", () => {
+  const dialect = new PgDialect();
+
+  it("keeps the org filter for an empty org id", () => {
+    const { params } = dialect.sqlToQuery(activeMydataCredential("")!);
+    expect(params).toEqual(["", "mydata", true]);
+  });
+
+  it("has no org filter when no org is named", () => {
+    const { params } = dialect.sqlToQuery(activeMydataCredential()!);
+    expect(params).toEqual(["mydata", true]);
+  });
+});
 
 describe("reconcileMydataSchedulers", () => {
   let teardown: () => Promise<void>;

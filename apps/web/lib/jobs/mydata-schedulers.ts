@@ -12,9 +12,9 @@ import {
 const log = createLogger("job:mydata-schedulers");
 
 // Active myDATA credential condition, scoped by orgId when an org is named.
-function activeMydataCredential(orgId?: string): SQL | undefined {
+export function activeMydataCredential(orgId?: string): SQL | undefined {
   const { orgId: orgIdColumn, kind, isActive } = countryIntegrationCredentials;
-  return orgId
+  return orgId !== undefined
     ? and(eq(orgIdColumn, orgId), eq(kind, "mydata"), eq(isActive, true))
     : and(eq(kind, "mydata"), eq(isActive, true));
 }

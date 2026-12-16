@@ -362,8 +362,8 @@ describe("pingRedis", () => {
     await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS - 500 - 1);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await assertion;
     expect(settled).toBe(true);
+    await assertion;
     expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
   });
 
