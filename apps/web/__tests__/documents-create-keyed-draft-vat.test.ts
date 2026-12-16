@@ -257,4 +257,48 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       ).toHaveLength(0);
     },
   );
+
+  it("closes the named possible_duplicate card when the keyed draft's VAT disagrees, leaving one open card", async () => {
+    const org = await seedOrg(dbHolder.current, "keyed-vat-close");
+    const doc = await seedDoc({ bookedVat: "30.00" }, org);
+    const draft = await seedExpense(dbHolder.current, org, {
+      importIdempotencyKey: `doc:${doc.id}`,
+      currencyCode: "EUR",
+      supplierInvoiceNumber: "ZZZ99",
+    });
+    const [named] = await dbHolder.current
+      .insert(documentFlags)
+      .values({
+        orgId: org,
+        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+        inboundDocumentId: doc.id,
+        expenseId: draft.id,
+        detailJson: {},
+      })
+      .returning();
+
+    const result = await createExpenseFromSourceRecord(org, doc.id, {
+      closeFlagId: named.id,
+    });
+
+    expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    const open = flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({
+      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      expenseId: draft.id,
+    });
+    expect(flags.find((f) => f.id === named.id)?.status).toBe(
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    );
+    const rows = await dbHolder.current
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(eq(expenses.orgId, org));
+    expect(rows).toHaveLength(1);
+  });
 });

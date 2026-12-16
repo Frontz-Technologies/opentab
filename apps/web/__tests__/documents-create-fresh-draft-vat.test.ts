@@ -181,4 +181,73 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .where(eq(documentFlags.orgId, org));
     expect(flags).toHaveLength(0);
   });
+
+  it("closes the named possible_duplicate card when the fresh draft's VAT cannot match, leaving one open card", async () => {
+    const org = await seedOrg(dbHolder.current, "fresh-vat-close");
+    const doc = await seedDoc({ bookedVat: "30.00" }, org);
+    const [named] = await dbHolder.current
+      .insert(documentFlags)
+      .values({
+        orgId: org,
+        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+        inboundDocumentId: doc.id,
+        detailJson: {},
+      })
+      .returning();
+
+    const result = await createExpenseFromSourceRecord(org, doc.id, {
+      closeFlagId: named.id,
+    });
+
+    expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    const open = flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN);
+    expect(open).toHaveLength(1);
+    expect(open[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(flags.find((f) => f.id === named.id)?.status).toBe(
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    );
+    const rows = await dbHolder.current
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(eq(expenses.orgId, org));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("keeps the named card open when the amount_mismatch card was already handled", async () => {
+    const org = await seedOrg(dbHolder.current, "fresh-vat-handled");
+    const doc = await seedDoc({ bookedVat: "30.00" }, org);
+    const [named] = await dbHolder.current
+      .insert(documentFlags)
+      .values({
+        orgId: org,
+        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+        inboundDocumentId: doc.id,
+        detailJson: {},
+      })
+      .returning();
+    await dbHolder.current.insert(documentFlags).values({
+      orgId: org,
+      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      inboundDocumentId: doc.id,
+      detailJson: {},
+      status: DOCUMENT_FLAG_STATUS.DISMISSED,
+    });
+
+    const result = await createExpenseFromSourceRecord(org, doc.id, {
+      closeFlagId: named.id,
+    });
+
+    expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    const open = flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN);
+    expect(open).toHaveLength(1);
+    expect(open[0].id).toBe(named.id);
+  });
 });
