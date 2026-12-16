@@ -93,48 +93,48 @@ describe("source amounts keep a credit note's sign on every card", () => {
   it.each(CARD_KINDS)(
     "%s: a credit note shows a minus, an invoice does not",
     async (flagKind) => {
-      const credit = await flagged(flagKind, "credit_note", "14.31", "5.10");
-      expect(credit.amount).toBe("-14.31");
-      expect(credit.flagDetail?.documentAmount).toBe("-14.31");
-      expect(credit.flagDetail?.documentVat).toBe("-5.10");
+      const credit = await flagged(flagKind, "credit_note", "37.50", "7.25");
+      expect(credit.amount).toBe("-37.50");
+      expect(credit.flagDetail?.documentAmount).toBe("-37.50");
+      expect(credit.flagDetail?.documentVat).toBe("-7.25");
 
-      const invoice = await flagged(flagKind, "invoice", "11.40", "1.10");
-      expect(invoice.amount).toBe("11.40");
-      expect(invoice.flagDetail?.documentAmount).toBe("11.40");
-      expect(invoice.flagDetail?.documentVat).toBe("1.10");
+      const invoice = await flagged(flagKind, "invoice", "22.80", "3.60");
+      expect(invoice.amount).toBe("22.80");
+      expect(invoice.flagDetail?.documentAmount).toBe("22.80");
+      expect(invoice.flagDetail?.documentVat).toBe("3.60");
     },
   );
 
   it("never doubles a minus the source or the expense already has", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
-      total: "-14.31",
-      taxAmount: "-5.10",
+      total: "-37.50",
+      taxAmount: "-7.25",
     });
     const row = await flagged(
       "amount_mismatch",
       "credit_note",
-      "-11.40",
-      "-5.10",
+      "-22.80",
+      "-7.25",
       expense.id,
     );
-    expect(row.flagDetail?.documentAmount).toBe("-11.40");
-    expect(row.flagDetail?.documentVat).toBe("-5.10");
-    expect(row.flagDetail?.canonicalAmount).toBe("-14.31");
-    expect(row.amount).toBe("-14.31");
+    expect(row.flagDetail?.documentAmount).toBe("-22.80");
+    expect(row.flagDetail?.documentVat).toBe("-7.25");
+    expect(row.flagDetail?.canonicalAmount).toBe("-37.50");
+    expect(row.amount).toBe("-37.50");
   });
 
   it("Inbox and Documents rows of a credit note show the minus", async () => {
-    const credit = await seedRecord("credit_note", "5.10");
-    const invoice = await seedRecord("invoice", "5.10");
+    const credit = await seedRecord("credit_note", "7.25");
+    const invoice = await seedRecord("invoice", "7.25");
     const inbox = await describeExceptions(orgId, await listInbox(orgId));
     const inboxAmount = (id: string) =>
       inbox.find((r) => r.inboundDocumentId === id)?.amount;
-    expect(inboxAmount(credit.id)).toBe("-5.10");
-    expect(inboxAmount(invoice.id)).toBe("5.10");
+    expect(inboxAmount(credit.id)).toBe("-7.25");
+    expect(inboxAmount(invoice.id)).toBe("7.25");
 
     const docs = await listDocuments(orgId, { limit: 100 });
     const docAmount = (id: string) => docs.find((r) => r.id === id)?.amount;
-    expect(docAmount(credit.id)).toBe("-5.10");
-    expect(docAmount(invoice.id)).toBe("5.10");
+    expect(docAmount(credit.id)).toBe("-7.25");
+    expect(docAmount(invoice.id)).toBe("7.25");
   });
 });

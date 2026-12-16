@@ -308,11 +308,11 @@ function withSourceSign(
   detail: FlagDetail | null,
   recordKind: string | null | undefined,
 ) {
-  if (!detail || recordKind !== SOURCE_RECORD_KIND.CREDIT_NOTE) return detail;
+  if (!detail) return detail;
   return {
     ...detail,
-    documentAmount: signedAmount(recordKind, detail.documentAmount),
-    documentVat: signedAmount(recordKind, detail.documentVat),
+    documentAmount: signedAmount(recordKind ?? null, detail.documentAmount),
+    documentVat: signedAmount(recordKind ?? null, detail.documentVat),
   };
 }
 

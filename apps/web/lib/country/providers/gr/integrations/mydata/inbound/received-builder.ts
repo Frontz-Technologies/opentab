@@ -208,7 +208,6 @@ export async function buildReceivedExpense(
 
   // A supplier credit note is an expense with negative amounts.
   const isCredit = row.kind === "credit_note";
-  const signed = (amount: string) => (isCredit ? `-${amount}` : amount);
   const prepared = isCredit ? negatePreparedExpense(positive) : positive;
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
@@ -234,9 +233,7 @@ export async function buildReceivedExpense(
       await raiseAmountMismatch(tx, orgId, {
         expenseId: expense.id,
         inboundDocumentId: row.id,
-        documentAmount: signed(
-          row.amount ?? invoice.invoiceSummary.totalGrossValue,
-        ),
+        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
         canonicalAmount: expense.total,
         documentVat: row.bookedVat,
         canonicalVat: expense.taxAmount,
