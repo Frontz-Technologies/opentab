@@ -7,7 +7,7 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { recordActivityInTx } from "@/lib/activities/record";
+import { recordActivityInTx } from "@/lib/activities";
 import {
   ACTIVITY_TYPE,
   ENTITY_TYPE,

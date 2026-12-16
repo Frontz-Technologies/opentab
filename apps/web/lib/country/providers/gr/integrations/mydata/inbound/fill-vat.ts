@@ -54,13 +54,8 @@ function prepareFill(row: InboundDocument): PreparedVatFill | null {
     total: prepared.total,
     taxAmount: prepared.taxAmount,
     replacement: prepared,
-    apply: async (tx, row, expenseId, options) => {
-      const expense = await lockExpenseWithMissingVat(
-        tx,
-        row.orgId,
-        expenseId,
-        options?.allowEdited,
-      );
+    apply: async (tx, row, expenseId) => {
+      const expense = await lockExpenseWithMissingVat(tx, row.orgId, expenseId);
       if (!expense) return false;
       if (
         row.currency &&
@@ -79,15 +74,10 @@ function prepareFill(row: InboundDocument): PreparedVatFill | null {
   };
 }
 
-const fill = async (
-  tx: Tx,
-  row: InboundDocument,
-  expenseId: string,
-  options?: { allowEdited?: boolean },
-) => {
+const fill = async (tx: Tx, row: InboundDocument, expenseId: string) => {
   const prepared = prepareFill(row);
   if (!prepared) return;
-  await prepared.apply(tx, row, expenseId, options);
+  await prepared.apply(tx, row, expenseId);
 };
 
 /**
