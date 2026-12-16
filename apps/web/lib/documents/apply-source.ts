@@ -32,6 +32,39 @@ export interface OverwriteContext {
   expected?: SourceChange;
 }
 
+/** The audit row's payload: the expense as it was (with its lines) and as it is now. */
+function replacedPayload(
+  doc: { id: string },
+  before: {
+    subtotal: string;
+    taxAmount: string;
+    total: string;
+    usesInclusiveTax: boolean;
+  },
+  after: { subtotal: string; taxAmount: string; total: string },
+  oldLines: (typeof expenseItems.$inferSelect)[],
+): ExpenseLinesReplacedPayload {
+  return {
+    inboundDocumentId: doc.id,
+    oldSubtotal: before.subtotal,
+    oldVat: before.taxAmount,
+    oldTotal: before.total,
+    oldUsesInclusiveTax: before.usesInclusiveTax,
+    newSubtotal: after.subtotal,
+    newVat: after.taxAmount,
+    newTotal: after.total,
+    oldLines: oldLines.map((i) => ({
+      name: i.name,
+      description: i.description,
+      quantity: i.quantity,
+      unitPrice: i.unitPrice,
+      taxRate: i.taxRate,
+      taxAmount: i.taxAmount,
+      lineTotal: i.lineTotal,
+    })),
+  };
+}
+
 type Outcome = Exclude<ResolveFlagResult["kind"], "dismissed" | "created">;
 
 /**
@@ -150,32 +183,13 @@ export async function overwriteWithSourceLines(
         .from(expenses)
         .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
       if (!after || !bookedVatAgrees(doc, after)) return fail("unsupported");
-      const payload: ExpenseLinesReplacedPayload = {
-        inboundDocumentId: doc.id,
-        oldSubtotal: expense.subtotal,
-        oldVat: expense.taxAmount,
-        oldTotal: expense.total,
-        oldUsesInclusiveTax: expense.usesInclusiveTax,
-        newSubtotal: after.subtotal,
-        newVat: after.taxAmount,
-        newTotal: after.total,
-        oldLines: oldLines.map((i) => ({
-          name: i.name,
-          description: i.description,
-          quantity: i.quantity,
-          unitPrice: i.unitPrice,
-          taxRate: i.taxRate,
-          taxAmount: i.taxAmount,
-          lineTotal: i.lineTotal,
-        })),
-      };
       await recordActivityInTx(tx, {
         orgId,
         entityType: ENTITY_TYPE.EXPENSE,
         entityId: expenseId,
         userId: context.userId ?? null,
         type: ACTIVITY_TYPE.EXPENSE_LINES_REPLACED,
-        payload,
+        payload: replacedPayload(doc, expense, after, oldLines),
       });
     })
     .catch((err: unknown) => {
