@@ -88,8 +88,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // The amounts the dialog shows are kept from the click: after the action a
+  // refresh drops `useSource`, and the closing dialog must not lose its values.
+  const [confirmValues, setConfirmValues] = useState<
+    SourceChange | undefined
+  >();
   const askConfirm = (kind: ConfirmKind) => {
     setConfirmKind(kind);
+    setConfirmValues(props.useSource?.shown);
     setConfirmOpen(true);
   };
 
@@ -230,10 +236,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       ) : null}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>{t(`action.${confirm}Title`)}</DialogTitle>
             <DialogDescription>
-              {t(`action.${confirm}Body`, { ...props.useSource?.shown })}
+              {t(`action.${confirm}Body`, { ...confirmValues })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -20,6 +20,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { fillOf, seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { expenseIssueCondition } from "@/lib/documents";
 
 /**
  * "Use myDATA values", the action: the record's lines replace the expense's in
@@ -240,6 +241,29 @@ describe("Use myDATA values: the action", () => {
     expect((rows[0].payload as { oldLines: unknown[] }).oldLines).toHaveLength(
       1,
     );
+  });
+
+  it("a reverse-charge expense replaced by the record (100, VAT 0) is not in the Missing VAT tab", async () => {
+    const s = await seed({
+      expense: { total: "124.00", subtotal: "100.00", taxAmount: "24.00" },
+      doc: { amount: "100.00", bookedVat: "0.00" },
+    });
+    expect(
+      await use(
+        s.flag.id,
+        confirm({ recordTotal: "100.00", recordVat: "0.00" }),
+        fillOf("100.00", "0.00"),
+      ),
+    ).toEqual({ kind: "resolved" });
+    const e = await expenseOf(s.expense.id);
+    expect([e.total, e.taxAmount]).toEqual(["100.00", "0.00"]);
+    const tab = await db()
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(
+        and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, "vat")),
+      );
+    expect(tab.map((r) => r.id)).not.toContain(s.expense.id);
   });
 
   it("writes a credit note negative, for a token with negative amounts", async () => {
