@@ -23,7 +23,7 @@ import {
 } from "./draft-expense";
 import { createFlag } from "./create-flag";
 import { ignoreStillUnmatched } from "./ignore-row";
-import { linkDocumentToInvoice } from "./link";
+import { linkSale } from "./link-sale";
 import { withOrgLock } from "./lock";
 import {
   findCanonicalMatch,
@@ -153,12 +153,25 @@ async function applyLink(
       );
       return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
     }
-  } else if (
-    !(await db.transaction((tx) =>
-      linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
-    ))
-  ) {
-    return null;
+  } else {
+    const linked = await linkSale(
+      orgId,
+      row,
+      target.id,
+      method,
+      // Only the exact-sale match carries it; a MARK link never reads it.
+      match.orgCountryCode ?? null,
+    );
+    if (linked === "lost") return null;
+    if (linked === "differs") {
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
+        target,
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
   }
   return {
     kind: "linked",

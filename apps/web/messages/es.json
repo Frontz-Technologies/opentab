@@ -1335,6 +1335,9 @@
       "sourceAmount": "Origen: {amount}",
       "noExpenseReverseCharge": "No se creó ningún gasto: el IVA de un documento con inversión del sujeto pasivo no se registra.",
       "reverseChargeVat": "El IVA de un documento con inversión del sujeto pasivo no se registra. Revisa el IVA de tu gasto.",
+      "vatLine": "IVA: el tuyo {yours}, origen {source}",
+      "noExpenseVat": "No se creó ningún gasto: la fuente indica IVA {source}.",
+      "noExpenseAmount": "No se creó ningún gasto: la fuente indica {amount}.",
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto."
