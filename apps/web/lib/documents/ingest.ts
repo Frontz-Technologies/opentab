@@ -32,7 +32,7 @@ import {
   type CanonicalMatch,
   type MatchTarget,
 } from "./match";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { purchaseSupplier } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
 import {
@@ -95,14 +95,9 @@ async function insertRow(
       kind: record.kind,
       source: record.source,
       externalRef: record.externalRef,
-      direction: record.direction,
-      sourceUid: record.sourceUid ?? null,
-      bareNumber: record.bareNumber ?? null,
-      withheldAmount: record.withheldAmount ?? null,
-      counterpartyTaxId: record.counterpartyTaxId
-        ? normalizeTaxId(record.counterpartyTaxId, org.countryCode)
-        : null,
-      counterpartyName: record.counterpartyName ?? null,
+      // The identity's bareNumber is the source's own, so it comes after the number columns.
+      ...numberColumnsOf(record.documentNumber),
+      ...storedIdentityOf(record, org.countryCode),
       amount: record.amount,
       sourceGrossAmount: record.sourceGrossAmount ?? null,
       selfAssessedVat: record.selfAssessedVat ?? null,
@@ -110,10 +105,6 @@ async function insertRow(
       reviewReason: record.reviewReason ?? null,
       currency: record.currency?.toUpperCase() ?? null,
       issueDate: record.issueDate,
-      documentNumber: record.documentNumber ?? null,
-      documentNumberNormalized: record.documentNumber
-        ? normalizeDocumentNumber(record.documentNumber)
-        : null,
       rawPayloadJson: record.rawPayload ?? null,
       fetchedAt: new Date(),
       ...(ignoreReason

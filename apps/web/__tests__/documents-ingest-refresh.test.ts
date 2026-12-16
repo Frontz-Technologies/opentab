@@ -5,6 +5,7 @@ import {
   documentFlags,
   expenses,
   inboundDocuments,
+  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -610,5 +611,46 @@ describe("ingest of a myDATA record read again", () => {
     expect((await row(first.inboundDocumentId)).sourceGrossAmount).toBe(
       "10.00",
     );
+  });
+
+  it("keeps the stored tax ID of an organisation without a country when the record is read again", async () => {
+    const noCountryOrg = await seedOrg(dbHolder.current, "refresh-no-country");
+    await dbHolder.current
+      .update(organisations)
+      .set({ countryCode: null })
+      .where(eq(organisations.id, noCountryOrg));
+    const linkedExpense = await seedExpense(dbHolder.current, noCountryOrg, {
+      total: "124.00",
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      supplierInvoiceNumber: "NC-LINKED",
+      contactVatNumber: "EL123456789",
+    });
+
+    for (const [ref, number, linked] of [
+      ["NC-UNLINKED", "NC-UNLINKED", false],
+      ["NC-LINKED", "NC-LINKED", true],
+    ] as const) {
+      const record = sourceRecord({
+        source: "mydata_received",
+        externalRef: ref,
+        amount: "124.00",
+        documentNumber: number,
+        counterpartyTaxId: "EL123456789",
+      });
+      const first = await ingestSourceRecord(noCountryOrg, record, {
+        manualOnly: true,
+      });
+      const before = await row(first.inboundDocumentId);
+      expect(before.counterpartyTaxId).toBe("EL123456789");
+      expect(before.matchedExpenseId === linkedExpense.id).toBe(linked);
+
+      await refreshStoredRow(noCountryOrg, first.inboundDocumentId, record, {
+        manualOnly: true,
+      });
+      const after = await row(first.inboundDocumentId);
+      expect(after.counterpartyTaxId).toBe("EL123456789");
+      expect(after.updatedAt).toEqual(before.updatedAt);
+    }
   });
 });

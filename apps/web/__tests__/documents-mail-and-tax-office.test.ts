@@ -48,6 +48,8 @@ vi.mock("@/lib/fx", () => ({
 import {
   completeSourceRecord,
   ingestSourceRecord,
+  READ_STATE,
+  saveIncompleteReading,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/documents";
@@ -151,5 +153,42 @@ describe("the same bill from the tax office and by mail", () => {
     expect(tax).toMatchObject({ kind: "linked", expenseId: rows[0].id });
     expect(attachments).toHaveLength(1);
     expect(attachments[0].fileHash).toBe(sha);
+  });
+
+  it("an incomplete reading stores the same number columns as a complete one", async () => {
+    const completeOrg = await seedOrg(db(), "number-complete");
+    const { id: completeId } = await stageAndRead(completeOrg);
+
+    const incompleteOrg = await seedOrg(db(), "number-incomplete");
+    const staged = await stageSourceFile(incompleteOrg, {
+      buffer,
+      name: "bill.pdf",
+      mimeType: "application/pdf",
+      externalRef: `mail-1#${sha}`,
+      mailDate: "2026-03-11",
+    });
+    if (staged.kind !== "staged") throw new Error("expected staged");
+    const saved = await saveIncompleteReading(
+      incompleteOrg,
+      staged.inboundDocumentId,
+      { documentNumber: "TPY 0012" },
+      [READ_STATE.PENDING],
+    );
+    expect(saved).toBe(true);
+
+    const numbers = async (id: string) => {
+      const [r] = await db()
+        .select({
+          documentNumber: inboundDocuments.documentNumber,
+          documentNumberNormalized: inboundDocuments.documentNumberNormalized,
+          bareNumber: inboundDocuments.bareNumber,
+        })
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id));
+      return r;
+    };
+    const complete = await numbers(completeId);
+    expect(complete.bareNumber).toBe("TPY 0012");
+    expect(await numbers(staged.inboundDocumentId)).toEqual(complete);
   });
 });

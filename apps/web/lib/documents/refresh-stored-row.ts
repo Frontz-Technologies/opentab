@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
   inboundDocuments,
-  INBOUND_DOCUMENT_DIRECTION,
+  organisations,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
@@ -12,7 +12,7 @@ import {
 import { db } from "@/lib/db";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { withOrgLock } from "./lock";
-import { normalizeTaxId } from "./normalize-number";
+import { storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 
 const MYDATA_SOURCES: string[] = [
@@ -54,32 +54,11 @@ const isUnlinked = (row: InboundDocument) =>
   !row.matchedInvoiceId &&
   !row.matchedCreditNoteId;
 
-/**
- * The identity columns of the new read. The counterparty is refreshed for a
- * purchase only: an older reader stored the business itself there for a
- * transmitted purchase; a sale's counterparty was always the client.
- */
-function identityOf(row: InboundDocument, record: RefreshRecord) {
-  const base = {
-    sourceUid: record.sourceUid ?? null,
-    bareNumber: record.bareNumber ?? null,
-    direction: record.direction,
-  };
-  if (record.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) return base;
-  return {
-    ...base,
-    counterpartyName: record.counterpartyName ?? null,
-    counterpartyTaxId: record.counterpartyTaxId
-      ? normalizeTaxId(record.counterpartyTaxId, row.countryCode)
-      : null,
-  };
-}
-
 /** Whether the new read changes a source column (figures or identity). */
 function sourceDiffers(
   row: InboundDocument,
   record: RefreshRecord,
-  identity: ReturnType<typeof identityOf>,
+  identity: ReturnType<typeof storedIdentityOf>,
 ) {
   return (
     !sameMoney(row.sourceGrossAmount, record.sourceGrossAmount ?? null) ||
@@ -89,9 +68,8 @@ function sourceDiffers(
     row.sourceUid !== identity.sourceUid ||
     row.bareNumber !== identity.bareNumber ||
     row.direction !== identity.direction ||
-    ("counterpartyName" in identity &&
-      (row.counterpartyName !== identity.counterpartyName ||
-        row.counterpartyTaxId !== identity.counterpartyTaxId))
+    row.counterpartyName !== identity.counterpartyName ||
+    row.counterpartyTaxId !== identity.counterpartyTaxId
   );
 }
 
@@ -99,13 +77,17 @@ function sourceDiffers(
  * What a new read changes on a stored row, or null when nothing. `settle` is
  * true when the amount or the review reason changed on an unlinked row.
  */
-function changesOf(row: InboundDocument, record: RefreshRecord) {
+function changesOf(
+  row: InboundDocument,
+  record: RefreshRecord,
+  orgCountry: string | null,
+) {
   const unlinked = isUnlinked(row);
   const reason = record.reviewReason ?? null;
   const settle =
     unlinked &&
     (!sameMoney(row.amount, record.amount) || row.reviewReason !== reason);
-  const identity = identityOf(row, record);
+  const identity = storedIdentityOf(record, orgCountry);
   const sourceChanged = sourceDiffers(row, record, identity);
   if (!settle && !sourceChanged) return null;
   return {
@@ -114,7 +96,6 @@ function changesOf(row: InboundDocument, record: RefreshRecord) {
       sourceGrossAmount: record.sourceGrossAmount ?? null,
       selfAssessedVat: record.selfAssessedVat ?? null,
       bookedVat: record.bookedVat ?? null,
-      withheldAmount: record.withheldAmount ?? null,
       ...identity,
       ...(unlinked ? { amount: record.amount, reviewReason: reason } : {}),
     },
@@ -150,7 +131,11 @@ export async function refreshStoredRowLocked(
       .where(own)
       .for("update");
     if (!row || row.status === INBOUND_DOCUMENT_STATUS.IGNORED) return null;
-    const changes = changesOf(row, record);
+    const [org] = await tx
+      .select({ countryCode: organisations.countryCode })
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    const changes = changesOf(row, record, org?.countryCode ?? null);
     if (!changes) return null;
     const [updated] = await tx
       .update(inboundDocuments)
