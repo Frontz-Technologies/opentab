@@ -46,9 +46,6 @@ export type ApplyResult =
 const targetKey = (t: Target) =>
   t.type === "pending" ? `pending:${t.index}` : `${t.type}:${t.id}`;
 
-const isFailure = (r: string | WriteFailure): r is WriteFailure =>
-  typeof r !== "string";
-
 /** Runs `work` in one transaction; a failure or a null rolls everything back. */
 async function writeInTx(
   work: (tx: Tx) => Promise<string | WriteFailure | null>,
@@ -147,7 +144,7 @@ async function insertAndLinkWaiting(
     );
   if (!waiting) return null;
   const id = await doc.insert(tx, key);
-  if (isFailure(id)) return id;
+  if (typeof id !== "string") return id;
   const linked =
     (await claimRow(tx, orgId, waitingId)) &&
     (await linkDocumentToExpense(
@@ -160,6 +157,32 @@ async function insertAndLinkWaiting(
   return linked ? id : null;
 }
 
+/** The expense an earlier call made under this key, if any. */
+async function findReplay(orgId: string, key: string): Promise<string | null> {
+  const [found] = await db
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(
+      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+    );
+  return found?.id ?? null;
+}
+
+/** A person's link target must be one that was offered, and still exist. */
+async function targetOffered(
+  orgId: string,
+  target: Target,
+  expect: Decision | undefined,
+): Promise<boolean> {
+  if (
+    expect?.kind === "review" &&
+    !expect.candidates.some((c) => targetKey(c) === targetKey(target))
+  ) {
+    return false;
+  }
+  return targetExists(orgId, target);
+}
+
 async function applyLocked(
   orgId: string,
   doc: ReconciledDoc,
@@ -168,16 +191,8 @@ async function applyLocked(
   const { expect, resolve, idempotencyKey } = options;
 
   if (resolve?.kind !== "link") {
-    const [replayed] = await db
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(
-        and(
-          eq(expenses.orgId, orgId),
-          eq(expenses.importIdempotencyKey, idempotencyKey),
-        ),
-      );
-    if (replayed) return { kind: "created", id: replayed.id, replayed: true };
+    const replayed = await findReplay(orgId, idempotencyKey);
+    if (replayed) return { kind: "created", id: replayed, replayed: true };
   }
 
   let now: Decision | undefined;
@@ -196,53 +211,58 @@ async function applyLocked(
     decision:
       now ?? (await reconcileDocument(orgId, doc.identity, options.reconcile)),
   });
-  const failed = async (
-    failure: WriteFailure,
+  /** Null: the row or expense was gone. A failure rolled the write back. */
+  const finish = async (
+    written: string | WriteFailure | null,
+    kind: "created" | "linked",
     candidates: Target[],
-  ): Promise<ApplyResult> =>
-    failure.failed === "lost"
-      ? changed()
-      : {
-          kind: "review",
-          decision: {
-            kind: "review",
-            reason: "values_differ",
-            candidates,
-            differences: [],
-          },
-        };
+  ): Promise<ApplyResult> => {
+    if (typeof written === "string") return { kind, id: written };
+    if (written === null || written.failed === "lost") return changed();
+    return {
+      kind: "review",
+      decision: {
+        kind: "review",
+        reason: "values_differ",
+        candidates,
+        differences: [],
+      },
+    };
+  };
 
   if (choice.kind === "new") {
-    const id = await writeInTx((tx) => doc.insert(tx, idempotencyKey));
-    if (id === null) return changed();
-    return isFailure(id) ? failed(id, []) : { kind: "created", id };
+    return finish(
+      await writeInTx((tx) => doc.insert(tx, idempotencyKey)),
+      "created",
+      [],
+    );
   }
 
   const { target } = choice;
   if (target.type !== "expense" && target.type !== "source") {
     throw new Error(`A ${target.type} target is not written here`);
   }
-  if (resolve) {
-    const offered =
-      expect?.kind !== "review" ||
-      expect.candidates.some((c) => targetKey(c) === targetKey(target));
-    if (!offered || !(await targetExists(orgId, target))) return changed();
+  if (resolve && !(await targetOffered(orgId, target, expect))) {
+    return changed();
   }
-
   if (target.type === "source") {
-    const id = await writeInTx((tx) =>
-      insertAndLinkWaiting(tx, orgId, doc, idempotencyKey, target.id),
+    return finish(
+      await writeInTx((tx) =>
+        insertAndLinkWaiting(tx, orgId, doc, idempotencyKey, target.id),
+      ),
+      "created",
+      [target],
     );
-    if (id === null) return changed();
-    return isFailure(id) ? failed(id, [target]) : { kind: "created", id };
   }
-  const id = await writeInTx((tx) =>
-    doc.link
-      ? doc.link(tx, target.id)
-      : fillExpense(tx, orgId, target.id, options.fill),
+  return finish(
+    await writeInTx((tx) =>
+      doc.link
+        ? doc.link(tx, target.id)
+        : fillExpense(tx, orgId, target.id, options.fill),
+    ),
+    "linked",
+    [target],
   );
-  if (id === null) return changed();
-  return isFailure(id) ? failed(id, [target]) : { kind: "linked", id };
 }
 
 /**
