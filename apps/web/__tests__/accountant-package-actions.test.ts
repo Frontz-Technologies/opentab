@@ -128,10 +128,12 @@ describe("startBuild", () => {
       createdBy: org.userId,
       status: "building",
     });
-    expect(enqueueMock).toHaveBeenCalledWith("build-accountant-package", {
-      orgId: org.orgId,
-      packageId: rows[0].id,
-    });
+    // The package id is the job id, so a retry after a lost reply adds nothing.
+    expect(enqueueMock).toHaveBeenCalledWith(
+      "build-accountant-package",
+      { orgId: org.orgId, packageId: rows[0].id },
+      { jobId: rows[0].id },
+    );
   });
 
   it("starts no second build while one is running", async () => {

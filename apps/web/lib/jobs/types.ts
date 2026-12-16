@@ -12,6 +12,7 @@ export const QUEUE = {
   PROCESS_SOURCE_RECORD: "process-source-record",
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
   MAILBOX_POLL: "mailbox-poll",
+  MYDATA_RECONCILE: "mydata-reconcile",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -34,6 +35,7 @@ export interface JobPayloadMap {
   [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboundDocumentId: string };
   [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;
   [QUEUE.MAILBOX_POLL]: { orgId: string };
+  [QUEUE.MYDATA_RECONCILE]: Record<string, never>;
 }
 
 // "continue" is the follow-up of a run that stopped at its page cap.
