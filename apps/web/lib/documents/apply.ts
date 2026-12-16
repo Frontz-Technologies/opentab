@@ -7,6 +7,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
+import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { withOrgLock } from "./lock";
@@ -190,7 +191,8 @@ async function applyLocked(
 ): Promise<ApplyResult> {
   const { expect, resolve, idempotencyKey } = options;
 
-  if (resolve?.kind !== "link") {
+  // A link to an expense is a person's choice to attach, not a retry.
+  if (!(resolve?.kind === "link" && resolve.target.type === "expense")) {
     const replayed = await findReplay(orgId, idempotencyKey);
     if (replayed) return { kind: "created", id: replayed, replayed: true };
   }
@@ -253,6 +255,9 @@ async function applyLocked(
       "created",
       [target],
     );
+  }
+  if (!doc.link && options.fill?.categoryId) {
+    await assertExpenseCategoryInOrg(db, options.fill.categoryId, orgId);
   }
   return finish(
     await writeInTx((tx) =>

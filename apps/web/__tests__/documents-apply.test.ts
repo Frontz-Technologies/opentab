@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
+  expenseCategories,
   expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
@@ -36,7 +37,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
-import { identityFromFields } from "@/lib/documents";
+import { identityFromFields, type Tx } from "@/lib/documents";
 import {
   applyReconciled,
   type ApplyOptions,
@@ -173,7 +174,15 @@ describe("applyReconciled", () => {
     hook: "insert" | "link",
     failed: WriteFailure["failed"],
   ): ReconciledDoc {
-    return { ...base, [hook]: async () => ({ failed }) };
+    // Write first, so a rollback is visible: the failure must undo the write.
+    return {
+      ...base,
+      [hook]: async (tx: Tx, arg: string) => {
+        if (hook === "insert") await base.insert(tx, arg);
+        else await tx.update(expenses).set({ description: "Touched" });
+        return { failed };
+      },
+    };
   }
 
   const newOrg = () => seedOrg(db(), `apply-${(counter += 1)}-${randomUUID()}`);
@@ -294,6 +303,9 @@ describe("applyReconciled", () => {
     expect(res.kind).toBe("created");
     expect(await expenseRows(org)).toHaveLength(2);
     expect(spy).not.toHaveBeenCalled();
+    // Control: without `resolve` the same spy does see the engine decide.
+    await apply(await newOrg(), await makeDoc(org), {});
+    expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
   });
 
@@ -397,6 +409,62 @@ describe("applyReconciled", () => {
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
   });
 
+  it("refuses a fill category of another organisation", async () => {
+    const org = await newOrg();
+    const other = await newOrg();
+    const [cat] = await db()
+      .insert(expenseCategories)
+      .values({
+        orgId: other,
+        groupCode: "other",
+        code: "other",
+        name: "Other",
+      })
+      .returning();
+    const e1 = await seedExpense(db(), org);
+    await expect(
+      apply(org, await makeDoc(org), {
+        resolve: { kind: "link", target: { type: "expense", id: e1.id } },
+        fill: { categoryId: cat.id },
+      }),
+    ).rejects.toThrow();
+    expect((await expenseRows(org))[0].categoryId).toBeNull();
+  });
+
+  it("throws for an invoice target", async () => {
+    const org = await newOrg();
+    await expect(
+      apply(org, await makeDoc(org), {
+        resolve: {
+          kind: "link",
+          target: { type: "invoice", id: randomUUID() },
+        },
+      }),
+    ).rejects.toThrow(/invoice/);
+  });
+
+  it("a retried link to a waiting record replays", async () => {
+    const org = await newOrg();
+    const w = await seedWaiting(org);
+    const K = key();
+    const options = {
+      idempotencyKey: K,
+      resolve: {
+        kind: "link" as const,
+        target: { type: "source" as const, id: w.id },
+      },
+    };
+    const first = await apply(org, await makeDoc(org), options);
+    const again = await apply(org, await makeDoc(org), options);
+    expect(first.kind).toBe("created");
+    expect(again).toMatchObject({
+      kind: "created",
+      id: first.id,
+      replayed: true,
+    });
+    expect(await expenseRows(org)).toHaveLength(1);
+  });
+
   it("a lost insert is changed and leaves nothing", async () => {
     const org = await newOrg();
     const res = await apply(
@@ -417,6 +485,7 @@ describe("applyReconciled", () => {
       { resolve: { kind: "link", target: { type: "expense", id: e1.id } } },
     );
     expect(res.kind).toBe("review");
+    expect((await expenseRows(org))[0].description).not.toBe("Touched");
     expect(res.decision).toMatchObject({
       reason: "values_differ",
       candidates: [{ type: "expense", id: e1.id }],
