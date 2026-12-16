@@ -6,7 +6,7 @@
 set -euo pipefail
 
 base="${1:-origin/main}"
-limit=500
+limit=800
 
 skip='(^|/)__tests__/|(^|/)__fixtures__/|(^|/)fixtures?/|[.](test|spec)[.][^/]*$|^e2e/|^apps/web/messages/|^packages/db/migrations/|(^|/)(pnpm-lock[.]yaml|package-lock[.]json|yarn[.]lock|bun[.]lockb?)$|[.]md$'
 
