@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
 // Docs and agent skills must not point at files or pnpm scripts that don't
@@ -73,28 +74,21 @@ function mdFiles(): string[] {
       files.push(`.claude/skills/${e}/SKILL.md`);
     }
   }
-  files.push(...folderGuides(""));
+  files.push(...folderGuides());
   return files;
 }
 
-// Folder guides: every nested AGENTS.md, so the paths they name can't rot.
-// The root one is already listed; worktrees and dependencies are skipped.
-function folderGuides(rel: string): string[] {
-  const out: string[] = [];
-  for (const e of fs.readdirSync(path.join(root, rel), {
-    withFileTypes: true,
-  })) {
-    const child = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) {
-      if (/^(node_modules|\.git|\.turbo|\.research|\.next.*)$/.test(e.name))
-        continue;
-      if (child === ".claude/worktrees") continue;
-      out.push(...folderGuides(child));
-    } else if (rel && e.name === "AGENTS.md") {
-      out.push(child);
-    }
-  }
-  return out;
+// Folder guides: every nested AGENTS.md tracked by git, so the paths they name
+// can't rot. The root one is already listed; worktrees are skipped.
+function folderGuides(): string[] {
+  return execFileSync("git", ["ls-files", "*AGENTS.md"], {
+    cwd: root,
+    encoding: "utf-8",
+  })
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((p) => p && path.posix.basename(p) === "AGENTS.md")
+    .filter((p) => p.includes("/") && !p.startsWith(".claude/worktrees/"));
 }
 
 function cleanCandidate(raw: string): string | null {
@@ -127,14 +121,20 @@ function codeSpans(text: string): string[] {
 // tree, returns the missing references. Links resolve against the file's own
 // folder only. In folder guides, inline file names (`name.ext`) resolve against
 // the guide's folder (bare names), or the guide's folder, apps/web and the root.
+// `@/` maps to apps/web/.
 function checkGuideRefs(relPath: string, text: string): string[] {
   const dir = path.dirname(path.join(root, relPath));
   const nested = relPath.endsWith("/AGENTS.md");
   const prose = text.replace(/```[\s\S]*?```/g, "");
   const missing: string[] = [];
 
-  for (const m of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
-    const raw = m[1];
+  const linkTargets = [
+    ...[
+      ...prose.matchAll(/\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g),
+    ].map((m) => m[1]),
+    ...[...prose.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm)].map((m) => m[1]),
+  ];
+  for (const raw of linkTargets) {
     const target = raw.replace(/#.*$/, "");
     if (!target || /^(https?:|mailto:)/.test(target)) continue;
     if (/[<>*{}$]/.test(target)) continue;
@@ -148,7 +148,7 @@ function checkGuideRefs(relPath: string, text: string): string[] {
     if (
       nested &&
       !IGNORED.has(raw) &&
-      /^[\w@./()-]+\.(ts|tsx|mjs|md|json)$/.test(raw)
+      /^[\w@./()-]+\.(ts|tsx|mjs|js|md|json|sh|yml|yaml|sql)$/.test(raw)
     ) {
       let ok: boolean;
       if (raw.startsWith("@/")) {
@@ -240,6 +240,42 @@ describe("docs and skills references", () => {
     ).toEqual([]);
   });
 
+  it("AC-7 control: a missing guide-relative path fails", () => {
+    const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
+    expect(checkGuideRefs(rel, "`tools/nope.ts`")).toHaveLength(1);
+    expect(checkGuideRefs(rel, "`lib/nope/missing.ts`")).toHaveLength(1);
+  });
+
+  it("links with parentheses resolve", () => {
+    const rel = "apps/web/lib/country/providers/AGENTS.md";
+    expect(
+      checkGuideRefs(
+        rel,
+        "[x](../../../app/(app)/settings/integrations/AGENTS.md)",
+      ),
+    ).toEqual([]);
+    expect(
+      checkGuideRefs(rel, "[x](../../../app/(app)/settings/nope/AGENTS.md)"),
+    ).toHaveLength(1);
+  });
+
+  it("titled and reference links are checked", () => {
+    expect(
+      checkGuideRefs("e2e/AGENTS.md", '[x](nope.md "title")'),
+    ).toHaveLength(1);
+    expect(checkGuideRefs("e2e/AGENTS.md", '[x](AGENTS.md "title")')).toEqual(
+      [],
+    );
+    expect(checkGuideRefs("e2e/AGENTS.md", "[x]: nope.md")).toHaveLength(1);
+    expect(checkGuideRefs("e2e/AGENTS.md", "[x]: AGENTS.md")).toEqual([]);
+  });
+
+  it("more file extensions are checked in guides", () => {
+    const rel = "apps/web/lib/tool-catalogue/AGENTS.md";
+    expect(checkGuideRefs(rel, "`scripts/nope.sh`")).toHaveLength(1);
+    expect(checkGuideRefs(rel, "`nope.yml`")).toHaveLength(1);
+  });
+
   it("AC-8: the root guide lists every folder guide", () => {
     const text = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
     const line = text
@@ -249,7 +285,7 @@ describe("docs and skills references", () => {
     const listed = [...(line as string).matchAll(/`([^`]+)`/g)]
       .map((m) => m[1])
       .filter((span) => span.endsWith("/"));
-    const expected = folderGuides("")
+    const expected = folderGuides()
       .map((g) => path.posix.dirname(g) + "/")
       .sort();
     expect(listed.sort()).toEqual(expected);
