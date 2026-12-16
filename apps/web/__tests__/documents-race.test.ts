@@ -167,7 +167,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     expect((await waiting).kind).toBe("created");
   }, 30_000);
 
-  it("AC-5: a nested lock for the same organisation does not wait for itself", async () => {
+  it("a nested lock for the same organisation does not wait for itself", async () => {
     const orgId = await newOrg();
 
     const t0 = Date.now();

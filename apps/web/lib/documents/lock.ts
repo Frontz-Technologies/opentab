@@ -88,7 +88,11 @@ export async function withOrgLock<T>(
       await tx`select pg_advisory_xact_lock(hashtextextended(${"documents:" + orgId}::text, 0))`;
       started = true;
       mine.active = true;
-      return heldLock.run(mine, fn);
+      try {
+        return await heldLock.run(mine, fn);
+      } finally {
+        mine.active = false;
+      }
     });
   } catch (error) {
     if (!started && isTimeout(error)) throw new OrgLockTimeoutError();

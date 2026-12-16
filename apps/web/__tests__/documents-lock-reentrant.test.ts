@@ -60,6 +60,25 @@ describe("withOrgLock re-entrancy", () => {
     expect(begin).toHaveBeenCalledTimes(2);
   });
 
+  it("takes its own lock for a call that starts while the outer call commits", async () => {
+    begin.mockImplementationOnce(async (cb) => {
+      const result = await cb(vi.fn(async () => []));
+      await new Promise((res) => setTimeout(res, 20));
+      return result;
+    });
+
+    let escaped: Promise<string> | undefined;
+
+    await withOrgLock("org-a", async () => {
+      escaped = new Promise((r) => setTimeout(r, 5)).then(() =>
+        withOrgLock("org-a", async () => "late"),
+      );
+    });
+
+    expect(await escaped).toBe("late");
+    expect(begin).toHaveBeenCalledTimes(2);
+  });
+
   it("propagates a callback error and clears the stored lock", async () => {
     const failure = new Error("ingest failed");
 
