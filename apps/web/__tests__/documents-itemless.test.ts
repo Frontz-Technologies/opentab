@@ -6,7 +6,7 @@ import {
   fillOf,
   seedOrg,
   sourceRecord,
-  useSourceValues,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -83,7 +83,7 @@ describe("to-do fixes on an expense without line items", () => {
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
     expect(
-      await useSourceValues(
+      await resolveWithShownAmounts(
         dbHolder.current,
         orgId,
         outcome.flagIds[0],

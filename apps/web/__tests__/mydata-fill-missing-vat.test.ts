@@ -12,7 +12,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
-import { seedOrg, useSourceValues } from "./helpers/documents-fixtures";
+import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -264,7 +264,12 @@ describe("filling in the VAT of an expense that a mail made", () => {
         .where(eq(documentFlags.orgId, orgId));
       expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
 
-      const out = await useSourceValues(db(), orgId, flag.id, fillMissingVat);
+      const out = await resolveWithShownAmounts(
+        db(),
+        orgId,
+        flag.id,
+        fillMissingVat,
+      );
       const { expense: e, items } = await expense(orgId);
       // The user confirmed the record, so its 24% lines replace the entered 13%.
       expect(out).toEqual({ kind: "resolved" });

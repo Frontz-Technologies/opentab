@@ -20,7 +20,7 @@ import {
 import {
   seedExpense,
   seedOrg,
-  useSourceValues,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -222,9 +222,9 @@ describe("use the source total on a transmitted purchase", () => {
     expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
-    expect(await useSourceValues(db(), orgId, flag.id, fillMissingVat)).toEqual(
-      { kind: "resolved" },
-    );
+    expect(
+      await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
+    ).toEqual({ kind: "resolved" });
     const [e] = await expenseRows();
     expect(e.total).toBe("100.00");
   });
@@ -251,7 +251,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       .where(eq(inboundDocuments.orgId, orgId));
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
-    await useSourceValues(db(), orgId, flag.id, fillMissingVat);
+    await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat);
     return (await expenseRows())[0];
   };
 
@@ -319,9 +319,9 @@ describe("a purchase that needs a person is never turned into amounts", () => {
       .returning();
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
-    expect(await useSourceValues(db(), orgId, flag.id, fillMissingVat)).toEqual(
-      { kind: "unsupported" },
-    );
+    expect(
+      await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
+    ).toEqual({ kind: "unsupported" });
     expect((await expenseRows())[0].total).toBe("120.00");
   });
 });

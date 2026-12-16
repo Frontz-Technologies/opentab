@@ -18,7 +18,7 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedOrg, useSourceValues } from "./helpers/documents-fixtures";
+import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -243,9 +243,9 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     expect((await expenseRows())[0].total).toBe("-1010.00");
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
-    expect(await useSourceValues(db(), orgId, flag.id, fillMissingVat)).toEqual(
-      { kind: "resolved" },
-    );
+    expect(
+      await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
+    ).toEqual({ kind: "resolved" });
     const [e] = await expenseRows();
     expect([e.total, e.taxAmount]).toEqual(["-1000.00", "-193.55"]);
     expect((await flagRows())[0].status).not.toBe(flag.status);

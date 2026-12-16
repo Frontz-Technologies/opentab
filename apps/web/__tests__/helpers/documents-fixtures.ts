@@ -97,7 +97,7 @@ export async function seedExpense(
  * "Use myDATA values" as the confirm card sends it: the amounts the card shows
  * for the flag, or the expense's own when the card would hide the button.
  */
-export async function useSourceValues(
+export async function resolveWithShownAmounts(
   db: TestDb,
   orgId: string,
   flagId: string,

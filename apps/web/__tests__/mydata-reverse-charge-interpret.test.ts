@@ -20,7 +20,7 @@ import {
 import {
   seedExpense,
   seedOrg,
-  useSourceValues,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -608,7 +608,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } =
       await import("../lib/country/providers/gr/integrations/mydata/inbound/fill-vat");
-    return useSourceValues(db(), orgId, flagId, fillMissingVat);
+    return resolveWithShownAmounts(db(), orgId, flagId, fillMissingVat);
   };
 
   it("replaces a typed 100 with 19.35 VAT by the record's 100 with no VAT", async () => {

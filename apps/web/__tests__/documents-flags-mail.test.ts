@@ -16,7 +16,7 @@ import {
   seedExpense,
   seedOrg,
   sourceRecord,
-  useSourceValues,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -131,7 +131,7 @@ describe("flags on a mail file", () => {
       .where(eq(documentFlags.id, flagId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
 
-    expect(await useSourceValues(db(), orgId, flagId)).toEqual({
+    expect(await resolveWithShownAmounts(db(), orgId, flagId)).toEqual({
       kind: "unsupported",
     });
     const [after] = await db()
@@ -150,7 +150,7 @@ describe("flags on a mail file", () => {
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
     expect(
-      await useSourceValues(
+      await resolveWithShownAmounts(
         db(),
         orgId,
         out.flagIds[0],

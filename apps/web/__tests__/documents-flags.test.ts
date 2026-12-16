@@ -15,7 +15,7 @@ import {
   seedExpense,
   seedOrg,
   sourceRecord,
-  useSourceValues,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -104,7 +104,7 @@ describe("document flags", () => {
   it("use_source applies the source total, links the row and resolves", async () => {
     const { expense, outcome, flagId } = await mismatch(orgId, "F2");
 
-    const result = await useSourceValues(
+    const result = await resolveWithShownAmounts(
       dbHolder.current,
       orgId,
       flagId,
@@ -231,7 +231,9 @@ describe("document flags", () => {
   it("use_source is unsupported when the source currency differs", async () => {
     const { expense, flagId } = await mismatch(orgId, "F6", "USD");
 
-    expect(await useSourceValues(dbHolder.current, orgId, flagId)).toEqual({
+    expect(
+      await resolveWithShownAmounts(dbHolder.current, orgId, flagId),
+    ).toEqual({
       kind: "unsupported",
     });
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
@@ -329,7 +331,7 @@ describe("document flags", () => {
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
 
-    await useSourceValues(
+    await resolveWithShownAmounts(
       dbHolder.current,
       orgId,
       outcome.flagIds[0],
@@ -374,7 +376,11 @@ describe("document flags", () => {
       .where(eq(documentFlags.id, outcome.flagIds[0]));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
 
-    const result = await useSourceValues(dbHolder.current, orgId, flag.id);
+    const result = await resolveWithShownAmounts(
+      dbHolder.current,
+      orgId,
+      flag.id,
+    );
 
     expect(result).toEqual({ kind: "unsupported" });
     const [after] = await dbHolder.current

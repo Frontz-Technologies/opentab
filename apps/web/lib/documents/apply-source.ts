@@ -24,6 +24,11 @@ import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 
 const toCents = (v: string) => Math.round(Number(v) * 100);
 const sameAmount = (a: string, b: string) => toCents(a) === toCents(b);
+const sameAmounts = (
+  total: string,
+  vat: string,
+  now: { total: string; taxAmount: string },
+) => sameAmount(total, now.total) && sameAmount(vat, now.taxAmount);
 
 /** Who chose it, and what they were shown (see `sourceChangeSchema`). */
 export interface OverwriteContext {
@@ -117,12 +122,7 @@ export async function overwriteWithSourceLines(
       }
       const expense = await lockExpense(tx, orgId, expenseId);
       if (!expense) return fail("unsupported");
-      if (
-        !(
-          sameAmount(expected.expenseTotal, expense.total) &&
-          sameAmount(expected.expenseVat, expense.taxAmount)
-        )
-      ) {
+      if (!sameAmounts(expected.expenseTotal, expected.expenseVat, expense)) {
         return fail("changed");
       }
       const overwrite = prepareSourceOverwrite({
@@ -133,12 +133,7 @@ export async function overwriteWithSourceLines(
         fill: afterLink?.prepare?.(doc) ?? null,
       });
       if (!overwrite) return fail("unsupported");
-      if (
-        !(
-          sameAmount(expected.recordTotal, overwrite.total) &&
-          sameAmount(expected.recordVat, overwrite.taxAmount)
-        )
-      ) {
+      if (!sameAmounts(expected.recordTotal, expected.recordVat, overwrite)) {
         return fail("changed");
       }
       if (
