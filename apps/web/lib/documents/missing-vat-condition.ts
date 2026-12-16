@@ -13,8 +13,8 @@ import { vatStatedBySource } from "./vat-stated";
 
 /**
  * The one missing-VAT rule, as a condition on `expenses`: the expense has
- * items, every item is at a zero rate, the supplier is domestic (an unknown
- * country counts as domestic, as in `isDomesticSupplier`), nobody confirmed
+ * items, every item is at a zero rate, the supplier is domestic (equal country
+ * codes, compared lowercased; an unknown country counts as domestic), nobody confirmed
  * "no VAT", and no linked myDATA record states VAT 0 (`vatStatedBySource`).
  * The to-do list, the Expenses tab with its count and "confirm no VAT" all use
  * it, so they cannot disagree. Combine it with the org scope yourself.
