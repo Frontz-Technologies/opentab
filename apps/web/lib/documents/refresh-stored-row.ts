@@ -105,7 +105,7 @@ export async function refreshStoredRowLocked(
     if (!changes) return null;
     const [updated] = await tx
       .update(inboundDocuments)
-      .set(changes.set)
+      .set({ ...changes.set, updatedAt: new Date() })
       .where(own)
       .returning();
     if (!changes.settle) return null;

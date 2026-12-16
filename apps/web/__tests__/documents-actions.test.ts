@@ -159,6 +159,28 @@ describe("documents page actions", () => {
     expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
+  it("keepMine refuses a source_review card and leaves it open", async () => {
+    const { flag, doc } = await seedMismatch();
+    await dbHolder.current
+      .update(documentFlags)
+      .set({ kind: "source_review", expenseId: null })
+      .where(eq(documentFlags.id, flag.id));
+    expect(await keepMine(flag.id)).toMatchObject({
+      success: false,
+      error: "unsupported",
+    });
+    const [still] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    const [row] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, doc.id));
+    expect(row.status).not.toBe(3);
+  });
+
   it("an accountant sending a malformed token gets forbidden, not invalid", async () => {
     const { flag } = await seedMismatch();
     asRole("accountant");

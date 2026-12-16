@@ -505,6 +505,43 @@ describe("ingest of a myDATA record read again", () => {
     expect(await repairable()).toContain(first.inboundDocumentId);
   });
 
+  it("sets updated_at when a refresh writes and leaves the row alone when nothing changed", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_received",
+        externalRef: "REF-UPD",
+        amount: "100.00",
+        sourceGrossAmount: "100.00",
+      }),
+      { manualOnly: true },
+    );
+    const old = new Date("2020-01-01T00:00:00Z");
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ updatedAt: old })
+      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+    const same = {
+      source: "mydata_received" as const,
+      amount: "100.00",
+      sourceGrossAmount: "100.00",
+    };
+    await refreshStoredRow(orgId, first.inboundDocumentId, same, {
+      manualOnly: true,
+    });
+    expect((await row(first.inboundDocumentId)).updatedAt).toEqual(old);
+
+    await refreshStoredRow(
+      orgId,
+      first.inboundDocumentId,
+      { ...same, bookedVat: "24.00" },
+      { manualOnly: true },
+    );
+    expect(
+      (await row(first.inboundDocumentId)).updatedAt.getTime(),
+    ).toBeGreaterThan(old.getTime());
+  });
+
   it("skips an ignored row", async () => {
     const first = await ingestSourceRecord(
       orgId,

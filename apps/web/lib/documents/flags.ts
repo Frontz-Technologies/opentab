@@ -230,6 +230,11 @@ export async function resolveFlag(
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink);
 
+  // A review card allows only "Mark as done" (`dismiss`).
+  if (action === "keep" && flag.kind === DOCUMENT_FLAG_KIND.SOURCE_REVIEW) {
+    return { kind: "unsupported" };
+  }
+
   const status =
     action === "dismiss"
       ? DOCUMENT_FLAG_STATUS.DISMISSED
