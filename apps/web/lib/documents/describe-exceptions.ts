@@ -4,6 +4,7 @@ import {
   inboundDocuments,
   invoices,
   INBOUND_DOCUMENT_SOURCE,
+  type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -90,6 +91,37 @@ function blockedBy(
     return "currency";
   }
   return null;
+}
+
+/** The card's test for "Use myDATA values", over rows already loaded. */
+function sourceChecker(
+  expenseById: Map<string, Expense>,
+  docById: Map<string, InboundDocument>,
+  suppliers: Map<string, unknown>,
+  filling: Set<string>,
+  afterLink?: AfterLink,
+) {
+  return (row: ExceptionRow, needsPerson: boolean) => {
+    const doc = row.inboundDocumentId
+      ? docById.get(row.inboundDocumentId)
+      : undefined;
+    if (row.flagKind !== "amount_mismatch" || !doc) return false;
+    const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
+    const proposal = prepareSourceOverwrite({
+      fromTaxOffice:
+        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+        suppliers.has(doc.id),
+      amount: doc.amount,
+      currency: doc.currency,
+      needsPerson,
+      expense: expense ?? null,
+      fill:
+        expense && filling.has(expense.id)
+          ? (afterLink?.prepare?.(doc) ?? null)
+          : null,
+    });
+    return !!proposal && bookedVatAgrees(doc, proposal);
+  };
 }
 
 /**
@@ -202,27 +234,13 @@ export async function describeExceptions(
   const filling = afterLink?.prepare
     ? await expensesTakingFill(db, orgId, [...expenseById.keys()])
     : new Set<string>();
-  const canUseSource = (row: ExceptionRow, needsPerson: boolean) => {
-    const doc = row.inboundDocumentId
-      ? docById.get(row.inboundDocumentId)
-      : undefined;
-    if (row.flagKind !== "amount_mismatch" || !doc) return false;
-    const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
-    const proposal = prepareSourceOverwrite({
-      fromTaxOffice:
-        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-        suppliers.has(doc.id),
-      amount: doc.amount,
-      currency: doc.currency,
-      needsPerson,
-      expense: expense ?? null,
-      fill:
-        expense && filling.has(expense.id)
-          ? (afterLink?.prepare?.(doc) ?? null)
-          : null,
-    });
-    return !!proposal && bookedVatAgrees(doc, proposal);
-  };
+  const canUseSource = sourceChecker(
+    expenseById,
+    docById,
+    suppliers,
+    filling,
+    afterLink,
+  );
 
   return rows.map((row) =>
     withDetails(row, byExpense, byInvoice, byDoc, {
