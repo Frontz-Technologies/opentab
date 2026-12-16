@@ -35,7 +35,10 @@ function reduceUrlsAndIps(text: string): string {
   let out = text.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi, (match) => {
     const trail = match.match(/[.,;:)]+$/)?.[0] ?? "";
     const body = trail ? match.slice(0, -trail.length) : match;
-    // The WHATWG parser decides what is user info, host and port.
+    // An "@" anywhere (user info, or a query value) drops the whole URL:
+    // parsers can disagree on where the host starts. Otherwise the WHATWG
+    // parser gives protocol and host.
+    if (body.includes("@")) return `[url]${trail}`;
     try {
       const url = new URL(body);
       return url.host
