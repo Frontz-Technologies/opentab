@@ -1,9 +1,9 @@
 // Reads one myDATA record once, by its document rule: what the document cost,
 // the VAT the buyer accounts for on its own, and whether a person must look at
 // it. `readAmounts` fills the stored amount columns of the source row from
-// here. In this step the expense builder, "Use myDATA values", the missing-VAT
-// fill and the cards still call `interpretPurchase` on the stored payload; the
-// next step moves those gates to the stored columns.
+// here, and the gates (match, link, draft, "Use myDATA values", the missing-VAT
+// fill and the cards) read those columns. Only the expense builder still calls
+// `interpretPurchase` on the payload, for the lines of a purchase.
 
 import { SOURCE_REVIEW_REASON, type SourceReviewReason } from "@/lib/documents";
 import { purchaseVatRule } from "./document-policy";

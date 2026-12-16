@@ -303,6 +303,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
         amount: "124.00",
         currency: "EUR",
         issueDate: `${year}-03-10`,
+        reviewReason: "supplier_vat_charged",
         rawPayloadJson: invoice(mark(1), { type: "14.2", lines: WITH_VAT }),
         fetchedAt: new Date(),
       })
@@ -340,6 +341,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
         amount: "124.00",
         currency: "EUR",
         issueDate: `${year}-03-10`,
+        reviewReason: "supplier_vat_charged",
         rawPayloadJson: invoice(mark(1), { type: "14.2", lines: WITH_VAT }),
         fetchedAt: new Date(),
       })
@@ -347,7 +349,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     const { createExpenseFromSourceRecord } = await import("@/lib/documents");
     expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
-      reason: "reverse_charge_vat",
+      reason: "source_review",
     });
     expect(await expenseRows()).toHaveLength(0);
   });
@@ -370,7 +372,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
-      kind: "amount_mismatch",
+      kind: "source_review",
       expenseId: mine.id,
     });
     expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
@@ -428,7 +430,7 @@ describe("AC-4: VAT only where the law supports it", () => {
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
-      kind: "amount_mismatch",
+      kind: "source_review",
       expenseId: null,
     });
     expect(await failed()).toEqual([]);

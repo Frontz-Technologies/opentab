@@ -65,11 +65,16 @@ export interface SourceChange {
 export function prepareSourceOverwrite(input: {
   doc: Pick<
     InboundDocument,
-    "source" | "kind" | "amount" | "currency" | "bookedVat" | "matchedExpenseId"
+    | "source"
+    | "kind"
+    | "amount"
+    | "currency"
+    | "bookedVat"
+    | "matchedExpenseId"
+    | "reviewReason"
   >;
   /** The record is a purchase the user received (a transmitted one). */
   isPurchase: boolean;
-  needsPerson: boolean;
   expense: { id: string; total: string; currencyCode: string } | null;
   /** What a fill of the record would write. */
   fill: PreparedVatFill | null;
@@ -85,7 +90,7 @@ export function prepareSourceOverwrite(input: {
         input.isPurchase,
       amount: doc.amount,
       currency: doc.currency,
-      needsPerson: input.needsPerson,
+      needsPerson: doc.reviewReason !== null,
       expenseCurrency: expense.currencyCode,
     })
   ) {

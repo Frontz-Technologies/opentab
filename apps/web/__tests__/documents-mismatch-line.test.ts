@@ -8,7 +8,8 @@ vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn(),
 }));
 
-const { mismatchLine } = await import("@/app/(app)/documents/todo-list");
+const { mismatchLine, showsMismatchLine } =
+  await import("@/app/(app)/documents/todo-list");
 
 const t = ((key: string, vars?: Record<string, string>) =>
   vars ? `${key} ${Object.values(vars).join("|")}` : key) as Parameters<
@@ -16,7 +17,7 @@ const t = ((key: string, vars?: Record<string, string>) =>
 >[0];
 const row = {
   expenseId: "e1",
-  needsPerson: false,
+  reviewReason: null,
   currency: null,
   reason: "amounts",
 } as Parameters<typeof mismatchLine>[1];
@@ -66,7 +67,7 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     ({
       expenseId: null,
       invoiceId: null,
-      needsPerson: false,
+      reviewReason: null,
       currency: null,
       documentCurrency: null,
       reason,
@@ -105,33 +106,33 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     ).toBe("");
   });
 
-  it("keeps the reverse-charge copy for a record a person must decide", () => {
-    expect(
-      mismatchLine(
-        t,
-        withReason("reverse_charge_vat", { expenseId: "e1" }),
-        detail({}),
-        undefined,
-      ),
-    ).toBe("todo.reverseChargeVat");
-  });
-
-  it("says no expense was made for a reverse charge without one", () => {
-    expect(
-      mismatchLine(
-        t,
-        withReason("no_expense_reverse_charge", { needsPerson: true }),
-        detail({}),
-        undefined,
-      ),
-    ).toBe("todo.noExpenseReverseCharge");
-  });
+  it.each([
+    "supplier_vat_charged",
+    "base_differs",
+    "totals_differ",
+    "gross_differs",
+    "extra_charges",
+  ])(
+    "says the stored review reason %s, with or without an expense",
+    (reason) => {
+      for (const over of [{ expenseId: "e1" }, { expenseId: null }]) {
+        expect(
+          mismatchLine(
+            t,
+            withReason(reason, { ...over, reviewReason: reason }),
+            detail({}),
+            undefined,
+          ),
+        ).toBe(`todo.review.${reason}`);
+      }
+    },
+  );
 });
 
 describe("mismatchLine labels each amount with its own currency", () => {
   const mixedRow = {
     expenseId: "e1",
-    needsPerson: false,
+    reviewReason: null,
     currency: "EUR",
     documentCurrency: "USD",
     reason: "amounts",
@@ -167,5 +168,19 @@ describe("mismatchLine for an issued record with no owner", () => {
         undefined,
       ),
     ).toBe("");
+  });
+});
+
+describe("showsMismatchLine", () => {
+  it("is true for every group that prints a mismatch line, source_review included", () => {
+    for (const key of ["amount_mismatch", "source_review", "number_conflict"]) {
+      expect(showsMismatchLine(key)).toBe(true);
+    }
+  });
+
+  it("is false for the other groups", () => {
+    for (const key of ["unmatched", "cancelled_in_source", "other"]) {
+      expect(showsMismatchLine(key)).toBe(false);
+    }
   });
 });

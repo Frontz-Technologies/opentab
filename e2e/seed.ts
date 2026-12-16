@@ -61,9 +61,9 @@ export const SEEDED = {
   receivedRecord: `REC-${tag}`,
   creditNote: `CRN-${tag}`,
   issuedRecord: `ISS-${tag}`,
-  /** A reverse-charge document that carries VAT: flagged, no expense. */
+  /** A record that needs review (supplier VAT charged): its own flag, no expense. */
   reverseCharge: `RCV-${tag}`,
-  /** The same kind of document, matched to an expense of the user: use-source must not be offered. */
+  /** A reverse charge whose calculation line has another base than the cost lines (base_differs), next to an expense of the user: a candidate only, never linked. */
   reverseChargeMatched: `RCM-${tag}`,
   /** A reconciled reverse-charge purchase against a typed expense of 124 with 24 VAT: "Use myDATA values" writes 100, tax 0. */
   reconciled: `RCR-${tag}`,
@@ -141,18 +141,20 @@ export async function seedDocuments(email: string): Promise<void> {
         expenseId?: string;
         counterparty?: string;
         bookedVat?: string;
+        reviewReason?: string;
         payload?: object;
       },
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
           external_ref, document_number, counterparty_name, amount, currency,
-          issue_date, status, matched_expense_id, booked_vat, raw_payload_json)
+          issue_date, status, matched_expense_id, booked_vat, review_reason,
+          raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
           ${fields.source ?? "mydata_received"}, ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
           '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
-          ${fields.bookedVat ?? null},
+          ${fields.bookedVat ?? null}, ${fields.reviewReason ?? null},
           ${fields.payload ? sql.json(fields.payload) : null})
         RETURNING id`;
       return row.id;
@@ -272,6 +274,7 @@ export async function seedDocuments(email: string): Promise<void> {
     });
     const rcDoc = await source(SEEDED.reverseCharge, {
       amount: "124.00",
+      reviewReason: "supplier_vat_charged",
       source: "mydata_transmitted",
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
@@ -297,7 +300,7 @@ export async function seedDocuments(email: string): Promise<void> {
     });
     await sql`
       INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
-      VALUES (${orgId}, 'amount_mismatch', ${rcDoc},
+      VALUES (${orgId}, 'source_review', ${rcDoc},
         ${sql.json({ documentAmount: "124.00", canonicalAmount: null })})`;
     const rcExpense = await expense(
       "7",
@@ -305,8 +308,11 @@ export async function seedDocuments(email: string): Promise<void> {
       "120.00",
       "0.00",
     );
+    // A real base_differs record: the cost line (base 100) and the line of the
+    // buyer's own VAT calculation (base 80) do not carry the same base.
     const rcMatchedDoc = await source(`${SEEDED.reverseChargeMatched}-SRC`, {
-      amount: "124.00",
+      amount: "199.20",
+      reviewReason: "base_differs",
       source: "mydata_transmitted",
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
@@ -314,22 +320,38 @@ export async function seedDocuments(email: string): Promise<void> {
         invoiceDetails: [
           {
             netValue: "100.00",
-            vatAmount: "24.00",
+            vatAmount: "0.00",
+            vatCategory: "7",
+            expensesClassification: [
+              {
+                classificationType: "E3_102_001",
+                classificationCategory: "category2_1",
+              },
+            ],
+          },
+          {
+            netValue: "80.00",
+            vatAmount: "19.20",
             vatCategory: "1",
-            expensesClassification: [],
+            expensesClassification: [
+              {
+                classificationType: "E3_102_001",
+                classificationCategory: "category2_95",
+              },
+            ],
           },
         ],
         invoiceSummary: {
-          totalNetValue: "100.00",
-          totalVatAmount: "24.00",
+          totalNetValue: "180.00",
+          totalVatAmount: "19.20",
           totalWithheldAmount: "0.00",
-          totalGrossValue: "124.00",
+          totalGrossValue: "199.20",
         },
       },
     });
-    await flag("amount_mismatch", rcExpense, rcMatchedDoc, {
-      documentAmount: "124.00",
-      canonicalAmount: "120.00",
+    await flag("source_review", rcExpense, rcMatchedDoc, {
+      documentAmount: "199.20",
+      canonicalAmount: null,
     });
     const classified = (category: string) => [
       { classificationType: "E3_102_001", classificationCategory: category },
