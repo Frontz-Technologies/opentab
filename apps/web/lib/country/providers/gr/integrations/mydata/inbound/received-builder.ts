@@ -179,19 +179,8 @@ export async function buildReceivedExpense(
   row: InboundDocument,
   invoice: ParsedInvoice,
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
-  if (purchaseReading(row, invoice)?.reviewReason) {
-    // A purchase that does not reconcile: nothing is booked, a person decides.
-    const raised = await db.transaction((tx) =>
-      raiseAmountMismatch(tx, orgId, {
-        expenseId: null,
-        inboundDocumentId: row.id,
-        documentAmount: `${row.kind === "credit_note" ? "-" : ""}${row.amount ?? invoice.invoiceSummary.totalGrossValue}`,
-        canonicalAmount: null,
-        documentVat: row.bookedVat,
-      }),
-    );
-    return { flagIds: raised.created ? [raised.id] : [] };
-  }
+  // The gate flags a record with a review reason before anything is built.
+  if (row.reviewReason) throw new BuildError("needs_review");
   const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
