@@ -195,7 +195,10 @@ describe("open balance after credit notes", () => {
       .from(invoices)
       .where(eq(invoices.orgId, orgId));
     const overdue = (id: string) =>
-      isInvoiceOverdue(rows.find((r) => r.id === id)!, TODAY);
+      isInvoiceOverdue(
+        rows.find((r) => r.id === id)!,
+        TODAY,
+      );
     expect(overdue(credited.id)).toBe(false);
     expect(overdue(open.id)).toBe(true);
   });

@@ -706,7 +706,7 @@ async function pushSchema(pglite: PGlite) {
       "source_uid" varchar(100),
       "withheld_amount" numeric(12,2),
       "bare_number" varchar(100),
-      "direction" varchar(10) NOT NULL,
+      "direction" varchar(10) NOT NULL CONSTRAINT "inbound_document_direction_check" CHECK ("direction" IN ('purchase', 'sale')),
       "document_number" varchar(100),
       "document_number_normalized" varchar(100),
       "raw_payload_json" jsonb,

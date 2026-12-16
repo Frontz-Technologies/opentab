@@ -26,6 +26,7 @@ export {
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
+export { refreshStoredRow } from "./refresh-stored-row";
 export {
   linkDocumentToCreditNote,
   linkDocumentToExpense,
@@ -130,3 +131,4 @@ export type {
   SourceRecordInput,
   SourceReviewReason,
 } from "./types";
+export type { SourceChange } from "./source-overwrite";

@@ -6,10 +6,8 @@ const redisPingMock = vi.fn().mockResolvedValue("PONG");
 vi.mock("@/lib/db", () => ({
   db: { execute: (...args: unknown[]) => dbExecMock(...args) },
 }));
-vi.mock("@/lib/jobs/queues", () => ({
-  getRedisConnection: () => ({
-    ping: (...args: unknown[]) => redisPingMock(...args),
-  }),
+vi.mock("@/lib/jobs", () => ({
+  pingRedis: (...args: unknown[]) => redisPingMock(...args),
 }));
 
 import { GET } from "../../app/api/healthz/route";
@@ -36,5 +34,24 @@ describe("healthz route", () => {
     expect(res.status).toBe(503);
     const body = await res.json();
     expect(body.redis).toBe("fail");
+  });
+
+  it("starts the Redis check without waiting for the DB check", async () => {
+    redisPingMock.mockClear();
+    let resolveDb!: (value: unknown) => void;
+    dbExecMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDb = resolve;
+        }),
+    );
+
+    const pending = GET();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(redisPingMock).toHaveBeenCalled();
+
+    resolveDb([{ "?column?": 1 }]);
+    const res = await pending;
+    expect(res.status).toBe(200);
   });
 });

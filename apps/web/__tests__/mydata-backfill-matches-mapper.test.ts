@@ -171,7 +171,7 @@ describe("identity backfill agrees with the mapper", () => {
     const migration = readFileSync(
       join(
         __dirname,
-        "../../../packages/db/migrations/20261216172348_melted_shiver_man.sql",
+        "../../../packages/db/migrations/20261216214644_dapper_gabe_jones.sql",
       ),
       "utf8",
     );

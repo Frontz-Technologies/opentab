@@ -3,6 +3,20 @@ import { z } from "zod";
 /** Input of the flag actions on the documents page. */
 export const flagIdSchema = z.object({ flagId: z.string().uuid() });
 
+const signedAmount = z.string().regex(/^-?\d+(\.\d{1,2})?$/);
+
+/**
+ * What the "Use myDATA values" dialog showed: the expense's total and VAT now
+ * and the record's total and VAT as they will be written (negative for a
+ * credit). The action writes only when these still hold.
+ */
+export const sourceChangeSchema = z.object({
+  expenseTotal: signedAmount,
+  expenseVat: signedAmount,
+  recordTotal: signedAmount,
+  recordVat: signedAmount,
+});
+
 /** Input of "Mark as no VAT". */
 export const markNoVatSchema = z.object({ expenseId: z.string().uuid() });
 

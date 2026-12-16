@@ -22,6 +22,8 @@ import {
   prepareExpenseFromRecord,
 } from "./draft-expense";
 import { createFlag } from "./create-flag";
+import { raiseSourceReview } from "./source-review";
+import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { ignoreStillUnmatched } from "./ignore-row";
 import { linkSale } from "./link-sale";
 import { withOrgLock } from "./lock";
@@ -352,13 +354,11 @@ async function ingestLocked(
 ): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
-    return {
-      kind:
-        existing.status === INBOUND_DOCUMENT_STATUS.IGNORED
-          ? "ignored"
-          : "duplicate",
-      inboundDocumentId: existing.id,
-    };
+    if (existing.status === INBOUND_DOCUMENT_STATUS.IGNORED) {
+      return { kind: "ignored", inboundDocumentId: existing.id };
+    }
+    await refreshStoredRowLocked(orgId, existing.id, record, options);
+    return { kind: "duplicate", inboundDocumentId: existing.id };
   }
 
   const inserted = await insertRow(orgId, record, options.ignoreReason);
@@ -390,8 +390,7 @@ export async function settleStoredRow(
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   // A record with a stored review reason is never matched, linked or drafted
-  // by a machine. Other paths (the expense builder, "Use myDATA values")
-  // still ask `purchaseNeedsPerson` until the next part moves them here.
+  // by a machine.
   if (row.reviewReason !== null) return settleForReview(orgId, row, options);
 
   // A credit note is never matched with expenses: an issued one is matched with
@@ -483,34 +482,27 @@ export async function settleStoredRow(
 }
 
 /**
- * A record with a review reason is never linked to an expense (its amounts
- * may be wrong): the builder flags it for a person instead. The user's own
- * matching expense goes on the flag, so the card shows it.
+ * A record with a review reason is never matched, linked or drafted: it gets
+ * its own flag, and a person decides. The user's own matching expense goes on
+ * the flag as a candidate, so the card shows it.
  */
 async function settleForReview(
   orgId: string,
   row: StoredRow,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
-  if (!options.build || options.manualOnly) {
-    return { kind: "unmatched", inboundDocumentId: row.id };
-  }
   const match = await findCanonicalMatch(orgId, row.id);
-  if (match.kind !== "none" && match.target.type === "expense") {
-    const flagId = await createFlag(
-      orgId,
-      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      match.target,
-      { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
-    );
-    return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
-  }
+  const candidate =
+    match.kind !== "none" && match.target.type === "expense"
+      ? match.target.id
+      : null;
   // Cancelled before it was first seen: nothing for a person to decide.
-  if (options.ignoreIfUnmatched) {
+  if (!candidate && options.ignoreIfUnmatched) {
     await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
-  return builtOutcome(row.id, await options.build(row));
+  const flagId = await raiseSourceReview(orgId, row, candidate);
+  return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
 }
 
 /** A sale the tax office holds: built as an external invoice, in euro only. */

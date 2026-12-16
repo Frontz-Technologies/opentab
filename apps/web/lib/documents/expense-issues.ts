@@ -1,15 +1,8 @@
 import { and, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import {
-  contacts,
-  documentFlags,
-  expenseAttachments,
-  expenseItems,
-  expenses,
-  organisations,
-  DOCUMENT_FLAG_KIND,
-} from "@opentab/db/schema";
+import { expenseAttachments, expenses } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { missingVatCondition } from "./missing-vat-condition";
 
 export type ExpenseIssueKind = "receipt" | "category" | "vat";
 export type ExpenseIssueFilter = ExpenseIssueKind | "any";
@@ -18,58 +11,18 @@ const ISSUE_KINDS: ExpenseIssueKind[] = ["receipt", "category", "vat"];
 
 /**
  * One SQL condition per fix, matching the to-do list rules in `exceptions.ts`
- * (no file, no category, zero VAT from a domestic supplier that nobody
- * confirmed). Built as subqueries so a list never needs an array of ids.
+ * (no file, no category, missing VAT per `missingVatCondition`). Built as
+ * subqueries so a list never needs an array of ids.
  */
 function issueConditions(orgId: string): Record<ExpenseIssueKind, SQL> {
   const hasAttachment = db
     .select({ one: sql`1` })
     .from(expenseAttachments)
     .where(eq(expenseAttachments.expenseId, expenses.id));
-  const confirmedNoVat = db
-    .select({ one: sql`1` })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.expenseId, expenses.id),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-      ),
-    );
-  const hasItem = db
-    .select({ one: sql`1` })
-    .from(expenseItems)
-    .where(eq(expenseItems.expenseId, expenses.id));
-  const hasTax = db
-    .select({ one: sql`1` })
-    .from(expenseItems)
-    .where(
-      and(
-        eq(expenseItems.expenseId, expenses.id),
-        sql`${expenseItems.taxRate}::numeric <> 0`,
-      ),
-    );
-  // Same rule as `isDomesticSupplier`: an unknown country counts as domestic.
-  const foreignSupplier = db
-    .select({ one: sql`1` })
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.id, expenses.contactId),
-        eq(contacts.orgId, orgId),
-        sql`nullif(lower(${contacts.countryCode}), '') <> (select nullif(lower(${organisations.countryCode}), '') from ${organisations} where ${organisations.id} = ${orgId})`,
-      ),
-    );
-
   return {
     receipt: notExists(hasAttachment),
     category: isNull(expenses.categoryId),
-    vat: and(
-      notExists(confirmedNoVat),
-      sql`exists (${hasItem})`,
-      notExists(hasTax),
-      notExists(foreignSupplier),
-    ) as SQL,
+    vat: missingVatCondition(orgId),
   };
 }
 

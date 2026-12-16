@@ -17,6 +17,8 @@ export const DOCUMENT_FLAG_KIND = {
   CANCELLED_IN_SOURCE: "cancelled_in_source",
   NUMBER_CONFLICT: "number_conflict",
   VAT_ZERO_CONFIRMED: "vat_zero_confirmed",
+  // A source record that does not reconcile: a person decides (the reason is on the row).
+  SOURCE_REVIEW: "source_review",
 } as const;
 
 export const DOCUMENT_FLAG_STATUS = {

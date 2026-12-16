@@ -14,7 +14,10 @@ ALTER TABLE "inbound_document" ADD COLUMN "direction" varchar(10);--> statement-
 -- for astral characters near a limit.
 UPDATE "inbound_document" AS d SET
   "source_uid" = nullif(left(t."c_uid", 100), ''),
-  "bare_number" = nullif(left(t."c_aa", 100), ''),
+  "bare_number" = CASE
+    WHEN d."source" = 'mailbox' THEN d."document_number"
+    ELSE nullif(left(t."c_aa", 100), '')
+  END,
   "withheld_amount" = CASE
     WHEN d."raw_payload_json"->'invoiceSummary'->>'totalWithheldAmount' ~ '^[0-9]{1,10}(\.[0-9]+)?$'
     THEN (d."raw_payload_json"->'invoiceSummary'->>'totalWithheldAmount')::numeric(12, 2)
@@ -50,12 +53,14 @@ FROM (
     AND i."raw_payload_json"->'invoiceHeader'->>'invoiceType' IN ('13.1', '13.2', '13.3', '13.4', '13.30', '13.31', '14.1', '14.2', '14.3', '14.4', '14.30', '14.31', '16.1'),
     false
   ) AS "is_purchase",
-  regexp_replace(regexp_replace(i."raw_payload_json"->>'uid', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_uid",
-  regexp_replace(regexp_replace(i."raw_payload_json"->'invoiceHeader'->>'aa', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_aa",
-  regexp_replace(regexp_replace(i."raw_payload_json"->'issuer'->>'name', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_name",
-  regexp_replace(regexp_replace(i."raw_payload_json"->'issuer'->>'vatNumber', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s ﻿  -     　]+|[\s ﻿  -     　]+$', '', 'g') AS "c_vat"
+  regexp_replace(regexp_replace(i."raw_payload_json"->>'uid', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$', '', 'g') AS "c_uid",
+  regexp_replace(regexp_replace(i."raw_payload_json"->'invoiceHeader'->>'aa', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$', '', 'g') AS "c_aa",
+  regexp_replace(regexp_replace(i."raw_payload_json"->'issuer'->>'name', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$', '', 'g') AS "c_name",
+  regexp_replace(regexp_replace(i."raw_payload_json"->'issuer'->>'vatNumber', '[\x01-\x1f\x7f]+', ' ', 'g'), '^[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\s\u00a0\ufeff\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$', '', 'g') AS "c_vat"
   FROM "inbound_document" i
   JOIN "organisation" o ON o."id" = i."org_id"
 ) AS t
 WHERE d."id" = t."id";--> statement-breakpoint
 ALTER TABLE "inbound_document" ALTER COLUMN "direction" SET NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "inbound_document" ADD CONSTRAINT "inbound_document_direction_check" CHECK ("inbound_document"."direction" IN ('purchase', 'sale'));
