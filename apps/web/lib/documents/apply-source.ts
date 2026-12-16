@@ -19,7 +19,7 @@ import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
 import { linkDocumentToExpense } from "./link";
 import type { AfterLink } from "./missing-vat";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
+import { purchaseSupplier } from "./purchase";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 
 const toCents = (v: string) => Math.round(Number(v) * 100);
@@ -128,7 +128,6 @@ export async function overwriteWithSourceLines(
       const overwrite = prepareSourceOverwrite({
         doc,
         isPurchase: (await purchaseSupplier(doc)) !== null,
-        needsPerson: await purchaseNeedsPerson(doc),
         expense,
         fill: afterLink?.prepare?.(doc) ?? null,
       });

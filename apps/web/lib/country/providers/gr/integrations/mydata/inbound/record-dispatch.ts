@@ -16,9 +16,15 @@ import {
   INBOUND_DOCUMENT_STATUS,
   INVOICE_STATUS,
   invoices,
+  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { ingestSourceRecord, type IngestOutcome } from "@/lib/documents";
+import {
+  ingestSourceRecord,
+  refreshStoredRow,
+  type IngestOptions,
+  type IngestOutcome,
+} from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
@@ -274,6 +280,48 @@ export function creatingAction(
   return buildsCredit ? "credit" : createsAction(direction);
 }
 
+/**
+ * A MARK that is stored already: refresh it. A row settled again counts like a
+ * fresh one; any other known row is skipped. The cancellation is applied after
+ * the link, to the new match when there is one; a crash in between would
+ * otherwise lose it for good. Applying it twice changes nothing.
+ */
+async function dispatchKnown(
+  ctx: RecordContext,
+  invoice: ParsedInvoice,
+  known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
+  policy: PolicyResult,
+  settleOptions: IngestOptions,
+): Promise<void> {
+  const { orgId, direction, counts } = ctx;
+  const settled = await refreshStoredRow(
+    orgId,
+    known.id,
+    toSourceRecord(invoice, direction),
+    settleOptions,
+  );
+  if (settled) tally(counts, settled, null, policy.kind === "credit_note");
+  else counts.skipped++;
+  if (!invoice.cancelledByMark) return;
+  if (settled) {
+    if (hasCancellableTarget(settled))
+      await applyCancelledTarget(orgId, settled);
+    return;
+  }
+  if (
+    known.matchedExpenseId ||
+    known.matchedInvoiceId ||
+    known.matchedCreditNoteId
+  ) {
+    await applyCancelledTarget(orgId, {
+      inboundDocumentId: known.id,
+      expenseId: known.matchedExpenseId ?? undefined,
+      invoiceId: known.matchedInvoiceId ?? undefined,
+      creditNoteId: known.matchedCreditNoteId ?? undefined,
+    });
+  }
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -299,25 +347,27 @@ export async function dispatchInvoice(
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
   // A row that exists is never ingested again. A half-finished one is
-  // completed by the repair step at the start of the next run.
+  // completed by the repair step at the start of the next run. Its figures are
+  // refreshed from this read, so rows stored by an older reader heal; a row
+  // whose figures changed is settled again; nothing it links is changed.
+  const settleOptions = {
+    // Only money documents of this direction become records. Everything
+    // else is stored and left for the user.
+    manualOnly: policy.action !== creates,
+    // A document cancelled before it was first seen is usually reissued:
+    // creating it would count the money twice. A match is still linked.
+    ...(cancelledNew
+      ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
+      : {}),
+    afterLink: fillMissingVat,
+    build: (row: InboundDocument) => buildReceivedExpense(orgId, row, invoice),
+    buildInvoice: (row: InboundDocument) =>
+      buildExternalInvoice(orgId, row, invoice),
+    buildCreditNote: (row: InboundDocument) =>
+      buildExternalCreditNote(orgId, row, invoice),
+  };
   if (known) {
-    counts.skipped++;
-    // The cancellation is applied after the link; a crash in between would
-    // otherwise lose it for good. Applying it twice changes nothing.
-    if (
-      invoice.cancelledByMark &&
-      (known.matchedExpenseId ||
-        known.matchedInvoiceId ||
-        known.matchedCreditNoteId)
-    ) {
-      await applyCancelledTarget(orgId, {
-        inboundDocumentId: known.id,
-        expenseId: known.matchedExpenseId ?? undefined,
-        invoiceId: known.matchedInvoiceId ?? undefined,
-        creditNoteId: known.matchedCreditNoteId ?? undefined,
-      });
-    }
-    return;
+    return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
   const ignoreReason = await ignoreReasonFor(ctx, invoice, policy);
@@ -326,18 +376,7 @@ export async function dispatchInvoice(
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
     {
       ...(ignoreReason ? { ignoreReason } : {}),
-      // Only money documents of this direction become records. Everything
-      // else is stored and left for the user.
-      manualOnly: policy.action !== creates,
-      // A document cancelled before it was first seen is usually reissued:
-      // creating it would count the money twice. A match is still linked.
-      ...(cancelledNew
-        ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
-        : {}),
-      afterLink: fillMissingVat,
-      build: (row) => buildReceivedExpense(orgId, row, invoice),
-      buildInvoice: (row) => buildExternalInvoice(orgId, row, invoice),
-      buildCreditNote: (row) => buildExternalCreditNote(orgId, row, invoice),
+      ...settleOptions,
     },
   );
   tally(
