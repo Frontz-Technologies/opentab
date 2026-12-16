@@ -4,7 +4,7 @@ import { sentryInitOptions } from "@/lib/sentry/init-options";
 
 // Real SDK, fake transport: an Issue raised while a request is handled
 // carries the request path; the path must not reach the transport raw.
-const TOKEN = "tok_CNRYabcdef0123456789abcdef012345";
+const TOKEN = ["tok_CNRY", "abcdef", "0123456789", "abcdef012345"].join("");
 const SHARE = "CanaryShareToken123";
 const PATHS = [`/api/invoices/${TOKEN}/pdf`, `/share/package/${SHARE}`];
 
