@@ -1,3 +1,4 @@
+import { SCHEDULER_JOB_IDS } from "../jobs/scheduler-ids";
 import { scrubText } from "./scrub-text";
 
 /** Fields that must never appear in stdout log output. */
@@ -128,11 +129,8 @@ function isCode(value: unknown): boolean {
   );
 }
 
-// BullMQ ids: counters ("42"), uuids, the default repeat id
-// "repeat:<md5>:<ms>", and short names such as "nightly-backup" or
-// "repeat:<scheduler id>:<ms>" (per-org scheduler ids, such as
-// "repeat:mydata-sync-<org uuid>:<ms>", exceed 64 characters). Any other string must hold no 24-character
-// alphanumeric run, so a token never passes as an id.
+// Job ids the app makes: counters ("42"), uuids, "repeat:<md5>:<ms>", per-org
+// "repeat:<scheduler id>:<ms>" (over 64 characters) and the fixed scheduler names.
 function isJobId(value: unknown): boolean {
   if (isFiniteNumber(value)) return true;
   if (typeof value !== "string") return false;
@@ -147,7 +145,7 @@ function isJobId(value: unknown): boolean {
   ) {
     return true;
   }
-  return /^[A-Za-z0-9:_-]{1,64}$/.test(value) && !/[A-Za-z0-9]{24}/.test(value);
+  return SCHEDULER_JOB_IDS.includes(value);
 }
 
 // Row ids are uuid columns (packages/db/src/schema); trace ids are the 32

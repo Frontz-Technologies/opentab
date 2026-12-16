@@ -8,6 +8,7 @@ const CASES: [string, string][] = [
     "GET https://app.example.com/invoices/42?token=abc failed",
     "GET https://app.example.com failed",
   ],
+  ["GET /invoices/x?token=ABC&email=a@b", "GET /invoices/x"],
   ["see https://app.example.com/x.", "see https://app.example.com."],
   ["open /share/package/abcDEF123xyz/view", "open /share/package/[token]/view"],
   ["VAT 123456789 bad", "VAT [number] bad"],

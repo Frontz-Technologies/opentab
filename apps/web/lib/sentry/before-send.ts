@@ -70,8 +70,11 @@ export function beforeSend(
   const request = event.request;
   if (request?.url) request.url = scrubText(request.url, 500);
   if (event.transaction) event.transaction = scrubText(event.transaction, 500);
-  for (const { data } of event.breadcrumbs ?? []) {
-    if (typeof data?.url === "string") data.url = scrubText(data.url, 500);
+  for (const crumb of event.breadcrumbs ?? []) {
+    if (crumb.message) crumb.message = scrubText(crumb.message, 500);
+    for (const [key, value] of Object.entries(crumb.data ?? {})) {
+      if (typeof value === "string") crumb.data![key] = scrubText(value, 500);
+    }
   }
   return event;
 }

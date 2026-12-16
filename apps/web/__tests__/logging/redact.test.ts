@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { redactRemote } from "@/lib/logging";
 import { defaultEvent, redactLocal, REMOTE_KEYS } from "@/lib/logging/redact";
+import { SCHEDULER_JOB_IDS } from "@/lib/jobs/scheduler-ids";
 
 describe("redactRemote", () => {
   it("keeps fixed fields", () => {
@@ -225,7 +226,7 @@ describe("code identifier fields", () => {
     it.each([
       "42",
       "1234567",
-      "nightly-backup",
+      ...SCHEDULER_JOB_IDS,
       "repeat:abc123:1734300000000",
       "repeat:0123456789abcdef0123456789abcdef:1734300000000",
       "3f2b8c1e-aaaa-bbbb-cccc-1234567890ab",
@@ -240,6 +241,8 @@ describe("code identifier fields", () => {
       "a".repeat(65),
       "sk1234567890abcdefghijklmnop",
       "repeat:sk1234567890abcdefghijklmnop:1734300000000",
+      "EL987654321",
+      "tokCNRY2_1234567890_abcdef_9876543210_zzzz",
     ])("drops jobId %s", (jobId) => {
       const { attributes } = redactRemote("m", { jobId });
       expect(attributes).not.toHaveProperty("jobId");

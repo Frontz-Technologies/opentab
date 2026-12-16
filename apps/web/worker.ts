@@ -19,6 +19,7 @@ import {
   scheduleMailboxTick,
   scheduleMydataReconcile,
 } from "./lib/jobs/queues";
+import { SCHEDULER_JOB_IDS } from "./lib/jobs/scheduler-ids";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
@@ -65,7 +66,7 @@ async function registerRepeatables(
         {},
         {
           repeat: { pattern: "0 0 * * *" },
-          jobId: "nightly-backup",
+          jobId: SCHEDULER_JOB_IDS[0],
         },
       );
     } finally {
@@ -88,7 +89,7 @@ async function registerRepeatables(
     { ageHours: 24 },
     {
       repeat: { every: 24 * 60 * 60 * 1000 }, // 24h
-      jobId: "cleanup-temp-files-daily",
+      jobId: SCHEDULER_JOB_IDS[1],
     },
   );
   log.info("registered repeatable cleanup-temp-files (every 24h)");
@@ -101,7 +102,7 @@ async function registerRepeatables(
     {},
     {
       repeat: { pattern: "0 17 * * *", tz: "UTC" }, // 17:00 UTC ≈ 19:00 CET — after ECB ~16:00 CET publish
-      jobId: "fx-prewarm-rates-daily",
+      jobId: SCHEDULER_JOB_IDS[2],
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },
     },
@@ -116,7 +117,7 @@ async function registerRepeatables(
     { olderThanDays: 90 },
     {
       repeat: { pattern: "0 3 * * 0", tz: "UTC" }, // Sundays 03:00 UTC
-      jobId: "fx-prune-cache-weekly",
+      jobId: SCHEDULER_JOB_IDS[3],
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },
     },
@@ -138,7 +139,7 @@ async function registerRepeatables(
     {},
     {
       repeat: { every: 5 * 60 * 1000 },
-      jobId: "document-fetch-sweep",
+      jobId: SCHEDULER_JOB_IDS[4],
       attempts: 1,
       removeOnComplete: { age: 60 * 60, count: 20 },
       removeOnFail: { age: 24 * 60 * 60, count: 50 },
