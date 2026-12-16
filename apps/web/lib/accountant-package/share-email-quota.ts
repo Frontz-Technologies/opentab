@@ -8,8 +8,7 @@ export const MAX_EMAILS_PER_PACKAGE = 3;
 export const MAX_EMAILS_PER_ORG_PER_HOUR = 10;
 
 export type EmailReservation =
-  | { ok: true; id: string }
-  | { ok: false; reason: "packageLimit" | "orgLimit" };
+  { ok: true; id: string } | { ok: false; reason: "packageLimit" | "orgLimit" };
 
 /**
  * Takes one email slot before the mail is sent: the audit row is the count.

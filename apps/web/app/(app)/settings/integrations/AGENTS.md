@@ -2,7 +2,7 @@
 
 One folder per integration (`mydata/`, `mailbox/`, `ai/`, `fx/`, `business-lookup/`, `connected-apps/`). `[slug]/` serves only integrations that have no page of their own.
 
-- Revalidate and redirect only to a route that exists. Keep the path in a `paths.ts` const (`mydata/paths.ts`); `apps/web/__tests__/route-literals-exist.test.ts` fails a literal path that matches no route; a const is the real guard.
+- Revalidate and redirect only to a route that exists. Keep the path in a path const (`apps/web/app/(app)/settings/integrations/mydata/paths.ts`); `apps/web/__tests__/route-literals-exist.test.ts` fails a literal path that matches no route; a const is the real guard.
 - Do not serve a provider with its own page from `[slug]`: the page calls `notFound()` for it.
 - Export only async server actions from a `"use server"` file. Put helpers (`mydata/headline-key.ts`) beside the page; every export is a public endpoint.
 - Translate test-result and error text in the UI. Do not store English text.

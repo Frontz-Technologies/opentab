@@ -21,6 +21,7 @@ import {
   seedExpense,
   seedOrg,
   sourceRecord,
+  resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
 /**
@@ -179,7 +180,9 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .where(eq(documentFlags.orgId, orgId));
 
     // The VAT disagrees, so "use myDATA values" cannot apply.
-    expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
+    expect(
+      await resolveWithShownAmounts(dbHolder.current, orgId, flag.id),
+    ).toEqual({
       kind: "unsupported",
     });
     const [stillOpen] = await dbHolder.current

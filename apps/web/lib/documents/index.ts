@@ -130,3 +130,4 @@ export type {
   SourceRecordInput,
   SourceReviewReason,
 } from "./types";
+export type { SourceChange } from "./source-overwrite";

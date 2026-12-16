@@ -63,15 +63,79 @@ test("expenses that need attention are a link, not part of the count", async () 
   await expect(link).toHaveAttribute("href", "/expenses?needs=any");
 });
 
+test("cancelling the use-source dialog changes nothing, at phone and desktop width", async () => {
+  const original = page.viewportSize();
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await goReady(page, inbox);
+    const row = card(SEEDED.mismatch);
+    await row.getByRole("button", { name: "Use myDATA values" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(/130[.,]00/);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, `use-source dialog at ${width}px`).toBeLessThanOrEqual(0);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row.getByText("Source:")).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: "Use myDATA values" }),
+    ).toBeVisible();
+  }
+  if (original) await page.setViewportSize(original);
+});
+
 test("use the source values on an amount mismatch", async () => {
   await goReady(page, inbox);
   const row = card(SEEDED.mismatch);
   await expect(row.getByText("Yours:")).toBeVisible();
   await expect(row.getByText("Source:")).toBeVisible();
   await row.getByRole("button", { name: "Use myDATA values" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText(/are replaced by the record's lines/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Use myDATA values" }).click();
   await expect(card(SEEDED.mismatch).getByText("Source:")).toHaveCount(0);
   await reloadHydrated(page);
   await expect(card(SEEDED.mismatch)).toHaveCount(0);
+});
+
+test("use-source writes the record's lines: 100, tax 0, and the dialog shows both totals", async () => {
+  await goReady(page, inbox);
+  await card(SEEDED.reconciled)
+    .getByRole("button", { name: "Use myDATA values" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  // The typed expense is 124 with 24 VAT; the record is 100 with none.
+  await expect(dialog).toContainText(/(?<!\d)124[.,]00/);
+  await expect(dialog).toContainText(/(?<!\d)24[.,]00/);
+  await expect(dialog).toContainText(/(?<!\d)100[.,]00/);
+  await dialog.getByRole("button", { name: "Use myDATA values" }).click();
+  await expect(card(SEEDED.reconciled)).toHaveCount(0);
+  await goReady(page, "/expenses");
+  const row = page
+    .locator('[data-testid="expense-row"]:visible')
+    .filter({ hasText: `Supplier ${SEEDED.reconciled}` });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(/100[.,]00/);
+  await row.click();
+  const amount = (label: RegExp) =>
+    page.getByText(label).last().locator("xpath=..");
+  await expect(amount(/^Tax( Amount)?$/)).toContainText(/(?<!\d)0\.00/);
+  await expect(amount(/^Subtotal$/)).toContainText("100.00");
+});
+
+test("use-source is hidden where the record's lines differ from its amount", async () => {
+  await goReady(page, inbox);
+  const row = card(SEEDED.deductions);
+  await expect(row.getByRole("button", { name: "Keep mine" })).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Use myDATA values" }),
+  ).toHaveCount(0);
 });
 
 test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () => {
