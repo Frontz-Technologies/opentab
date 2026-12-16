@@ -19,7 +19,6 @@ const QUOTED_RE = new RegExp(
   "gi",
 );
 
-const HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$|^\[[0-9a-f:]+\](?::\d{1,5})?$/i;
 const H = "[0-9a-f]{1,4}";
 // Full, compressed ("2001:db8::1", "fe80::") and leading-"::" IPv6 forms.
 const IPV6_RES = [
@@ -36,14 +35,15 @@ function reduceUrlsAndIps(text: string): string {
   let out = text.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi, (match) => {
     const trail = match.match(/[.,;:)]+$/)?.[0] ?? "";
     const body = trail ? match.slice(0, -trail.length) : match;
-    const sep = body.indexOf("://");
-    // Cut at the LAST "@" first: a password may hold "/", "?" or "#".
-    const rest = body.slice(sep + 3);
-    const afterUser = rest.slice(rest.lastIndexOf("@") + 1);
-    const end = afterUser.search(/[/?#]/);
-    const host = end === -1 ? afterUser : afterUser.slice(0, end);
-    if (!HOST_RE.test(host)) return "[url]" + trail;
-    return body.slice(0, sep).toLowerCase() + "://" + host + trail;
+    // The WHATWG parser decides what is user info, host and port.
+    try {
+      const url = new URL(body);
+      return url.host
+        ? `${url.protocol}//${url.host}${trail}`
+        : `[url]${trail}`;
+    } catch {
+      return `[url]${trail}`;
+    }
   });
   out = out.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]");
   for (const re of IPV6_RES) out = out.replace(re, "[ip]");
