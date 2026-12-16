@@ -23,11 +23,24 @@ const { dbHolder, files } = vi.hoisted(() => ({
   files: new Map<string, Buffer>(),
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
+// PGlite has one connection, so the real advisory lock is not available. The
+// stand-in is not re-entrant, like the real one: taking it twice would wait
+// for itself for good.
+vi.mock("@/lib/documents/lock", async (importOriginal) => {
+  let held = false;
+  return {
+    ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+    withOrgLock: async (_orgId: string, fn: () => Promise<unknown>) => {
+      if (held) throw new Error("withOrgLock taken inside itself");
+      held = true;
+      try {
+        return await fn();
+      } finally {
+        held = false;
+      }
+    },
+  };
+});
 
 vi.mock("@/lib/db", () => ({
   get db() {
