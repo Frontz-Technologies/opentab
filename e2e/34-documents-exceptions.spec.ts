@@ -279,6 +279,9 @@ test("credit notes, issued and unconvertible records say why and can be ignored"
   }
 
   const row = card(SEEDED.creditNote);
+  // A credit note shows its minus; the issued invoice-like record does not.
+  await expect(row).toContainText(/-\s?€\s?20\.00/);
+  await expect(card(SEEDED.issuedRecord)).not.toContainText(/-\s?€/);
   await row.getByRole("button", { name: "Ignore" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Ignore this record?")).toBeVisible();
