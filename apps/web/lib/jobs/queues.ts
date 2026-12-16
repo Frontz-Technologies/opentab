@@ -332,6 +332,27 @@ export async function scheduleMydataReconcile(): Promise<void> {
   );
 }
 
+export const OUTBOX_DRAIN_INTERVAL_MS = 60 * 1000;
+
+/** One repeating job that moves saved outbox rows to their queues. */
+export async function scheduleOutboxDrain(): Promise<void> {
+  await withQueue(QUEUE.OUTBOX_DRAIN, (q) =>
+    q.upsertJobScheduler(
+      "outbox-drain",
+      { every: OUTBOX_DRAIN_INTERVAL_MS },
+      {
+        name: QUEUE.OUTBOX_DRAIN,
+        data: {},
+        opts: {
+          attempts: 1,
+          removeOnComplete: { age: 60 * 60, count: 20 },
+          removeOnFail: { age: 60 * 60 * 24, count: 100 },
+        },
+      },
+    ),
+  );
+}
+
 /**
  * Queues one poll of a mailbox. While a poll of the same mailbox is waiting
  * or running, a second add is dropped; once it has ended (also when it
