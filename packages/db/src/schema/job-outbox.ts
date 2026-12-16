@@ -16,6 +16,11 @@ import { organisations } from "./organisations";
  * the queue and deletes it. The row id is the queue job id, so a row sent
  * twice runs once. A row that fails ten times gets `failed_at` and is kept
  * for inspection. Payloads hold ids and storage keys only.
+ *
+ * Operator: find dead rows with
+ * `SELECT id, queue, last_error FROM job_outbox WHERE failed_at IS NOT NULL;`
+ * and retry one with `UPDATE job_outbox SET failed_at = NULL, attempts = 0,
+ * next_attempt_at = now() WHERE id = '<id>';`.
  */
 export const jobOutbox = pgTable(
   "job_outbox",

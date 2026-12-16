@@ -1,4 +1,4 @@
-import { sql, eq, and } from "drizzle-orm";
+import { sql, eq, and, inArray, isNull, lte } from "drizzle-orm";
 import { jobOutbox } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
@@ -27,14 +27,6 @@ export async function enqueueInTx<Q extends QueueName>(
   return row.id;
 }
 
-type ClaimedRow = {
-  id: string;
-  org_id: string;
-  queue: string;
-  payload: unknown;
-  attempts: number;
-};
-
 /**
  * Claim due outbox rows (single UPDATE ... FOR UPDATE SKIP LOCKED) and deliver them
  * outside any transaction, deleting on success and recording backoff/errors on failure.
@@ -44,21 +36,37 @@ export async function drainOutbox(): Promise<{
   failed: number;
   dead: number;
 }> {
-  const result = (await db.execute(sql`
-    UPDATE job_outbox
-    SET attempts = attempts + 1,
-        next_attempt_at = now() + make_interval(secs => LEAST(3600, 60 * power(2, attempts)))
-    WHERE id IN (
-      SELECT id FROM job_outbox
-      WHERE failed_at IS NULL AND next_attempt_at <= now()
-      ORDER BY next_attempt_at
-      LIMIT 50
-      FOR UPDATE SKIP LOCKED
+  // Query builder, not db.execute(): postgres-js returns a bare array with no `.rows`.
+  const rows = await db
+    .update(jobOutbox)
+    .set({
+      attempts: sql`${jobOutbox.attempts} + 1`,
+      nextAttemptAt: sql`now() + make_interval(secs => LEAST(3600, 60 * power(2, ${jobOutbox.attempts})))`,
+    })
+    .where(
+      inArray(
+        jobOutbox.id,
+        db
+          .select({ id: jobOutbox.id })
+          .from(jobOutbox)
+          .where(
+            and(
+              isNull(jobOutbox.failedAt),
+              lte(jobOutbox.nextAttemptAt, sql`now()`),
+            ),
+          )
+          .orderBy(jobOutbox.nextAttemptAt)
+          .limit(50)
+          .for("update", { skipLocked: true }),
+      ),
     )
-    RETURNING id, org_id, queue, payload, attempts
-  `)) as unknown as { rows: ClaimedRow[] };
-
-  const rows = result.rows ?? [];
+    .returning({
+      id: jobOutbox.id,
+      orgId: jobOutbox.orgId,
+      queue: jobOutbox.queue,
+      payload: jobOutbox.payload,
+      attempts: jobOutbox.attempts,
+    });
   let sent = 0;
   let failed = 0;
   let dead = 0;
@@ -73,7 +81,7 @@ export async function drainOutbox(): Promise<{
       });
       await db
         .delete(jobOutbox)
-        .where(and(eq(jobOutbox.id, row.id), eq(jobOutbox.orgId, row.org_id)));
+        .where(and(eq(jobOutbox.id, row.id), eq(jobOutbox.orgId, row.orgId)));
       sent++;
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -83,13 +91,11 @@ export async function drainOutbox(): Promise<{
         await db
           .update(jobOutbox)
           .set({ lastError, ...(giveUp ? { failedAt: new Date() } : {}) })
-          .where(
-            and(eq(jobOutbox.id, row.id), eq(jobOutbox.orgId, row.org_id)),
-          );
+          .where(and(eq(jobOutbox.id, row.id), eq(jobOutbox.orgId, row.orgId)));
       } catch (bookkeepingErr) {
         log.error("outbox bookkeeping update failed", {
           rowId: row.id,
-          orgId: row.org_id,
+          orgId: row.orgId,
           queue: row.queue,
           attempts: row.attempts,
           errorMessage:
@@ -99,9 +105,9 @@ export async function drainOutbox(): Promise<{
         });
       }
       if (giveUp) {
+        // Row id and queue only, never the payload. Reset steps: job-outbox schema.
         log.error("outbox row gave up", {
           rowId: row.id,
-          orgId: row.org_id,
           queue: row.queue,
           attempts: row.attempts,
           errorMessage,
@@ -110,7 +116,7 @@ export async function drainOutbox(): Promise<{
       } else {
         log.warn("outbox row failed, will retry", {
           rowId: row.id,
-          orgId: row.org_id,
+          orgId: row.orgId,
           queue: row.queue,
           attempts: row.attempts,
           errorMessage,
