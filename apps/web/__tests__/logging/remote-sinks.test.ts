@@ -210,4 +210,16 @@ describe("remote log sinks", () => {
       expect(sentry.logger.info).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("ignores a droppedKeys value from the caller", async () => {
+    process.env.LOG_FORWARD_LEVEL = "info";
+    const log = await load();
+    log.info("a", { droppedKeys: "Maria,Papadopoulou", count: 1 });
+    await settle();
+
+    expect(sentry.logger.info).toHaveBeenCalledTimes(1);
+    const attributes = sentry.logger.info.mock.calls[0][1];
+    expect(attributes.droppedKeys).toBeUndefined();
+    expect(JSON.stringify(attributes)).not.toContain("Maria");
+  });
 });

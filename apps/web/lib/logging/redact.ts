@@ -53,30 +53,30 @@ export function defaultEvent(module: string, message: string): string {
   return `${module}.${slug || "log"}`;
 }
 
-type KeyKind = "id" | "token" | "text" | "num" | "list" | "slug";
+type KeyKind = "id" | "code" | "jobId" | "token" | "text" | "num" | "list";
 
 /**
  * Remote allow-list: the only keys that leave the process. Exact names, no
  * wildcards. A key that is not here stays local until someone adds it.
  */
 export const REMOTE_KEYS: Record<string, KeyKind> = {
-  module: "token",
-  event: "slug",
-  errorCode: "token",
+  module: "code",
+  event: "code",
+  errorCode: "code",
   traceId: "id",
   orgId: "id",
   invoiceId: "id",
   expenseId: "id",
   contactId: "id",
   packageId: "id",
-  jobId: "id",
+  jobId: "jobId",
   documentId: "id",
   requestId: "id",
   kind: "token",
   model: "token",
   country: "token",
-  status: "token",
-  queue: "token",
+  status: "code",
+  queue: "code",
   operation: "token",
   provider: "token",
   errorName: "token",
@@ -103,20 +103,28 @@ function passes(kind: KeyKind, value: unknown): boolean {
     return isFiniteNumber(value) || typeof value === "boolean";
   }
   if (kind === "text") return typeof value === "string";
-  // Key names reported by a first pass, so a second pass keeps them.
-  if (kind === "slug") {
-    return (
-      typeof value === "string" &&
-      value.length <= 80 &&
-      /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(value) &&
-      !/\d{6}|[a-z0-9]{24}/.test(value)
-    );
-  }
   if (kind === "list") {
     return (
       typeof value === "string" &&
       /^[A-Za-z0-9_,]{1,420}$/.test(value) &&
       scrubText(value, 500) === value
+    );
+  }
+  // Fixed code names (module, event, queue, error code, status): letters and
+  // digits joined by `. _ : -`, no long digit or unbroken alphanumeric run.
+  if (kind === "code") {
+    return (
+      typeof value === "string" &&
+      value.length <= 128 &&
+      /^[A-Za-z0-9]+(?:[._:-][A-Za-z0-9]+)*$/.test(value) &&
+      !/\d{6}|[A-Za-z0-9]{24}/.test(value)
+    );
+  }
+  // BullMQ ids: "42", "nightly-backup", "repeat:<hash>:<timestamp>".
+  if (kind === "jobId") {
+    return (
+      isFiniteNumber(value) ||
+      (typeof value === "string" && /^[A-Za-z0-9:_-]{1,64}$/.test(value))
     );
   }
   if (isFiniteNumber(value)) return true;

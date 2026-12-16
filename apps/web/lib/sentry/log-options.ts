@@ -1,5 +1,5 @@
 import type { Log, NodeOptions } from "@sentry/nextjs";
-import { redactRemote } from "@/lib/logging";
+import { redactRemote, scrubText } from "@/lib/logging";
 
 /**
  * Every `dataCollection` key, set explicitly: remote events carry only
@@ -24,9 +24,22 @@ export const sentryDataCollection = {
 } satisfies Required<NonNullable<NodeOptions["dataCollection"]>>;
 
 /**
+ * The attributes SDK 11.20 adds to every log itself (release, environment,
+ * SDK name and version, parent span id). Any other `sentry.*` key, template
+ * and parameters included, is caller data and goes through the allow-list.
+ */
+const SDK_LOG_ATTRIBUTES = new Set([
+  "sentry.release",
+  "sentry.environment",
+  "sentry.sdk.name",
+  "sentry.sdk.version",
+  "sentry.trace.parent_span_id",
+]);
+
+/**
  * Last-line backstop for remote logs: they carry only allow-listed fields,
- * whatever the caller of `Sentry.logger` passed. SDK `sentry.*` attributes
- * stay, except template parameters. A throw drops the log.
+ * whatever the caller of `Sentry.logger` passed, plus the exact SDK keys
+ * above. A throw drops the log.
  */
 export const sentryLogOptions: {
   beforeSendLog: (log: Log) => Log | null;
@@ -39,9 +52,11 @@ export const sentryLogOptions: {
       const sdk: Record<string, unknown> = {};
       const others: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(attributes)) {
-        if (key.startsWith("sentry.message.parameter")) continue;
-        if (key.startsWith("sentry.")) sdk[key] = value;
-        else others[key] = value;
+        if (!SDK_LOG_ATTRIBUTES.has(key)) others[key] = value;
+        // A caller can set these keys too: keep plain short values only.
+        else if (typeof value === "string" && scrubText(value) === value) {
+          sdk[key] = value;
+        }
       }
       const redacted = redactRemote(String(log.message), others);
       return {

@@ -44,7 +44,7 @@ function forwardLevel(): ForwardLevel {
 function remoteRecord(input: RemoteLogInput) {
   const rest = { ...input.data };
   const { event, orgId, errorCode } = rest;
-  for (const key of ["event", "orgId", "errorCode", "traceId"]) {
+  for (const key of ["event", "orgId", "errorCode", "traceId", "droppedKeys"]) {
     delete rest[key];
   }
   return redactRemote(input.message, {

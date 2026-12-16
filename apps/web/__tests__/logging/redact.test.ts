@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { redactRemote } from "@/lib/logging";
-import { redactLocal, REMOTE_KEYS } from "@/lib/logging/redact";
+import { defaultEvent, redactLocal, REMOTE_KEYS } from "@/lib/logging/redact";
 
 describe("redactRemote", () => {
   it("keeps fixed fields", () => {
@@ -83,7 +83,7 @@ describe("redactRemote", () => {
   it("has exact key names, and every *Id key is an id", () => {
     for (const [key, kind] of Object.entries(REMOTE_KEYS)) {
       expect(key).not.toMatch(/[*?]/);
-      if (key.endsWith("Id")) expect(kind).toBe("id");
+      if (key.endsWith("Id") && key !== "jobId") expect(kind).toBe("id");
     }
   });
 });
@@ -120,11 +120,99 @@ describe("event field", () => {
     "Has Spaces",
     "billing.123456789012",
     "a".repeat(30),
-    `${"a".repeat(81)}.x`,
     "billing/../x",
   ])("drops the malformed event name %j", (event) => {
     const attributes = redactRemote("m", { event }).attributes;
     expect(attributes.event).toBeUndefined();
     expect(String(attributes.droppedKeys).split(",")).toContain("event");
+  });
+});
+
+describe("code identifier fields", () => {
+  const MODULES = [
+    "accountant-package-download",
+    "accountant-share-actions",
+    "country-integration-credentials",
+    "credit-note-activity-csv",
+    "job:build-accountant-package",
+    "job:cleanup-temp-files",
+    "job:mydata-sync",
+    "job:process-source-record",
+    "import:ai-match",
+    "import:runner",
+    "mydata-find-sent",
+    "net-safety",
+    "tool-catalogue",
+    "dashboard-widgets",
+    "worker",
+    "invoice-pdf-route",
+  ];
+
+  it.each(MODULES)("keeps module %s", (name) => {
+    const { attributes } = redactRemote("m", { module: name });
+    expect(attributes.module).toBe(name);
+  });
+
+  it.each(MODULES.filter((m) => m.includes(":")))(
+    "keeps the default event of module %s",
+    (module) => {
+      const event = defaultEvent(module, "mydata sync failed");
+      const { attributes } = redactRemote("m", { event });
+      expect(attributes.event).toBe(event);
+    },
+  );
+
+  const dottedName = Array.from({ length: 10 }, () => "abcdefghij").join(".");
+
+  it.each([
+    "job:mydata-sync.mydata-sync-failed",
+    `${"a".repeat(20)}.b-${"c".repeat(20)}`,
+    dottedName,
+  ])("keeps event %s", (event) => {
+    const { attributes } = redactRemote("m", { event });
+    expect(attributes.event).toBe(event);
+  });
+
+  it("keeps queue, errorCode and status", () => {
+    const { attributes } = redactRemote("m", {
+      queue: "build-accountant-package",
+      errorCode: "DIRECT_SUBMISSION_DISABLED",
+      status: "FAILED_RETRYABLE",
+    });
+    expect(attributes).toEqual({
+      queue: "build-accountant-package",
+      errorCode: "DIRECT_SUBMISSION_DISABLED",
+      status: "FAILED_RETRYABLE",
+    });
+  });
+
+  it.each([
+    ["event", "Has Spaces"],
+    ["event", "billing.123456789012"],
+    ["event", "a".repeat(24)],
+    ["module", Array.from({ length: 65 }, () => "ab").join("-")],
+    ["errorCode", "bad code"],
+    ["queue", "a/b"],
+    ["status", "jane@example.com"],
+  ])("drops %s %s", (key, value) => {
+    const { attributes } = redactRemote("m", { [key]: value });
+    expect(attributes).not.toHaveProperty(key);
+    expect(attributes.droppedKeys).toContain(key);
+  });
+
+  describe("jobId", () => {
+    it.each(["42", "nightly-backup", "repeat:abc123:1734300000000"])(
+      "keeps jobId %s",
+      (jobId) => {
+        const { attributes } = redactRemote("m", { jobId });
+        expect(attributes.jobId).toBe(jobId);
+      },
+    );
+
+    it.each(["a b", "x@y.com", "a".repeat(65)])("drops jobId %s", (jobId) => {
+      const { attributes } = redactRemote("m", { jobId });
+      expect(attributes).not.toHaveProperty("jobId");
+      expect(attributes.droppedKeys).toContain("jobId");
+    });
   });
 });

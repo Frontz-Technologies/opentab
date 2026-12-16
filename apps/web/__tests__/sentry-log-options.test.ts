@@ -33,18 +33,38 @@ describe("sentryLogOptions.beforeSendLog", () => {
     expect(JSON.stringify(result)).not.toContain("jane@example.com");
   });
 
-  it("drops template parameters but keeps the template", () => {
+  it("keeps only the exact SDK attributes, not other sentry.* keys", () => {
     const result = run({
       level: "info",
       message: "hi",
       attributes: {
+        "sentry.release": "1.2.3",
+        "sentry.environment": "production",
+        "sentry.sdk.name": "sentry.javascript.nextjs",
+        "sentry.sdk.version": "11.20.0",
+        "sentry.trace.parent_span_id": "a1b2c3d4e5f60718",
         "sentry.message.parameter.0": "jane@example.com",
-        "sentry.message.template": "mail to %s",
+        "sentry.message.template": "mail to jane@example.com",
+        "sentry.custom": "jane@example.com",
       },
     });
-    expect(result?.attributes).toEqual({
-      "sentry.message.template": "mail to %s",
+    expect(Object.keys(result?.attributes ?? {}).sort()).toEqual([
+      "sentry.environment",
+      "sentry.release",
+      "sentry.sdk.name",
+      "sentry.sdk.version",
+      "sentry.trace.parent_span_id",
+    ]);
+    expect(JSON.stringify(result)).not.toContain("jane@example.com");
+  });
+
+  it("drops an SDK attribute whose value carries data", () => {
+    const result = run({
+      level: "info",
+      message: "hi",
+      attributes: { "sentry.release": "jane@example.com" },
     });
+    expect(result?.attributes).toEqual({});
   });
 
   it("scrubs the message", () => {

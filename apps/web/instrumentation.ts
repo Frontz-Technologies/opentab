@@ -16,11 +16,7 @@
 
 import { beforeSend } from "./lib/sentry/before-send";
 import { isInsecureAppUrl } from "./lib/insecure-app-url";
-import { sentryLogOptions } from "./lib/sentry/log-options";
-import {
-  hostOnlyBreadcrumb,
-  sentryTraceOptions,
-} from "./lib/sentry/trace-options";
+import { sentryInitOptions } from "./lib/sentry";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -75,26 +71,13 @@ export async function register() {
     // headers through the same hook.
     const { withTraceTag } = await import("./lib/sentry/trace-tag");
     Sentry.init({
-      dsn: process.env.SENTRY_DSN,
-      environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
-      tracesSampleRate: 0,
-      ...sentryTraceOptions,
-      ...sentryLogOptions,
-      debug: false,
+      ...sentryInitOptions("nodejs"),
       beforeSend: (event, hint) => beforeSend(withTraceTag(event), hint),
     });
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {
     const Sentry = await import("@sentry/nextjs");
-    Sentry.init({
-      dsn: process.env.SENTRY_DSN,
-      environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
-      tracesSampleRate: 0,
-      // `enableOpenTelemetrySetup` is Node-only: take the breadcrumb hook alone.
-      beforeBreadcrumb: hostOnlyBreadcrumb,
-      ...sentryLogOptions,
-      beforeSend,
-    });
+    Sentry.init(sentryInitOptions("edge"));
   }
 }

@@ -49,10 +49,12 @@ function emit(
   // build their own fields from `data` through the allow-list.
   const safe = data ? redactLocal(data) : null;
 
-  // `traceId` is never taken from caller data. Fixed fields go first in a
-  // set order so every line starts the same way.
+  // Fixed fields come from the logger, never from caller data. They go first
+  // in a set order so every line starts the same way.
   const { event, orgId, errorCode, ...rest } = safe ?? {};
-  delete rest.traceId;
+  for (const key of ["ts", "level", "msg", "module", "traceId"]) {
+    delete rest[key];
+  }
   const entry = {
     ts: new Date().toISOString(),
     level,

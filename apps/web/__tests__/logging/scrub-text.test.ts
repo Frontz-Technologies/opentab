@@ -31,6 +31,17 @@ const CASES: [string, string][] = [
   ['cannot open "John Smith tax return.pdf" now', "cannot open [file] now"],
   ["it isn't ready, can't go", "it isn't ready, can't go"],
   ["key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY used", "key [token] used"],
+  ["dial postgres://user:pass@db:5432/x now", "dial postgres://db:5432 now"],
+  [
+    "dial redis://:s3cret@cache.internal:6379/0.",
+    "dial redis://cache.internal:6379.",
+  ],
+  ["connect 203.0.113.7:5432 failed", "connect [ip]:5432 failed"],
+  ["from 2001:db8::1 refused", "from [ip] refused"],
+  ["from ::1 refused", "from [ip] refused"],
+  ["from fe80:: refused", "from [ip] refused"],
+  ["full 2001:db8:0:0:0:0:0:1 here", "full [ip] here"],
+  ["at 12:30:45 job:abc:def a : b", "at 12:30:45 job:abc:def a : b"],
 ];
 
 describe("scrubText", () => {

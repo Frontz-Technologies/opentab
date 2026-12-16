@@ -19,6 +19,36 @@ const QUOTED_RE = new RegExp(
   "gi",
 );
 
+const H = "[0-9a-f]{1,4}";
+// Full, compressed ("2001:db8::1", "fe80::") and leading-"::" IPv6 forms.
+const IPV6_RES = [
+  `(?:${H}:){7}${H}`,
+  `${H}(?::${H}){0,6}::(?:${H}(?::${H}){0,5})?`,
+  `::${H}(?::${H}){0,6}`,
+].map((p) => new RegExp(`(?<![\\w:])${p}(?![\\w:])`, "gi"));
+
+/**
+ * URLs of any scheme keep scheme, host and port only (no user info, path,
+ * query or fragment); IPv4 and IPv6 addresses become `[ip]`.
+ */
+function reduceUrlsAndIps(text: string): string {
+  let out = text.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi, (match) => {
+    const trail = match.match(/[.,;:)]+$/)?.[0] ?? "";
+    const body = trail ? match.slice(0, -trail.length) : match;
+    const sep = body.indexOf("://");
+    const rest = body.slice(sep + 3);
+    let end = rest.search(/[/?#]/);
+    if (end === -1) end = rest.length;
+    const authority = rest.slice(0, end);
+    const host = authority.slice(authority.lastIndexOf("@") + 1);
+    if (host === "") return "[url]" + trail;
+    return body.slice(0, sep).toLowerCase() + "://" + host + trail;
+  });
+  out = out.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]");
+  for (const re of IPV6_RES) out = out.replace(re, "[ip]");
+  return out;
+}
+
 export function scrubText(input: string, max = 200): string {
   // Bound the work first: nothing past the output size can matter. A cut
   // input loses its last partial word, so no secret is left half-matched.
@@ -34,15 +64,7 @@ export function scrubText(input: string, max = 200): string {
   // Share paths go first so the URL rule never sees the secret segment.
   out = scrubSharePath(out);
   out = out.replace(QUOTED_RE, "[file]");
-  out = out.replace(/https?:\/\/[^\s]+/g, (m) => {
-    const trail = m.match(/[.,;:)]+$/)?.[0] ?? "";
-    if (trail) m = m.slice(0, -trail.length);
-    try {
-      return new URL(m).origin + trail;
-    } catch {
-      return "[url]" + trail;
-    }
-  });
+  out = reduceUrlsAndIps(out);
   out = out.replace(
     /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu,
     "[email]",

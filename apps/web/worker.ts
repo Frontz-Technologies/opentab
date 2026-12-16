@@ -31,14 +31,15 @@ import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { assertOutboundConfig } from "./lib/net-safety";
-import { beforeSend } from "./lib/sentry/before-send";
-import { sentryLogOptions } from "./lib/sentry/log-options";
-import { sentryTraceOptions } from "./lib/sentry/trace-options";
+import * as Sentry from "@sentry/nextjs";
+import { sentryInitOptions } from "./lib/sentry";
 
 const log = createLogger("worker");
 
-// Refuse to start on a bad outbound setting, before any job can run. This runs
-// before `Sentry.init` (in `main`), so these lines go to stdout only.
+// Sentry first, so a crash in the checks below is reported too.
+if (process.env.SENTRY_DSN) Sentry.init(sentryInitOptions("worker"));
+
+// Refuse to start on a bad outbound setting, before any job can run.
 for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
 
 async function registerRepeatables(
@@ -137,17 +138,6 @@ async function registerRepeatables(
 }
 
 async function main() {
-  if (process.env.SENTRY_DSN) {
-    const Sentry = await import("@sentry/nextjs");
-    Sentry.init({
-      dsn: process.env.SENTRY_DSN,
-      environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
-      tracesSampleRate: 0,
-      ...sentryTraceOptions,
-      ...sentryLogOptions,
-      beforeSend,
-    });
-  }
   log.info("worker starting", {
     redisUrl: process.env.REDIS_URL ? "set" : "MISSING",
   });
