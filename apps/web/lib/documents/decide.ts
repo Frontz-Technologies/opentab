@@ -1,0 +1,277 @@
+import { bookedVatAgrees } from "./booked-vat";
+import { daysApart, withinDays } from "./date-window";
+import { diffIdentities } from "./differences";
+import { normalizeSupplierName } from "./normalize-number";
+import type {
+  Candidate,
+  Decision,
+  Difference,
+  DocumentIdentity,
+  ReviewReason,
+  Target,
+} from "./reconcile-types";
+
+/** The window for a copy of one document that arrives another way. */
+export const DUPLICATE_DAYS = 7;
+/** A supplier restarts its numbers each year, so a number only matches nearby. */
+export const WINDOW_DAYS = 90;
+
+export interface DecideInput {
+  /** Stored records with the same UID or MARK already linked to a booked transaction. target = that transaction; identity = the sibling record's. */
+  booked: Candidate[];
+  /** Existing documents of the same direction and doc type (expenses, waiting source records, pending items). */
+  pool: Candidate[];
+  /** Expense ids that may still receive the missing VAT of the arriving document: their VAT counts as agreeing. */
+  fillable?: ReadonlySet<string>;
+}
+
+interface Ctx {
+  id: DocumentIdentity;
+  fillable?: ReadonlySet<string>;
+}
+
+const targetKey = (t: Target) =>
+  t.type === "pending" ? `pending:${t.index}` : `${t.type}:${t.id}`;
+
+const sameTarget = (a: Target, b: Target) => targetKey(a) === targetKey(b);
+
+/** Only documents of the same direction and doc type are ever compared. */
+const sameDoc = (id: DocumentIdentity, c: Candidate) =>
+  c.identity.direction === id.direction && c.identity.docType === id.docType;
+
+function distinctTargets(candidates: Candidate[]): Target[] {
+  const out: Target[] = [];
+  for (const c of candidates) {
+    if (!out.some((t) => sameTarget(t, c.target))) out.push(c.target);
+  }
+  return out;
+}
+
+const review = (
+  reason: ReviewReason,
+  candidates: Target[],
+  differences: Difference[],
+): Decision => ({ kind: "review", reason, candidates, differences });
+
+/** Only the values a person can settle: amount, VAT and currency. */
+const valueDifferences = (differences: Difference[]): Difference[] =>
+  differences.filter(
+    (d) => d.field === "amount" || d.field === "vat" || d.field === "currency",
+  );
+
+/** The tax ID is stated and the candidate has the same one. */
+const taxEqual = (ctx: Ctx, c: Candidate) =>
+  ctx.id.partyTaxId !== "" && c.identity.partyTaxId === ctx.id.partyTaxId;
+
+const amountAgrees = (ctx: Ctx, c: Candidate) =>
+  ctx.id.amount === null ||
+  (c.identity.amount !== null &&
+    (c.identity.amount === ctx.id.amount ||
+      c.identity.amount === (ctx.id.amountAfterWithholding ?? null)));
+
+const currencyAgrees = (ctx: Ctx, c: Candidate) =>
+  !ctx.id.currency || c.identity.currency === ctx.id.currency;
+
+const vatAgrees = (ctx: Ctx, c: Candidate) =>
+  c.identity.bookedVat === null ||
+  (c.target.type === "expense" && !!ctx.fillable?.has(c.target.id)) ||
+  bookedVatAgrees(
+    { bookedVat: ctx.id.bookedVat },
+    { taxAmount: c.identity.bookedVat },
+  );
+
+const valuesAgree = (ctx: Ctx, c: Candidate) =>
+  amountAgrees(ctx, c) && currencyAgrees(ctx, c) && vatAgrees(ctx, c);
+
+/** Both dates stated and at most `days` apart. */
+const close = (ctx: Ctx, c: Candidate, days: number) =>
+  ctx.id.issueDate !== null &&
+  c.identity.issueDate !== null &&
+  withinDays(c.identity.issueDate, ctx.id.issueDate, days);
+
+/** `a` carries a series and its bare number is exactly `b`'s number. */
+const bareIs = (a: DocumentIdentity, b: DocumentIdentity) =>
+  !!a.bareNumber && a.number !== b.number && a.bareNumber === b.number;
+
+/**
+ * True when one number is the other with a series prefix: "12" against
+ * "TPY12" is the same document, "112" is not. A stored bare number settles
+ * it exactly, also when the series ends in a digit ("TDA1" and "15").
+ */
+function isSeriesOf(a: DocumentIdentity, b: DocumentIdentity): boolean {
+  if (bareIs(a, b) || bareIs(b, a)) return true;
+  const [x, y] = [a.number, b.number];
+  if (x === "" || y === "" || x === y) return false;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  if (!/^\d+$/.test(short) || !long.endsWith(short)) return false;
+  const before = long[long.length - short.length - 1];
+  return before !== undefined && !/\d/.test(before);
+}
+
+/** Review of the candidates a rule found, with the differences of the first. */
+const reviewOf = (
+  reason: ReviewReason,
+  found: Candidate[],
+  id: DocumentIdentity,
+) =>
+  review(
+    reason,
+    found.map((c) => c.target),
+    diffIdentities(found[0].identity, id),
+  );
+
+/** Tier 1: the same UID or MARK is already booked. */
+function bySourceId(
+  id: DocumentIdentity,
+  booked: Candidate[],
+): Decision | null {
+  const uidHits = id.sourceUid
+    ? booked.filter((c) => c.identity.sourceUid === id.sourceUid)
+    : [];
+  const markHits = id.sourceMark
+    ? booked.filter((c) => c.identity.sourceMark === id.sourceMark)
+    : [];
+  const hits = uidHits.length > 0 ? uidHits : markHits;
+  if (hits.length === 0) return null;
+  const targets = distinctTargets(hits);
+  if (targets.length > 1) return review("several", targets, []);
+  const differences = valueDifferences(diffIdentities(hits[0].identity, id));
+  if (differences.length > 0) {
+    return review("source_differs", [hits[0].target], differences);
+  }
+  return {
+    kind: "link",
+    target: hits[0].target,
+    via: uidHits.length > 0 ? "uid" : "mark",
+  };
+}
+
+/** Tier 2: the same number from the same supplier. */
+function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
+  const { id } = ctx;
+  if (id.number === "") return null;
+  const sameNumber = pool.filter(
+    (c) => c.identity.number === id.number && taxEqual(ctx, c),
+  );
+  if (sameNumber.length === 0) return null;
+  // Without a date nothing tells a re-send from next year's invoice.
+  if (id.issueDate === null) {
+    const agrees = sameNumber.some((c) => valuesAgree(ctx, c));
+    return reviewOf(agrees ? "no_date" : "values_differ", sameNumber, id);
+  }
+  const issued = id.issueDate;
+  const inWindow = sameNumber.filter(
+    (c) =>
+      c.identity.issueDate === null ||
+      withinDays(c.identity.issueDate, issued, WINDOW_DAYS),
+  );
+  if (inWindow.length === 0) return null;
+  // Of several documents with this number only one may agree on every value.
+  const exact = inWindow.filter((c) => valuesAgree(ctx, c));
+  if (exact.length === 1) {
+    return { kind: "link", target: exact[0].target, via: "number_amount" };
+  }
+  if (exact.length > 1 || inWindow.length > 1) {
+    return review("several", distinctTargets(inWindow), []);
+  }
+  return reviewOf("values_differ", inWindow, id);
+}
+
+/** Tiers 3 to 5: a series, a tax ID or a number missing on one side. */
+function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
+  const { id } = ctx;
+  const series = pool.filter(
+    (c) =>
+      taxEqual(ctx, c) &&
+      isSeriesOf(id, c.identity) &&
+      id.amount !== null &&
+      c.identity.amount === id.amount &&
+      currencyAgrees(ctx, c) &&
+      close(ctx, c, WINDOW_DAYS),
+  );
+  if (series.length > 0) return reviewOf("series", series, id);
+  if (id.amount === null || id.issueDate === null) return null;
+  const noTaxId =
+    id.number === ""
+      ? []
+      : pool.filter(
+          (c) =>
+            (id.partyTaxId === "" || c.identity.partyTaxId === "") &&
+            c.identity.number === id.number &&
+            c.identity.amount === id.amount &&
+            currencyAgrees(ctx, c) &&
+            close(ctx, c, DUPLICATE_DAYS),
+        );
+  if (noTaxId.length > 0) return reviewOf("no_tax_id", noTaxId, id);
+  const numberMissing = pool.filter(
+    (c) =>
+      taxEqual(ctx, c) &&
+      (id.number === "" || c.identity.number === "") &&
+      amountAgrees(ctx, c) &&
+      currencyAgrees(ctx, c) &&
+      close(ctx, c, DUPLICATE_DAYS),
+  );
+  return numberMissing.length > 0
+    ? reviewOf("number_missing", numberMissing, id)
+    : null;
+}
+
+/** The nearest expense of the same supplier within a week, when a number is missing. */
+function suggestionFor(ctx: Ctx, pool: Candidate[]): string | null {
+  const { id } = ctx;
+  if (id.issueDate === null) return null;
+  const name = normalizeSupplierName(id.partyName);
+  let winner: string | null = null;
+  let best = Number.POSITIVE_INFINITY;
+  for (const c of pool) {
+    if (c.target.type !== "expense" || c.identity.issueDate === null) continue;
+    const sameSupplier =
+      taxEqual(ctx, c) ||
+      (name !== "" && name === normalizeSupplierName(c.identity.partyName));
+    // Two different numbers are two documents.
+    if (!sameSupplier || !(id.number === "" || c.identity.number === "")) {
+      continue;
+    }
+    if (!close(ctx, c, DUPLICATE_DAYS)) continue;
+    const apart = daysApart(c.identity.issueDate, id.issueDate);
+    if (apart < best) {
+      best = apart;
+      winner = c.target.id;
+    }
+  }
+  return winner;
+}
+
+function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
+  const ctx: Ctx = { id, fillable: input.fillable };
+  const pool = input.pool.filter((c) => sameDoc(id, c));
+  const found =
+    bySourceId(
+      id,
+      input.booked.filter((c) => sameDoc(id, c)),
+    ) ??
+    byNumber(ctx, pool) ??
+    byNearMiss(ctx, pool);
+  if (found) return found;
+  const expenseId = suggestionFor(ctx, pool);
+  return expenseId
+    ? { kind: "new", suggestion: { expenseId } }
+    : { kind: "new" };
+}
+
+/**
+ * Decides what to do with an arriving document: link it to an existing one,
+ * send it to a person with the candidates and the differences, or file it as
+ * new (with a suggested expense when one is obvious). Pure: no I/O. A
+ * document that needs a person, on either side, never links.
+ */
+export function decide(id: DocumentIdentity, input: DecideInput): Decision {
+  const result = decideInner(id, input);
+  if (result.kind !== "link") return result;
+  const linked = [...input.pool, ...input.booked].find((c) =>
+    sameTarget(c.target, result.target),
+  );
+  return id.reviewReason || linked?.identity.reviewReason
+    ? review("needs_person", [result.target], [])
+    : result;
+}

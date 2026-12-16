@@ -39,6 +39,7 @@ export type { Tx } from "./link";
 export { lockExpenseWithMissingVat } from "./missing-vat";
 export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { findCanonicalMatch } from "./match";
+export { reconcileDocument } from "./reconcile";
 export { diffIdentities } from "./differences";
 export {
   identityFromFields,

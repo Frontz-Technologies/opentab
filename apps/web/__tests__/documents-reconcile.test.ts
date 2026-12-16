@@ -1,0 +1,243 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
+import {
+  identityFromFields,
+  identityOfRow,
+  reconcileDocument,
+} from "@/lib/documents";
+import { loadExpenses } from "@/lib/documents/reconcile";
+
+// reconcileDocument reads candidates from the database and hands them to the
+// pure `decide` (see documents-reconcile-decide.test.ts for every tier).
+
+describe("reconcileDocument", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let otherOrgId: string;
+  let counter = 0;
+
+  const arriving = (
+    o: Partial<Parameters<typeof identityFromFields>[0]> = {},
+  ) =>
+    identityFromFields(
+      {
+        direction: "purchase",
+        partyTaxId: "EL123456789",
+        partyName: "Supplier SA",
+        number: "TPY 0012",
+        issueDate: "2026-03-10",
+        currency: "EUR",
+        amount: "124.00",
+        bookedVat: "24.00",
+        ...o,
+      },
+      "GR",
+    );
+
+  async function stored(
+    org: string,
+    fields: Partial<typeof inboundDocuments.$inferInsert> = {},
+  ) {
+    counter += 1;
+    const [row] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        orgId: org,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        direction: "purchase",
+        externalRef: `R-${counter}`,
+        counterpartyTaxId: "123456789",
+        counterpartyName: "Supplier SA",
+        amount: "124.00",
+        bookedVat: "24.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        documentNumber: "TPY 0012",
+        documentNumberNormalized: "TPY12",
+        ...fields,
+      })
+      .returning();
+    return row;
+  }
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgId = await seedOrg(ctx.db, "reconcile-a");
+    otherOrgId = await seedOrg(ctx.db, "reconcile-b");
+  });
+  afterAll(async () => teardown());
+
+  it("links one expense of the same supplier, number and amount", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-link");
+    const expense = await seedExpense(dbHolder.current, org);
+    expect(await reconcileDocument(org, arriving())).toEqual({
+      kind: "link",
+      target: { type: "expense", id: expense.id },
+      via: "number_amount",
+    });
+  });
+
+  it("never looks at another organisation's expense or record", async () => {
+    await seedExpense(dbHolder.current, otherOrgId, {
+      supplierInvoiceNumber: "ISO1",
+    });
+    await stored(otherOrgId, { documentNumberNormalized: "ISO1" });
+    expect(
+      await reconcileDocument(orgId, arriving({ number: "ISO1" })),
+    ).toEqual({ kind: "new" });
+  });
+
+  it("a sale is not decided here yet", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-sale");
+    await seedExpense(dbHolder.current, org);
+    expect(
+      await reconcileDocument(org, arriving({ direction: "sale" })),
+    ).toEqual({ kind: "new" });
+  });
+
+  it("a booked record with the same UID links to its expense, and reviews when the amount differs", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-uid");
+    const expense = await seedExpense(dbHolder.current, org, {
+      supplierInvoiceNumber: "OTHER",
+    });
+    await stored(org, {
+      sourceUid: "UID-1",
+      matchedExpenseId: expense.id,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+    });
+    expect(
+      await reconcileDocument(org, arriving({ sourceUid: "UID-1" })),
+    ).toEqual({
+      kind: "link",
+      target: { type: "expense", id: expense.id },
+      via: "uid",
+    });
+    expect(
+      await reconcileDocument(
+        org,
+        arriving({ sourceUid: "UID-1", amount: "130.00" }),
+      ),
+    ).toMatchObject({
+      kind: "review",
+      reason: "source_differs",
+      candidates: [{ type: "expense", id: expense.id }],
+    });
+  });
+
+  it("a waiting record is a candidate; an ignored one and the record itself are not", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-waiting");
+    const waiting = await stored(org);
+    expect(await reconcileDocument(org, arriving())).toEqual({
+      kind: "link",
+      target: { type: "source", id: waiting.id },
+      via: "number_amount",
+    });
+    expect(
+      await reconcileDocument(org, arriving(), { includeWaiting: false }),
+    ).toEqual({ kind: "new" });
+    expect(
+      await reconcileDocument(org, {
+        ...identityOfRow(waiting),
+        rowId: waiting.id,
+      }),
+    ).toEqual({ kind: "new" });
+
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
+      .where(eq(inboundDocuments.orgId, org));
+    expect(await reconcileDocument(org, arriving())).toEqual({ kind: "new" });
+  });
+
+  it("a waiting record that needs a person only ever gives review", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-person");
+    const waiting = await stored(org, { reviewReason: "extra_charges" });
+    // It has no comparable amount, so the amounts cannot agree: review.
+    expect(await reconcileDocument(org, arriving())).toMatchObject({
+      kind: "review",
+      candidates: [{ type: "source", id: waiting.id }],
+    });
+  });
+
+  it("a record that needs a person never links to an expense", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-person-arrives");
+    const expense = await seedExpense(dbHolder.current, org);
+    const row = await stored(org, { reviewReason: "extra_charges" });
+    expect(await reconcileDocument(org, identityOfRow(row))).toMatchObject({
+      kind: "review",
+      reason: "needs_person",
+      candidates: [{ type: "expense", id: expense.id }],
+    });
+  });
+
+  it("a credit note is compared with negative expenses only, unsigned", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-credit");
+    await seedExpense(dbHolder.current, org);
+    const credit = await seedExpense(dbHolder.current, org, {
+      total: "-124.00",
+      taxAmount: "-24.00",
+    });
+    const identity = arriving({ docType: "credit_note" });
+    expect(await reconcileDocument(org, identity)).toEqual({
+      kind: "link",
+      target: { type: "expense", id: credit.id },
+      via: "number_amount",
+    });
+  });
+
+  it("a pending item of the same batch is a candidate", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-pending");
+    expect(
+      await reconcileDocument(org, arriving(), { pending: [arriving()] }),
+    ).toEqual({
+      kind: "link",
+      target: { type: "pending", index: 0 },
+      via: "number_amount",
+    });
+  });
+
+  it("loads the same supplier, one without a tax ID, and anything within a week, not an unrelated supplier", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-load");
+    const same = await seedExpense(dbHolder.current, org, {
+      expenseDate: "2026-02-01",
+    });
+    const noTaxId = await seedExpense(dbHolder.current, org, {
+      contactVatNumber: null,
+      expenseDate: "2026-02-02",
+    });
+    const nearby = await seedExpense(dbHolder.current, org, {
+      contactVatNumber: "987654321",
+      expenseDate: "2026-03-12",
+    });
+    await seedExpense(dbHolder.current, org, {
+      contactVatNumber: "987654321",
+      expenseDate: "2026-02-01",
+    });
+    const rows = await loadExpenses(org, arriving(), "GR");
+    expect(rows.map((e) => e.id).sort()).toEqual(
+      [same.id, noTaxId.id, nearby.id].sort(),
+    );
+  });
+});
