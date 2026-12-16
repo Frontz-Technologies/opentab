@@ -401,7 +401,7 @@ export async function settleStoredRow(
   // was not read yet has another total. Like a normal link, it fills or flags
   // the VAT before adopting: a draft edited to another VAT keeps it, and a
   // person decides.
-  const earlier = await findDraftForRow(db, orgId, row.id);
+  const earlier = await findDraftForRow(db, orgId, row);
   if (earlier && isDraftFor(earlier, row)) {
     const linked = await linkAndFill(
       orgId,

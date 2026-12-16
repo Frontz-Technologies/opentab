@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { expenses, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -12,6 +13,7 @@ import {
 } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { expenseSourceFor } from "./expense-source";
+import type { Tx } from "./link";
 
 /** The fields of a source record, as a fresh record or a stored row has them. */
 export type DraftableRecord = {
@@ -61,8 +63,28 @@ export async function canDraftWithRealRate(
   }
 }
 
-/** The idempotency key of the draft made for one stored row. */
-export const draftKeyFor = (rowId: string) => `doc:${rowId}`;
+/**
+ * The idempotency key of the expense made for an inbound record: its source and
+ * a shortened sha256 of the tax office's UID, else of the reference (MARK or
+ * mail id). Two records of one document share it, so the unique index stops a
+ * second expense. `own` hashes the record's id instead: a person's "Not a
+ * duplicate" must not replay a UID sibling's expense. At most 55 of the 64
+ * characters of `import_idempotency_key`.
+ */
+export function draftKeyFor(
+  row: {
+    id: string;
+    source: string;
+    sourceUid: string | null;
+    externalRef: string | null;
+  },
+  opts: { own?: boolean } = {},
+): string {
+  const input = opts.own ? row.id : row.sourceUid || row.externalRef;
+  if (!input) throw new Error("A source record needs a UID or a reference");
+  const hash = createHash("sha256").update(input).digest("hex").slice(0, 32);
+  return `src:${row.source}:${hash}`;
+}
 
 /** A draft an older try left behind under the row's key. */
 export interface KeyedDraft {
@@ -80,7 +102,7 @@ export interface KeyedDraft {
 export async function findDraftForRow(
   exec: Pick<typeof db, "select">,
   orgId: string,
-  rowId: string,
+  row: Parameters<typeof draftKeyFor>[0],
 ): Promise<KeyedDraft | null> {
   const [found] = await exec
     .select({
@@ -93,10 +115,23 @@ export async function findDraftForRow(
     .where(
       and(
         eq(expenses.orgId, orgId),
-        eq(expenses.importIdempotencyKey, draftKeyFor(rowId)),
+        eq(expenses.importIdempotencyKey, draftKeyFor(row)),
       ),
     );
   return found ?? null;
+}
+
+/** What a provider prepares for an inbound record; nothing is written yet. */
+export interface DraftPlan {
+  /** From `prepareDraftExpense` (FX, contact, lines). */
+  prepared: PreparedDraftExpense;
+  /** The provider derived VAT from the document itself: link without the VAT agreement check. */
+  trusted?: boolean;
+  /** Runs in the insert transaction when the expense is new (not for a replayed key). */
+  afterInsert?(
+    tx: Tx,
+    expense: { id: string; total: string; taxAmount: string },
+  ): Promise<void>;
 }
 
 const cents = (value: string) => Number(value).toFixed(2);

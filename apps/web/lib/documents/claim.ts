@@ -218,7 +218,7 @@ export async function claimDraftAndLink(
     throw new Error("A transmitted sale cannot become an expense");
   }
   if (!(await claimRow(tx, orgId, row.id, options))) return null;
-  const left = await findDraftForRow(tx, orgId, row.id);
+  const left = await findDraftForRow(tx, orgId, row);
   const basis = {
     amount: prepared.totals.total,
     currency: prepared.currencyCode,
@@ -233,7 +233,7 @@ export async function claimDraftAndLink(
         tx,
         orgId,
         prepared,
-        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
+        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row)),
       )
     ).expense.id;
   const linked = await fill(expenseId);
