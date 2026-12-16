@@ -239,7 +239,7 @@ describe("sentry share scrubbing", () => {
     } as unknown as ErrorEvent;
     const out = beforeSend(event, {})!;
     expect(JSON.stringify(out)).not.toContain(token);
-    expect(out.request?.url).toContain("[token]");
+    expect(out.request?.url).toBe("https://x.test");
   });
 
   it("drops the body, cookies and cookie header of a share request only", () => {
