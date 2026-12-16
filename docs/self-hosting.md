@@ -138,6 +138,11 @@ to set up its account and project. Put the resulting DSN in `.env` and rerun
 the same command. Include `--profile monitoring` whenever managing this full
 stack. The OpenTab database restore below does not include GlitchTip's database.
 
+To also send app log lines to the Logs tab, set `LOG_FORWARD_LEVEL` to `info`, `warn` or
+`error` (default `off`). Only allow-listed fields leave the host, and stdout is
+unchanged. On stop, the app and worker wait up to about 2 seconds to send pending
+lines, and give up if the sink is down, so a stop is never held by monitoring.
+
 ## If you run the previous Compose file
 
 Check these before pulling this release over a stack started from the earlier

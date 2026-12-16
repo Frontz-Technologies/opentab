@@ -34,6 +34,7 @@ import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
+import { flushRemote } from "./lib/logging/flush";
 import { assertOutboundConfig } from "./lib/net-safety";
 import * as Sentry from "@sentry/nextjs";
 import { sentryInitOptions } from "./lib/sentry";
@@ -304,15 +305,17 @@ async function main() {
     log.info("worker shutting down");
     for (const w of workers) await w.close();
     for (const q of getRegisteredQueues()) await q.close();
+    await flushRemote();
     process.exit(0);
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   log.error("worker fatal", {
     errorMessage: err instanceof Error ? err.message : String(err),
   });
+  await flushRemote();
   process.exit(1);
 });

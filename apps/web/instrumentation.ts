@@ -74,6 +74,9 @@ export async function register() {
       ...sentryInitOptions("nodejs"),
       beforeSend: (event, hint) => beforeSend(withTraceTag(event), hint),
     });
+    // Best effort: send pending log lines. Next decides when to exit.
+    const { flushRemote } = await import("./lib/logging/flush");
+    process.once("SIGTERM", () => void flushRemote());
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {
