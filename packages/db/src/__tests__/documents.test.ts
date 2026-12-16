@@ -255,3 +255,13 @@ describe("documents schema org isolation", () => {
     expect(updated.length).toBe(0);
   });
 });
+
+describe("job_outbox", () => {
+  it("resolves its org foreign key", async () => {
+    const { jobOutbox } = await import("../schema/index");
+    const fks = getTableConfig(jobOutbox).foreignKeys.map((fk) =>
+      getTableName(fk.reference().foreignTable),
+    );
+    expect(fks).toEqual(["organisation"]);
+  });
+});

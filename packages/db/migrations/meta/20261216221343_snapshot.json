@@ -1,5 +1,5 @@
 {
-  "id": "9a3c517b-4645-4813-8c28-8b65e7ec315c",
+  "id": "42be0d38-3171-4908-bc21-62acb94d8d01",
   "prevId": "4026e2f1-695a-4e0b-9509-95bcf110ab82",
   "version": "7",
   "dialect": "postgresql",
@@ -3011,30 +3011,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "source_uid": {
-          "name": "source_uid",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "withheld_amount": {
-          "name": "withheld_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bare_number": {
-          "name": "bare_number",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "direction": {
-          "name": "direction",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true
-        },
         "document_number": {
           "name": "document_number",
           "type": "varchar(100)",
@@ -3348,12 +3324,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "inbound_document_direction_check": {
-          "name": "inbound_document_direction_check",
-          "value": "\"inbound_document\".\"direction\" IN ('purchase', 'sale')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.invoice_attachment": {
@@ -4036,6 +4007,119 @@
           "columnsFrom": ["contact_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.job_outbox": {
+      "name": "job_outbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "queue": {
+          "name": "queue",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_at": {
+          "name": "failed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "job_outbox_due_idx": {
+          "name": "job_outbox_due_idx",
+          "columns": [
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"job_outbox\".\"failed_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "job_outbox_org_idx": {
+          "name": "job_outbox_org_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "job_outbox_org_id_organisation_id_fk": {
+          "name": "job_outbox_org_id_organisation_id_fk",
+          "tableFrom": "job_outbox",
+          "tableTo": "organisation",
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

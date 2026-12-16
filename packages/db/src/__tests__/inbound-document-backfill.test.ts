@@ -38,7 +38,7 @@ function payload(p: Payload): Record<string, unknown> {
 
 const MIGRATION = join(
   __dirname,
-  "../../migrations/20261216214644_dapper_gabe_jones.sql",
+  "../../migrations/20261216232509_same_steve_rogers.sql",
 );
 
 const quote = (v: string | null | undefined) =>

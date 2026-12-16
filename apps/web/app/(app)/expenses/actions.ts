@@ -160,6 +160,8 @@ import {
   getAiSettingsSecret,
 } from "@/lib/ai/settings";
 import { markSourceRecordsDeleted } from "@/lib/documents";
+import { lockExpense } from "@/lib/expenses";
+import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { runUpdateExpense } from "./update-expense";
 import { isOrgTempKey } from "@/lib/storage";
@@ -607,23 +609,14 @@ export async function deleteExpense(id: string) {
   const session = await getWriterSession();
   if (!session) return { success: false, error: "forbidden" };
 
-  const [expense] = await db
-    .select()
-    .from(expenses)
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
+  // The file cleanup is saved with the delete in one transaction. The
+  // worker's outbox drain queues it within a minute, even if Redis is down.
+  // The attachments are read after the expense lock, so a file attached while
+  // this delete waits for the lock is not missed.
+  const attachmentsQueued = await db.transaction(async (tx) => {
+    const locked = await lockExpense(tx, session.org.id, id);
+    if (!locked) return null;
 
-  if (!expense) return { success: false, error: "Expense not found" };
-
-  // Collect file paths BEFORE the DB delete (the cascade will drop
-  // the attachment rows and we'd lose the paths). The actual file
-  // deletion is enqueued so the action returns fast — the worker
-  // owns the storage cleanup.
-  const attachments = await db
-    .select({ filePath: expenseAttachments.filePath })
-    .from(expenseAttachments)
-    .where(eq(expenseAttachments.expenseId, id));
-
-  await db.transaction(async (tx) => {
     await markSourceRecordsDeleted(tx, session.org.id, { expenseId: id });
     // The replaced-lines rows hold the old lines and have no foreign key to the
     // expense: they go with it.
@@ -637,41 +630,35 @@ export async function deleteExpense(id: string) {
           eq(activities.type, ACTIVITY_TYPE.EXPENSE_LINES_REPLACED),
         ),
       );
-    await tx
-      .delete(expenses)
-      .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
-  });
 
-  if (attachments.length > 0) {
-    // Best-effort enqueue. Redis being unreachable at delete time
-    // would otherwise throw a 500 to the user even though the
-    // expense row is already gone. Swallow, log, and continue —
-    // cleanup-temp-files (24h repeatable) is the safety net that
-    // sweeps up the orphaned files.
-    try {
-      const { enqueue } = await import("@/lib/jobs");
-      await enqueue("delete-expense-files", {
+    const attachments = await tx
+      .select({ filePath: expenseAttachments.filePath })
+      .from(expenseAttachments)
+      .where(eq(expenseAttachments.expenseId, id));
+
+    if (attachments.length > 0) {
+      await enqueueInTx(tx, session.org.id, "delete-expense-files", {
         orgId: session.org.id,
         expenseId: id,
         filePaths: attachments.map((a) => a.filePath),
       });
-    } catch (err) {
-      log.warn(
-        "delete-expense-files enqueue failed; cleanup-temp-files will sweep",
-        {
-          orgId: session.org.id,
-          expenseId: id,
-          attachmentCount: attachments.length,
-          errorMessage: err instanceof Error ? err.message : String(err),
-        },
-      );
     }
+
+    await tx
+      .delete(expenses)
+      .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
+
+    return attachments.length;
+  });
+
+  if (attachmentsQueued === null) {
+    return { success: false, error: "Expense not found" };
   }
 
   log.info("expense deleted", {
     orgId: session.org.id,
     expenseId: id,
-    attachmentsEnqueued: attachments.length,
+    attachmentsQueued,
   });
 
   revalidatePath("/expenses");
