@@ -159,7 +159,15 @@ async function insertAndLinkWaiting(
 }
 
 /** The expense an earlier call made under this key, if any. */
-async function findReplay(orgId: string, key: string): Promise<string | null> {
+async function findReplay(
+  orgId: string,
+  key: string,
+  resolve: ApplyOptions["resolve"],
+): Promise<string | null> {
+  // A link to an expense is a person's choice to attach, not a retry.
+  if (resolve?.kind === "link" && resolve.target.type === "expense") {
+    return null;
+  }
   const [found] = await db
     .select({ id: expenses.id })
     .from(expenses)
@@ -191,11 +199,8 @@ async function applyLocked(
 ): Promise<ApplyResult> {
   const { expect, resolve, idempotencyKey } = options;
 
-  // A link to an expense is a person's choice to attach, not a retry.
-  if (!(resolve?.kind === "link" && resolve.target.type === "expense")) {
-    const replayed = await findReplay(orgId, idempotencyKey);
-    if (replayed) return { kind: "created", id: replayed, replayed: true };
-  }
+  const replayed = await findReplay(orgId, idempotencyKey, resolve);
+  if (replayed) return { kind: "created", id: replayed, replayed: true };
 
   let now: Decision | undefined;
   if (expect || !resolve) {
