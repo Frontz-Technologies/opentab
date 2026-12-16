@@ -234,9 +234,19 @@ export async function seedDocuments(email: string): Promise<void> {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
         invoiceDetails: [
-          { netValue: "100.00", vatAmount: "24.00", vatCategory: "1" },
+          {
+            netValue: "100.00",
+            vatAmount: "24.00",
+            vatCategory: "1",
+            expensesClassification: [],
+          },
         ],
-        invoiceSummary: { totalVatAmount: "24.00" },
+        invoiceSummary: {
+          totalNetValue: "100.00",
+          totalVatAmount: "24.00",
+          totalWithheldAmount: "0.00",
+          totalGrossValue: "124.00",
+        },
       },
     });
     await flag("amount_mismatch", rcExpense, rcMatchedDoc, {

@@ -44,12 +44,21 @@ export async function lockExpenseWithMissingVat(
   ) {
     return null;
   }
-  const rates = await tx
+  return (await showsMissingVat(tx, orgId, expenseId)) ? expense : null;
+}
+
+/** Every line at a zero rate and no "no VAT" confirmation: the VAT is not stated yet. A read, no lock. */
+export async function showsMissingVat(
+  q: Pick<Tx, "select">,
+  orgId: string,
+  expenseId: string,
+): Promise<boolean> {
+  const rates = await q
     .select({ taxRate: expenseItems.taxRate })
     .from(expenseItems)
     .where(eq(expenseItems.expenseId, expenseId));
-  if (!allItemsZeroRate(rates.map((r) => r.taxRate))) return null;
-  const [confirmed] = await tx
+  if (!allItemsZeroRate(rates.map((r) => r.taxRate))) return false;
+  const [confirmed] = await q
     .select({ id: documentFlags.id })
     .from(documentFlags)
     .where(
@@ -60,5 +69,5 @@ export async function lockExpenseWithMissingVat(
       ),
     )
     .limit(1);
-  return confirmed ? null : expense;
+  return !confirmed;
 }

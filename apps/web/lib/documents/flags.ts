@@ -14,6 +14,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
+import { bookedVatAgrees } from "./booked-vat";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -209,6 +210,12 @@ async function overwriteWithSourceTotal(
       }
       // The total is the record's now, so the lines can follow it.
       await afterLink?.(tx, doc, expenseId, { allowEdited: true });
+      // Scaling keeps the old VAT share: it must now be the VAT the record books.
+      const [after] = await tx
+        .select({ taxAmount: expenses.taxAmount })
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+      if (!after || !bookedVatAgrees(doc, after)) tx.rollback();
       return "applied";
     })
     .catch((err: unknown) => {
@@ -258,8 +265,9 @@ async function closeAndFill(
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
  * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
  * source total and links the source row when it is not linked yet, with
- * method `manual`; it is `unsupported` when the currencies differ or the
- * expense total is zero. `keep` leaves the expense untouched and resolves.
+ * method `manual`; it is `unsupported` when the currencies differ, the
+ * expense total is zero, or the VAT would not match the record's.
+ * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be drafted.
