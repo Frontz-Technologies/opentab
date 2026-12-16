@@ -1,4 +1,6 @@
+import { vi } from "vitest";
 import { expenses, expenseItems, organisations } from "@opentab/db/schema";
+import { prepareLineReplacement } from "@/lib/expenses";
 import type { createTestDb } from "@opentab/db/test-utils";
 import type { SourceRecordInput } from "@/lib/documents";
 
@@ -13,6 +15,20 @@ export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
 }
 
 let counter = 0;
+
+/** The country's fill, as it prepares a record whose lines have this total and VAT. */
+export function fillOf(total: string, taxAmount: string) {
+  const net = (Number(total) - Number(taxAmount)).toFixed(2);
+  const fill = {
+    total,
+    taxAmount,
+    replacement: prepareLineReplacement([
+      { name: "Item", quantity: "1", unitPrice: net, taxRate: "0", taxAmount },
+    ]),
+    apply: vi.fn(),
+  };
+  return Object.assign(vi.fn(), { prepare: () => fill });
+}
 
 /** A valid received record; override only what a test cares about. */
 export function sourceRecord(

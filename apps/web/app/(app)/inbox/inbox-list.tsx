@@ -122,7 +122,7 @@ export async function InboxList({
             </div>
             {canEdit ? (
               <ExceptionActions
-                canUseSource={row.canUseSource}
+                canUseSource={row.sourceChange !== null}
                 kind={row.kind}
                 flagId={row.flagId}
                 flagKind={row.flagKind}

@@ -236,9 +236,12 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     await sync();
     const [flag] = await flagRows();
     const { resolveFlag } = await import("@/lib/documents");
-    await resolveFlag(orgId, flag.id, "use_source");
+    const { fillMissingVat } = await import(`${base}/fill-vat`);
+    expect(
+      await resolveFlag(orgId, flag.id, "use_source", fillMissingVat),
+    ).toEqual({ kind: "resolved" });
     const [e] = await expenseRows();
-    expect(Number(e.total)).toBeLessThan(0);
+    expect([e.total, e.taxAmount]).toEqual(["-1000.00", "-193.55"]);
     expect((await flagRows())[0].status).not.toBe(flag.status);
   });
 

@@ -41,6 +41,14 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+// The records seeded here carry no payload, so the country has no lines to offer.
+vi.mock("@/lib/country", async (importOriginal) => {
+  const { fillOf } = await import("./helpers/documents-fixtures");
+  return {
+    ...(await importOriginal<typeof import("@/lib/country")>()),
+    fillMissingVat: fillOf("130.00", "30.00"),
+  };
+});
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));

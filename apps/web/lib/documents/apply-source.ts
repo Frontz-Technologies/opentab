@@ -1,88 +1,105 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, TransactionRollbackError } from "drizzle-orm";
 import {
-  expenseItems,
   expenses,
-  type InboundDocument,
+  inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
-import { lockExpense } from "@/lib/expenses";
-import type { Tx } from "./link";
-import { scaledTotals } from "./source-overwrite";
-
-const toCents = (value: string) => Math.round(Number(value) * 100);
-const fromCents = (cents: number) => (cents / 100).toFixed(2);
-
-/**
- * Scales cent amounts by `factor` so they sum exactly to `target`. The
- * rounding remainder goes on the largest entry.
- */
-function scaleToSum(amounts: number[], factor: number, target: number) {
-  const scaled = amounts.map((a) => Math.round(a * factor));
-  if (scaled.length === 0) return scaled;
-  const remainder = target - scaled.reduce((sum, a) => sum + a, 0);
-  scaled[amounts.indexOf(Math.max(...amounts))] += remainder;
-  return scaled;
-}
+import { db } from "@/lib/db";
+import { lockExpense, writePreparedLineReplacement } from "@/lib/expenses";
+import { bookedVatAgrees } from "./booked-vat";
+import { closeFlag } from "./close-flag";
+import type { ResolveFlagResult } from "./flags";
+import { linkDocumentToExpense } from "./link";
+import type { AfterLink } from "./missing-vat";
+import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
+import { prepareSourceOverwrite } from "./source-overwrite";
 
 /**
- * Sets an expense total to the source amount and scales its items and
- * subtotal by the same factor. Item line totals sum exactly to the new total
- * and item VAT amounts sum exactly to the new VAT; the rounding remainder
- * goes on the largest item. Returns false, changing nothing, when the expense
- * is not in the org, has a zero total, or the source currency differs from
- * the expense currency (no conversion is attempted).
+ * "Use myDATA values": the record's own lines replace the expense's, in one
+ * transaction. The same `prepareSourceOverwrite` the card used decides, on the
+ * locked expense; a no is `unsupported` and nothing stays written.
  */
-export async function applySourceTotal(
-  tx: Tx,
+export async function overwriteWithSourceLines(
   orgId: string,
-  expenseId: string,
-  doc: Pick<InboundDocument, "amount" | "currency">,
-): Promise<boolean> {
-  // Locked, so a save of the edit form that runs at the same moment finishes
-  // first and this reads the total it saved.
-  const expense = await lockExpense(tx, orgId, expenseId);
-  if (!expense || !doc.amount) return false;
-  if (doc.currency && doc.currency !== expense.currencyCode) return false;
-
-  const scaled = scaledTotals(expense, doc.amount);
-  if (!scaled) return false; // zero total, or the sign would flip
-  const { total: amount, factor } = scaled;
-  const newTotal = toCents(amount);
-  const newTax = toCents(scaled.taxAmount);
-  const newSubtotal = toCents(scaled.subtotal);
-
-  await tx
-    .update(expenses)
-    .set({
-      total: amount,
-      subtotal: fromCents(newSubtotal),
-      taxAmount: fromCents(newTax),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-
-  const items = await tx
-    .select()
-    .from(expenseItems)
-    .where(eq(expenseItems.expenseId, expenseId));
-  const lineTotals = scaleToSum(
-    items.map((i) => toCents(i.lineTotal)),
-    factor,
-    newTotal,
-  );
-  const taxAmounts = scaleToSum(
-    items.map((i) => toCents(i.taxAmount)),
-    factor,
-    newTax,
-  );
-  for (const [index, item] of items.entries()) {
-    await tx
-      .update(expenseItems)
-      .set({
-        unitPrice: fromCents(Math.round(toCents(item.unitPrice) * factor)),
-        taxAmount: fromCents(taxAmounts[index]),
-        lineTotal: fromCents(lineTotals[index]),
-      })
-      .where(eq(expenseItems.id, item.id));
+  flag: {
+    id: string;
+    kind: string;
+    expenseId: string | null;
+    inboundDocumentId: string | null;
+  },
+  status: string,
+  afterLink?: AfterLink,
+): Promise<ResolveFlagResult> {
+  if (
+    flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
+    !flag.expenseId ||
+    !flag.inboundDocumentId
+  ) {
+    return { kind: "unsupported" };
   }
-  return true;
+  const expenseId = flag.expenseId;
+  const [doc] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, flag.inboundDocumentId),
+        eq(inboundDocuments.orgId, orgId),
+      ),
+    );
+  if (!doc) return { kind: "unsupported" };
+  const isPurchase = (await purchaseSupplier(doc)) !== null;
+  const needsPerson = await purchaseNeedsPerson(doc);
+  const fill = afterLink?.prepare?.(doc) ?? null;
+
+  const result = await db
+    .transaction(async (tx) => {
+      if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
+      const expense = await lockExpense(tx, orgId, expenseId);
+      const overwrite = prepareSourceOverwrite({
+        doc,
+        isPurchase,
+        needsPerson,
+        expense,
+        fill,
+      });
+      if (!expense || !overwrite) return tx.rollback();
+      if (
+        !doc.matchedExpenseId &&
+        !(await linkDocumentToExpense(
+          tx,
+          orgId,
+          doc,
+          expenseId,
+          INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
+        ))
+      ) {
+        return "stale_link";
+      }
+      const written = await writePreparedLineReplacement(
+        tx,
+        orgId,
+        expenseId,
+        overwrite.replacement,
+        overwrite.total,
+        { credit: overwrite.credit, setTotal: true },
+      );
+      if (!written) return tx.rollback();
+      const [after] = await tx
+        .select({ taxAmount: expenses.taxAmount })
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+      if (!after || !bookedVatAgrees(doc, after)) return tx.rollback();
+      return "applied";
+    })
+    .catch((err: unknown) => {
+      if (err instanceof TransactionRollbackError) return "unsupported";
+      throw err;
+    });
+  if (result === "stale" || result === "stale_link") {
+    return { kind: "not_found" };
+  }
+  if (result === "unsupported") return { kind: "unsupported" };
+  return { kind: "resolved" };
 }

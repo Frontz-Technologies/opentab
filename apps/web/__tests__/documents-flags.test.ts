@@ -11,6 +11,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
+  fillOf,
   seedExpense,
   seedOrg,
   sourceRecord,
@@ -102,7 +103,12 @@ describe("document flags", () => {
   it("use_source applies the source total, links the row and resolves", async () => {
     const { expense, outcome, flagId } = await mismatch(orgId, "F2");
 
-    const result = await resolveFlag(orgId, flagId, "use_source");
+    const result = await resolveFlag(
+      orgId,
+      flagId,
+      "use_source",
+      fillOf("150.00", "0.00"),
+    );
 
     expect(result).toEqual({ kind: "resolved" });
     expect(await expenseTotal(orgId, expense.id)).toBe("150.00");
@@ -322,7 +328,12 @@ describe("document flags", () => {
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
 
-    await resolveFlag(orgId, outcome.flagIds[0], "use_source");
+    await resolveFlag(
+      orgId,
+      outcome.flagIds[0],
+      "use_source",
+      fillOf("100.00", "19.35"),
+    );
 
     const items = await dbHolder.current
       .select()

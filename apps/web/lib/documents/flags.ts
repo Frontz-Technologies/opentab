@@ -15,7 +15,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { applySourceTotal } from "./apply-source";
+import { overwriteWithSourceLines } from "./apply-source";
 import { bookedVatAgrees } from "./booked-vat";
 import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
@@ -27,7 +27,7 @@ import {
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import { canFillMissingVat, type AfterLink } from "./missing-vat";
+import type { AfterLink } from "./missing-vat";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -154,105 +154,6 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
   return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
 }
 
-/** What "Use myDATA values" would leave on the expense, from the stored rows. */
-async function sourceProposal(
-  orgId: string,
-  doc: InboundDocument,
-  expense: Expense | undefined,
-  afterLink?: AfterLink,
-) {
-  const mayFill =
-    !!expense &&
-    !!afterLink?.prepare &&
-    (await canFillMissingVat(db, orgId, expense, true));
-  return prepareSourceOverwrite({
-    doc,
-    isPurchase: (await purchaseSupplier(doc)) !== null,
-    needsPerson: await purchaseNeedsPerson(doc),
-    expense: expense ?? null,
-    fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
-  });
-}
-
-/** "Use myDATA values": scales the expense to the tax office total. */
-async function overwriteWithSourceTotal(
-  orgId: string,
-  flag: {
-    id: string;
-    kind: string;
-    expenseId: string | null;
-    inboundDocumentId: string | null;
-  },
-  status: string,
-  afterLink?: AfterLink,
-): Promise<ResolveFlagResult> {
-  if (
-    flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
-    !flag.expenseId ||
-    !flag.inboundDocumentId
-  ) {
-    return { kind: "unsupported" };
-  }
-  const expenseId = flag.expenseId;
-  const [doc] = await db
-    .select()
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, flag.inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
-  // Only a document from the tax office may overwrite the amounts: a received
-  // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
-  // The same proposal the card was offered on, so a button shown is a button that works.
-  const [expense] = doc
-    ? await db
-        .select()
-        .from(expenses)
-        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
-    : [];
-  const proposal = doc
-    ? await sourceProposal(orgId, doc, expense, afterLink)
-    : null;
-  if (!doc || !proposal) {
-    return { kind: "unsupported" };
-  }
-
-  const result = await db
-    .transaction(async (tx) => {
-      if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
-      if (!(await applySourceTotal(tx, orgId, expenseId, doc))) {
-        tx.rollback();
-      }
-      if (!doc.matchedExpenseId) {
-        await linkDocumentToExpense(
-          tx,
-          orgId,
-          doc,
-          expenseId,
-          INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
-        );
-      }
-      // The total is the record's now, so the lines can follow it.
-      await afterLink?.(tx, doc, expenseId, { allowEdited: true });
-      // Scaling keeps the old VAT share: it must now be the VAT the record books.
-      const [after] = await tx
-        .select({ taxAmount: expenses.taxAmount })
-        .from(expenses)
-        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-      if (!after || !bookedVatAgrees(doc, after)) tx.rollback();
-      return "applied";
-    })
-    .catch((err: unknown) => {
-      if (err instanceof TransactionRollbackError) return "unsupported";
-      throw err;
-    });
-  if (result === "stale") return { kind: "not_found" };
-  if (result === "unsupported") return { kind: "unsupported" };
-  return { kind: "resolved" };
-}
-
 /**
  * Closes the flag and, for a tax office record, lets `afterLink` fill in what
  * the expense lacks, in one transaction under the expense lock. False when the
@@ -329,7 +230,7 @@ export async function resolveFlag(
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceTotal(orgId, flag, status, afterLink);
+    return overwriteWithSourceLines(orgId, flag, status, afterLink);
   }
 
   if (

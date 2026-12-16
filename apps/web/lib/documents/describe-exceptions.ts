@@ -13,8 +13,12 @@ import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { bookedVatAgrees } from "./booked-vat";
-import { expensesTakingFill, type AfterLink } from "./missing-vat";
-import { prepareSourceOverwrite } from "./source-overwrite";
+import type { AfterLink } from "./missing-vat";
+import {
+  prepareSourceOverwrite,
+  sourceChangeOf,
+  type SourceChange,
+} from "./source-overwrite";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import {
@@ -62,8 +66,11 @@ export type ExceptionView = ExceptionRow & {
   needsPerson: boolean;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
-  /** "Use myDATA values" would work: the proposal of `prepareSourceOverwrite` exists and books the record's VAT. */
-  canUseSource: boolean;
+  /**
+   * What "Use myDATA values" would change, as the record's amounts will be
+   * written; null when the button is not offered (see `prepareSourceOverwrite`).
+   */
+  sourceChange: SourceChange | null;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -97,49 +104,44 @@ function blockedBy(
   return null;
 }
 
-/** The expenses of amount mismatch rows that may take the country's fill. */
-async function fillingExpenses(
-  orgId: string,
-  rows: ExceptionRow[],
-  afterLink?: AfterLink,
-) {
-  if (!afterLink?.prepare) return new Set<string>();
-  const ids = rows
-    .filter((r) => r.flagKind === "amount_mismatch")
-    .map((r) => r.expenseId);
-  return expensesTakingFill(db, orgId, unique(ids));
-}
-
-/** The card's test for "Use myDATA values", over rows already loaded. */
+/**
+ * The card's test for "Use myDATA values", over rows already loaded. A record
+ * whose lines cannot be prepared (the country throws) gets no button; the
+ * other rows of the list still render.
+ */
 function sourceChecker(
   expenseById: Map<string, Expense>,
   docById: Map<string, InboundDocument>,
   suppliers: Map<string, unknown>,
-  filling: Set<string>,
   afterLink?: AfterLink,
 ) {
-  return (row: ExceptionRow, needsPerson: boolean) => {
+  return (row: ExceptionRow, needsPerson: boolean): SourceChange | null => {
     const doc = row.inboundDocumentId
       ? docById.get(row.inboundDocumentId)
       : undefined;
-    if (row.flagKind !== "amount_mismatch" || !doc) return false;
+    if (row.flagKind !== "amount_mismatch" || !doc) return null;
     const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
-    return !!prepareSourceOverwrite({
+    if (!expense) return null;
+    let fill = null;
+    try {
+      fill = afterLink?.prepare?.(doc) ?? null;
+    } catch {
+      return null;
+    }
+    const overwrite = prepareSourceOverwrite({
       doc,
       isPurchase: suppliers.has(doc.id),
       needsPerson,
-      expense: expense ?? null,
-      fill:
-        expense && filling.has(expense.id)
-          ? (afterLink?.prepare?.(doc) ?? null)
-          : null,
+      expense,
+      fill,
     });
+    return overwrite ? sourceChangeOf(expense, overwrite) : null;
   };
 }
 
 /**
  * Adds number, counterparty and amount to exception rows, for the to-do list.
- * Batched queries (one per table, plus two for the fill check), each scoped to `orgId`; a row whose document is not
+ * Batched queries (one per table), each scoped to `orgId`; a row whose document is not
  * in the org simply gets no details.
  */
 export async function describeExceptions(
@@ -240,22 +242,19 @@ export async function describeExceptions(
     ]),
   );
 
-  // The overwrite is judged on what it would leave, from rows already loaded;
-  // only the fill check reads more, once for all rows.
+  // The overwrite is judged on what it would leave, from rows already loaded.
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
-  const filling = await fillingExpenses(orgId, rows, afterLink);
-  const canUseSource = sourceChecker(
+  const sourceChange = sourceChecker(
     expenseById,
     docById,
     suppliers,
-    filling,
     afterLink,
   );
 
   return rows.map((row) =>
     withDetails(row, byExpense, byInvoice, byDoc, {
-      canUseSource,
+      sourceChange,
       currentExpense: (id) => (id ? expenseById.get(id) : undefined),
       // Issued by the user, not received: no purchase supplier, no expense source.
       isIssued: (id) => {
@@ -307,7 +306,10 @@ function withDetails(
   byInvoice: Map<string, Described>,
   byDoc: Map<string, Described>,
   ctx: {
-    canUseSource: (row: ExceptionRow, needsPerson: boolean) => boolean;
+    sourceChange: (
+      row: ExceptionRow,
+      needsPerson: boolean,
+    ) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
     currentExpense: (
@@ -344,7 +346,7 @@ function withDetails(
       ctx.currentExpense(row.expenseId),
     ),
     reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
-    canUseSource: ctx.canUseSource(row, needsPerson),
+    sourceChange: ctx.sourceChange(row, needsPerson),
   };
 }
 

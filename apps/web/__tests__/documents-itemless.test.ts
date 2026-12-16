@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { expenseItems, expenses } from "@opentab/db/schema";
-import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { fillOf, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -66,7 +66,7 @@ describe("to-do fixes on an expense without line items", () => {
     return row;
   };
 
-  it("using the source amount scales the header and keeps it consistent", async () => {
+  it("using the source amount gives the expense the record's lines and keeps the header consistent", async () => {
     const e = await imported("ITL1");
     const outcome = await ingestSourceRecord(
       orgId,
@@ -77,9 +77,14 @@ describe("to-do fixes on an expense without line items", () => {
       }),
     );
     if (outcome.kind !== "flagged") throw new Error("expected flagged");
-    expect(await resolveFlag(orgId, outcome.flagIds[0], "use_source")).toEqual({
-      kind: "resolved",
-    });
+    expect(
+      await resolveFlag(
+        orgId,
+        outcome.flagIds[0],
+        "use_source",
+        fillOf("150.00", "29.03"),
+      ),
+    ).toEqual({ kind: "resolved" });
     const [row] = await dbHolder.current
       .select()
       .from(expenses)
@@ -91,7 +96,7 @@ describe("to-do fixes on an expense without line items", () => {
         .select()
         .from(expenseItems)
         .where(eq(expenseItems.expenseId, e.id)),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
   });
 
   it("is never listed as missing VAT, and cannot be confirmed as no VAT", async () => {

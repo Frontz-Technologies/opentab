@@ -12,6 +12,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
+  fillOf,
   seedExpense,
   seedOrg,
   sourceRecord,
@@ -147,9 +148,14 @@ describe("flags on a mail file", () => {
       sourceRecord({ amount: "104.00" }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
-    expect(await resolveFlag(orgId, out.flagIds[0], "use_source")).toEqual({
-      kind: "resolved",
-    });
+    expect(
+      await resolveFlag(
+        orgId,
+        out.flagIds[0],
+        "use_source",
+        fillOf("104.00", "20.14"),
+      ),
+    ).toEqual({ kind: "resolved" });
     const [after] = await db()
       .select()
       .from(expenses)
