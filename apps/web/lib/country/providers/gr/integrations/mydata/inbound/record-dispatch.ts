@@ -22,6 +22,7 @@ import { db } from "@/lib/db";
 import {
   ingestSourceRecord,
   refreshStoredRow,
+  type IngestOptions,
   type IngestOutcome,
 } from "@/lib/documents";
 import { addIgnored, type SyncCounts } from "./counts";
@@ -279,6 +280,48 @@ export function creatingAction(
   return buildsCredit ? "credit" : createsAction(direction);
 }
 
+/**
+ * A MARK that is stored already: refresh it. A row settled again counts like a
+ * fresh one; any other known row is skipped. The cancellation is applied after
+ * the link, to the new match when there is one; a crash in between would
+ * otherwise lose it for good. Applying it twice changes nothing.
+ */
+async function dispatchKnown(
+  ctx: RecordContext,
+  invoice: ParsedInvoice,
+  known: InboundDocument,
+  policy: PolicyResult,
+  settleOptions: IngestOptions,
+): Promise<void> {
+  const { orgId, direction, counts } = ctx;
+  const settled = await refreshStoredRow(
+    orgId,
+    known.id,
+    toSourceRecord(invoice, direction),
+    settleOptions,
+  );
+  if (settled) tally(counts, settled, null, policy.kind === "credit_note");
+  else counts.skipped++;
+  if (!invoice.cancelledByMark) return;
+  if (settled) {
+    if (hasCancellableTarget(settled))
+      await applyCancelledTarget(orgId, settled);
+    return;
+  }
+  if (
+    known.matchedExpenseId ||
+    known.matchedInvoiceId ||
+    known.matchedCreditNoteId
+  ) {
+    await applyCancelledTarget(orgId, {
+      inboundDocumentId: known.id,
+      expenseId: known.matchedExpenseId ?? undefined,
+      invoiceId: known.matchedInvoiceId ?? undefined,
+      creditNoteId: known.matchedCreditNoteId ?? undefined,
+    });
+  }
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -324,36 +367,7 @@ export async function dispatchInvoice(
       buildExternalCreditNote(orgId, row, invoice),
   };
   if (known) {
-    const settled = await refreshStoredRow(
-      orgId,
-      known.id,
-      toSourceRecord(invoice, direction),
-      settleOptions,
-    );
-    // A row settled again counts like a fresh one; any other known row is skipped.
-    if (settled) tally(counts, settled, null, policy.kind === "credit_note");
-    else counts.skipped++;
-    // The cancellation is applied after the link; a crash in between would
-    // otherwise lose it for good. Applying it twice changes nothing.
-    if (invoice.cancelledByMark) {
-      if (settled) {
-        if (hasCancellableTarget(settled)) {
-          await applyCancelledTarget(orgId, settled);
-        }
-      } else if (
-        known.matchedExpenseId ||
-        known.matchedInvoiceId ||
-        known.matchedCreditNoteId
-      ) {
-        await applyCancelledTarget(orgId, {
-          inboundDocumentId: known.id,
-          expenseId: known.matchedExpenseId ?? undefined,
-          invoiceId: known.matchedInvoiceId ?? undefined,
-          creditNoteId: known.matchedCreditNoteId ?? undefined,
-        });
-      }
-    }
-    return;
+    return dispatchKnown(ctx, invoice, known, policy, settleOptions);
   }
 
   const ignoreReason = await ignoreReasonFor(ctx, invoice, policy);
