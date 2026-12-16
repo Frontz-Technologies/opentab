@@ -123,6 +123,9 @@ import {
   expenseCategories,
 } from "@opentab/db/schema";
 import {
+  activities,
+  ACTIVITY_TYPE,
+  ENTITY_TYPE,
   expenses,
   createExpenseSchema,
   expenseAttachmentInputSchema,
@@ -622,6 +625,18 @@ export async function deleteExpense(id: string) {
 
   await db.transaction(async (tx) => {
     await markSourceRecordsDeleted(tx, session.org.id, { expenseId: id });
+    // The replaced-lines rows hold the old lines and have no foreign key to the
+    // expense: they go with it.
+    await tx
+      .delete(activities)
+      .where(
+        and(
+          eq(activities.orgId, session.org.id),
+          eq(activities.entityType, ENTITY_TYPE.EXPENSE),
+          eq(activities.entityId, id),
+          eq(activities.type, ACTIVITY_TYPE.EXPENSE_LINES_REPLACED),
+        ),
+      );
     await tx
       .delete(expenses)
       .where(and(eq(expenses.id, id), eq(expenses.orgId, session.org.id)));
@@ -634,7 +649,7 @@ export async function deleteExpense(id: string) {
     // cleanup-temp-files (24h repeatable) is the safety net that
     // sweeps up the orphaned files.
     try {
-      const { enqueue } = await import("@/lib/jobs/queues");
+      const { enqueue } = await import("@/lib/jobs");
       await enqueue("delete-expense-files", {
         orgId: session.org.id,
         expenseId: id,

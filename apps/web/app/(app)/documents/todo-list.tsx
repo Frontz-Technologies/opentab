@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import { formatAmount } from "./format-amount";
+import { formatAmount, sourceChangeProp } from "./format-amount";
 import type {
   ExceptionGroup,
   ExceptionView,
@@ -18,6 +18,15 @@ function hrefFor(row: ExceptionView): string | null {
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
+/** The groups whose cards print the mismatch line; one rule for both lists. */
+export function showsMismatchLine(groupKey: string): boolean {
+  return (
+    groupKey === "amount_mismatch" ||
+    groupKey === "source_review" ||
+    groupKey === "number_conflict"
+  );
+}
+
 /** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
 export function mismatchLine(
   t: Translate,
@@ -33,10 +42,12 @@ export function mismatchLine(
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
   switch (row.reason) {
-    case "reverse_charge_vat":
-      return t("todo.reverseChargeVat");
-    case "no_expense_reverse_charge":
-      return t("todo.noExpenseReverseCharge");
+    case "supplier_vat_charged":
+    case "base_differs":
+    case "totals_differ":
+    case "gross_differs":
+    case "extra_charges":
+      return t(`todo.review.${row.reason}`);
     case "amounts": {
       const show = (
         key: "yourAmount" | "sourceAmount",
@@ -198,9 +209,7 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {(group.key === "amount_mismatch" ||
-                      group.key === "number_conflict") &&
-                    flag ? (
+                    {showsMismatchLine(group.key) && flag ? (
                       <p className="text-sm">
                         {mismatchLine(t, row, flag, numberFormat)}
                       </p>
@@ -208,7 +217,11 @@ export async function TodoList({
                   </div>
                   {canEdit ? (
                     <ExceptionActions
-                      canUseSource={row.canUseSource}
+                      useSource={sourceChangeProp(
+                        row.sourceChange,
+                        row.currency,
+                        numberFormat,
+                      )}
                       kind={row.kind}
                       flagId={row.flagId}
                       flagKind={row.flagKind}

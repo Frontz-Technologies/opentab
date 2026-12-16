@@ -24,8 +24,7 @@ const MAX_LITERAL_BYTES = 64 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 96 * 1024 * 1024;
 
 export type WithClientOutcome<T> =
-  | { kind: "ok"; value: T }
-  | { kind: "error"; code: MailboxErrorCode };
+  { kind: "ok"; value: T } | { kind: "error"; code: MailboxErrorCode };
 
 /**
  * Resolves the host once, checks every answer, and connects to that address

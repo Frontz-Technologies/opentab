@@ -38,8 +38,7 @@ function throttled(orgId: string, rowTime: Date | null): boolean {
 }
 
 type Resolved =
-  | { ok: true; conn: MailboxConnection }
-  | { ok: false; code: MailboxErrorCode };
+  { ok: true; conn: MailboxConnection } | { ok: false; code: MailboxErrorCode };
 
 /** The posted password, or the stored one when the destination is unchanged. */
 function resolveConnection(
