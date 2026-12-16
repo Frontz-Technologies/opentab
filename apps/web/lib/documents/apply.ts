@@ -13,7 +13,7 @@ import { linkDocumentToExpense, type Tx } from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
 import type { Decision, DocumentIdentity, Target } from "./reconcile-types";
-import { sameDecision } from "./same-decision";
+import { keyOf, sameDecision } from "./same-decision";
 
 /** A write the hook could not finish; the engine rolls the transaction back. */
 export type WriteFailure = { failed: "lost" | "amount_differs" };
@@ -43,9 +43,6 @@ export type ApplyResult =
   | { kind: "created" | "linked"; id: string; replayed?: true }
   | { kind: "review"; decision: Extract<Decision, { kind: "review" }> }
   | { kind: "changed"; decision: Decision };
-
-const targetKey = (t: Target) =>
-  t.type === "pending" ? `pending:${t.index}` : `${t.type}:${t.id}`;
 
 /** Runs `work` in one transaction; a failure or a null rolls everything back. */
 async function writeInTx(
@@ -185,7 +182,7 @@ async function targetOffered(
 ): Promise<boolean> {
   if (
     expect?.kind === "review" &&
-    !expect.candidates.some((c) => targetKey(c) === targetKey(target))
+    !expect.candidates.some((c) => keyOf(c) === keyOf(target))
   ) {
     return false;
   }
@@ -279,7 +276,7 @@ async function applyLocked(
  * The one write path of a document that arrives: it takes the organisation's
  * turn (`withOrgLock`), then, in order:
  * 1. an expense already made under `idempotencyKey` is returned as `created`
- *    with `replayed`, and nothing else happens (not for a `resolve` link);
+ *    with `replayed`, and nothing else happens (not for a `resolve` link to an expense);
  * 2. with `expect`, or without `resolve`, the decision is made again; when it
  *    is not the same as `expect` (`sameDecision`) nothing is written and the
  *    result is `changed`;

@@ -1,6 +1,6 @@
 import type { Decision, Target } from "./reconcile-types";
 
-const keyOf = (t: Target): string =>
+export const keyOf = (t: Target): string =>
   t.type === "pending" ? `pending:${t.index}` : `${t.type}:${t.id}`;
 
 function assertResolved(targets: Target[]): void {

@@ -409,6 +409,29 @@ describe("applyReconciled", () => {
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
   });
 
+  it("a waiting record matched during the insert is changed and leaves nothing", async () => {
+    const org = await newOrg();
+    const w = await seedWaiting(org);
+    const base = await makeDoc(org);
+    const doc: ReconciledDoc = {
+      ...base,
+      insert: async (tx, k) => {
+        const id = await base.insert(tx, k);
+        if (typeof id !== "string") return id;
+        await tx
+          .update(inboundDocuments)
+          .set({ status: INBOUND_DOCUMENT_STATUS.MATCHED })
+          .where(eq(inboundDocuments.id, w.id));
+        return id;
+      },
+    };
+    const res = await apply(org, doc, {
+      resolve: { kind: "link", target: { type: "source", id: w.id } },
+    });
+    expect(res.kind).toBe("changed");
+    expect(await expenseRows(org)).toHaveLength(0);
+  });
+
   it("refuses a fill category of another organisation", async () => {
     const org = await newOrg();
     const other = await newOrg();
@@ -441,6 +464,7 @@ describe("applyReconciled", () => {
         },
       }),
     ).rejects.toThrow(/invoice/);
+    expect(await expenseRows(org)).toHaveLength(0);
   });
 
   it("a retried link to a waiting record replays", async () => {
@@ -485,6 +509,7 @@ describe("applyReconciled", () => {
       { resolve: { kind: "link", target: { type: "expense", id: e1.id } } },
     );
     expect(res.kind).toBe("review");
+    expect(await expenseRows(org)).toHaveLength(1);
     expect((await expenseRows(org))[0].description).not.toBe("Touched");
     expect(res.decision).toMatchObject({
       reason: "values_differ",
@@ -507,6 +532,7 @@ describe("applyReconciled", () => {
     });
     expect(res).toMatchObject({ kind: "linked", id: e1.id });
     expect(res.replayed).toBeUndefined();
+    expect(await expenseRows(org)).toHaveLength(2);
   });
 
   it("rolls back when the insert throws after writing", async () => {

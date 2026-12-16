@@ -111,6 +111,14 @@ describe("hasIgnoredSibling", () => {
     spy.mockRestore();
   });
 
+  it("queries when the row has a UID", async () => {
+    const org = await seedOrg(dbHolder.current, "ign-uid-control");
+    const spy = vi.spyOn(dbHolder.current, "select");
+    await hasIgnoredSibling(org, arriving());
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("is false for the row itself", async () => {
     const org = await seedOrg(dbHolder.current, "ign-self");
     const id = randomUUID();
