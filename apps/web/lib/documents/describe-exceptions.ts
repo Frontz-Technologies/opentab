@@ -11,6 +11,7 @@ import { isSupportedCurrency } from "@/lib/currency";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
+import { canOverwriteFromSource } from "./source-overwrite";
 import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
@@ -18,17 +19,16 @@ import { SOURCE_RECORD_KIND, type ExceptionRow } from "./types";
 /**
  * What the cards say about an amount mismatch, chosen from the row's own data:
  * a genuine reverse charge first (a person decides, the amounts are never set
- * from it), then the expense amounts, then what a flag with no expense can
- * still say — the stored VAT difference, silence on a number conflict, or the
- * neutral source amount. Never the reverse-charge copy on an ordinary flag.
+ * from it); then the amounts, whenever the flag has an expense or an invoice of
+ * the user's; a flag with neither says only what the source states, because
+ * nothing was booked. Never the reverse-charge copy on an ordinary flag.
  */
 export type MismatchReason =
   | "reverse_charge_vat"
   | "no_expense_reverse_charge"
   | "amounts"
-  | "vat_line"
-  | "number_conflict"
-  | "source_amount";
+  | "no_expense_vat"
+  | "no_expense_amount";
 
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
@@ -52,6 +52,8 @@ export type ExceptionView = ExceptionRow & {
   needsPerson: boolean;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
+  /** "Use myDATA values" would work: the server's own rule (`canOverwriteFromSource`). */
+  canUseSource: boolean;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -186,22 +188,18 @@ export async function describeExceptions(
     ]),
   );
 
-  return rows.map((row) => withDetails(row, byExpense, byInvoice, byDoc));
+  return rows.map((row) =>
+    withDetails(row, byExpense, byInvoice, byDoc, suppliers),
+  );
 }
 
-/**
- * What the cards say about a mismatch, from the row alone: a genuine reverse
- * charge first, then the expense amounts, then what a flag with no expense can
- * still say — the stored VAT difference, silence on a number conflict, or the
- * neutral source amount. Never the reverse-charge copy on an ordinary flag.
- */
+/** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
 function reasonOf(row: ExceptionRow, needsPerson: boolean): MismatchReason {
+  const owned = !!(row.expenseId || row.invoiceId);
   if (needsPerson)
-    return row.expenseId ? "reverse_charge_vat" : "no_expense_reverse_charge";
-  if (row.expenseId) return "amounts";
-  if (row.flagDetail?.vatDiffers) return "vat_line";
-  if (row.flagKind === "number_conflict") return "number_conflict";
-  return "source_amount";
+    return owned ? "reverse_charge_vat" : "no_expense_reverse_charge";
+  if (owned) return "amounts";
+  return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
 
 /** One row with what is known about its expense, invoice or document. */
@@ -210,6 +208,7 @@ function withDetails(
   byExpense: Map<string, Described>,
   byInvoice: Map<string, Described>,
   byDoc: Map<string, Described>,
+  suppliers: Map<string, unknown>,
 ): ExceptionView {
   // A flag on an unread file needs the file's read state too.
   const doc = row.inboundDocumentId
@@ -221,6 +220,7 @@ function withDetails(
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const needsPerson = own.needsPerson ?? doc?.needsPerson ?? false;
+  const expense = row.expenseId ? byExpense.get(row.expenseId) : undefined;
   return {
     ...row,
     number: null,
@@ -236,6 +236,17 @@ function withDetails(
     needsPerson,
     ...own,
     reason: reasonOf(row, needsPerson),
+    canUseSource:
+      row.flagKind === "amount_mismatch" &&
+      canOverwriteFromSource({
+        fromTaxOffice:
+          doc?.recordSource === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+          (!!row.inboundDocumentId && suppliers.has(row.inboundDocumentId)),
+        amount: doc?.amount ?? null,
+        currency: doc?.currency ?? null,
+        needsPerson,
+        expenseCurrency: expense?.currency ?? null,
+      }),
   };
 }
 

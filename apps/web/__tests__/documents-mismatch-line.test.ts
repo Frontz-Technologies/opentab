@@ -62,27 +62,22 @@ describe("mismatchLine shows a VAT difference", () => {
 });
 
 describe("mismatchLine says the real reason for a flag with no expense", () => {
-  const noExpense = {
-    expenseId: null,
-    invoiceId: null,
-    flagKind: "amount_mismatch",
-    needsPerson: false,
-    currency: null,
-    documentCurrency: null,
-    reason: "vat_line",
-  } as Parameters<typeof mismatchLine>[1];
-  const saleRow = {
-    ...noExpense,
-    invoiceId: "inv1",
-    flagKind: "number_conflict",
-    reason: "number_conflict",
-  } as Parameters<typeof mismatchLine>[1];
+  const withReason = (reason: string, over: object = {}) =>
+    ({
+      expenseId: null,
+      invoiceId: null,
+      needsPerson: false,
+      currency: null,
+      documentCurrency: null,
+      reason,
+      ...over,
+    }) as unknown as Parameters<typeof mismatchLine>[1];
 
-  it("shows the VAT difference on a fresh-draft mismatch with no expense", () => {
+  it('never says "yours" for a draft nobody booked: the stated source VAT', () => {
     expect(
       mismatchLine(
         t,
-        noExpense,
+        withReason("no_expense_vat", { documentCurrency: "EUR" }),
         detail({
           documentVat: "24.00",
           canonicalVat: "0.00",
@@ -90,52 +85,31 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
         }),
         undefined,
       ),
-    ).toBe("todo.vatLine 0.00|24.00");
+    ).toBe("todo.noExpenseVat €24,00");
   });
 
-  it("shows the source and target VAT on a sale number conflict", () => {
+  it("says the stated source amount when no VAT is stored", () => {
+    expect(
+      mismatchLine(t, withReason("no_expense_amount"), detail({}), undefined),
+    ).toBe("todo.noExpenseAmount 100.00");
+  });
+
+  it("says nothing when the source states no amount", () => {
     expect(
       mismatchLine(
         t,
-        { ...saleRow, reason: "vat_line" } as Parameters<
-          typeof mismatchLine
-        >[1],
-        detail({
-          documentVat: "24.00",
-          canonicalVat: "0.00",
-          vatDiffers: true,
-        }),
+        withReason("no_expense_amount"),
+        detail({ documentAmount: null }),
         undefined,
       ),
-    ).toBe("todo.vatLine 0.00|24.00");
-  });
-
-  it("says nothing more on a number conflict whose VAT agrees", () => {
-    expect(mismatchLine(t, saleRow, detail({}), undefined)).toBe("");
-  });
-
-  it("says the neutral source amount when no VAT is stored", () => {
-    expect(
-      mismatchLine(
-        t,
-        { ...noExpense, reason: "source_amount" } as Parameters<
-          typeof mismatchLine
-        >[1],
-        detail({}),
-        undefined,
-      ),
-    ).toBe("todo.sourceAmount 100.00");
+    ).toBe("");
   });
 
   it("keeps the reverse-charge copy for a record a person must decide", () => {
     expect(
       mismatchLine(
         t,
-        {
-          ...row,
-          needsPerson: true,
-          reason: "reverse_charge_vat",
-        } as Parameters<typeof mismatchLine>[1],
+        withReason("reverse_charge_vat", { expenseId: "e1" }),
         detail({}),
         undefined,
       ),
@@ -146,11 +120,7 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
     expect(
       mismatchLine(
         t,
-        {
-          ...noExpense,
-          needsPerson: true,
-          reason: "no_expense_reverse_charge",
-        } as Parameters<typeof mismatchLine>[1],
+        withReason("no_expense_reverse_charge", { needsPerson: true }),
         detail({}),
         undefined,
       ),

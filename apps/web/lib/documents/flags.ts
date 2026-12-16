@@ -15,6 +15,7 @@ import {
 import { db } from "@/lib/db";
 import { applySourceTotal } from "./apply-source";
 import { bookedVatAgrees } from "./booked-vat";
+import { canOverwriteFromSource } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -182,14 +183,23 @@ async function overwriteWithSourceTotal(
     );
   // Only a document from the tax office may overwrite the amounts: a received
   // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
-  const fromTaxOffice =
-    doc?.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-    (doc !== undefined && (await purchaseSupplier(doc)) !== null);
+  const [expense] = doc
+    ? await db
+        .select({ currencyCode: expenses.currencyCode })
+        .from(expenses)
+        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
+    : [];
   if (
     !doc ||
-    !fromTaxOffice ||
-    !doc.amount ||
-    (await purchaseNeedsPerson(doc))
+    !canOverwriteFromSource({
+      fromTaxOffice:
+        doc.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+        (await purchaseSupplier(doc)) !== null,
+      amount: doc.amount,
+      currency: doc.currency,
+      needsPerson: await purchaseNeedsPerson(doc),
+      expenseCurrency: expense?.currencyCode ?? null,
+    })
   ) {
     return { kind: "unsupported" };
   }

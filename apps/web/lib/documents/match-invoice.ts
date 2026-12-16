@@ -52,10 +52,10 @@ export function acceptedNumbers(row: InboundDocument): string[] {
 /**
  * Compares an issued record with the invoices of the same organisation, in
  * this order:
- * 1. Same number, same tax ID and same total: `linked` (`vat_number_amount`).
- *    This is how an invoice typed in, imported by CSV or imported before is
- *    found again, so no second invoice is made.
- * 2. Same number, another tax ID or total: `number_conflict`, no link.
+ * 1. Same number, same tax ID, same total and a VAT the invoice books:
+ *    `linked` (`vat_number_amount`). This is how an invoice typed in, imported
+ *    by CSV or imported before is found again, so no second invoice is made.
+ * 2. Same number, another tax ID, total or VAT: `number_conflict`, no link.
  * 3. Same tax ID and total within 7 days, number missing on either side:
  *    `possible_duplicate`, no link.
  * Nothing is changed. Every query is scoped to `orgId`.

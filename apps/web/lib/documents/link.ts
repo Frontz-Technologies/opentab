@@ -118,7 +118,9 @@ export async function linkDocumentToExpense(
 
 /**
  * Links a source row to an invoice of the same org. No file is attached. Like
- * the expense link it claims the row only while it is UNMATCHED.
+ * the expense link it claims the row only while it is UNMATCHED. The invoice is
+ * locked first; `agrees` re-checks its total and VAT under the lock, and a
+ * disagreement links nothing and returns `"differs"`.
  */
 export async function linkDocumentToInvoice(
   tx: Tx,
@@ -126,12 +128,19 @@ export async function linkDocumentToInvoice(
   docId: string,
   invoiceId: string,
   method: string,
-): Promise<boolean> {
+  agrees?: (invoice: { total: string; taxAmount: string }) => boolean,
+): Promise<"linked" | "lost" | "differs"> {
   const [invoice] = await tx
-    .select({ id: invoices.id })
+    .select({
+      id: invoices.id,
+      total: invoices.total,
+      taxAmount: invoices.taxAmount,
+    })
     .from(invoices)
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
-  if (!invoice) return false;
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+    .for("update");
+  if (!invoice) return "lost";
+  if (agrees && !agrees(invoice)) return "differs";
 
   const claimed = await tx
     .update(inboundDocuments)
@@ -149,9 +158,9 @@ export async function linkDocumentToInvoice(
       ),
     )
     .returning({ id: inboundDocuments.id });
-  return (
-    claimed.length > 0 || (await linkedTo(tx, orgId, docId, { invoiceId }))
-  );
+  return claimed.length > 0 || (await linkedTo(tx, orgId, docId, { invoiceId }))
+    ? "linked"
+    : "lost";
 }
 
 /**

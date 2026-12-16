@@ -69,25 +69,24 @@ export function mismatchLine(
         .filter(Boolean)
         .join(" · ");
     }
-    case "vat_line":
-      return t("todo.vatLine", {
-        yours: formatAmount(flag.canonicalVat!, row.currency, numberFormat),
+    case "no_expense_vat":
+      return t("todo.noExpenseVat", {
         source: formatAmount(
           flag.documentVat!,
           row.documentCurrency,
           numberFormat,
         ),
       });
-    case "number_conflict":
-      return "";
-    case "source_amount":
-      return t("todo.sourceAmount", {
-        amount: formatAmount(
-          flag.documentAmount!,
-          row.documentCurrency,
-          numberFormat,
-        ),
-      });
+    case "no_expense_amount":
+      return flag.documentAmount
+        ? t("todo.noExpenseAmount", {
+            amount: formatAmount(
+              flag.documentAmount,
+              row.documentCurrency,
+              numberFormat,
+            ),
+          })
+        : "";
   }
 }
 
@@ -207,6 +206,7 @@ export async function TodoList({
                   </div>
                   {canEdit ? (
                     <ExceptionActions
+                      canUseSource={row.canUseSource}
                       kind={row.kind}
                       flagId={row.flagId}
                       flagKind={row.flagKind}
@@ -214,8 +214,6 @@ export async function TodoList({
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
-                      recordSource={row.recordSource}
-                      needsPerson={row.needsPerson}
                       categories={categories}
                     />
                   ) : null}

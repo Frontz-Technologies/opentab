@@ -15,11 +15,13 @@ import {
   inboundDocuments,
   invoices,
   INVOICE_STATUS,
+  INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
-const { dbHolder } = vi.hoisted(() => ({
+const { dbHolder, afterMatch } = vi.hoisted(() => ({
+  afterMatch: { run: null as null | (() => Promise<void>) },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -32,6 +34,21 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+
+// Lets a test change the invoice between the match and the link.
+vi.mock("@/lib/documents/match", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/match")>();
+  return {
+    ...real,
+    findCanonicalMatch: async (
+      ...args: Parameters<typeof real.findCanonicalMatch>
+    ) => {
+      const found = await real.findCanonicalMatch(...args);
+      await afterMatch.run?.();
+      return found;
+    },
+  };
+});
 
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -304,4 +321,39 @@ describe("issued document matches an invoice that exists", () => {
     expect(outcome.kind).toBe("unmatched");
     expect(await invoiceRows()).toHaveLength(0);
   });
+});
+
+describe("a sale is checked again under the invoice lock before it is linked", () => {
+  it.each([
+    ["total", { total: "130.00", taxAmount: "24.00" }],
+    ["VAT", { total: "124.00", taxAmount: "0.00" }],
+  ])(
+    "flags instead of linking when the invoice %s changed after the match",
+    async (_name, edit) => {
+      const mine = await seedInvoice(orgId, {
+        invoiceNumber: "A 0040",
+        contactVatNumber: "987654321",
+        total: "124.00",
+        taxAmount: "24.00",
+      });
+      afterMatch.run = async () => {
+        await db().update(invoices).set(edit).where(eq(invoices.id, mine.id));
+      };
+      try {
+        const outcome = await ingest(orgId, issued(40, { aa: "0040" }));
+        expect(outcome.kind).toBe("flagged");
+      } finally {
+        afterMatch.run = null;
+      }
+      const [row] = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      expect(row.matchedInvoiceId).toBeNull();
+      expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      expect(await flagRows()).toMatchObject([
+        { kind: "number_conflict", invoiceId: mine.id },
+      ]);
+    },
+  );
 });

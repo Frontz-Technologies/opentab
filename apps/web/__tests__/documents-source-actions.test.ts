@@ -2,8 +2,10 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  contacts,
   documentFlags,
   expenses,
+  invoices,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_STATUS,
@@ -548,9 +550,106 @@ describe("documents: create expense and ignore from a source record", () => {
       );
       const reasonOf = (docId: string) =>
         rows.find((r) => r.inboundDocumentId === docId)?.reason;
-      expect(reasonOf(docs[0].id)).toBe("vat_line");
-      expect(reasonOf(docs[1].id)).toBe("number_conflict");
-      expect(reasonOf(docs[2].id)).toBe("source_amount");
+      expect(reasonOf(docs[0].id)).toBe("no_expense_vat");
+      expect(reasonOf(docs[1].id)).toBe("no_expense_amount");
+      expect(reasonOf(docs[2].id)).toBe("no_expense_amount");
+    });
+
+    it("prints both totals of a sale flag: an invoice is a canonical owner", async () => {
+      const [contact] = await dbHolder.current
+        .insert(contacts)
+        .values({ orgId, displayName: "Local client" })
+        .returning();
+      const [sale] = await dbHolder.current
+        .insert(invoices)
+        .values({
+          orgId,
+          contactId: contact.id,
+          contactName: "Local client",
+          issueDate: "2026-03-10",
+          invoiceNumber: "S-1",
+          total: "124.00",
+          taxAmount: "24.00",
+        })
+        .returning();
+      const doc = await seedRecord({
+        source: "mydata_transmitted",
+        amount: "130.00",
+      });
+      await dbHolder.current.insert(documentFlags).values({
+        orgId,
+        kind: "number_conflict",
+        invoiceId: sale.id,
+        inboundDocumentId: doc.id,
+        detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+      });
+      const [row] = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+        ),
+      );
+      expect(row).toMatchObject({ invoiceId: sale.id, reason: "amounts" });
+      expect(row.canUseSource).toBe(false);
+    });
+
+    it("offers Use source only where the server would accept it, and prints each currency", async () => {
+      const eur = await seedExpense(dbHolder.current, orgId);
+      const usdDoc = await seedRecord({ amount: "107.50", currency: "USD" });
+      const eurDoc = await seedRecord({ amount: "130.00", currency: "EUR" });
+      const noExpenseDoc = await seedRecord({ amount: "130.00" });
+      const detail = { documentAmount: "107.50", canonicalAmount: "124.00" };
+      const [usdFlag, eurFlag] = await dbHolder.current
+        .insert(documentFlags)
+        .values([
+          {
+            orgId,
+            kind: "amount_mismatch",
+            expenseId: eur.id,
+            inboundDocumentId: usdDoc.id,
+            detailJson: detail,
+          },
+          {
+            orgId,
+            kind: "amount_mismatch",
+            expenseId: eur.id,
+            inboundDocumentId: eurDoc.id,
+            detailJson: detail,
+          },
+          {
+            orgId,
+            kind: "amount_mismatch",
+            inboundDocumentId: noExpenseDoc.id,
+            detailJson: detail,
+          },
+        ])
+        .returning();
+      const rows = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) =>
+            r.kind === "open_flag" &&
+            [usdDoc.id, eurDoc.id, noExpenseDoc.id].includes(
+              r.inboundDocumentId!,
+            ),
+        ),
+      );
+      const byDoc = (id: string) =>
+        rows.find((r) => r.inboundDocumentId === id)!;
+      expect(byDoc(usdDoc.id)).toMatchObject({
+        currency: eur.currencyCode,
+        documentCurrency: "USD",
+        canUseSource: false,
+      });
+      expect(byDoc(eurDoc.id).canUseSource).toBe(true);
+      expect(byDoc(noExpenseDoc.id).canUseSource).toBe(false);
+      // The server refuses what the card does not offer.
+      expect(await resolveFlag(orgId, usdFlag.id, "use_source")).toEqual({
+        kind: "unsupported",
+      });
+      expect(await resolveFlag(orgId, eurFlag.id, "use_source")).toEqual({
+        kind: "resolved",
+      });
     });
 
     it.each([

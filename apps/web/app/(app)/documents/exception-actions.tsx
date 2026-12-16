@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
-import { canUseSource } from "./use-source";
 import {
   Dialog,
   DialogContent,
@@ -39,10 +38,8 @@ export interface ExceptionActionsProps {
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
-  /** Where the record behind the row came from. Only the tax office may overwrite amounts. */
-  recordSource?: string | null;
-  /** The server would refuse "Use myDATA values": a person decides the VAT. */
-  needsPerson?: boolean;
+  /** "Use myDATA values" would work: the server decided (`canUseSource` of the row). */
+  canUseSource?: boolean;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
@@ -71,9 +68,7 @@ function mismatchButtons(
         onClick: () => run(() => keepMine(flagId), t("result.done")),
       }
     : { label: t("action.markDone"), onClick: () => askConfirm("done") };
-  return canUseSource(props.recordSource, props.expenseId, props.needsPerson)
-    ? [useSource, decide]
-    : [decide];
+  return props.canUseSource ? [useSource, decide] : [decide];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
