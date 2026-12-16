@@ -308,13 +308,16 @@ describe("commitImport: invoice currency and whole documents", () => {
     const expense = (extra: Record<string, string>) => ({
       expenseDate: "2026-04-25",
       total: "10.00",
-      expenseNumber: "",
+      supplierInvoiceNumber: "",
       ...extra,
     });
     const result = await commit("expenses", [
-      expense({ expenseNumber: "AC5-BAD-DATE", expenseDate: "2026-02-31" }),
-      expense({ expenseNumber: "AC5-BIG", total: "99999999999.00" }),
-      expense({ expenseNumber: "AC5-GOOD" }),
+      expense({
+        supplierInvoiceNumber: "AC5-BAD-DATE",
+        expenseDate: "2026-02-31",
+      }),
+      expense({ supplierInvoiceNumber: "AC5-BIG", total: "99999999999.00" }),
+      expense({ supplierInvoiceNumber: "AC5-GOOD" }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 2 });
     expect(result.errorCsv).toContain("AC5-BAD-DATE");

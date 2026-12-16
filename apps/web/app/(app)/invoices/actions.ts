@@ -30,7 +30,7 @@ import {
   paidActivityPayload,
   paidColumns,
 } from "@/lib/invoicing";
-import { assignInvoiceNumberIfMissing } from "@/lib/invoicing/assign-invoice-number";
+import { assignDocumentNumber } from "@/lib/invoicing";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -97,7 +97,7 @@ export async function createInvoice(formData: FormData) {
         .update(invoices)
         .set({ status: INVOICE_STATUS.PUBLISHED, updatedAt: new Date() })
         .where(and(eq(invoices.id, invoice.id), eq(invoices.orgId, orgId)));
-      return assignInvoiceNumberIfMissing(invoice.id, orgId, tx);
+      return assignDocumentNumber("invoice", invoice.id, orgId, tx);
     });
   }
 
@@ -373,7 +373,7 @@ export async function sendInvoice(id: string) {
         updatedAt: new Date(),
       })
       .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
-    await assignInvoiceNumberIfMissing(id, orgId, tx);
+    await assignDocumentNumber("invoice", id, orgId, tx);
   });
 
   // Submit through the country plugin integrations (non-blocking)
@@ -463,7 +463,7 @@ export async function publishInvoice(id: string) {
         updatedAt: new Date(),
       })
       .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)));
-    await assignInvoiceNumberIfMissing(id, orgId, tx);
+    await assignDocumentNumber("invoice", id, orgId, tx);
   });
 
   log.info("invoice published", { orgId, invoiceId: id });

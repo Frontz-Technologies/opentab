@@ -88,11 +88,11 @@ const textCases: [string, Schema, object, string, unknown][] = [
     expenseCols.contactVatNumber,
   ],
   [
-    "expense expenseNumber",
+    "expense supplierInvoiceNumber",
     expenseRowSchema,
     expenseBase,
-    "expenseNumber",
-    expenseCols.expenseNumber,
+    "supplierInvoiceNumber",
+    expenseCols.supplierInvoiceNumber,
   ],
   [
     "expense categoryName",

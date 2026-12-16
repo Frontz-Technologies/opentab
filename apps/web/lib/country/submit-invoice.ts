@@ -72,7 +72,7 @@ function buildInput(
 ): IntegrationInvoiceInput {
   // invoice_number is nullable on drafts. submit-invoice only runs
   // from sendInvoice / scheduler paths AFTER
-  // assignInvoiceNumberIfMissing has assigned a number, so this
+  // assignDocumentNumber has assigned a number, so this
   // should never fire — guard defensively rather than crash on a
   // hypothetical mis-ordering.
   if (invoice.invoiceNumber === null) {

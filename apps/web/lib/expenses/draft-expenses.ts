@@ -5,11 +5,15 @@ import {
   EXPENSE_SOURCE,
   expenses,
   expenseItems,
-  invoiceSequences,
   organisations,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
+import {
+  nextSequenceNumbers,
+  numberLandedRows,
+  pendingNumber,
+} from "@/lib/sequences";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
@@ -56,69 +60,6 @@ export const createDraftExpenseInputSchema = createExpenseSchema.extend({
 export type CreateDraftExpenseInput = z.infer<
   typeof createDraftExpenseInputSchema
 >;
-
-async function getOrCreateExpenseSequence(orgId: string) {
-  const [existing] = await db
-    .select()
-    .from(invoiceSequences)
-    .where(
-      and(
-        eq(invoiceSequences.orgId, orgId),
-        eq(invoiceSequences.type, "expense"),
-      ),
-    );
-
-  if (existing) {
-    return existing;
-  }
-
-  const [created] = await db
-    .insert(invoiceSequences)
-    .values({
-      orgId,
-      type: "expense",
-      prefix: "EXP-",
-    })
-    .returning();
-
-  return created;
-}
-
-async function generateExpenseNumber(orgId: string) {
-  await getOrCreateExpenseSequence(orgId);
-
-  return db.transaction(async (tx) => {
-    const [sequence] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.orgId, orgId),
-          eq(invoiceSequences.type, "expense"),
-        ),
-      )
-      .for("update");
-
-    const expenseNumber = formatInvoiceNumber({
-      prefix: sequence.prefix,
-      nextNumber: sequence.nextNumber,
-      digitCount: sequence.digitCount,
-      includeYear: sequence.includeYear,
-    });
-
-    await tx
-      .update(invoiceSequences)
-      .set({ nextNumber: sequence.nextNumber + 1 })
-      .where(
-        and(
-          eq(invoiceSequences.id, sequence.id),
-          eq(invoiceSequences.orgId, orgId),
-        ),
-      );
-
-    return expenseNumber;
-  });
-}
 
 export interface DraftExpenseOptions {
   source?: string;
@@ -182,13 +123,11 @@ export interface PreparedDraftExpense {
   totals: ReturnType<typeof draftTotals>;
   currencyCode: string;
   exchangeRate: string;
-  expenseNumber: string;
 }
 
 /**
- * The reads and lookups of a draft: contact, category check, totals, FX rate
- * and the next expense number. These use their own connections, so call this
- * before opening a transaction for `insertDraftExpense`.
+ * The reads and lookups of a draft: contact, category check, totals and FX
+ * rate. These use their own connections, so call before `insertDraftExpense`.
  */
 export async function prepareDraftExpense(
   orgId: string,
@@ -253,16 +192,16 @@ export async function prepareDraftExpense(
     totals,
     currencyCode: resolvedCurrency,
     exchangeRate,
-    expenseNumber: await generateExpenseNumber(orgId),
   };
 }
 
-type Executor = Pick<typeof db, "insert" | "select">;
+type Executor = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Inserts the expense and its items on `exec` (the shared connection, or a
- * transaction so that both land together). With an idempotency key, a repeat
- * returns the existing expense and adds no items; `created` says which.
+ * Inserts the expense and its items on `exec`, a transaction so that the
+ * number, the expense and its items land together. The insert runs first with
+ * a placeholder number; a repeat under an idempotency key returns the
+ * existing expense; `created` says which.
  */
 export async function insertDraftExpense(
   exec: Executor,
@@ -278,7 +217,7 @@ export async function insertDraftExpense(
       orgId,
       contactId: prepared.contactId,
       categoryId: data.categoryId || null,
-      expenseNumber: prepared.expenseNumber,
+      expenseNumber: pendingNumber(),
       expenseDate: data.expenseDate,
       paymentDate: data.paymentDate || null,
       currencyCode: prepared.currencyCode,
@@ -314,6 +253,14 @@ export async function insertDraftExpense(
     return { expense: existing, created: false };
   }
 
+  const [expenseNumber] = await numberLandedRows(exec, {
+    table: expenses,
+    column: "expenseNumber",
+    orgId,
+    ids: [inserted.id],
+    next: (count) => nextSequenceNumbers(exec, orgId, "expense", count),
+  });
+
   for (const item of data.items) {
     const lineTotals = draftLine(item, data.usesInclusiveTax);
 
@@ -330,7 +277,7 @@ export async function insertDraftExpense(
     });
   }
 
-  return { expense: inserted, created: true };
+  return { expense: { ...inserted, expenseNumber }, created: true };
 }
 
 export async function createDraftExpense(
@@ -339,8 +286,10 @@ export async function createDraftExpense(
   options: DraftExpenseOptions = {},
 ) {
   const prepared = await prepareDraftExpense(orgId, input);
-  const { expense } = await insertDraftExpense(db, orgId, prepared, options);
-  return { expense };
+  return db.transaction(async (tx) => {
+    const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
+    return { expense };
+  });
 }
 
 /** Everything a line replacement needs, computed before any write. */
