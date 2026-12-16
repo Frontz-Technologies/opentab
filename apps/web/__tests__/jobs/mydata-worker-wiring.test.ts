@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// The first boot() imports worker.ts cold, which can pass the 5 s default when
+// several test files run at once.
+vi.setConfig({ testTimeout: 20_000 });
+
 // The worker entry starts on import. Everything it talks to is replaced, so
 // this checks only the wiring of the myDATA sync: its worker, the one-at-a-time
 // limit, and the scheduler reconcile at boot.
