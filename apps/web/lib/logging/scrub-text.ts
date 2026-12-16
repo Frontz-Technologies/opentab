@@ -88,7 +88,9 @@ export function scrubText(input: string, max = 200): string {
   out = out.replace(QUOTED_RE, "[file]");
   out = reduceUrlsAndIps(out);
   // A path-only URL loses its query and fragment like a full URL does.
-  out = out.replace(/(\/[^\s?#]*)[?#][^\s)\]"']*/g, "$1");
+  out = out.replace(/(\/[^\s?#]*)[?#]\S*/g, (m, path: string) => {
+    return path + (m.match(/[)\]"'.,;:]+$/)?.[0] ?? "");
+  });
   out = out.replace(
     /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu,
     "[email]",
