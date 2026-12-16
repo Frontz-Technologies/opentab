@@ -115,6 +115,17 @@ describe("enqueue", () => {
     );
   });
 
+  it("attaches an error listener to a producer Queue", async () => {
+    const { enqueue } = await import("../../lib/jobs/queues");
+    const pending = enqueue("delete-expense-files", payload);
+    FakeRedis.last!.goReady();
+    await pending;
+    expect(QueueMock.mock.results[0].value.on).toHaveBeenCalledWith(
+      "error",
+      expect.any(Function),
+    );
+  });
+
   it("passes jobId through to add options", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
     const pending = enqueue("delete-expense-files", payload, {
@@ -317,6 +328,24 @@ describe("pingRedis", () => {
     await assertion;
     expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
   });
+
+  it("does not PING after its deadline when Redis comes back later", async () => {
+    vi.useFakeTimers();
+    const { pingRedis } = await import("../../lib/jobs/queues");
+    const { QueueUnavailableError, ENQUEUE_DEADLINE_MS } =
+      await import("../../lib/jobs/deadline");
+
+    const pending = pingRedis();
+    const assertion = expect(pending).rejects.toBeInstanceOf(
+      QueueUnavailableError,
+    );
+    await vi.advanceTimersByTimeAsync(ENQUEUE_DEADLINE_MS);
+    await assertion;
+
+    FakeRedis.last!.goReady();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeRedis.last!.ping).not.toHaveBeenCalled();
+  });
 });
 
 describe("worker mode", () => {
@@ -343,6 +372,16 @@ describe("worker mode", () => {
     expect(FakeRedis.count).toBe(1);
     expect(FakeRedis.last!.opts).toMatchObject({ maxRetriesPerRequest: null });
     expect(FakeRedis.last!.opts).not.toHaveProperty("enableOfflineQueue");
+  });
+
+  it("attaches an error listener to a worker Queue", async () => {
+    const { enqueue, runAsWorker } = await import("../../lib/jobs/queues");
+    runAsWorker();
+    await enqueue("delete-expense-files", payload);
+    expect(QueueMock.mock.results[0].value.on).toHaveBeenCalledWith(
+      "error",
+      expect.any(Function),
+    );
   });
 
   it("runAsWorker throws once a producer Queue exists", async () => {

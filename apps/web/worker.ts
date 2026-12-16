@@ -267,7 +267,7 @@ async function main() {
     try {
       await limitMydataSyncConcurrency();
       await limitDocumentFetchConcurrency();
-      const r = await reconcileMydataSchedulers();
+      const r = await reconcileMydataSchedulers({ refresh: true });
       log.info("reconciled mydata schedulers", r);
     } catch (err) {
       log.error("mydata scheduler setup failed", {

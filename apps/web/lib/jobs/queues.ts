@@ -123,16 +123,20 @@ async function withQueue<T>(
 /** Health check: Redis's reply to PING, or QueueUnavailableError within the deadline. */
 export async function pingRedis(): Promise<string> {
   requireRedisUrl();
+  // Same as withQueue: a probe that outlived its deadline must not PING later.
+  let expired = false;
   try {
     return await withDeadline(
       (async () => {
         const client = getProducerConnection();
         await waitForReady(client);
+        if (expired) throw new QueueUnavailableError();
         return client.ping();
       })(),
       ENQUEUE_DEADLINE_MS,
     );
   } catch (err) {
+    expired = true;
     if (err instanceof QueueUnavailableError) throw err;
     throw new QueueUnavailableError(undefined, { cause: err });
   }
