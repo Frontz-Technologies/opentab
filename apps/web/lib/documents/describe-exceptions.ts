@@ -15,26 +15,26 @@ import type { ExceptionGroup } from "./group-exceptions";
 import { bookedVatAgrees } from "./booked-vat";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
-import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
+import { purchaseSuppliers } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import {
   SOURCE_RECORD_KIND,
   type ExceptionRow,
   type FlagDetail,
+  type SourceReviewReason,
 } from "./types";
 
 /**
  * What the cards say about an amount mismatch, chosen from the row's own data:
- * a genuine reverse charge first (a person decides, the amounts are never set
- * from it); then the amounts, whenever the flag has an expense or an invoice of
+ * the reason stored on a record that needs a person first (the amounts are
+ * never set from it); then the amounts, whenever the flag has an expense or an invoice of
  * the user's; a flag with neither says only what the source states, because
  * nothing was booked. An issued record (a sale or an issued credit note) never
- * gets expense copy: with no owner it says nothing about amounts. Never the
- * reverse-charge copy on an ordinary flag.
+ * gets expense copy: with no owner it says nothing about amounts. A review
+ * reason only ever comes from the row.
  */
 export type MismatchReason =
-  | "reverse_charge_vat"
-  | "no_expense_reverse_charge"
+  | SourceReviewReason
   | "amounts"
   | "no_expense_vat"
   | "no_expense_amount"
@@ -58,8 +58,8 @@ export type ExceptionView = ExceptionRow & {
   readState: ReadState | null;
   /** Where the source record came from, for a record or a flag on one. */
   recordSource: string | null;
-  /** The record is a purchase whose VAT a person must decide: amounts are never set from it. */
-  needsPerson: boolean;
+  /** Why a person must decide this record (stored on it): amounts are never set from it. */
+  reviewReason: SourceReviewReason | null;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
   /**
@@ -111,7 +111,7 @@ function sourceChecker(
   suppliers: Map<string, unknown>,
   afterLink?: AfterLink,
 ) {
-  return (row: ExceptionRow, needsPerson: boolean): SourceChange | null => {
+  return (row: ExceptionRow): SourceChange | null => {
     const doc = row.inboundDocumentId
       ? docById.get(row.inboundDocumentId)
       : undefined;
@@ -127,7 +127,6 @@ function sourceChecker(
     const overwrite = prepareSourceOverwrite({
       doc,
       isPurchase: suppliers.has(doc.id),
-      needsPerson,
       expense,
       fill,
     });
@@ -216,7 +215,6 @@ export async function describeExceptions(
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
   const suppliers = await purchaseSuppliers(docRows);
-  const needing = await purchasesNeedingPerson(docRows);
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
@@ -230,15 +228,15 @@ export async function describeExceptions(
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
-        draftBlockedBy: needing.has(d.id)
-          ? "reverse_charge_vat"
+        draftBlockedBy: d.reviewReason
+          ? "source_review"
           : blockedBy(
               d,
               readStateOf(d, new Date()),
               parkReason,
               suppliers.has(d.id),
             ),
-        needsPerson: needing.has(d.id),
+        reviewReason: d.reviewReason as SourceReviewReason | null,
         readState: readStateOf(d, new Date()),
         recordSource: d.source,
       },
@@ -271,13 +269,12 @@ export async function describeExceptions(
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
 function reasonOf(
   row: ExceptionRow,
-  needsPerson: boolean,
+  reviewReason: SourceReviewReason | null,
   issued: boolean,
 ): MismatchReason {
+  if (reviewReason) return reviewReason;
   const owned = !!(row.expenseId || row.invoiceId);
   if (issued && !owned) return "no_amount";
-  if (needsPerson)
-    return owned ? "reverse_charge_vat" : "no_expense_reverse_charge";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
@@ -309,10 +306,7 @@ function withDetails(
   byInvoice: Map<string, Described>,
   byDoc: Map<string, Described>,
   ctx: {
-    sourceChange: (
-      row: ExceptionRow,
-      needsPerson: boolean,
-    ) => SourceChange | null;
+    sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
     currentExpense: (
@@ -329,7 +323,7 @@ function withDetails(
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
-  const needsPerson = own.needsPerson ?? doc?.needsPerson ?? false;
+  const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
   return {
     ...row,
     number: null,
@@ -342,14 +336,14 @@ function withDetails(
     draftBlockedBy: null,
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
-    needsPerson,
+    reviewReason,
     ...own,
     flagDetail: withCurrentExpense(
       row.flagDetail,
       ctx.currentExpense(row.expenseId),
     ),
-    reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
-    sourceChange: ctx.sourceChange(row, needsPerson),
+    reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
+    sourceChange: ctx.sourceChange(row),
   };
 }
 

@@ -119,7 +119,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         const show =
           outcome.reason === "duplicate_found" ||
           outcome.reason === "amount_mismatch" ||
-          outcome.reason === "reverse_charge_vat"
+          outcome.reason === "source_review"
             ? toast.info
             : toast.error;
         show(t(`notDraftable.${outcome.reason}`));
