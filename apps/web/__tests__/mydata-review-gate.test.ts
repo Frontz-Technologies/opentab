@@ -7,7 +7,9 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
@@ -260,5 +262,67 @@ describe("AC-6: Mark as done on a review flag", () => {
       INBOUND_DOCUMENT_STATUS.IGNORED,
     );
     expect(await expenseRows()).toHaveLength(0);
+  });
+});
+
+describe("AC-8: after the migration a normal sync brings a stopped 14.1 back", () => {
+  it("re-links the row once the reset migration has run", async () => {
+    next(reconciled(1));
+    await sync();
+    const [row] = await sourceRows();
+    // The state an older version left: stopped, flagged, nothing booked.
+    await db()
+      .update(inboundDocuments)
+      .set({
+        matchedExpenseId: null,
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        amount: "224.00",
+        reviewReason: null,
+        sourceGrossAmount: null,
+        selfAssessedVat: null,
+      })
+      .where(eq(inboundDocuments.id, row!.id));
+    await db().delete(expenses).where(eq(expenses.orgId, orgId));
+    await db().insert(documentFlags).values({
+      orgId,
+      kind: "amount_mismatch",
+      inboundDocumentId: row!.id,
+    });
+
+    next(reconciled(1));
+    await sync();
+    expect(await expenseRows()).toHaveLength(0);
+
+    const file = join(
+      __dirname,
+      "..",
+      "..",
+      "..",
+      "packages",
+      "db",
+      "migrations",
+      "20261216164403_source_review_reset.sql",
+    );
+    const statements = readFileSync(file, "utf8")
+      .split("--> statement-breakpoint")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    for (const stmt of statements) {
+      await db().execute(sql.raw(stmt));
+    }
+
+    next(reconciled(1));
+    await sync();
+    const booked = await expenseRows();
+    expect(booked).toHaveLength(1);
+    expect(booked[0]!.total).toBe("100.00");
+    expect(booked[0]!.taxAmount).toBe("0.00");
+    const [source] = await sourceRows();
+    expect(source!.matchedExpenseId).toBe(booked[0]!.id);
+    expect(source!.amount).toBe("100.00");
+    expect(source!.sourceGrossAmount).toBe("224.00");
+    expect(source!.selfAssessedVat).toBe("24.00");
+    expect(source!.reviewReason).toBeNull();
+    expect(await flagRows()).toHaveLength(0);
   });
 });
