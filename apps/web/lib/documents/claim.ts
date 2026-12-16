@@ -68,7 +68,7 @@ export interface ClaimOptions {
   wasUnread?: boolean;
 }
 
-/** A fresh draft ended with different VAT after the fill; the caller flags it after rollback. */
+/** A fresh draft would book different VAT; the caller flags it after rollback. */
 export interface FreshOutcome {
   freshMismatch?: boolean;
 }
@@ -222,8 +222,6 @@ export async function claimDraftAndLink(
     amount: prepared.totals.total,
     currency: prepared.currencyCode,
   };
-  // A reusable keyed draft or a fresh one: both then take the same locked
-  // check and fill as a match.
   const keyed = left && isDraftFor(left, basis) ? left : null;
   const expenseId =
     keyed?.id ??

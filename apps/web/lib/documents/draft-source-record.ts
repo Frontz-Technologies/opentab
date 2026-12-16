@@ -262,7 +262,6 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     });
     if (linked === "linked") return { kind: "exists", expenseId: target };
     if (linked === "lost") return { kind: "not_found" };
-    // The match was sure and the record belongs to it: flag it, whoever settled.
     match = { kind: "amount_mismatch", target: match.target };
     sure = true;
   }
@@ -335,8 +334,8 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
     return { kind: "unsupported", reason: "amount_mismatch" };
   }
   if (outcome.freshMismatch) {
-    // The fresh draft still booked a different VAT after the fill: it was
-    // rolled back; flag the row and leave it unmatched, as the keyed path does.
+    // No keyed draft existed and the fresh one would book a different VAT:
+    // flag the row and leave it unmatched, as the keyed path does.
     await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         expenseId: null,
