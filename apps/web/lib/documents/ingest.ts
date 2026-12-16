@@ -15,8 +15,8 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
-import { claimAndLink, claimDraftAndLink, inOneTransaction } from "./claim";
-import type { AfterLink } from "./missing-vat";
+import { claimDraftAndLink, inOneTransaction, linkAndFill } from "./claim";
+import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
@@ -74,20 +74,37 @@ async function storeFile(orgId: string, record: SourceRecord) {
   };
 }
 
+/**
+ * Raises a flag against a source row. A flag of the same kind for the same
+ * source row is never raised twice, open or already handled: the existing
+ * flag's id is returned instead.
+ */
 export async function createFlag(
   orgId: string,
   kind: string,
   target: MatchTarget,
-  doc: { id: string; amount: string },
+  doc: { id: string; amount: string; bookedVat?: string | null },
 ) {
+  const [existing] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, doc.id),
+        eq(documentFlags.kind, kind),
+      ),
+    )
+    .limit(1);
+  if (existing) return existing.id;
   const isInvoice = target.type === "invoice";
   const [canonical] = isInvoice
     ? await db
-        .select({ total: invoices.total })
+        .select({ total: invoices.total, taxAmount: invoices.taxAmount })
         .from(invoices)
         .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
     : await db
-        .select({ total: expenses.total })
+        .select({ total: expenses.total, taxAmount: expenses.taxAmount })
         .from(expenses)
         .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
   const [flag] = await db
@@ -100,6 +117,8 @@ export async function createFlag(
       detailJson: {
         documentAmount: doc.amount,
         canonicalAmount: canonical?.total ?? null,
+        documentVat: doc.bookedVat ?? null,
+        canonicalVat: canonical?.taxAmount ?? null,
       },
     })
     .returning({ id: documentFlags.id });
@@ -168,19 +187,27 @@ async function applyLink(
   afterLink?: AfterLink,
 ): Promise<IngestOutcome | null> {
   const { target, method } = match;
-  const linked =
-    target.type === "expense"
-      ? await inOneTransaction(async (tx) => {
-          if (!(await claimAndLink(tx, orgId, row, target.id, method))) {
-            return null;
-          }
-          await afterLink?.(tx, row, target.id);
-          return true;
-        })
-      : await db.transaction((tx) =>
-          linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
-        );
-  if (!linked) return null;
+  if (target.type === "expense") {
+    const linked = await linkAndFill(orgId, row, target.id, method, {
+      afterLink,
+    });
+    if (linked === "lost") return null;
+    if (linked === "amount_differs") {
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        target,
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+  } else if (
+    !(await db.transaction((tx) =>
+      linkDocumentToInvoice(tx, orgId, row.id, target.id, method),
+    ))
+  ) {
+    return null;
+  }
   return {
     kind: "linked",
     inboundDocumentId: row.id,
@@ -410,36 +437,49 @@ export async function settleStoredRow(
     return settleCreditNote(orgId, row, options, purchase);
   }
 
+  const { afterLink } = options;
+  const { fill, slot } = prepareSlot(afterLink, row);
+
   // A draft made for this row by an earlier try whose link failed: link it,
   // so the row is not matched against (and flagged as a copy of) its own draft.
   // Only when it is the expense this row would make: a draft of a row that
-  // was not read yet has another total.
+  // was not read yet has another total. Like a normal link, it fills or flags
+  // the VAT before adopting: a draft edited to another VAT keeps it, and a
+  // person decides.
   const earlier = await findDraftForRow(db, orgId, row.id);
   if (earlier && isDraftFor(earlier, row)) {
-    const linked = await inOneTransaction(async (tx) =>
-      (await claimAndLink(
-        tx,
-        orgId,
-        row,
-        earlier.id,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      ))
-        ? true
-        : null,
+    const linked = await linkAndFill(
+      orgId,
+      row,
+      earlier.id,
+      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      { afterLink: slot },
     );
-    if (linked) {
+    if (linked === "linked") {
       return {
         kind: "created",
         inboundDocumentId: row.id,
         expenseId: earlier.id,
       };
     }
+    if (linked === "amount_differs") {
+      const flagId = await createFlag(
+        orgId,
+        DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        { type: "expense", id: earlier.id },
+        { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+      );
+      return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+    }
+    // "lost": the draft vanished between find and link; match normally.
   }
 
-  const match = await findCanonicalMatch(orgId, row.id);
+  const match = await findCanonicalMatch(orgId, row.id, {
+    fillProposal: fill ?? undefined,
+  });
 
   if (match.kind === "linked") {
-    const outcome = await applyLink(orgId, row, match, options.afterLink);
+    const outcome = await applyLink(orgId, row, match, slot);
     if (outcome) return outcome;
     // The target vanished between match and link: treat the record as unmatched.
   }
@@ -456,6 +496,7 @@ export async function settleStoredRow(
       {
         id: row.id,
         amount: row.amount ?? "0",
+        bookedVat: row.bookedVat,
       },
     );
     return {
@@ -495,7 +536,7 @@ async function settleForReview(
       orgId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       match.target,
-      { id: row.id, amount: row.amount ?? "0" },
+      { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
     );
     return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
   }

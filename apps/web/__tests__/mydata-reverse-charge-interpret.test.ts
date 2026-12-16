@@ -487,19 +487,50 @@ describe("a link needs the booked VAT to match", () => {
 });
 
 describe("an expense with no VAT stated yet takes the record's VAT", () => {
-  it.each(["13.1", "14.30", "16.1"])(
-    "an untouched 124 at 0%% links to a %s of 100 + 24 and gets the VAT",
-    async (type) => {
+  it.each([
+    ["13.1", "transmitted"],
+    ["14.30", "transmitted"],
+    ["16.1", "transmitted"],
+    ["1.1", "received"],
+  ] as const)(
+    "an untouched 124 at 0%% links to a %s of 100 + 24 and gets the VAT (%s)",
+    async (type, direction) => {
       const mine = await seedMine("124.00");
-      next(
-        invoice(mark(1), { type, lines: [{ net: "100.00", vat: "24.00" }] }),
-      );
+      const doc = invoice(mark(1), {
+        type,
+        lines: [{ net: "100.00", vat: "24.00" }],
+      });
+      if (direction === "received")
+        m.received.mockResolvedValueOnce(page([doc]));
+      else next(doc);
       await sync();
       expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
       expect(await flagRows()).toHaveLength(0);
       expect((await expenseRows())[0].taxAmount).toBe("24.00");
     },
   );
+
+  it("an edited 124 at 0% is flagged with the VAT, not linked with no VAT", async () => {
+    const mine = await seedMine("124.00");
+    await db()
+      .update(expenses)
+      .set({ updatedAt: new Date(Date.now() + 5000) })
+      .where(eq(expenses.id, mine.id));
+    next(
+      invoice(mark(1), {
+        type: "13.1",
+        lines: [{ net: "100.00", vat: "24.00" }],
+      }),
+    );
+    await sync();
+    expect((await sourceRows())[0].matchedExpenseId).toBeNull();
+    expect((await expenseRows())[0].taxAmount).toBe("0.00");
+    const [flag] = await flagRows();
+    expect(flag.detailJson).toMatchObject({
+      documentVat: "24.00",
+      canonicalVat: "0.00",
+    });
+  });
 
   it("a 124 at 0% with the no-VAT confirmation is flagged, not linked", async () => {
     const mine = await seedMine("124.00");
@@ -552,6 +583,12 @@ describe("a received document books the VAT it states", () => {
     expect((await sourceRows())[0].matchedExpenseId).toBeNull();
     const [flag] = await flagRows();
     expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
+    expect(flag.detailJson).toMatchObject({
+      documentAmount: "124.00",
+      canonicalAmount: "124.00",
+      documentVat: "24.00",
+      canonicalVat: "20.67",
+    });
   });
 
   it("a typed 124 with the same VAT links", async () => {
@@ -576,6 +613,10 @@ describe("Use myDATA values keeps to the VAT the record books", () => {
     next(reconciled(1));
     await sync();
     const [flag] = await flagRows();
+    expect(flag.detailJson).toMatchObject({
+      documentVat: "0.00",
+      canonicalVat: "19.35",
+    });
     const { resolveFlag } = await import("@/lib/documents");
     expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
       kind: "unsupported",

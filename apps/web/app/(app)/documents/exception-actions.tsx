@@ -122,6 +122,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         // A duplicate found is a warning for the user to decide, not a failure.
         const show =
           outcome.reason === "duplicate_found" ||
+          outcome.reason === "amount_mismatch" ||
           outcome.reason === "reverse_charge_vat"
             ? toast.info
             : toast.error;

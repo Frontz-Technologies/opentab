@@ -5,27 +5,37 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
-  claimAndLink,
   claimDraftAndLink,
   inOneTransaction,
+  KeyedDraftMismatchError,
+  linkAndFill,
   openFlagOn,
   type ClaimOptions,
+  type FreshOutcome,
 } from "./claim";
 import {
   canDraftWithRealRate,
   prepareExpenseFromRecord,
   type DraftableRecord,
 } from "./draft-expense";
+import { closeFlag } from "./close-flag";
 import { canBecomeExpense } from "./expense-source";
+import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
 import { isUuid } from "./ids";
 import { createFlag } from "./ingest";
 import { withOrgLock } from "./lock";
 import { findCanonicalMatch } from "./match";
+import {
+  prepareSlot,
+  type AfterLink,
+  type PreparedVatFill,
+} from "./missing-vat";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
@@ -46,7 +56,9 @@ export type NotDraftableReason =
   /** VAT on a reverse-charge document: a person decides, nothing is drafted. */
   | "reverse_charge_vat"
   /** A possible duplicate was just found and flagged by this call. */
-  | "duplicate_found";
+  | "duplicate_found"
+  /** The same document was found with a different total: the difference is flagged. */
+  | "amount_mismatch";
 
 export type CreateFromSourceResult =
   | { kind: "created"; expenseId: string }
@@ -81,8 +93,11 @@ export const USER_IGNORED_REASON = "user_ignored";
  * (it arrived another way), the record is linked to that expense and nothing
  * new is drafted; `exists` then carries the existing expense's id. For an
  * unread file the saved total is compared, or, with none, only the supplier
- * and the number. When the match is not sure (a missing date, another
- * total), a `possible_duplicate` flag is raised and the call says `duplicate_found`:
+ * and the number. `afterLink` fills that expense in as for any other link; if
+ * the VAT still differs from the record's, the link is undone and flagged. When the totals
+ * differ, an `amount_mismatch` flag shows the difference and the call says
+ * `amount_mismatch`. When the match is not sure (a missing date), a
+ * `possible_duplicate` flag is raised and the call says `duplicate_found`:
  * "Not a duplicate" calls again with `closeFlagId` and drafts without the
  * match. When the turn does not come in time it throws `OrgLockTimeoutError`
  * and nothing has changed.
@@ -96,7 +111,7 @@ export const USER_IGNORED_REASON = "user_ignored";
 export async function createExpenseFromSourceRecord(
   orgId: string,
   inboundDocumentId: string,
-  options: { closeFlagId?: string } = {},
+  options: { closeFlagId?: string; afterLink?: AfterLink } = {},
 ): Promise<CreateFromSourceResult> {
   if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
   return withOrgLock(orgId, () =>
@@ -157,12 +172,14 @@ interface Draft {
   unread: boolean;
   saved: string | null;
   claim: ClaimOptions;
+  afterLink?: AfterLink;
+  fillProposal?: PreparedVatFill;
 }
 
 async function createLocked(
   orgId: string,
   inboundDocumentId: string,
-  options: { closeFlagId?: string },
+  options: { closeFlagId?: string; afterLink?: AfterLink },
 ): Promise<CreateFromSourceResult> {
   const [row] = await db
     .select()
@@ -190,6 +207,7 @@ async function createLocked(
 
   const unread = isUnread(row);
   const saved = unread ? savedTotal(row.rawPayloadJson) : null;
+  const { fill, slot } = prepareSlot(options.afterLink, row);
   const draft: Draft = {
     orgId,
     row,
@@ -205,6 +223,8 @@ async function createLocked(
       issueDate: row.issueDate ?? effectiveSourceDate(row),
     },
     claim: { closeFlagId: options.closeFlagId, wasUnread: row.amount === null },
+    afterLink: slot,
+    fillProposal: fill ?? undefined,
   };
   // The user who says "not a duplicate" about an unread file has settled the
   // match: it is not asked again.
@@ -217,17 +237,18 @@ async function createLocked(
 
 /**
  * The same document may already be an expense, from another source: link to
- * it. For an unread file that is only maybe the same document, a
+ * it. When the totals differ, an `amount_mismatch` flag shows the difference;
+ * for an unread file that is only maybe the same document, a
  * `possible_duplicate` flag is raised instead, so a person decides. Null when
  * nothing matches (or, for a read record, nothing sure): draft a new expense.
  */
 async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
   const { orgId, row } = d;
-  const match = await findCanonicalMatch(
-    orgId,
-    row.id,
-    matchOptions(row, d.saved),
-  );
+  let sure = false;
+  let match = await findCanonicalMatch(orgId, row.id, {
+    ...matchOptions(row, d.saved),
+    fillProposal: d.fillProposal,
+  });
   if (match.kind === "linked") {
     if (match.target.type !== "expense") {
       return { kind: "unsupported", reason: "issued" };
@@ -236,25 +257,38 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
     // No amount was read, so the link must not lock the expense's amount.
     const method =
       row.amount === null ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED : match.method;
-    const linked = await inOneTransaction(async (tx) =>
-      (await claimAndLink(tx, orgId, row, target, method, d.claim))
-        ? target
-        : null,
-    );
-    return linked
-      ? { kind: "exists", expenseId: linked }
-      : { kind: "not_found" };
+    const linked = await linkAndFill(orgId, row, target, method, {
+      ...d.claim,
+      afterLink: d.afterLink,
+      amount: row.amount ?? d.saved,
+    });
+    if (linked === "linked") return { kind: "exists", expenseId: target };
+    if (linked === "lost") return { kind: "not_found" };
+    match = { kind: "amount_mismatch", target: match.target };
+    sure = true;
   }
-  // A person who says "not a duplicate" about a read file has settled it.
-  if (match.kind !== "none" && (d.unread || !d.claim.closeFlagId)) {
-    // Not sure enough to link, and a second expense would be a copy.
-    await createFlag(
+  // "Not a duplicate" settles an unsure match, not a sure one that failed.
+  if (match.kind !== "none" && (sure || d.unread || !d.claim.closeFlagId)) {
+    // Totals differ: show the difference and let the user decide. The other
+    // kinds are not sure enough to link, and a second expense would be a copy.
+    const mismatch = match.kind === "amount_mismatch";
+    const flagId = await createFlag(
       orgId,
-      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      mismatch
+        ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
+        : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
-      { id: row.id, amount: d.record.amount },
+      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
     );
-    return { kind: "unsupported", reason: "duplicate_found" };
+    // The undone link took the close of the named flag with it: one card only.
+    const named = d.claim.closeFlagId;
+    if (sure && named && named !== flagId) {
+      await closeFlag(db, orgId, named, DOCUMENT_FLAG_STATUS.RESOLVED);
+    }
+    return {
+      kind: "unsupported",
+      reason: mismatch ? "amount_mismatch" : "duplicate_found",
+    };
   }
   return null;
 }
@@ -274,9 +308,45 @@ async function draftAndLink(d: Draft): Promise<CreateFromSourceResult> {
   const method = unread
     ? INBOUND_DOCUMENT_LINK_METHOD.ENTERED
     : INBOUND_DOCUMENT_LINK_METHOD.NEW;
-  const expenseId = await inOneTransaction((tx) =>
-    claimDraftAndLink(tx, orgId, row, prepared, method, d.claim),
-  );
+  let expenseId: string | null;
+  const outcome: FreshOutcome = {};
+  try {
+    expenseId = await inOneTransaction((tx) =>
+      claimDraftAndLink(
+        tx,
+        orgId,
+        row,
+        prepared,
+        method,
+        { ...d.claim, afterLink: d.afterLink },
+        outcome,
+      ),
+    );
+  } catch (err) {
+    if (!(err instanceof KeyedDraftMismatchError)) throw err;
+    await createFlag(
+      orgId,
+      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      { type: "expense", id: err.expenseId },
+      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+    );
+    return { kind: "unsupported", reason: "amount_mismatch" };
+  }
+  if (outcome.freshMismatch) {
+    // No reusable keyed draft existed and the fresh one would book a different VAT:
+    // flag the row and leave it unmatched, as the keyed path does.
+    await db.transaction((tx) =>
+      raiseAmountMismatch(tx, orgId, {
+        expenseId: null,
+        inboundDocumentId: row.id,
+        documentAmount: d.record.amount,
+        canonicalAmount: null,
+        documentVat: row.bookedVat,
+        canonicalVat: prepared.totals.taxAmount,
+      }),
+    );
+    return { kind: "unsupported", reason: "amount_mismatch" };
+  }
   return expenseId ? { kind: "created", expenseId } : { kind: "not_found" };
 }
 

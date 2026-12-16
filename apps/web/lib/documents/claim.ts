@@ -8,6 +8,7 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_SOURCE,
@@ -15,7 +16,12 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { insertDraftExpense, type PreparedDraftExpense } from "@/lib/expenses";
+import {
+  insertDraftExpense,
+  lockExpense,
+  type PreparedDraftExpense,
+} from "@/lib/expenses";
+import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
 import {
   draftKeyFor,
@@ -24,7 +30,20 @@ import {
   isDraftFor,
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
+import type { AfterLink } from "./missing-vat";
 import { purchaseSupplier } from "./purchase";
+
+/** Thrown when a reusable draft no longer agrees with the record. */
+export class KeyedDraftMismatchError extends Error {
+  readonly expenseId: string;
+  constructor(expenseId: string) {
+    super(
+      "The draft made for this record has a different total, currency or VAT",
+    );
+    this.name = "KeyedDraftMismatchError";
+    this.expenseId = expenseId;
+  }
+}
 
 /** Subquery: an open flag of this org on the outer `inbound_document` row. */
 export const openFlagOn = (orgId: string) =>
@@ -47,6 +66,11 @@ export interface ClaimOptions {
    * reading has been saved since: the caller worked from a stale row.
    */
   wasUnread?: boolean;
+}
+
+/** A fresh draft would book different VAT; the caller flags it after rollback. */
+export interface FreshOutcome {
+  freshMismatch?: boolean;
 }
 
 /**
@@ -105,26 +129,74 @@ export async function claimRow(
   );
 }
 
-/** Claims the row and links it to an existing expense, in `tx`. */
-export async function claimAndLink(
+type LinkAndFillResult = "linked" | "lost" | "amount_differs";
+
+/** Recheck the matched expense under lock before filling or attaching. */
+async function fillAndLink(
   tx: Tx,
   orgId: string,
   row: InboundDocument,
   expenseId: string,
   method: string,
-  options: ClaimOptions = {},
-): Promise<boolean> {
-  if (!(await claimRow(tx, orgId, row.id, options))) return false;
-  return linkDocumentToExpense(tx, orgId, row, expenseId, method);
+  basis: { amount: string | null; currency: string | null },
+  afterLink?: AfterLink,
+): Promise<LinkAndFillResult> {
+  const expense = await lockExpense(tx, orgId, expenseId);
+  if (!expense) return "lost";
+  if (
+    basis.amount !== null
+      ? !isDraftFor(expense, basis)
+      : basis.currency && expense.currencyCode !== basis.currency.toUpperCase()
+  ) {
+    return "amount_differs";
+  }
+  if (!(await linkDocumentToExpense(tx, orgId, row, expenseId, method))) {
+    return "lost";
+  }
+  if (!afterLink)
+    return bookedVatAgrees(row, expense) ? "linked" : "amount_differs";
+  await afterLink(tx, row, expenseId);
+  const [after] = await tx
+    .select({ taxAmount: expenses.taxAmount })
+    .from(expenses)
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  return after && bookedVatAgrees(row, after) ? "linked" : "amount_differs";
+}
+
+/** Roll back on a lost claim or disagreement; only disagreements are flagged. */
+export async function linkAndFill(
+  orgId: string,
+  row: InboundDocument,
+  expenseId: string,
+  method: string,
+  options: ClaimOptions & {
+    afterLink?: AfterLink;
+    amount?: string | null;
+  } = {},
+): Promise<LinkAndFillResult> {
+  const { afterLink, amount = row.amount, ...claim } = options;
+  let result: LinkAndFillResult = "lost";
+  await inOneTransaction(async (tx) => {
+    if (!(await claimRow(tx, orgId, row.id, claim))) return null;
+    result = await fillAndLink(
+      tx,
+      orgId,
+      row,
+      expenseId,
+      method,
+      { amount, currency: row.currency },
+      afterLink,
+    );
+    return result === "linked" ? true : null;
+  });
+  return result;
 }
 
 /**
  * Claims the row, makes its draft expense and links the two, in `tx`, so a
  * failure at any step leaves no draft behind. Returns the expense id, or null.
  *
- * A draft left under the row's key by an older, two-step try is reused only
- * when its total and currency are the row's. Another one is left alone (it may
- * have been edited) and this draft is made without the key.
+ * A keyed or fresh draft goes through the same locked check and fill as a match.
  */
 export async function claimDraftAndLink(
   tx: Tx,
@@ -132,7 +204,8 @@ export async function claimDraftAndLink(
   row: InboundDocument,
   prepared: PreparedDraftExpense,
   method: string,
-  options: ClaimOptions = {},
+  options: ClaimOptions & { afterLink?: AfterLink } = {},
+  outcome: FreshOutcome = {},
 ): Promise<string | null> {
   // Only a purchase among the transmitted records may become an expense; a
   // sale would be booked as one.
@@ -144,23 +217,28 @@ export async function claimDraftAndLink(
   }
   if (!(await claimRow(tx, orgId, row.id, options))) return null;
   const left = await findDraftForRow(tx, orgId, row.id);
-  const reusable =
-    left &&
-    isDraftFor(left, {
-      amount: prepared.totals.total,
-      currency: prepared.currencyCode,
-    });
-  const expenseId = reusable
-    ? left.id
-    : (
-        await insertDraftExpense(
-          tx,
-          orgId,
-          prepared,
-          draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
-        )
-      ).expense.id;
-  return (await linkDocumentToExpense(tx, orgId, row, expenseId, method))
-    ? expenseId
-    : null;
+  const basis = {
+    amount: prepared.totals.total,
+    currency: prepared.currencyCode,
+  };
+  const fill = (id: string) =>
+    fillAndLink(tx, orgId, row, id, method, basis, options.afterLink);
+  const keyed = left && isDraftFor(left, basis) ? left : null;
+  const expenseId =
+    keyed?.id ??
+    (
+      await insertDraftExpense(
+        tx,
+        orgId,
+        prepared,
+        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
+      )
+    ).expense.id;
+  const linked = await fill(expenseId);
+  if (linked === "amount_differs") {
+    if (keyed) throw new KeyedDraftMismatchError(keyed.id);
+    outcome.freshMismatch = true;
+    return null;
+  }
+  return linked === "linked" ? expenseId : null;
 }

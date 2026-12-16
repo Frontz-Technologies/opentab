@@ -26,7 +26,7 @@ export interface MydataSourceRecord {
   sourceGrossAmount: string;
   /** VAT the buyer accounts for on a reverse-charge purchase; null otherwise. Unsigned. */
   selfAssessedVat: string | null;
-  /** VAT the expense should book as input VAT; null when not stated. Unsigned. */
+  /** The VAT the document books (input or output by direction); null when not stated. Unsigned. */
   bookedVat: string | null;
   /** Why a purchase is left to a person; null when `amount` is comparable. */
   reviewReason: SourceReviewReason | null;

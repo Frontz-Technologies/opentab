@@ -1326,7 +1326,7 @@
         "issued_missing_pdf": "No se ha guardado ningún archivo para este documento emitido.",
         "received_missing_pdf": "No se ha guardado ningún archivo para este documento recibido.",
         "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
-        "amount_mismatch": "El origen muestra un total diferente al de tu registro.",
+        "amount_mismatch": "El origen muestra un total o IVA diferente al de tu registro.",
         "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
         "other_flag": "Abre el documento para revisarlo.",
         "number_conflict": "Dos documentos llevan el mismo número.",
@@ -1368,6 +1368,7 @@
       "flagged": "Resuelve primero la alerta abierta de este registro.",
       "reverse_charge_vat": "Este documento incluye IVA aunque es de inversión del sujeto pasivo. Consúltalo con tu contable: no se crea ningún gasto.",
       "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
+      "amount_mismatch": "El total o el IVA difieren. Revisa la diferencia en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti."
     },
     "result": {

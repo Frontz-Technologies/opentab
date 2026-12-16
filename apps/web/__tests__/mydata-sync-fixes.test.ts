@@ -307,6 +307,8 @@ describe("received expense total with fees, stamp duty and withholding", () => {
       expect(flag.detailJson).toEqual({
         documentAmount: "119.00",
         canonicalAmount: "124.00",
+        documentVat: "24.00",
+        canonicalVat: "24.00",
       });
     });
 

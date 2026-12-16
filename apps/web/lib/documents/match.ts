@@ -20,7 +20,7 @@ import {
   purchaseSupplier,
   type PurchaseSupplier,
 } from "./purchase";
-import { showsMissingVat } from "./missing-vat";
+import { canFillMissingVat } from "./missing-vat";
 import { taxIdSql } from "./tax-id-sql";
 
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -291,6 +291,8 @@ export async function findCanonicalMatch(
      * number nothing can match.
      */
     amountUnknown?: boolean;
+    /** The total and VAT the provider would write on a fill. */
+    fillProposal?: { total: string; taxAmount: string };
   } = {},
 ): Promise<CanonicalMatch> {
   if (!isUuid(inboundDocumentId)) return { kind: "none" };
@@ -320,7 +322,11 @@ export async function findCanonicalMatch(
 async function matchRecord(
   orgId: string,
   record: InboundDocument,
-  options: { amount?: string | null; amountUnknown?: boolean },
+  options: {
+    amount?: string | null;
+    amountUnknown?: boolean;
+    fillProposal?: { total: string; taxAmount: string };
+  },
 ): Promise<CanonicalMatch> {
   const [submission] = await db
     .select({ invoiceId: countryIntegrationSubmissions.invoiceId })
@@ -368,6 +374,8 @@ async function matchRecord(
           taxAmount: expenses.taxAmount,
           currencyCode: expenses.currencyCode,
           supplierInvoiceNumber: expenses.supplierInvoiceNumber,
+          createdAt: expenses.createdAt,
+          updatedAt: expenses.updatedAt,
         })
         .from(expenses)
         .where(
@@ -390,10 +398,19 @@ async function matchRecord(
 
   const sameNumber =
     number === "" ? [] : withNumbers.filter((c) => c.number === number);
-  // An expense with no VAT yet is filled from the record on the link.
+  // Only rank a fill candidate if the prepared values agree with both sides.
   const noVatYet = new Set<string>();
-  for (const c of record.bookedVat === null ? [] : sameNumber) {
-    if (await showsMissingVat(db, orgId, c.id)) noVatYet.add(c.id);
+  const proposal = options.fillProposal;
+  if (proposal && bookedVatAgrees(record, proposal)) {
+    const needsFill = sameNumber.filter((c) => !bookedVatAgrees(record, c));
+    for (const c of needsFill) {
+      if (
+        cents(c.total) === proposal.total &&
+        (await canFillMissingVat(db, orgId, c))
+      ) {
+        noVatYet.add(c.id);
+      }
+    }
   }
   const byNumber = matchByNumber(
     sameNumber,

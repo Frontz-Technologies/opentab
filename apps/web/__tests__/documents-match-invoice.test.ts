@@ -191,6 +191,8 @@ describe("issued document matches an invoice that exists", () => {
     expect(flag.detailJson).toEqual({
       documentAmount: "124.00",
       canonicalAmount: "200.00",
+      documentVat: "24.00",
+      canonicalVat: "0.00",
     });
   });
 
