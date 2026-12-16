@@ -44,3 +44,23 @@ export async function recordActivity(
     });
   }
 }
+
+/**
+ * Writes the audit row inside the caller's transaction and lets a failure
+ * propagate, so a change that must leave a trace is rolled back when the trace
+ * cannot be written. `recordActivity` is the best-effort variant.
+ */
+export async function recordActivityInTx(
+  tx: Pick<typeof db, "insert">,
+  input: RecordActivityInput,
+): Promise<void> {
+  await tx.insert(activities).values({
+    orgId: input.orgId,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    userId: input.userId,
+    type: input.type,
+    payload: input.payload ?? null,
+    isSystem: input.userId === null,
+  });
+}

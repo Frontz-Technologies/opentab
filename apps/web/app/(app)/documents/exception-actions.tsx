@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import type { SourceChange } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
 import {
@@ -38,13 +39,20 @@ export interface ExceptionActionsProps {
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
   readState?: string | null;
-  /** "Use myDATA values" would work: the server decided (`canUseSource` of the row). */
-  canUseSource?: boolean;
+  /**
+   * What "Use myDATA values" would change, set only when the server would
+   * accept it: the amounts to send back (`change`) and the same, formatted,
+   * for the confirm dialog (`shown`).
+   */
+  useSource?: { change: SourceChange; shown: SourceChange } | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
 }
 
 type RowButton = { label: string; onClick: () => void };
+
+/** The decisions that leave the list only after a confirm dialog. */
+type ConfirmKind = "ignore" | "done" | "useSource";
 
 /**
  * The buttons of an amount-mismatch flag. With no expense there is nothing of
@@ -56,11 +64,11 @@ function mismatchButtons(
   flagId: string,
   t: ReturnType<typeof useTranslations>,
   run: (call: () => Promise<Outcome>, done: string) => void,
-  askConfirm: (kind: "ignore" | "done") => void,
+  askConfirm: (kind: ConfirmKind) => void,
 ): RowButton[] {
   const useSource = {
     label: t("action.useSource"),
-    onClick: () => run(() => applySourceValues(flagId), t("result.done")),
+    onClick: () => askConfirm("useSource"),
   };
   const decide = props.expenseId
     ? {
@@ -68,7 +76,7 @@ function mismatchButtons(
         onClick: () => run(() => keepMine(flagId), t("result.done")),
       }
     : { label: t("action.markDone"), onClick: () => askConfirm("done") };
-  return props.canUseSource ? [useSource, decide] : [decide];
+  return props.useSource ? [useSource, decide] : [decide];
 }
 
 /** The buttons for one to-do row. Only client component of the page. */
@@ -76,11 +84,19 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  // One confirm dialog serves both ways of leaving the list without a decision.
-  const [confirm, setConfirmKind] = useState<"ignore" | "done">("ignore");
+  // One confirm dialog serves the ways of leaving the list without a decision
+  // and the one that replaces the user's lines.
+  const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const askConfirm = (kind: "ignore" | "done") => {
+  // The amounts the dialog shows and the change it applies are kept from the
+  // click: a refresh while it is open must not swap in values the user never
+  // saw, and the action's refresh drops `useSource` from the closing dialog.
+  const [snapshot, setSnapshot] = useState<
+    { change: SourceChange; shown: SourceChange } | undefined
+  >();
+  const askConfirm = (kind: ConfirmKind) => {
     setConfirmKind(kind);
+    setSnapshot(props.useSource ?? undefined);
     setConfirmOpen(true);
   };
 
@@ -109,8 +125,12 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         show(t(`notDraftable.${outcome.reason}`));
       } else if (outcome.error === "forbidden") {
         toast.error(t("result.forbidden"));
+      } else if (outcome.error === "changed") {
+        toast.error(t("result.changed"));
       } else if (outcome.error === "unsupported") {
         toast.error(t("result.unsupported"));
+      } else if (outcome.error === "invalid") {
+        toast.error(t("result.error"));
       } else {
         toast.error(t("result.notFound"));
       }
@@ -177,7 +197,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   }
 
   function confirmAction() {
-    if (confirm === "done" && flagId) {
+    if (confirm === "useSource" && flagId && snapshot) {
+      const { change } = snapshot;
+      run(() => applySourceValues(flagId, change), t("result.done"));
+    } else if (confirm === "done" && flagId) {
       run(() => markFlagDone(flagId), t("result.done"));
     } else if (confirm === "ignore" && inboundDocumentId) {
       run(() => ignoreRecord(inboundDocumentId), t("result.ignored"));
@@ -214,9 +237,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       ) : null}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>{t(`action.${confirm}Title`)}</DialogTitle>
-            <DialogDescription>{t(`action.${confirm}Body`)}</DialogDescription>
+            <DialogDescription>
+              {t(`action.${confirm}Body`, { ...snapshot?.shown })}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
@@ -227,7 +252,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
               {t("action.cancel")}
             </Button>
             <Button disabled={pending} onClick={confirmAction}>
-              {confirm === "done" ? t("action.markDone") : t("action.ignore")}
+              {t(`action.${confirm === "done" ? "markDone" : confirm}`)}
             </Button>
           </DialogFooter>
         </DialogContent>
