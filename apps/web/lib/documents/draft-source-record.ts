@@ -269,7 +269,12 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
         ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
-      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+      {
+        id: row.id,
+        amount: d.record.amount,
+        bookedVat: row.bookedVat,
+        ...("differences" in match && { differences: match.differences }),
+      },
       // The undone link took the close of the named flag with it.
       sure ? d.claim.closeFlagId : undefined,
     );

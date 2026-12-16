@@ -194,8 +194,44 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       kind: "possible_duplicate",
       expenseId: typed.id,
     });
+    expect(flag.detailJson).toHaveProperty("differences", [
+      { field: "amount", ours: "900.00", theirs: "1000.00" },
+      { field: "vat", ours: "0.00", theirs: "193.55" },
+    ]);
     const [row] = await sourceRows();
     expect(row.matchedExpenseId).toBeNull();
+  });
+
+  it('"Not a duplicate" on that flag books the credit note as its own negative expense', async () => {
+    await typedCredit({
+      total: "-900.00",
+      subtotal: "-900.00",
+      taxAmount: "0.00",
+    });
+    next(credit(2));
+    await sync();
+    const [flag] = await flagRows();
+
+    const { resolveFlag } = await import("@/lib/documents");
+    const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+    const result = await resolveFlag(
+      orgId,
+      flag.id,
+      "not_duplicate",
+      undefined,
+      (row: Parameters<typeof buildReceivedFromRow>[1]) =>
+        buildReceivedFromRow(orgId, row),
+    );
+
+    expect(result.kind).toBe("created");
+    expect((await expenseRows()).map((e) => e.total).sort()).toEqual([
+      "-1000.00",
+      "-900.00",
+    ]);
+    const [closed] = await flagRows();
+    expect(closed.status).toBe("resolved");
+    const [row] = await sourceRows();
+    expect(row.matchedExpenseId).not.toBeNull();
   });
 
   it("a positive expense of the same number and amount is never the credit note", async () => {

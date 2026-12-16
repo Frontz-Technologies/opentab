@@ -77,8 +77,10 @@ function firstExpense(targets: Target[]): MatchTarget | null {
 
 /**
  * The decision as today's match result. A link or review that names only a
- * waiting record has no expense to link or flag against: it stays a plain
- * unmatched record until the one write path can link two records.
+ * waiting record has no expense to link or flag against: it maps to
+ * `kind: "none"`, so the caller drafts a new expense. That cannot happen
+ * while the callers leave waiting records out of the comparison; the adapter
+ * is replaced when the one write path can link two records.
  */
 export function canonicalFromDecision(
   decision: Decision,

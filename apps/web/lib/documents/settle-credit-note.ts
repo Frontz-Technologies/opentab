@@ -60,7 +60,12 @@ async function matchReceivedCreditNote(
     orgId,
     DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
     match.target,
-    { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
+    {
+      id: row.id,
+      amount: row.amount ?? "0",
+      bookedVat: row.bookedVat,
+      ...("differences" in match && { differences: match.differences }),
+    },
   );
   return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
 }

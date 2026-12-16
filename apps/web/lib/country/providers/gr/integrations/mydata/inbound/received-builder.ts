@@ -256,3 +256,8 @@ export async function buildReceivedExpense(
     return { expenseId: expense.id };
   });
 }
+
+/** Books a stored received record from its own payload (a flag settled by a person). */
+export function buildReceivedFromRow(orgId: string, row: InboundDocument) {
+  return buildReceivedExpense(orgId, row, payloadAsInvoice(row.rawPayloadJson));
+}

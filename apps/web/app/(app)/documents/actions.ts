@@ -14,7 +14,7 @@ import {
   markNoVatSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
-import { fillMissingVat } from "@/lib/country";
+import { buildReceivedFromRow, fillMissingVat } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
 type ActionResult =
@@ -55,6 +55,7 @@ async function settleFlag(
     parsed.data.flagId,
     action,
     fillMissingVat,
+    (row) => buildReceivedFromRow(orgId, row),
   );
   refresh();
   switch (result.kind) {

@@ -20,6 +20,9 @@ import { bookedVatAgrees } from "./booked-vat";
 import { prepareSourceOverwrite } from "./source-overwrite";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
+import { canDraftWithRealRate } from "./draft-expense";
+import type { IngestOptions } from "./ingest";
+import { withOrgLock } from "./lock";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -29,6 +32,7 @@ import { linkDocumentToExpense, type Tx } from "./link";
 import type { Difference } from "./reconcile-types";
 import { isTransmittedPurchase, purchaseNeedsPerson } from "./purchase";
 import { canFillMissingVat, type AfterLink } from "./missing-vat";
+import { SOURCE_RECORD_KIND } from "./types";
 import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
 
 const FLAG_ACTIONS = [
@@ -74,17 +78,69 @@ async function ignoreUnlinkedSource(
     );
 }
 
+/**
+ * "Not a duplicate" on a supplier credit note: the provider's builder books
+ * the negative expense, as a sync with no flag would. The row is read again in
+ * the organisation's turn; one that is no longer waiting is `not_found`.
+ */
+async function bookCreditNoteNotDuplicate(
+  orgId: string,
+  flag: { id: string; inboundDocumentId: string },
+  build: NonNullable<IngestOptions["build"]>,
+): Promise<ResolveFlagResult> {
+  return withOrgLock(orgId, async (): Promise<ResolveFlagResult> => {
+    const [row] = await db
+      .select()
+      .from(inboundDocuments)
+      .where(
+        and(
+          eq(inboundDocuments.id, flag.inboundDocumentId),
+          eq(inboundDocuments.orgId, orgId),
+        ),
+      );
+    if (
+      !row ||
+      row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
+      row.matchedExpenseId ||
+      row.matchedInvoiceId ||
+      row.matchedCreditNoteId
+    ) {
+      return { kind: "not_found" };
+    }
+    const usable = await canDraftWithRealRate(orgId, {
+      currency: row.currency,
+      issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+    });
+    if (!usable) return { kind: "unsupported", reason: "currency" };
+    const built = await build(row);
+    // The builder raised its own flag: this one stays for the person.
+    if ("flagIds" in built) {
+      return { kind: "unsupported", reason: "amount_mismatch" };
+    }
+    await closeFlag(db, orgId, flag.id, DOCUMENT_FLAG_STATUS.RESOLVED);
+    return { kind: "created", expenseId: built.expenseId };
+  });
+}
+
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
   orgId: string,
   flag: { id: string; kind: string; inboundDocumentId: string | null },
   afterLink?: AfterLink,
+  build?: IngestOptions["build"],
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
     !flag.inboundDocumentId
   ) {
     return { kind: "unsupported" };
+  }
+  if (build && (await isCreditNoteRow(orgId, flag.inboundDocumentId))) {
+    return bookCreditNoteNotDuplicate(
+      orgId,
+      { id: flag.id, inboundDocumentId: flag.inboundDocumentId },
+      build,
+    );
   }
   const drafted = await createExpenseFromSourceRecord(
     orgId,
@@ -143,6 +199,16 @@ async function linkMailFile(
   return {
     kind: status === DOCUMENT_FLAG_STATUS.DISMISSED ? "dismissed" : "resolved",
   };
+}
+
+async function isCreditNoteRow(orgId: string, docId: string): Promise<boolean> {
+  const [doc] = await db
+    .select({ kind: inboundDocuments.kind })
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
+    );
+  return doc?.kind === SOURCE_RECORD_KIND.CREDIT_NOTE;
 }
 
 async function isMailFile(orgId: string, docId: string): Promise<boolean> {
@@ -297,7 +363,9 @@ async function closeAndFill(
  * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
- * is `unsupported` (flag stays open) when the record cannot be drafted.
+ * is `unsupported` (flag stays open) when the record cannot be drafted. For
+ * a supplier credit note it books the negative expense through `build`, the
+ * provider's builder.
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
  * set an unlinked source row to IGNORED once no other open flag points at
  * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
@@ -309,6 +377,7 @@ export async function resolveFlag(
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
+  build?: IngestOptions["build"],
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -322,7 +391,7 @@ export async function resolveFlag(
   }
 
   if (action === "not_duplicate")
-    return resolveNotDuplicate(orgId, flag, afterLink);
+    return resolveNotDuplicate(orgId, flag, afterLink, build);
 
   const status =
     action === "dismiss"

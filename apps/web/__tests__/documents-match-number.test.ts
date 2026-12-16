@@ -143,6 +143,45 @@ describe("one bill that is read twice", () => {
     expect(out.kind).toBe("created");
   });
 
+  it("a mail file after a synced purchase of the same supplier with another number and amount is booked, no flag", async () => {
+    const orgId = await seedOrg(db(), "mn-distinct-mail-last");
+    const first = await ingestSourceRecord(orgId, sourceRecord());
+    expect(first.kind).toBe("created");
+    const out = await mail(orgId, {
+      documentNumber: "TPY 99",
+      amount: "50.00",
+      issueDate: "2026-03-12",
+    });
+    expect(out.kind).toBe("created");
+    expect(await count(orgId)).toBe(2);
+    const flags = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags).toHaveLength(0);
+  });
+
+  it("a synced purchase after a mail file of the same supplier with another number and amount is booked, no flag", async () => {
+    const orgId = await seedOrg(db(), "mn-distinct-sync-last");
+    const first = await mail(orgId, {});
+    expect(first.kind).toBe("created");
+    const out = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        documentNumber: "TPY 99",
+        amount: "50.00",
+        issueDate: "2026-03-12",
+      }),
+    );
+    expect(out.kind).toBe("created");
+    expect(await count(orgId)).toBe(2);
+    const flags = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags).toHaveLength(0);
+  });
+
   it("flags a bare number against one with a series: same supplier and total", async () => {
     const orgId = await seedOrg(db(), "mn-series");
     await seedExpense(db(), orgId);
@@ -210,6 +249,7 @@ describe("one bill that is read twice", () => {
       .where(eq(documentFlags.orgId, orgId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
     expect(flag.inboundDocumentId).toBe(staged.inboundDocumentId);
+    expect(flag.detailJson).toHaveProperty("differences");
   });
 
   it("does not flag a monthly bill of the same amount with consecutive numbers", async () => {
