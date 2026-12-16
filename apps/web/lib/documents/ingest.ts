@@ -24,9 +24,7 @@ import {
   prepareExpenseFromRecord,
 } from "./draft-expense";
 import { ignoreStillUnmatched } from "./ignore-row";
-import { bookedVatAgrees } from "./booked-vat";
-import { linkDocumentToInvoice } from "./link";
-import { acceptedTotals, cents } from "./match-invoice";
+import { linkSale } from "./link-sale";
 import { withOrgLock } from "./lock";
 import {
   findCanonicalMatch,
@@ -204,20 +202,7 @@ async function applyLink(
       return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
     }
   } else {
-    // The match read the invoice before the link: total and VAT are checked
-    // again under the invoice lock, so an edit in between is a conflict.
-    const linked = await db.transaction((tx) =>
-      linkDocumentToInvoice(
-        tx,
-        orgId,
-        row.id,
-        target.id,
-        method,
-        (invoice) =>
-          acceptedTotals(row).includes(cents(invoice.total)) &&
-          bookedVatAgrees(row, invoice),
-      ),
-    );
+    const linked = await linkSale(orgId, row, target.id, method);
     if (linked === "lost") return null;
     if (linked === "differs") {
       const flagId = await createFlag(

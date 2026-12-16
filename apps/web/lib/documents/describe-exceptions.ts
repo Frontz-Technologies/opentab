@@ -202,6 +202,28 @@ function reasonOf(row: ExceptionRow, needsPerson: boolean): MismatchReason {
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
 
+/** The server's own rule for "Use myDATA values", read for one flag row. */
+function canUseSourceOf(
+  row: ExceptionRow,
+  doc: Described | undefined,
+  expense: Described | undefined,
+  needsPerson: boolean,
+  suppliers: Map<string, unknown>,
+): boolean {
+  return (
+    row.flagKind === "amount_mismatch" &&
+    canOverwriteFromSource({
+      fromTaxOffice:
+        doc?.recordSource === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+        (!!row.inboundDocumentId && suppliers.has(row.inboundDocumentId)),
+      amount: doc?.amount ?? null,
+      currency: doc?.currency ?? null,
+      needsPerson,
+      expenseCurrency: expense?.currency ?? null,
+    })
+  );
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -236,17 +258,7 @@ function withDetails(
     needsPerson,
     ...own,
     reason: reasonOf(row, needsPerson),
-    canUseSource:
-      row.flagKind === "amount_mismatch" &&
-      canOverwriteFromSource({
-        fromTaxOffice:
-          doc?.recordSource === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
-          (!!row.inboundDocumentId && suppliers.has(row.inboundDocumentId)),
-        amount: doc?.amount ?? null,
-        currency: doc?.currency ?? null,
-        needsPerson,
-        expenseCurrency: expense?.currency ?? null,
-      }),
+    canUseSource: canUseSourceOf(row, doc, expense, needsPerson, suppliers),
   };
 }
 
