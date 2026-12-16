@@ -9,9 +9,9 @@ import {
   CREDIT_NOTE_STATUS,
   CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
-import { assignCreditNoteNumberIfMissing } from "../lib/invoicing/credit-note-numbering";
+import { assignDocumentNumber } from "../lib/invoicing/assign-document-number";
 
-describe("assignCreditNoteNumberIfMissing", () => {
+describe("assignDocumentNumber (credit note)", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
   let teardown: () => Promise<void>;
   let orgId: string;
@@ -58,7 +58,7 @@ describe("assignCreditNoteNumberIfMissing", () => {
   it("assigns the first sequence number to a number-less credit note", async () => {
     const id = await makeDraftCreditNote();
 
-    const number = await assignCreditNoteNumberIfMissing(id, orgId, db);
+    const number = await assignDocumentNumber("credit_note", id, orgId, db);
 
     expect(number).toBe("CN-0001");
     const [row] = await db
@@ -76,8 +76,8 @@ describe("assignCreditNoteNumberIfMissing", () => {
   it("is idempotent — second call returns the same number", async () => {
     const id = await makeDraftCreditNote();
 
-    const first = await assignCreditNoteNumberIfMissing(id, orgId, db);
-    const second = await assignCreditNoteNumberIfMissing(id, orgId, db);
+    const first = await assignDocumentNumber("credit_note", id, orgId, db);
+    const second = await assignDocumentNumber("credit_note", id, orgId, db);
 
     expect(first).toBe(second);
   });
@@ -86,8 +86,8 @@ describe("assignCreditNoteNumberIfMissing", () => {
     const id = await makeDraftCreditNote();
 
     const [a, b] = await Promise.all([
-      assignCreditNoteNumberIfMissing(id, orgId, db),
-      assignCreditNoteNumberIfMissing(id, orgId, db),
+      assignDocumentNumber("credit_note", id, orgId, db),
+      assignDocumentNumber("credit_note", id, orgId, db),
     ]);
 
     expect(a).toBe(b);
@@ -98,8 +98,8 @@ describe("assignCreditNoteNumberIfMissing", () => {
     const id2 = await makeDraftCreditNote();
 
     const [n1, n2] = await Promise.all([
-      assignCreditNoteNumberIfMissing(id1, orgId, db),
-      assignCreditNoteNumberIfMissing(id2, orgId, db),
+      assignDocumentNumber("credit_note", id1, orgId, db),
+      assignDocumentNumber("credit_note", id2, orgId, db),
     ]);
 
     expect(n1).not.toBe(n2);

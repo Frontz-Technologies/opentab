@@ -31,7 +31,12 @@ export interface AiMatchInput {
   baseUrl?: string;
   model: string;
   entityKey: string;
-  fields: { name: string; required: boolean }[];
+  fields: {
+    name: string;
+    required: boolean;
+    hint?: string;
+    confirmOnly?: boolean;
+  }[];
   unmappedHeaders: string[];
   // Pre-trimmed by the client (`buildSamplesByHeader`): ≤ 3 entries per
   // header, each ≤ 32 chars. Computing this client-side keeps
@@ -72,14 +77,22 @@ export async function getAiColumnMatches(
       : input.unmappedHeaders;
 
   const fieldNames = new Set(input.fields.map((f) => f.name));
+  const confirmOnly = new Set(
+    input.fields.filter((f) => f.confirmOnly).map((f) => f.name),
+  );
   const unmappedSet = new Set(truncated);
 
   const promptObject = {
     entity: input.entityKey,
     instruction:
       "Match each unmappedHeader to the best ourField name. Confidence 0-1. " +
-      "Use the sample values to disambiguate similar field names.",
-    ourFields: input.fields,
+      "Use the sample values to disambiguate similar field names. " +
+      "Read each field's hint: do not match a column the hint rules out.",
+    ourFields: input.fields.map(({ name, required, hint }) => ({
+      name,
+      required,
+      hint,
+    })),
     theirColumns: truncated.map((header) => ({
       header,
       samples: input.samplesByHeader[header] ?? [],
@@ -106,7 +119,8 @@ export async function getAiColumnMatches(
         theirHeader: m.theirHeader,
         confidence: m.confidence,
         reason: m.reason,
-        autoApply: m.confidence >= AUTO_APPLY_THRESHOLD,
+        autoApply:
+          m.confidence >= AUTO_APPLY_THRESHOLD && !confirmOnly.has(m.ourField),
       }));
   } catch (err) {
     // Distinguish "schema-shape mismatch on LLM output" from "everything

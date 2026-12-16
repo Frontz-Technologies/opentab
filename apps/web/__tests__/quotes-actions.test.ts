@@ -235,4 +235,26 @@ describe("quotes actions: atomic writes", () => {
       .where(eq(quotes.contactName, "Created Failing"));
     expect(rows).toHaveLength(0);
   });
+
+  it("createQuote gives its number back when the quote fails", async () => {
+    getSessionMock.mockResolvedValue(ownerSession());
+    const digits = (r: Awaited<ReturnType<typeof createQuote>>) => {
+      if (!r.success || !r.quote) throw new Error("create failed");
+      return Number(r.quote.quoteNumber.replace(/\D/g, ""));
+    };
+
+    const first = digits(
+      await createQuote(quoteForm([item("One", 0)], "Number 1")),
+    );
+    await expect(
+      createQuote(
+        quoteForm([item("One", 0), item(FAIL_NAME, 1)], "Number failing"),
+      ),
+    ).rejects.toThrow();
+    const third = digits(
+      await createQuote(quoteForm([item("One", 0)], "Number 3")),
+    );
+
+    expect(third).toBe(first + 1);
+  });
 });

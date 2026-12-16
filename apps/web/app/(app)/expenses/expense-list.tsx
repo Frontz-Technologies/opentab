@@ -36,7 +36,10 @@ export function ExpenseList({ expenses, baseCurrency, fix }: ExpenseListProps) {
       !search ||
       exp.expenseNumber.toLowerCase().includes(search.toLowerCase()) ||
       (exp.contactName ?? "").toLowerCase().includes(search.toLowerCase()) ||
-      (exp.description ?? "").toLowerCase().includes(search.toLowerCase())
+      (exp.description ?? "").toLowerCase().includes(search.toLowerCase()) ||
+      (exp.supplierInvoiceNumber ?? "")
+        .toLowerCase()
+        .includes(search.toLowerCase())
     );
   });
 

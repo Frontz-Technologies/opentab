@@ -8,13 +8,12 @@ import {
   quoteItems,
   invoices,
   invoiceItems,
-  invoiceSequences,
   QUOTE_STATUS,
 } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { z } from "zod";
-import { formatInvoiceNumber } from "@/lib/invoicing/numbering";
+import { nextSequenceNumbers } from "@/lib/sequences";
 import {
   assertContactInOrg,
   assertProductsInOrg,
@@ -65,64 +64,6 @@ const quoteSchema = z.object({
   terms: z.string().optional().default(""),
   items: z.array(lineItemSchema).min(1),
 });
-
-async function getOrCreateSequence(orgId: string, type: string) {
-  const [existing] = await db
-    .select()
-    .from(invoiceSequences)
-    .where(
-      and(eq(invoiceSequences.orgId, orgId), eq(invoiceSequences.type, type)),
-    );
-
-  if (existing) return existing;
-
-  const defaults: Record<string, string> = {
-    invoice: "INV-",
-    quote: "QTE-",
-  };
-
-  const [seq] = await db
-    .insert(invoiceSequences)
-    .values({ orgId, type, prefix: defaults[type] ?? "INV-" })
-    .returning();
-
-  return seq;
-}
-
-async function generateNextNumber(
-  orgId: string,
-  type: string,
-): Promise<string> {
-  // Ensure sequence exists before entering the locking transaction
-  await getOrCreateSequence(orgId, type);
-
-  return await db.transaction(async (tx) => {
-    const [seq] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(eq(invoiceSequences.orgId, orgId), eq(invoiceSequences.type, type)),
-      )
-      .for("update");
-
-    const number = formatInvoiceNumber({
-      prefix: seq.prefix,
-      nextNumber: seq.nextNumber,
-      digitCount: seq.digitCount,
-      includeYear: seq.includeYear,
-      pattern: seq.pattern,
-    });
-
-    await tx
-      .update(invoiceSequences)
-      .set({ nextNumber: seq.nextNumber + 1 })
-      .where(
-        and(eq(invoiceSequences.id, seq.id), eq(invoiceSequences.orgId, orgId)),
-      );
-
-    return number;
-  });
-}
 
 export async function createQuote(formData: FormData) {
   const session = await getSession();
@@ -201,10 +142,14 @@ export async function createQuote(formData: FormData) {
     exchangeRate = fx.rate.toFixed(6);
   }
 
-  const quoteNumber = await generateNextNumber(session.org.id, "quote");
-
-  // Header + item rows in one transaction, so a failed item insert rolls back the header.
+  // Number, header and items in one transaction, so a failure rolls them back.
   const quote = await db.transaction(async (tx) => {
+    const [quoteNumber] = await nextSequenceNumbers(
+      tx,
+      session.org.id,
+      "quote",
+      1,
+    );
     const [created] = await tx
       .insert(quotes)
       .values({
