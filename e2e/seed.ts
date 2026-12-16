@@ -65,6 +65,10 @@ export const SEEDED = {
   reverseCharge: `RCV-${tag}`,
   /** The same kind of document, matched to an expense of the user: use-source must not be offered. */
   reverseChargeMatched: `RCM-${tag}`,
+  /** A reconciled reverse-charge purchase against a typed expense of 124 with 24 VAT: "Use myDATA values" writes 100, tax 0. */
+  reconciled: `RCR-${tag}`,
+  /** A received 1.1 whose lines (124) differ from its amount (119): "Use myDATA values" is not offered. */
+  deductions: `DED-${tag}`,
   /** A transmitted purchase: stored with the business as counterparty, the issuer in the payload. */
   purchaseRecord: `PUR-${tag}`,
   purchaseSupplier: `Issuer ${tag} SA`,
@@ -108,19 +112,21 @@ export async function seedDocuments(email: string): Promise<void> {
       total: string,
       taxRate: string,
       source = "manual",
+      vat = "0.00",
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
           expense_date, total, subtotal, tax_amount, uses_inclusive_tax,
           contact_name, source)
         VALUES (${orgId}, ${`E2E-${tag}-${n}`}, ${supplierNumber}, '2031-05-10',
-          ${total}, ${total}, '0.00', true, ${`Supplier ${supplierNumber}`},
+          ${total}, ${total}::numeric - ${vat}::numeric, ${vat}, true,
+          ${`Supplier ${supplierNumber}`},
           ${source})
         RETURNING id`;
       await sql`
         INSERT INTO expense_item (expense_id, name, quantity, unit_price,
           tax_rate, tax_amount, line_total)
-        VALUES (${row.id}, 'Item', '1', ${total}, ${taxRate}, '0.00', ${total})`;
+        VALUES (${row.id}, 'Item', '1', ${total}, ${taxRate}, ${vat}, ${total})`;
       return row.id;
     };
 
@@ -174,8 +180,38 @@ export async function seedDocuments(email: string): Promise<void> {
     });
 
     const mismatch = await expense("2", SEEDED.mismatch, "100.00", "24.00");
+    // The record's own lines: "Use myDATA values" writes them to the expense.
     const mismatchDoc = await source(`${SEEDED.mismatch}-SRC`, {
       amount: "130.00",
+      payload: {
+        invoiceHeader: {
+          series: "",
+          aa: "1",
+          issueDate: "2031-05-10",
+          invoiceType: "1.1",
+          currency: "EUR",
+        },
+        invoiceDetails: [
+          {
+            lineNumber: "1",
+            netValue: "130.00",
+            vatCategory: "7",
+            vatAmount: "0.00",
+            incomeClassification: [],
+            expensesClassification: [],
+          },
+        ],
+        invoiceSummary: {
+          totalNetValue: "130.00",
+          totalVatAmount: "0.00",
+          totalWithheldAmount: "0.00",
+          totalFeesAmount: "0.00",
+          totalStampDutyAmount: "0.00",
+          totalOtherTaxesAmount: "0.00",
+          totalDeductionsAmount: "0.00",
+          totalGrossValue: "130.00",
+        },
+      },
     });
     await flag("amount_mismatch", mismatch, mismatchDoc, {
       documentAmount: "130.00",
@@ -291,6 +327,93 @@ export async function seedDocuments(email: string): Promise<void> {
     await flag("amount_mismatch", rcExpense, rcMatchedDoc, {
       documentAmount: "124.00",
       canonicalAmount: "120.00",
+    });
+    const classified = (category: string) => [
+      { classificationType: "E3_102_001", classificationCategory: category },
+    ];
+    const summary = (
+      net: string,
+      vat: string,
+      gross: string,
+      ded = "0.00",
+    ) => ({
+      totalNetValue: net,
+      totalVatAmount: vat,
+      totalWithheldAmount: "0.00",
+      totalFeesAmount: "0.00",
+      totalStampDutyAmount: "0.00",
+      totalOtherTaxesAmount: "0.00",
+      totalDeductionsAmount: ded,
+      totalGrossValue: gross,
+    });
+    const header = (type: string) => ({
+      series: "",
+      aa: "1",
+      issueDate: "2031-05-10",
+      invoiceType: type,
+      currency: "EUR",
+    });
+    const recon = await expense(
+      "10",
+      SEEDED.reconciled,
+      "124.00",
+      "24.00",
+      "manual",
+      "24.00",
+    );
+    const reconDoc = await source(`${SEEDED.reconciled}-SRC`, {
+      amount: "100.00",
+      source: "mydata_transmitted",
+      payload: {
+        invoiceHeader: header("14.1"),
+        issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
+        invoiceDetails: [
+          {
+            lineNumber: "1",
+            netValue: "100.00",
+            vatCategory: "7",
+            vatAmount: "0.00",
+            incomeClassification: [],
+            expensesClassification: classified("category2_1"),
+          },
+          {
+            lineNumber: "2",
+            netValue: "100.00",
+            vatCategory: "1",
+            vatAmount: "24.00",
+            incomeClassification: [],
+            expensesClassification: classified("category2_95"),
+          },
+        ],
+        invoiceSummary: summary("200.00", "24.00", "224.00"),
+      },
+    });
+    await flag("amount_mismatch", recon, reconDoc, {
+      documentAmount: "100.00",
+      canonicalAmount: "124.00",
+    });
+    const ded = await expense("11", SEEDED.deductions, "130.00", "0.00");
+    const dedDoc = await source(`${SEEDED.deductions}-SRC`, {
+      amount: "119.00",
+      payload: {
+        invoiceHeader: header("1.1"),
+        issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
+        invoiceDetails: [
+          {
+            lineNumber: "1",
+            netValue: "100.00",
+            vatCategory: "1",
+            vatAmount: "24.00",
+            incomeClassification: [],
+            expensesClassification: [],
+          },
+        ],
+        invoiceSummary: summary("100.00", "24.00", "119.00", "5.00"),
+      },
+    });
+    await flag("amount_mismatch", ded, dedDoc, {
+      documentAmount: "119.00",
+      canonicalAmount: "130.00",
     });
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
     await source(SEEDED.issuedRecord, {

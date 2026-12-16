@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import { formatAmount } from "./format-amount";
+import { formatAmount, formatSourceChange } from "./format-amount";
 import type {
   ExceptionGroup,
   ExceptionView,
@@ -208,7 +208,18 @@ export async function TodoList({
                   </div>
                   {canEdit ? (
                     <ExceptionActions
-                      sourceChange={row.sourceChange}
+                      useSource={
+                        row.sourceChange
+                          ? {
+                              change: row.sourceChange,
+                              shown: formatSourceChange(
+                                row.sourceChange,
+                                row.currency,
+                                numberFormat,
+                              ),
+                            }
+                          : null
+                      }
                       kind={row.kind}
                       flagId={row.flagId}
                       flagKind={row.flagKind}

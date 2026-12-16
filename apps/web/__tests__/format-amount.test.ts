@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { formatAmount } from "@/app/(app)/documents/format-amount";
+import {
+  formatAmount,
+  formatSourceChange,
+} from "@/app/(app)/documents/format-amount";
 import { formatMoney } from "@/lib/currency";
 
 describe("formatAmount", () => {
@@ -26,5 +29,28 @@ describe("formatAmount", () => {
 
   it("returns a non-numeric amount unchanged", () => {
     expect(formatAmount("abc", "EUR")).toBe("abc");
+  });
+});
+
+describe("formatSourceChange", () => {
+  it("formats all four amounts, keeping a credit's minus sign", () => {
+    expect(
+      formatSourceChange(
+        {
+          expenseTotal: "-124.00",
+          expenseVat: "-24.00",
+          recordTotal: "-100.00",
+          recordVat: "0.00",
+        },
+        "EUR",
+        "us",
+      ),
+    ).toEqual({
+      expenseTotal: formatAmount("-124.00", "EUR", "us"),
+      expenseVat: formatAmount("-24.00", "EUR", "us"),
+      recordTotal: formatAmount("-100.00", "EUR", "us"),
+      recordVat: "€0.00",
+    });
+    expect(formatAmount("-124.00", "EUR", "us")).toContain("124.00");
   });
 });
