@@ -74,6 +74,7 @@ import { ingestSourceRecord, refreshStoredRow } from "@/lib/documents";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import { claimRow } from "@/lib/documents/claim";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 import { fillMissingVat } from "@/lib/country/providers/gr/integrations/mydata/inbound/fill-vat";
 import { db } from "@/lib/db";
 
@@ -569,7 +570,20 @@ describe("ingest of a myDATA record read again", () => {
 
   it("stores the review reason of a linked row and leaves its expense, link and cards alone", async () => {
     const { expense, id } = await seedLinked("LRR1");
+    // A purchase payload whose lines build, so a fill is on offer while no reason is stored.
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({
+        rawPayloadJson: invoice("400000000000001", {
+          series: "A",
+          aa: "0001",
+          date: "2026-03-10",
+          lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
+        }),
+      })
+      .where(eq(inboundDocuments.id, id));
     const rowBefore = await row(id);
+    expect(fillMissingVat.prepare?.(rowBefore)).not.toBeNull();
     const expenseOf = async () =>
       (
         await dbHolder.current
@@ -600,7 +614,7 @@ describe("ingest of a myDATA record read again", () => {
     expect(await expenseOf()).toEqual(expenseBefore);
     expect(await flagsOf()).toEqual(flagsBefore);
     // A row that needs a person gets no VAT fill.
-    expect(fillMissingVat.prepare?.(after) ?? null).toBeNull();
+    expect(fillMissingVat.prepare?.(after)).toBeNull();
   });
 
   it("writes nothing when a linked row is read again unchanged", async () => {
