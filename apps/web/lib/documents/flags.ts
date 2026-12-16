@@ -28,8 +28,7 @@ import {
 import { linkDocumentToExpense, type Tx } from "./link";
 import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
 import { canFillMissingVat, type AfterLink } from "./missing-vat";
-import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
-import { vatStatedBySource } from "./vat-stated";
+import { missingVatCondition } from "./missing-vat-condition";
 
 const FLAG_ACTIONS = [
   "use_source",
@@ -445,39 +444,23 @@ export async function confirmNoVat(
   if (!isUuid(expenseId)) return { kind: "not_found" };
   return db.transaction(async (tx) => {
     const [expense] = await tx
-      .select({ id: expenses.id, contactId: expenses.contactId })
+      .select({ id: expenses.id })
       .from(expenses)
       .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
       .for("update");
     if (!expense) return { kind: "not_found" };
 
-    const [org] = await tx
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    const [contact] = expense.contactId
-      ? await tx
-          .select({ countryCode: contacts.countryCode })
-          .from(contacts)
-          .where(
-            and(eq(contacts.id, expense.contactId), eq(contacts.orgId, orgId)),
-          )
-      : [];
-    const items = await tx
-      .select({ taxRate: expenseItems.taxRate })
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expenseId));
-    if (
-      !isDomesticSupplier(
-        contact?.countryCode ?? null,
-        org?.countryCode ?? null,
-      ) ||
-      !allItemsZeroRate(items.map((item) => item.taxRate))
-    ) {
-      return { kind: "unsupported" };
-    }
-    const [stated] = await vatStatedBySource(tx, orgId, expenseId).limit(1);
-    if (stated) return { kind: "unsupported" };
+    const [missing] = await tx
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.id, expenseId),
+          eq(expenses.orgId, orgId),
+          missingVatCondition(orgId),
+        ),
+      );
+    if (!missing) return { kind: "unsupported" };
 
     const [existing] = await tx
       .select({ id: documentFlags.id })

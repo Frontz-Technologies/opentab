@@ -8,7 +8,8 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments } from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
+import { expenses, inboundDocuments } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 /**
@@ -31,7 +32,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { confirmNoVat, listExceptions } from "@/lib/documents";
+import {
+  confirmNoVat,
+  countExpenseIssues,
+  expenseIssueCondition,
+  listExceptions,
+} from "@/lib/documents";
 
 describe("a record that states the VAT", () => {
   let teardown: () => Promise<void>;
@@ -100,4 +106,47 @@ describe("a record that states the VAT", () => {
     expect(await missingVat(e.id)).toBe(true);
     expect(await confirmNoVat(orgId, e.id)).toEqual({ kind: "confirmed" });
   });
+
+  const tabVat = async () =>
+    (
+      await dbHolder.current
+        .select({ id: expenses.id })
+        .from(expenses)
+        .where(
+          and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, "vat")),
+        )
+    ).map((r) => r.id);
+
+  it("the Expenses Missing VAT tab and count skip an expense whose record states VAT 0", async () => {
+    const e = await zeroRateExpense("0.00");
+    expect(await tabVat()).not.toContain(e.id);
+    expect((await countExpenseIssues(orgId)).vat).toBe(0);
+  });
+
+  it("a record stating 24 with the expense edited to 0% stays in the tab and count", async () => {
+    const e = await zeroRateExpense("24.00");
+    expect(await tabVat()).toContain(e.id);
+    expect((await countExpenseIssues(orgId)).vat).toBe(1);
+  });
+
+  it("a mailbox record stating 0 stays in the tab", async () => {
+    const e = await zeroRateExpense("0.00", "mailbox");
+    expect(await tabVat()).toContain(e.id);
+  });
+
+  it.each([
+    ["0.00", "mydata_received"],
+    ["24.00", "mydata_received"],
+    [null, "mydata_received"],
+    ["0.00", "mailbox"],
+    ["0.00", "mydata_transmitted"],
+  ])(
+    "to-do list, tab and confirm agree for %s from %s",
+    async (bookedVat, source) => {
+      const e = await zeroRateExpense(bookedVat, source);
+      const todo = await missingVat(e.id);
+      expect((await tabVat()).includes(e.id)).toBe(todo);
+      expect((await confirmNoVat(orgId, e.id)).kind === "confirmed").toBe(todo);
+    },
+  );
 });
