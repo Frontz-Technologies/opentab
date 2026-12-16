@@ -10,17 +10,40 @@ import type { Tx } from "./link";
 import { allItemsZeroRate } from "./vat-rule";
 
 /**
+ * What a fill of one record would write, prepared before the link: the total
+ * and VAT it puts on the expense, and the writer that puts them down. `apply`
+ * runs the fill's own rules — lock, eligibility, currency, expected total —
+ * inside the transaction of the link, and says whether it wrote.
+ */
+export interface PreparedVatFill {
+  total: string;
+  taxAmount: string;
+  apply: (
+    tx: Tx,
+    row: InboundDocument,
+    expenseId: string,
+    /** The user chose the record's values: an edit of the expense does not block. */
+    options?: { allowEdited?: boolean },
+  ) => Promise<boolean>;
+}
+
+/**
  * Runs inside the transaction that links a record to an expense, after the
  * link, with the expense locked. A source that knows the document's own VAT
- * lines uses it to fill in what a draft from another source left out.
+ * lines uses it to fill in what a draft from another source left out. A
+ * source that can say what its fill would write before the link carries a
+ * `prepare` for a screening that must know first.
  */
-export type AfterLink = (
+export type AfterLink = ((
   tx: Tx,
   row: InboundDocument,
   expenseId: string,
   /** The user chose the record's values: an edit of the expense does not block. */
   options?: { allowEdited?: boolean },
-) => Promise<void>;
+) => Promise<void>) & {
+  /** What a fill of this row would write, or null when it would not fill. */
+  prepare?: (row: InboundDocument) => PreparedVatFill | null;
+};
 
 /**
  * Locks the expense and tells whether it is in the state that shows the

@@ -285,6 +285,40 @@ export async function createDraftExpense(
   });
 }
 
+/** Everything a line replacement needs, computed before any write. */
+export interface PreparedLineReplacement {
+  items: z.output<typeof draftExpenseItemSchema>[];
+  lines: ReturnType<typeof draftLine>[];
+  subtotal: string;
+  taxAmount: string;
+  total: string;
+}
+
+/**
+ * Validates `items` as exclusive-tax draft lines and computes their lines and
+ * the sums they produce, as 2-decimal strings. Pure — no database access; the caller decides what
+ * to do with the totals.
+ */
+export function prepareLineReplacement(
+  items: z.input<typeof draftExpenseItemSchema>[],
+): PreparedLineReplacement {
+  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
+  const lines = parsed.map((item) => draftLine(item, false));
+  const subtotalNum = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
+  );
+  const taxNum = round2(
+    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
+  );
+  return {
+    items: parsed,
+    lines,
+    subtotal: subtotalNum.toFixed(2),
+    taxAmount: taxNum.toFixed(2),
+    total: round2(subtotalNum + taxNum).toFixed(2),
+  };
+}
+
 /**
  * Replaces the lines of an existing expense with `items`, computed as for a
  * new exclusive-tax draft, and sets its subtotal and VAT to match. The total
@@ -298,19 +332,33 @@ export async function replaceExpenseLines(
   items: z.input<typeof draftExpenseItemSchema>[],
   expectedTotal: string,
 ): Promise<boolean> {
-  const parsed = z.array(draftExpenseItemSchema).min(1).parse(items);
-  const lines = parsed.map((item) => draftLine(item, false));
-  const subtotal = round2(
-    lines.reduce((sum, l) => sum + parseFloat(l.netAmount), 0),
+  return writePreparedLineReplacement(
+    tx,
+    orgId,
+    expenseId,
+    prepareLineReplacement(items),
+    expectedTotal,
   );
-  const taxAmount = round2(
-    lines.reduce((sum, l) => sum + parseFloat(l.taxAmount), 0),
-  );
-  const total = round2(subtotal + taxAmount).toFixed(2);
-  if (total !== round2(Number(expectedTotal)).toFixed(2)) return false;
+}
+
+/**
+ * Writes the lines and totals of a `prepared` replacement onto the expense:
+ * the old lines go, the prepared ones land, and subtotal and VAT match them.
+ * The total never changes: when the prepared total does not add up to
+ * `expectedTotal` it returns false and changes nothing. The caller holds the
+ * expense lock.
+ */
+export async function writePreparedLineReplacement(
+  tx: Pick<typeof db, "select" | "insert" | "update" | "delete">,
+  orgId: string,
+  expenseId: string,
+  prepared: PreparedLineReplacement,
+  expectedTotal: string,
+): Promise<boolean> {
+  if (prepared.total !== round2(Number(expectedTotal)).toFixed(2)) return false;
 
   await tx.delete(expenseItems).where(eq(expenseItems.expenseId, expenseId));
-  for (const [index, item] of parsed.entries()) {
+  for (const [index, item] of prepared.items.entries()) {
     await tx.insert(expenseItems).values({
       expenseId,
       sortOrder: item.sortOrder,
@@ -319,15 +367,15 @@ export async function replaceExpenseLines(
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       taxRate: item.taxRate,
-      taxAmount: lines[index].taxAmount,
-      lineTotal: lines[index].lineTotal,
+      taxAmount: prepared.lines[index].taxAmount,
+      lineTotal: prepared.lines[index].lineTotal,
     });
   }
   await tx
     .update(expenses)
     .set({
-      subtotal: subtotal.toFixed(2),
-      taxAmount: taxAmount.toFixed(2),
+      subtotal: prepared.subtotal,
+      taxAmount: prepared.taxAmount,
       usesInclusiveTax: false,
       updatedAt: new Date(),
     })
