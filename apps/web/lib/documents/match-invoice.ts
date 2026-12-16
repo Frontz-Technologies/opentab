@@ -6,6 +6,8 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { bookedVatAgrees } from "./booked-vat";
+import type { SaleInvoice } from "./link";
 import { withinDays } from "./date-window";
 import type { CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
@@ -49,12 +51,34 @@ export function acceptedNumbers(row: InboundDocument): string[] {
 }
 
 /**
+ * The one rule for "this issued record is that invoice": same number, same
+ * client tax ID, an accepted total, a VAT the invoice books, and not cancelled.
+ * The match and the check under the invoice lock both use it.
+ */
+export function isExactSale(
+  row: InboundDocument,
+  invoice: SaleInvoice,
+  orgCountryCode: string | null | undefined,
+): boolean {
+  const number = normalizeDocumentNumber(invoice.invoiceNumber ?? "");
+  return (
+    number !== "" &&
+    acceptedNumbers(row).includes(number) &&
+    normalizeTaxId(invoice.contactVatNumber ?? "", orgCountryCode) ===
+      (row.counterpartyTaxId ?? "") &&
+    acceptedTotals(row).includes(cents(invoice.total)) &&
+    bookedVatAgrees(row, invoice) &&
+    invoice.status !== INVOICE_STATUS.CANCELLED
+  );
+}
+
+/**
  * Compares an issued record with the invoices of the same organisation, in
  * this order:
- * 1. Same number, same tax ID and same total: `linked` (`vat_number_amount`).
- *    This is how an invoice typed in, imported by CSV or imported before is
- *    found again, so no second invoice is made.
- * 2. Same number, another tax ID or total: `number_conflict`, no link.
+ * 1. Same number, same tax ID, same total and a VAT the invoice books:
+ *    `linked` (`vat_number_amount`). This is how an invoice typed in, imported
+ *    by CSV or imported before is found again, so no second invoice is made.
+ * 2. Same number, another tax ID, total or VAT: `number_conflict`, no link.
  * 3. Same tax ID and total within 7 days, number missing on either side:
  *    `possible_duplicate`, no link.
  * Nothing is changed. Every query is scoped to `orgId`.
@@ -62,7 +86,7 @@ export function acceptedNumbers(row: InboundDocument): string[] {
 export async function matchIssuedInvoice(
   orgId: string,
   row: InboundDocument,
-  orgCountryCode: string | null | undefined,
+  orgCountryCode: string | null,
 ): Promise<CanonicalMatch> {
   const taxId = row.counterpartyTaxId ?? "";
   const numbers = acceptedNumbers(row);
@@ -83,6 +107,7 @@ export async function matchIssuedInvoice(
       invoiceNumber: invoices.invoiceNumber,
       contactVatNumber: invoices.contactVatNumber,
       total: invoices.total,
+      taxAmount: invoices.taxAmount,
       issueDate: invoices.issueDate,
       status: invoices.status,
     })
@@ -98,22 +123,21 @@ export async function matchIssuedInvoice(
     taxId: normalizeTaxId(c.contactVatNumber ?? "", orgCountryCode),
     totalMatches: totals.includes(cents(c.total)),
     issueDate: c.issueDate,
-    cancelled: c.status === INVOICE_STATUS.CANCELLED,
   }));
   const sameNumber = (c: (typeof candidates)[number]) =>
     c.number !== "" && numbers.includes(c.number);
   const target = (id: string) => ({ type: "invoice" as const, id });
 
-  const exact = candidates.find(
-    (c) => sameNumber(c) && c.taxId === taxId && c.totalMatches,
-  );
   // A cancelled invoice is not the document sent again under the same number:
-  // linking would hide the valid one, so a person decides.
-  if (exact && !exact.cancelled) {
+  // `isExactSale` refuses it. A live invoice with the same exact match wins; with
+  // only a cancelled one, the record is flagged as a number conflict.
+  const exact = found.find((i) => isExactSale(row, i, orgCountryCode));
+  if (exact) {
     return {
       kind: "linked",
       target: target(exact.id),
       method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      orgCountryCode,
     };
   }
   const conflict = candidates.find(sameNumber);

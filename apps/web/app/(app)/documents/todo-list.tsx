@@ -2,7 +2,11 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "./format-amount";
-import type { ExceptionGroup, ExceptionView } from "@/lib/documents";
+import type {
+  ExceptionGroup,
+  ExceptionView,
+  FlagDetail,
+} from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
@@ -14,27 +18,78 @@ function hrefFor(row: ExceptionView): string | null {
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
-/** "Yours / Source" amounts of a mismatch; a flag with no expense says why. */
+/** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,
-  flag: { canonicalAmount: string | null; documentAmount: string | null },
+  flag: Pick<
+    FlagDetail,
+    | "canonicalAmount"
+    | "documentAmount"
+    | "canonicalVat"
+    | "documentVat"
+    | "vatDiffers"
+  >,
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
-  if (!row.expenseId) return t("todo.noExpenseReverseCharge");
-  if (row.needsPerson) return t("todo.reverseChargeVat");
-  const show = (key: "yourAmount" | "sourceAmount", value: string | null) =>
-    value
-      ? t(`todo.${key}`, {
-          amount: formatAmount(value, row.currency, numberFormat),
-        })
-      : "";
-  return [
-    show("yourAmount", flag.canonicalAmount),
-    show("sourceAmount", flag.documentAmount),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  switch (row.reason) {
+    case "reverse_charge_vat":
+      return t("todo.reverseChargeVat");
+    case "no_expense_reverse_charge":
+      return t("todo.noExpenseReverseCharge");
+    case "amounts": {
+      const show = (
+        key: "yourAmount" | "sourceAmount",
+        value: string | null,
+        currency: string | null,
+      ) =>
+        value
+          ? t(`todo.${key}`, {
+              amount: formatAmount(value, currency, numberFormat),
+            })
+          : "";
+      return [
+        show("yourAmount", flag.canonicalAmount, row.currency),
+        show("sourceAmount", flag.documentAmount, row.documentCurrency),
+        flag.vatDiffers
+          ? t("todo.vatLine", {
+              yours: formatAmount(
+                flag.canonicalVat!,
+                row.currency,
+                numberFormat,
+              ),
+              source: formatAmount(
+                flag.documentVat!,
+                row.documentCurrency,
+                numberFormat,
+              ),
+            })
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    case "no_expense_vat":
+      return t("todo.noExpenseVat", {
+        source: formatAmount(
+          flag.documentVat!,
+          row.documentCurrency,
+          numberFormat,
+        ),
+      });
+    case "no_amount":
+      return "";
+    case "no_expense_amount":
+      return flag.documentAmount
+        ? t("todo.noExpenseAmount", {
+            amount: formatAmount(
+              flag.documentAmount,
+              row.documentCurrency,
+              numberFormat,
+            ),
+          })
+        : "";
+  }
 }
 
 /**
@@ -143,7 +198,9 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {group.key === "amount_mismatch" && flag ? (
+                    {(group.key === "amount_mismatch" ||
+                      group.key === "number_conflict") &&
+                    flag ? (
                       <p className="text-sm">
                         {mismatchLine(t, row, flag, numberFormat)}
                       </p>
@@ -151,6 +208,7 @@ export async function TodoList({
                   </div>
                   {canEdit ? (
                     <ExceptionActions
+                      canUseSource={row.canUseSource}
                       kind={row.kind}
                       flagId={row.flagId}
                       flagKind={row.flagKind}
@@ -158,8 +216,6 @@ export async function TodoList({
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
-                      recordSource={row.recordSource}
-                      needsPerson={row.needsPerson}
                       categories={categories}
                     />
                   ) : null}

@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
   expenseItems,
+  expenses,
   DOCUMENT_FLAG_KIND,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -93,6 +94,53 @@ export async function canFillMissingVat(
     )
     .limit(1);
   return !confirmed;
+}
+
+/**
+ * The ids, among `expenseIds`, that `canFillMissingVat` accepts with
+ * `allowEdited`, found in two queries however many there are (the list page
+ * must not ask per row). Both queries are scoped to `orgId`.
+ */
+export async function expensesTakingFill(
+  q: Pick<Tx, "select">,
+  orgId: string,
+  expenseIds: string[],
+): Promise<Set<string>> {
+  if (expenseIds.length === 0) return new Set();
+  const items = await q
+    .select({
+      expenseId: expenseItems.expenseId,
+      taxRate: expenseItems.taxRate,
+    })
+    .from(expenseItems)
+    .innerJoin(expenses, eq(expenses.id, expenseItems.expenseId))
+    .where(
+      and(
+        eq(expenses.orgId, orgId),
+        inArray(expenseItems.expenseId, expenseIds),
+      ),
+    );
+  const ratesByExpense = new Map<string, string[]>();
+  for (const id of expenseIds) ratesByExpense.set(id, []);
+  for (const item of items)
+    ratesByExpense.get(item.expenseId)?.push(item.taxRate);
+  const flags = await q
+    .select({ expenseId: documentFlags.expenseId })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+        inArray(documentFlags.expenseId, expenseIds),
+      ),
+    );
+  const confirmed = new Set(flags.map((f) => f.expenseId));
+  return new Set(
+    expenseIds.filter(
+      (id) =>
+        !confirmed.has(id) && allItemsZeroRate(ratesByExpense.get(id) ?? []),
+    ),
+  );
 }
 
 /**
