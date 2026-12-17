@@ -5,6 +5,7 @@ services:
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
     pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: always
+    init: true
     ports:
       - "127.0.0.1:${OPENTAB_PORT:-3000}:3000"
     environment:
@@ -72,7 +73,9 @@ services:
     image: ${OPENTAB_IMAGE:-ghcr.io/frontz-technologies/opentab:latest}
     pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: always
-    command: ["pnpm", "worker"]
+    init: true
+    command:
+      ["node", "--conditions=react-server", "--import", "tsx", "./worker.ts"]
     # The image's healthcheck probes the web server, which this service never runs.
     healthcheck:
       disable: true
