@@ -598,7 +598,7 @@ describe("settling a stored purchase row, production paths", () => {
     );
   });
 
-  it("P-16 a mail copy never links silently to a waiting tax office row that states other VAT", async () => {
+  it("P-16 a mail copy books alone when the waiting tax office row states other VAT, and that row gets a card on its own turn", async () => {
     const orgId = await newOrg();
     const ref = mark();
     await ingestSourceRecord(
@@ -610,14 +610,17 @@ describe("settling a stored purchase row, production paths", () => {
       { manualOnly: true },
     );
     const out = await mail(orgId, readOf());
-    expect(out.out.kind).toBe("flagged");
-    expect(await expensesOf(orgId)).toHaveLength(0);
-    expect((await rowOf(orgId, ref)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect(out.out.kind).toBe("created");
+    const [expense] = await expensesOf(orgId);
+    const waiting = await rowOf(orgId, ref);
+    expect(waiting.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    // The waiting row is settled on its own turn: a card that names the expense.
+    const next = await resumeSourceRecord(orgId, waiting.id);
+    expect(next?.kind).toBe("flagged");
     const flags = await flagsOf(orgId);
     expect(flags).toHaveLength(1);
-    expect(flags[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(flags[0].expenseId).toBe(expense.id);
+    expect(await expensesOf(orgId)).toHaveLength(1);
   });
 
   it("P-15 no old draft path is left in lib", () => {

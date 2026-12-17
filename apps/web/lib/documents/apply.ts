@@ -173,6 +173,14 @@ async function insertAndLinkWaiting(
   if (!waiting) return null;
   const id = await doc.insert(tx, key);
   if (typeof id !== "string") return id;
+  // A waiting record that states other VAT than the new expense is not linked
+  // here: it stays waiting, and its own turn links it with the usual VAT fill
+  // or raises a card that names the expense.
+  const [booked] = await tx
+    .select({ taxAmount: expenses.taxAmount })
+    .from(expenses)
+    .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
+  if (!booked || !bookedVatAgrees(waiting, booked)) return id;
   const linked =
     (await claimRow(tx, orgId, waitingId)) &&
     (await linkDocumentToExpense(
@@ -182,16 +190,7 @@ async function insertAndLinkWaiting(
       id,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ));
-  if (!linked) return null;
-  // The waiting record's own VAT is checked like any link: a disagreement
-  // rolls the pair back and a person decides.
-  const [booked] = await tx
-    .select({ taxAmount: expenses.taxAmount })
-    .from(expenses)
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
-  return booked && bookedVatAgrees(waiting, booked)
-    ? id
-    : { failed: "amount_differs" };
+  return linked ? id : null;
 }
 
 /**
