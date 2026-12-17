@@ -123,11 +123,11 @@ describe.skipIf(!available)("myDATA sync queue on a real Redis", () => {
             active: 1,
             waiting: ORGS.length - 1,
           }),
-        { timeout: 10_000 },
+        { timeout: 5_000 },
       );
       for (let i = 0; i < ORGS.length; i++) {
         await vi.waitFor(() => expect(held.length).toBeGreaterThan(0), {
-          timeout: 10_000,
+          timeout: 5_000,
         });
         held.shift()!();
       }
