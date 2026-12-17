@@ -280,7 +280,8 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
       id: decision.suggestion.expenseId,
     });
   }
-  return decision.kind === "link"
+  // A waiting record is not linked here: its values would go unchecked.
+  return decision.kind === "link" && decision.target.type !== "source"
     ? {
         choice: { kind: "link", target: decision.target, via: decision.via },
       }
@@ -391,7 +392,7 @@ async function refuse(
   if (flag) {
     await createFlag(
       orgId,
-      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      flag.kind,
       flag.target,
       {
         id: row.id,

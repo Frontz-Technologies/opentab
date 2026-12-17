@@ -401,22 +401,19 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(await expensesOf(org)).toHaveLength(before + 1);
   });
 
-  it("D-10 an equal waiting record: Create expense books one expense and links both", async () => {
+  it("D-10 an equal waiting record is not linked blindly: Create expense books its own", async () => {
     const org = await newOrg();
     const waiting = await row(org, { sourceUid: "D10", externalRef: "D10-A" });
     const r2 = await row(org, { sourceUid: "D10", externalRef: "D10-B" });
 
     const result = await createExpenseFromSourceRecord(org, r2.id);
 
-    expect(result.kind).toBe("exists");
-    const all = await expensesOf(org);
-    expect(all).toHaveLength(1);
-    for (const r of [waiting, r2]) {
-      expect(await reread(r.id)).toMatchObject({
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: all[0].id,
-      });
-    }
+    expect(result.kind).toBe("created");
+    expect(await expensesOf(org)).toHaveLength(1);
+    expect((await reread(r2.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect((await reread(waiting.id)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    );
   });
 
   it("D-11 a review naming only waiting records books; one naming an expense is flagged", async () => {

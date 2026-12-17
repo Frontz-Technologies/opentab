@@ -228,7 +228,7 @@ async function closeAndFill(
  * stored source record as its own expense and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be booked. It links
  * instead (`linked`) only to an expense of the same UID or MARK that already
- * holds the record's values, never to the one on the card. A received credit
+ * holds the record's UID or MARK, never to the one on the card. A received credit
  * note is planned by `prepare`, the provider's plan (negative lines); any other
  * row is checked like every other draft (an issued credit note is
  * `unsupported`).
