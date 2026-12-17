@@ -52,7 +52,7 @@ describe("deferExitUntilFlushed", () => {
     expect(exitSpy).not.toHaveBeenCalled();
     expect(flushRemoteMock).toHaveBeenCalledTimes(1);
 
-    // A wait proves that nothing happened: there is no event to await.
+    // eslint-disable-next-line no-restricted-syntax -- proves nothing happened: process.exit must not run before the flush settles, so there is no event to await
     await new Promise((r) => setTimeout(r, 20));
     expect(exitSpy).not.toHaveBeenCalled();
 

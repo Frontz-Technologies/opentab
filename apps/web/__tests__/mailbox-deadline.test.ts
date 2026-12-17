@@ -125,7 +125,8 @@ describe("mailbox time limit covers the connection", () => {
     await Promise.all(
       servers.map((s) => new Promise((r) => s.close(() => r(null)))),
     );
-    // Give a late rejection a turn to surface: a wait for something that must not happen.
+    // Give a late rejection a turn to surface.
+    // eslint-disable-next-line no-restricted-syntax -- proves nothing happens: a late rejection must not surface, so there is no event to await
     await new Promise((r) => setTimeout(r, 100));
     process.off("unhandledRejection", onUnhandled);
     expect(unhandled).toEqual([]);

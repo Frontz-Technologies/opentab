@@ -142,8 +142,9 @@ describe("logger error level → Sentry", () => {
     log.debug("verbose");
 
     // Wait for the logger's queued work (the shared Sentry import promise),
-    // then a fixed time: a wait proves that nothing happened, no event to await.
+    // then a fixed time.
     await sentryReady();
+    // eslint-disable-next-line no-restricted-syntax -- proves nothing was captured: there is no event to await
     await new Promise((r) => setTimeout(r, 100));
     expect(captureException).not.toHaveBeenCalled();
   });
