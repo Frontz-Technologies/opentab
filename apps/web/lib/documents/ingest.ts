@@ -33,6 +33,7 @@ import {
   type CanonicalMatch,
   type MatchTarget,
 } from "./match";
+import type { Difference } from "./reconcile-types";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
@@ -373,6 +374,19 @@ async function ingestLocked(
   return settleStoredRow(orgId, inserted, options);
 }
 
+/** The source row as a flag stores it, with what differs when the decision was a review. */
+function flagDoc(
+  row: StoredRow,
+  match: { differences?: Difference[] } | { kind: string },
+) {
+  return {
+    id: row.id,
+    amount: row.amount ?? "0",
+    bookedVat: row.bookedVat,
+    ...("differences" in match && { differences: match.differences }),
+  };
+}
+
 /**
  * Everything after the row is stored: match against what the user already
  * has (link, or raise a flag), then draft. Shared by a fresh ingest, a stored
@@ -459,12 +473,7 @@ export async function settleStoredRow(
       orgId,
       FLAG_KIND_BY_MATCH[match.kind],
       match.target,
-      {
-        id: row.id,
-        amount: row.amount ?? "0",
-        bookedVat: row.bookedVat,
-        ...("differences" in match && { differences: match.differences }),
-      },
+      flagDoc(row, match),
     );
     return {
       kind: "flagged",
