@@ -52,6 +52,9 @@ describe("deferExitUntilFlushed", () => {
     expect(exitSpy).not.toHaveBeenCalled();
     expect(flushRemoteMock).toHaveBeenCalledTimes(1);
 
+    await new Promise((r) => setTimeout(r, 20));
+    expect(exitSpy).not.toHaveBeenCalled();
+
     flush.resolve(true);
     await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0));
     expect(process.exit).toBe(exitSpy);
