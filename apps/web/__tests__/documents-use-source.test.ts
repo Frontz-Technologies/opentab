@@ -448,7 +448,13 @@ describe("Use myDATA values: the action", () => {
           shown: false,
         },
       ],
-      ["a sale", { doc: { source: "mydata_transmitted" }, shown: false }],
+      [
+        "a sale",
+        {
+          doc: { source: "mydata_transmitted", direction: "sale" },
+          shown: false,
+        },
+      ],
       ["a mail file", { doc: { source: "mailbox" }, shown: false }],
     ];
 
