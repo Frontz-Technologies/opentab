@@ -84,6 +84,7 @@ describe("applyReconciled", () => {
   async function makeDoc(
     orgId: string,
     over: Partial<ReconciledDoc> = {},
+    unitPrice = "100.00",
   ): Promise<ReconciledDoc & { calls: { insert: number; link: number } }> {
     const prepared = await prepareDraftExpense(orgId, {
       contactId: "",
@@ -102,7 +103,7 @@ describe("applyReconciled", () => {
           name: "Item",
           description: "",
           quantity: "1",
-          unitPrice: "100.00",
+          unitPrice,
           taxRate: "24",
         },
       ],
@@ -543,8 +544,12 @@ describe("applyReconciled", () => {
 
   describe("a second MARK of one UID, under the real draft key", () => {
     /** A doc for a stored row: insert and link write the row's link too. */
-    async function docFor(org: string, row: InboundDocument) {
-      const base = await makeDoc(org);
+    async function docFor(
+      org: string,
+      row: InboundDocument,
+      unitPrice?: string,
+    ) {
+      const base = await makeDoc(org, {}, unitPrice);
       const linkRow = async (tx: Tx, id: string, method: string) =>
         (await linkDocumentToExpense(tx, org, row, id, method))
           ? id
@@ -625,6 +630,53 @@ describe("applyReconciled", () => {
         INBOUND_DOCUMENT_STATUS.UNMATCHED,
       );
       expect(await expenseRows(org)).toHaveLength(1);
+    });
+
+    it("links a third record to the expense of its own total, and reviews another total", async () => {
+      const org = await newOrg();
+      const uid = { sourceUid: "UID-X" };
+      const a = await seedWaiting(org, { ...uid, externalRef: "M-A" });
+      const c = await seedWaiting(org, {
+        ...uid,
+        externalRef: "M-C",
+        amount: "186.00",
+        bookedVat: "36.00",
+      });
+      const d = await seedWaiting(org, {
+        ...uid,
+        externalRef: "M-D",
+        amount: "186.00",
+        bookedVat: "36.00",
+      });
+      const e = await seedWaiting(org, {
+        ...uid,
+        externalRef: "M-E",
+        amount: "200.00",
+        bookedVat: "38.71",
+      });
+      const first = await apply(org, await docFor(org, a), opts(a));
+      // "Not a duplicate": the 186 record books its own expense.
+      const own = await apply(org, await docFor(org, c, "150.00"), {
+        idempotencyKey: draftKeyFor(c, { own: true }),
+        resolve: { kind: "new" },
+      });
+      expect(own.id).not.toBe(first.id);
+
+      const third = await apply(org, await docFor(org, d, "150.00"), opts(d));
+      expect(third).toMatchObject({ kind: "linked", id: own.id });
+      expect((await rowOf(d.id)).matchedExpenseId).toBe(own.id);
+      const flags = await db()
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, org));
+      expect(flags).toHaveLength(0);
+
+      const other = await apply(org, await docFor(org, e), opts(e));
+      expect(other.kind).toBe("review");
+      expect(
+        (other.decision as { differences: unknown[] }).differences.length,
+      ).toBeGreaterThan(0);
+      expect(await expenseRows(org)).toHaveLength(2);
     });
 
     it("replays a double resolve new of one stored row under its own key", async () => {
