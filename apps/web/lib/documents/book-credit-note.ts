@@ -2,14 +2,18 @@ import { and, eq } from "drizzle-orm";
 import {
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { closeFlag } from "./close-flag";
 import { canDraftWithRealRate } from "./draft-expense";
+import { identityOfRow } from "./identity";
 import type { NotDraftableReason } from "./draft-source-record";
-import type { Tx } from "./link";
+import { linkDocumentToExpense, type Tx } from "./link";
+import { canonicalFromDecision } from "./match";
+import { reconcileDocument } from "./reconcile";
 import { withOrgLock } from "./lock";
 import { SOURCE_RECORD_KIND } from "./types";
 import type { ResolveFlagResult } from "./flags";
@@ -42,7 +46,7 @@ class FlagGoneError extends Error {}
  */
 export async function bookCreditNoteNotDuplicate(
   orgId: string,
-  flag: { id: string; inboundDocumentId: string },
+  flag: { id: string; inboundDocumentId: string; expenseId: string | null },
   build: FlagBuild,
 ): Promise<ResolveFlagResult> {
   return withOrgLock(orgId, async (): Promise<ResolveFlagResult> => {
@@ -63,6 +67,43 @@ export async function bookCreditNoteNotDuplicate(
       row.matchedCreditNoteId
     ) {
       return { kind: "not_found" };
+    }
+    // A sibling of the same UID or MARK may already hold these values: link to
+    // it. Never to the expense the person just rejected. 3d moves this to
+    // `settleByMatch`.
+    const match = canonicalFromDecision(
+      await reconcileDocument(orgId, identityOfRow(row), {
+        includeWaiting: false,
+      }),
+    );
+    if (
+      match.kind === "linked" &&
+      match.target.type === "expense" &&
+      (match.method === INBOUND_DOCUMENT_LINK_METHOD.UID ||
+        match.method === INBOUND_DOCUMENT_LINK_METHOD.MARK) &&
+      match.target.id !== flag.expenseId
+    ) {
+      const target = match.target.id;
+      try {
+        await db.transaction(async (tx) => {
+          const closed = await closeFlag(
+            tx,
+            orgId,
+            flag.id,
+            DOCUMENT_FLAG_STATUS.RESOLVED,
+          );
+          if (
+            !closed ||
+            !(await linkDocumentToExpense(tx, orgId, row, target, match.method))
+          ) {
+            throw new FlagGoneError();
+          }
+        });
+      } catch (err) {
+        if (err instanceof FlagGoneError) return { kind: "not_found" };
+        throw err;
+      }
+      return { kind: "created", expenseId: target };
     }
     const usable = await canDraftWithRealRate(orgId, {
       currency: row.currency,

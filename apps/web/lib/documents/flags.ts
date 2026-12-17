@@ -90,7 +90,12 @@ const isKeepOnReview = (kind: string, action: FlagAction) =>
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
   orgId: string,
-  flag: { id: string; kind: string; inboundDocumentId: string | null },
+  flag: {
+    id: string;
+    kind: string;
+    inboundDocumentId: string | null;
+    expenseId: string | null;
+  },
   afterLink?: AfterLink,
   build?: FlagBuild,
 ): Promise<ResolveFlagResult> {
@@ -103,7 +108,11 @@ async function resolveNotDuplicate(
   if (build && (await isReceivedCreditNote(orgId, flag.inboundDocumentId))) {
     return bookCreditNoteNotDuplicate(
       orgId,
-      { id: flag.id, inboundDocumentId: flag.inboundDocumentId },
+      {
+        id: flag.id,
+        inboundDocumentId: flag.inboundDocumentId,
+        expenseId: flag.expenseId,
+      },
       build,
     );
   }
