@@ -7,7 +7,8 @@
 // Pure function — instrumentation.ts wires this into Sentry.init.
 // Kept testable by avoiding any direct dependency on the SDK.
 
-import type { ErrorEvent, EventHint } from "@sentry/nextjs";
+import type { Breadcrumb, ErrorEvent, EventHint } from "@sentry/nextjs";
+import { scrubText } from "@/lib/logging";
 import { scrubShareEventUrls } from "./scrub-share-url";
 
 // Path-prefix matches. We compare against the URL's PATHNAME (parsed
@@ -36,6 +37,13 @@ function pathnameOf(url: string): string {
   }
 }
 
+function scrubBreadcrumb(crumb: Breadcrumb): void {
+  if (crumb.message) crumb.message = scrubText(crumb.message, 500);
+  for (const [key, value] of Object.entries(crumb.data ?? {})) {
+    if (typeof value === "string") crumb.data![key] = scrubText(value, 500);
+  }
+}
+
 export function beforeSend(
   event: ErrorEvent,
   hint: EventHint,
@@ -56,6 +64,19 @@ export function beforeSend(
     return null;
   }
 
-  // The accountant share link holds a secret token in its path.
-  return scrubShareEventUrls(event);
+  // Messages are free text: the exception values and the event message go
+  // through the same scrubber as remote log lines.
+  for (const value of event.exception?.values ?? []) {
+    if (value.value) value.value = scrubText(value.value, 500);
+  }
+  if (event.message) event.message = scrubText(event.message, 500);
+
+  // Share first: it also drops the body and cookies of a share request.
+  scrubShareEventUrls(event);
+  // Request paths are scrubbed like log text.
+  const request = event.request;
+  if (request?.url) request.url = scrubText(request.url, 500);
+  if (event.transaction) event.transaction = scrubText(event.transaction, 500);
+  event.breadcrumbs?.forEach(scrubBreadcrumb);
+  return event;
 }
