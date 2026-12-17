@@ -703,6 +703,10 @@ async function pushSchema(pglite: PGlite) {
       "currency" varchar(3),
       "issue_date" date,
       "external_ref" varchar(255),
+      "source_uid" varchar(100),
+      "withheld_amount" numeric(12,2),
+      "bare_number" varchar(100),
+      "direction" varchar(10) NOT NULL CONSTRAINT "inbound_document_direction_check" CHECK ("direction" IN ('purchase', 'sale')),
       "document_number" varchar(100),
       "document_number_normalized" varchar(100),
       "raw_payload_json" jsonb,
@@ -886,6 +890,21 @@ async function pushSchema(pglite: PGlite) {
     `CREATE INDEX "accountant_package_org_period_idx" ON "accountant_package" ("org_id", "period")`,
     `CREATE UNIQUE INDEX "accountant_package_share_token_hash_idx" ON "accountant_package" ("share_token_hash") WHERE "share_token_hash" IS NOT NULL`,
     `CREATE UNIQUE INDEX "accountant_package_building_idx" ON "accountant_package" ("org_id", "period") WHERE "status" = 'building'`,
+
+    `CREATE TABLE IF NOT EXISTS "job_outbox" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "queue" text NOT NULL,
+      "payload" jsonb NOT NULL,
+      "attempts" integer NOT NULL DEFAULT 0,
+      "next_attempt_at" timestamptz NOT NULL DEFAULT now(),
+      "last_error" text,
+      "failed_at" timestamptz,
+      "created_at" timestamptz NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE INDEX "job_outbox_due_idx" ON "job_outbox" ("next_attempt_at") WHERE "failed_at" IS NULL`,
+    `CREATE INDEX "job_outbox_org_idx" ON "job_outbox" ("org_id")`,
 
     `CREATE TABLE IF NOT EXISTS "fx_rate_cache" (
       "date" date NOT NULL,

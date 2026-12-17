@@ -477,6 +477,7 @@ describe("repair is not starved by rows that stay unmatched on purpose", () => {
     };
     manual.invoiceHeader = { ...manual.invoiceHeader, invoiceType: "13.1" };
     const filler = Array.from({ length: 501 }, (_, i) => ({
+      direction: "purchase" as const,
       orgId,
       countryCode: "GR",
       kind: "receipt",
@@ -564,6 +565,7 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
       .set({ createdAt: new Date() })
       .where(eq(inboundDocuments.id, target!.id));
     const filler = Array.from({ length: 501 }, (_, i) => ({
+      direction: "purchase" as const,
       orgId,
       countryCode: "GR",
       kind: "invoice",

@@ -42,10 +42,10 @@ export async function seedExpenseWithPdfState(
       returning id`;
     await sql`
       insert into inbound_document
-        (org_id, country_code, kind, external_ref, status, matched_expense_id,
-         raw_payload_json, pdf_state, pdf_attempts)
+        (org_id, country_code, kind, direction, external_ref, status,
+         matched_expense_id, raw_payload_json, pdf_state, pdf_attempts)
       values
-        (${orgId}, 'GR', 'invoice', ${`e2e-pdf-${tag}`}, 2, ${expense.id},
+        (${orgId}, 'GR', 'invoice', 'purchase', ${`e2e-pdf-${tag}`}, 2, ${expense.id},
          '{}'::jsonb, ${pdfState}, ${pdfState === "failed" ? 5 : 0})`;
     return expense.id as string;
   } finally {

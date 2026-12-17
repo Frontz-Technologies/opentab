@@ -5,6 +5,7 @@ import {
   documentFlags,
   expenses,
   inboundDocuments,
+  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -145,6 +146,57 @@ describe("ingest of a myDATA record read again", () => {
       [],
     );
     expect(stored.matchedExpenseId).not.toBeNull();
+  });
+
+  it("refreshes the identity columns and the purchase counterparty of a stored row", async () => {
+    const first = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: "REF-ID-1",
+        amount: "50.00",
+        documentNumber: "ID-1",
+        counterpartyTaxId: "EL999999999",
+        counterpartyName: "My Business",
+      }),
+    );
+    // The row as an older reader stored it: no identity columns, the wrong
+    // party, a sale by the backfill's default of a missing payload.
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({
+        sourceUid: null,
+        withheldAmount: null,
+        bareNumber: null,
+        direction: "sale",
+      })
+      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+
+    await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: "REF-ID-1",
+        amount: "50.00",
+        documentNumber: "ID-1",
+        direction: "purchase",
+        sourceUid: "UID-ID-1",
+        withheldAmount: "5.00",
+        bareNumber: "1",
+        counterpartyTaxId: "EL123456789",
+        counterpartyName: "Real Issuer SA",
+      }),
+    );
+
+    const stored = await row(first.inboundDocumentId);
+    expect(stored).toMatchObject({
+      sourceUid: "UID-ID-1",
+      withheldAmount: "5.00",
+      bareNumber: "1",
+      direction: "purchase",
+      counterpartyName: "Real Issuer SA",
+      counterpartyTaxId: "123456789",
+    });
   });
 
   it("refreshes only the source columns of a linked row and leaves its expense alone", async () => {
@@ -316,6 +368,7 @@ describe("ingest of a myDATA record read again", () => {
 
     await refreshStoredRow(orgB, first.inboundDocumentId, {
       source: "mydata_received",
+      direction: "purchase",
       amount: "99.00",
       sourceGrossAmount: "99.00",
       selfAssessedVat: "5.00",
@@ -412,6 +465,7 @@ describe("ingest of a myDATA record read again", () => {
       first.inboundDocumentId,
       {
         source: "mydata_received",
+        direction: "purchase",
         amount: "150.00",
         sourceGrossAmount: "150.00",
       },
@@ -508,26 +562,21 @@ describe("ingest of a myDATA record read again", () => {
   });
 
   it("sets updated_at when a refresh writes and leaves the row alone when nothing changed", async () => {
-    const first = await ingestSourceRecord(
-      orgId,
-      sourceRecord({
-        source: "mydata_received",
-        externalRef: "REF-UPD",
-        amount: "100.00",
-        sourceGrossAmount: "100.00",
-      }),
-      { manualOnly: true },
-    );
+    const record = sourceRecord({
+      source: "mydata_received",
+      externalRef: "REF-UPD",
+      amount: "100.00",
+      sourceGrossAmount: "100.00",
+    });
+    const first = await ingestSourceRecord(orgId, record, {
+      manualOnly: true,
+    });
     const old = new Date("2020-01-01T00:00:00Z");
     await dbHolder.current
       .update(inboundDocuments)
       .set({ updatedAt: old })
       .where(eq(inboundDocuments.id, first.inboundDocumentId));
-    const same = {
-      source: "mydata_received" as const,
-      amount: "100.00",
-      sourceGrossAmount: "100.00",
-    };
+    const same = record;
     await refreshStoredRow(orgId, first.inboundDocumentId, same, {
       manualOnly: true,
     });
@@ -646,11 +695,53 @@ describe("ingest of a myDATA record read again", () => {
     );
     await refreshStoredRow(orgId, first.inboundDocumentId, {
       source: "mydata_received",
+      direction: "purchase",
       amount: "99.00",
       sourceGrossAmount: "99.00",
     });
     expect((await row(first.inboundDocumentId)).sourceGrossAmount).toBe(
       "10.00",
     );
+  });
+
+  it("keeps the stored tax ID of an organisation without a country when the record is read again", async () => {
+    const noCountryOrg = await seedOrg(dbHolder.current, "refresh-no-country");
+    await dbHolder.current
+      .update(organisations)
+      .set({ countryCode: null })
+      .where(eq(organisations.id, noCountryOrg));
+    const linkedExpense = await seedExpense(dbHolder.current, noCountryOrg, {
+      total: "124.00",
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      supplierInvoiceNumber: "NC-LINKED",
+      contactVatNumber: "EL123456789",
+    });
+
+    for (const [ref, number, linked] of [
+      ["NC-UNLINKED", "NC-UNLINKED", false],
+      ["NC-LINKED", "NC-LINKED", true],
+    ] as const) {
+      const record = sourceRecord({
+        source: "mydata_received",
+        externalRef: ref,
+        amount: "124.00",
+        documentNumber: number,
+        counterpartyTaxId: "EL123456789",
+      });
+      const first = await ingestSourceRecord(noCountryOrg, record, {
+        manualOnly: true,
+      });
+      const before = await row(first.inboundDocumentId);
+      expect(before.counterpartyTaxId).toBe("EL123456789");
+      expect(before.matchedExpenseId === linkedExpense.id).toBe(linked);
+
+      await refreshStoredRow(noCountryOrg, first.inboundDocumentId, record, {
+        manualOnly: true,
+      });
+      const after = await row(first.inboundDocumentId);
+      expect(after.counterpartyTaxId).toBe("EL123456789");
+      expect(after.updatedAt).toEqual(before.updatedAt);
+    }
   });
 });

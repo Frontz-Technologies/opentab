@@ -68,6 +68,7 @@ describe("a source row linked to a credit note", () => {
     const [doc] = await db
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: org.id,
         countryCode: "GR",
         kind: "credit_note",

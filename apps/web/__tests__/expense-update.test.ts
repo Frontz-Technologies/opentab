@@ -330,6 +330,7 @@ describe("updateExpense", () => {
   it("refuses a save after a source record was linked", async () => {
     const e = await seedExpense(dbHolder.current, orgId);
     await dbHolder.current.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId,
       countryCode: "GR",
       kind: "invoice",
@@ -364,6 +365,7 @@ describe("updateExpense", () => {
     };
     const link = (expenseId: string) =>
       dbHolder.current.insert(inboundDocuments).values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

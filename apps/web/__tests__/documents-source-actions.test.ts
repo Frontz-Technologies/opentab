@@ -78,6 +78,7 @@ describe("documents: create expense and ignore from a source record", () => {
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: forOrg,
         countryCode: "GR",
         kind: "invoice",
@@ -387,7 +388,7 @@ describe("documents: create expense and ignore from a source record", () => {
       expect(rows[0]).toMatchObject({
         kind: "unprocessed_source_record",
         number: "CN-9",
-        amount: "124.00",
+        amount: "-124.00",
         recordKind: "credit_note",
         draftBlockedBy: "credit_note",
       });

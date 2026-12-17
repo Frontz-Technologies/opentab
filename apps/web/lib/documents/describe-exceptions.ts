@@ -17,6 +17,7 @@ import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { purchaseSuppliers } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
+import { signedAmount } from "./signed-amount";
 import {
   SOURCE_RECORD_KIND,
   type ExceptionRow,
@@ -224,7 +225,7 @@ export async function describeExceptions(
         counterparty: suppliers.has(d.id)
           ? (suppliers.get(d.id)?.name ?? null)
           : d.counterpartyName,
-        amount: d.amount,
+        amount: signedAmount(d.kind, d.amount),
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
@@ -299,6 +300,22 @@ function withCurrentExpense(
   };
 }
 
+/**
+ * A source record's own amounts carry its kind's sign (a credit note shows a
+ * minus). The expense side is stored signed already, so it is left alone.
+ */
+function withSourceSign(
+  detail: FlagDetail | null,
+  recordKind: string | null | undefined,
+) {
+  if (!detail) return detail;
+  return {
+    ...detail,
+    documentAmount: signedAmount(recordKind ?? null, detail.documentAmount),
+    documentVat: signedAmount(recordKind ?? null, detail.documentVat),
+  };
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -338,9 +355,9 @@ function withDetails(
     recordSource: doc?.recordSource ?? null,
     reviewReason,
     ...own,
-    flagDetail: withCurrentExpense(
-      row.flagDetail,
-      ctx.currentExpense(row.expenseId),
+    flagDetail: withSourceSign(
+      withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
+      doc?.recordKind,
     ),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange: ctx.sourceChange(row),

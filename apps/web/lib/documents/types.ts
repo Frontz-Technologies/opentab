@@ -1,8 +1,16 @@
 import { z } from "zod";
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import {
+  INBOUND_DOCUMENT_DIRECTION,
+  INBOUND_DOCUMENT_SOURCE,
+  type InboundDocumentDirection,
+} from "@opentab/db/schema";
 import type { DocumentBadge } from "./badges";
 
 const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
+const directions = Object.values(INBOUND_DOCUMENT_DIRECTION) as [
+  InboundDocumentDirection,
+  ...InboundDocumentDirection[],
+];
 
 /**
  * What a source record is. Closed on purpose: an unknown or misspelt kind
@@ -99,6 +107,17 @@ const rawPayload = z.unknown().refine((v) => {
 export const sourceRecordSchema = z.object({
   source: z.enum(sources),
   externalRef: text(255).min(1),
+  /** Whether the business is the buyer or the seller. Every connector states it. */
+  direction: z.enum(directions),
+  /** The tax authority's own UID string, as sent; never computed. */
+  sourceUid: text(100).nullish(),
+  /** The number as the source states it, without its series when the source sends the series apart. */
+  bareNumber: text(100).nullish(),
+  /** Withheld part of the total, unsigned; "0.00" when nothing is withheld, null for sources without the field. */
+  withheldAmount: z
+    .string()
+    .regex(/^\d{1,10}(\.\d{1,2})?$/)
+    .nullish(),
   kind: z.enum(kinds),
   counterpartyTaxId: text(50).nullish(),
   counterpartyName: text(255).nullish(),

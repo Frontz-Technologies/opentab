@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import {
   inboundDocuments,
+  INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   organisations,
@@ -9,7 +10,8 @@ import { db } from "@/lib/db";
 import type { ReadRecord } from "./classify-extraction";
 import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeTaxId } from "./normalize-number";
+import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";
 import { markSourceSettled, setReadStateSql } from "./staged";
 import { sourceRecordSchema, type IngestOutcome } from "./types";
@@ -45,6 +47,7 @@ export async function completeSourceRecord(
     if (!row?.externalRef) return { kind: "not_found" };
     const record = sourceRecordSchema.parse({
       source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+      direction: INBOUND_DOCUMENT_DIRECTION.PURCHASE,
       externalRef: row.externalRef,
       ...read,
     });
@@ -63,10 +66,7 @@ export async function completeSourceRecord(
         counterpartyTaxId: record.counterpartyTaxId
           ? normalizeTaxId(record.counterpartyTaxId, org?.countryCode)
           : null,
-        documentNumber: record.documentNumber ?? null,
-        documentNumberNormalized: record.documentNumber
-          ? normalizeDocumentNumber(record.documentNumber)
-          : null,
+        ...numberColumnsOf(record.documentNumber),
         rawPayloadJson: setReadStateSql(READ_STATE.DONE),
         updatedAt: new Date(),
       })

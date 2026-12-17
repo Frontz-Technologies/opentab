@@ -114,11 +114,13 @@ export {
   INBOUND_DOCUMENT_STATUS,
   INBOUND_DOCUMENT_PDF_STATE,
   INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
   type CountryIntegrationCredential,
   type NewCountryIntegrationCredential,
   type CountryIntegrationSubmission,
   type NewCountryIntegrationSubmission,
+  type InboundDocumentDirection,
   type InboundDocument,
   type NewInboundDocument,
 } from "./country-integrations";
@@ -179,3 +181,8 @@ export {
   type FxRateCacheRow,
   type NewFxRateCacheRow,
 } from "./fx-rate-cache";
+export {
+  jobOutbox,
+  type JobOutboxRow,
+  type NewJobOutboxRow,
+} from "./job-outbox";

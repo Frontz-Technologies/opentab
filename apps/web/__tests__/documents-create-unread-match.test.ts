@@ -64,6 +64,7 @@ describe("create expense from an unread file that may already be an expense", ()
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

@@ -11,7 +11,9 @@ import {
   date,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { invoices } from "./invoices";
 import { expenses } from "./expenses";
@@ -48,6 +50,17 @@ export const INBOUND_DOCUMENT_SOURCE = {
   MYDATA_TRANSMITTED: "mydata_transmitted",
   MAILBOX: "mailbox",
 } as const;
+
+/** Which side of the business a source record is on. */
+export const INBOUND_DOCUMENT_DIRECTION = {
+  /** The business is the buyer: received documents, mail, and a supplier's issuer record. */
+  PURCHASE: "purchase",
+  /** The business is the seller. */
+  SALE: "sale",
+} as const;
+
+export type InboundDocumentDirection =
+  (typeof INBOUND_DOCUMENT_DIRECTION)[keyof typeof INBOUND_DOCUMENT_DIRECTION];
 
 export const INBOUND_DOCUMENT_LINK_METHOD = {
   MARK: "mark",
@@ -168,6 +181,20 @@ export const inboundDocuments = pgTable(
     issueDate: date("issue_date"),
     // MARK, or "<message-id>#<sha256>" for mailbox documents
     externalRef: varchar("external_ref", { length: 255 }),
+    // The tax authority's own UID string for the document, kept as sent and
+    // never computed. Null when the source has none (mail, older rows).
+    sourceUid: varchar("source_uid", { length: 100 }),
+    // Withheld part of the total as stated on the record, unsigned. "0.00" when
+    // nothing is withheld; null only for sources without the field (mail).
+    withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
+    // The number as the source states it, without its series when the source
+    // sends the series apart (myDATA `aa`; a mail row's printed number).
+    // `documentNumber` joins series and number.
+    bareNumber: varchar("bare_number", { length: 100 }),
+    // Purchase or sale. No default: every writer states it. Mail rows are purchases.
+    direction: varchar("direction", { length: 10 })
+      .$type<InboundDocumentDirection>()
+      .notNull(),
     // As printed on the document, and the same value normalised for matching
     // (see normalizeDocumentNumber in lib/documents).
     documentNumber: varchar("document_number", { length: 100 }),
@@ -227,6 +254,10 @@ export const inboundDocuments = pgTable(
     index("inbound_document_pdf_state_idx").on(
       table.pdfState,
       table.pdfNextAttemptAt,
+    ),
+    check(
+      "inbound_document_direction_check",
+      sql`${table.direction} IN ('purchase', 'sale')`,
     ),
   ],
 );

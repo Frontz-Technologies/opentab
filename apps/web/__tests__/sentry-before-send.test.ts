@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { beforeSend } from "@/lib/sentry/before-send";
+import { hostOnlyBreadcrumb } from "@/lib/sentry/trace-options";
 
 interface PartialEvent {
   request?: { url?: string };
@@ -107,4 +108,44 @@ describe("beforeSend", () => {
       ),
     ).toBe(event);
   });
+
+  it("scrubs the exception values and the message", () => {
+    const event = {
+      message: "mail to jane@example.com failed",
+      exception: {
+        values: [
+          { type: "Error", value: "bad file Receipt.pdf for 987654321" },
+        ],
+      },
+    };
+    const out = beforeSend(
+      event as never,
+      { originalException: new Error("x") } as never,
+    );
+    expect(out?.message).toBe("mail to [email] failed");
+    expect(out?.exception?.values?.[0].value).toBe(
+      "bad file [file] for [number]",
+    );
+  });
+});
+
+describe("hostOnlyBreadcrumb", () => {
+  it("drops console breadcrumbs and keeps others", () => {
+    expect(
+      hostOnlyBreadcrumb({ category: "console", message: "a@b.com" }),
+    ).toBeNull();
+    const crumb = { category: "ui.click", message: "ok" };
+    expect(hostOnlyBreadcrumb(crumb)).toBe(crumb);
+  });
+
+  it.each(["http", "fetch"])(
+    "keeps the origin only on %s breadcrumbs",
+    (category) => {
+      const out = hostOnlyBreadcrumb({
+        category,
+        data: { url: "https://api.example.com/v1/x?email=a@b.com" },
+      });
+      expect(out?.data).toEqual({ url: "https://api.example.com" });
+    },
+  );
 });

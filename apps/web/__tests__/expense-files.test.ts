@@ -193,6 +193,7 @@ describe("expense files", () => {
     const doc = pdf("doc");
     const { createHash } = await import("crypto");
     await dbHolder.current.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId,
       countryCode: "GR",
       kind: "invoice",
