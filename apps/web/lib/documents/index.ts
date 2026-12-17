@@ -32,7 +32,7 @@ export {
   linkDocumentToExpense,
   linkDocumentToInvoice,
 } from "./link";
-export { draftKeyFor } from "./draft-expense";
+export { draftKeyFor, isDraftFor } from "./draft-expense";
 export type { DraftPlan } from "./draft-expense";
 export { lockInboundRow } from "./lock-row";
 export { isUuid } from "./ids";

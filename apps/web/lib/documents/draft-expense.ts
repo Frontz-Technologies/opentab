@@ -86,7 +86,7 @@ export function draftKeyFor(
   return `src:${row.source}:${hash}`;
 }
 
-/** A draft an older try left behind under the row's key. */
+/** The expense found under a source record's key: what `isDraftFor` compares with the record. */
 export interface KeyedDraft {
   id: string;
   total: string;
@@ -95,9 +95,9 @@ export interface KeyedDraft {
 }
 
 /**
- * The draft already made under this row's key, if any. Earlier code made the
- * draft and the link in two steps, so a crash between them left one unlinked.
- * Reads on `exec`, so it can run inside the transaction of the link.
+ * The expense already under this row's key, if any: a draft a crashed try left
+ * unlinked, or the one another record of the same UID booked. Reads on `exec`,
+ * so it can run inside the transaction of the link.
  */
 export async function findDraftForRow(
   exec: Pick<typeof db, "select">,

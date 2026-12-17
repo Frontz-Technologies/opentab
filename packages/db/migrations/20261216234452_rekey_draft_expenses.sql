@@ -3,13 +3,15 @@
 -- "src:<source>:<hash>", the hash being the first 32 hex characters of the
 -- sha256 of the tax office's UID, else of the reference (MARK or mail id): the
 -- same document under a new MARK shares it, so it is never booked twice. Only
--- the oldest expense per new key keeps a key; a later copy loses it (the unique
--- index allows one per organisation and key). Keys of typed, CSV and recurring
--- expenses match neither old shape and stay.
+-- one expense per new key keeps a key, the one a row is matched to, else the
+-- oldest; a later copy loses it (the unique index allows one per organisation
+-- and key). A row with neither a UID nor a reference has no new key (the code
+-- refuses to make one) and its expense keeps its old key. Keys of typed, CSV
+-- and recurring expenses match neither old shape and stay.
 WITH "keys" AS (
   SELECT
-    e."id", e."org_id", e."created_at",
-    'src:' || i."source" || ':' || substr(encode(sha256(convert_to(coalesce(nullif(i."source_uid", ''), nullif(i."external_ref", ''), ''), 'UTF8')), 'hex'), 1, 32) AS "new_key"
+    e."id", e."org_id", e."created_at", coalesce(i."matched_expense_id" = e."id", false) AS "is_matched",
+    'src:' || i."source" || ':' || substr(encode(sha256(convert_to(coalesce(nullif(i."source_uid", ''), nullif(i."external_ref", '')), 'UTF8')), 'hex'), 1, 32) AS "new_key"
   FROM "expense" e
   JOIN "inbound_document" i
     ON i."org_id" = e."org_id"
@@ -17,9 +19,10 @@ WITH "keys" AS (
      e."import_idempotency_key" = 'doc:' || i."id"::text
      OR (i."external_ref" IS NOT NULL AND e."import_idempotency_key" = encode(sha256(convert_to(i."org_id"::text || E'\nmydata\n' || i."source" || E'\n' || coalesce(i."external_ref", ''), 'UTF8')), 'hex'))
    )
+WHERE coalesce(nullif(i."source_uid", ''), nullif(i."external_ref", '')) IS NOT NULL
 ), "ranked" AS (
   SELECT "id", "new_key",
-    row_number() OVER (PARTITION BY "org_id", "new_key" ORDER BY "created_at", "id") AS "n"
+    row_number() OVER (PARTITION BY "org_id", "new_key" ORDER BY "is_matched" DESC, "created_at", "id") AS "n"
   FROM "keys"
 )
 UPDATE "expense" SET "import_idempotency_key" = CASE WHEN "ranked"."n" = 1 THEN "ranked"."new_key" END

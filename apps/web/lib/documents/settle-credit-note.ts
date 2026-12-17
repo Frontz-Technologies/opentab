@@ -13,20 +13,29 @@ import { matchIssuedCreditNote } from "./match-credit-note";
 import type { IngestOptions } from "./ingest";
 import type { IngestOutcome } from "./types";
 
-/** The outcome of a builder: a created expense, or the flags it raised instead. */
+/**
+ * The outcome of a builder: a created expense, a link to the expense another
+ * record of the same document booked (`replayed`), or the flags it raised.
+ */
 export function builtOutcome(
   inboundDocumentId: string,
-  built: { expenseId: string } | { flagIds: string[] },
+  built: { expenseId: string; replayed?: boolean } | { flagIds: string[] },
 ): IngestOutcome {
-  return "expenseId" in built
-    ? { kind: "created", inboundDocumentId, expenseId: built.expenseId }
-    : { kind: "flagged", inboundDocumentId, flagIds: built.flagIds };
+  if (!("expenseId" in built)) {
+    return { kind: "flagged", inboundDocumentId, flagIds: built.flagIds };
+  }
+  return {
+    kind: built.replayed ? "linked" : "created",
+    inboundDocumentId,
+    expenseId: built.expenseId,
+  };
 }
 
 /**
  * A received credit note becomes an expense with negative amounts. It is never
  * compared with the org's expenses: it must not link to a positive one. The
- * source row is the only duplicate check (one build per MARK).
+ * source row and the expense key are the only duplicate checks (one build per
+ * UID).
  */
 async function settleReceivedCreditNote(
   orgId: string,

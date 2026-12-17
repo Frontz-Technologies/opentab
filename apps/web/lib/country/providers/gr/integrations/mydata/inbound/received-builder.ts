@@ -1,7 +1,9 @@
 // Turns one stored received myDATA document into an expense: one item per VAT
 // group with AADE's own VAT amount, the supplier as a contact, and the link to
-// the source row, all in one transaction. A second run for the same MARK finds
-// the idempotency key and links the expense that exists, never a second one.
+// the source row. `prepareReceived` reads and computes without writing;
+// `buildReceivedExpense` inserts and links in one transaction. The expense is
+// keyed by the record's UID (`draftKeyFor`), so a second MARK of one document,
+// or a second run, links the expense that exists and never makes another.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -10,11 +12,13 @@ import {
   EXPENSE_SOURCE,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   draftKeyFor,
+  isDraftFor,
   linkDocumentToExpense,
   lockInboundRow,
   raiseAmountMismatch,
@@ -22,6 +26,7 @@ import {
 } from "@/lib/documents";
 import {
   insertDraftExpense,
+  lockExpense,
   matchSupplier,
   negatePreparedExpense,
   prepareDraftExpense,
@@ -224,15 +229,16 @@ export async function prepareReceived(
 /**
  * Creates the expense for a received document and links the source row to it.
  * The caller has already decided that this record may be drafted (a supported
- * currency with a rate, no open flag). The expense carries the key of the
- * source record (`draftKeyFor`), so a second record of one UID links the
- * expense that exists, never a second one.
+ * currency with a rate, no open flag). If another record of the same UID
+ * booked the expense, it is linked instead and the result has `replayed: true`;
+ * when its total or VAT differs, an amount-mismatch flag is raised and nothing
+ * is linked.
  */
 export async function buildReceivedExpense(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
-): Promise<{ expenseId: string } | { flagIds: string[] }> {
+): Promise<{ expenseId: string; replayed?: boolean } | { flagIds: string[] }> {
   // The gate flags a record with a review reason before anything is built.
   const plan = await prepareReceived(orgId, row, invoice);
   if (!plan) throw new BuildError("needs_review");
@@ -252,22 +258,37 @@ export async function buildReceivedExpense(
       },
     );
     // The key was taken: another record of one UID booked this expense. It
-    // is the same document only when the totals agree; else a person decides.
-    const { total, taxAmount } = plan.prepared.totals;
-    if (
-      !created &&
-      (Number(expense.total) !== Number(total) ||
-        Number(expense.taxAmount) !== Number(taxAmount))
-    ) {
-      const flag = await raiseAmountMismatch(tx, orgId, {
-        expenseId: expense.id,
-        inboundDocumentId: row.id,
-        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
-        canonicalAmount: expense.total,
-        documentVat: row.bookedVat,
-        canonicalVat: expense.taxAmount,
-      });
-      return { flagIds: [flag.id] };
+    // is the same document only when its total, currency and VAT agree (read
+    // under the expense lock); else a person decides.
+    if (!created) {
+      const booked = await lockExpense(tx, orgId, expense.id);
+      if (!booked) throw new BuildError("link_failed");
+      const { total, taxAmount } = plan.prepared.totals;
+      const agrees =
+        isDraftFor(booked, {
+          amount: total,
+          currency: plan.prepared.currencyCode,
+        }) && Number(booked.taxAmount) === Number(taxAmount);
+      if (!agrees) {
+        // Only an unmatched row is flagged: one a person ignored or another
+        // path linked meanwhile is left alone.
+        if (
+          !(await lockInboundRow(tx, orgId, row.id, {
+            status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+          }))
+        ) {
+          throw new BuildError("link_failed");
+        }
+        const flag = await raiseAmountMismatch(tx, orgId, {
+          expenseId: expense.id,
+          inboundDocumentId: row.id,
+          documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
+          canonicalAmount: booked.total,
+          documentVat: row.bookedVat,
+          canonicalVat: booked.taxAmount,
+        });
+        return { flagIds: [flag.id] };
+      }
     }
     const linked = await linkDocumentToExpense(
       tx,
@@ -278,6 +299,8 @@ export async function buildReceivedExpense(
     );
     if (!linked) throw new BuildError("link_failed");
     if (created) await plan.afterInsert?.(tx, expense);
-    return { expenseId: expense.id };
+    return created
+      ? { expenseId: expense.id }
+      : { expenseId: expense.id, replayed: true };
   });
 }

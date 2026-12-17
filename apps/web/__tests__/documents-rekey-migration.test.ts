@@ -218,6 +218,66 @@ describe("the migration that rekeys expenses of inbound records", () => {
     expect(await keyOf(newer.expenseId)).toBeNull();
   });
 
+  it("falls back to the reference when the UID is an empty string", async () => {
+    const org = await seedOrg(db, "rekey-empty-uid");
+    const { row, expenseId } = await seedKeyed(db, org, null, {
+      sourceUid: "",
+      externalRef: MARK,
+    });
+    await setKey(db, expenseId, `doc:${row.id}`);
+
+    await runRekey(db);
+
+    expect(await keyOf(expenseId)).toBe(draftKeyFor(row));
+  });
+
+  it("rewrites the doc key of a mailbox row", async () => {
+    const org = await seedOrg(db, "rekey-mailbox");
+    const { row, expenseId } = await seedKeyed(db, org, null, {
+      source: "mailbox",
+      externalRef: "mail-id-1",
+    });
+    await setKey(db, expenseId, `doc:${row.id}`);
+
+    await runRekey(db);
+
+    expect(await keyOf(expenseId)).toBe(draftKeyFor(row));
+  });
+
+  it("leaves the key of a row with neither a UID nor a reference", async () => {
+    const org = await seedOrg(db, "rekey-no-identity");
+    const { row, expenseId } = await seedKeyed(db, org, null, {
+      sourceUid: null,
+      externalRef: null,
+    });
+    await setKey(db, expenseId, `doc:${row.id}`);
+
+    await runRekey(db);
+
+    expect(await keyOf(expenseId)).toBe(`doc:${row.id}`);
+  });
+
+  it("keeps the key on the expense a row is matched to, not the older one", async () => {
+    const org = await seedOrg(db, "rekey-matched-first");
+    const older = await seedKeyed(db, org, null, { sourceUid: "UID-4" });
+    const newer = await seedKeyed(db, org, null, { sourceUid: "UID-4" });
+    await setKey(db, older.expenseId, `doc:${older.row.id}`);
+    await setKey(db, newer.expenseId, `doc:${newer.row.id}`);
+    await db
+      .update(expenses)
+      .set({ createdAt: new Date(Date.now() + 60_000) })
+      .where(eq(expenses.id, newer.expenseId));
+    await db
+      .update(inboundDocuments)
+      .set({ status: 2, matchedExpenseId: newer.expenseId })
+      .where(eq(inboundDocuments.id, newer.row.id));
+
+    await runRekey(db);
+
+    expect(await keyOf(newer.expenseId)).toBe(draftKeyFor(newer.row));
+    expect(await keyOf(older.expenseId)).toBeNull();
+  });
+
   it("changes nothing the second time", async () => {
     const org = await seedOrg(db, "rekey-twice");
     const uid = await seedKeyed(db, org, null, { sourceUid: "UID-2" });

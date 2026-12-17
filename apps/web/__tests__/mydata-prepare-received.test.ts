@@ -5,6 +5,7 @@ import {
   documentFlags,
   expenses,
   inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -145,11 +146,89 @@ describe("prepareReceived and buildReceivedExpense", () => {
     expect(flags[0].expenseId).toBe(a.expenseId);
   });
 
+  it("raises no flag for a record that is no longer unmatched", async () => {
+    const first = await park("500000000000014", {}, "UID-G");
+    const second = await park(
+      "500000000000015",
+      { lines: [{ net: "200.00", vat: "48.00" }] },
+      "UID-G",
+    );
+    await buildReceivedExpense(orgId, first, parsed(first));
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
+      .where(eq(inboundDocuments.id, second.id));
+    await expect(
+      buildReceivedExpense(orgId, second, parsed(second)),
+    ).rejects.toMatchObject({ code: "link_failed" });
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, second.id));
+    expect(flags).toHaveLength(0);
+  });
+
+  it("keys records with an empty UID by their own MARK", async () => {
+    const first = await park("500000000000016", {}, "");
+    const second = await park("500000000000017", {}, "");
+    expect(draftKeyFor(first)).not.toBe(draftKeyFor(second));
+    const a = await buildReceivedExpense(orgId, first, parsed(first));
+    const b = await buildReceivedExpense(orgId, second, parsed(second));
+    if (!("expenseId" in a) || !("expenseId" in b)) throw new Error("no link");
+    expect(b.expenseId).not.toBe(a.expenseId);
+    expect(b).not.toHaveProperty("replayed");
+  });
+
   it("links a second record of one UID with the same amount", async () => {
     const first = await park("500000000000008", {}, "UID-S");
     const second = await park("500000000000009", {}, "UID-S");
     const a = await buildReceivedExpense(orgId, first, parsed(first));
     const b = await buildReceivedExpense(orgId, second, parsed(second));
-    expect(b).toEqual(a);
+    expect(b).toEqual({ ...a, replayed: true });
+  });
+
+  it("raises the extras flag for the insert only, not for a replay", async () => {
+    const spec = { type: "5.1", gross: "999.00" };
+    const first = await park("500000000000010", spec, "UID-AI");
+    const second = await park("500000000000011", spec, "UID-AI");
+    await buildReceivedExpense(orgId, first, parsed(first));
+    const replay = await buildReceivedExpense(orgId, second, parsed(second));
+    expect(replay).toMatchObject({ replayed: true });
+    const flagsOf = async (id: string) =>
+      dbHolder.current
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.inboundDocumentId, id));
+    expect(await flagsOf(first.id)).toHaveLength(1);
+    expect(await flagsOf(second.id)).toHaveLength(0);
+  });
+
+  it("settles a second MARK of one UID as a link, not a second expense", async () => {
+    const build = (row: InboundDocument) =>
+      buildReceivedExpense(orgId, row, parsed(row));
+    const record = (mark: string) =>
+      toSourceRecord({ ...invoice(mark), uid: "UID-2ND" }, "received");
+    const first = await ingestSourceRecord(orgId, record("500000000000012"), {
+      build,
+    });
+    const second = await ingestSourceRecord(orgId, record("500000000000013"), {
+      build,
+    });
+    expect(first.kind).toBe("created");
+    expect(second.kind).toBe("linked");
+    const rows = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.sourceUid, "UID-2ND"));
+    expect(rows).toHaveLength(2);
+    expect(
+      rows.every((r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED),
+    ).toBe(true);
+    expect(new Set(rows.map((r) => r.matchedExpenseId)).size).toBe(1);
+    const booked = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, rows[0].matchedExpenseId!));
+    expect(booked).toHaveLength(1);
   });
 });

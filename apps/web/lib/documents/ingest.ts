@@ -57,6 +57,21 @@ async function findExisting(orgId: string, record: SourceRecord) {
   return row;
 }
 
+/** Whether a source record is already linked to this expense: then it is not a leftover of a crashed try. */
+async function isLinked(orgId: string, expense: { id: string }) {
+  const [found] = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.matchedExpenseId, expense.id),
+      ),
+    )
+    .limit(1);
+  return found !== undefined;
+}
+
 async function storeFile(orgId: string, record: SourceRecord) {
   if (!record.file) return null;
   const sha256 = createHash("sha256").update(record.file.buffer).digest("hex");
@@ -209,7 +224,9 @@ export interface IngestOptions {
    */
   build?: (
     row: InboundDocument,
-  ) => Promise<{ expenseId: string } | { flagIds: string[] }>;
+  ) => Promise<
+    { expenseId: string; replayed?: boolean } | { flagIds: string[] }
+  >;
   /**
    * Creates the external invoice for an unmatched issued record. Without it
    * an issued record stays unmatched. It must be safe to run twice for one
@@ -395,14 +412,19 @@ export async function settleStoredRow(
   const { afterLink } = options;
   const { fill, slot } = prepareSlot(afterLink, row);
 
-  // A draft made for this row by an earlier try whose link failed: link it,
-  // so the row is not matched against (and flagged as a copy of) its own draft.
-  // Only when it is the expense this row would make: a draft of a row that
-  // was not read yet has another total. Like a normal link, it fills or flags
-  // the VAT before adopting: a draft edited to another VAT keeps it, and a
-  // person decides.
+  // A draft an earlier try of this row left under its key, whose link failed:
+  // link it, so the row is not matched against (and flagged as a copy of) its
+  // own draft. Only when no record is linked to it yet (else it belongs to
+  // another record of the document and the match below links it) and it is
+  // the expense this row would make: a draft of a row that was not read yet has
+  // another total. Like a normal link, it fills or flags the VAT before
+  // adopting: a draft edited to another VAT keeps it, and a person decides.
   const earlier = await findDraftForRow(db, orgId, row);
-  if (earlier && isDraftFor(earlier, row)) {
+  if (
+    earlier &&
+    isDraftFor(earlier, row) &&
+    !(await isLinked(orgId, earlier))
+  ) {
     const linked = await linkAndFill(
       orgId,
       row,
