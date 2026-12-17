@@ -106,6 +106,7 @@ export {
 export type {
   CreateFromSourceResult,
   NotDraftableReason,
+  PrepareFromRow,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";

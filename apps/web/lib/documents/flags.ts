@@ -19,15 +19,12 @@ import {
 } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
-import {
-  bookCreditNoteNotDuplicate,
-  isReceivedCreditNote,
-  type FlagBuild,
-} from "./book-credit-note";
+import type { FlagBuild } from "./book-credit-note";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
   type NotDraftableReason,
+  type PrepareFromRow,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { Difference } from "./reconcile-types";
@@ -49,6 +46,8 @@ export type ResolveFlagResult =
   | { kind: "resolved" }
   | { kind: "dismissed" }
   | { kind: "created"; expenseId: string }
+  /** "Not a duplicate" found an expense that already holds these values and linked to it. */
+  | { kind: "linked"; expenseId: string }
   | { kind: "not_found" }
   /** "Use myDATA values": the amounts differ from what the dialog showed. */
   | { kind: "changed" }
@@ -97,7 +96,7 @@ async function resolveNotDuplicate(
     expenseId: string | null;
   },
   afterLink?: AfterLink,
-  build?: FlagBuild,
+  prepare?: PrepareFromRow,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
@@ -105,24 +104,21 @@ async function resolveNotDuplicate(
   ) {
     return { kind: "unsupported" };
   }
-  if (build && (await isReceivedCreditNote(orgId, flag.inboundDocumentId))) {
-    return bookCreditNoteNotDuplicate(
-      orgId,
-      {
-        id: flag.id,
-        inboundDocumentId: flag.inboundDocumentId,
-        expenseId: flag.expenseId,
-      },
-      build,
-    );
-  }
   const drafted = await createExpenseFromSourceRecord(
     orgId,
     flag.inboundDocumentId,
-    { closeFlagId: flag.id, afterLink },
+    {
+      closeFlagId: flag.id,
+      rejectedExpenseId: flag.expenseId,
+      afterLink,
+      prepare,
+    },
   );
-  if (drafted.kind === "created" || drafted.kind === "exists") {
+  if (drafted.kind === "created") {
     return { kind: "created", expenseId: drafted.expenseId };
+  }
+  if (drafted.kind === "exists") {
+    return { kind: "linked", expenseId: drafted.expenseId };
   }
   return drafted.kind === "unsupported"
     ? { kind: "unsupported", reason: drafted.reason }
@@ -228,13 +224,14 @@ async function closeAndFill(
  * the amounts differ from the ones the dialog showed, and `invalid` without
  * a user or those amounts.
  * `keep` leaves the expense untouched and resolves.
- * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
- * expense from the stored source record and closes the flag in one step, and
- * is `unsupported` (flag stays open) when the record cannot be drafted. For
- * a received credit note (a purchase with no review reason) it books the
- * negative expense through `build`, the provider's builder, and closes the
- * flag in the builder's transaction; any other row is checked like every other
- * draft (an issued credit note is `unsupported`).
+ * `not_duplicate` only applies to `possible_duplicate` flags: it books the
+ * stored source record as its own expense and closes the flag in one step, and
+ * is `unsupported` (flag stays open) when the record cannot be booked. It links
+ * instead (`linked`) only to an expense of the same UID or MARK that already
+ * holds the record's values, never to the one on the card. A received credit
+ * note is planned by `prepare`, the provider's plan (negative lines); any other
+ * row is checked like every other draft (an issued credit note is
+ * `unsupported`).
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
  * set an unlinked source row to IGNORED once no other open flag points at
  * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
@@ -248,7 +245,7 @@ export async function resolveFlag(
   afterLink?: AfterLink,
   /** For `use_source`: who chose it, and the amounts the dialog showed. */
   context?: Partial<OverwriteContext>,
-  build?: FlagBuild,
+  prepare?: PrepareFromRow,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -262,7 +259,7 @@ export async function resolveFlag(
   }
 
   if (action === "not_duplicate")
-    return resolveNotDuplicate(orgId, flag, afterLink, build);
+    return resolveNotDuplicate(orgId, flag, afterLink, prepare);
 
   if (isKeepOnReview(flag.kind, action)) return { kind: "unsupported" };
 

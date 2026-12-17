@@ -16,7 +16,7 @@ import {
   sourceChangeSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
-import { buildReceivedFromRow, fillMissingVat } from "@/lib/country";
+import { fillMissingVat, prepareReceivedFromRow } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
 type ActionResult =
@@ -60,12 +60,14 @@ async function settleFlag(
     action,
     fillMissingVat,
     { userId: auth.userId, expected },
-    buildReceivedFromRow,
+    prepareReceivedFromRow,
   );
   refresh();
   switch (result.kind) {
     case "created":
       return { success: true, expenseId: result.expenseId };
+    case "linked":
+      return { success: true, expenseId: result.expenseId, existing: true };
     case "resolved":
     case "dismissed":
       return { success: true };

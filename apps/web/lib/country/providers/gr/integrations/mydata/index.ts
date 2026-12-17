@@ -47,7 +47,10 @@ export type { DirectionStatus, SyncStatus } from "./inbound/status";
 export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
 export type { MarkPaidPreview, MarkPaidResult } from "./inbound/mark-paid";
 export { fillMissingVat } from "./inbound/fill-vat";
-export { buildReceivedFromRow } from "./inbound/received-builder";
+export {
+  buildReceivedFromRow,
+  prepareReceivedFromRow,
+} from "./inbound/received-builder";
 export {
   BATCH_PAGE_SIZE,
   listBatchInvoices,
