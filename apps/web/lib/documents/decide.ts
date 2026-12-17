@@ -133,17 +133,16 @@ function bySourceId(
     : [];
   const hits = uidHits.length > 0 ? uidHits : markHits;
   if (hits.length === 0) return null;
-  const targets = distinctTargets(hits);
-  if (targets.length > 1) return review("several", targets, []);
-  const differences = valueDifferences(diffIdentities(hits[0].identity, id));
-  if (differences.length > 0) {
-    return review("source_differs", [hits[0].target], differences);
-  }
-  return {
-    kind: "link",
-    target: hits[0].target,
-    via: uidHits.length > 0 ? "uid" : "mark",
-  };
+  const via = uidHits.length > 0 ? "uid" : "mark";
+  const diffsOf = (c: Candidate) =>
+    valueDifferences(diffIdentities(c.identity, id));
+  const equal = distinctTargets(hits.filter((c) => diffsOf(c).length === 0));
+  if (equal.length === 1) return { kind: "link", target: equal[0], via };
+  if (equal.length > 1) return review("several", equal, []);
+  const closest = hits.reduce((b, c) =>
+    diffsOf(c).length < diffsOf(b).length ? c : b,
+  );
+  return review("source_differs", [closest.target], diffsOf(closest));
 }
 
 /** Tier 2: the same number from the same supplier. */

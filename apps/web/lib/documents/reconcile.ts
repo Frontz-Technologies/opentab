@@ -123,7 +123,8 @@ async function loadBooked(
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
-    );
+    )
+    .orderBy(asc(inboundDocuments.createdAt));
   return rows.flatMap((r) =>
     r.matchedExpenseId
       ? [

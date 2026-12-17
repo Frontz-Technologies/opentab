@@ -382,6 +382,65 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       expect(await expenseRows()).toHaveLength(before);
     });
 
+    it("two same-UID credit notes flagged together: the second settles to the first's expense, a repeat is not_found", async () => {
+      await typedCredit({
+        total: "-900.00",
+        subtotal: "-900.00",
+        taxAmount: "0.00",
+      });
+      next({ ...credit(2), uid: "UID-TWIN" });
+      await sync();
+      next({ ...credit(3, { aa: "0002" }), uid: "UID-TWIN" });
+      await sync();
+      const [f1, f2] = await flagRows();
+      expect(f1.status).toBe("open");
+      expect(f2.status).toBe("open");
+      const before = (await expenseRows()).length;
+
+      const first = await resolve(f1.id);
+      expect(first.kind).toBe("created");
+      const second = await resolve(f2.id);
+      expect(second).toEqual(first);
+      expect(await expenseRows()).toHaveLength(before + 1);
+      for (const row of await sourceRows()) {
+        expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      }
+      expect((await flagRows()).map((f) => f.status)).toEqual([
+        "resolved",
+        "resolved",
+      ]);
+      expect(await resolve(f2.id)).toEqual({ kind: "not_found" });
+    });
+
+    it("a later record of the own-key amount links to that expense and raises no flag", async () => {
+      next({ ...credit(2), uid: "UID-OWN" });
+      await sync();
+      next({
+        ...credit(3, { lines: [{ net: "500.00", vat: "120.00" }] }),
+        uid: "UID-OWN",
+      });
+      await sync();
+      const [flag] = await flagRows();
+      expect((await resolve(flag.id)).kind).toBe("created");
+      expect(await expenseRows()).toHaveLength(2);
+
+      next({
+        ...credit(4, { lines: [{ net: "500.00", vat: "120.00" }] }),
+        uid: "UID-OWN",
+      });
+      await sync();
+
+      expect(await expenseRows()).toHaveLength(2);
+      expect(
+        (await flagRows()).filter((f) => f.status === "open"),
+      ).toHaveLength(0);
+      const third = (await sourceRows()).find(
+        (r) => r.externalRef === mark(4),
+      )!;
+      const own = (await sourceRows()).find((r) => r.externalRef === mark(3))!;
+      expect(third.matchedExpenseId).toBe(own.matchedExpenseId);
+    });
+
     it("a payload that cannot be read is unsupported with its reason, not thrown", async () => {
       const flag = await flaggedCredit();
       await db()
