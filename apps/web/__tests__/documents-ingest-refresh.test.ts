@@ -593,6 +593,16 @@ describe("ingest of a myDATA record read again", () => {
     ).toBeGreaterThan(old.getTime());
   });
 
+  /** The identity a re-read of the stored row carries, so only the field under test differs. */
+  const identityOf = (r: Awaited<ReturnType<typeof row>>) => ({
+    direction: r.direction,
+    sourceUid: r.sourceUid,
+    bareNumber: r.bareNumber,
+    withheldAmount: r.withheldAmount,
+    counterpartyName: r.counterpartyName,
+    counterpartyTaxId: r.counterpartyTaxId,
+  });
+
   const seedLinked = async (ref: string) => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       total: "124.00",
@@ -649,6 +659,7 @@ describe("ingest of a myDATA record read again", () => {
     const flagsBefore = await flagsOf();
 
     const outcome = await refreshStoredRow(orgId, id, {
+      ...identityOf(rowBefore),
       source: "mydata_received",
       amount: "124.00",
       reviewReason: "supplier_vat_charged",
@@ -675,6 +686,7 @@ describe("ingest of a myDATA record read again", () => {
       .where(eq(inboundDocuments.id, id));
 
     await refreshStoredRow(orgId, id, {
+      ...identityOf(await row(id)),
       source: "mydata_received",
       amount: "124.00",
     });

@@ -218,6 +218,12 @@ describe("documents page actions", () => {
       })
       .where(eq(inboundDocuments.id, doc.id));
     await refreshStoredRow(orgId, doc.id, {
+      direction: doc.direction,
+      sourceUid: doc.sourceUid,
+      bareNumber: doc.bareNumber,
+      withheldAmount: doc.withheldAmount,
+      counterpartyName: doc.counterpartyName,
+      counterpartyTaxId: doc.counterpartyTaxId,
       source: "mydata_received",
       amount: "130.00",
       reviewReason: "supplier_vat_charged",
