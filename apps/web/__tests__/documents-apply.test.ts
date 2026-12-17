@@ -545,7 +545,7 @@ describe("applyReconciled", () => {
     /** A doc for a stored row: insert and link write the row's link too. */
     async function docFor(org: string, row: InboundDocument) {
       const base = await makeDoc(org);
-      const linkRow = async (tx: Tx, id: string, method: number) =>
+      const linkRow = async (tx: Tx, id: string, method: string) =>
         (await linkDocumentToExpense(tx, org, row, id, method))
           ? id
           : { failed: "lost" as const };
