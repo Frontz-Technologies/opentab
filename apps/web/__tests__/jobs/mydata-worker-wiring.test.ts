@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
   read: vi.fn(),
   process: vi.fn(),
   errors: [] as string[],
+  infos: [] as string[],
   exits: [] as string[],
   flush: vi.fn(),
 }));
@@ -102,7 +103,7 @@ vi.mock("../../lib/jobs/processors/fx-prune-cache", () => ({
 }));
 vi.mock("../../lib/logging/logger", () => ({
   createLogger: () => ({
-    info: vi.fn(),
+    info: (msg: string) => h.infos.push(msg),
     warn: vi.fn(),
     error: (msg: string) => h.errors.push(msg),
   }),
@@ -117,10 +118,13 @@ async function boot() {
   vi.resetModules();
   h.workers.length = 0;
   h.errors.length = 0;
+  h.infos.length = 0;
   await import("../../worker");
-  // main() is async and not awaited by the module.
-  await vi.waitFor(() => expect(h.workers.length).toBeGreaterThan(0));
-  await new Promise((r) => setTimeout(r, 10));
+  // main() is async and not awaited by the module. Its last step before the
+  // signal handlers is the "worker ready" line, so wait for that.
+  await vi.waitFor(() => expect(h.infos).toContain("worker ready"), {
+    timeout: 5_000,
+  });
 }
 
 beforeEach(() => {
@@ -281,7 +285,9 @@ describe("worker exit flushes the remote log sink first", () => {
     vi.resetModules();
     h.errors.length = 0;
     await import("../../worker");
-    await vi.waitFor(() => expect(h.exits).toContain("exit 1"));
+    await vi.waitFor(() => expect(h.exits).toContain("exit 1"), {
+      timeout: 5_000,
+    });
     expect(h.errors).toContain("worker fatal");
     expect(h.exits).toEqual(["flush", "exit 1"]);
   });
