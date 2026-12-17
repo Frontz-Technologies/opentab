@@ -9,7 +9,12 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, expenses, inboundDocuments } from "@opentab/db/schema";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
 import type { FlagBuild } from "@/lib/documents";
 import {
   seedExpense,
@@ -238,6 +243,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
   it('a same-UID credit note with another amount: "Not a duplicate" books its own expense and closes the card', async () => {
     next({ ...credit(2), uid: "UID-CN" });
     await sync();
+    const [first] = await expenseRows();
     next({
       ...credit(3, { lines: [{ net: "500.00", vat: "120.00" }] }),
       uid: "UID-CN",
@@ -247,7 +253,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
     expect(flag.kind).toBe("possible_duplicate");
 
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag, draftKeyFor } = await import("@/lib/documents");
     const { buildReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -266,6 +272,20 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0].status).toBe("resolved");
+    expect(flags.filter((f) => f.status === "open")).toHaveLength(0);
+
+    const all = await expenseRows();
+    const own = all.find((e) => e.id !== first.id)!;
+    const [secondRow] = (await sourceRows()).filter(
+      (r) => r.externalRef === mark(3),
+    );
+    expect(own.importIdempotencyKey).toBe(
+      draftKeyFor(secondRow, { own: true }),
+    );
+    expect(secondRow.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(secondRow.matchedExpenseId).toBe(own.id);
+    const [firstAfter] = all.filter((e) => e.id === first.id);
+    expect(firstAfter).toEqual(first);
   });
 
   it("a same-UID credit note with the same values still links to the sibling", async () => {
