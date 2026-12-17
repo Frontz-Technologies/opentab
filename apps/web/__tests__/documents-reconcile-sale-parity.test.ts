@@ -333,6 +333,26 @@ describe("what changed on purpose", () => {
     expect(next).toMatchObject({ kind: "link", target: { id: n.id } });
   });
 
+  it("a record without a number and another currency is new; it was a possible duplicate", async () => {
+    await seedInvoice(db(), orgId, {
+      currencyCode: "USD",
+      issueDate: "2026-03-13",
+    });
+    const row = await saleRow(db(), orgId, noNumber);
+    const { old, next } = await both(row);
+    expect(old.kind).toBe("possible_duplicate");
+    expect(next).toEqual({ kind: "new" });
+  });
+
+  it("a cancelled own credit note next to a live equal one: the live one links", async () => {
+    await seedCreditNote(db(), orgId, { status: CREDIT_NOTE_STATUS.CANCELLED });
+    await seedCreditNote(db(), orgId, { creditNoteNumber: "A-0040" });
+    const row = await saleRow(db(), orgId, { kind: "credit_note" });
+    const { old, next } = await both(row, true);
+    expect(old.kind).toBe("number_conflict");
+    expect(next.kind).toBe("link");
+  });
+
   it("an invoice of another currency is a review; the currency was not compared", async () => {
     const i = await seedInvoice(db(), orgId, { currencyCode: "USD" });
     const row = await saleRow(db(), orgId);

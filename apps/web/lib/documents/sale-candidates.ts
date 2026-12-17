@@ -26,10 +26,6 @@ import { taxIdSql } from "./tax-id-sql";
 export const digitKeySql = (column: AnyColumn): SQL<string> =>
   sql<string>`regexp_replace(regexp_replace(${column}, '(^|[^0-9])0+', '\\1', 'g'), '[^0-9]', '', 'g')`;
 
-/** A number as printed, without separators: "A-B" and "A B" give "AB". */
-const printedKeySql = (column: AnyColumn): SQL<string> =>
-  sql<string>`upper(regexp_replace(${column}, '[\\s\\-/.]', '', 'g'))`;
-
 interface SaleColumns {
   number: AnyColumn;
   taxId: AnyColumn;
@@ -38,7 +34,7 @@ interface SaleColumns {
 
 /**
  * Where an invoice or credit note may be the arriving sale: it carries the
- * same number (by digit runs, or as printed when the number has no digits),
+ * same number (by digit runs, or, when it has no digits, any number without a digit besides zeros),
  * or it is the same client within a week (the number is missing on one
  * side). A number with no digits also finds its client's older documents.
  */
@@ -58,7 +54,9 @@ function candidateFilter(
   const plain = numbers.filter((n) => !/\d/.test(n));
   const filters: (SQL | undefined)[] = [
     digits.length > 0 ? inArray(digitKeySql(c.number), digits) : undefined,
-    plain.length > 0 ? inArray(printedKeySql(c.number), plain) : undefined,
+    // Normalising (Greek letters, zeros) cannot be done in SQL: a number with no
+    // digit besides zeros is compared by the decision itself.
+    plain.length > 0 ? sql`${c.number} !~ '[1-9]'` : undefined,
   ];
   if (id.partyTaxId !== "") {
     const range = windowOf(id.issueDate, DUPLICATE_DAYS);

@@ -344,9 +344,14 @@ export function decide(id: DocumentIdentity, input: DecideInput): Decision {
   const result =
     id.direction === "sale" ? decideSale(id, input) : decideInner(id, input);
   if (result.kind !== "link") return result;
-  const needsPerson = [...input.pool, ...input.booked].some(
-    (c) => sameTarget(c.target, result.target) && c.identity.reviewReason,
+  const known = [...input.pool, ...input.booked].filter((c) =>
+    sameTarget(c.target, result.target),
   );
+  // A cancelled invoice or credit note never takes a record, by any tier.
+  if (known.some((c) => c.identity.cancelled)) {
+    return review("values_differ", [result.target], []);
+  }
+  const needsPerson = known.some((c) => c.identity.reviewReason);
   return id.reviewReason || needsPerson
     ? review("needs_person", [result.target], [])
     : result;

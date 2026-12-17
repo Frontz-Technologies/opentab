@@ -235,6 +235,35 @@ describe("reconcileDocument, sales: siblings and pending", () => {
     expect(await decideRow(row)).toEqual({ kind: "new" });
   });
 
+  it("SL-8 reviews a record whose UID sibling's invoice was cancelled since", async () => {
+    const i = await seedInvoice(db(), orgId, {
+      status: INVOICE_STATUS.CANCELLED,
+    });
+    const c = await seedCreditNote(db(), orgId, {
+      creditNoteNumber: "B 1",
+      status: CREDIT_NOTE_STATUS.CANCELLED,
+    });
+    await saleRow(db(), orgId, { sourceUid: "UID-A", matchedInvoiceId: i.id });
+    await saleRow(db(), orgId, {
+      kind: "credit_note",
+      sourceUid: "UID-B",
+      matchedCreditNoteId: c.id,
+    });
+    const z = { documentNumberNormalized: "Z9" };
+    expect(
+      await decideRow(await saleRow(db(), orgId, { sourceUid: "UID-A", ...z })),
+    ).toMatchObject({ kind: "review", candidates: [{ id: i.id }] });
+    expect(
+      await decideRow(
+        await saleRow(db(), orgId, {
+          kind: "credit_note",
+          sourceUid: "UID-B",
+          ...z,
+        }),
+      ),
+    ).toMatchObject({ kind: "review", candidates: [{ id: c.id }] });
+  });
+
   it("SL-9 gives a purchase no invoice target", async () => {
     const i = await seedInvoice(db(), orgId);
     await saleRow(db(), orgId, { sourceUid: "UID-P", matchedInvoiceId: i.id });
@@ -335,6 +364,36 @@ describe("reconcileDocument, sales: a number with no digits", () => {
       reason: "values_differ",
       candidates: [{ type: "invoice", id: other.id }],
     });
+  });
+
+  it("SL-15 matches a Greek-letter number and a number of only zeros", async () => {
+    const greek = await seedInvoice(db(), orgId, {
+      invoiceNumber: "���",
+      contactVatNumber: "111111111",
+    });
+    expect(
+      await decideRow(
+        await saleRow(db(), orgId, {
+          documentNumber: "���",
+          documentNumberNormalized: "ABG",
+          bareNumber: "���",
+        }),
+      ),
+    ).toMatchObject({ kind: "review", candidates: [{ id: greek.id }] });
+    await db().delete(invoices).where(eq(invoices.id, greek.id));
+    const zero = await seedInvoice(db(), orgId, {
+      invoiceNumber: "A 0",
+      contactVatNumber: "111111111",
+    });
+    expect(
+      await decideRow(
+        await saleRow(db(), orgId, {
+          documentNumber: "A 0",
+          documentNumberNormalized: "A",
+          bareNumber: "A",
+        }),
+      ),
+    ).toMatchObject({ kind: "review", candidates: [{ id: zero.id }] });
   });
 
   it("SL-15 finds the same client's invoice written with other separators", async () => {

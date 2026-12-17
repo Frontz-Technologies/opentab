@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decide } from "@/lib/documents/decide";
+import { identityOfSale } from "@/lib/documents/identity-sale";
 import type {
   Candidate,
   DocumentIdentity,
@@ -299,11 +300,40 @@ describe("decide, sales: needs a person and the sign", () => {
     ).toMatchObject({ kind: "review", reason: "needs_person" });
   });
 
-  it("SD-23 a credit note candidate and a record agree on the unsigned amount", () => {
+  it("SD-23 a credit note stored as -50.00 and a record of 50.00 agree", () => {
+    const stored = identityOfSale(
+      "credit_note",
+      {
+        number: "A 0040",
+        contactVatNumber: "987654321",
+        contactName: "Fictional Client",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        total: "-50.00",
+        taxAmount: "-9.68",
+        cancelled: false,
+      },
+      "GR",
+    );
     expect(
-      decideWith(idn({ docType: "credit_note", amount: "50.00" }), [
-        credit("c1", { amount: "50.00" }),
-      ]),
+      decideWith(
+        idn({ docType: "credit_note", amount: "50.00", bookedVat: "9.68" }),
+        [{ target: { type: "credit_note", id: "c1" }, identity: stored }],
+      ),
     ).toEqual(linkTo("c1", "number_amount", "credit_note"));
+  });
+
+  it("SD-25 a sibling whose invoice is cancelled reviews, never links", () => {
+    expect(
+      decideWith(
+        idn({ sourceUid: "U1" }),
+        [],
+        [sibling("i1", { sourceUid: "U1", cancelled: true })],
+      ),
+    ).toMatchObject({
+      kind: "review",
+      reason: "values_differ",
+      candidates: [{ type: "invoice", id: "i1" }],
+    });
   });
 });

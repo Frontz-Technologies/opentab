@@ -3,6 +3,7 @@ import {
   asc,
   eq,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -12,7 +13,11 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  creditNotes,
+  CREDIT_NOTE_STATUS,
   expenses,
+  invoices,
+  INVOICE_STATUS,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_STATUS,
@@ -39,6 +44,7 @@ export interface ReconcileOptions {
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
+type InboundDocumentRow = typeof inboundDocuments.$inferSelect;
 
 /**
  * Expenses of the org the arriving document may be: the same supplier (same
@@ -114,6 +120,43 @@ async function loadWaiting(
   }));
 }
 
+/** Ids among the rows' sale targets that are cancelled (an expense never is). */
+async function cancelledTargets(
+  orgId: string,
+  type: "expense" | "invoice" | "credit_note",
+  rows: InboundDocumentRow[],
+): Promise<Set<string>> {
+  if (type === "expense") return new Set();
+  const ids = rows.flatMap((r) => {
+    const id = type === "invoice" ? r.matchedInvoiceId : r.matchedCreditNoteId;
+    return id ? [id] : [];
+  });
+  if (ids.length === 0) return new Set();
+  const found =
+    type === "invoice"
+      ? await db
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.orgId, orgId),
+              inArray(invoices.id, ids),
+              eq(invoices.status, INVOICE_STATUS.CANCELLED),
+            ),
+          )
+      : await db
+          .select({ id: creditNotes.id })
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.orgId, orgId),
+              inArray(creditNotes.id, ids),
+              eq(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
+            ),
+          );
+  return new Set(found.map((r) => r.id));
+}
+
 /**
  * Other records with the same UID or MARK that already are a booked expense
  * (a purchase), invoice or credit note (a sale): the target follows the
@@ -152,6 +195,7 @@ async function loadBooked(
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
+  const cancelled = await cancelledTargets(orgId, type, rows);
   return rows.flatMap((r) => {
     const targetId =
       type === "expense"
@@ -160,7 +204,15 @@ async function loadBooked(
           ? r.matchedInvoiceId
           : r.matchedCreditNoteId;
     return targetId
-      ? [{ target: { type, id: targetId }, identity: identityOfRow(r) }]
+      ? [
+          {
+            target: { type, id: targetId },
+            identity: {
+              ...identityOfRow(r),
+              cancelled: cancelled.has(targetId),
+            },
+          },
+        ]
       : [];
   });
 }
