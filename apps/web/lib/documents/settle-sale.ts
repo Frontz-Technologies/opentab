@@ -20,6 +20,7 @@ import {
 import { isEuroOrUnstated, type IngestOptions } from "./ingest";
 import { linkDocumentToCreditNote, linkDocumentToInvoice } from "./link";
 import { methodOfVia } from "./link-method";
+import { normalizeTaxId } from "./normalize-number";
 import { withOrgLock } from "./lock";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, DocumentIdentity } from "./reconcile-types";
@@ -85,13 +86,18 @@ async function linkSaleRow(
   const docType = target.type;
   if (docType !== "invoice" && docType !== "credit_note") return null;
   const country = await countryOf(orgId);
+  // Tax IDs are compared the way `reconcileDocument` compared them.
+  const arriving = {
+    ...identity,
+    partyTaxId: normalizeTaxId(identity.partyTaxId, country),
+  };
   const seen: { ours?: DocumentIdentity } = {};
   const agrees = (sale: SaleFields) => {
     seen.ours = identityOfSale(docType, sale, country);
     // A UID or MARK link was decided on the sibling record's values, which the
     // document's own totals need not equal; only a cancellation stops it.
     return decision.via === "number_amount"
-      ? saleAgrees(seen.ours, identity)
+      ? saleAgrees(seen.ours, arriving)
       : !seen.ours.cancelled;
   };
   const method = methodOfVia(decision.via);
@@ -102,11 +108,17 @@ async function linkSaleRow(
   );
   if (linked === "lost") return null;
   if (linked === "differs") {
-    return raiseSaleFlag(
-      orgId,
-      row,
-      reviewValues([{ target, identity: seen.ours! }], identity),
-    );
+    // A UID or MARK link is refused only for a cancellation.
+    const refused: Review =
+      decision.via === "number_amount"
+        ? reviewValues([{ target, identity: seen.ours! }], arriving)
+        : {
+            kind: "review",
+            reason: "cancelled",
+            candidates: [target],
+            differences: [],
+          };
+    return raiseSaleFlag(orgId, row, refused);
   }
   return docType === "invoice"
     ? { kind: "linked", inboundDocumentId: row.id, invoiceId: target.id }

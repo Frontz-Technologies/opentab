@@ -337,6 +337,18 @@ describe("decide, sales: needs a person and the sign", () => {
     });
   });
 
+  it("SD-27 a cancelled invoice does not make several: the live one is reviewed on its values", () => {
+    const d = decideWith(idn(), [
+      inv("i1", { cancelled: true }),
+      inv("i2", { amount: "130.00" }),
+    ]);
+    expect(d).toMatchObject({
+      kind: "review",
+      reason: "values_differ",
+      candidates: [{ type: "invoice", id: "i2" }],
+    });
+  });
+
   it("SD-26 a review that names a difference never has an empty list", () => {
     const cancelled = { cancelled: true };
     const cases = [

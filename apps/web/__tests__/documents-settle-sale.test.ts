@@ -240,6 +240,40 @@ describe("settleSale: invoices", () => {
     });
   });
 
+  it("SS-19 rechecks the tax ID the way the decision compares it", async () => {
+    const inv = await seedInvoice(db(), orgId);
+    const row = await saleRow(db(), orgId, {
+      counterpartyTaxId: "EL987654321",
+    });
+    expect(await settle(row)).toMatchObject({
+      kind: "linked",
+      invoiceId: inv.id,
+    });
+  });
+
+  it("SS-20 a UID link refused because the invoice was cancelled meanwhile is a cancelled card", async () => {
+    const inv = await seedInvoice(db(), orgId, { total: "124.00" });
+    await saleRow(db(), orgId, {
+      sourceUid: "UID-C",
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedInvoiceId: inv.id,
+      amount: "126.00",
+    });
+    const second = await saleRow(db(), orgId, {
+      sourceUid: "UID-C",
+      amount: "126.00",
+    });
+    afterDecide.run = async () => {
+      await db()
+        .update(invoices)
+        .set({ status: INVOICE_STATUS.CANCELLED })
+        .where(eq(invoices.id, inv.id));
+    };
+    expect(await settle(second)).toMatchObject({ kind: "flagged" });
+    const [flag] = await flags();
+    expect(flag.detailJson).toMatchObject({ reason: "cancelled" });
+  });
+
   it("SS-7 ignores a record whose UID sibling a person ignored, not that of the tax office", async () => {
     const inv = await seedInvoice(db(), orgId);
     await saleRow(db(), orgId, {

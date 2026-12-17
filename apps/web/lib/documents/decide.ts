@@ -328,7 +328,10 @@ function bySaleNumber(
   id: DocumentIdentity,
   pool: Candidate[],
 ): Decision | null {
-  const same = pool.filter((c) => isSaleNumber(id, c.identity.number));
+  const named = pool.filter((c) => isSaleNumber(id, c.identity.number));
+  // A cancelled document only counts when no live one carries the number.
+  const live = named.filter((c) => !c.identity.cancelled);
+  const same = live.length > 0 ? live : named;
   if (same.length === 0) return null;
   const exact = same.filter((c) => saleAgrees(c.identity, id));
   if (exact.length === 1) {
