@@ -246,10 +246,13 @@ async function storedMessages(id = threadId): Promise<UIMessage[]> {
 
 /** The reply is saved when the stream ends, which may be just after the body. */
 async function savedAssistantCount(count: number, id = threadId) {
-  await vi.waitFor(async () => {
-    const stored = await storedMessages(id);
-    expect(stored.filter((m) => m.role === "assistant")).toHaveLength(count);
-  });
+  await vi.waitFor(
+    async () => {
+      const stored = await storedMessages(id);
+      expect(stored.filter((m) => m.role === "assistant")).toHaveLength(count);
+    },
+    { timeout: 5_000 },
+  );
   return storedMessages(id);
 }
 
@@ -304,6 +307,10 @@ describe("POST /api/ai/chat", () => {
         .values({ id, email: `${id}@example.com`, name: id });
     }
   });
+
+  // The first test imports the whole route cold, which can pass the 5 s
+  // default when several test files run at once.
+  beforeAll(() => import("@/app/api/ai/chat/route"), 60_000);
 
   afterAll(async () => {
     await teardown();
@@ -535,8 +542,15 @@ describe("POST /api/ai/chat", () => {
       }),
     );
     const reader = response.body!.getReader();
-    await reader.read();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Abort once the first text has reached the client.
+    const decoder = new TextDecoder();
+    let received = "";
+    while (!received.includes("Before")) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += decoder.decode(value, { stream: true });
+    }
+    expect(received).toContain("Before");
     controller.abort();
     await reader.cancel().catch(() => undefined);
 
@@ -696,7 +710,16 @@ describe("POST /api/ai/chat", () => {
     );
 
     await parseUiStreamChunks(await send(userMessage("hi")));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.waitFor(
+      () => {
+        const text = spies
+          .flatMap((spy) => spy.mock.calls)
+          .map((call) => inspect(call, { depth: 8 }))
+          .join("\n");
+        expect(text).toContain("AI chat stream error");
+      },
+      { timeout: 5_000 },
+    );
 
     const logged = spies
       .flatMap((spy) => spy.mock.calls)
@@ -1060,6 +1083,8 @@ describe("POST /api/ai/chat", () => {
 
       held.release();
       await response.text();
+      // Nothing signals "not saved": the route has no completion hook, so
+      // give a wrongly revived save a moment to show.
       await new Promise((resolve) => setTimeout(resolve, 150));
 
       expect(await storedMessages()).toEqual([]);
