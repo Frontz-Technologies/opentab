@@ -10,6 +10,8 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
   expenseAttachments,
   expenses,
   inboundDocuments,
@@ -227,12 +229,17 @@ describe("Create expense on an unread file", () => {
       counterpartyTaxId: "EL123456789",
     });
 
-    expect(outcome.kind).toBe("created");
+    // The draft under the file's key is checked like any other: it differs, so
+    // a person decides and nothing is linked to it.
+    expect(outcome.kind).toBe("flagged");
     const row = await rowOf(id);
-    expect(row.matchedExpenseId).not.toBe(orphan.id);
-    const made = (await expensesOf()).find(
-      (e) => e.id === row.matchedExpenseId,
-    );
-    expect(Number(made?.total)).toBe(123);
+    expect(row.matchedExpenseId).toBeNull();
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, id));
+    expect(flag.expenseId).toBe(orphan.id);
+    expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
   });
 });

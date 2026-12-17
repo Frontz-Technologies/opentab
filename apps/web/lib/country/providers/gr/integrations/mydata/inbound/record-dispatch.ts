@@ -38,7 +38,7 @@ import { buildExternalCreditNote } from "./credit-builder";
 import { buildExternalInvoice } from "./issued-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
-import { BuildError, buildReceivedExpense } from "./received-builder";
+import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "./types";
 
@@ -360,7 +360,7 @@ export async function dispatchInvoice(
       ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
       : {}),
     afterLink: fillMissingVat,
-    build: (row: InboundDocument) => buildReceivedExpense(orgId, row, invoice),
+    prepare: (row: InboundDocument) => prepareReceived(orgId, row, invoice),
     buildInvoice: (row: InboundDocument) =>
       buildExternalInvoice(orgId, row, invoice),
     buildCreditNote: (row: InboundDocument) =>

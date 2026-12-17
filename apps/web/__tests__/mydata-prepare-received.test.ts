@@ -262,15 +262,15 @@ describe("prepareReceived and buildReceivedExpense", () => {
   });
 
   it("settles a second MARK of one UID as a link, not a second expense", async () => {
-    const build = (row: InboundDocument) =>
-      buildReceivedExpense(orgId, row, parsed(row));
+    const prepare = (row: InboundDocument) =>
+      prepareReceived(orgId, row, parsed(row));
     const record = (mark: string) =>
       toSourceRecord({ ...invoice(mark), uid: "UID-2ND" }, "received");
     const first = await ingestSourceRecord(orgId, record("500000000000012"), {
-      build,
+      prepare,
     });
     const second = await ingestSourceRecord(orgId, record("500000000000013"), {
-      build,
+      prepare,
     });
     expect(first.kind).toBe("created");
     expect(second.kind).toBe("linked");

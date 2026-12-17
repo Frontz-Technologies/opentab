@@ -9,6 +9,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
+  planFor,
   seedExpense,
   seedOrg,
   sourceRecord,
@@ -28,23 +29,25 @@ const { dbHolder, lock } = vi.hoisted(() => ({
   },
 }));
 
-// A stand-in for the advisory lock: one turn at a time, in order.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
-  withOrgLock: (orgId: string, fn: () => Promise<unknown>) => {
-    const run = lock.tail.then(async () => {
-      lock.turns.push(orgId);
-      lock.held++;
-      try {
-        return await fn();
-      } finally {
-        lock.held--;
-      }
-    });
-    lock.tail = run.catch(() => undefined);
-    return run;
-  },
-}));
+// A stand-in for the advisory lock: one turn at a time, in order; a nested
+// call for the same organisation runs at once, like the real lock.
+vi.mock("@/lib/documents/lock", async (importOriginal) => {
+  const { serialReentrantLock } = await import("./helpers/org-lock-stub");
+  const turn = serialReentrantLock();
+  return {
+    ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+    withOrgLock: (orgId: string, fn: () => Promise<unknown>) =>
+      turn(orgId, async () => {
+        lock.turns.push(orgId);
+        lock.held++;
+        try {
+          return await fn();
+        } finally {
+          lock.held--;
+        }
+      }),
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -106,25 +109,16 @@ describe("resumeSourceRecord", () => {
     expect(await expenseCount()).toBe(before + 1);
   });
 
-  it("builds inside the organisation's turn", async () => {
+  it("prepares inside the organisation's turn", async () => {
     const id = await unmatchedRow("RESUME-LOCK");
     let held = -1;
-    await resumeSourceRecord(orgId, id, {
-      build: async (row) => {
+    const out = await resumeSourceRecord(orgId, id, {
+      prepare: async () => {
         held = lock.held;
-        const expense = await seedExpense(db(), orgId);
-        await appDb.transaction((tx) =>
-          linkDocumentToExpense(
-            tx,
-            orgId,
-            row,
-            expense.id,
-            INBOUND_DOCUMENT_LINK_METHOD.NEW,
-          ),
-        );
-        return { expenseId: expense.id };
+        return planFor(orgId, "124.00", "24.00", { number: "RESUME-LOCK" });
       },
     });
+    expect(out?.kind).toBe("created");
     expect(held).toBeGreaterThan(0);
   });
 
