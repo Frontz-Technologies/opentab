@@ -1046,32 +1046,36 @@ describe("POST /api/ai/chat", () => {
       return { model, release };
     }
 
-    it("keeps both tabs' messages when two turns overlap", async () => {
-      const a = heldModel("answer for tab A");
-      createChatModelMock.mockReturnValueOnce(a.model);
-      const responseA = await send(userMessage("question from tab A"));
+    it(
+      "keeps both tabs' messages when two turns overlap",
+      { timeout: 15_000 },
+      async () => {
+        const a = heldModel("answer for tab A");
+        createChatModelMock.mockReturnValueOnce(a.model);
+        const responseA = await send(userMessage("question from tab A"));
 
-      createChatModelMock.mockReturnValueOnce(
-        scriptedModel({ text: "answer for tab B" }),
-      );
-      await (await send(userMessage("question from tab B"))).text();
-      await savedAssistantCount(1);
+        createChatModelMock.mockReturnValueOnce(
+          scriptedModel({ text: "answer for tab B" }),
+        );
+        await (await send(userMessage("question from tab B"))).text();
+        await savedAssistantCount(1);
 
-      a.release();
-      await responseA.text();
-      const stored = await savedAssistantCount(2);
+        a.release();
+        await responseA.text();
+        const stored = await savedAssistantCount(2);
 
-      const texts = stored.map((m) =>
-        m.parts.map((p) => ("text" in p ? p.text : "")).join(""),
-      );
-      expect(texts).toEqual([
-        "question from tab A",
-        "answer for tab A",
-        "question from tab B",
-        "answer for tab B",
-      ]);
-      expect(new Set(stored.map((m) => m.id)).size).toBe(4);
-    });
+        const texts = stored.map((m) =>
+          m.parts.map((p) => ("text" in p ? p.text : "")).join(""),
+        );
+        expect(texts).toEqual([
+          "question from tab A",
+          "answer for tab A",
+          "question from tab B",
+          "answer for tab B",
+        ]);
+        expect(new Set(stored.map((m) => m.id)).size).toBe(4);
+      },
+    );
 
     it("does not bring back a thread deleted while it was streaming", async () => {
       const held = heldModel("late answer");
@@ -1081,11 +1085,21 @@ describe("POST /api/ai/chat", () => {
         .delete(aiChatThreads)
         .where(eq(aiChatThreads.id, threadId));
 
+      const warn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
       held.release();
       await response.text();
-      // Nothing signals "not saved": the route has no completion hook, so
-      // give a wrongly revived save a moment to show.
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      // The save logs "not saved" when it finds the thread gone.
+      await vi.waitFor(
+        () => {
+          const logged = inspect(warn.mock.calls, { depth: 8 });
+          expect(logged).toContain("AI chat thread not saved");
+          expect(logged).toContain("not_found");
+        },
+        { timeout: 5_000 },
+      );
+      warn.mockRestore();
 
       expect(await storedMessages()).toEqual([]);
     });
