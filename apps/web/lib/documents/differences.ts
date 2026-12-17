@@ -64,3 +64,9 @@ export function diffIdentities(
   }
   return out;
 }
+
+/** Only the values a person can settle: amount, VAT and currency. */
+export const valueDifferences = (differences: Difference[]): Difference[] =>
+  differences.filter(
+    (d) => d.field === "amount" || d.field === "vat" || d.field === "currency",
+  );

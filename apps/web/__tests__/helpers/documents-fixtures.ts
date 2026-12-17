@@ -3,13 +3,20 @@ import { eq } from "drizzle-orm";
 import {
   expenses,
   expenseItems,
+  inboundDocuments,
   organisations,
   users,
+  type InboundDocument,
 } from "@opentab/db/schema";
-import { prepareLineReplacement } from "@/lib/expenses";
+import {
+  negatePreparedExpense,
+  prepareDraftExpense,
+  prepareLineReplacement,
+} from "@/lib/expenses";
 import type { createTestDb } from "@opentab/db/test-utils";
 import type {
   AfterLink,
+  DraftPlan,
   ResolveFlagResult,
   SourceChange,
   SourceRecordInput,
@@ -134,4 +141,84 @@ export async function resolveWithShownAmounts(
     userId: "use-source-user",
     expected: expected ?? undefined,
   });
+}
+
+/**
+ * An UNMATCHED purchase record with no flag: supplier EL123456789, number
+ * "TPY 0012", 2026-03-10, EUR, 124.00 with VAT 24.00. Override what a test
+ * cares about.
+ */
+export async function storedRow(
+  db: TestDb,
+  orgId: string,
+  over: Partial<typeof inboundDocuments.$inferInsert> = {},
+): Promise<InboundDocument> {
+  counter += 1;
+  const [row] = await db
+    .insert(inboundDocuments)
+    .values({
+      orgId,
+      countryCode: "GR",
+      kind: "invoice",
+      source: "mydata_received",
+      direction: "purchase",
+      externalRef: `ROW-${counter}`,
+      counterpartyTaxId: "123456789",
+      counterpartyName: "Supplier SA",
+      amount: "124.00",
+      bookedVat: "24.00",
+      currency: "EUR",
+      issueDate: "2026-03-10",
+      documentNumber: "TPY 0012",
+      documentNumberNormalized: "TPY12",
+      ...over,
+    })
+    .returning();
+  return row;
+}
+
+/**
+ * A plan with one line that books `total` and `vat` (negative for a credit
+ * note). Needs `vi.mock("@/lib/fx")` in the test file.
+ */
+export async function planFor(
+  orgId: string,
+  total: string,
+  vat: string,
+  opts: {
+    trusted?: boolean;
+    afterInsert?: DraftPlan["afterInsert"];
+    number?: string;
+  } = {},
+): Promise<DraftPlan> {
+  const abs = (v: string) => Math.abs(Number(v));
+  const net = abs(total) - abs(vat);
+  const positive = await prepareDraftExpense(orgId, {
+    contactId: "",
+    expenseDate: "2026-03-10",
+    currencyCode: "EUR",
+    usesInclusiveTax: false,
+    supplierInvoiceNumber: opts.number ?? "TPY 0012",
+    contactName: "Supplier SA",
+    contactVatNumber: "123456789",
+    categoryId: "",
+    description: "",
+    notes: "",
+    items: [
+      {
+        sortOrder: 0,
+        name: "Item",
+        description: "",
+        quantity: "1",
+        unitPrice: net.toFixed(2),
+        taxRate: net === 0 ? "0.00" : ((abs(vat) / net) * 100).toFixed(2),
+        taxAmount: abs(vat).toFixed(2),
+      },
+    ],
+  });
+  return {
+    prepared: Number(total) < 0 ? negatePreparedExpense(positive) : positive,
+    trusted: opts.trusted,
+    afterInsert: opts.afterInsert,
+  };
 }

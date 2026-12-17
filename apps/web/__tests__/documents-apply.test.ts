@@ -524,6 +524,114 @@ describe("applyReconciled", () => {
     });
   });
 
+  describe("a failed write is reviewed with the real differences", () => {
+    const bigger = (o: ReconciledDoc): ReconciledDoc => ({
+      ...o,
+      identity: identityFromFields(
+        {
+          direction: "purchase",
+          partyTaxId: "EL123456789",
+          partyName: "Supplier SA",
+          number: "TPY 0012",
+          issueDate: "2026-03-10",
+          currency: "EUR",
+          amount: "150.00",
+          bookedVat: "30.00",
+        },
+        "GR",
+      ),
+    });
+    /** An insert that writes, then fails; `expenseId` names the keyed expense. */
+    const insertFailing = (
+      base: ReconciledDoc,
+      expenseId?: string,
+    ): ReconciledDoc => ({
+      ...base,
+      insert: async (tx, k) => {
+        await base.insert(tx, k);
+        return { failed: "amount_differs", expenseId };
+      },
+    });
+    const resolveNew = { resolve: { kind: "new" } } as const;
+
+    it("A-1 a link that differs lists the amount and VAT differences only", async () => {
+      const org = await newOrg();
+      const e1 = await seedExpense(db(), org);
+      const res = await apply(
+        org,
+        failingDoc(bigger(await makeDoc(org)), "link", "amount_differs"),
+        { resolve: { kind: "link", target: { type: "expense", id: e1.id } } },
+      );
+      expect(res.decision).toMatchObject({
+        reason: "values_differ",
+        candidates: [{ type: "expense", id: e1.id }],
+        differences: [
+          { field: "amount", ours: "124.00", theirs: "150.00" },
+          { field: "vat", ours: "24.00", theirs: "30.00" },
+        ],
+      });
+      expect(await expenseRows(org)).toHaveLength(1);
+    });
+
+    it("A-2 an insert that names the keyed expense gets the same review", async () => {
+      const org = await newOrg();
+      const e1 = await seedExpense(db(), org);
+      const res = await apply(
+        org,
+        insertFailing(bigger(await makeDoc(org)), e1.id),
+        resolveNew,
+      );
+      expect(res.decision).toMatchObject({
+        candidates: [{ type: "expense", id: e1.id }],
+        differences: [
+          { field: "amount", ours: "124.00", theirs: "150.00" },
+          { field: "vat", ours: "24.00", theirs: "30.00" },
+        ],
+      });
+      expect(await expenseRows(org)).toHaveLength(1);
+    });
+
+    it("A-3 a fresh draft has no candidate and no differences", async () => {
+      const org = await newOrg();
+      const res = await apply(
+        org,
+        insertFailing(await makeDoc(org)),
+        resolveNew,
+      );
+      expect(res.decision).toMatchObject({
+        candidates: [],
+        differences: [],
+      });
+      expect(await expenseRows(org)).toHaveLength(0);
+    });
+
+    it("A-4 an expense of another organisation is no candidate and is not read", async () => {
+      const org = await newOrg();
+      const other = await newOrg();
+      const foreign = await seedExpense(db(), other);
+      const res = await apply(
+        org,
+        insertFailing(bigger(await makeDoc(org)), foreign.id),
+        resolveNew,
+      );
+      expect(res.decision).toMatchObject({ candidates: [], differences: [] });
+      expect(await expenseRows(other)).toHaveLength(1);
+    });
+
+    it("A-5 a waiting record names itself and has no differences", async () => {
+      const org = await newOrg();
+      const w = await seedWaiting(org);
+      const res = await apply(org, insertFailing(bigger(await makeDoc(org))), {
+        resolve: { kind: "link", target: { type: "source", id: w.id } },
+      });
+      expect(res.decision).toMatchObject({
+        candidates: [{ type: "source", id: w.id }],
+        differences: [],
+      });
+      expect(await expenseRows(org)).toHaveLength(0);
+    });
+  });
+
   it("a resolve link skips the replay", async () => {
     const org = await newOrg();
     const K = key();

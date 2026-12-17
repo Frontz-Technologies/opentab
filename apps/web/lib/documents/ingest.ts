@@ -17,6 +17,7 @@ import { claimDraftAndLink, inOneTransaction, linkAndFill } from "./claim";
 import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
+  type DraftPlan,
   findDraftForRow,
   hasLinkedRecord,
   isDraftFor,
@@ -204,6 +205,13 @@ async function draftFromRecord(
 }
 
 export interface IngestOptions {
+  /**
+   * Prepares the expense of an unmatched purchase record before it is
+   * written, instead of the default one-item draft: it runs only when a draft
+   * is needed, may throw `BuildError`, and returns null when a person must
+   * decide. It must be safe to run twice for one row.
+   */
+  prepare?: (row: InboundDocument) => Promise<DraftPlan | null>;
   /**
    * Creates the expense for an unmatched received record, instead of the
    * default one-item draft. It must be safe to run twice for one row. It may

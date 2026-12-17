@@ -86,3 +86,10 @@ export interface Candidate {
   target: Target;
   identity: DocumentIdentity;
 }
+
+/** A write the hook could not finish; the engine rolls the transaction back. */
+export type WriteFailure = {
+  failed: "lost" | "amount_differs";
+  /** The expense a replayed key found, when the failure is about it. */
+  expenseId?: string;
+};

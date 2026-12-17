@@ -388,3 +388,59 @@ describe("decide", () => {
     });
   });
 });
+
+describe("decide: closest UID sibling (N1)", () => {
+  const arriving = (amount: string | null) =>
+    idn({ sourceUid: "U", amount, sourceMark: null });
+  const sibling = (id: string, o: Partial<DocumentIdentity>) =>
+    exp(id, { sourceUid: "U", ...o });
+
+  it("N1-1 the smaller amount delta wins over the older one", () => {
+    const d = decide(arriving("125.00"), {
+      booked: [
+        sibling("e1", { amount: "100.00" }),
+        sibling("e2", { amount: "130.00" }),
+      ],
+      pool: [],
+    });
+    expect(d).toMatchObject({
+      kind: "review",
+      reason: "source_differs",
+      candidates: [{ type: "expense", id: "e2" }],
+      differences: [{ field: "amount", ours: "130.00", theirs: "125.00" }],
+    });
+  });
+
+  it("N1-2 equal deltas: the oldest wins", () => {
+    const d = decide(arriving("125.00"), {
+      booked: [
+        sibling("e1", { amount: "100.00" }),
+        sibling("e2", { amount: "150.00" }),
+      ],
+      pool: [],
+    });
+    expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e1" }] });
+  });
+
+  it("N1-3 fewer differences win before the delta", () => {
+    const d = decide(arriving("125.00"), {
+      booked: [
+        sibling("e1", { amount: "124.00", bookedVat: "30.00" }),
+        sibling("e2", { amount: "165.00" }),
+      ],
+      pool: [],
+    });
+    expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e2" }] });
+  });
+
+  it("N1-4 an unreadable amount: no amount difference, the oldest wins", () => {
+    const d = decide(arriving(null), {
+      booked: [
+        sibling("e1", { amount: "100.00", bookedVat: "30.00" }),
+        sibling("e2", { amount: "130.00", bookedVat: "30.00" }),
+      ],
+      pool: [],
+    });
+    expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e1" }] });
+  });
+});
