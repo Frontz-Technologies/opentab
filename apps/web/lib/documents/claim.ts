@@ -27,6 +27,7 @@ import {
   draftKeyFor,
   draftOptionsFor,
   findDraftForRow,
+  hasLinkedRecord,
   isDraftFor,
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
@@ -225,7 +226,12 @@ export async function claimDraftAndLink(
   };
   const fill = (id: string) =>
     fillAndLink(tx, orgId, row, id, method, basis, options.afterLink);
-  const keyed = left && isDraftFor(left, basis) ? left : null;
+  const keyed =
+    left &&
+    isDraftFor(left, basis) &&
+    !(await hasLinkedRecord(tx, orgId, left.id))
+      ? left
+      : null;
   const expenseId =
     keyed?.id ??
     (

@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import {
+  expenses,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
 import { draftKeyFor } from "@/lib/documents";
 import { seedOrg, seedExpense } from "./helpers/documents-fixtures";
 
@@ -269,7 +273,10 @@ describe("the migration that rekeys expenses of inbound records", () => {
       .where(eq(expenses.id, newer.expenseId));
     await db
       .update(inboundDocuments)
-      .set({ status: 2, matchedExpenseId: newer.expenseId })
+      .set({
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: newer.expenseId,
+      })
       .where(eq(inboundDocuments.id, newer.row.id));
 
     await runRekey(db);

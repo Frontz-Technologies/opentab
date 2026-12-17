@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { expenses, organisations } from "@opentab/db/schema";
+import { expenses, inboundDocuments, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   prepareDraftExpense,
@@ -119,6 +119,28 @@ export async function findDraftForRow(
       ),
     );
   return found ?? null;
+}
+
+/**
+ * Whether any source record is linked to this expense, so it is not a draft a
+ * crashed try left behind but the one another record of the UID booked.
+ */
+export async function hasLinkedRecord(
+  exec: Pick<typeof db, "select">,
+  orgId: string,
+  expenseId: string,
+): Promise<boolean> {
+  const [found] = await exec
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.matchedExpenseId, expenseId),
+      ),
+    )
+    .limit(1);
+  return found !== undefined;
 }
 
 /** What a provider prepares for an inbound record; nothing is written yet. */

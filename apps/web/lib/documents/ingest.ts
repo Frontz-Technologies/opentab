@@ -18,6 +18,7 @@ import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
+  hasLinkedRecord,
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
@@ -55,21 +56,6 @@ async function findExisting(orgId: string, record: SourceRecord) {
       ),
     );
   return row;
-}
-
-/** Whether a source record is already linked to this expense: then it is not a leftover of a crashed try. */
-async function isLinked(orgId: string, expense: { id: string }) {
-  const [found] = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, expense.id),
-      ),
-    )
-    .limit(1);
-  return found !== undefined;
 }
 
 async function storeFile(orgId: string, record: SourceRecord) {
@@ -221,6 +207,8 @@ export interface IngestOptions {
    * Creates the expense for an unmatched received record, instead of the
    * default one-item draft. It must be safe to run twice for one row. It may
    * flag the row instead of drafting it and return the flag ids.
+   * `replayed: true`: linked to the expense another record of the same UID
+   * booked; reported as `linked`.
    */
   build?: (
     row: InboundDocument,
@@ -412,18 +400,17 @@ export async function settleStoredRow(
   const { afterLink } = options;
   const { fill, slot } = prepareSlot(afterLink, row);
 
-  // A draft an earlier try of this row left under its key, whose link failed:
-  // link it, so the row is not matched against (and flagged as a copy of) its
-  // own draft. Only when no record is linked to it yet (else it belongs to
-  // another record of the document and the match below links it) and it is
-  // the expense this row would make: a draft of a row that was not read yet has
-  // another total. Like a normal link, it fills or flags the VAT before
-  // adopting: a draft edited to another VAT keeps it, and a person decides.
+  // A draft an earlier try of this row left under its key (its link failed):
+  // link it, so the row is not flagged as a copy of its own draft. Skipped
+  // when a record is already linked to it (a UID sibling booked it; the match
+  // or the key replay links this row) or when its total is not what this row
+  // books now. The VAT is filled or flagged as in any link: a draft edited to
+  // another VAT keeps it, and a person decides.
   const earlier = await findDraftForRow(db, orgId, row);
   if (
     earlier &&
     isDraftFor(earlier, row) &&
-    !(await isLinked(orgId, earlier))
+    !(await hasLinkedRecord(db, orgId, earlier.id))
   ) {
     const linked = await linkAndFill(
       orgId,

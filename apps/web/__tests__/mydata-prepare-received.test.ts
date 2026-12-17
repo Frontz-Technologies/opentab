@@ -39,6 +39,7 @@ const { prepareReceived, buildReceivedExpense, payloadAsInvoice } =
   await import(`${base}/received-builder`);
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { ingestSourceRecord, draftKeyFor } = await import("@/lib/documents");
+const { claimDraftAndLink } = await import("@/lib/documents/claim");
 
 describe("prepareReceived and buildReceivedExpense", () => {
   let teardown: () => Promise<void>;
@@ -177,6 +178,34 @@ describe("prepareReceived and buildReceivedExpense", () => {
     if (!("expenseId" in a) || !("expenseId" in b)) throw new Error("no link");
     expect(b.expenseId).not.toBe(a.expenseId);
     expect(b).not.toHaveProperty("replayed");
+  });
+
+  it("flags a second record of one UID in another currency", async () => {
+    const first = await park("500000000000018", {}, "UID-CUR");
+    const second = await park("500000000000019", {}, "UID-CUR");
+    const a = await buildReceivedExpense(orgId, first, parsed(first));
+    const other = { ...second, currency: "USD" };
+    const b = await buildReceivedExpense(orgId, other, parsed(second));
+    if (!("expenseId" in a)) throw new Error("no link");
+    expect("flagIds" in b && b.flagIds).toHaveLength(1);
+    const [stored] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, second.id));
+    expect(stored.matchedExpenseId).toBeNull();
+  });
+
+  it("books its own expense when a person says a UID sibling is no duplicate", async () => {
+    const first = await park("500000000000020", {}, "UID-OWN");
+    const second = await park("500000000000021", {}, "UID-OWN");
+    const a = await buildReceivedExpense(orgId, first, parsed(first));
+    if (!("expenseId" in a)) throw new Error("no link");
+    const plan = await prepareReceived(orgId, second, parsed(second));
+    const expenseId = await dbHolder.current.transaction((tx) =>
+      claimDraftAndLink(tx as never, orgId, second, plan!.prepared, "new"),
+    );
+    expect(expenseId).toBeTruthy();
+    expect(expenseId).not.toBe(a.expenseId);
   });
 
   it("links a second record of one UID with the same amount", async () => {

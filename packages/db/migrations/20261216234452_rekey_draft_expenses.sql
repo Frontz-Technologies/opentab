@@ -10,7 +10,7 @@
 -- and recurring expenses match neither old shape and stay.
 WITH "keys" AS (
   SELECT
-    e."id", e."org_id", e."created_at", coalesce(i."matched_expense_id" = e."id", false) AS "is_matched",
+    e."id", e."org_id", e."created_at", EXISTS (SELECT 1 FROM "inbound_document" m WHERE m."org_id" = e."org_id" AND m."matched_expense_id" = e."id") AS "is_matched",
     'src:' || i."source" || ':' || substr(encode(sha256(convert_to(coalesce(nullif(i."source_uid", ''), nullif(i."external_ref", '')), 'UTF8')), 'hex'), 1, 32) AS "new_key"
   FROM "expense" e
   JOIN "inbound_document" i

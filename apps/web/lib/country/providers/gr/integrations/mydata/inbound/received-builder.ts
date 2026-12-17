@@ -230,9 +230,9 @@ export async function prepareReceived(
  * Creates the expense for a received document and links the source row to it.
  * The caller has already decided that this record may be drafted (a supported
  * currency with a rate, no open flag). If another record of the same UID
- * booked the expense, it is linked instead and the result has `replayed: true`;
- * when its total or VAT differs, an amount-mismatch flag is raised and nothing
- * is linked.
+ * booked the expense, it is linked instead (`replayed: true`). When its total,
+ * currency or VAT differs, it flags the row and links nothing. A row no longer
+ * unmatched throws `link_failed`.
  */
 export async function buildReceivedExpense(
   orgId: string,
@@ -270,8 +270,8 @@ export async function buildReceivedExpense(
           currency: plan.prepared.currencyCode,
         }) && Number(booked.taxAmount) === Number(taxAmount);
       if (!agrees) {
-        // Only an unmatched row is flagged: one a person ignored or another
-        // path linked meanwhile is left alone.
+        // Flag only a row that is still unmatched; one a person ignored or
+        // another path linked meanwhile fails with `link_failed`.
         if (
           !(await lockInboundRow(tx, orgId, row.id, {
             status: INBOUND_DOCUMENT_STATUS.UNMATCHED,

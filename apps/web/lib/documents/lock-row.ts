@@ -11,7 +11,7 @@ export async function lockInboundRow(
   tx: Tx,
   orgId: string,
   rowId: string,
-  only: { status?: number } = {},
+  where: { status?: number } = {},
 ): Promise<boolean> {
   const rows = await tx
     .select({ id: inboundDocuments.id })
@@ -20,9 +20,9 @@ export async function lockInboundRow(
       and(
         eq(inboundDocuments.id, rowId),
         eq(inboundDocuments.orgId, orgId),
-        only.status === undefined
+        where.status === undefined
           ? undefined
-          : eq(inboundDocuments.status, only.status),
+          : eq(inboundDocuments.status, where.status),
       ),
     )
     .for("update");
