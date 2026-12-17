@@ -31,6 +31,8 @@ export interface DocumentIdentity {
   bookedVat: string | null;
   sourceUid?: string | null;
   sourceMark?: string | null;
+  /** A cancelled invoice or credit note: a candidate that never links. */
+  cancelled?: boolean;
   /** Set on a stored record that needs a person: it only ever gives review. */
   reviewReason?: string | null;
   /** The stored row this identity came from, so a row is not its own candidate. */

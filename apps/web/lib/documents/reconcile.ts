@@ -3,6 +3,7 @@ import {
   asc,
   eq,
   gte,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -25,6 +26,7 @@ import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
+import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
 import { windowOf } from "./sql-window";
 import { taxIdSql } from "./tax-id-sql";
@@ -112,7 +114,11 @@ async function loadWaiting(
   }));
 }
 
-/** Other records with the same UID or MARK that already are a booked expense. */
+/**
+ * Other records with the same UID or MARK that already are a booked expense
+ * (a purchase), invoice or credit note (a sale): the target follows the
+ * arriving document, so a purchase never gets an invoice nor a sale an expense.
+ */
 async function loadBooked(
   orgId: string,
   id: DocumentIdentity,
@@ -122,28 +128,41 @@ async function loadBooked(
     id.sourceMark ? eq(inboundDocuments.externalRef, id.sourceMark) : undefined,
   ].filter((c) => c !== undefined);
   if (same.length === 0) return [];
+  const type =
+    id.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
+      ? "expense"
+      : id.docType === "credit_note"
+        ? "credit_note"
+        : "invoice";
+  const column = {
+    expense: inboundDocuments.matchedExpenseId,
+    invoice: inboundDocuments.matchedInvoiceId,
+    credit_note: inboundDocuments.matchedCreditNoteId,
+  }[type];
   const rows = await db
     .select()
     .from(inboundDocuments)
     .where(
       and(
         eq(inboundDocuments.orgId, orgId),
-        sql`${inboundDocuments.matchedExpenseId} is not null`,
+        eq(inboundDocuments.direction, id.direction),
+        isNotNull(column),
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
-  return rows.flatMap((r) =>
-    r.matchedExpenseId
-      ? [
-          {
-            target: { type: "expense" as const, id: r.matchedExpenseId },
-            identity: identityOfRow(r),
-          },
-        ]
-      : [],
-  );
+  return rows.flatMap((r) => {
+    const targetId =
+      type === "expense"
+        ? r.matchedExpenseId
+        : type === "invoice"
+          ? r.matchedInvoiceId
+          : r.matchedCreditNoteId;
+    return targetId
+      ? [{ target: { type, id: targetId }, identity: identityOfRow(r) }]
+      : [];
+  });
 }
 
 /**
@@ -176,17 +195,15 @@ async function loadFillable(
 /**
  * Decides what an arriving document is: the same as one OpenTab holds (link),
  * unclear (review, with the differences), or new. Read-only: it takes no lock
- * and never submits anything; the caller writes. A sale is not decided here
- * yet and is always `new`. Every query is scoped to `orgId`.
+ * and never submits anything; the caller writes. A sale is decided against
+ * the org's invoices or credit notes, never expenses. Every query is scoped to
+ * `orgId`.
  */
 export async function reconcileDocument(
   orgId: string,
   identity: DocumentIdentity,
   options: ReconcileOptions = {},
 ): Promise<Decision> {
-  if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
-    return { kind: "new" };
-  }
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -197,15 +214,22 @@ export async function reconcileDocument(
     ...identity,
     partyTaxId: normalizeTaxId(identity.partyTaxId, countryCode),
   };
+  const pending = (options.pending ?? []).map((p, index) => ({
+    target: { type: "pending" as const, index },
+    identity: p,
+  }));
+  if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
+    const [sales, booked] = await Promise.all([
+      loadSaleCandidates(orgId, identity, countryCode),
+      loadBooked(orgId, identity),
+    ]);
+    return decide(identity, { booked, pool: [...sales, ...pending] });
+  }
   const [rows, waiting, booked] = await Promise.all([
     loadExpenses(orgId, identity, countryCode),
     loadWaiting(orgId, identity),
     loadBooked(orgId, identity),
   ]);
-  const pending = (options.pending ?? []).map((p, index) => ({
-    target: { type: "pending" as const, index },
-    identity: p,
-  }));
   const pool: Candidate[] = [
     ...rows.map((e) => ({
       target: { type: "expense" as const, id: e.id },
