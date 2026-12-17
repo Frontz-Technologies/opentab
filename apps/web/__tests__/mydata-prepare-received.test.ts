@@ -82,14 +82,12 @@ describe("prepareReceived through the documents engine", () => {
   async function book(
     row: InboundDocument,
     afterLink?: (...args: never[]) => Promise<void>,
-  ): Promise<
-    { expenseId: string; replayed?: true } | { flagIds: string[] } | null
-  > {
+  ): Promise<{ expenseId: string; replayed?: true } | { flagIds: string[] }> {
     const out = await resumeSourceRecord(orgId, row.id, {
       prepare,
       afterLink: afterLink as never,
     });
-    if (!out) return null;
+    if (!out) throw new Error("row is no longer unmatched");
     if (out.kind === "created") return { expenseId: out.expenseId };
     if (out.kind === "linked" && out.expenseId) {
       return { expenseId: out.expenseId, replayed: true };
@@ -187,7 +185,7 @@ describe("prepareReceived through the documents engine", () => {
       .update(inboundDocuments)
       .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
       .where(eq(inboundDocuments.id, second.id));
-    expect(await book(second)).toBeNull();
+    expect(await resumeSourceRecord(orgId, second.id, { prepare })).toBeNull();
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -228,7 +226,7 @@ describe("prepareReceived through the documents engine", () => {
     const first = await park("500000000000020", { type: "5.1" }, "UID-OWN-A");
     const second = await park("500000000000021", { type: "5.1" }, "UID-OWN-A");
     const a = await book(first);
-    if (!a || !("expenseId" in a)) throw new Error("no link");
+    if (!("expenseId" in a)) throw new Error("no link");
     const flagId = await createFlag(
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
