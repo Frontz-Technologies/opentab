@@ -74,8 +74,9 @@ function sourceDiffers(
 }
 
 /**
- * What a new read changes on a stored row, or null when nothing. `settle` is
- * true when the amount or the review reason changed on an unlinked row.
+ * What a new read changes on a stored row, or null when nothing. The review
+ * reason is stored on every row; `settle` is true when the amount or the
+ * review reason changed on an unlinked row.
  */
 function changesOf(
   row: InboundDocument,
@@ -89,7 +90,8 @@ function changesOf(
     (!sameMoney(row.amount, record.amount) || row.reviewReason !== reason);
   const identity = storedIdentityOf(record, orgCountry);
   const sourceChanged = sourceDiffers(row, record, identity);
-  if (!settle && !sourceChanged) return null;
+  const reasonChanged = row.reviewReason !== reason;
+  if (!settle && !sourceChanged && !reasonChanged) return null;
   return {
     settle,
     set: {
@@ -97,7 +99,8 @@ function changesOf(
       selfAssessedVat: record.selfAssessedVat ?? null,
       bookedVat: record.bookedVat ?? null,
       ...identity,
-      ...(unlinked ? { amount: record.amount, reviewReason: reason } : {}),
+      reviewReason: reason,
+      ...(unlinked ? { amount: record.amount } : {}),
     },
   };
 }
@@ -106,9 +109,9 @@ function changesOf(
  * A myDATA record read again: the stored row takes the figures of the new
  * read, so rows stored by an older reader heal on the next sync. The row is
  * locked and written once, and only when a figure changed. The source columns
- * are always refreshed; the amount and the review reason only while no
+ * and the review reason are always refreshed; the amount only while no
  * document is linked (a link was decided on the old figures and stays). When
- * those two change, the open flags the sync raised are deleted and the row is
+ * the amount or the reason changes on an unlinked row, the open flags the sync raised are deleted and the row is
  * settled again, review gate first. An ignored row is left alone. Never
  * touches an expense. Returns the outcome of the new settle, or null when
  * the row was not settled again. The caller holds the organisation's lock.
