@@ -274,7 +274,7 @@ async function flagRefusal(
   decision: Review,
   plan: DraftPlan | null,
 ): Promise<IngestOutcome> {
-  // The same rule as for a decided review: one card for the same facts.
+  const flag = reviewFlagOf(decision, row);
   if (flag) {
     const id = await createFlag(orgId, flag.kind, flag.target, {
       ...docOf(row),
