@@ -2,8 +2,11 @@ import {
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_STATUS,
+  inboundDocuments,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
@@ -312,9 +315,21 @@ function outcomeOf(
 
 async function settleLocked(
   orgId: string,
-  row: InboundDocument,
+  given: InboundDocument,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
+  // The row is read again in the turn: one settled meanwhile is not settled twice.
+  const [row] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, given.id),
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    );
+  if (!row) return { kind: "duplicate", inboundDocumentId: given.id };
   if (row.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
     throw new Error("Only a purchase becomes an expense");
   }

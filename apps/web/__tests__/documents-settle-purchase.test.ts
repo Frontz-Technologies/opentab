@@ -817,8 +817,17 @@ describe("settlePurchase", () => {
     const b = await storedRow(db(), org, { sourceUid: u });
     const outs = await Promise.all([settle(org, a), settle(org, b)]);
     // The first turn also links the second record (a waiting copy of the UID).
-    expect(outs.map((o) => o.kind)).toEqual(["created", "unmatched"]);
+    expect(outs.map((o) => o.kind)).toEqual(["created", "duplicate"]);
     expect(await counts(org)).toMatchObject({ expenses: 1, matched: 2 });
+  });
+
+  it("S-23b a stale snapshot of a settled row writes nothing and raises no card", async () => {
+    const org = await newOrg();
+    const r = await storedRow(db(), org, { sourceUid: uid() });
+    expect((await settle(org, r)).kind).toBe("created");
+    const again = await settle(org, { ...r, documentNumber: "" });
+    expect(again.kind).toBe("duplicate");
+    expect(await counts(org)).toMatchObject({ expenses: 1, flags: [] });
   });
 
   it("S-24 another organisation's expense is never a candidate", async () => {
