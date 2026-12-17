@@ -16,38 +16,15 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import {
-  insertDraftExpense,
-  lockExpense,
-  type PreparedDraftExpense,
-} from "@/lib/expenses";
+import { insertDraftExpense, lockExpense } from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
-import {
-  draftKeyFor,
-  draftOptionsFor,
-  findDraftForRow,
-  hasLinkedRecord,
-  isDraftFor,
-  type DraftPlan,
-} from "./draft-expense";
+import { draftOptionsFor, isDraftFor, type DraftPlan } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
 import type { WriteFailure } from "./reconcile-types";
 import { signedAmount } from "./signed-amount";
-
-/** Thrown when a reusable draft no longer agrees with the record. */
-export class KeyedDraftMismatchError extends Error {
-  readonly expenseId: string;
-  constructor(expenseId: string) {
-    super(
-      "The draft made for this record has a different total, currency or VAT",
-    );
-    this.name = "KeyedDraftMismatchError";
-    this.expenseId = expenseId;
-  }
-}
 
 /** Subquery: an open flag of this org on the outer `inbound_document` row. */
 export const openFlagOn = (orgId: string) =>
@@ -70,11 +47,6 @@ export interface ClaimOptions {
    * reading has been saved since: the caller worked from a stale row.
    */
   wasUnread?: boolean;
-}
-
-/** A fresh draft would book different VAT; the caller flags it after rollback. */
-export interface FreshOutcome {
-  freshMismatch?: boolean;
 }
 
 /**
@@ -264,76 +236,4 @@ export async function insertKeyedDraft(
   if (created) await plan.afterInsert?.(tx, expense);
   else onReuse?.();
   return expense.id;
-}
-
-/** Roll back on a lost claim or disagreement; only disagreements are flagged. */
-export async function linkAndFill(
-  orgId: string,
-  row: InboundDocument,
-  expenseId: string,
-  method: string,
-  options: Parameters<typeof claimAndFill>[5] = {},
-): Promise<LinkAndFillResult> {
-  let result: LinkAndFillResult = "lost";
-  await inOneTransaction(async (tx) => {
-    result = await claimAndFill(tx, orgId, row, expenseId, method, options);
-    return result === "linked" ? true : null;
-  });
-  return result;
-}
-
-/**
- * Claims the row, makes its draft expense and links the two, in `tx`, so a
- * failure at any step leaves no draft behind. Returns the expense id, or null.
- *
- * A keyed or fresh draft goes through the same locked check and fill as a match.
- */
-export async function claimDraftAndLink(
-  tx: Tx,
-  orgId: string,
-  row: InboundDocument,
-  prepared: PreparedDraftExpense,
-  method: string,
-  options: ClaimOptions & { afterLink?: AfterLink } = {},
-  outcome: FreshOutcome = {},
-): Promise<string | null> {
-  // Only a purchase among the transmitted records may become an expense; a
-  // sale would be booked as one.
-  if (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
-    !isTransmittedPurchase(row)
-  ) {
-    throw new Error("A transmitted sale cannot become an expense");
-  }
-  if (!(await claimRow(tx, orgId, row.id, options))) return null;
-  const left = await findDraftForRow(tx, orgId, row);
-  const basis = {
-    amount: prepared.totals.total,
-    currency: prepared.currencyCode,
-  };
-  const fill = (id: string) =>
-    fillAndLink(tx, orgId, row, id, method, basis, options.afterLink);
-  const keyed =
-    left &&
-    isDraftFor(left, basis) &&
-    !(await hasLinkedRecord(tx, orgId, left.id))
-      ? left
-      : null;
-  const expenseId =
-    keyed?.id ??
-    (
-      await insertDraftExpense(
-        tx,
-        orgId,
-        prepared,
-        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row)),
-      )
-    ).expense.id;
-  const linked = await fill(expenseId);
-  if (linked === "amount_differs") {
-    if (keyed) throw new KeyedDraftMismatchError(keyed.id);
-    outcome.freshMismatch = true;
-    return null;
-  }
-  return linked === "linked" ? expenseId : null;
 }

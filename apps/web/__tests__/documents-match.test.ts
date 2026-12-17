@@ -37,7 +37,9 @@ import {
   ingestSourceRecord,
   normalizeDocumentNumber,
   normalizeTaxId,
+  reconcileDocument,
 } from "@/lib/documents";
+import { identityOfRow } from "@/lib/documents/identity";
 
 describe("normalizeDocumentNumber", () => {
   it.each([
@@ -93,7 +95,7 @@ describe("normalizeTaxId", () => {
   });
 });
 
-describe("findCanonicalMatch", () => {
+describe("stored rows against the books", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
@@ -124,6 +126,19 @@ describe("findCanonicalMatch", () => {
     return row;
   }
 
+  /** What `reconcileDocument` decides for a stored row, from its stored columns only. */
+  async function decisionOf(
+    org: string,
+    rowId: string,
+    options: { fillProposal?: { total: string; taxAmount: string } } = {},
+  ) {
+    const [row] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, rowId));
+    return reconcileDocument(org, identityOfRow(row), options);
+  }
+
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
@@ -143,12 +158,12 @@ describe("findCanonicalMatch", () => {
     });
     const doc = await stored(orgId, { documentNumberNormalized: "TPY12" });
 
-    const result = await findCanonicalMatch(orgId, doc.id);
+    const result = await decisionOf(orgId, doc.id);
 
     expect(result).toEqual({
-      kind: "linked",
+      kind: "link",
       target: { type: "expense", id: expense.id },
-      method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      via: "number_amount",
     });
   });
 
@@ -170,16 +185,16 @@ describe("findCanonicalMatch", () => {
       rawPayloadJson: { number: "ZZ77" },
     });
 
-    expect(await findCanonicalMatch(orgId, viaColumn.id)).toMatchObject({
-      kind: "linked",
+    expect(await decisionOf(orgId, viaColumn.id)).toMatchObject({
+      kind: "link",
       target: { id: expense.id },
     });
-    expect(
-      await findCanonicalMatch(orgId, viaPayloadOnly.id),
-    ).not.toMatchObject({ kind: "linked" });
+    expect(await decisionOf(orgId, viaPayloadOnly.id)).not.toMatchObject({
+      kind: "link",
+    });
   });
 
-  it("returns amount_mismatch when the total differs, without a link", async () => {
+  it("reviews, and never links, when the total differs", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: "MM5",
       contactVatNumber: "222222222",
@@ -190,13 +205,13 @@ describe("findCanonicalMatch", () => {
       amount: "130.00",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
-      kind: "amount_mismatch",
-      target: { type: "expense", id: expense.id },
+    expect(await decisionOf(orgId, doc.id)).toMatchObject({
+      kind: "review",
+      candidates: [{ type: "expense", id: expense.id }],
     });
   });
 
-  it("returns possible_duplicate within 7 days when a number is missing", async () => {
+  it("reviews within 7 days when a number is missing", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "333333333",
@@ -207,13 +222,13 @@ describe("findCanonicalMatch", () => {
       issueDate: "2026-03-17",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
-      kind: "possible_duplicate",
-      target: { type: "expense", id: expense.id },
+    expect(await decisionOf(orgId, doc.id)).toMatchObject({
+      kind: "review",
+      candidates: [{ type: "expense", id: expense.id }],
     });
   });
 
-  it("does not flag a near duplicate in a different currency", async () => {
+  it("does not review a near duplicate in a different currency", async () => {
     await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "313131313",
@@ -226,10 +241,10 @@ describe("findCanonicalMatch", () => {
       currency: "EUR",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({ kind: "none" });
+    expect(await decisionOf(orgId, doc.id)).toMatchObject({ kind: "new" });
   });
 
-  it("returns none 8 days apart", async () => {
+  it("decides new 8 days apart", async () => {
     await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "444444444",
@@ -240,7 +255,7 @@ describe("findCanonicalMatch", () => {
       issueDate: "2026-03-18",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({ kind: "none" });
+    expect(await decisionOf(orgId, doc.id)).toEqual({ kind: "new" });
   });
 
   it("does not treat a foreign-prefixed tax ID as the bare domestic number", async () => {
@@ -257,9 +272,9 @@ describe("findCanonicalMatch", () => {
       documentNumberNormalized: "FX1",
     });
 
-    expect(await findCanonicalMatch(orgId, bare.id)).toEqual({ kind: "none" });
-    expect(await findCanonicalMatch(orgId, foreign.id)).toMatchObject({
-      kind: "linked",
+    expect(await decisionOf(orgId, bare.id)).toEqual({ kind: "new" });
+    expect(await decisionOf(orgId, foreign.id)).toMatchObject({
+      kind: "link",
     });
   });
 
@@ -273,10 +288,14 @@ describe("findCanonicalMatch", () => {
         counterpartyTaxId: taxId,
         documentNumberNormalized: "PR1",
       });
-      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
-        kind: "linked",
+      expect(await decisionOf(orgId, doc.id)).toMatchObject({
+        kind: "link",
         target: { id: expense.id },
       });
+      // A waiting record is a candidate for the next one: keep one at a time.
+      await dbHolder.current
+        .delete(inboundDocuments)
+        .where(eq(inboundDocuments.id, doc.id));
     }
   });
 
@@ -299,12 +318,10 @@ describe("findCanonicalMatch", () => {
       documentNumberNormalized: "NC1",
     });
 
-    expect(await findCanonicalMatch(orgNoCountry, same.id)).toMatchObject({
-      kind: "linked",
+    expect(await decisionOf(orgNoCountry, same.id)).toMatchObject({
+      kind: "link",
     });
-    expect(await findCanonicalMatch(orgNoCountry, bare.id)).toEqual({
-      kind: "none",
-    });
+    expect(await decisionOf(orgNoCountry, bare.id)).toEqual({ kind: "new" });
   });
 
   it("never matches another org's expense", async () => {
@@ -317,7 +334,7 @@ describe("findCanonicalMatch", () => {
       documentNumberNormalized: "OO1",
     });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({ kind: "none" });
+    expect(await decisionOf(orgId, doc.id)).toEqual({ kind: "new" });
   });
 
   it("links a transmitted record to an invoice by MARK", async () => {
@@ -368,10 +385,10 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000001"));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
-        kind: "linked",
+      expect(await decisionOf(orgId, doc.id)).toEqual({
+        kind: "link",
         target: { type: "expense", id: expense.id },
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+        via: "number_amount",
       });
     });
 
@@ -383,9 +400,7 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000002"));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
-        kind: "none",
-      });
+      expect(await decisionOf(orgId, doc.id)).toEqual({ kind: "new" });
     });
 
     it("raises no mismatch for a different total 11 months apart", async () => {
@@ -396,9 +411,7 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000003", { amount: "99.00" }));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
-        kind: "none",
-      });
+      expect(await decisionOf(orgId, doc.id)).toEqual({ kind: "new" });
     });
 
     it("still raises a mismatch for a different total inside the window", async () => {
@@ -409,9 +422,9 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000004", { amount: "99.00" }));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
-        kind: "amount_mismatch",
-        target: { type: "expense", id: expense.id },
+      expect(await decisionOf(orgId, doc.id)).toMatchObject({
+        kind: "review",
+        candidates: [{ type: "expense", id: expense.id }],
       });
     });
 
@@ -421,16 +434,20 @@ describe("findCanonicalMatch", () => {
         contactVatNumber: "600000005",
         expenseDate: "2026-01-20",
       });
-      await seedExpense(dbHolder.current, orgId, {
+      const newer = await seedExpense(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000005",
         expenseDate: "2026-03-08",
       });
       const doc = await stored(orgId, stub("600000005"));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
-        kind: "possible_duplicate",
-        target: { type: "expense", id: older.id },
+      expect(await decisionOf(orgId, doc.id)).toMatchObject({
+        kind: "review",
+        reason: "several",
+        candidates: expect.arrayContaining([
+          { type: "expense", id: older.id },
+          { type: "expense", id: newer.id },
+        ]),
       });
     });
 
@@ -465,10 +482,10 @@ describe("findCanonicalMatch", () => {
         }),
       );
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
-        kind: "linked",
+      expect(await decisionOf(orgId, doc.id)).toEqual({
+        kind: "link",
         target: { type: "expense", id: farther.id },
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+        via: "number_amount",
       });
     });
 
@@ -516,13 +533,13 @@ describe("findCanonicalMatch", () => {
       // candidate's 125.00: the bridge is refused, and the farther candidate,
       // whose booked VAT already agrees, wins.
       expect(
-        await findCanonicalMatch(orgId, doc.id, {
+        await decisionOf(orgId, doc.id, {
           fillProposal: { total: "124.00", taxAmount: "24.00" },
         }),
       ).toEqual({
-        kind: "linked",
+        kind: "link",
         target: { type: "expense", id: farther.id },
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+        via: "number_amount",
       });
     });
 
@@ -566,13 +583,13 @@ describe("findCanonicalMatch", () => {
       );
 
       expect(
-        await findCanonicalMatch(orgId, doc.id, {
+        await decisionOf(orgId, doc.id, {
           fillProposal: { total: "124.00", taxAmount: "24.00" },
         }),
       ).toEqual({
-        kind: "linked",
+        kind: "link",
         target: { type: "expense", id: fillable.id },
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+        via: "number_amount",
       });
     });
 
@@ -617,13 +634,13 @@ describe("findCanonicalMatch", () => {
 
       // The proposal totals €124 but would write €23, not the record's €24.
       expect(
-        await findCanonicalMatch(orgId, doc.id, {
+        await decisionOf(orgId, doc.id, {
           fillProposal: { total: "124.00", taxAmount: "23.00" },
         }),
       ).toEqual({
-        kind: "linked",
+        kind: "link",
         target: { type: "expense", id: farther.id },
-        method: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+        via: "number_amount",
       });
     });
 
@@ -635,9 +652,9 @@ describe("findCanonicalMatch", () => {
       });
       const doc = await stored(orgId, stub("600000006", { issueDate: null }));
 
-      expect(await findCanonicalMatch(orgId, doc.id)).toMatchObject({
-        kind: "possible_duplicate",
-        target: { type: "expense", id: expense.id },
+      expect(await decisionOf(orgId, doc.id)).toMatchObject({
+        kind: "review",
+        candidates: [{ type: "expense", id: expense.id }],
       });
     });
   });

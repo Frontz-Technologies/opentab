@@ -192,9 +192,6 @@ describe("reconcileDocument", () => {
       via: "number_amount",
     });
     expect(
-      await reconcileDocument(org, arriving(), { includeWaiting: false }),
-    ).toEqual({ kind: "new" });
-    expect(
       await reconcileDocument(org, {
         ...identityOfRow(waiting),
         rowId: waiting.id,

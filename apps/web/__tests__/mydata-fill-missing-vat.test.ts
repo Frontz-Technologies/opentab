@@ -59,7 +59,7 @@ import {
 } from "@/lib/documents";
 import type { Tx } from "@/lib/documents/link";
 import type { InboundDocument } from "@opentab/db/schema";
-import { linkAndFill } from "@/lib/documents/claim";
+import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
@@ -343,7 +343,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     expect(items.map((i) => i.taxRate)).toEqual(["24.00"]);
   });
 
-  it("a link whose fill leaves the VAT different is undone and its flag stays open (linkAndFill)", async () => {
+  it("a link whose fill leaves the VAT different is undone and its flag stays open (claimAndFill)", async () => {
     const orgId = await seedOrg(db(), `fill-${++slug}`);
     await mail(orgId);
     const { expense: mine } = await expense(orgId);
@@ -352,7 +352,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const [flag] = await flagsOf(orgId);
     const row = await taxOfficeRow(orgId);
 
-    const result = await linkAndFill(
+    const result = await claimAndFillInOwnTx(
       orgId,
       row,
       mine.id,

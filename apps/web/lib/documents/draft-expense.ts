@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { expenses, inboundDocuments, organisations } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
+import { organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   prepareDraftExpense,
@@ -86,63 +86,6 @@ export function draftKeyFor(
   return `src:${row.source}:${hash}`;
 }
 
-/** The expense found under a source record's key: what `isDraftFor` compares with the record. */
-export interface KeyedDraft {
-  id: string;
-  total: string;
-  currencyCode: string;
-  taxAmount: string;
-}
-
-/**
- * The expense already under this row's key, if any: a draft a crashed try left
- * unlinked, or the one another record of the same UID booked. Reads on `exec`,
- * so it can run inside the transaction of the link.
- */
-export async function findDraftForRow(
-  exec: Pick<typeof db, "select">,
-  orgId: string,
-  row: Parameters<typeof draftKeyFor>[0],
-): Promise<KeyedDraft | null> {
-  const [found] = await exec
-    .select({
-      id: expenses.id,
-      total: expenses.total,
-      currencyCode: expenses.currencyCode,
-      taxAmount: expenses.taxAmount,
-    })
-    .from(expenses)
-    .where(
-      and(
-        eq(expenses.orgId, orgId),
-        eq(expenses.importIdempotencyKey, draftKeyFor(row)),
-      ),
-    );
-  return found ?? null;
-}
-
-/**
- * Whether any source record is linked to this expense, so it is not a draft a
- * crashed try left behind but the one another record of the UID booked.
- */
-export async function hasLinkedRecord(
-  exec: Pick<typeof db, "select">,
-  orgId: string,
-  expenseId: string,
-): Promise<boolean> {
-  const [found] = await exec
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, expenseId),
-      ),
-    )
-    .limit(1);
-  return found !== undefined;
-}
-
 /** What a provider prepares for an inbound record; nothing is written yet. */
 export interface DraftPlan {
   /** From `prepareDraftExpense` (FX, contact, lines). */
@@ -168,7 +111,7 @@ export const sameMoney = (a: string | null, b: string | null) =>
  * 0.00, or a total typed since, and must not be adopted for a read amount.
  */
 export function isDraftFor(
-  draft: KeyedDraft,
+  draft: { total: string; currencyCode: string },
   row: { amount: string | null; currency: string | null },
 ): boolean {
   return (
