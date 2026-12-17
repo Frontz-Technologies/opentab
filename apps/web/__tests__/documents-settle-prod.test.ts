@@ -278,7 +278,9 @@ describe("settling a stored purchase row, production paths", () => {
     const counts = emptyCounts();
     await completeUnfinished(orgId, cursor(), counts);
     expect(prepareReceived).toHaveBeenCalledTimes(2);
-    expect(counts.failed.map((f) => f.mark)).toEqual([broken]);
+    expect(counts.failed.map((f: { mark: string | null }) => f.mark)).toEqual([
+      broken,
+    ]);
     expect(counts.created).toBe(1);
     const [expense] = await expensesOf(orgId);
     expect(expense.importIdempotencyKey).toBe(
