@@ -157,6 +157,25 @@ export async function findCanonicalMatch(
   return matchRecord(orgId, record, options);
 }
 
+/** The invoice OpenTab sent under this MARK, if any. */
+export async function findSubmittedInvoice(
+  orgId: string,
+  mark: string | null,
+): Promise<string | null> {
+  const [submission] = await db
+    .select({ invoiceId: countryIntegrationSubmissions.invoiceId })
+    .from(countryIntegrationSubmissions)
+    .where(
+      and(
+        eq(countryIntegrationSubmissions.orgId, orgId),
+        eq(countryIntegrationSubmissions.externalId, mark ?? ""),
+        isNotNull(countryIntegrationSubmissions.invoiceId),
+      ),
+    )
+    .limit(1);
+  return submission?.invoiceId ?? null;
+}
+
 async function matchRecord(
   orgId: string,
   record: InboundDocument,
@@ -166,21 +185,11 @@ async function matchRecord(
     fillProposal?: { total: string; taxAmount: string };
   },
 ): Promise<CanonicalMatch> {
-  const [submission] = await db
-    .select({ invoiceId: countryIntegrationSubmissions.invoiceId })
-    .from(countryIntegrationSubmissions)
-    .where(
-      and(
-        eq(countryIntegrationSubmissions.orgId, orgId),
-        eq(countryIntegrationSubmissions.externalId, record.externalRef ?? ""),
-        isNotNull(countryIntegrationSubmissions.invoiceId),
-      ),
-    )
-    .limit(1);
-  if (submission?.invoiceId) {
+  const submitted = await findSubmittedInvoice(orgId, record.externalRef);
+  if (submitted) {
     return {
       kind: "linked",
-      target: { type: "invoice", id: submission.invoiceId },
+      target: { type: "invoice", id: submitted },
       method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
     };
   }

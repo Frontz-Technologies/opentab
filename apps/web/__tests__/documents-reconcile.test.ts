@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import {
+  documentFlags,
+  inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -168,6 +173,17 @@ describe("reconcileDocument", () => {
       .update(inboundDocuments)
       .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
       .where(eq(inboundDocuments.orgId, org));
+    expect(await reconcileDocument(org, arriving())).toEqual({ kind: "new" });
+  });
+
+  it("a waiting record with an open flag is not a candidate", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-waiting-flag");
+    const waiting = await stored(org);
+    await dbHolder.current.insert(documentFlags).values({
+      orgId: org,
+      kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      inboundDocumentId: waiting.id,
+    });
     expect(await reconcileDocument(org, arriving())).toEqual({ kind: "new" });
   });
 
