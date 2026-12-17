@@ -2,9 +2,7 @@ import { MydataInboundError } from "./errors";
 import type { XmlNode } from "./xml-tree";
 
 export type ObjectValue =
-  | string
-  | ObjectValue[]
-  | { [key: string]: ObjectValue };
+  string | ObjectValue[] | { [key: string]: ObjectValue };
 
 /** Namespaces a `RequestedDoc` page may use (AADE spells "Classificaton" so). */
 export const REQUESTED_DOC_NAMESPACES: ReadonlySet<string> = new Set([

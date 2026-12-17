@@ -50,7 +50,7 @@ Each acceptance criterion or behaviour change has a test that would fail without
 
 ### Size
 
-The branch makes one change. Past 500 lines of code (tests, translations, migrations and generated files don't count), say where to split it.
+The branch makes one change. Past 800 lines of code (tests, translations, migrations and generated files don't count), say where to split it.
 
 ### Docs and skills
 

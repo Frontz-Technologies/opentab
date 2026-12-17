@@ -12,6 +12,7 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { connectorSyncStates } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { QueueUnavailableError } from "../lib/jobs/deadline";
 
 // The sync controls: who may use them, what they write, and that none of them
 // can reach the tax authority.
@@ -46,6 +47,7 @@ vi.mock("@/lib/jobs", () => ({
   scheduleMydataSync: m.scheduleMydataSync,
   unscheduleMydataSync: m.unscheduleMydataSync,
   enqueueMydataSync: m.enqueueMydataSync,
+  QueueUnavailableError,
 }));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/client",
@@ -191,6 +193,38 @@ describe("myDATA sync actions", () => {
         .where(eq(connectorSyncStates.orgId, orgId));
       expect(await syncActions.syncNow()).toEqual({ ok: true });
       expect(m.enqueueMydataSync).toHaveBeenCalledWith(orgId, "manual");
+    });
+  });
+
+  describe("job queue unavailable (Redis down)", () => {
+    it("Sync now answers unavailable and does not throw", async () => {
+      await connect();
+      m.enqueueMydataSync.mockRejectedValue(new QueueUnavailableError());
+      expect(await syncActions.syncNow()).toEqual({
+        ok: false,
+        error: "unavailable",
+      });
+    });
+
+    it("Check history again answers unavailable; the reset is kept and safe to repeat", async () => {
+      await connect();
+      m.enqueueMydataSync.mockRejectedValue(new QueueUnavailableError());
+      expect(await syncActions.rescan()).toEqual({
+        ok: false,
+        error: "unavailable",
+      });
+      const cursor = await cursorOf(orgId);
+      expect(cursor.baselineMark).toBe("0");
+      expect(cursor.startDate).toBe("2025-03-01");
+
+      m.enqueueMydataSync.mockResolvedValue(undefined);
+      expect(await syncActions.rescan()).toEqual({ ok: true });
+    });
+
+    it("an error that is not an outage still throws", async () => {
+      await connect();
+      m.enqueueMydataSync.mockRejectedValue(new Error("boom"));
+      await expect(syncActions.syncNow()).rejects.toThrow("boom");
     });
   });
 

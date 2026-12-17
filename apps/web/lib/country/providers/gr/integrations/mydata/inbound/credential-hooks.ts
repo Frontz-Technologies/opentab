@@ -21,8 +21,8 @@ function warn(message: string, orgId: string, err: unknown): void {
  * fixed a bad key) a run is queued at once instead of at the next tick.
  *
  * Never throws and never waits for the queue: Redis or the state table being
- * down must not fail or block a save. The worker's boot reconcile puts a lost
- * scheduler back.
+ * down must not fail or block a save. A scheduler lost this way comes back at
+ * the worker's next 15 minute reconcile, or at its boot.
  */
 export async function onMydataCredentialsSaved(orgId: string): Promise<void> {
   let cleared = 0;
@@ -31,8 +31,8 @@ export async function onMydataCredentialsSaved(orgId: string): Promise<void> {
   } catch (err) {
     warn("could not clear mydata sync error", orgId, err);
   }
-  // Not awaited: with Redis down the queue client can wait for a long time,
-  // and the save must not wait with it.
+  // Not awaited: the save does not wait for the queue. With Redis down this
+  // fails within the queue deadline and the reconcile job heals it later.
   void queueSync(orgId, cleared > 0);
 }
 

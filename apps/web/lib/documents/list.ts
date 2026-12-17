@@ -19,6 +19,7 @@ import {
   type DocumentFilters,
 } from "./list-filters";
 import { effectiveSourceDate, sourceDateSql } from "./source-date";
+import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
 
 const OPENTAB = "opentab";
@@ -316,7 +317,7 @@ export async function documentsForKeys(
           : d.issueDate,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
-      amount: d.amount,
+      amount: signedAmount(d.kind, d.amount),
       currency: d.currency,
       fileName: d.fileName,
       foundIn: [d.source],

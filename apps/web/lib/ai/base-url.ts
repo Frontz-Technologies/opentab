@@ -1,14 +1,10 @@
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";
 
 export type AiBaseUrlRejection =
-  | "invalid"
-  | "scheme"
-  | "credentials"
-  | "private";
+  "invalid" | "scheme" | "credentials" | "private";
 
 export type AiBaseUrlResult =
-  | { ok: true; url: string }
-  | { ok: false; reason: AiBaseUrlRejection };
+  { ok: true; url: string } | { ok: false; reason: AiBaseUrlRejection };
 
 /**
  * Self-hosters can opt in to plain `http:` and private addresses (for a model

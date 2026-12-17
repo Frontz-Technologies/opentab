@@ -15,9 +15,15 @@ import {
   getRegisteredQueues,
   limitDocumentFetchConcurrency,
   limitMydataSyncConcurrency,
+  runAsWorker,
   scheduleMailboxTick,
+  scheduleMydataReconcile,
+  scheduleOutboxDrain,
 } from "./lib/jobs/queues";
+import { SCHEDULER_JOB_IDS } from "./lib/logging";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
+import { processOutboxDrain } from "./lib/jobs/processors/outbox-drain";
+import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
 import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
@@ -31,9 +37,17 @@ import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { assertOutboundConfig } from "./lib/net-safety";
-import { beforeSend } from "./lib/sentry/before-send";
+import * as Sentry from "@sentry/nextjs";
+import { sentryInitOptions } from "./lib/sentry";
 
 const log = createLogger("worker");
+
+// Sentry first, so a crash in the checks below is reported too.
+if (process.env.SENTRY_DSN) Sentry.init(sentryInitOptions("worker"));
+
+// The worker waits for Redis instead of failing fast: queues use the patient
+// connection and have no deadline. Must come before any queue is created.
+runAsWorker();
 
 // Refuse to start on a bad outbound setting, before any job can run.
 for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
@@ -54,7 +68,7 @@ async function registerRepeatables(
         {},
         {
           repeat: { pattern: "0 0 * * *" },
-          jobId: "nightly-backup",
+          jobId: SCHEDULER_JOB_IDS[0],
         },
       );
     } finally {
@@ -77,7 +91,7 @@ async function registerRepeatables(
     { ageHours: 24 },
     {
       repeat: { every: 24 * 60 * 60 * 1000 }, // 24h
-      jobId: "cleanup-temp-files-daily",
+      jobId: SCHEDULER_JOB_IDS[1],
     },
   );
   log.info("registered repeatable cleanup-temp-files (every 24h)");
@@ -90,7 +104,7 @@ async function registerRepeatables(
     {},
     {
       repeat: { pattern: "0 17 * * *", tz: "UTC" }, // 17:00 UTC ≈ 19:00 CET — after ECB ~16:00 CET publish
-      jobId: "fx-prewarm-rates-daily",
+      jobId: SCHEDULER_JOB_IDS[2],
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },
     },
@@ -105,7 +119,7 @@ async function registerRepeatables(
     { olderThanDays: 90 },
     {
       repeat: { pattern: "0 3 * * 0", tz: "UTC" }, // Sundays 03:00 UTC
-      jobId: "fx-prune-cache-weekly",
+      jobId: SCHEDULER_JOB_IDS[3],
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },
     },
@@ -116,6 +130,13 @@ async function registerRepeatables(
   await scheduleMailboxTick();
   log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
 
+  await scheduleMydataReconcile();
+  log.info("registered repeatable mydata-reconcile (every 15 minutes)");
+
+  // The only way saved outbox rows (expense file cleanup) reach the queue.
+  await scheduleOutboxDrain();
+  log.info("registered repeatable outbox-drain (every minute)");
+
   const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
     connection: getRedisConnection(),
   });
@@ -124,7 +145,7 @@ async function registerRepeatables(
     {},
     {
       repeat: { every: 5 * 60 * 1000 },
-      jobId: "document-fetch-sweep",
+      jobId: SCHEDULER_JOB_IDS[4],
       attempts: 1,
       removeOnComplete: { age: 60 * 60, count: 20 },
       removeOnFail: { age: 24 * 60 * 60, count: 50 },
@@ -134,15 +155,6 @@ async function registerRepeatables(
 }
 
 async function main() {
-  if (process.env.SENTRY_DSN) {
-    const Sentry = await import("@sentry/nextjs");
-    Sentry.init({
-      dsn: process.env.SENTRY_DSN,
-      environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
-      tracesSampleRate: 0,
-      beforeSend,
-    });
-  }
   log.info("worker starting", {
     redisUrl: process.env.REDIS_URL ? "set" : "MISSING",
   });
@@ -206,6 +218,14 @@ async function main() {
           async (job) => processMydataSync(job.data),
           { connection: getRedisConnection(), lockDuration: 60_000 },
         ),
+        new Worker(
+          QUEUE.MYDATA_RECONCILE,
+          async () => processMydataReconcile(),
+          { connection: getRedisConnection() },
+        ),
+        new Worker(QUEUE.OUTBOX_DRAIN, async () => processOutboxDrain(), {
+          connection: getRedisConnection(),
+        }),
         new Worker(QUEUE.MAILBOX_POLL_TICK, async () => processMailboxTick(), {
           connection: getRedisConnection(),
         }),
@@ -252,7 +272,7 @@ async function main() {
     try {
       await limitMydataSyncConcurrency();
       await limitDocumentFetchConcurrency();
-      const r = await reconcileMydataSchedulers();
+      const r = await reconcileMydataSchedulers({ refresh: true });
       log.info("reconciled mydata schedulers", r);
     } catch (err) {
       log.error("mydata scheduler setup failed", {

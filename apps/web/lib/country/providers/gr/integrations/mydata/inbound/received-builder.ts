@@ -189,19 +189,8 @@ export async function buildReceivedExpense(
   invoice: ParsedInvoice,
   onBooked?: (tx: Tx) => Promise<void>,
 ): Promise<{ expenseId: string } | { flagIds: string[] }> {
-  if (purchaseReading(row, invoice)?.reviewReason) {
-    // A purchase that does not reconcile: nothing is booked, a person decides.
-    const raised = await db.transaction((tx) =>
-      raiseAmountMismatch(tx, orgId, {
-        expenseId: null,
-        inboundDocumentId: row.id,
-        documentAmount: `${row.kind === "credit_note" ? "-" : ""}${row.amount ?? invoice.invoiceSummary.totalGrossValue}`,
-        canonicalAmount: null,
-        documentVat: row.bookedVat,
-      }),
-    );
-    return { flagIds: raised.created ? [raised.id] : [] };
-  }
+  // The gate flags a record with a review reason before anything is built.
+  if (row.reviewReason) throw new BuildError("needs_review");
   const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
@@ -225,7 +214,6 @@ export async function buildReceivedExpense(
 
   // A supplier credit note is an expense with negative amounts.
   const isCredit = row.kind === "credit_note";
-  const signed = (amount: string) => (isCredit ? `-${amount}` : amount);
   const prepared = isCredit ? negatePreparedExpense(positive) : positive;
 
   const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
@@ -251,9 +239,7 @@ export async function buildReceivedExpense(
       await raiseAmountMismatch(tx, orgId, {
         expenseId: expense.id,
         inboundDocumentId: row.id,
-        documentAmount: signed(
-          row.amount ?? invoice.invoiceSummary.totalGrossValue,
-        ),
+        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
         canonicalAmount: expense.total,
         documentVat: row.bookedVat,
         canonicalVat: expense.taxAmount,

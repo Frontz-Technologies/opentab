@@ -11,7 +11,7 @@ import { getToolContext, todayInZone } from "@/lib/tool-catalogue";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
-import { enqueueMydataSync } from "@/lib/jobs";
+import { enqueueMydataSync, QueueUnavailableError } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { MYDATA_SETTINGS_PATH } from "./paths";
 import {
@@ -32,7 +32,13 @@ export type SyncActionResult =
   | { ok: true }
   | {
       ok: false;
-      error: "forbidden" | "noCredentials" | "invalidDate" | "busy" | "running";
+      error:
+        | "forbidden"
+        | "noCredentials"
+        | "invalidDate"
+        | "busy"
+        | "running"
+        | "unavailable";
     };
 
 const startDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -63,11 +69,27 @@ async function managerOrg(): Promise<
   return cred ? { orgId: session.org.id, session } : { error: "noCredentials" };
 }
 
+/** Queues a run for the org; false when the queue (Redis) is unreachable. */
+async function queueManualSync(orgId: string): Promise<boolean> {
+  try {
+    await enqueueMydataSync(orgId, "manual");
+    return true;
+  } catch (err) {
+    if (err instanceof QueueUnavailableError) {
+      log.warn("sync not queued: job queue unavailable", { orgId });
+      return false;
+    }
+    throw err;
+  }
+}
+
 /** Queues a run. A second request while one waits or runs is dropped. */
 export async function syncNow(): Promise<SyncActionResult> {
   const who = await managerOrg();
   if ("error" in who) return { ok: false, error: who.error };
-  await enqueueMydataSync(who.orgId, "manual");
+  if (!(await queueManualSync(who.orgId))) {
+    return { ok: false, error: "unavailable" };
+  }
   log.info("sync requested", { orgId: who.orgId });
   revalidatePath(MYDATA_SETTINGS_PATH);
   return { ok: true };
@@ -85,7 +107,9 @@ export async function rescan(): Promise<SyncActionResult> {
   const reset = await rescanHistory(who.orgId).catch(() => null);
   if (!reset) return { ok: false, error: "noCredentials" };
   if (!reset.ok) return { ok: false, error: "busy" };
-  await enqueueMydataSync(who.orgId, "manual");
+  if (!(await queueManualSync(who.orgId))) {
+    return { ok: false, error: "unavailable" };
+  }
   log.info("history rescan requested", { orgId: who.orgId });
   revalidatePath(MYDATA_SETTINGS_PATH);
   return { ok: true };
@@ -110,15 +134,10 @@ export async function saveStartDate(date: string): Promise<SyncActionResult> {
 }
 
 export type MarkPaidError =
-  | "forbidden"
-  | "noCredentials"
-  | "invalidDate"
-  | "invalidInput"
-  | "nothing";
+  "forbidden" | "noCredentials" | "invalidDate" | "invalidInput" | "nothing";
 
 export type MarkPaidPreviewResult =
-  | { ok: true; preview: MarkPaidPreview }
-  | { ok: false; error: MarkPaidError };
+  { ok: true; preview: MarkPaidPreview } | { ok: false; error: MarkPaidError };
 
 export type MarkPaidConfirmResult =
   | { ok: true; count: number }

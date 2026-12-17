@@ -98,8 +98,7 @@ export async function createShareLink(
 }
 
 export type SimpleShareResult =
-  | { success: true }
-  | { success: false; error: ShareActionError };
+  { success: true } | { success: false; error: ShareActionError };
 
 /** Stops the link at once. */
 export async function revokeShareLink(

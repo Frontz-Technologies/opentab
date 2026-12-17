@@ -12,7 +12,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -246,7 +246,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     ]);
   });
 
-  it("Use myDATA values on an amount flag also gives the VAT; a VAT already entered that differs is refused", async () => {
+  it("Use myDATA values on an amount flag replaces the lines, also over a VAT already entered", async () => {
     for (const hasVat of [false, true]) {
       const orgId = await seedOrg(db(), `fill-${++slug}`);
       await mail(orgId, { ...read, amount: "130.00" });
@@ -264,26 +264,20 @@ describe("filling in the VAT of an expense that a mail made", () => {
         .where(eq(documentFlags.orgId, orgId));
       expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
 
-      const out = await resolveFlag(
+      const out = await resolveWithShownAmounts(
+        db(),
         orgId,
         flag.id,
-        "use_source",
         fillMissingVat,
       );
       const { expense: e, items } = await expense(orgId);
-      if (hasVat) {
-        // The entered 13% would stay: the record books 24, so nothing changes.
-        expect(out).toEqual({ kind: "unsupported" });
-        expect(e.total).toBe("130.00");
-        expect(items.map((i) => i.taxRate)).toEqual(["13.00"]);
-      } else {
-        expect(out).toEqual({ kind: "resolved" });
-        expect(e.total).toBe("124.00");
-        expect(e.taxAmount).toBe("24.00");
-        expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
-          ["24.00", "24.00"],
-        ]);
-      }
+      // The user confirmed the record, so its 24% lines replace the entered 13%.
+      expect(out).toEqual({ kind: "resolved" });
+      expect(e.total).toBe("124.00");
+      expect(e.taxAmount).toBe("24.00");
+      expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
+        ["24.00", "24.00"],
+      ]);
     }
   });
 
@@ -388,6 +382,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       prepare: () => ({
         total: "124.00",
         taxAmount: "24.00",
+        replacement: {} as never,
         apply: async (tx: Tx, r: InboundDocument, id: string) => {
           if (id === mine.id) return false;
           await fillMissingVat(tx, r, id);
@@ -437,6 +432,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       prepare: () => ({
         total: "124.00",
         taxAmount: "24.00",
+        replacement: {} as never,
         apply: async (tx: Tx, r: InboundDocument, id: string) => {
           if (id === mine.id) return false;
           await fillMissingVat(tx, r, id);

@@ -30,7 +30,7 @@ const outputSchema = z.object({
       date: z.iso.date().nullable(),
       number: untrustedText(100).nullable(),
       counterparty: untrustedText(80).nullable(),
-      /** Decimal string in `currency`, as stored on the document. */
+      /** Decimal string in `currency`; signed, so a credit note is negative. */
       amount: z.string().nullable(),
       currency: z.string().nullable(),
       foundIn: z.array(untrustedText(40)),

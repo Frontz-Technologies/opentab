@@ -46,9 +46,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    # Images come through Google's Docker Hub mirror: no pull limit, no login.
     services:
       postgres:
-        image: postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_DB: opentab_e2e
           POSTGRES_USER: opentab
@@ -61,7 +62,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -70,7 +71,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       gotenberg:
-        image: gotenberg/gotenberg:8
+        image: mirror.gcr.io/gotenberg/gotenberg:8
         ports:
           - 3100:3000
 

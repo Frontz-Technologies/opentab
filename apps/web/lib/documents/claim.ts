@@ -113,6 +113,8 @@ export async function claimRow(
         eq(inboundDocuments.id, rowId),
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        // A record for review is decided by a person, never claimed by a machine.
+        isNull(inboundDocuments.reviewReason),
         // A flag raised since the caller looked still blocks the claim.
         options.closeFlagId ? undefined : notExists(openFlagOn(orgId)),
         options.wasUnread ? isNull(inboundDocuments.amount) : undefined,

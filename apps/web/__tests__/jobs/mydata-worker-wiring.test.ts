@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// The first boot() imports worker.ts cold, which can pass the 5 s default when
+// several test files run at once.
+vi.setConfig({ testTimeout: 20_000 });
+
 // The worker entry starts on import. Everything it talks to is replaced, so
 // this checks only the wiring of the myDATA sync: its worker, the one-at-a-time
 // limit, and the scheduler reconcile at boot.
@@ -12,6 +16,12 @@ const h = vi.hoisted(() => ({
   }[],
   limit: vi.fn(),
   limitFetch: vi.fn(),
+  runAsWorker: vi.fn(),
+  scheduleReconcile: vi.fn(),
+  reconcileJob: vi.fn(),
+  scheduleDrain: vi.fn(),
+  drainJob: vi.fn(),
+  order: [] as string[],
   sweep: vi.fn(),
   reconcile: vi.fn(),
   tick: vi.fn(),
@@ -30,12 +40,14 @@ vi.mock("bullmq", () => ({
     handler: (job: unknown) => unknown,
     opts: unknown,
   ) {
+    h.order.push("worker");
     h.workers.push({ name, handler, opts });
     this.name = name;
     this.on = vi.fn();
     this.close = vi.fn();
   }),
   Queue: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    h.order.push("queue");
     this.add = vi.fn();
     this.close = vi.fn();
   }),
@@ -46,6 +58,15 @@ vi.mock("../../lib/jobs/queues", () => ({
   limitMydataSyncConcurrency: h.limit,
   scheduleMailboxTick: h.tick,
   limitDocumentFetchConcurrency: h.limitFetch,
+  runAsWorker: h.runAsWorker,
+  scheduleMydataReconcile: h.scheduleReconcile,
+  scheduleOutboxDrain: h.scheduleDrain,
+}));
+vi.mock("../../lib/jobs/processors/outbox-drain", () => ({
+  processOutboxDrain: h.drainJob,
+}));
+vi.mock("../../lib/jobs/processors/mydata-reconcile", () => ({
+  processMydataReconcile: h.reconcileJob,
 }));
 vi.mock("../../lib/jobs/mydata-schedulers", () => ({
   reconcileMydataSchedulers: h.reconcile,
@@ -102,7 +123,17 @@ beforeEach(() => {
   h.sweep.mockReset().mockResolvedValue({});
   h.reconcile.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
   h.process.mockReset().mockResolvedValue({ status: "completed" });
-  h.tick.mockReset().mockResolvedValue(undefined);
+  h.order.length = 0;
+  h.runAsWorker.mockReset().mockImplementation(() => {
+    h.order.push("runAsWorker");
+  });
+  h.scheduleReconcile.mockReset().mockResolvedValue(undefined);
+  h.reconcileJob.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
+  h.scheduleDrain.mockReset().mockResolvedValue(undefined);
+  h.drainJob.mockReset().mockResolvedValue({ sent: 0, failed: 0, dead: 0 });
+  h.tick.mockReset().mockImplementation(async () => {
+    h.order.push("tick");
+  });
   h.poll.mockReset().mockResolvedValue({ status: "ok" });
   h.tickJob.mockReset().mockResolvedValue({ due: 0, queued: 0 });
   h.read.mockReset().mockResolvedValue({ status: "done" });
@@ -131,6 +162,40 @@ describe("worker wiring for the myDATA sync", () => {
     await boot();
     expect(h.errors).toContain("mydata scheduler setup failed");
     expect(h.workers.map((x) => x.name)).toContain("mydata-sync");
+  });
+});
+
+describe("worker wiring for waiting on Redis", () => {
+  it("switches to worker mode before any queue, scheduler or worker exists", async () => {
+    await boot();
+    expect(h.runAsWorker).toHaveBeenCalledTimes(1);
+    expect(h.order[0]).toBe("runAsWorker");
+  });
+
+  it("registers the 15 minute myDATA reconcile and runs it in a worker", async () => {
+    await boot();
+    expect(h.scheduleReconcile).toHaveBeenCalledTimes(1);
+    const w = h.workers.find((x) => x.name === "mydata-reconcile");
+    expect(w).toBeDefined();
+    await w!.handler({ data: {} });
+    expect(h.reconcileJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers the outbox drain and runs it in a worker", async () => {
+    await boot();
+    expect(h.scheduleDrain).toHaveBeenCalledTimes(1);
+    const w = h.workers.find((x) => x.name === "outbox-drain");
+    expect(w).toBeDefined();
+    await w!.handler({ data: {} });
+    expect(h.drainJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no reconcile in the backup-only worker", async () => {
+    process.env.BACKUP_MODE = "combined";
+    process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
+    await boot();
+    expect(h.scheduleReconcile).not.toHaveBeenCalled();
+    expect(h.workers.map((x) => x.name)).not.toContain("mydata-reconcile");
   });
 });
 

@@ -2,18 +2,17 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { negateAmount, type PreparedLineReplacement } from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
 import type { PreparedVatFill } from "./missing-vat";
+import { SOURCE_RECORD_KIND } from "./types";
 
 const toCents = (v: string) => Math.round(Number(v) * 100);
-const fromCents = (c: number) => (c / 100).toFixed(2);
 
 /**
- * The gate of "Use myDATA values". `prepareSourceOverwrite` says what the
- * overwrite would leave on the expense; the server action writes exactly that,
- * and the to-do card offers the button only when it exists and the record's VAT
- * agrees. An edit of the expense after the card was drawn can still make it
- * impossible, so the server checks again under the lock.
+ * Part of the gate of "Use myDATA values": only a record from the tax office
+ * may set an expense's amounts, never one that needs a person to decide the
+ * VAT, and only in the expense's own currency (no conversion is attempted).
  */
 export function canOverwriteFromSource(input: {
   /** The record comes from the tax office: a received record, or a transmitted purchase. */
@@ -30,65 +29,60 @@ export function canOverwriteFromSource(input: {
   if (!fromTaxOffice || !amount || needsPerson || !expenseCurrency) {
     return false;
   }
-  // No conversion is attempted: the same strict compare as `applySourceTotal`.
-  return !currency || currency === expenseCurrency;
+  return !currency || currency.toUpperCase() === expenseCurrency.toUpperCase();
 }
 
-/**
- * What scaling an expense to the record's amount leaves. Null for a zero-total
- * expense, or when the sign would flip. A supplier credit note is stored
- * negative; the record's amount is not.
- */
-export function scaledTotals(
-  expense: { total: string; subtotal: string },
-  amount: string,
-): {
-  total: string;
-  subtotal: string;
-  taxAmount: string;
-  factor: number;
-} | null {
-  if (Number(expense.total) === 0) return null;
-  const signed =
-    Number(expense.total) < 0 ? `-${amount.replace(/^-/, "")}` : amount;
-  const factor = Number(signed) / Number(expense.total);
-  if (factor < 0) return null;
-  const newTotal = toCents(signed);
-  const newSubtotal = Math.round(toCents(expense.subtotal) * factor);
-  return {
-    total: signed,
-    subtotal: fromCents(newSubtotal),
-    taxAmount: fromCents(newTotal - newSubtotal),
-    factor,
-  };
-}
-
-/** The total and VAT the expense holds after the overwrite. */
+/** What "Use myDATA values" leaves on the expense: the record's lines and signed amounts. */
 export interface SourceOverwrite {
+  /** Signed like the expense: a credit note is negative. */
   total: string;
   taxAmount: string;
-  /** The fill that replaces the lines after the scaling, when it applies. */
-  fill: PreparedVatFill | null;
+  credit: boolean;
+  /** The record's lines, positive; the writer negates them for a credit. */
+  replacement: PreparedLineReplacement;
+}
+
+/** What the confirm dialog shows: the expense now, and the record's amounts as they will be written. */
+export interface SourceChange {
+  expenseTotal: string;
+  expenseVat: string;
+  recordTotal: string;
+  recordVat: string;
 }
 
 /**
  * What "Use myDATA values" would leave on the expense, or null when it cannot
- * run or would not book the record's VAT. The scaled share is kept unless the
- * record's own lines can fill the expense and land on the same total. The card
- * and the action both ask this one question.
+ * run. The card and the action both ask this one question. The record's own
+ * lines (`fill`) replace the expense's, so it applies when:
+ * - the record is a tax office purchase, in the expense's currency, and no
+ *   person must decide its VAT;
+ * - the lines add up to the record's amount, in whole cents;
+ * - the sign fits: a credit note is written negative, an invoice positive, and
+ *   a non-zero expense of the other sign is refused;
+ * - the record is not linked to another expense;
+ * - the VAT the record books agrees with the VAT of its lines.
  */
 export function prepareSourceOverwrite(input: {
-  doc: Pick<InboundDocument, "source" | "amount" | "currency" | "bookedVat">;
+  doc: Pick<
+    InboundDocument,
+    | "source"
+    | "kind"
+    | "amount"
+    | "currency"
+    | "bookedVat"
+    | "matchedExpenseId"
+    | "reviewReason"
+  >;
   /** The record is a purchase the user received (a transmitted one). */
   isPurchase: boolean;
-  needsPerson: boolean;
-  expense: { total: string; subtotal: string; currencyCode: string } | null;
-  /** What a fill of the record would write; pass it only when the expense may take one. */
+  expense: { id: string; total: string; currencyCode: string } | null;
+  /** What a fill of the record would write. */
   fill: PreparedVatFill | null;
 }): SourceOverwrite | null {
   const { doc, expense, fill } = input;
   if (
     !expense ||
+    !fill ||
     !doc.amount ||
     !canOverwriteFromSource({
       fromTaxOffice:
@@ -96,19 +90,24 @@ export function prepareSourceOverwrite(input: {
         input.isPurchase,
       amount: doc.amount,
       currency: doc.currency,
-      needsPerson: input.needsPerson,
+      needsPerson: doc.reviewReason !== null,
       expenseCurrency: expense.currencyCode,
     })
   ) {
     return null;
   }
-  const scaled = scaledTotals(expense, doc.amount);
-  if (!scaled) return null;
-  const useFill = !!fill && toCents(fill.total) === toCents(scaled.total);
-  const result: SourceOverwrite = {
-    total: scaled.total,
-    taxAmount: useFill ? fill.taxAmount : scaled.taxAmount,
-    fill: useFill ? fill : null,
+  if (doc.matchedExpenseId && doc.matchedExpenseId !== expense.id) return null;
+  const { replacement } = fill;
+  if (toCents(replacement.total) !== Math.abs(toCents(doc.amount))) return null;
+  const credit = doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE;
+  const current = toCents(expense.total);
+  if (current !== 0 && current < 0 !== credit) return null;
+  if (!bookedVatAgrees(doc, { taxAmount: replacement.taxAmount })) return null;
+  const sign = (amount: string) => (credit ? negateAmount(amount) : amount);
+  return {
+    total: sign(replacement.total),
+    taxAmount: sign(replacement.taxAmount),
+    credit,
+    replacement,
   };
-  return bookedVatAgrees(doc, result) ? result : null;
 }
