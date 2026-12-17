@@ -268,6 +268,7 @@ describe("AC-2: the same credit note counts once", () => {
         reason: "correction",
         creditNoteNumber: "A 0001",
         total: "1000.00",
+        taxAmount: "193.55",
         ...values,
       })
       .returning();

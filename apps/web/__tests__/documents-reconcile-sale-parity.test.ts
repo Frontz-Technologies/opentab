@@ -79,7 +79,9 @@ function expectSame({ old, next }: Awaited<ReturnType<typeof both>>) {
   return expect(next).toMatchObject({
     kind: "review",
     reason:
-      old.kind === "possible_duplicate" ? "number_missing" : "values_differ",
+      old.kind === "possible_duplicate"
+        ? "number_missing"
+        : expect.stringMatching(/^(values_differ|cancelled)$/),
     candidates: [{ id: oldId(old) }],
   });
 }

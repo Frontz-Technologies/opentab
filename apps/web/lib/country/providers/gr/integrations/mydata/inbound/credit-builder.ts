@@ -151,7 +151,7 @@ export async function buildExternalCreditNote(
       creditNoteId!,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     );
-    if (!linked) throw new BuildError("link_failed");
+    if (linked !== "linked") throw new BuildError("link_failed");
     return { creditNoteId: creditNoteId! };
   });
 }

@@ -13,20 +13,23 @@ import type { Difference } from "./reconcile-types";
 /**
  * Raises a flag against a source row. A flag of the same kind for the same
  * source row is never raised twice, open or already handled: the existing
- * flag's id is returned instead. An `amount_mismatch` goes through
- * `raiseAmountMismatch`, which also closes `closeFlagId` (the flag it
- * supersedes) in the same transaction.
+ * flag's id is returned instead. A null `target` (a credit note, which has
+ * no flag column of its own) stores no invoice or expense. An
+ * `amount_mismatch` goes through `raiseAmountMismatch`, which also closes
+ * `closeFlagId` (the flag it supersedes) in the same transaction.
  */
 export async function createFlag(
   orgId: string,
   kind: string,
-  target: MatchTarget,
+  target: MatchTarget | null,
   doc: {
     id: string;
     amount: string;
     bookedVat?: string | null;
     /** What differs, from a review decision; stored in the flag's detail. */
     differences?: Difference[];
+    /** Why the decision was a review; stored in the flag's detail. */
+    reason?: string;
   },
   closeFlagId?: string,
 ) {
@@ -44,20 +47,22 @@ export async function createFlag(
   if (existing && kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     return existing.id;
   }
-  const isInvoice = target.type === "invoice";
-  const [canonical] = isInvoice
-    ? await db
-        .select({ total: invoices.total, taxAmount: invoices.taxAmount })
-        .from(invoices)
-        .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
-    : await db
-        .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-        .from(expenses)
-        .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
+  const isInvoice = target?.type === "invoice";
+  const [canonical] = !target
+    ? []
+    : isInvoice
+      ? await db
+          .select({ total: invoices.total, taxAmount: invoices.taxAmount })
+          .from(invoices)
+          .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
+      : await db
+          .select({ total: expenses.total, taxAmount: expenses.taxAmount })
+          .from(expenses)
+          .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
-        expenseId: isInvoice ? null : target.id,
+        expenseId: isInvoice ? null : (target?.id ?? null),
         invoiceId: isInvoice ? target.id : null,
         inboundDocumentId: doc.id,
         documentAmount: doc.amount,
@@ -75,7 +80,8 @@ export async function createFlag(
     .values({
       orgId,
       kind,
-      ...(isInvoice ? { invoiceId: target.id } : { expenseId: target.id }),
+      ...(target &&
+        (isInvoice ? { invoiceId: target.id } : { expenseId: target.id })),
       inboundDocumentId: doc.id,
       detailJson: {
         documentAmount: doc.amount,
@@ -83,6 +89,7 @@ export async function createFlag(
         documentVat: doc.bookedVat ?? null,
         canonicalVat: canonical?.taxAmount ?? null,
         ...(doc.differences && { differences: doc.differences }),
+        ...(doc.reason && { reason: doc.reason }),
       },
     })
     .returning({ id: documentFlags.id });

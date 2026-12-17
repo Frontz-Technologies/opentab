@@ -31,6 +31,7 @@ import {
   paidColumns,
 } from "@/lib/invoicing";
 import { assignDocumentNumber } from "@/lib/invoicing";
+import { markSourceRecordsDeleted } from "@/lib/documents";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
@@ -633,6 +634,13 @@ export async function deleteInvoice(id: string) {
   // outside the transaction — it shouldn't gate the user's delete on
   // the audit table being healthy.
   await db.transaction(async (tx) => {
+    // Lock the invoice, then the source rows linked to it: the order of a link.
+    await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
+      .for("update");
+    await markSourceRecordsDeleted(tx, orgId, { invoiceId: id });
     await tx
       .delete(activities)
       .where(

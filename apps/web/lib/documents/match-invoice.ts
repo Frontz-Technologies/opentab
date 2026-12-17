@@ -7,11 +7,19 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
-import type { SaleInvoice } from "./link";
 import { withinDays } from "./date-window";
 import type { CanonicalMatch } from "./match";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import { taxIdSql } from "./tax-id-sql";
+
+/** What the exact-sale rule reads from an invoice. */
+export type SaleInvoice = {
+  invoiceNumber: string | null;
+  contactVatNumber: string | null;
+  total: string;
+  taxAmount: string;
+  status: number;
+};
 
 const DUPLICATE_WINDOW_DAYS = 7;
 const CANDIDATE_LIMIT = 1000;
