@@ -38,21 +38,11 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-// This stand-in keeps its promise: one turn per organisation at a time.
-vi.mock("@/lib/documents/lock", async (importOriginal) => {
-  const tails = new Map<string, Promise<unknown>>();
-  return {
-    ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
-    withOrgLock: <T>(orgId: string, fn: () => Promise<T>): Promise<T> => {
-      const run = (tails.get(orgId) ?? Promise.resolve()).then(fn, fn);
-      tails.set(
-        orgId,
-        run.catch(() => undefined),
-      );
-      return run;
-    },
-  };
-});
+// One turn per organisation at a time; a nested call of the holder runs at once.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
+}));
 
 import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/documents";
 import { linkAndFill } from "@/lib/documents/claim";
@@ -190,7 +180,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       expect(result).toEqual(
         edited
           ? { kind: "unsupported", reason: "amount_mismatch" }
-          : { kind: "created", expenseId: draft.id },
+          : { kind: "exists", expenseId: draft.id },
       );
       const rows = await dbHolder.current
         .select()
@@ -263,7 +253,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     const org = await seedOrg(dbHolder.current, "keyed-vat-close");
     const doc = await seedDoc({ bookedVat: "30.00" }, org);
     const draft = await seedExpense(dbHolder.current, org, {
-      importIdempotencyKey: draftKeyFor(doc),
+      importIdempotencyKey: draftKeyFor(doc, { own: true }),
       currencyCode: "EUR",
       supplierInvoiceNumber: "ZZZ99",
     });

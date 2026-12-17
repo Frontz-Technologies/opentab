@@ -367,7 +367,10 @@ async function writeChoice(
   });
   if (result.kind === "changed") return { kind: "not_found" };
   if (result.kind === "review") return refuse(d, result.decision, plan);
-  return choice.kind === "new" && result.kind === "created" && !result.replayed
+  // The row was linked to its own key's expense meanwhile: nothing left to do.
+  if (result.kind === "created" && result.replayed)
+    return { kind: "not_found" };
+  return choice.kind === "new" && result.kind === "created"
     ? { kind: "created", expenseId: result.id }
     : { kind: "exists", expenseId: result.id };
 }
