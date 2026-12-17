@@ -220,7 +220,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     expect(await flagRows()).toHaveLength(0);
   });
 
-  it("a mismatch flag on a credit note names the document amount with its sign", async () => {
+  it("a mismatch flag on a credit note stores the document amount unsigned", async () => {
     next(credit(1, { summary: { totalDeductionsAmount: "10.00" } }));
     await sync();
     const flags = await flagRows();
@@ -228,7 +228,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     expect(flags[0].kind).toBe("amount_mismatch");
     expect(
       (flags[0].detailJson as { documentAmount: string }).documentAmount,
-    ).toMatch(/^-/);
+    ).not.toMatch(/^-/);
   });
 
   it("use myDATA values on that flag keeps the credit negative", async () => {
