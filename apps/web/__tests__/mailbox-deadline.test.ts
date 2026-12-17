@@ -64,11 +64,17 @@ function run(port: number) {
 }
 
 async function allSocketsClosed() {
-  const deadline = Date.now() + 2_000;
-  while (sockets.some((s) => !s.destroyed) && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 25));
+  try {
+    await vi.waitFor(
+      () => {
+        if (sockets.some((s) => !s.destroyed)) throw new Error("open sockets");
+      },
+      { timeout: 2_000, interval: 25 },
+    );
+    return true;
+  } catch {
+    return false;
   }
-  return sockets.every((s) => s.destroyed);
 }
 
 /** Answers the login, then never answers a command and never stops talking. */
@@ -119,7 +125,7 @@ describe("mailbox time limit covers the connection", () => {
     await Promise.all(
       servers.map((s) => new Promise((r) => s.close(() => r(null)))),
     );
-    // Give a late rejection a turn to surface.
+    // Give a late rejection a turn to surface: a wait for something that must not happen.
     await new Promise((r) => setTimeout(r, 100));
     process.off("unhandledRejection", onUnhandled);
     expect(unhandled).toEqual([]);

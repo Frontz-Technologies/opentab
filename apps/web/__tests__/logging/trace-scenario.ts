@@ -26,7 +26,7 @@ export function captureLogs(): { lines: LoggedLine[]; restore: () => void } {
 
 /** Injects the active trace context into a carrier, as a job enqueue would. */
 async function fakeEnqueue(): Promise<string | undefined> {
-  await new Promise((r) => setTimeout(r, 1));
+  await new Promise((r) => setImmediate(r));
   const carrier: Record<string, string> = {};
   propagation.inject(context.active(), carrier);
   log.info("job enqueued");
@@ -42,6 +42,7 @@ export function runActionScenario(): Promise<ScenarioResult> {
     .getTracer("trace-scenario")
     .startActiveSpan("POST /invoices", async (span) => {
       log.info("action started");
+      // A random delay interleaves the concurrent scenarios; no event to await.
       await new Promise((r) => setTimeout(r, Math.random() * 5));
       const traceparent = await fakeEnqueue();
       await Promise.resolve();

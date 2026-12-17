@@ -30,6 +30,9 @@ const h = vi.hoisted(() => ({
   read: vi.fn(),
   process: vi.fn(),
   errors: [] as string[],
+  infos: [] as string[],
+  exits: [] as string[],
+  flush: vi.fn(),
 }));
 
 vi.mock("dotenv", () => ({ config: vi.fn() }));
@@ -100,10 +103,14 @@ vi.mock("../../lib/jobs/processors/fx-prune-cache", () => ({
 }));
 vi.mock("../../lib/logging/logger", () => ({
   createLogger: () => ({
-    info: vi.fn(),
+    info: (msg: string) => h.infos.push(msg),
     warn: vi.fn(),
     error: (msg: string) => h.errors.push(msg),
   }),
+}));
+vi.mock("../../lib/logging", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/logging")>()),
+  flushRemote: h.flush,
 }));
 vi.mock("../../lib/sentry/before-send", () => ({ beforeSend: vi.fn() }));
 
@@ -111,10 +118,13 @@ async function boot() {
   vi.resetModules();
   h.workers.length = 0;
   h.errors.length = 0;
+  h.infos.length = 0;
   await import("../../worker");
-  // main() is async and not awaited by the module.
-  await vi.waitFor(() => expect(h.workers.length).toBeGreaterThan(0));
-  await new Promise((r) => setTimeout(r, 10));
+  // main() is async and not awaited by the module. Its last step before the
+  // signal handlers is the "worker ready" line, so wait for that.
+  await vi.waitFor(() => expect(h.infos).toContain("worker ready"), {
+    timeout: 5_000,
+  });
 }
 
 beforeEach(() => {
@@ -255,5 +265,41 @@ describe("worker wiring for the PDF sweep", () => {
     await w!.handler({ data: {} });
     expect(h.sweep).toHaveBeenCalledTimes(1);
     expect(h.limitFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("worker exit flushes the remote log sink first", () => {
+  beforeEach(() => {
+    h.exits.length = 0;
+    h.flush.mockReset().mockImplementation(async () => {
+      h.exits.push("flush");
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      h.exits.push(`exit ${code}`);
+    }) as never);
+  });
+
+  it("flushes between the fatal log line and exit 1", async () => {
+    process.env.BACKUP_MODE = "bogus";
+    vi.resetModules();
+    h.errors.length = 0;
+    await import("../../worker");
+    await vi.waitFor(() => expect(h.exits).toContain("exit 1"), {
+      timeout: 5_000,
+    });
+    expect(h.errors).toContain("worker fatal");
+    expect(h.exits).toEqual(["flush", "exit 1"]);
+  });
+
+  it("flushes before exit 0 on SIGTERM", async () => {
+    const before = process.listeners("SIGTERM");
+    await boot();
+    const handler = process
+      .listeners("SIGTERM")
+      .find((l) => !before.includes(l)) as () => Promise<void>;
+    await handler();
+    expect(h.exits).toEqual(["flush", "exit 0"]);
+    process.removeListener("SIGTERM", handler);
   });
 });

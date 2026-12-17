@@ -39,6 +39,7 @@ import {
   pollMailbox,
 } from "@/lib/mailbox";
 
+// The IMAP server runs outside this process, so a fake clock cannot move its time.
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function raw(id: string): string {
