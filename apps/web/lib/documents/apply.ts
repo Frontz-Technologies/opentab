@@ -9,9 +9,10 @@ import {
 import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
+import { bookedVatAgrees } from "./booked-vat";
 import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
-import { identityOfExpense } from "./identity";
+import { identityOfExpense, identityOfRow } from "./identity";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
@@ -138,9 +139,11 @@ async function targetExists(orgId: string, target: Target): Promise<boolean> {
 }
 
 /**
- * Writes the new expense and links the waiting record to it. Both rows are
- * locked in id order first, so two arrivals of one pair cannot wait on each
- * other. Null when the waiting record is gone or taken.
+ * Writes the new expense and links the waiting record to it when their
+ * values and VAT agree; otherwise the expense is written alone and the waiting
+ * record stays waiting (a person's link to it then does not link it). Both rows
+ * are locked in id order first, so two arrivals of one pair cannot wait on
+ * each other. Null when the waiting record is gone or taken.
  */
 async function insertAndLinkWaiting(
   tx: Tx,
@@ -172,6 +175,17 @@ async function insertAndLinkWaiting(
   if (!waiting) return null;
   const id = await doc.insert(tx, key);
   if (typeof id !== "string") return id;
+  // A waiting record with other values or VAT than the new expense is not linked
+  // here: it stays waiting, and its own turn links it with the usual VAT fill
+  // or raises a card that names the expense.
+  const [booked] = await tx
+    .select({ taxAmount: expenses.taxAmount })
+    .from(expenses)
+    .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
+  const same =
+    valueDifferences(diffIdentities(identityOfRow(waiting), doc.identity))
+      .length === 0;
+  if (!same || !booked || !bookedVatAgrees(waiting, booked)) return id;
   const linked =
     (await claimRow(tx, orgId, waitingId)) &&
     (await linkDocumentToExpense(
@@ -343,7 +357,7 @@ async function applyLocked(
  * 4. a new document is inserted by `doc.insert`; a link to an expense goes
  *    through `doc.link`, or fills only the empty `fill` fields; a link to a
  *    waiting record inserts the expense and links that record to it, in one
- *    transaction;
+ *    transaction, when the values and VAT agree (else the expense stands alone);
  * 5. a hook returning `{ failed }` rolls the transaction back: `lost` is
  *    `changed`, `amount_differs` is a `values_differ` review.
  *

@@ -4,17 +4,30 @@
  * DOCUMENTS_RACE=1 and DATABASE_URL points at a database with the schema
  * applied. Run them with `scripts/documents-race.sh`.
  */
-import { describe, it, expect, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
   expenses,
   inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
 
 const enabled = process.env.DOCUMENTS_RACE === "1";
+
+// RACE-6 turns the organisation's turn off, so the unique index and the row
+// locks alone must keep the books right.
+const lockOff = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/documents/lock", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/documents/lock")>();
+  return {
+    ...actual,
+    withOrgLock: <T>(orgId: string, fn: () => Promise<T>) =>
+      lockOff.on ? fn() : actual.withOrgLock(orgId, fn),
+  };
+});
 
 vi.mock("@/lib/expenses/file-storage", () => ({
   storeSourceFile: vi.fn(async () => "race/file"),
@@ -29,7 +42,11 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import { ingestSourceRecord, resolveFlag } from "@/lib/documents";
+import {
+  ingestSourceRecord,
+  resolveFlag,
+  resumeSourceRecord,
+} from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 
 const createdOrgs: string[] = [];
@@ -281,4 +298,127 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       expect(await expensesOf(orgId)).toHaveLength(2);
     }
   }, 120_000);
+
+  const rowsOf = (orgId: string) =>
+    db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  const flagsOf = (orgId: string) =>
+    db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+
+  it("RACE-5: two MARKs of one UID in parallel: one expense, both rows linked to it (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const orgId = await newOrg();
+      const sourceUid = `UID-${randomUUID()}`;
+      const outcomes = await Promise.all([
+        ingestSourceRecord(orgId, record({ sourceUid })),
+        ingestSourceRecord(orgId, record({ sourceUid })),
+      ]);
+
+      expect(outcomes.map((o) => o.kind).sort()).toEqual(["created", "linked"]);
+      const made = await expensesOf(orgId);
+      expect(made).toHaveLength(1);
+      const rows = await rowsOf(orgId);
+      expect(rows.map((r) => r.status)).toEqual([
+        INBOUND_DOCUMENT_STATUS.MATCHED,
+        INBOUND_DOCUMENT_STATUS.MATCHED,
+      ]);
+      expect(rows.every((r) => r.matchedExpenseId === made[0].id)).toBe(true);
+    }
+  }, 120_000);
+
+  describe("without the organisation's turn (RACE-6)", () => {
+    beforeAll(() => {
+      lockOff.on = true;
+    });
+    afterAll(() => {
+      lockOff.on = false;
+    });
+
+    it("RACE-6: two MARKs of one UID: the unique index decides, one expense, both rows linked, no error (10 rounds)", async () => {
+      for (let i = 0; i < 10; i += 1) {
+        const orgId = await newOrg();
+        const sourceUid = `UID-${randomUUID()}`;
+        const settled = await Promise.allSettled([
+          ingestSourceRecord(orgId, record({ sourceUid })),
+          ingestSourceRecord(orgId, record({ sourceUid })),
+        ]);
+
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        // A row that lost a waiting record to the other is settled by the next repair.
+        for (const row of await rowsOf(orgId)) {
+          if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+            await resumeSourceRecord(orgId, row.id);
+          }
+        }
+        const made = await expensesOf(orgId);
+        expect(made).toHaveLength(1);
+        const rows = await rowsOf(orgId);
+        expect(rows.every((r) => r.matchedExpenseId === made[0].id)).toBe(true);
+      }
+    }, 120_000);
+
+    it("RACE-6 (a): the second record has another amount: one expense, that row waits with a card", async () => {
+      for (let i = 0; i < 10; i += 1) {
+        const orgId = await newOrg();
+        const sourceUid = `UID-${randomUUID()}`;
+        const settled = await Promise.allSettled([
+          ingestSourceRecord(orgId, record({ sourceUid, amount: "124.00" })),
+          ingestSourceRecord(orgId, record({ sourceUid, amount: "200.00" })),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+
+        for (const row of await rowsOf(orgId)) {
+          if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+            await resumeSourceRecord(orgId, row.id);
+          }
+        }
+        expect(await expensesOf(orgId)).toHaveLength(1);
+        const rows = await rowsOf(orgId);
+        const waiting = rows.filter(
+          (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        );
+        expect(waiting).toHaveLength(1);
+        expect(
+          (await flagsOf(orgId)).filter(
+            (f) => f.inboundDocumentId === waiting[0].id,
+          ).length,
+        ).toBeGreaterThanOrEqual(1);
+      }
+    }, 120_000);
+
+    it("RACE-6 (b): two waiting records of one document settle at once: no deadlock, one expense, both linked (10 rounds)", async () => {
+      for (let i = 0; i < 10; i += 1) {
+        const orgId = await newOrg();
+        for (const ref of [`mail-${randomUUID()}`, `mail-${randomUUID()}`]) {
+          const out = await ingestSourceRecord(
+            orgId,
+            record({ source: "mailbox", externalRef: ref }),
+            { manualOnly: true },
+          );
+          expect(out.kind).toBe("unmatched");
+        }
+        const ids = (await rowsOf(orgId)).map((r) => r.id);
+
+        const t0 = Date.now();
+        const settled = await Promise.allSettled(
+          ids.map((id) => resumeSourceRecord(orgId, id)),
+        );
+        expect(Date.now() - t0).toBeLessThan(10_000);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        const made = await expensesOf(orgId);
+        expect(made).toHaveLength(1);
+        expect(
+          (await rowsOf(orgId)).every((r) => r.matchedExpenseId === made[0].id),
+        ).toBe(true);
+      }
+    }, 120_000);
+  });
 });
