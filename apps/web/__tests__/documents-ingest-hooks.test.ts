@@ -8,6 +8,7 @@ import {
   inboundDocuments,
 } from "@opentab/db/schema";
 import {
+  planFor,
   seedExpense,
   seedOrg,
   sourceRecord,
@@ -112,17 +113,18 @@ describe("ingest hooks used by the myDATA sync", () => {
     expect(linked.kind).toBe("linked");
   });
 
-  it("build replaces the default draft", async () => {
-    const build = vi.fn(async () => {
-      const exp = await seedExpense(dbHolder.current, orgId, {
-        contactVatNumber: "999",
-        supplierInvoiceNumber: "other",
-      });
-      return { expenseId: exp.id };
-    });
-    const out = await ingestSourceRecord(orgId, sourceRecord(), { build });
+  it("prepare replaces the default draft", async () => {
+    const prepare = vi.fn(async () =>
+      planFor(orgId, "124.00", "24.00", { number: "PREPARED" }),
+    );
+    const out = await ingestSourceRecord(orgId, sourceRecord(), { prepare });
     expect(out.kind).toBe("created");
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    const [row] = await dbHolder.current
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, (out as { expenseId: string }).expenseId));
+    expect(row.supplierInvoiceNumber).toBe("PREPARED");
   });
 
   it("an issued record in another currency is legitimately unmatched; one in euro is not", async () => {

@@ -162,7 +162,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [expense] = await expenseRows();
     expect(expense.total).toBe("-1000.00");
 
-    const build = vi.fn();
+    const prepare = vi.fn();
     const { ingestSourceRecord } = await import("@/lib/documents");
     const outcome = await ingestSourceRecord(
       orgId,
@@ -177,11 +177,11 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         issueDate: `${year}-03-10`,
         documentNumber: "A 0002",
       }),
-      { build },
+      { prepare },
     );
 
     expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
-    expect(build).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
     expect(await expenseRows()).toHaveLength(1);
   });
 

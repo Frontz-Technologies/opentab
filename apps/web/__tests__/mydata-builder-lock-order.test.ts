@@ -24,11 +24,44 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
+// Marks the claim of the source row: an UPDATE of inbound_document inside a
+// transaction takes the row lock (`claimRow`).
+vi.mock("@/lib/db", async () => {
+  const { inboundDocuments } = await import("@opentab/db/schema");
+  const bound = (target: object, key: string | symbol) => {
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  };
+  const probeTx = (tx: object) =>
+    new Proxy(tx, {
+      get: (target, key) =>
+        key === "update"
+          ? (table: unknown) => {
+              if (table === inboundDocuments) calls.push("lock-row");
+              return (target as { update: (t: unknown) => unknown }).update(
+                table,
+              );
+            }
+          : bound(target, key),
+    });
+  const probe = (real: object) =>
+    new Proxy(real, {
+      get: (target, key) =>
+        key === "transaction"
+          ? (fn: (tx: object) => unknown) =>
+              (
+                target as {
+                  transaction: (f: (tx: object) => unknown) => unknown;
+                }
+              ).transaction((tx) => fn(probeTx(tx)))
+          : bound(target, key),
+    });
+  return {
+    get db() {
+      return probe(dbHolder.current);
+    },
+  };
+});
 vi.mock("@/lib/expenses/file-storage", () => ({
   storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
@@ -37,16 +70,6 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/lock-row", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/documents/lock-row")>();
-  return {
-    lockInboundRow: (...args: Parameters<typeof actual.lockInboundRow>) => {
-      calls.push("lock-row");
-      return actual.lockInboundRow(...args);
-    },
-  };
-});
 vi.mock("@/lib/sequences/sequence-numbers", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/lib/sequences/sequence-numbers")>();
