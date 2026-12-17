@@ -216,6 +216,20 @@ describe("prepareReceived and buildReceivedExpense", () => {
     expect(b).toEqual({ ...a, replayed: true });
   });
 
+  it("counts a VAT of 24.1 and 24.10 as equal", async () => {
+    const spec = { lines: [{ net: "100.00", vat: "24.10" }] };
+    const first = await park("500000000000041", spec, "UID-V");
+    const second = await park("500000000000042", spec, "UID-V");
+    const a = await buildReceivedExpense(orgId, first, parsed(first));
+    if (!("expenseId" in a)) throw new Error("no link");
+    await dbHolder.current
+      .update(expenses)
+      .set({ taxAmount: "24.1" })
+      .where(eq(expenses.id, a.expenseId));
+    const b = await buildReceivedExpense(orgId, second, parsed(second));
+    expect(b).toEqual({ ...a, replayed: true });
+  });
+
   it("raises the extras flag for the insert only, not for a replay", async () => {
     const spec = { type: "5.1", gross: "999.00" };
     const first = await park("500000000000010", spec, "UID-AI");

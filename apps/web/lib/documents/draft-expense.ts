@@ -158,6 +158,9 @@ export interface DraftPlan {
 
 const cents = (value: string) => Number(value).toFixed(2);
 
+/** Whether two money amounts (numeric text) are equal to the cent. */
+export const sameMoney = (a: string, b: string) => cents(a) === cents(b);
+
 /**
  * Whether a keyed draft is the expense this row would make now: the same total
  * and currency. One made by an older try from a row that was not read yet has

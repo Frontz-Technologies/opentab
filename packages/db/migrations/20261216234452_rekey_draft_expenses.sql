@@ -5,7 +5,8 @@
 -- same document under a new MARK shares it, so it is never booked twice. Only
 -- one expense per new key keeps a key, the one a row is matched to, else the
 -- oldest; a later copy loses it (the unique index allows one per organisation
--- and key). A row with neither a UID nor a reference has no new key (the code
+-- and key). A new key already on an expense is not taken again: the row keeps
+-- its old key, so the migration can run twice. A row with neither a UID nor a reference has no new key (the code
 -- refuses to make one) and its expense keeps its old key. Keys of typed, CSV
 -- and recurring expenses match neither old shape and stay.
 WITH "keys" AS (
@@ -21,11 +22,15 @@ WITH "keys" AS (
    )
 WHERE coalesce(nullif(i."source_uid", ''), nullif(i."external_ref", '')) IS NOT NULL
 ), "ranked" AS (
-  SELECT "id", "new_key",
+  SELECT "id", "org_id", "new_key",
     row_number() OVER (PARTITION BY "org_id", "new_key" ORDER BY "is_matched" DESC, "created_at", "id") AS "n"
   FROM "keys"
 )
-UPDATE "expense" SET "import_idempotency_key" = CASE WHEN "ranked"."n" = 1 THEN "ranked"."new_key" END
+UPDATE "expense" SET "import_idempotency_key" = CASE
+  WHEN "ranked"."n" > 1 THEN NULL
+  WHEN EXISTS (SELECT 1 FROM "expense" x WHERE x."org_id" = "ranked"."org_id" AND x."import_idempotency_key" = "ranked"."new_key") THEN "expense"."import_idempotency_key"
+  ELSE "ranked"."new_key"
+END
 FROM "ranked" WHERE "expense"."id" = "ranked"."id";
 --> statement-breakpoint
 UPDATE "expense" SET "import_idempotency_key" = NULL

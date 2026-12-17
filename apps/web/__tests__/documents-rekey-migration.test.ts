@@ -115,6 +115,19 @@ describe("the migration that rekeys expenses of inbound records", () => {
     expect(await keyOf(newer.expenseId)).toBeNull();
   });
 
+  it("leaves a doc key whose new key an expense already holds", async () => {
+    const org = await seedOrg(db, "rekey-held-key");
+    const held = await seedKeyed(db, org, null, { sourceUid: "UID-T" });
+    const other = await seedKeyed(db, org, null, { sourceUid: "UID-T" });
+    await setKey(db, held.expenseId, draftKeyFor(held.row));
+    await setKey(db, other.expenseId, `doc:${other.row.id}`);
+
+    await runRekey(db);
+
+    expect(await keyOf(held.expenseId)).toBe(draftKeyFor(held.row));
+    expect(await keyOf(other.expenseId)).toBe(`doc:${other.row.id}`);
+  });
+
   it("rewrites the builder key of a row without a UID", async () => {
     const org = await seedOrg(db, "rekey-builder");
     const { row, expenseId } = await seedKeyed(db, org, null, {

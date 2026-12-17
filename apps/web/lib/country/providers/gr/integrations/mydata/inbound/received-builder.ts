@@ -19,6 +19,7 @@ import { db } from "@/lib/db";
 import {
   draftKeyFor,
   isDraftFor,
+  sameMoney,
   linkDocumentToExpense,
   lockInboundRow,
   raiseAmountMismatch,
@@ -268,7 +269,7 @@ export async function buildReceivedExpense(
         isDraftFor(booked, {
           amount: total,
           currency: plan.prepared.currencyCode,
-        }) && Number(booked.taxAmount) === Number(taxAmount);
+        }) && sameMoney(booked.taxAmount, taxAmount);
       if (!agrees) {
         // Flag only a row that is still unmatched; one a person ignored or
         // another path linked meanwhile fails with `link_failed`.
