@@ -37,7 +37,13 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
-import { identityFromFields, type Tx } from "@/lib/documents";
+import {
+  draftKeyFor,
+  identityFromFields,
+  identityOfRow,
+  linkDocumentToExpense,
+  type Tx,
+} from "@/lib/documents";
 import {
   applyReconciled,
   type ApplyOptions,
@@ -533,6 +539,112 @@ describe("applyReconciled", () => {
     expect(res).toMatchObject({ kind: "linked", id: e1.id });
     expect(res.replayed).toBeUndefined();
     expect(await expenseRows(org)).toHaveLength(2);
+  });
+
+  describe("a second MARK of one UID, under the real draft key", () => {
+    /** A doc for a stored row: insert and link write the row's link too. */
+    async function docFor(org: string, row: InboundDocument) {
+      const base = await makeDoc(org);
+      const linkRow = async (tx: Tx, id: string, method: number) =>
+        (await linkDocumentToExpense(tx, org, row, id, method))
+          ? id
+          : { failed: "lost" as const };
+      return {
+        ...base,
+        identity: identityOfRow(row),
+        insert: async (tx: Tx, k: string) => {
+          const id = await base.insert(tx, k);
+          return typeof id === "string"
+            ? linkRow(tx, id, INBOUND_DOCUMENT_LINK_METHOD.NEW)
+            : id;
+        },
+        link: async (tx: Tx, id: string) => {
+          const [e] = await tx
+            .select({ total: expenses.total })
+            .from(expenses)
+            .where(eq(expenses.id, id));
+          if (Number(row.amount) !== Number(e.total)) {
+            return { failed: "amount_differs" as const };
+          }
+          return linkRow(tx, id, INBOUND_DOCUMENT_LINK_METHOD.UID);
+        },
+      };
+    }
+    const opts = (row: InboundDocument): Partial<ApplyOptions> => ({
+      idempotencyKey: draftKeyFor(row),
+      reconcile: { includeWaiting: false },
+    });
+    const rowOf = async (id: string) =>
+      (
+        await db()
+          .select()
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.id, id))
+      )[0];
+
+    it("links the second record when the total is the same", async () => {
+      const org = await newOrg();
+      const a = await seedWaiting(org, {
+        sourceUid: "UID-X",
+        externalRef: "M-A",
+      });
+      const b = await seedWaiting(org, {
+        sourceUid: "UID-X",
+        externalRef: "M-B",
+      });
+      expect(draftKeyFor(b)).toBe(draftKeyFor(a));
+      const first = await apply(org, await docFor(org, a), opts(a));
+      const second = await apply(org, await docFor(org, b), opts(b));
+
+      expect(second).toMatchObject({ kind: "linked", id: first.id });
+      expect(second.replayed).toBeUndefined();
+      const stored = await rowOf(b.id);
+      expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      expect(stored.matchedExpenseId).toBe(first.id);
+      expect(await expenseRows(org)).toHaveLength(1);
+    });
+
+    it("reviews the second record when the total differs, never a silent replay", async () => {
+      const org = await newOrg();
+      const a = await seedWaiting(org, {
+        sourceUid: "UID-X",
+        externalRef: "M-A",
+      });
+      const b = await seedWaiting(org, {
+        sourceUid: "UID-X",
+        externalRef: "M-B",
+        amount: "130.00",
+        bookedVat: "25.16",
+      });
+      await apply(org, await docFor(org, a), opts(a));
+      const second = await apply(org, await docFor(org, b), opts(b));
+
+      expect(second.kind).toBe("review");
+      expect(second.replayed).toBeUndefined();
+      expect((await rowOf(b.id)).status).toBe(
+        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      );
+      expect(await expenseRows(org)).toHaveLength(1);
+    });
+
+    it("still replays a retry of the row that booked the expense", async () => {
+      const org = await newOrg();
+      const a = await seedWaiting(org, {
+        sourceUid: "UID-X",
+        externalRef: "M-A",
+      });
+      const first = await apply(org, await docFor(org, a), opts(a));
+      const retry = await apply(
+        org,
+        await docFor(org, await rowOf(a.id)),
+        opts(a),
+      );
+      expect(retry).toMatchObject({
+        kind: "created",
+        id: first.id,
+        replayed: true,
+      });
+    });
   });
 
   it("rolls back when the insert throws after writing", async () => {

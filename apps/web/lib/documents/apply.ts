@@ -155,13 +155,20 @@ async function insertAndLinkWaiting(
   return linked ? id : null;
 }
 
-/** The expense an earlier call made under this key, if any. */
+/**
+ * The expense an earlier call of this same document made under this key. The
+ * key is shared by UID siblings, so a record that is not linked to the found
+ * expense is not a retry: reconcile decides (link, or review on another amount).
+ */
 async function findReplay(
   orgId: string,
   key: string,
+  identity: DocumentIdentity,
   resolve: ApplyOptions["resolve"],
 ): Promise<string | null> {
-  // A link to an expense is a person's choice to attach, not a retry.
+  // A link to an expense is a person's choice to attach, not a retry; a new
+  // one is written under its own key.
+  if (resolve?.kind === "new") return null;
   if (resolve?.kind === "link" && resolve.target.type === "expense") {
     return null;
   }
@@ -171,7 +178,18 @@ async function findReplay(
     .where(
       and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
     );
-  return found?.id ?? null;
+  if (!found) return null;
+  if (!identity.rowId) return found.id;
+  const [row] = await db
+    .select({ matchedExpenseId: inboundDocuments.matchedExpenseId })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.id, identity.rowId),
+        eq(inboundDocuments.orgId, orgId),
+      ),
+    );
+  return row?.matchedExpenseId === found.id ? found.id : null;
 }
 
 /** A person's link target must be one that was offered, and still exist. */
@@ -196,7 +214,12 @@ async function applyLocked(
 ): Promise<ApplyResult> {
   const { expect, resolve, idempotencyKey } = options;
 
-  const replayed = await findReplay(orgId, idempotencyKey, resolve);
+  const replayed = await findReplay(
+    orgId,
+    idempotencyKey,
+    doc.identity,
+    resolve,
+  );
   if (replayed) return { kind: "created", id: replayed, replayed: true };
 
   let now: Decision | undefined;
@@ -276,7 +299,10 @@ async function applyLocked(
  * The one write path of a document that arrives: it takes the organisation's
  * turn (`withOrgLock`), then, in order:
  * 1. an expense already made under `idempotencyKey` is returned as `created`
- *    with `replayed`, and nothing else happens (not for a `resolve` link to an expense);
+ *    with `replayed`, and nothing else happens, when this document is already
+ *    linked to it (or has no stored record). Not for a `resolve` of `new` or a
+ *    link to an expense, nor for a UID sibling that shares the key: it goes on
+ *    to the decision, which links it or reviews it;
  * 2. with `expect`, or without `resolve`, the decision is made again; when it
  *    is not the same as `expect` (`sameDecision`) nothing is written and the
  *    result is `changed`;
