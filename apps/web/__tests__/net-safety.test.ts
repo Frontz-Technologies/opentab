@@ -635,6 +635,7 @@ describe("safeFetchStream", () => {
     const res = await safeFetchStream("https://api.example.com/v1", {
       timeoutMs: 20,
     });
+    // eslint-disable-next-line no-restricted-syntax -- proves the signal stays un-aborted after the head timeout has passed: no event to await
     await new Promise((r) => setTimeout(r, 60));
 
     expect(signal?.aborted).toBe(false);

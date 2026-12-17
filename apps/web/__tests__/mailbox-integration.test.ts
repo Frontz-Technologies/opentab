@@ -39,9 +39,6 @@ import {
   pollMailbox,
 } from "@/lib/mailbox";
 
-// The IMAP server runs outside this process, so a fake clock cannot move its time.
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 function raw(id: string): string {
   return [
     "From: sender@example.test",
@@ -171,13 +168,25 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
     });
     expect(flags).not.toContain("\\Seen");
 
-    // a recreated folder gets a new UIDVALIDITY (it has second resolution)
-    await sleep(1100);
-    await admin(async (c) => {
-      await c.mailboxDelete(folder);
-      await c.mailboxCreate(folder);
-      await c.append(folder, raw("two"), [], new Date());
-    });
+    // A recreated folder gets a new UIDVALIDITY, which has second resolution on
+    // the server's own clock: recreate it until the value has changed.
+    const validity = async (c: ImapFlow) =>
+      (await c.status(folder, { uidValidity: true })) || undefined;
+    const before = await admin(validity);
+    expect(before?.uidValidity).toBeDefined();
+    await vi.waitFor(
+      async () => {
+        const after = await admin(async (c) => {
+          await c.mailboxDelete(folder);
+          await c.mailboxCreate(folder);
+          return validity(c);
+        });
+        expect(after?.uidValidity).toBeDefined();
+        expect(after?.uidValidity).not.toBe(before?.uidValidity);
+      },
+      { timeout: 10_000, interval: 250 },
+    );
+    await admin((c) => c.append(folder, raw("two"), [], new Date()));
     expect((await poll(orgId)).seen).toEqual(["<two@it.test>"]);
 
     const [row] = await dbHolder.current

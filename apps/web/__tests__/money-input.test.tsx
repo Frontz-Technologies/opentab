@@ -5,7 +5,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { MoneyInput } from "../components/ui/money-input";
-import { readMoneyText } from "../lib/validation/money";
+import { SEPARATORS, readMoneyText } from "../lib/validation/money";
 
 function Wrap(props: {
   format: "us" | "eu" | "fr";
@@ -224,7 +224,10 @@ describe("MoneyInput reads typed and pasted text", () => {
         );
         const input = screen.getByLabelText("amount") as HTMLInputElement;
         fireEvent.focus(input);
-        await new Promise((r) => setTimeout(r, 5));
+        await vi.waitFor(
+          () => expect(input.value).not.toContain(SEPARATORS[format].thousand),
+          { timeout: 2_000 },
+        );
         fireEvent.blur(input);
         for (const [v] of onChange.mock.calls) {
           expect(v).toBe(stored);
@@ -240,12 +243,13 @@ describe("MoneyInput reads typed and pasted text", () => {
     expect(input.value).toBe("1.000");
     fireEvent.focus(input);
     input.select();
-    await new Promise((r) => setTimeout(r, 5));
-    expect(input.value).toBe("1000");
+    await vi.waitFor(() => expect(input.value).toBe("1000"), {
+      timeout: 2_000,
+    });
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4]);
   });
 
-  it("a value set from outside while focused is shown ungrouped", async () => {
+  it("a value set from outside while focused is shown ungrouped", () => {
     const view = render(
       <NumberFormatProvider value="eu">
         <MoneyInput value="1" onChange={() => {}} aria-label="a" />
@@ -253,7 +257,6 @@ describe("MoneyInput reads typed and pasted text", () => {
     );
     const input = screen.getByLabelText("a") as HTMLInputElement;
     fireEvent.focus(input);
-    await new Promise((r) => setTimeout(r, 5));
     view.rerender(
       <NumberFormatProvider value="eu">
         <MoneyInput value="1234.5" onChange={() => {}} aria-label="a" />

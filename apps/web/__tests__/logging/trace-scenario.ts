@@ -42,7 +42,8 @@ export function runActionScenario(): Promise<ScenarioResult> {
     .getTracer("trace-scenario")
     .startActiveSpan("POST /invoices", async (span) => {
       log.info("action started");
-      // A random delay interleaves the concurrent scenarios; no event to await.
+      // A random delay interleaves the concurrent scenarios.
+      // eslint-disable-next-line no-restricted-syntax -- a random delay on purpose, to interleave concurrent scenarios: not a wait for an event
       await new Promise((r) => setTimeout(r, Math.random() * 5));
       const traceparent = await fakeEnqueue();
       await Promise.resolve();

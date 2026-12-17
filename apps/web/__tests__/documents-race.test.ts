@@ -160,6 +160,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       done = true;
       return o;
     });
+    // eslint-disable-next-line no-restricted-syntax -- proves the waiter stays blocked while the lock is held: no event to await
     await new Promise((r) => setTimeout(r, 1_500));
     expect(done).toBe(false);
 
