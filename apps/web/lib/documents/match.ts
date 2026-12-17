@@ -57,12 +57,12 @@ export type CanonicalMatch =
   | { kind: "number_conflict"; target: MatchTarget };
 
 /**
- * Finds the invoice a stored source row of a sale belongs to, without
- * changing anything:
- * 1. MARK equals the submission id of an invoice OpenTab sent (`mark`).
+ * Finds the invoice a stored source row belongs to, without changing anything:
+ * 1. MARK equals the submission id of an invoice OpenTab sent (`mark`), for a
+ *    row of any direction.
  * 2. A transmitted sale is compared with invoices, see `matchIssuedInvoice`.
- * A purchase is decided by `reconcileDocument` and written by `applyReconciled`;
- * it is never matched here. Every query is scoped to `orgId`.
+ * A purchase is not matched to an expense here: `reconcileDocument` decides it
+ * and `applyReconciled` writes it. Every query is scoped to `orgId`.
  */
 export async function findCanonicalMatch(
   orgId: string,

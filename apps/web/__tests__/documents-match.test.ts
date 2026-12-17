@@ -207,6 +207,7 @@ describe("stored rows against the books", () => {
 
     expect(await decisionOf(orgId, doc.id)).toMatchObject({
       kind: "review",
+      reason: "values_differ",
       candidates: [{ type: "expense", id: expense.id }],
     });
   });
@@ -224,6 +225,7 @@ describe("stored rows against the books", () => {
 
     expect(await decisionOf(orgId, doc.id)).toMatchObject({
       kind: "review",
+      reason: "number_missing",
       candidates: [{ type: "expense", id: expense.id }],
     });
   });
