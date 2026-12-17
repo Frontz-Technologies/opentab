@@ -216,6 +216,21 @@ describe("prepareReceived and buildReceivedExpense", () => {
     expect(b).toEqual({ ...a, replayed: true });
   });
 
+  it("runs onBooked for a replay too, in the booking's transaction", async () => {
+    const first = await park("500000000000043", {}, "UID-OB");
+    const second = await park("500000000000044", {}, "UID-OB");
+    await buildReceivedExpense(orgId, first, parsed(first));
+    const onBooked = vi.fn(async () => {});
+    const b = await buildReceivedExpense(
+      orgId,
+      second,
+      parsed(second),
+      onBooked,
+    );
+    expect(b).toMatchObject({ replayed: true });
+    expect(onBooked).toHaveBeenCalledTimes(1);
+  });
+
   it("counts a VAT of 24.1 and 24.10 as equal", async () => {
     const spec = { lines: [{ net: "100.00", vat: "24.10" }] };
     const first = await park("500000000000041", spec, "UID-V");

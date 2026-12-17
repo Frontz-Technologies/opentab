@@ -238,13 +238,16 @@ export async function prepareReceived(
  * currency or VAT differs, it flags the row and links nothing. A row no longer
  * unmatched throws `link_failed`.
  * `onBooked` runs in the booking's own transaction, after the link (a new
- * expense or a replay); when it throws, nothing is booked.
+ * expense or a replay); when it throws, nothing is booked. `own` books under
+ * the record's own key, so a UID sibling's expense is never replayed: a
+ * person has said this is no duplicate.
  */
 export async function buildReceivedExpense(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
   onBooked?: (tx: Tx) => Promise<void>,
+  opts: { own?: boolean } = {},
 ): Promise<{ expenseId: string; replayed?: boolean } | { flagIds: string[] }> {
   // The gate flags a record with a review reason before anything is built.
   const plan = await prepareReceived(orgId, row, invoice);
@@ -261,7 +264,7 @@ export async function buildReceivedExpense(
       plan.prepared,
       {
         source: EXPENSE_SOURCE.MYDATA,
-        importIdempotencyKey: draftKeyFor(row),
+        importIdempotencyKey: draftKeyFor(row, { own: opts.own }),
       },
     );
     // The key was taken: another record of one UID booked this expense. It
@@ -325,6 +328,7 @@ export const buildReceivedFromRow: FlagBuild = async (row, onBooked) => {
       row,
       payloadAsInvoice(row.rawPayloadJson),
       onBooked,
+      { own: true },
     );
   } catch (err) {
     if (err instanceof BuildError && err.code === "totals_mismatch") {

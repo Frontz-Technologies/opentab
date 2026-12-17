@@ -235,6 +235,53 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(row.matchedExpenseId).not.toBeNull();
   });
 
+  it('a same-UID credit note with another amount: "Not a duplicate" books its own expense and closes the card', async () => {
+    next({ ...credit(2), uid: "UID-CN" });
+    await sync();
+    next({
+      ...credit(3, { lines: [{ net: "500.00", vat: "120.00" }] }),
+      uid: "UID-CN",
+    });
+    await sync();
+
+    const [flag] = await flagRows();
+    expect(flag.kind).toBe("possible_duplicate");
+
+    const { resolveFlag } = await import("@/lib/documents");
+    const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+    const result = await resolveFlag(
+      orgId,
+      flag.id,
+      "not_duplicate",
+      undefined,
+      undefined,
+      buildReceivedFromRow,
+    );
+
+    expect(result.kind).toBe("created");
+    expect((await expenseRows()).map((e) => e.total).sort()).toEqual([
+      "-1000.00",
+      "-620.00",
+    ]);
+    const flags = await flagRows();
+    expect(flags).toHaveLength(1);
+    expect(flags[0].status).toBe("resolved");
+  });
+
+  it("a same-UID credit note with the same values still links to the sibling", async () => {
+    next({ ...credit(2), uid: "UID-SAME" });
+    await sync();
+    next({ ...credit(3), uid: "UID-SAME" });
+    await sync();
+
+    const rows = await expenseRows();
+    expect(rows).toHaveLength(1);
+    expect(await flagRows()).toHaveLength(0);
+    const sources = await sourceRows();
+    expect(sources).toHaveLength(2);
+    for (const row of sources) expect(row.matchedExpenseId).toBe(rows[0].id);
+  });
+
   describe('"Not a duplicate" on a credit note flag', () => {
     /** Same-number negative expense of another amount: the sync raises the flag. */
     async function flaggedCredit() {
