@@ -68,7 +68,7 @@ describe("remote logging canary leak test", () => {
 
     // The logger imports the SDK dynamically: wait for that import, then flush.
     await sentryReady();
-    await Sentry.flush(2000);
+    expect(await Sentry.flush(2000)).toBe(true);
   });
 
   afterAll(async () => {

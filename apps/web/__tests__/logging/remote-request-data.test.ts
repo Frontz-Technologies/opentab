@@ -59,7 +59,7 @@ describe("remote events carry only allow-listed fields", () => {
       // The logger imports the SDK dynamically: wait for that import.
       await sentryReady();
     });
-    await Sentry.flush(2000);
+    expect(await Sentry.flush(2000)).toBe(true);
   });
 
   afterAll(async () => {

@@ -40,6 +40,13 @@ async function settle() {
   await new Promise((r) => setImmediate(r));
 }
 
+// For tests that assert nothing was sent: also waits a fixed 30 ms, since a
+// send delayed by a timer would not go through the import promise.
+async function settleQuiet() {
+  await settle();
+  await new Promise((r) => setTimeout(r, 30));
+}
+
 describe("remote log sinks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -62,7 +69,7 @@ describe("remote log sinks", () => {
     log.info("a");
     log.warn("b");
     log.error("c");
-    await settle();
+    await settleQuiet();
 
     expect(sentry.logger.info).not.toHaveBeenCalled();
     expect(sentry.logger.warn).not.toHaveBeenCalled();
@@ -108,7 +115,7 @@ describe("remote log sinks", () => {
     const log = await load();
     log.info("i");
     log.warn("w");
-    await settle();
+    await settleQuiet();
 
     expect(sentry.logger.info).not.toHaveBeenCalled();
     expect(sentry.logger.warn).toHaveBeenCalledTimes(1);
@@ -119,7 +126,7 @@ describe("remote log sinks", () => {
     const log = await load();
     log.info("a");
     log.info("b");
-    await settle();
+    await settleQuiet();
 
     expect(sentry.logger.info).not.toHaveBeenCalled();
     expect(console.warn).toHaveBeenCalledTimes(1);
@@ -134,7 +141,7 @@ describe("remote log sinks", () => {
     process.env.LOG_FORWARD_LEVEL = "";
     const log = await load();
     log.info("a");
-    await settle();
+    await settleQuiet();
 
     expect(sentry.logger.info).not.toHaveBeenCalled();
     expect(console.warn).not.toHaveBeenCalled();
@@ -145,7 +152,7 @@ describe("remote log sinks", () => {
     process.env.LOG_FORWARD_LEVEL = "info";
     const log = await load();
     log.info("a");
-    await settle();
+    await settleQuiet();
 
     expect(sentry.logger.info).not.toHaveBeenCalled();
   });
@@ -207,7 +214,7 @@ describe("remote log sinks", () => {
     process.env.LOG_FORWARD_LEVEL = "off";
     const log = await load();
     log.info("a");
-    await settle();
+    await settleQuiet();
     expect(sentry.logger.info).not.toHaveBeenCalled();
 
     process.env.LOG_FORWARD_LEVEL = "info";

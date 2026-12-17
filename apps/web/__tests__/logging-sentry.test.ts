@@ -141,10 +141,10 @@ describe("logger error level → Sentry", () => {
     log.warn("watch out");
     log.debug("verbose");
 
-    // The logger's queued work runs through the shared Sentry import promise,
-    // so once it and one more turn have passed, a leaked call would have landed.
+    // Wait for the logger's queued work (the shared Sentry import promise),
+    // then a fixed time: a wait proves that nothing happened, no event to await.
     await sentryReady();
-    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setTimeout(r, 100));
     expect(captureException).not.toHaveBeenCalled();
   });
 });
