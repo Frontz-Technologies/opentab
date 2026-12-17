@@ -370,7 +370,7 @@ async function writeChoice(
   // The row was linked to its own key's expense meanwhile: nothing left to do.
   if (result.kind === "created" && result.replayed)
     return { kind: "not_found" };
-  return choice.kind === "new" && result.kind === "created"
+  return result.kind === "created"
     ? { kind: "created", expenseId: result.id }
     : { kind: "exists", expenseId: result.id };
 }
@@ -414,7 +414,11 @@ async function refuse(
       }),
     );
   }
-  return unsupported("amount_mismatch");
+  return unsupported(
+    flag?.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE
+      ? "duplicate_found"
+      : "amount_mismatch",
+  );
 }
 
 /**

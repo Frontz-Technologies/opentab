@@ -408,7 +408,7 @@ describe("not a duplicate, create expense (engine)", () => {
 
     const result = await createExpenseFromSourceRecord(org, r2.id);
 
-    expect(result.kind).toBe("exists");
+    expect(result.kind).toBe("created");
     const all = await expensesOf(org);
     expect(all).toHaveLength(1);
     for (const r of [waiting, r2]) {
@@ -419,19 +419,34 @@ describe("not a duplicate, create expense (engine)", () => {
     }
   });
 
-  it("D-10 a waiting twin with another VAT stays unmatched: one expense, no link", async () => {
+  it("D-10 an unread file does not pull in a waiting record with a real amount", async () => {
     const org = await newOrg();
     const waiting = await row(org, {
-      sourceUid: "D10B",
+      sourceUid: null,
       externalRef: "D10B-A",
-      bookedVat: "24.00",
+      amount: "100.00",
     });
-    const r2 = await row(org, { sourceUid: "D10B", externalRef: "D10B-B" });
+    const unread = await row(org, {
+      source: "mailbox",
+      externalRef: "D10B-MAIL",
+      amount: null,
+      issueDate: "2026-03-12",
+      fileName: "scan.pdf",
+      mimeType: "application/pdf",
+      fileSize: 10,
+      filePath: `${org}/sources/d10b.pdf`,
+      contentSha256: "d10b".padEnd(64, "0"),
+      fetchedAt: new Date(Date.now() - 2 * 3_600_000),
+      rawPayloadJson: { read: { state: "incomplete" } },
+    });
 
-    await createExpenseFromSourceRecord(org, r2.id);
+    const result = await createExpenseFromSourceRecord(org, unread.id);
 
+    expect(result.kind).toBe("created");
     expect(await expensesOf(org)).toHaveLength(1);
-    expect((await reread(r2.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect((await reread(unread.id)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.MATCHED,
+    );
     expect((await reread(waiting.id)).status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
