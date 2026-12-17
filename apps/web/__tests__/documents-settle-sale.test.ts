@@ -212,6 +212,24 @@ describe("settleSale: invoices", () => {
     expect(buildInvoice).not.toHaveBeenCalled();
   });
 
+  it("SS-6b links a second MARK by UID although the invoice total differs from the record (stamp duty)", async () => {
+    const inv = await seedInvoice(db(), orgId, { total: "124.00" });
+    await saleRow(db(), orgId, {
+      sourceUid: "UID-D",
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedInvoiceId: inv.id,
+      amount: "126.00",
+    });
+    const second = await saleRow(db(), orgId, {
+      sourceUid: "UID-D",
+      amount: "126.00",
+    });
+    expect(await settle(second)).toMatchObject({
+      kind: "linked",
+      invoiceId: inv.id,
+    });
+  });
+
   it("SS-7 ignores a record whose UID sibling a person ignored, not that of the tax office", async () => {
     const inv = await seedInvoice(db(), orgId);
     await saleRow(db(), orgId, {

@@ -6,8 +6,7 @@ import { markSourceRecordsDeleted } from "@/lib/documents";
 /**
  * Deletes a credit note of the org with its activities, in one transaction.
  * The credit note is locked first, then a stored source row linked to it is
- * marked ignored, so it is not left matched with no target: the order of the
- * link (document, then row).
+ * marked ignored, so it is not left matched with no target.
  */
 export async function deleteCreditNoteRow(
   orgId: string,

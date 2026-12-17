@@ -87,7 +87,11 @@ async function linkSaleRow(
   const seen: { ours?: DocumentIdentity } = {};
   const agrees = (sale: SaleFields) => {
     seen.ours = identityOfSale("invoice", sale, country);
-    return saleAgrees(seen.ours, identity);
+    // A UID or MARK link was decided on the sibling record's values, which the
+    // invoice's own totals need not equal; only a cancellation stops it.
+    return decision.via === "number_amount"
+      ? saleAgrees(seen.ours, identity)
+      : !seen.ours.cancelled;
   };
   const method = methodOfVia(decision.via);
   const linked = await db.transaction((tx) =>
