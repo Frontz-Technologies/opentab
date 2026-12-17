@@ -15,6 +15,7 @@ import {
 } from "@/lib/entities";
 import { lockExpense, writePreparedLineReplacement } from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
+import { sameMoney } from "./draft-expense";
 import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
 import { linkDocumentToExpense } from "./link";
@@ -22,13 +23,11 @@ import type { AfterLink } from "./missing-vat";
 import { purchaseSupplier } from "./purchase";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 
-const toCents = (v: string) => Math.round(Number(v) * 100);
-const sameAmount = (a: string, b: string) => toCents(a) === toCents(b);
 const sameAmounts = (
   total: string,
   vat: string,
   now: { total: string; taxAmount: string },
-) => sameAmount(total, now.total) && sameAmount(vat, now.taxAmount);
+) => sameMoney(total, now.total) && sameMoney(vat, now.taxAmount);
 
 /** Who chose it, and what they were shown (see `sourceChangeSchema`). */
 export interface OverwriteContext {
