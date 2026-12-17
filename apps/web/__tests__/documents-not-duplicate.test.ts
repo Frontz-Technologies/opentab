@@ -452,6 +452,40 @@ describe("not a duplicate, create expense (engine)", () => {
     );
   });
 
+  it("D-7b a refused write on a credit note keeps the possible_duplicate card, no mismatch card", async () => {
+    const org = await newOrg();
+    const e1 = await seedExpense(db(), org, { total: "-50.00" });
+    const r = await row(org, {
+      kind: "credit_note",
+      amount: "50.00",
+      documentNumber: "CN-9",
+      documentNumberNormalized: "CN9",
+    });
+    // An earlier try left an expense under the own key with another total.
+    await seedExpense(db(), org, {
+      total: "-70.00",
+      subtotal: "-70.00",
+      taxAmount: "0.00",
+      supplierInvoiceNumber: "CN-9",
+      importIdempotencyKey: draftKeyFor(r, { own: true }),
+    });
+    const flag = await flagged(org, r, e1.id);
+
+    const result = await resolveFlag(
+      org,
+      flag,
+      "not_duplicate",
+      undefined,
+      undefined,
+      async () => planFor(org, "-50.00", "0.00", { trusted: true }),
+    );
+
+    expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
+    const kinds = (await flagsOf(org)).map((f) => f.kind);
+    expect(kinds).not.toContain(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect((await reread(r.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+  });
+
   it("D-11 a review naming only waiting records books; one naming an expense is flagged", async () => {
     const org = await newOrg();
     await row(org, { sourceUid: "D11", externalRef: "D11-A", amount: "99.00" });
