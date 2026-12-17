@@ -148,7 +148,6 @@ async function settleSourceReviewLocked(
   row: InboundDocument,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
-  // A sale has no expense to name.
   const candidate =
     row.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
       ? candidateExpenseId(await reconcileDocument(orgId, identityOfRow(row)))
@@ -204,8 +203,7 @@ async function flagDecision(
     });
     return flagged(row, id);
   }
-  // A suggestion holds a record the business made as buyer, until the cards of
-  // a later part replace the hold.
+  // A suggestion holds a buyer-made record until a later part adds cards.
   if (decision.kind === "new" && decision.suggestion && hold) {
     const id = await createFlag(
       orgId,
@@ -277,7 +275,6 @@ async function flagRefusal(
   plan: DraftPlan | null,
 ): Promise<IngestOutcome> {
   // The same rule as for a decided review: one card for the same facts.
-  const flag = reviewFlagOf(decision, row);
   if (flag) {
     const id = await createFlag(orgId, flag.kind, flag.target, {
       ...docOf(row),
