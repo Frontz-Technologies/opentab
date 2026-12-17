@@ -51,6 +51,7 @@ describe("accountant package: unmatched source records", () => {
   const previousUploads = process.env.UPLOADS_DIR;
 
   const record = (orgId: string, n: string, fields = {}) => ({
+    direction: "purchase" as const,
     orgId,
     countryCode: "GR",
     kind: "invoice",

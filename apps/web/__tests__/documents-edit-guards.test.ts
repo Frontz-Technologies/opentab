@@ -96,6 +96,7 @@ describe("edit guards for source amounts", () => {
       source: "mydata",
     });
     await dbHolder.current.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId,
       countryCode: "GR",
       kind: "invoice",

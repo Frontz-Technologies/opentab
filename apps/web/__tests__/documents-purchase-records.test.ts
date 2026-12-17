@@ -85,6 +85,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: invoiceType.endsWith(".31") ? "credit_note" : "invoice",

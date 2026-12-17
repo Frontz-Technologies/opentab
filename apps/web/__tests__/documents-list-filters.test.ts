@@ -81,6 +81,7 @@ describe("listDocuments filters, count and badges", () => {
     const base = { countryCode: "GR", kind: "invoice", amount: "10.00" };
     await db.insert(inboundDocuments).values([
       {
+        direction: "purchase",
         ...base,
         orgId,
         externalRef: "M1",
@@ -90,6 +91,7 @@ describe("listDocuments filters, count and badges", () => {
         issueDate: "2026-02-10",
       },
       {
+        direction: "purchase",
         ...base,
         orgId,
         externalRef: "T1",
@@ -97,6 +99,7 @@ describe("listDocuments filters, count and badges", () => {
         issueDate: "2026-03-01",
       },
       {
+        direction: "purchase",
         ...base,
         orgId,
         externalRef: "R1",
@@ -105,6 +108,7 @@ describe("listDocuments filters, count and badges", () => {
       },
       // Ignored rows are not documents.
       {
+        direction: "purchase",
         ...base,
         orgId,
         externalRef: "I1",

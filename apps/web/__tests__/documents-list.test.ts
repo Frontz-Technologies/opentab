@@ -60,6 +60,7 @@ describe("listDocuments paging", () => {
     );
     await ctx.db.insert(inboundDocuments).values([
       ...Array.from({ length: 40 }, (_, n) => ({
+        direction: "purchase" as const,
         orgId,
         countryCode: "GR",
         kind: "invoice",
@@ -69,6 +70,7 @@ describe("listDocuments paging", () => {
       })),
       // Source rows with no issue date count on the day they were fetched (old here), so they sort last, still once each.
       ...Array.from({ length: 10 }, (_, n) => ({
+        direction: "purchase" as const,
         orgId,
         countryCode: "GR",
         kind: "invoice",

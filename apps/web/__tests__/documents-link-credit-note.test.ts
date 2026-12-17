@@ -61,6 +61,7 @@ async function seed() {
   const [doc] = await db
     .insert(inboundDocuments)
     .values({
+      direction: "purchase",
       orgId: org.id,
       countryCode: "GR",
       kind: "credit_note",

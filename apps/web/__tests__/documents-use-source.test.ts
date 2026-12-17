@@ -122,6 +122,7 @@ describe("Use myDATA values: the action", () => {
         countryCode: "GR",
         kind: "invoice",
         source: "mydata_received",
+        direction: "purchase",
         externalRef: `US-${counter}-${Math.random()}`,
         amount: "124.00",
         currency: "EUR",

@@ -77,6 +77,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: forOrg,
         countryCode: "GR",
         kind: "invoice",

@@ -48,6 +48,7 @@ export function sourceRecord(
   counter += 1;
   return {
     source: "mydata_received",
+    direction: "purchase",
     externalRef: `MARK-${counter}`,
     kind: "invoice",
     counterpartyTaxId: "EL123456789",

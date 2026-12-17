@@ -147,11 +147,11 @@ export async function seedDocuments(email: string): Promise<void> {
     ): Promise<string> => {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
-          external_ref, document_number, counterparty_name, amount, currency,
+          direction, external_ref, document_number, counterparty_name, amount, currency,
           issue_date, status, matched_expense_id, booked_vat, review_reason,
           raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
-          ${fields.source ?? "mydata_received"}, ${`SEED-${number}`}, ${number},
+          ${fields.source ?? "mydata_received"}, 'purchase', ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
           '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
           ${fields.bookedVat ?? null}, ${fields.reviewReason ?? null},
@@ -499,8 +499,8 @@ export async function seedUnreadMail(email: string): Promise<void> {
     ] as const) {
       await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
-          external_ref, file_name, mime_type, status, fetched_at, raw_payload_json)
-        VALUES (${orgId}, 'GR', 'invoice', 'mailbox',
+          direction, external_ref, file_name, mime_type, status, fetched_at, raw_payload_json)
+        VALUES (${orgId}, 'GR', 'invoice', 'mailbox', 'purchase',
           ${`SEED-MAIL-${tag}-${key}`}, ${UNREAD_FILES[key]}, 'application/pdf',
           1, now(), ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;
     }

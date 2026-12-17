@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseRequestedDoc } from "../lib/country/providers/gr/integrations/mydata/inbound/parser";
 import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/inbound/mapper";
 import { fixture } from "./fixtures/mydata/builders";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 
 // Same rules as `sourceRecordSchema` in the documents module (#419). When that
 // module is on main, replace this copy with the real schema.
@@ -87,5 +88,92 @@ describe("toSourceRecord", () => {
       expect(sourceRecordShape.safeParse(record).success).toBe(true);
       expect(record.externalRef).toBe(inv.mark);
     }
+  });
+});
+
+describe("toSourceRecord identity fields", () => {
+  const base = {
+    type: "1.1",
+    aa: "7",
+    series: "A",
+    issuerVat: "123456789",
+    issuerName: "Supplier SA",
+    counterpartVat: "987654321",
+    counterpartName: "Client SA",
+    summary: { totalWithheldAmount: "0.00" },
+  };
+
+  it("received: purchase, uid as sent, bare number without series", () => {
+    const inv = { ...invoice("100000001", base), uid: "ABCDEF0123" };
+    expect(toSourceRecord(inv, "received")).toMatchObject({
+      direction: "purchase",
+      sourceUid: "ABCDEF0123",
+      bareNumber: "7",
+      documentNumber: "A 7",
+      withheldAmount: "0.00",
+    });
+  });
+
+  it.each(["13.1", "13.30", "14.1", "14.30", "16.1", "13.31", "14.31"])(
+    "transmitted %s: purchase, counterparty is the issuer",
+    (type) => {
+      const record = toSourceRecord(
+        invoice("100000001", { ...base, type }),
+        "transmitted",
+      );
+      expect(record.direction).toBe("purchase");
+      expect(record.counterpartyName).toBe("Supplier SA");
+      expect(record.counterpartyTaxId).toBe("123456789");
+    },
+  );
+
+  it.each(["1.1", "2.1", "5.1"])(
+    "transmitted %s: sale, counterparty is the counterpart",
+    (type) => {
+      const record = toSourceRecord(
+        invoice("100000001", { ...base, type }),
+        "transmitted",
+      );
+      expect(record.direction).toBe("sale");
+      expect(record.counterpartyName).toBe("Client SA");
+      expect(record.counterpartyTaxId).toBe("987654321");
+    },
+  );
+
+  it("transmitted 11.1 without counterpart: sale with null tax id", () => {
+    const record = toSourceRecord(
+      invoice("100000001", { ...base, type: "11.1", counterpartVat: null }),
+      "transmitted",
+    );
+    expect(record.direction).toBe("sale");
+    expect(record.counterpartyTaxId).toBeNull();
+  });
+
+  it("sourceUid is null when the invoice has no uid", () => {
+    expect(
+      toSourceRecord(invoice("100000001", base), "received").sourceUid,
+    ).toBeNull();
+  });
+
+  it("bareNumber drops control characters and blanks", () => {
+    expect(
+      toSourceRecord(invoice("100000001", { ...base, aa: "  " }), "received")
+        .bareNumber,
+    ).toBeNull();
+    expect(
+      toSourceRecord(invoice("100000001", { ...base, aa: "12\t3" }), "received")
+        .bareNumber,
+    ).toBe("12 3");
+  });
+
+  it("withheldAmount is the printed total", () => {
+    const record = toSourceRecord(
+      invoice("100000001", {
+        ...base,
+        summary: { totalWithheldAmount: "5.00" },
+      }),
+      "received",
+    );
+    expect(record.withheldAmount).toBe("5.00");
   });
 });

@@ -65,6 +65,7 @@ describe("drafting an expense from a source record: claim step", () => {
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

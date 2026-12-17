@@ -84,6 +84,7 @@ describe("source review reset migration", () => {
         countryCode: "GR",
         kind: "invoice",
         source: "mydata_transmitted",
+        direction: "purchase",
         externalRef: ref,
         amount: "100.00",
         rawPayloadJson: {
