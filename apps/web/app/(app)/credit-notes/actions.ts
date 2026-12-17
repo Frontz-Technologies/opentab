@@ -557,14 +557,9 @@ export async function deleteCreditNote(id: string) {
     .where(and(eq(creditNotes.id, id), eq(creditNotes.orgId, orgId)));
   if (!cn) return { success: false, error: "Credit note not found" };
   if (isExternalCreditNote(cn)) return EXTERNAL_CREDIT_NOTE_REFUSAL;
-  if (cn.status !== CREDIT_NOTE_STATUS.DRAFT) {
-    return {
-      success: false,
-      error: "Only draft credit notes can be deleted",
-    };
-  }
 
-  // Tombstone activity outside the delete transaction, best-effort.
+  // The draft status is checked under the lock; the tombstone activity below
+  // stays outside the delete transaction, best-effort.
   if (!(await deleteCreditNoteRow(orgId, id))) {
     return {
       success: false,
