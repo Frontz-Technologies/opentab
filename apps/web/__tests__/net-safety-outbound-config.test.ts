@@ -164,6 +164,30 @@ describe("assertOutboundConfig", () => {
       await register();
       expect(exit).not.toHaveBeenCalled();
     });
+
+    it("flushes the remote log sink on SIGTERM, only when a DSN is set", async () => {
+      const flush = vi.fn().mockResolvedValue(true);
+      vi.doMock("@/lib/logging", async (orig) => ({
+        ...(await orig<typeof import("@/lib/logging")>()),
+        flushRemote: flush,
+      }));
+      vi.doMock("@sentry/nextjs", () => ({ init: vi.fn() }));
+      const once = vi.spyOn(process, "once");
+      const { register } = await import("@/instrumentation");
+
+      await register();
+      expect(once).not.toHaveBeenCalledWith("SIGTERM", expect.any(Function));
+
+      process.env.SENTRY_DSN = "https://public@example.invalid/1";
+      await register();
+      const call = once.mock.calls.find((c) => c[0] === "SIGTERM");
+      expect(call).toBeDefined();
+      (call![1] as () => void)();
+      expect(flush).toHaveBeenCalledTimes(1);
+      process.removeListener("SIGTERM", call![1] as () => void);
+      vi.doUnmock("@/lib/logging");
+      vi.doUnmock("@sentry/nextjs");
+    });
   });
 
   it("runs before any job in the worker", () => {

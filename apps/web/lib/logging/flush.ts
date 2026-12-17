@@ -14,7 +14,7 @@ export async function flushRemote(timeoutMs = 2000): Promise<boolean> {
     const send = sentryReady().then(async (Sentry) =>
       Sentry ? await Sentry.flush(timeoutMs) : false,
     );
-    // Backstop: Sentry.flush can run past its own timeout.
+    // Backstop: Sentry.flush can wait timeoutMs twice (client queue, then transport).
     return await Promise.race([send, timeout]);
   } catch {
     return false;
