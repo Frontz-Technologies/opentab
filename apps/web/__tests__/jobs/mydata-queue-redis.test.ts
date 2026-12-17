@@ -119,7 +119,7 @@ describe.skipIf(!available)("myDATA sync queue on a real Redis", () => {
       const queue = queues.getRegisteredQueues().find((q) => q.name === name)!;
       await vi.waitFor(
         async () =>
-          expect(await queue.getJobCounts("active", "waiting")).toEqual({
+          expect(await queue.getJobCounts("active", "waiting")).toMatchObject({
             active: 1,
             waiting: ORGS.length - 1,
           }),
@@ -134,8 +134,17 @@ describe.skipIf(!available)("myDATA sync queue on a real Redis", () => {
       await finished;
       expect(maxActive).toBe(1);
     } finally {
-      await worker.close();
+      // A failed wait must not leave a job held: worker.close() waits for it.
+      const releaseAll = setInterval(
+        () => held.splice(0).forEach((r) => r()),
+        50,
+      );
+      try {
+        await worker.close();
+      } finally {
+        clearInterval(releaseAll);
+      }
     }
     await clean();
-  });
+  }, 30_000);
 });

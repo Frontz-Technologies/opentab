@@ -226,7 +226,7 @@ describe("MoneyInput reads typed and pasted text", () => {
         fireEvent.focus(input);
         await vi.waitFor(
           () => expect(input.value).not.toContain(SEPARATORS[format].thousand),
-          { timeout: 5_000 },
+          { timeout: 2_000 },
         );
         fireEvent.blur(input);
         for (const [v] of onChange.mock.calls) {
@@ -244,7 +244,7 @@ describe("MoneyInput reads typed and pasted text", () => {
     fireEvent.focus(input);
     input.select();
     await vi.waitFor(() => expect(input.value).toBe("1000"), {
-      timeout: 5_000,
+      timeout: 2_000,
     });
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4]);
   });

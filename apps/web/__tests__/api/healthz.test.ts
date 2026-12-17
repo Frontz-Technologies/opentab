@@ -48,7 +48,7 @@ describe("healthz route", () => {
 
     const pending = GET();
     await vi.waitFor(() => expect(redisPingMock).toHaveBeenCalled(), {
-      timeout: 5_000,
+      timeout: 2_000,
     });
 
     resolveDb([{ "?column?": 1 }]);

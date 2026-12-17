@@ -12,7 +12,7 @@ Skill: `writing-unit-tests`. Group tests by area, name them kebab-case `*.test.t
 
 ## Timing and isolation
 
-An ESLint rule rejects `new Promise((r) => setTimeout(r, N))` and `setTimeout` from `node:timers/promises` in tests.
+An ESLint rule rejects `new Promise((r) => setTimeout(r, N))` and `setTimeout` from `node:timers/promises` in tests. It does not see a namespace import or `globalThis.setTimeout`: do not use those either.
 
 - Wait for the condition, never for a fixed time: `vi.waitFor`, `expect.poll`, the library's own flush or close, or a deferred promise the test resolves. To give other code one turn, use `setImmediate`.
 - Give `vi.waitFor` an explicit `timeout` (it defaults to 1 s). `expect.poll` too, for a slow condition.

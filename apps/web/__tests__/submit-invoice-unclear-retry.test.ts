@@ -278,14 +278,15 @@ describe("Retry after an unclear send", () => {
       return { state: "not_found" };
     });
     const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
-    // The first click holds the check open, so the second one arrives while it runs.
-    const firstClick = submitInvoiceThroughPlugins(inv.id, org());
-    await vi.waitFor(() => expect(findSent).toHaveBeenCalledTimes(1), {
-      timeout: 5_000,
-    });
-    const b = await submitInvoiceThroughPlugins(inv.id, org());
+    // Both clicks start together. The one that wins the claim holds the check
+    // open, so exactly one of them must finish before the check is released.
+    let settled = 0;
+    const click = () =>
+      submitInvoiceThroughPlugins(inv.id, org()).finally(() => settled++);
+    const clicks = [click(), click()];
+    await vi.waitFor(() => expect(settled).toBe(1), { timeout: 2_000 });
     releaseCheck();
-    const a = await firstClick;
+    const [a, b] = await Promise.all(clicks);
     expect(findSent).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
     const codes = [a[0].errorCode, b[0].errorCode];
