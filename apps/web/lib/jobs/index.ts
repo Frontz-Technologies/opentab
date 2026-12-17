@@ -15,3 +15,4 @@ export {
   pingRedis,
 } from "./queues";
 export { QueueUnavailableError } from "./deadline";
+export { enqueueInTx } from "./outbox";

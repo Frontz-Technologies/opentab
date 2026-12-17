@@ -13,6 +13,7 @@ export const QUEUE = {
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
   MAILBOX_POLL: "mailbox-poll",
   MYDATA_RECONCILE: "mydata-reconcile",
+  OUTBOX_DRAIN: "outbox-drain",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
@@ -36,6 +37,7 @@ export interface JobPayloadMap {
   [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;
   [QUEUE.MAILBOX_POLL]: { orgId: string };
   [QUEUE.MYDATA_RECONCILE]: Record<string, never>;
+  [QUEUE.OUTBOX_DRAIN]: Record<string, never>;
 }
 
 // "continue" is the follow-up of a run that stopped at its page cap.

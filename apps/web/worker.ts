@@ -18,9 +18,11 @@ import {
   runAsWorker,
   scheduleMailboxTick,
   scheduleMydataReconcile,
+  scheduleOutboxDrain,
 } from "./lib/jobs/queues";
 import { SCHEDULER_JOB_IDS } from "./lib/logging";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
+import { processOutboxDrain } from "./lib/jobs/processors/outbox-drain";
 import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
 import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
@@ -131,6 +133,10 @@ async function registerRepeatables(
   await scheduleMydataReconcile();
   log.info("registered repeatable mydata-reconcile (every 15 minutes)");
 
+  // The only way saved outbox rows (expense file cleanup) reach the queue.
+  await scheduleOutboxDrain();
+  log.info("registered repeatable outbox-drain (every minute)");
+
   const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
     connection: getRedisConnection(),
   });
@@ -217,6 +223,9 @@ async function main() {
           async () => processMydataReconcile(),
           { connection: getRedisConnection() },
         ),
+        new Worker(QUEUE.OUTBOX_DRAIN, async () => processOutboxDrain(), {
+          connection: getRedisConnection(),
+        }),
         new Worker(QUEUE.MAILBOX_POLL_TICK, async () => processMailboxTick(), {
           connection: getRedisConnection(),
         }),
