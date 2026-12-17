@@ -45,7 +45,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 }));
 
 import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/documents";
-import { linkAndFill } from "@/lib/documents/claim";
+import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
@@ -228,7 +228,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
         .where(eq(expenses.id, expense.id));
 
       expect(
-        await linkAndFill(
+        await claimAndFillInOwnTx(
           org,
           doc,
           expense.id,

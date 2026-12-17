@@ -34,11 +34,6 @@ export interface ReconcileOptions {
   pending?: DocumentIdentity[];
   /** The total and VAT the provider would write on a fill (see `canFillMissingVat`). */
   fillProposal?: { total: string; taxAmount: string };
-  /**
-   * Compare with stored records nobody has booked yet (default true). A
-   * caller that cannot link two records leaves them out.
-   */
-  includeWaiting?: boolean;
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
@@ -204,7 +199,7 @@ export async function reconcileDocument(
   };
   const [rows, waiting, booked] = await Promise.all([
     loadExpenses(orgId, identity, countryCode),
-    options.includeWaiting === false ? [] : loadWaiting(orgId, identity),
+    loadWaiting(orgId, identity),
     loadBooked(orgId, identity),
   ]);
   const pending = (options.pending ?? []).map((p, index) => ({

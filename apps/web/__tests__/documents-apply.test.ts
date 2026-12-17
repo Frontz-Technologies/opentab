@@ -707,7 +707,6 @@ describe("applyReconciled", () => {
     }
     const opts = (row: InboundDocument): Partial<ApplyOptions> => ({
       idempotencyKey: draftKeyFor(row),
-      reconcile: { includeWaiting: false },
     });
     const rowOf = async (id: string) =>
       (
@@ -723,12 +722,12 @@ describe("applyReconciled", () => {
         sourceUid: "UID-X",
         externalRef: "M-A",
       });
+      const first = await apply(org, await docFor(org, a), opts(a));
       const b = await seedWaiting(org, {
         sourceUid: "UID-X",
         externalRef: "M-B",
       });
       expect(draftKeyFor(b)).toBe(draftKeyFor(a));
-      const first = await apply(org, await docFor(org, a), opts(a));
       const second = await apply(org, await docFor(org, b), opts(b));
 
       expect(second).toMatchObject({ kind: "linked", id: first.id });
@@ -745,13 +744,13 @@ describe("applyReconciled", () => {
         sourceUid: "UID-X",
         externalRef: "M-A",
       });
+      await apply(org, await docFor(org, a), opts(a));
       const b = await seedWaiting(org, {
         sourceUid: "UID-X",
         externalRef: "M-B",
         amount: "130.00",
         bookedVat: "25.16",
       });
-      await apply(org, await docFor(org, a), opts(a));
       const second = await apply(org, await docFor(org, b), opts(b));
 
       expect(second.kind).toBe("review");
@@ -766,25 +765,13 @@ describe("applyReconciled", () => {
       const org = await newOrg();
       const uid = { sourceUid: "UID-X" };
       const a = await seedWaiting(org, { ...uid, externalRef: "M-A" });
+      const first = await apply(org, await docFor(org, a), opts(a));
       const c = await seedWaiting(org, {
         ...uid,
         externalRef: "M-C",
         amount: "186.00",
         bookedVat: "36.00",
       });
-      const d = await seedWaiting(org, {
-        ...uid,
-        externalRef: "M-D",
-        amount: "186.00",
-        bookedVat: "36.00",
-      });
-      const e = await seedWaiting(org, {
-        ...uid,
-        externalRef: "M-E",
-        amount: "200.00",
-        bookedVat: "38.71",
-      });
-      const first = await apply(org, await docFor(org, a), opts(a));
       // "Not a duplicate": the 186 record books its own expense.
       const own = await apply(org, await docFor(org, c, "150.00"), {
         idempotencyKey: draftKeyFor(c, { own: true }),
@@ -792,6 +779,12 @@ describe("applyReconciled", () => {
       });
       expect(own.id).not.toBe(first.id);
 
+      const d = await seedWaiting(org, {
+        ...uid,
+        externalRef: "M-D",
+        amount: "186.00",
+        bookedVat: "36.00",
+      });
       const third = await apply(org, await docFor(org, d, "150.00"), opts(d));
       expect(third).toMatchObject({ kind: "linked", id: own.id });
       expect((await rowOf(d.id)).matchedExpenseId).toBe(own.id);
@@ -801,6 +794,12 @@ describe("applyReconciled", () => {
         .where(eq(documentFlags.orgId, org));
       expect(flags).toHaveLength(0);
 
+      const e = await seedWaiting(org, {
+        ...uid,
+        externalRef: "M-E",
+        amount: "200.00",
+        bookedVat: "38.71",
+      });
       const other = await apply(org, await docFor(org, e), opts(e));
       expect(other.kind).toBe("review");
       expect(

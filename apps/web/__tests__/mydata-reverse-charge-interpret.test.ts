@@ -374,7 +374,7 @@ describe("AC-3: other records are unchanged", () => {
 });
 
 describe("the review gate in matching", () => {
-  it("findCanonicalMatch never returns a link for a row with a review reason", async () => {
+  it("a row with a review reason is never linked, only reviewed", async () => {
     const mine = await seedMine("124.00");
     const [row] = await db()
       .insert(inboundDocuments)
@@ -397,17 +397,25 @@ describe("the review gate in matching", () => {
         fetchedAt: new Date(),
       })
       .returning();
-    const { findCanonicalMatch } = await import("@/lib/documents");
-    const withReason = await findCanonicalMatch(orgId, row.id);
-    expect(withReason.kind).not.toBe("linked");
+    const { reconcileDocument } = await import("@/lib/documents");
+    const { identityOfRow } = await import("@/lib/documents/identity");
+    const withReason = await reconcileDocument(orgId, identityOfRow(row));
+    expect(withReason.kind).toBe("review");
     expect(withReason).toMatchObject({
-      target: { type: "expense", id: mine.id },
+      reason: "needs_person",
+      candidates: [{ type: "expense", id: mine.id }],
     });
     await db()
       .update(inboundDocuments)
       .set({ reviewReason: null })
       .where(eq(inboundDocuments.id, row.id));
-    expect((await findCanonicalMatch(orgId, row.id)).kind).toBe("linked");
+    const [cleared] = await db()
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, row.id));
+    expect((await reconcileDocument(orgId, identityOfRow(cleared))).kind).toBe(
+      "link",
+    );
   });
 });
 

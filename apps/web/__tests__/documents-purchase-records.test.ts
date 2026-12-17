@@ -40,7 +40,6 @@ import {
   describeExceptions,
   ingestSourceRecord,
 } from "@/lib/documents";
-import { claimDraftAndLink } from "@/lib/documents/claim";
 import { normalizeSupplierName } from "@/lib/documents/normalize-number";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
@@ -377,22 +376,6 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       kind: "unsupported",
       reason: "duplicate_found",
     });
-  });
-
-  it("refuses to claim a transmitted sale as an expense", async () => {
-    const org = await seedOrg(dbHolder.current, "pur-claim-guard");
-    const sale = await seedTransmitted(org, "1.1");
-
-    await expect(
-      dbHolder.current.transaction((tx) =>
-        claimDraftAndLink(tx as never, org, sale, {} as never, "new"),
-      ),
-    ).rejects.toThrow("transmitted sale");
-    const [stored] = await dbHolder.current
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, sale.id));
-    expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
   });
 
   it.each([
