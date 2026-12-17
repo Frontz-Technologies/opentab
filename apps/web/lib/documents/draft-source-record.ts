@@ -34,7 +34,7 @@ import {
   type AfterLink,
   type PreparedVatFill,
 } from "./missing-vat";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
+import { purchaseSupplier } from "./purchase";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -51,8 +51,8 @@ export type NotDraftableReason =
   | "incomplete"
   | "reading"
   | "flagged"
-  /** VAT on a reverse-charge document: a person decides, nothing is drafted. */
-  | "reverse_charge_vat"
+  /** A record with a stored review reason: a person decides, nothing is drafted. */
+  | "source_review"
   /** A possible duplicate was just found and flagged by this call. */
   | "duplicate_found"
   /** The same document was found with a different total: the difference is flagged. */
@@ -130,9 +130,10 @@ const isUnread = (row: InboundDocument) => !row.amount || !row.issueDate;
 function refusalFor(
   row: InboundDocument,
   isPurchase: boolean,
-  needsPerson: boolean,
 ): CreateFromSourceResult | null {
-  if (needsPerson) return { kind: "unsupported", reason: "reverse_charge_vat" };
+  if (row.reviewReason !== null) {
+    return { kind: "unsupported", reason: "source_review" };
+  }
   if (!canBecomeExpense(row.source) && !isPurchase) {
     return { kind: "unsupported", reason: "issued" };
   }
@@ -193,11 +194,7 @@ async function createLocked(
   // A purchase the business recorded names its issuer as supplier; the stored
   // counterparty may still be the business itself.
   const supplier = await purchaseSupplier(row);
-  const refused = refusalFor(
-    row,
-    supplier !== null,
-    await purchaseNeedsPerson(row),
-  );
+  const refused = refusalFor(row, supplier !== null);
   if (refused) return refused;
   if (!options.closeFlagId && (await hasOpenFlag(orgId, row.id))) {
     return { kind: "unsupported", reason: "flagged" };

@@ -1,0 +1,10 @@
+# assistant-eval (goldens)
+
+`tools.eval.test.ts` runs each tool on a seeded PGlite database at a fixed clock and compares the result with `golden/<fixture>/<tool>.<case>.json`. More in `README.md`. Skill: [writing-unit-tests](../../../../.claude/skills/writing-unit-tests/SKILL.md).
+
+- Add rows to a new fixture, not an old one: each fixture feeds many goldens. Name every new golden in `README.md`.
+- Every golden carries the tool's `HEADLINE_FIELDS` (in the test). Arrays must match in length; objects match partly.
+- The report page query (`getRevenue`, `getOutstanding`, and `getMonthChecklist` in `lib/accountant-package/checklist.ts`) must give the same number.
+- Tax goldens stay "unverified" (`reviewStatus: "unreviewed"` in the golden) until `taxRules.reviewedOn` is set in `lib/country/providers/gr.ts`.
+
+Run: `pnpm --filter @opentab/web exec vitest run __tests__/assistant-eval`

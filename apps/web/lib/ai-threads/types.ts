@@ -34,8 +34,7 @@ export type MergeFailure =
   | "thread_full";
 
 export type MergeResult =
-  | { ok: true; messages: UIMessage[] }
-  | { ok: false; code: MergeFailure };
+  { ok: true; messages: UIMessage[] } | { ok: false; code: MergeFailure };
 
 /** Outcome of preparing one chat turn on the server. */
 export type PreparedTurn =

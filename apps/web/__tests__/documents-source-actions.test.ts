@@ -10,7 +10,12 @@ import {
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  fillOf,
+  seedExpense,
+  seedOrg,
+  resolveWithShownAmounts,
+} from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -383,7 +388,7 @@ describe("documents: create expense and ignore from a source record", () => {
       expect(rows[0]).toMatchObject({
         kind: "unprocessed_source_record",
         number: "CN-9",
-        amount: "124.00",
+        amount: "-124.00",
         recordKind: "credit_note",
         draftBlockedBy: "credit_note",
       });
@@ -430,71 +435,63 @@ describe("documents: create expense and ignore from a source record", () => {
       });
     });
 
-    // A 14.1 whose VAT is charged on a line: the amounts belong to a person.
-    const reverseChargePayload = {
-      invoiceHeader: { invoiceType: "14.1", issueDate: "2026-03-10" },
-      issuer: { name: "Fictional Supplies Ltd", vatNumber: "099999999" },
-      counterpart: { name: "Fictional Business Ltd", vatNumber: "088888888" },
-      invoiceDetails: [
-        {
-          lineNumber: 1,
-          netValue: "100.00",
-          vatAmount: "24.00",
-          expensesClassification: [],
-        },
-      ],
-      invoiceSummary: {
-        totalNetValue: "100.00",
-        totalVatAmount: "24.00",
-        totalGrossValue: "124.00",
-        totalWithheldAmount: "0.00",
-      },
-    };
-    const seedNeedsPerson = () =>
-      seedRecord({
-        source: "mydata_transmitted",
-        rawPayloadJson: reverseChargePayload,
-      });
-
-    it("picks the reason a reverse-charge flag says, with and without an expense", async () => {
-      const target = await seedExpense(dbHolder.current, orgId);
-      const withExpense = await seedNeedsPerson();
-      const withoutExpense = await seedNeedsPerson();
-      await dbHolder.current.insert(documentFlags).values([
-        {
+    // The stored reason is what the card says, whatever the payload holds.
+    it.each([
+      "supplier_vat_charged",
+      "base_differs",
+      "totals_differ",
+      "gross_differs",
+      "extra_charges",
+    ])(
+      "says the stored review reason %s, with and without an expense",
+      async (reviewReason) => {
+        const target = await seedExpense(dbHolder.current, orgId);
+        const withExpense = await seedRecord({
+          source: "mydata_transmitted",
+          reviewReason,
+        });
+        const withoutExpense = await seedRecord({
+          source: "mydata_transmitted",
+          reviewReason,
+        });
+        await dbHolder.current.insert(documentFlags).values([
+          {
+            orgId,
+            kind: "source_review",
+            expenseId: target.id,
+            inboundDocumentId: withExpense.id,
+            detailJson: { documentAmount: "124.00" },
+          },
+          {
+            orgId,
+            kind: "source_review",
+            inboundDocumentId: withoutExpense.id,
+            detailJson: { documentAmount: "124.00" },
+          },
+        ]);
+        const rows = await describeExceptions(
           orgId,
-          kind: "amount_mismatch",
+          (await listExceptions(orgId)).filter(
+            (r) =>
+              r.kind === "open_flag" &&
+              [withExpense.id, withoutExpense.id].includes(
+                r.inboundDocumentId!,
+              ),
+          ),
+        );
+        const byDoc = new Map(rows.map((r) => [r.inboundDocumentId, r]));
+        expect(byDoc.get(withExpense.id)).toMatchObject({
           expenseId: target.id,
-          inboundDocumentId: withExpense.id,
-          detailJson: { documentAmount: "124.00", canonicalAmount: "100.00" },
-        },
-        {
-          orgId,
-          kind: "amount_mismatch",
-          inboundDocumentId: withoutExpense.id,
-          detailJson: { documentAmount: "124.00", canonicalAmount: null },
-        },
-      ]);
-      const rows = await describeExceptions(
-        orgId,
-        (await listExceptions(orgId)).filter(
-          (r) =>
-            r.kind === "open_flag" &&
-            [withExpense.id, withoutExpense.id].includes(r.inboundDocumentId!),
-        ),
-      );
-      const byDoc = new Map(rows.map((r) => [r.inboundDocumentId, r]));
-      expect(byDoc.get(withExpense.id)).toMatchObject({
-        expenseId: target.id,
-        needsPerson: true,
-        reason: "reverse_charge_vat",
-      });
-      expect(byDoc.get(withoutExpense.id)).toMatchObject({
-        expenseId: null,
-        needsPerson: true,
-        reason: "no_expense_reverse_charge",
-      });
-    });
+          reviewReason,
+          reason: reviewReason,
+        });
+        expect(byDoc.get(withoutExpense.id)).toMatchObject({
+          expenseId: null,
+          reviewReason,
+          reason: reviewReason,
+        });
+      },
+    );
 
     it("names the amounts reason for an ordinary flag with an expense", async () => {
       const target = await seedExpense(dbHolder.current, orgId);
@@ -514,7 +511,7 @@ describe("documents: create expense and ignore from a source record", () => {
       );
       expect(row).toMatchObject({
         expenseId: target.id,
-        needsPerson: false,
+        reviewReason: null,
         reason: "amounts",
       });
     });
@@ -591,7 +588,7 @@ describe("documents: create expense and ignore from a source record", () => {
         ),
       );
       expect(row).toMatchObject({ invoiceId: sale.id, reason: "amounts" });
-      expect(row.canUseSource).toBe(false);
+      expect(row.sourceChange).toBeNull();
     });
 
     it("offers Use source only where the server would accept it, and prints each currency", async () => {
@@ -625,6 +622,7 @@ describe("documents: create expense and ignore from a source record", () => {
           },
         ])
         .returning();
+      const afterLink = fillOf("130.00", "30.00");
       const rows = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
@@ -634,23 +632,34 @@ describe("documents: create expense and ignore from a source record", () => {
               r.inboundDocumentId!,
             ),
         ),
+        afterLink,
       );
       const byDoc = (id: string) =>
         rows.find((r) => r.inboundDocumentId === id)!;
       expect(byDoc(usdDoc.id)).toMatchObject({
         currency: eur.currencyCode,
         documentCurrency: "USD",
-        canUseSource: false,
+        sourceChange: null,
       });
-      expect(byDoc(eurDoc.id).canUseSource).toBe(true);
-      expect(byDoc(noExpenseDoc.id).canUseSource).toBe(false);
+      expect(byDoc(eurDoc.id).sourceChange).not.toBeNull();
+      expect(byDoc(noExpenseDoc.id).sourceChange).toBeNull();
       // The server refuses what the card does not offer.
-      expect(await resolveFlag(orgId, usdFlag.id, "use_source")).toEqual({
-        kind: "unsupported",
-      });
-      expect(await resolveFlag(orgId, eurFlag.id, "use_source")).toEqual({
-        kind: "resolved",
-      });
+      expect(
+        await resolveWithShownAmounts(
+          dbHolder.current,
+          orgId,
+          usdFlag.id,
+          afterLink,
+        ),
+      ).toEqual({ kind: "unsupported" });
+      expect(
+        await resolveWithShownAmounts(
+          dbHolder.current,
+          orgId,
+          eurFlag.id,
+          afterLink,
+        ),
+      ).toEqual({ kind: "resolved" });
     });
 
     it("prints the expense's current VAT on a VAT line, not the one stored with the flag", async () => {
@@ -736,7 +745,8 @@ describe("documents: create expense and ignore from a source record", () => {
       expect(row.reason).toBe("no_amount");
     });
 
-    it("does not offer Use source when the record's VAT is not the one the scaled expense keeps", async () => {
+    it("does not offer Use source when the record's VAT is not the VAT of its lines", async () => {
+      const afterLink = fillOf("124.00", "24.00");
       const e = await seedExpense(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "124.00", bookedVat: "30.00" });
       const [flag] = await dbHolder.current
@@ -754,14 +764,21 @@ describe("documents: create expense and ignore from a source record", () => {
         (await listExceptions(orgId)).filter(
           (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
         ),
+        afterLink,
       );
-      expect(row.canUseSource).toBe(false);
-      expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
-        kind: "unsupported",
-      });
+      expect(row.sourceChange).toBeNull();
+      expect(
+        await resolveWithShownAmounts(
+          dbHolder.current,
+          orgId,
+          flag.id,
+          afterLink,
+        ),
+      ).toEqual({ kind: "unsupported" });
     });
 
-    it("offers Use source, and resolves it, when the scaled VAT agrees with the record", async () => {
+    it("offers Use source, and resolves it, when the lines' VAT is the record's", async () => {
+      const afterLink = fillOf("130.00", "25.16");
       const e = await seedExpense(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "130.00", bookedVat: "25.16" });
       const [flag] = await dbHolder.current
@@ -779,14 +796,25 @@ describe("documents: create expense and ignore from a source record", () => {
         (await listExceptions(orgId)).filter(
           (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
         ),
+        afterLink,
       );
-      expect(row.canUseSource).toBe(true);
-      expect(await resolveFlag(orgId, flag.id, "use_source")).toEqual({
-        kind: "resolved",
+      expect(row.sourceChange).toEqual({
+        expenseTotal: "124.00",
+        expenseVat: "24.00",
+        recordTotal: "130.00",
+        recordVat: "25.16",
       });
+      expect(
+        await resolveWithShownAmounts(
+          dbHolder.current,
+          orgId,
+          flag.id,
+          afterLink,
+        ),
+      ).toEqual({ kind: "resolved" });
     });
 
-    it("does not offer Use source on a zero-total expense", async () => {
+    it("offers Use source on a zero-total expense", async () => {
       const e = await seedExpense(dbHolder.current, orgId, {
         total: "0.00",
         subtotal: "0.00",
@@ -805,18 +833,16 @@ describe("documents: create expense and ignore from a source record", () => {
         (await listExceptions(orgId)).filter(
           (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
         ),
+        fillOf("130.00", "30.00"),
       );
-      expect(row.canUseSource).toBe(false);
+      expect(row.sourceChange).toMatchObject({
+        expenseTotal: "0.00",
+        recordTotal: "130.00",
+      });
     });
 
-    it("takes the VAT a fill would write when the lines are all zero-rate", async () => {
-      const afterLink = Object.assign(vi.fn(), {
-        prepare: () => ({
-          total: "130.00",
-          taxAmount: "30.00",
-          apply: vi.fn(),
-        }),
-      });
+    it("offers Use source whatever rate the expense's lines have", async () => {
+      const afterLink = fillOf("130.00", "30.00");
       const docs: string[] = [];
       for (const taxRate of ["0.00", "24.00"]) {
         const e = await seedExpense(dbHolder.current, orgId, { taxRate });
@@ -839,8 +865,45 @@ describe("documents: create expense and ignore from a source record", () => {
       );
       const byDoc = (id: string) =>
         rows.find((r) => r.inboundDocumentId === id)!;
-      expect(byDoc(docs[0]).canUseSource).toBe(true);
-      expect(byDoc(docs[1]).canUseSource).toBe(false);
+      expect(byDoc(docs[0]).sourceChange).not.toBeNull();
+      expect(byDoc(docs[1]).sourceChange).not.toBeNull();
+    });
+
+    it("a record whose lines cannot be prepared gets no button, and the other rows still render", async () => {
+      const good = fillOf("130.00", "30.00");
+      const docs: string[] = [];
+      for (const label of ["BROKEN", "FINE"]) {
+        const e = await seedExpense(dbHolder.current, orgId);
+        const doc = await seedRecord({
+          amount: "130.00",
+          documentNumber: label,
+        });
+        docs.push(doc.id);
+        await dbHolder.current.insert(documentFlags).values({
+          orgId,
+          kind: "amount_mismatch",
+          expenseId: e.id,
+          inboundDocumentId: doc.id,
+          detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+        });
+      }
+      const afterLink = Object.assign(vi.fn(), {
+        prepare: (row: { id: string }) => {
+          if (row.id === docs[0]) throw new Error("unexpected payload");
+          return good.prepare();
+        },
+      });
+      const rows = await describeExceptions(
+        orgId,
+        (await listExceptions(orgId)).filter(
+          (r) => r.kind === "open_flag" && docs.includes(r.inboundDocumentId!),
+        ),
+        afterLink as never,
+      );
+      const byDoc = (id: string) =>
+        rows.find((r) => r.inboundDocumentId === id)!;
+      expect(byDoc(docs[0]).sourceChange).toBeNull();
+      expect(byDoc(docs[1]).sourceChange).not.toBeNull();
     });
 
     it.each([

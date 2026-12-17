@@ -3,7 +3,8 @@ import { inboundDocuments, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { UsableFields } from "./classify-extraction";
 import { withOrgLock } from "./lock";
-import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
+import { normalizeTaxId } from "./normalize-number";
+import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE, type StoredReadState } from "./read-state";
 import { setReadStateSql, unread } from "./staged";
 
@@ -55,12 +56,7 @@ export async function saveIncompleteReading(
             }
           : {}),
         ...(fields.documentNumber
-          ? {
-              documentNumber: fields.documentNumber,
-              documentNumberNormalized: normalizeDocumentNumber(
-                fields.documentNumber,
-              ),
-            }
+          ? numberColumnsOf(fields.documentNumber)
           : {}),
         rawPayloadJson: fields.amount
           ? sql`jsonb_set(${state}, '{read,total}', to_jsonb(${fields.amount}::text))`

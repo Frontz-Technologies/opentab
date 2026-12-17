@@ -11,13 +11,12 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
-  type Expense,
-  type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { applySourceTotal } from "./apply-source";
-import { bookedVatAgrees } from "./booked-vat";
-import { prepareSourceOverwrite } from "./source-overwrite";
+import {
+  overwriteWithSourceLines,
+  type OverwriteContext,
+} from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
@@ -26,9 +25,8 @@ import {
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
-import { purchaseNeedsPerson, purchaseSupplier } from "./purchase";
-import { canFillMissingVat, type AfterLink } from "./missing-vat";
-import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
+import type { AfterLink } from "./missing-vat";
+import { missingVatCondition } from "./missing-vat-condition";
 
 const FLAG_ACTIONS = [
   "use_source",
@@ -44,6 +42,10 @@ export type ResolveFlagResult =
   | { kind: "dismissed" }
   | { kind: "created"; expenseId: string }
   | { kind: "not_found" }
+  /** "Use myDATA values": the amounts differ from what the dialog showed. */
+  | { kind: "changed" }
+  /** "Use myDATA values" without the user or the amounts the dialog showed. */
+  | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
@@ -72,6 +74,10 @@ async function ignoreUnlinkedSource(
       ),
     );
 }
+
+/** A review card allows only "Mark as done" (`dismiss`), never `keep`. */
+const isKeepOnReview = (kind: string, action: FlagAction) =>
+  action === "keep" && kind === DOCUMENT_FLAG_KIND.SOURCE_REVIEW;
 
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
@@ -154,105 +160,6 @@ async function isMailFile(orgId: string, docId: string): Promise<boolean> {
   return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
 }
 
-/** What "Use myDATA values" would leave on the expense, from the stored rows. */
-async function sourceProposal(
-  orgId: string,
-  doc: InboundDocument,
-  expense: Expense | undefined,
-  afterLink?: AfterLink,
-) {
-  const mayFill =
-    !!expense &&
-    !!afterLink?.prepare &&
-    (await canFillMissingVat(db, orgId, expense, true));
-  return prepareSourceOverwrite({
-    doc,
-    isPurchase: (await purchaseSupplier(doc)) !== null,
-    needsPerson: await purchaseNeedsPerson(doc),
-    expense: expense ?? null,
-    fill: mayFill ? (afterLink?.prepare?.(doc) ?? null) : null,
-  });
-}
-
-/** "Use myDATA values": scales the expense to the tax office total. */
-async function overwriteWithSourceTotal(
-  orgId: string,
-  flag: {
-    id: string;
-    kind: string;
-    expenseId: string | null;
-    inboundDocumentId: string | null;
-  },
-  status: string,
-  afterLink?: AfterLink,
-): Promise<ResolveFlagResult> {
-  if (
-    flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH ||
-    !flag.expenseId ||
-    !flag.inboundDocumentId
-  ) {
-    return { kind: "unsupported" };
-  }
-  const expenseId = flag.expenseId;
-  const [doc] = await db
-    .select()
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, flag.inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
-  // Only a document from the tax office may overwrite the amounts: a received
-  // one, or a transmitted purchase (a sale is the user's own, not the supplier's).
-  // The same proposal the card was offered on, so a button shown is a button that works.
-  const [expense] = doc
-    ? await db
-        .select()
-        .from(expenses)
-        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
-    : [];
-  const proposal = doc
-    ? await sourceProposal(orgId, doc, expense, afterLink)
-    : null;
-  if (!doc || !proposal) {
-    return { kind: "unsupported" };
-  }
-
-  const result = await db
-    .transaction(async (tx) => {
-      if (!(await closeFlag(tx, orgId, flag.id, status))) return "stale";
-      if (!(await applySourceTotal(tx, orgId, expenseId, doc))) {
-        tx.rollback();
-      }
-      if (!doc.matchedExpenseId) {
-        await linkDocumentToExpense(
-          tx,
-          orgId,
-          doc,
-          expenseId,
-          INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
-        );
-      }
-      // The total is the record's now, so the lines can follow it.
-      await afterLink?.(tx, doc, expenseId, { allowEdited: true });
-      // Scaling keeps the old VAT share: it must now be the VAT the record books.
-      const [after] = await tx
-        .select({ taxAmount: expenses.taxAmount })
-        .from(expenses)
-        .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-      if (!after || !bookedVatAgrees(doc, after)) tx.rollback();
-      return "applied";
-    })
-    .catch((err: unknown) => {
-      if (err instanceof TransactionRollbackError) return "unsupported";
-      throw err;
-    });
-  if (result === "stale") return { kind: "not_found" };
-  if (result === "unsupported") return { kind: "unsupported" };
-  return { kind: "resolved" };
-}
-
 /**
  * Closes the flag and, for a tax office record, lets `afterLink` fill in what
  * the expense lacks, in one transaction under the expense lock. False when the
@@ -289,10 +196,12 @@ async function closeAndFill(
 
 /**
  * Settles one open flag. `use_source` only applies to `amount_mismatch`
- * flags (any other kind is `unsupported`, nothing changes) and scales the expense and its items to the
- * source total and links the source row when it is not linked yet, with
- * method `manual`; it is `unsupported` when the currencies differ, the
- * expense total is zero, or the VAT would not match the record's.
+ * flags (any other kind is `unsupported`, nothing changes) and replaces the
+ * expense's lines with the record's and links the source row when it is not
+ * linked yet, with method `manual` (see `overwriteWithSourceLines`); it is
+ * `unsupported` when `prepareSourceOverwrite` refuses, `changed` when
+ * the amounts differ from the ones the dialog showed, and `invalid` without
+ * a user or those amounts.
  * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
@@ -308,6 +217,8 @@ export async function resolveFlag(
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
+  /** For `use_source`: who chose it, and the amounts the dialog showed. */
+  context?: Partial<OverwriteContext>,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -323,13 +234,20 @@ export async function resolveFlag(
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink);
 
+  if (isKeepOnReview(flag.kind, action)) return { kind: "unsupported" };
+
   const status =
     action === "dismiss"
       ? DOCUMENT_FLAG_STATUS.DISMISSED
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
   if (action === "use_source") {
-    return overwriteWithSourceTotal(orgId, flag, status, afterLink);
+    const { userId, expected } = context ?? {};
+    if (!userId || !expected) return { kind: "invalid" };
+    return overwriteWithSourceLines(orgId, flag, status, afterLink, {
+      userId,
+      expected,
+    });
   }
 
   if (
@@ -360,9 +278,7 @@ export async function resolveFlag(
 }
 
 export type ConfirmNoVatResult =
-  | { kind: "confirmed" }
-  | { kind: "not_found" }
-  | { kind: "unsupported" };
+  { kind: "confirmed" } | { kind: "not_found" } | { kind: "unsupported" };
 
 /**
  * The one place that raises `amount_mismatch`, in the caller's transaction: a
@@ -433,8 +349,8 @@ export async function raiseAmountMismatch(
  * Records that a zero-VAT expense is correct, so it never shows up as
  * `expense_missing_vat` again. Idempotent, also for parallel calls: the
  * expense row is locked while the flag is checked and added. Only an expense
- * that the list shows as missing VAT (domestic supplier, every item at a zero
- * rate) can be confirmed; any other is `unsupported` and gets no flag.
+ * that matches `missingVatCondition` (an earlier confirmation included) can be
+ * confirmed; any other is `unsupported` and gets no flag.
  * `not_found` when the expense is not in the org.
  */
 export async function confirmNoVat(
@@ -444,37 +360,23 @@ export async function confirmNoVat(
   if (!isUuid(expenseId)) return { kind: "not_found" };
   return db.transaction(async (tx) => {
     const [expense] = await tx
-      .select({ id: expenses.id, contactId: expenses.contactId })
+      .select({ id: expenses.id })
       .from(expenses)
       .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
       .for("update");
     if (!expense) return { kind: "not_found" };
 
-    const [org] = await tx
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    const [contact] = expense.contactId
-      ? await tx
-          .select({ countryCode: contacts.countryCode })
-          .from(contacts)
-          .where(
-            and(eq(contacts.id, expense.contactId), eq(contacts.orgId, orgId)),
-          )
-      : [];
-    const items = await tx
-      .select({ taxRate: expenseItems.taxRate })
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expenseId));
-    if (
-      !isDomesticSupplier(
-        contact?.countryCode ?? null,
-        org?.countryCode ?? null,
-      ) ||
-      !allItemsZeroRate(items.map((item) => item.taxRate))
-    ) {
-      return { kind: "unsupported" };
-    }
+    const [missing] = await tx
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.id, expenseId),
+          eq(expenses.orgId, orgId),
+          missingVatCondition(orgId, { includeConfirmed: true }),
+        ),
+      );
+    if (!missing) return { kind: "unsupported" };
 
     const [existing] = await tx
       .select({ id: documentFlags.id })

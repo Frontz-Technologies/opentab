@@ -181,3 +181,8 @@ export {
   type FxRateCacheRow,
   type NewFxRateCacheRow,
 } from "./fx-rate-cache";
+export {
+  jobOutbox,
+  type JobOutboxRow,
+  type NewJobOutboxRow,
+} from "./job-outbox";

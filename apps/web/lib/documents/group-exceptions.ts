@@ -6,14 +6,13 @@ export const TODO_GROUP_LIMIT = 50;
 /** Flag kinds with a heading and hint of their own. */
 export type KnownFlagKind =
   | "amount_mismatch"
+  | "source_review"
   | "possible_duplicate"
   | "number_conflict"
   | "cancelled_in_source";
 
 export type GroupKey =
-  | Exclude<ExceptionKind, "open_flag">
-  | KnownFlagKind
-  | "other_flag";
+  Exclude<ExceptionKind, "open_flag"> | KnownFlagKind | "other_flag";
 
 /**
  * Display order of the groups. A `Record` on purpose: adding an exception
@@ -21,16 +20,17 @@ export type GroupKey =
  */
 const GROUP_ORDER: Record<GroupKey, number> = {
   amount_mismatch: 0,
-  possible_duplicate: 1,
-  number_conflict: 2,
-  cancelled_in_source: 3,
-  other_flag: 4,
-  unprocessed_source_record: 5,
-  expense_missing_vat: 6,
-  expense_missing_category: 7,
-  expense_missing_receipt: 8,
-  received_missing_pdf: 9,
-  issued_missing_pdf: 10,
+  source_review: 1,
+  possible_duplicate: 2,
+  number_conflict: 3,
+  cancelled_in_source: 4,
+  other_flag: 5,
+  unprocessed_source_record: 6,
+  expense_missing_vat: 7,
+  expense_missing_category: 8,
+  expense_missing_receipt: 9,
+  received_missing_pdf: 10,
+  issued_missing_pdf: 11,
 };
 
 const isGroupKey = (key: string): key is GroupKey =>

@@ -60,4 +60,22 @@ describe("log line fields", () => {
     log.info("x", { apiKey: "k" });
     expect(capture.lines[0]).toMatchObject({ apiKey: "[REDACTED]" });
   });
+
+  it("keeps the fixed fields when caller data uses the same names", () => {
+    capture = captureLogs();
+    log.info("real message", {
+      level: "error",
+      module: "other",
+      msg: "other message",
+      ts: "1970-01-01T00:00:00.000Z",
+    });
+    expect(capture.lines[0]).toMatchObject({
+      level: "info",
+      module: "invoices",
+      msg: "real message",
+    });
+    expect((capture.lines[0] as { ts?: string }).ts).not.toBe(
+      "1970-01-01T00:00:00.000Z",
+    );
+  });
 });

@@ -27,10 +27,7 @@ export type PackageSource =
   | { kind: "unavailable" };
 
 export type DocumentType =
-  | "invoice"
-  | "credit-note"
-  | "expense"
-  | "source-record";
+  "invoice" | "credit-note" | "expense" | "source-record";
 
 export type PackageEntry = {
   section: PackageSection;

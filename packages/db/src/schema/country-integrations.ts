@@ -11,7 +11,9 @@ import {
   date,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { invoices } from "./invoices";
 import { expenses } from "./expenses";
@@ -252,6 +254,10 @@ export const inboundDocuments = pgTable(
     index("inbound_document_pdf_state_idx").on(
       table.pdfState,
       table.pdfNextAttemptAt,
+    ),
+    check(
+      "inbound_document_direction_check",
+      sql`${table.direction} IN ('purchase', 'sale')`,
     ),
   ],
 );

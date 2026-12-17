@@ -38,7 +38,7 @@ function payload(p: Payload): Record<string, unknown> {
 
 const MIGRATION = join(
   __dirname,
-  "../../migrations/20261216172348_melted_shiver_man.sql",
+  "../../migrations/20261216232509_same_steve_rogers.sql",
 );
 
 const quote = (v: string | null | undefined) =>
@@ -57,6 +57,7 @@ describe("inbound_document identity backfill migration", () => {
       payload: Record<string, unknown> | null;
       counterpartyTaxId?: string | null;
       counterpartyName?: string | null;
+      documentNumber?: string | null;
     },
   ) {
     const json =
@@ -65,7 +66,7 @@ describe("inbound_document identity backfill migration", () => {
         : `${quote(JSON.stringify(row.payload))}::jsonb`;
     await db.execute(
       sql.raw(
-        `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref, counterparty_tax_id, counterparty_name, raw_payload_json) VALUES ('${orgId}', 'GR', 'invoice', '${row.source}', 'ref-${name}', ${quote(row.counterpartyTaxId)}, ${quote(row.counterpartyName)}, ${json})`,
+        `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref, document_number, counterparty_tax_id, counterparty_name, raw_payload_json) VALUES ('${orgId}', 'GR', 'invoice', '${row.source}', 'ref-${name}', ${quote(row.documentNumber)}, ${quote(row.counterpartyTaxId)}, ${quote(row.counterpartyName)}, ${json})`,
       ),
     );
   }
@@ -195,6 +196,11 @@ describe("inbound_document identity backfill migration", () => {
         counterpart: { vatNumber: "555555555", name: "Client SA" },
       }),
     });
+    await seed("mailbox-numbered", {
+      source: "mailbox",
+      documentNumber: "INV-2026/0042",
+      payload: { mail: { date: "2026-03-01" }, read: { state: "done" } },
+    });
     await seed("mailbox", {
       source: "mailbox",
       payload: { mail: { date: "2026-03-01" }, read: { state: "pending" } },
@@ -296,6 +302,27 @@ describe("inbound_document identity backfill migration", () => {
       source_uid: null,
       bare_number: null,
       withheld_amount: null,
+    });
+  });
+
+  it("sets a mail row's bare number from its document number, as a new mail row gets it", () => {
+    expect(row("mailbox-numbered")).toMatchObject({
+      direction: "purchase",
+      bare_number: "INV-2026/0042",
+    });
+  });
+
+  it("refuses a direction other than purchase or sale", async () => {
+    const insert = db.execute(
+      sql.raw(
+        `INSERT INTO inbound_document (org_id, country_code, kind, source, external_ref, direction) VALUES ('${orgId}', 'GR', 'invoice', 'mailbox', 'ref-banana', 'banana')`,
+      ),
+    );
+    // Drizzle wraps the driver error; the cause names the constraint.
+    await expect(insert).rejects.toMatchObject({
+      cause: {
+        message: expect.stringContaining("inbound_document_direction_check"),
+      },
     });
   });
 

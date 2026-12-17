@@ -20,7 +20,7 @@ export type {
   PreparedDraftExpense,
   PreparedLineReplacement,
 } from "./draft-expenses";
-export { negatePreparedExpense } from "./negate-draft";
+export { negateAmount, negatePreparedExpense } from "./negate-draft";
 export { matchSupplier } from "./supplier-matching";
 export {
   storeSourceFile,
