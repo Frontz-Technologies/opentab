@@ -20,13 +20,21 @@ import {
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
 import {
+  bookCreditNoteNotDuplicate,
+  isReceivedCreditNote,
+  type FlagBuild,
+} from "./book-credit-note";
+import {
   createExpenseFromSourceRecord,
   openFlagOn,
   type NotDraftableReason,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
+import type { Difference } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
+
+export type { FlagBuild };
 
 const FLAG_ACTIONS = [
   "use_source",
@@ -82,14 +90,31 @@ const isKeepOnReview = (kind: string, action: FlagAction) =>
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
   orgId: string,
-  flag: { id: string; kind: string; inboundDocumentId: string | null },
+  flag: {
+    id: string;
+    kind: string;
+    inboundDocumentId: string | null;
+    expenseId: string | null;
+  },
   afterLink?: AfterLink,
+  build?: FlagBuild,
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
     !flag.inboundDocumentId
   ) {
     return { kind: "unsupported" };
+  }
+  if (build && (await isReceivedCreditNote(orgId, flag.inboundDocumentId))) {
+    return bookCreditNoteNotDuplicate(
+      orgId,
+      {
+        id: flag.id,
+        inboundDocumentId: flag.inboundDocumentId,
+        expenseId: flag.expenseId,
+      },
+      build,
+    );
   }
   const drafted = await createExpenseFromSourceRecord(
     orgId,
@@ -205,7 +230,11 @@ async function closeAndFill(
  * `keep` leaves the expense untouched and resolves.
  * `not_duplicate` only applies to `possible_duplicate` flags: it drafts an
  * expense from the stored source record and closes the flag in one step, and
- * is `unsupported` (flag stays open) when the record cannot be drafted.
+ * is `unsupported` (flag stays open) when the record cannot be drafted. For
+ * a received credit note (a purchase with no review reason) it books the
+ * negative expense through `build`, the provider's builder, and closes the
+ * flag in the builder's transaction; any other row is checked like every other
+ * draft (an issued credit note is `unsupported`).
  * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
  * set an unlinked source row to IGNORED once no other open flag points at
  * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
@@ -219,6 +248,7 @@ export async function resolveFlag(
   afterLink?: AfterLink,
   /** For `use_source`: who chose it, and the amounts the dialog showed. */
   context?: Partial<OverwriteContext>,
+  build?: FlagBuild,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
@@ -232,7 +262,7 @@ export async function resolveFlag(
   }
 
   if (action === "not_duplicate")
-    return resolveNotDuplicate(orgId, flag, afterLink);
+    return resolveNotDuplicate(orgId, flag, afterLink, build);
 
   if (isKeepOnReview(flag.kind, action)) return { kind: "unsupported" };
 
@@ -297,6 +327,7 @@ export async function raiseAmountMismatch(
     canonicalAmount: string | null;
     documentVat?: string | null;
     canonicalVat?: string | null;
+    differences?: Difference[];
     closeFlagId?: string;
   },
 ): Promise<{ id: string; created: boolean }> {
@@ -327,6 +358,7 @@ export async function raiseAmountMismatch(
             canonicalAmount: target.canonicalAmount,
             documentVat: target.documentVat ?? null,
             canonicalVat: target.canonicalVat ?? null,
+            ...(target.differences && { differences: target.differences }),
           },
         })
         .returning({ id: documentFlags.id });

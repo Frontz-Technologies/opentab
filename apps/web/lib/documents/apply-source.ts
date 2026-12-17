@@ -20,7 +20,7 @@ import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
 import { linkDocumentToExpense } from "./link";
 import type { AfterLink } from "./missing-vat";
-import { purchaseSupplier } from "./purchase";
+import { isTransmittedPurchase } from "./purchase";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 
 const sameAmounts = (
@@ -126,7 +126,7 @@ export async function overwriteWithSourceLines(
       }
       const overwrite = prepareSourceOverwrite({
         doc,
-        isPurchase: (await purchaseSupplier(doc)) !== null,
+        isPurchase: isTransmittedPurchase(doc),
         expense,
         fill: afterLink?.prepare?.(doc) ?? null,
       });

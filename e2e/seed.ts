@@ -140,6 +140,7 @@ export async function seedDocuments(email: string): Promise<void> {
         status?: number;
         expenseId?: string;
         counterparty?: string;
+        direction?: string;
         bookedVat?: string;
         reviewReason?: string;
         payload?: object;
@@ -151,7 +152,7 @@ export async function seedDocuments(email: string): Promise<void> {
           issue_date, status, matched_expense_id, booked_vat, review_reason,
           raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
-          ${fields.source ?? "mydata_received"}, 'purchase', ${`SEED-${number}`}, ${number},
+          ${fields.source ?? "mydata_received"}, ${fields.direction ?? "purchase"}, ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
           '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
           ${fields.bookedVat ?? null}, ${fields.reviewReason ?? null},
@@ -266,7 +267,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await source(SEEDED.purchaseRecord, {
       amount: "66.00",
       source: "mydata_transmitted",
-      counterparty: SEEDED.purchaseBusiness,
+      counterparty: SEEDED.purchaseSupplier,
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: SEEDED.purchaseSupplier, vatNumber: "123456789" },
@@ -445,6 +446,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await source(SEEDED.issuedRecord, {
       amount: "88.00",
       source: "mydata_transmitted",
+      direction: "sale",
     });
     await source(SEEDED.exoticRecord, { amount: "9.00", currency: "XYZ" });
     await source(SEEDED.longRecord, {

@@ -34,7 +34,7 @@ import {
   type AfterLink,
   type PreparedVatFill,
 } from "./missing-vat";
-import { purchaseSupplier } from "./purchase";
+import { isTransmittedPurchase } from "./purchase";
 import { readStateOf } from "./read-state";
 import { effectiveSourceDate } from "./source-date";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -191,10 +191,7 @@ async function createLocked(
       ),
     );
   if (!row) return { kind: "not_found" };
-  // A purchase the business recorded names its issuer as supplier; the stored
-  // counterparty may still be the business itself.
-  const supplier = await purchaseSupplier(row);
-  const refused = refusalFor(row, supplier !== null);
+  const refused = refusalFor(row, isTransmittedPurchase(row));
   if (refused) return refused;
   if (!options.closeFlagId && (await hasOpenFlag(orgId, row.id))) {
     return { kind: "unsupported", reason: "flagged" };
@@ -210,10 +207,6 @@ async function createLocked(
     saved,
     record: {
       ...row,
-      ...(supplier && {
-        counterpartyName: supplier.name,
-        counterpartyTaxId: supplier.taxId,
-      }),
       amount: row.amount ?? saved ?? "0.00",
       issueDate: row.issueDate ?? effectiveSourceDate(row),
     },
@@ -273,7 +266,12 @@ async function settleByMatch(d: Draft): Promise<CreateFromSourceResult | null> {
         ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       match.target,
-      { id: row.id, amount: d.record.amount, bookedVat: row.bookedVat },
+      {
+        id: row.id,
+        amount: d.record.amount,
+        bookedVat: row.bookedVat,
+        ...("differences" in match && { differences: match.differences }),
+      },
       // The undone link took the close of the named flag with it.
       sure ? d.claim.closeFlagId : undefined,
     );

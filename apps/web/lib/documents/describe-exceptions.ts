@@ -15,7 +15,7 @@ import type { ExceptionGroup } from "./group-exceptions";
 import { bookedVatAgrees } from "./booked-vat";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
-import { purchaseSuppliers } from "./purchase";
+import { isTransmittedPurchase } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
 import {
@@ -109,7 +109,7 @@ function blockedBy(
 function sourceChecker(
   expenseById: Map<string, Expense>,
   docById: Map<string, InboundDocument>,
-  suppliers: Map<string, unknown>,
+  suppliers: ReadonlySet<string>,
   afterLink?: AfterLink,
 ) {
   return (row: ExceptionRow): SourceChange | null => {
@@ -215,16 +215,15 @@ export async function describeExceptions(
   )
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
-  const suppliers = await purchaseSuppliers(docRows);
+  const suppliers = new Set(
+    docRows.filter(isTransmittedPurchase).map((d) => d.id),
+  );
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
       {
         number: d.documentNumber,
-        // A purchase names its issuer; the stored counterparty may be the business.
-        counterparty: suppliers.has(d.id)
-          ? (suppliers.get(d.id)?.name ?? null)
-          : d.counterpartyName,
+        counterparty: d.counterpartyName,
         amount: signedAmount(d.kind, d.amount),
         currency: d.currency,
         fileName: d.fileName,

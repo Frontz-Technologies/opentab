@@ -16,7 +16,7 @@ import {
   sourceChangeSchema,
   sourceRecordIdSchema,
 } from "@/lib/entities";
-import { fillMissingVat } from "@/lib/country";
+import { buildReceivedFromRow, fillMissingVat } from "@/lib/country";
 import { getSession } from "@/lib/session";
 
 type ActionResult =
@@ -60,6 +60,7 @@ async function settleFlag(
     action,
     fillMissingVat,
     { userId: auth.userId, expected },
+    buildReceivedFromRow,
   );
   refresh();
   switch (result.kind) {

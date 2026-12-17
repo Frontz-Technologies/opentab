@@ -130,6 +130,7 @@ describe("ingest hooks used by the myDATA sync", () => {
       orgId,
       sourceRecord({
         source: "mydata_transmitted",
+        direction: "sale",
         externalRef: "4000000099001",
         currency: "USD",
       }),
@@ -142,6 +143,7 @@ describe("ingest hooks used by the myDATA sync", () => {
       orgId,
       sourceRecord({
         source: "mydata_transmitted",
+        direction: "sale",
         externalRef: "4000000099002",
         currency: "EUR",
       }),

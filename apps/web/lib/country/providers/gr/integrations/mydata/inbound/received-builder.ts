@@ -24,6 +24,7 @@ import {
   lockInboundRow,
   raiseAmountMismatch,
   type DraftPlan,
+  type FlagBuild,
 } from "@/lib/documents";
 import {
   insertDraftExpense,
@@ -46,6 +47,8 @@ export class BuildError extends Error {
     this.name = "BuildError";
   }
 }
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -234,11 +237,17 @@ export async function prepareReceived(
  * booked the expense, it is linked instead (`replayed: true`). When its total,
  * currency or VAT differs, it flags the row and links nothing. A row no longer
  * unmatched throws `link_failed`.
+ * `onBooked` runs in the booking's own transaction, after the link (a new
+ * expense or a replay); when it throws, nothing is booked. `own` books under
+ * the record's own key, so a UID sibling's expense is never replayed: a
+ * person has said this is no duplicate.
  */
 export async function buildReceivedExpense(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
+  onBooked?: (tx: Tx) => Promise<void>,
+  opts: { own?: boolean } = {},
 ): Promise<{ expenseId: string; replayed?: boolean } | { flagIds: string[] }> {
   // The gate flags a record with a review reason before anything is built.
   const plan = await prepareReceived(orgId, row, invoice);
@@ -255,7 +264,7 @@ export async function buildReceivedExpense(
       plan.prepared,
       {
         source: EXPENSE_SOURCE.MYDATA,
-        importIdempotencyKey: draftKeyFor(row),
+        importIdempotencyKey: draftKeyFor(row, { own: opts.own }),
       },
     );
     // The key was taken: another record of one UID booked this expense. It
@@ -300,8 +309,34 @@ export async function buildReceivedExpense(
     );
     if (!linked) throw new BuildError("link_failed");
     if (created) await plan.afterInsert?.(tx, expense);
+    await onBooked?.(tx);
     return created
       ? { expenseId: expense.id }
       : { expenseId: expense.id, replayed: true };
   });
 }
+
+/**
+ * Books a stored received record from its own payload (a flag settled by a
+ * person). A payload that cannot be read or lines that do not add up come
+ * back `refused` with the reason the person sees; nothing is booked.
+ */
+export const buildReceivedFromRow: FlagBuild = async (row, onBooked) => {
+  try {
+    return await buildReceivedExpense(
+      row.orgId,
+      row,
+      payloadAsInvoice(row.rawPayloadJson),
+      onBooked,
+      { own: true },
+    );
+  } catch (err) {
+    if (err instanceof BuildError && err.code === "totals_mismatch") {
+      return { refused: "credit_totals" };
+    }
+    if (err instanceof BuildError && err.code === "bad_payload") {
+      return { refused: "incomplete" };
+    }
+    throw err;
+  }
+};

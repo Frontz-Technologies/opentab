@@ -64,6 +64,8 @@ export type InboundDocumentDirection =
 
 export const INBOUND_DOCUMENT_LINK_METHOD = {
   MARK: "mark",
+  /** Linked because the tax office's unique id of the document is already booked. */
+  UID: "uid",
   VAT_NUMBER_AMOUNT: "vat_number_amount",
   NEW: "new",
   MANUAL: "manual",

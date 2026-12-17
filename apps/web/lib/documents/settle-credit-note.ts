@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import {
   documentFlags,
+  DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_SOURCE,
   organisations,
   type InboundDocument,
@@ -8,8 +9,12 @@ import {
 import { db } from "@/lib/db";
 import { canDraftWithRealRate } from "./draft-expense";
 import { ignoreStillUnmatched } from "./ignore-row";
-import { linkDocumentToCreditNote } from "./link";
+import { createFlag } from "./create-flag";
+import { identityOfRow } from "./identity";
+import { linkDocumentToCreditNote, linkDocumentToExpense } from "./link";
+import { canonicalFromDecision } from "./match";
 import { matchIssuedCreditNote } from "./match-credit-note";
+import { reconcileDocument } from "./reconcile";
 import type { IngestOptions } from "./ingest";
 import type { IngestOutcome } from "./types";
 
@@ -32,10 +37,52 @@ export function builtOutcome(
 }
 
 /**
- * A received credit note becomes an expense with negative amounts. It is never
- * compared with the org's expenses: it must not link to a positive one. The
- * source row and the expense key are the only duplicate checks (one build per
- * UID).
+ * The negative expense a received credit note already is, when it arrived
+ * another way (typed in, or from another source): linked when one strong match
+ * agrees, flagged for a person when it is unclear. Amounts are compared
+ * unsigned and only against negative expenses, never a positive one. Null
+ * when nothing matches.
+ */
+async function matchReceivedCreditNote(
+  orgId: string,
+  row: InboundDocument,
+): Promise<IngestOutcome | null> {
+  const match = canonicalFromDecision(
+    await reconcileDocument(orgId, identityOfRow(row), {
+      includeWaiting: false,
+    }),
+  );
+  if (match.kind === "none") return null;
+  if (match.kind === "linked" && match.target.type === "expense") {
+    const expenseId = match.target.id;
+    const linked = await db.transaction((tx) =>
+      linkDocumentToExpense(tx, orgId, row, expenseId, match.method),
+    );
+    return linked
+      ? { kind: "linked", inboundDocumentId: row.id, expenseId }
+      : null;
+  }
+  if (match.kind === "linked") return null;
+  // The totals carry opposite signs, so a person decides, never a mismatch card.
+  const flagId = await createFlag(
+    orgId,
+    DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+    match.target,
+    {
+      id: row.id,
+      amount: row.amount ?? "0",
+      bookedVat: row.bookedVat,
+      ...("differences" in match && { differences: match.differences }),
+    },
+  );
+  return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+}
+
+/**
+ * A received credit note becomes an expense with negative amounts, unless a
+ * negative expense of the same credit note already exists
+ * (`matchReceivedCreditNote`). One build per UID: the source row and the
+ * expense key are the other duplicate checks.
  */
 async function settleReceivedCreditNote(
   orgId: string,
@@ -45,6 +92,8 @@ async function settleReceivedCreditNote(
   if (options.manualOnly || !options.build) {
     return { kind: "unmatched", inboundDocumentId: row.id };
   }
+  const found = await matchReceivedCreditNote(orgId, row);
+  if (found) return found;
   if (options.ignoreIfUnmatched) {
     await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
     return { kind: "ignored", inboundDocumentId: row.id };

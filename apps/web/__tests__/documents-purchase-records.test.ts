@@ -41,7 +41,7 @@ import {
   ingestSourceRecord,
 } from "@/lib/documents";
 import { claimDraftAndLink } from "@/lib/documents/claim";
-import { normalizeSupplierName } from "@/lib/documents/purchase";
+import { normalizeSupplierName } from "@/lib/documents/normalize-number";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
@@ -70,8 +70,17 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
   });
   afterAll(async () => teardown());
 
-  // The stored counterparty is the business: the mapper keeps the counterpart
-  // for every transmitted record. The supplier must come from the issuer.
+  // Stored like the mapper stores it: a purchase names its issuer as the
+  // counterparty and has the purchase direction; a sale keeps the counterpart.
+  const PURCHASE_TYPES = [
+    "13.1",
+    "13.31",
+    "14.1",
+    "14.2",
+    "14.30",
+    "14.31",
+    "16.1",
+  ];
   async function seedTransmitted(
     orgId: string,
     invoiceType: string,
@@ -82,17 +91,20 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     overrides: Partial<typeof inboundDocuments.$inferInsert> = {},
   ) {
     counter += 1;
+    const purchase = PURCHASE_TYPES.includes(invoiceType);
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
-        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: invoiceType.endsWith(".31") ? "credit_note" : "invoice",
         source: "mydata_transmitted",
+        direction: purchase ? "purchase" : "sale",
         externalRef: `PUR-${counter}`,
-        counterpartyTaxId: BUSINESS.vatNumber,
-        counterpartyName: BUSINESS.name,
+        counterpartyTaxId: purchase
+          ? (issuer.vatNumber ?? null)
+          : BUSINESS.vatNumber,
+        counterpartyName: purchase ? issuer.name : BUSINESS.name,
         amount: "124.00",
         currency: "EUR",
         issueDate: "2026-03-10",
@@ -224,7 +236,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     expect(await flagsOf(org)).toHaveLength(1);
   });
 
-  it("flags on the same VAT number even when the name differs", async () => {
+  it("books a second bill of the same VAT number with another number and total, with no flag", async () => {
     const org = await seedOrg(dbHolder.current, "pur-vat");
     await seedExpense(dbHolder.current, org, {
       contactName: "Trading Name",
@@ -236,9 +248,10 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const row = await seedTransmitted(org, "14.2");
 
     expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "unsupported",
+      "created",
     );
-    expect(await flagsOf(org)).toHaveLength(1);
+    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await flagsOf(org)).toHaveLength(0);
   });
 
   it("drafts when the same supplier's expense is more than a week away, or another organisation's", async () => {
@@ -279,7 +292,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     expect(await flagsOf(org)).toHaveLength(0);
   });
 
-  it("the sync links an exact match and flags a same-supplier expense", async () => {
+  it("the sync links an exact match and leaves another bill of the supplier alone", async () => {
     const org = await seedOrg(dbHolder.current, "pur-ingest");
     const exact = await seedExpense(dbHolder.current, org, {
       contactVatNumber: "099999999",
@@ -289,8 +302,8 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       ...sourceRecord({
         source: "mydata_transmitted",
         externalRef: ref,
-        counterpartyTaxId: BUSINESS.vatNumber,
-        counterpartyName: BUSINESS.name,
+        counterpartyTaxId: vat,
+        counterpartyName: "Fictional Supplies Ltd",
         documentNumber: number,
       }),
       rawPayload: payload("14.2", {
@@ -306,12 +319,13 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     );
     expect(linked).toMatchObject({ kind: "linked", expenseId: exact.id });
 
-    const flagged = await ingestSourceRecord(
+    const other = await ingestSourceRecord(
       org,
       record("ING-2", "BILL 99", "099999999"),
       { manualOnly: true },
     );
-    expect(flagged.kind).toBe("flagged");
+    expect(other.kind).toBe("unmatched");
+    expect(await flagsOf(org)).toHaveLength(0);
     expect(await expensesOf(org)).toHaveLength(1);
   });
 

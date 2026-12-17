@@ -42,13 +42,13 @@ export type { Tx } from "./link";
 export { lockExpenseWithMissingVat } from "./missing-vat";
 export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { findCanonicalMatch } from "./match";
-export { reconcileDocument } from "./reconcile";
 export { diffIdentities } from "./differences";
 export {
   identityFromFields,
   identityOfExpense,
   identityOfRow,
 } from "./identity";
+export { reconcileDocument } from "./reconcile";
 export type {
   Decision,
   Difference,
@@ -101,7 +101,7 @@ export type {
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
-export type { FlagAction, ResolveFlagResult } from "./flags";
+export type { FlagAction, FlagBuild, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";

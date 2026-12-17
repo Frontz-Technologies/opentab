@@ -33,8 +33,9 @@ import {
   type CanonicalMatch,
   type MatchTarget,
 } from "./match";
+import type { Difference } from "./reconcile-types";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
-import { purchaseSupplier } from "./purchase";
+import { isTransmittedPurchase } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
 import {
   SOURCE_RECORD_KIND,
@@ -290,6 +291,7 @@ export async function isLegitimatelyUnmatched(
     .select({
       kind: inboundDocuments.kind,
       source: inboundDocuments.source,
+      direction: inboundDocuments.direction,
       currency: inboundDocuments.currency,
       issueDate: inboundDocuments.issueDate,
       rawPayloadJson: inboundDocuments.rawPayloadJson,
@@ -307,7 +309,7 @@ export async function isLegitimatelyUnmatched(
   // received document, in any currency with a rate.
   if (
     row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
-    !(await purchaseSupplier(row))
+    !isTransmittedPurchase(row)
   ) {
     return !isEuroOrUnstated(row.currency);
   }
@@ -372,6 +374,19 @@ async function ingestLocked(
   return settleStoredRow(orgId, inserted, options);
 }
 
+/** The source row as a flag stores it, with what differs when the decision was a review. */
+function flagDoc(
+  row: StoredRow,
+  match: { differences?: Difference[] } | { kind: string },
+) {
+  return {
+    id: row.id,
+    amount: row.amount ?? "0",
+    bookedVat: row.bookedVat,
+    ...("differences" in match && { differences: match.differences }),
+  };
+}
+
 /**
  * Everything after the row is stored: match against what the user already
  * has (link, or raise a flag), then draft. Shared by a fresh ingest, a stored
@@ -389,10 +404,11 @@ export async function settleStoredRow(
   // by a machine.
   if (row.reviewReason !== null) return settleForReview(orgId, row, options);
 
-  // A credit note is never matched with expenses: an issued one is matched with
-  // credit notes or built as one, a received one becomes a negative expense.
+  // A credit note takes its own path: an issued one is matched with credit
+  // notes or built as one, a received one is matched with negative expenses or
+  // becomes one.
   // A transmitted purchase is a received document: its supplier is the issuer.
-  const purchase = (await purchaseSupplier(row)) !== null;
+  const purchase = isTransmittedPurchase(row);
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return settleCreditNote(orgId, row, options, purchase);
   }
@@ -457,11 +473,7 @@ export async function settleStoredRow(
       orgId,
       FLAG_KIND_BY_MATCH[match.kind],
       match.target,
-      {
-        id: row.id,
-        amount: row.amount ?? "0",
-        bookedVat: row.bookedVat,
-      },
+      flagDoc(row, match),
     );
     return {
       kind: "flagged",

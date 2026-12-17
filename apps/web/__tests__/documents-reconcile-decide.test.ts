@@ -276,6 +276,37 @@ describe("decide", () => {
     ).toMatchObject({ kind: "review", reason: "several" });
   });
 
+  it("links the sibling with equal values when one UID is booked at two amounts", () => {
+    const booked = [
+      exp("e9", { sourceUid: "uid-1", amount: "124.00" }),
+      exp("e10", { sourceUid: "uid-1", amount: "186.00" }),
+    ];
+    expect(
+      decide(idn({ sourceUid: "uid-1", amount: "186.00" }), {
+        booked,
+        pool: [],
+      }),
+    ).toEqual(linkTo("e10", "uid"));
+  });
+
+  it("reviews source_differs against one candidate when no sibling has equal values", () => {
+    const d = decide(idn({ sourceUid: "uid-1", amount: "200.00" }), {
+      booked: [
+        exp("e9", { sourceUid: "uid-1", amount: "124.00" }),
+        exp("e10", { sourceUid: "uid-1", amount: "186.00" }),
+      ],
+      pool: [],
+    });
+    expect(d).toMatchObject({
+      kind: "review",
+      reason: "source_differs",
+      candidates: [{ type: "expense" }],
+    });
+    expect(
+      (d as { differences: unknown[] }).differences.length,
+    ).toBeGreaterThan(0);
+  });
+
   it("links a booked sibling with the same MARK", () => {
     expect(
       decide(idn({ sourceMark: "400001" }), {
