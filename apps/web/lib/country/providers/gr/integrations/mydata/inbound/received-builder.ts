@@ -25,6 +25,7 @@ import {
   raiseAmountMismatch,
   type DraftPlan,
   type FlagBuild,
+  type NotDraftableReason,
 } from "@/lib/documents";
 import {
   insertDraftExpense,
@@ -340,3 +341,30 @@ export const buildReceivedFromRow: FlagBuild = async (row, onBooked) => {
     throw err;
   }
 };
+
+/**
+ * Plans a stored received record from its own payload (a flag settled by a
+ * person), for the same write as a sync. A payload that cannot be read or lines
+ * that do not add up come back `refused` with the reason the person sees;
+ * nothing is booked.
+ */
+export async function prepareReceivedFromRow(
+  row: InboundDocument,
+): Promise<DraftPlan | { refused: NotDraftableReason }> {
+  try {
+    const plan = await prepareReceived(
+      row.orgId,
+      row,
+      payloadAsInvoice(row.rawPayloadJson),
+    );
+    return plan ?? { refused: "source_review" };
+  } catch (err) {
+    if (err instanceof BuildError && err.code === "totals_mismatch") {
+      return { refused: "credit_totals" };
+    }
+    if (err instanceof BuildError && err.code === "bad_payload") {
+      return { refused: "incomplete" };
+    }
+    throw err;
+  }
+}

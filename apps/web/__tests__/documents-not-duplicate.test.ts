@@ -1,0 +1,545 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  documentFlags,
+  expenses,
+  inboundDocuments,
+  users,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
+} from "@opentab/db/schema";
+import {
+  planFor,
+  seedExpense,
+  seedOrg,
+  storedRow,
+} from "./helpers/documents-fixtures";
+import { serialReentrantLock } from "./helpers/org-lock-stub";
+
+const { dbHolder, getSessionMock } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  getSessionMock: vi.fn(),
+}));
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: serialReentrantLock(),
+}));
+
+import {
+  createExpenseFromSourceRecord,
+  draftKeyFor,
+  resolveFlag,
+  type FlagAction,
+} from "@/lib/documents";
+import { createFlag } from "@/lib/documents/create-flag";
+import { settlePurchase } from "@/lib/documents/settle-purchase";
+import { notDuplicate } from "@/app/(app)/documents/actions";
+
+/**
+ * "Not a duplicate" and "Create expense" on stored rows, through
+ * `resolveFlag` and `createExpenseFromSourceRecord` (#739, 3d). Rows carry no
+ * booked VAT so the default draft (no VAT lines) links without a VAT check.
+ */
+describe("not a duplicate, create expense (engine)", () => {
+  let teardown: () => Promise<void>;
+  let n = 0;
+  const db = () => dbHolder.current;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    await ctx.db
+      .insert(users)
+      .values({ id: "u1", email: "u@example.test", name: "U" });
+  });
+  afterAll(async () => teardown());
+
+  const newOrg = () => seedOrg(db(), `nd-${(n += 1)}-${randomUUID()}`);
+  const row = (
+    org: string,
+    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+  ) => storedRow(db(), org, { bookedVat: null, ...over });
+
+  const reread = async (id: string) =>
+    (
+      await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id))
+    )[0];
+  const expensesOf = (org: string) =>
+    db().select().from(expenses).where(eq(expenses.orgId, org));
+  const flagsOf = (org: string) =>
+    db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
+  const expense = async (id: string) =>
+    (await db().select().from(expenses).where(eq(expenses.id, id)))[0];
+
+  /** Books a stored row as an expense, as a sync does. */
+  async function book(org: string, r: InboundDocument, total = "124.00") {
+    const out = await settlePurchase(org, r, {
+      prepare: async () =>
+        planFor(org, total, total === "124.00" ? "24.00" : "0.00", {
+          trusted: true,
+        }),
+    });
+    if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
+    return out.expenseId;
+  }
+
+  /** An open possible_duplicate card of `r` against `expenseId`. */
+  async function flagged(org: string, r: InboundDocument, expenseId: string) {
+    return createFlag(
+      org,
+      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      { type: "expense", id: expenseId },
+      { id: r.id, amount: r.amount ?? "0" },
+    );
+  }
+
+  const notDup = (
+    org: string,
+    flagId: string,
+    action: FlagAction = "not_duplicate",
+  ) => resolveFlag(org, flagId, action);
+
+  /** A row of the UID, linked to an expense seeded by hand (a NULL key unless given). */
+  async function bookedSibling(
+    org: string,
+    uidValue: string,
+    total: string,
+    key?: string,
+  ) {
+    const e = await seedExpense(db(), org, {
+      total,
+      subtotal: total,
+      taxAmount: "0.00",
+      taxRate: "0.00",
+      importIdempotencyKey: key ?? null,
+    });
+    const r = await row(org, {
+      sourceUid: uidValue,
+      amount: total,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: e.id,
+    });
+    return { e, r };
+  }
+
+  it("D-1 no UID, number missing: books its own expense under the own key", async () => {
+    const org = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D1" }));
+    const before = await expense(e1);
+    const r2 = await row(org, {
+      documentNumber: null,
+      documentNumberNormalized: null,
+    });
+    const flag = await flagged(org, r2, e1);
+
+    const result = await notDup(org, flag);
+
+    expect(result.kind).toBe("created");
+    if (result.kind !== "created") return;
+    expect((await expense(result.expenseId)).importIdempotencyKey).toBe(
+      draftKeyFor(r2, { own: true }),
+    );
+    expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
+    const after = await reread(r2.id);
+    expect(after).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: result.expenseId,
+      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    });
+    expect(await expense(e1)).toEqual(before);
+    expect(await expensesOf(org)).toHaveLength(2);
+  });
+
+  it("D-2 the same UID and equal values: books its own expense, never links back to the rejected one", async () => {
+    const org = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D2" }));
+    const r2 = await row(org, { sourceUid: "D2" });
+    const flag = await flagged(org, r2, e1);
+
+    const result = await notDup(org, flag);
+
+    expect(result.kind).toBe("created");
+    if (result.kind !== "created") return;
+    expect(result.expenseId).not.toBe(e1);
+    expect((await expense(result.expenseId)).importIdempotencyKey).toBe(
+      draftKeyFor(r2, { own: true }),
+    );
+    expect(await expensesOf(org)).toHaveLength(2);
+  });
+
+  it("D-2 a UID sibling that holds these values is linked, no new expense", async () => {
+    const org = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D2B" }));
+    const { e: e3 } = await bookedSibling(org, "D2B", "150.00");
+    const r2 = await row(org, { sourceUid: "D2B", amount: "150.00" });
+    const flag = await flagged(org, r2, e1);
+
+    const result = await notDup(org, flag);
+
+    expect(result).toEqual({ kind: "linked", expenseId: e3.id });
+    expect(await expensesOf(org)).toHaveLength(2);
+    expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
+    expect(await reread(r2.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: e3.id,
+      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.UID,
+    });
+  });
+
+  it("D-3 several equal siblings, or a number match: books under the own key", async () => {
+    const org = await newOrg();
+    const { e: a } = await bookedSibling(org, "D3", "124.00");
+    await bookedSibling(org, "D3", "124.00");
+    const r2 = await row(org, { sourceUid: "D3" });
+    const several = await notDup(org, await flagged(org, r2, a.id));
+    expect(several.kind).toBe("created");
+
+    // A number match is not UID or MARK: it never links on "Not a duplicate".
+    const org2 = await newOrg();
+    const e1 = await book(org2, await row(org2, { sourceUid: "D3N" }));
+    const r3 = await row(org2);
+    const byNumber = await notDup(org2, await flagged(org2, r3, e1));
+    expect(byNumber.kind).toBe("created");
+    expect(await expensesOf(org2)).toHaveLength(2);
+    expect((await reread(r3.id)).linkMethod).toBe(
+      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    );
+  });
+
+  it("D-4 own-key gaps", async () => {
+    // (a) "Create expense" without a flag links the UID sibling; no NULL-key expense.
+    const org = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D4A" }));
+    const r2 = await row(org, { sourceUid: "D4A" });
+    expect(await createExpenseFromSourceRecord(org, r2.id)).toEqual({
+      kind: "exists",
+      expenseId: e1,
+    });
+    expect(await expensesOf(org)).toHaveLength(1);
+
+    // (b) the sibling's expense has a NULL key: "Not a duplicate" does not adopt it.
+    const org2 = await newOrg();
+    const { e } = await bookedSibling(org2, "D4B", "100.00");
+    const r3 = await row(org2, { sourceUid: "D4B", amount: "124.00" });
+    const flag = await flagged(org2, r3, e.id);
+    const result = await notDup(org2, flag);
+    expect(result.kind).toBe("created");
+    if (result.kind !== "created") return;
+    expect(result.expenseId).not.toBe(e.id);
+    expect((await expense(result.expenseId)).importIdempotencyKey).toBe(
+      draftKeyFor(r3, { own: true }),
+    );
+    expect(await expense(e.id)).toEqual(e);
+
+    // (c) every expense made here has a src: key.
+    for (const x of [...(await expensesOf(org)), ...(await expensesOf(org2))]) {
+      if (x.id === e.id) continue;
+      expect(x.importIdempotencyKey).toMatch(
+        /^src:mydata_received:[0-9a-f]{32}$/,
+      );
+    }
+  });
+
+  it("D-5 linked: the second record of the own expense links, the action says existing", async () => {
+    const org = await newOrg();
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1", name: "U", email: "u@example.test" },
+      org: { id: org },
+      role: "owner",
+    });
+    const e1 = await book(org, await row(org, { sourceUid: "D5" }));
+    const r2 = await row(org, { sourceUid: "D5", amount: "150.00" });
+    const r3 = await row(org, { sourceUid: "D5", amount: "150.00" });
+    const f2 = await flagged(org, r2, e1);
+    const f3 = await flagged(org, r3, e1);
+
+    const first = await notDuplicate(f2);
+    expect(first).toMatchObject({ success: true });
+    const e2 = (await reread(r2.id)).matchedExpenseId!;
+    expect(first).toEqual({ success: true, expenseId: e2 });
+    expect((await expense(e2)).importIdempotencyKey).toBe(
+      draftKeyFor(r2, { own: true }),
+    );
+
+    const second = await notDuplicate(f3);
+    expect(second).toEqual({ success: true, expenseId: e2, existing: true });
+    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await reread(r3.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: e2,
+      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.UID,
+    });
+    expect(
+      (await flagsOf(org)).every(
+        (f) => f.status === DOCUMENT_FLAG_STATUS.RESOLVED,
+      ),
+    ).toBe(true);
+  });
+
+  it("D-7 refusals leave the flag open and book nothing", async () => {
+    const org = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D7" }));
+    const never = vi.fn();
+    const check = async (
+      r: InboundDocument,
+      reason: string,
+      prepare: Parameters<typeof resolveFlag>[5] = never,
+    ) => {
+      const flag = await flagged(org, r, e1);
+      const result = await resolveFlag(
+        org,
+        flag,
+        "not_duplicate",
+        undefined,
+        undefined,
+        prepare,
+      );
+      expect(result).toEqual({ kind: "unsupported", reason });
+      const [open] = await db()
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.id, flag));
+      expect(open.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+      expect((await reread(r.id)).status).toBe(
+        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      );
+    };
+
+    await check(
+      await row(org, {
+        kind: "credit_note",
+        source: "mydata_transmitted",
+        direction: "sale",
+        externalRef: "D7-SALE",
+      }),
+      "issued",
+    );
+    await check(
+      await row(org, {
+        reviewReason: "supplier_vat_charged",
+        externalRef: "D7-REV",
+      }),
+      "source_review",
+    );
+    await check(
+      await row(org, {
+        kind: "credit_note",
+        source: "mailbox",
+        externalRef: "D7-MAIL",
+      }),
+      "credit_note",
+    );
+    await check(
+      await row(org, { currency: "XTS", externalRef: "D7-CUR" }),
+      "currency",
+    );
+    await check(
+      await row(org, { kind: "credit_note", externalRef: "D7-INC" }),
+      "incomplete",
+      async () => ({ refused: "incomplete" }),
+    );
+    await check(
+      await row(org, { kind: "credit_note", externalRef: "D7-TOT" }),
+      "credit_totals",
+      async () => ({ refused: "credit_totals" }),
+    );
+    expect(never).not.toHaveBeenCalled();
+    expect(await expensesOf(org)).toHaveLength(1);
+  });
+
+  it("D-8 a row linked or ignored meanwhile is not_found, and two clicks book one expense", async () => {
+    const org = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D8" }));
+    const r2 = await row(org, { sourceUid: "D8", amount: "150.00" });
+    const flag = await flagged(org, r2, e1);
+    // A sync linked the row meanwhile.
+    await db()
+      .update(inboundDocuments)
+      .set({ status: INBOUND_DOCUMENT_STATUS.MATCHED, matchedExpenseId: e1 })
+      .where(eq(inboundDocuments.id, r2.id));
+    expect(await notDup(org, flag)).toEqual({ kind: "not_found" });
+
+    const r3 = await row(org, { sourceUid: "D8", amount: "170.00" });
+    const flag3 = await flagged(org, r3, e1);
+    await db()
+      .update(inboundDocuments)
+      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
+      .where(eq(inboundDocuments.id, r3.id));
+    expect(await notDup(org, flag3)).toEqual({ kind: "not_found" });
+
+    const r4 = await row(org, { sourceUid: "D8", amount: "190.00" });
+    const flag4 = await flagged(org, r4, e1);
+    const before = (await expensesOf(org)).length;
+    const results = await Promise.all([notDup(org, flag4), notDup(org, flag4)]);
+    expect(results.map((r) => r.kind).sort()).toEqual(["created", "not_found"]);
+    expect(await expensesOf(org)).toHaveLength(before + 1);
+  });
+
+  it("D-10 an equal waiting twin: Create expense links both rows to one expense", async () => {
+    const org = await newOrg();
+    const waiting = await row(org, { sourceUid: "D10", externalRef: "D10-A" });
+    const r2 = await row(org, { sourceUid: "D10", externalRef: "D10-B" });
+
+    const result = await createExpenseFromSourceRecord(org, r2.id);
+
+    expect(result.kind).toBe("created");
+    const all = await expensesOf(org);
+    expect(all).toHaveLength(1);
+    for (const r of [waiting, r2]) {
+      expect(await reread(r.id)).toMatchObject({
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: all[0].id,
+      });
+    }
+  });
+
+  it("D-10 an unread file does not pull in a waiting record with a real amount", async () => {
+    const org = await newOrg();
+    const waiting = await row(org, {
+      sourceUid: null,
+      externalRef: "D10B-A",
+      amount: "100.00",
+    });
+    const unread = await row(org, {
+      source: "mailbox",
+      externalRef: "D10B-MAIL",
+      amount: null,
+      issueDate: "2026-03-12",
+      fileName: "scan.pdf",
+      mimeType: "application/pdf",
+      fileSize: 10,
+      filePath: `${org}/sources/d10b.pdf`,
+      contentSha256: "d10b".padEnd(64, "0"),
+      fetchedAt: new Date(Date.now() - 2 * 3_600_000),
+      rawPayloadJson: { read: { state: "incomplete" } },
+    });
+
+    const result = await createExpenseFromSourceRecord(org, unread.id);
+
+    expect(result.kind).toBe("created");
+    expect(await expensesOf(org)).toHaveLength(1);
+    expect((await reread(unread.id)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.MATCHED,
+    );
+    expect((await reread(waiting.id)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    );
+  });
+
+  it("D-7b a refused write on a credit note keeps the possible_duplicate card, no mismatch card", async () => {
+    const org = await newOrg();
+    const e1 = await seedExpense(db(), org, { total: "-50.00" });
+    const r = await row(org, {
+      kind: "credit_note",
+      amount: "50.00",
+      documentNumber: "CN-9",
+      documentNumberNormalized: "CN9",
+    });
+    // An earlier try left an expense under the own key with another total.
+    await seedExpense(db(), org, {
+      total: "-70.00",
+      subtotal: "-70.00",
+      taxAmount: "0.00",
+      supplierInvoiceNumber: "CN-9",
+      importIdempotencyKey: draftKeyFor(r, { own: true }),
+    });
+    const flag = await flagged(org, r, e1.id);
+
+    const result = await resolveFlag(
+      org,
+      flag,
+      "not_duplicate",
+      undefined,
+      undefined,
+      async () => planFor(org, "-50.00", "0.00", { trusted: true }),
+    );
+
+    expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
+    const kinds = (await flagsOf(org)).map((f) => f.kind);
+    expect(kinds).not.toContain(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect((await reread(r.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+  });
+
+  it("D-11 a review naming only waiting records books; one naming an expense is flagged", async () => {
+    const org = await newOrg();
+    await row(org, { sourceUid: "D11", externalRef: "D11-A", amount: "99.00" });
+    const r2 = await row(org, { sourceUid: "D11", externalRef: "D11-B" });
+    expect((await createExpenseFromSourceRecord(org, r2.id)).kind).toBe(
+      "created",
+    );
+
+    const org2 = await newOrg();
+    const e1 = await book(org2, await row(org2, { sourceUid: "D11B" }));
+    const dup = await row(org2, {
+      documentNumber: null,
+      documentNumberNormalized: null,
+    });
+    expect(await createExpenseFromSourceRecord(org2, dup.id)).toEqual({
+      kind: "unsupported",
+      reason: "duplicate_found",
+    });
+    const differs = await row(org2, { amount: "130.00" });
+    expect(await createExpenseFromSourceRecord(org2, differs.id)).toEqual({
+      kind: "unsupported",
+      reason: "amount_mismatch",
+    });
+    const kinds = (await flagsOf(org2)).map((f) => [f.kind, f.expenseId]);
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        [DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE, e1],
+        [DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH, e1],
+      ]),
+    );
+  });
+
+  it("D-12 another organisation's flag or row is not_found", async () => {
+    const org = await newOrg();
+    const other = await newOrg();
+    const e1 = await book(org, await row(org, { sourceUid: "D12" }));
+    const r2 = await row(org, { sourceUid: "D12", amount: "150.00" });
+    const flag = await flagged(org, r2, e1);
+    expect(await notDup(other, flag)).toEqual({ kind: "not_found" });
+    expect(await createExpenseFromSourceRecord(other, r2.id)).toEqual({
+      kind: "not_found",
+    });
+    expect(
+      (
+        await db()
+          .select()
+          .from(documentFlags)
+          .where(
+            and(
+              eq(documentFlags.id, flag),
+              eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+            ),
+          )
+      ).length,
+    ).toBe(1);
+  });
+});

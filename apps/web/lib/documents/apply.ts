@@ -178,14 +178,22 @@ async function insertAndLinkWaiting(
   // A waiting record with other values or VAT than the new expense is not linked
   // here: it stays waiting, and its own turn links it with the usual VAT fill
   // or raises a card that names the expense.
+  // Compared with what was booked, not with the arriving document: a file
+  // nobody read has no amount to check.
   const [booked] = await tx
-    .select({ taxAmount: expenses.taxAmount })
+    .select({ expense: expenses, countryCode: organisations.countryCode })
     .from(expenses)
+    .innerJoin(organisations, eq(organisations.id, expenses.orgId))
     .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
   const same =
-    valueDifferences(diffIdentities(identityOfRow(waiting), doc.identity))
-      .length === 0;
-  if (!same || !booked || !bookedVatAgrees(waiting, booked)) return id;
+    !!booked &&
+    valueDifferences(
+      diffIdentities(
+        identityOfExpense(booked.expense, booked.countryCode),
+        identityOfRow(waiting),
+      ),
+    ).length === 0;
+  if (!same || !bookedVatAgrees(waiting, booked.expense)) return id;
   const linked =
     (await claimRow(tx, orgId, waitingId)) &&
     (await linkDocumentToExpense(

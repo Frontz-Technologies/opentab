@@ -15,7 +15,7 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import type { FlagBuild } from "@/lib/documents";
+import type { PrepareFromRow } from "@/lib/documents";
 import {
   seedExpense,
   seedOrg,
@@ -219,14 +219,14 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
 
     const { resolveFlag } = await import("@/lib/documents");
-    const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+    const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
       flag.id,
       "not_duplicate",
       undefined,
       undefined,
-      buildReceivedFromRow,
+      prepareReceivedFromRow,
     );
 
     expect(result.kind).toBe("created");
@@ -254,14 +254,14 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(flag.kind).toBe("possible_duplicate");
 
     const { resolveFlag, draftKeyFor } = await import("@/lib/documents");
-    const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+    const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
       flag.id,
       "not_duplicate",
       undefined,
       undefined,
-      buildReceivedFromRow,
+      prepareReceivedFromRow,
     );
 
     expect(result.kind).toBe("created");
@@ -318,14 +318,14 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [typedBefore] = await expenseRows();
 
     const { resolveFlag } = await import("@/lib/documents");
-    const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+    const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
       flag.id,
       "not_duplicate",
       undefined,
       undefined,
-      buildReceivedFromRow,
+      prepareReceivedFromRow,
     );
 
     expect(result.kind).toBe("created");
@@ -355,17 +355,19 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     }
     const resolve = async (
       flagId: string,
-      wrap: (real: FlagBuild) => FlagBuild = (real) => real,
+      wrap: (real: PrepareFromRow) => PrepareFromRow = (real) => real,
     ) => {
       const { resolveFlag } = await import("@/lib/documents");
-      const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+      const { prepareReceivedFromRow } = await import(
+        `${base}/received-builder`
+      );
       return resolveFlag(
         orgId,
         flagId,
         "not_duplicate",
         undefined,
         undefined,
-        wrap(buildReceivedFromRow),
+        wrap(prepareReceivedFromRow),
       );
     };
 
@@ -390,14 +392,16 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       const before = (await expenseRows()).length;
 
       await expect(
-        resolve(
-          flag.id,
-          (real) => (row, onBooked) =>
-            real(row, async (tx) => {
-              await onBooked?.(tx);
+        resolve(flag.id, (real) => async (row) => {
+          const plan = await real(row);
+          if ("refused" in plan) return plan;
+          return {
+            ...plan,
+            afterInsert: async () => {
               throw new Error("boom");
-            }),
-        ),
+            },
+          };
+        }),
       ).rejects.toThrow("boom");
       expect(await expenseRows()).toHaveLength(before);
       expect((await flagRows())[0].status).toBe("open");
@@ -409,12 +413,12 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       const flag = await flaggedCredit();
       const before = (await expenseRows()).length;
 
-      const result = await resolve(flag.id, (real) => async (row, onBooked) => {
+      const result = await resolve(flag.id, (real) => async (row) => {
         await db()
           .update(documentFlags)
           .set({ status: "dismissed" })
           .where(eq(documentFlags.id, flag.id));
-        return real(row, onBooked);
+        return real(row);
       });
       expect(result).toEqual({ kind: "not_found" });
       expect(await expenseRows()).toHaveLength(before);
@@ -438,7 +442,8 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       const first = await resolve(f1.id);
       expect(first.kind).toBe("created");
       const second = await resolve(f2.id);
-      expect(second).toEqual(first);
+      if (first.kind !== "created") throw new Error("expected created");
+      expect(second).toEqual({ kind: "linked", expenseId: first.expenseId });
       expect(await expenseRows()).toHaveLength(before + 1);
       for (const row of await sourceRows()) {
         expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);

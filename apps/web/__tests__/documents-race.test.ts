@@ -42,7 +42,11 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/documents";
+import {
+  ingestSourceRecord,
+  resolveFlag,
+  resumeSourceRecord,
+} from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 
 const createdOrgs: string[] = [];
@@ -223,6 +227,77 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     expect(outcomes).toHaveLength(30);
     expect(outcomes.every((o) => o.kind === "created")).toBe(true);
   }, 90_000);
+
+  /** E1 booked, and R2 of the same UID with another total flagged against it. */
+  async function flaggedSibling() {
+    const orgId = await newOrg();
+    const uid = `UID-${randomUUID()}`;
+    const first = await ingestSourceRecord(orgId, record({ sourceUid: uid }));
+    if (first.kind !== "created") throw new Error(`not booked: ${first.kind}`);
+    const second = await ingestSourceRecord(
+      orgId,
+      record({ sourceUid: uid, amount: "150.00" }),
+    );
+    if (second.kind !== "flagged")
+      throw new Error(`not flagged: ${second.kind}`);
+    const [flag] = await db
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    // The card of a possible duplicate is what "Not a duplicate" answers.
+    await db
+      .update(documentFlags)
+      .set({ kind: "possible_duplicate" })
+      .where(eq(documentFlags.id, flag.id));
+    return { orgId, uid, flagId: flag.id };
+  }
+
+  it("RACE-7: Not a duplicate on one UID sibling while another is ingested: no deadlock, rows add up", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const { orgId, uid, flagId } = await flaggedSibling();
+      const started = Date.now();
+      const [clicked] = await Promise.all([
+        resolveFlag(orgId, flagId, "not_duplicate"),
+        ingestSourceRecord(orgId, record({ sourceUid: uid, amount: "150.00" })),
+      ]);
+
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(clicked.kind).toBe("created");
+      expect(await expensesOf(orgId)).toHaveLength(2);
+      const rows = await db
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      expect(rows).toHaveLength(3);
+      const flags = await db
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId));
+      for (const row of rows.filter((r) => r.status === 0)) {
+        expect(
+          flags.some(
+            (f) => f.inboundDocumentId === row.id && f.status === "open",
+          ),
+        ).toBe(true);
+      }
+    }
+  }, 120_000);
+
+  it("RACE-8: Not a duplicate clicked twice: one created, one not_found, one new expense (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const { orgId, flagId } = await flaggedSibling();
+      const results = await Promise.all([
+        resolveFlag(orgId, flagId, "not_duplicate"),
+        resolveFlag(orgId, flagId, "not_duplicate"),
+      ]);
+
+      expect(results.map((r) => r.kind).sort()).toEqual([
+        "created",
+        "not_found",
+      ]);
+      expect(await expensesOf(orgId)).toHaveLength(2);
+    }
+  }, 120_000);
 
   const rowsOf = (orgId: string) =>
     db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
