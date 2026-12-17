@@ -220,6 +220,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       flag.id,
       "not_duplicate",
       undefined,
+      undefined,
       buildReceivedFromRow,
     );
 
@@ -257,6 +258,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         orgId,
         flagId,
         "not_duplicate",
+        undefined,
         undefined,
         wrap(buildReceivedFromRow),
       );

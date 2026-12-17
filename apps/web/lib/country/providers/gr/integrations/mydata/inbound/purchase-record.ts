@@ -1,8 +1,6 @@
 import type { InboundDocument } from "@opentab/db/schema";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 import { purchaseInvoiceTypes } from "./document-policy";
-import { interpretPurchase } from "./interpret";
-import type { ParsedInvoice } from "./types";
 
 type PurchaseRow = Pick<InboundDocument, "source" | "rawPayloadJson">;
 
@@ -50,17 +48,4 @@ export function purchaseSupplierOf(
     name: cleanText(issuer?.name, 255),
     taxId: cleanText(issuer?.vatNumber, 50),
   };
-}
-
-/** True for a purchase that does not reconcile (see `interpretPurchase`): never turned into amounts by a machine. */
-export function purchaseNeedsPerson(row: PurchaseRow): boolean {
-  if (!isPurchaseRecord(row)) return false;
-  try {
-    return (
-      interpretPurchase(row.rawPayloadJson as ParsedInvoice).reviewReason !==
-      null
-    );
-  } catch {
-    return false;
-  }
 }

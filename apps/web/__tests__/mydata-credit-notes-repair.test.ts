@@ -180,6 +180,35 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     ]);
   });
 
+  it("a supplier credit note with a deduction stores its mismatch flag amount unsigned", async () => {
+    await park(
+      "received",
+      credit(1, {
+        summary: { totalDeductionsAmount: "10.00" },
+        gross: "990.00",
+      }),
+    );
+    await sync();
+
+    const flags = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(flags).toHaveLength(1);
+    expect(
+      (flags[0].detailJson as { documentAmount: string }).documentAmount,
+    ).toBe("990.00");
+    expect((await expenseRows()).map((r) => r.total)).toEqual(["-1000.00"]);
+
+    const { describeExceptions, listExceptions } =
+      await import("@/lib/documents");
+    const cards = (
+      await describeExceptions(orgId, await listExceptions(orgId))
+    ).filter((c) => c.flagDetail);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].flagDetail?.documentAmount).toBe("-990.00");
+  });
+
   it("a parked sales credit note becomes an external credit note that lowers revenue", async () => {
     await park("transmitted", credit(1));
     await sync();

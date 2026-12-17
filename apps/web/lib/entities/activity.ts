@@ -4,10 +4,11 @@ import { activities } from "@opentab/db/schema";
 export { activities };
 export type { Activity, NewActivity } from "@opentab/db/schema";
 
-// Polymorphic entity tag. Invoice, credit_note, import and accountant_package are written today.
+// Polymorphic entity tag. Invoice, credit_note, expense, import and accountant_package are written today.
 export const ENTITY_TYPE = {
   INVOICE: "invoice",
   CREDIT_NOTE: "credit_note",
+  EXPENSE: "expense",
   IMPORT: "import",
   ACCOUNTANT_PACKAGE: "accountant_package",
 } as const;
@@ -43,6 +44,7 @@ export const ACTIVITY_TYPE = {
   SHARE_LOCKED: "accountant_package.share_locked",
   SHARE_REVOKED: "accountant_package.share_revoked",
   MYDATA_BULK_PAID: "mydata.bulk_paid",
+  EXPENSE_LINES_REPLACED: "expense.lines_replaced",
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
@@ -52,6 +54,7 @@ export const createActivitySchema = z.object({
   entityType: z.enum([
     ENTITY_TYPE.INVOICE,
     ENTITY_TYPE.CREDIT_NOTE,
+    ENTITY_TYPE.EXPENSE,
     ENTITY_TYPE.IMPORT,
     ENTITY_TYPE.ACCOUNTANT_PACKAGE,
   ]),
@@ -62,3 +65,31 @@ export const createActivitySchema = z.object({
   ),
   payload: z.record(z.string(), z.unknown()).optional(),
 });
+
+// What `expense.lines_replaced` stores: the record that replaced the lines, the
+// expense as it was (so the typed values can be read back) and as it is now.
+export const expenseLinesReplacedPayloadSchema = z.object({
+  inboundDocumentId: z.string().uuid(),
+  oldSubtotal: z.string(),
+  oldVat: z.string(),
+  oldTotal: z.string(),
+  oldUsesInclusiveTax: z.boolean(),
+  newSubtotal: z.string(),
+  newVat: z.string(),
+  newTotal: z.string(),
+  oldLines: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string().nullable(),
+      quantity: z.string(),
+      unitPrice: z.string(),
+      taxRate: z.string(),
+      taxAmount: z.string(),
+      lineTotal: z.string(),
+    }),
+  ),
+});
+
+export type ExpenseLinesReplacedPayload = z.infer<
+  typeof expenseLinesReplacedPayloadSchema
+>;

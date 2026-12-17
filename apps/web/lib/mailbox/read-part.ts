@@ -2,8 +2,7 @@ import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 
 export type ReadCappedResult =
-  | { kind: "ok"; buffer: Buffer; sha256: string }
-  | { kind: "too_large" };
+  { kind: "ok"; buffer: Buffer; sha256: string } | { kind: "too_large" };
 
 /**
  * Pair it with `download(part, { maxBytes: limit + 1 })`: the server drops

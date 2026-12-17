@@ -71,8 +71,7 @@ export default async function InvoiceDetailPage({
     ? provider.integrations.find((i) => i.kind === "mydata")
     : undefined;
   let latestTransmission:
-    | typeof countryIntegrationSubmissions.$inferSelect
-    | null = null;
+    typeof countryIntegrationSubmissions.$inferSelect | null = null;
   if (mydataIntegration) {
     const [tx] = await db
       .select()
