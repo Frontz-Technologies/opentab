@@ -165,28 +165,44 @@ describe("assertOutboundConfig", () => {
       expect(exit).not.toHaveBeenCalled();
     });
 
-    it("flushes the remote log sink on SIGTERM, only when a DSN is set", async () => {
+    it("flushes the remote log sink before exit on SIGTERM, only when a DSN is set", async () => {
       const flush = vi.fn().mockResolvedValue(true);
-      vi.doMock("@/lib/logging", async (orig) => ({
-        ...(await orig<typeof import("@/lib/logging")>()),
-        flushRemote: flush,
-      }));
+      vi.resetModules();
+      vi.doMock("@/lib/logging/flush", () => ({ flushRemote: flush }));
       vi.doMock("@sentry/nextjs", () => ({ init: vi.fn() }));
-      const once = vi.spyOn(process, "once");
+      const exit = vi
+        .spyOn(process, "exit")
+        .mockImplementation((() => undefined) as never);
+      const before = process.listeners("SIGTERM");
       const { register } = await import("@/instrumentation");
+      try {
+        await register();
+        expect(process.listeners("SIGTERM")).toEqual(before);
+        process.exit(0);
+        expect(flush).not.toHaveBeenCalled();
+        expect(exit).toHaveBeenCalledWith(0);
 
-      await register();
-      expect(once).not.toHaveBeenCalledWith("SIGTERM", expect.any(Function));
-
-      process.env.SENTRY_DSN = "https://public@example.invalid/1";
-      await register();
-      const call = once.mock.calls.find((c) => c[0] === "SIGTERM");
-      expect(call).toBeDefined();
-      (call![1] as () => void)();
-      expect(flush).toHaveBeenCalledTimes(1);
-      process.removeListener("SIGTERM", call![1] as () => void);
-      vi.doUnmock("@/lib/logging");
-      vi.doUnmock("@sentry/nextjs");
+        exit.mockClear();
+        process.env.SENTRY_DSN = "https://public@example.invalid/1";
+        await register();
+        const added = process
+          .listeners("SIGTERM")
+          .filter((l) => !before.includes(l));
+        expect(added).toHaveLength(1);
+        (added[0] as () => void)();
+        process.exit(0);
+        expect(exit).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+        expect(flush).toHaveBeenCalledTimes(1);
+      } finally {
+        exit.mockRestore();
+        for (const l of process.listeners("SIGTERM")) {
+          if (!before.includes(l))
+            process.removeListener("SIGTERM", l as never);
+        }
+        vi.doUnmock("@/lib/logging/flush");
+        vi.doUnmock("@sentry/nextjs");
+      }
     });
   });
 
