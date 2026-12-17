@@ -279,7 +279,7 @@ describe("prepareReceived through the documents engine", () => {
     expect(b).toEqual({ ...a, replayed: true });
   });
 
-  it("raises the extras flag for the insert only, not for a replay", async () => {
+  it("raises the extras flag for the insert only, once", async () => {
     const spec = { type: "5.1", gross: "999.00" };
     const first = await park("500000000000010", spec, "UID-AI");
     const second = await park("500000000000011", spec, "UID-AI");
