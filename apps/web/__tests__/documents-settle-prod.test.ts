@@ -598,6 +598,28 @@ describe("settling a stored purchase row, production paths", () => {
     );
   });
 
+  it("P-16 a mail copy never links silently to a waiting tax office row that states other VAT", async () => {
+    const orgId = await newOrg();
+    const ref = mark();
+    await ingestSourceRecord(
+      orgId,
+      toSourceRecord(
+        invoice(ref, { series: "A", aa: "0001", date: "2026-03-10" }),
+        "received",
+      ),
+      { manualOnly: true },
+    );
+    const out = await mail(orgId, readOf());
+    expect(out.out.kind).toBe("flagged");
+    expect(await expensesOf(orgId)).toHaveLength(0);
+    expect((await rowOf(orgId, ref)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    );
+    const flags = await flagsOf(orgId);
+    expect(flags).toHaveLength(1);
+    expect(flags[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+  });
+
   it("P-15 no old draft path is left in lib", () => {
     const words =
       /draftReceived|draftFromRecord|settleForReview|settleReceivedCreditNote|matchReceivedCreditNote|builtOutcome|build\?: \(/;

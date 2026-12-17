@@ -9,6 +9,7 @@ import {
 import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
+import { bookedVatAgrees } from "./booked-vat";
 import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
 import { identityOfExpense } from "./identity";
@@ -181,7 +182,16 @@ async function insertAndLinkWaiting(
       id,
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ));
-  return linked ? id : null;
+  if (!linked) return null;
+  // The waiting record's own VAT is checked like any link: a disagreement
+  // rolls the pair back and a person decides.
+  const [booked] = await tx
+    .select({ taxAmount: expenses.taxAmount })
+    .from(expenses)
+    .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
+  return booked && bookedVatAgrees(waiting, booked)
+    ? id
+    : { failed: "amount_differs" };
 }
 
 /**

@@ -271,6 +271,12 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           "fulfilled",
           "fulfilled",
         ]);
+        // A row that lost a waiting record to the other is settled by the next repair.
+        for (const row of await rowsOf(orgId)) {
+          if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+            await resumeSourceRecord(orgId, row.id);
+          }
+        }
         const made = await expensesOf(orgId);
         expect(made).toHaveLength(1);
         const rows = await rowsOf(orgId);
