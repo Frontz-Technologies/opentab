@@ -401,14 +401,35 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(await expensesOf(org)).toHaveLength(before + 1);
   });
 
-  it("D-10 an equal waiting record is not linked blindly: Create expense books its own", async () => {
+  it("D-10 an equal waiting twin: Create expense links both rows to one expense", async () => {
     const org = await newOrg();
     const waiting = await row(org, { sourceUid: "D10", externalRef: "D10-A" });
     const r2 = await row(org, { sourceUid: "D10", externalRef: "D10-B" });
 
     const result = await createExpenseFromSourceRecord(org, r2.id);
 
-    expect(result.kind).toBe("created");
+    expect(result.kind).toBe("exists");
+    const all = await expensesOf(org);
+    expect(all).toHaveLength(1);
+    for (const r of [waiting, r2]) {
+      expect(await reread(r.id)).toMatchObject({
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: all[0].id,
+      });
+    }
+  });
+
+  it("D-10 a waiting twin with another VAT stays unmatched: one expense, no link", async () => {
+    const org = await newOrg();
+    const waiting = await row(org, {
+      sourceUid: "D10B",
+      externalRef: "D10B-A",
+      bookedVat: "24.00",
+    });
+    const r2 = await row(org, { sourceUid: "D10B", externalRef: "D10B-B" });
+
+    await createExpenseFromSourceRecord(org, r2.id);
+
     expect(await expensesOf(org)).toHaveLength(1);
     expect((await reread(r2.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
     expect((await reread(waiting.id)).status).toBe(

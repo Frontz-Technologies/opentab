@@ -280,8 +280,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
       id: decision.suggestion.expenseId,
     });
   }
-  // A waiting record is not linked here: its values would go unchecked.
-  return decision.kind === "link" && decision.target.type !== "source"
+  return decision.kind === "link"
     ? {
         choice: { kind: "link", target: decision.target, via: decision.via },
       }
