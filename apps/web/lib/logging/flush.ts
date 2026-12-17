@@ -1,15 +1,21 @@
-// Bounded flush: cap the wait so process exit/shutdown cannot hang on an unreachable log sink.
-// Resolves true only if Sentry reports the queue drained within the budget; never throws.
+import { sentryReady } from "./sentry-ready";
+
+/**
+ * Sends pending log lines and issues before exit. Waits at most
+ * `timeoutMs + 250` ms, so a down or hanging sink cannot hold up shutdown.
+ * Never throws; true when the SDK reports everything sent.
+ */
 export async function flushRemote(timeoutMs = 2000): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs + 250);
+  });
   try {
-    const Sentry = await import("@sentry/nextjs");
-    return await Promise.race([
-      Sentry.flush(timeoutMs),
-      new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), timeoutMs + 250);
-      }),
-    ]);
+    const send = sentryReady().then(async (Sentry) =>
+      Sentry ? await Sentry.flush(timeoutMs) : false,
+    );
+    // Backstop: Sentry.flush can run past its own timeout.
+    return await Promise.race([send, timeout]);
   } catch {
     return false;
   } finally {

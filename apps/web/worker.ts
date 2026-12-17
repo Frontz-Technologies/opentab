@@ -19,7 +19,7 @@ import {
   scheduleMailboxTick,
   scheduleMydataReconcile,
 } from "./lib/jobs/queues";
-import { SCHEDULER_JOB_IDS } from "./lib/logging";
+import { SCHEDULER_JOB_IDS, flushRemote } from "./lib/logging";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
 import { processMydataSync } from "./lib/country/providers/gr/integrations/mydata/inbound/job";
@@ -34,7 +34,6 @@ import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
 import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
 import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
-import { flushRemote } from "./lib/logging/flush";
 import { assertOutboundConfig } from "./lib/net-safety";
 import * as Sentry from "@sentry/nextjs";
 import { sentryInitOptions } from "./lib/sentry";
