@@ -9,3 +9,15 @@ Skill: `writing-unit-tests`. Group tests by area, name them kebab-case `*.test.t
 - Constructor mocks use `function`, not an arrow: Vitest 5 fails on `new` with an arrow.
 - Coverage thresholds only go up.
 - Assistant-eval goldens: work each number by hand, never paste output. Rules in `assistant-eval/README.md`.
+
+## Timing and isolation
+
+An ESLint rule rejects `new Promise((r) => setTimeout(r, N))` and `setTimeout` from `node:timers/promises` in tests.
+
+- Wait for the condition, never for a fixed time: `vi.waitFor`, `expect.poll`, the library's own flush or close, or a deferred promise the test resolves. To give other code one turn, use `setImmediate`.
+- Give `vi.waitFor` an explicit `timeout` (it defaults to 1 s). `expect.poll` too, for a slow condition.
+- A fixed wait is fine only when the test proves that something did not happen. Add `// eslint-disable-next-line no-restricted-syntax -- <reason>` above it.
+- Use fake timers (`vi.useFakeTimers`, `vi.setSystemTime`) for dates, timeouts and retries. When a real clock cannot be moved (a mail server), poll the value you wait for.
+- Each test seeds its own data and restores spies, env vars and module singletons in `afterEach`.
+- Test servers listen on `127.0.0.1` with port 0, and tests use no real DNS or remote services.
+- Don't use `retry` to hide a race.

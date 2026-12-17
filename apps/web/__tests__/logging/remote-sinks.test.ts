@@ -44,6 +44,7 @@ async function settle() {
 // send delayed by a timer would not go through the import promise.
 async function settleQuiet() {
   await settle();
+  // eslint-disable-next-line no-restricted-syntax -- proves nothing was sent: there is no event to await
   await new Promise((r) => setTimeout(r, 30));
 }
 

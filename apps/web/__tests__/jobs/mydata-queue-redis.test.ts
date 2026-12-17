@@ -3,7 +3,7 @@
 // in BullMQ and Redis, not in our code. CI provides Redis; without one reachable
 // at REDIS_URL the whole file is skipped.
 
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { Worker } from "bullmq";
 import IORedis from "ioredis";
 
@@ -100,12 +100,15 @@ describe.skipIf(!available)("myDATA sync queue on a real Redis", () => {
     const finished = new Promise<void>((resolve) => {
       resolveAll = resolve;
     });
+    // Each job holds until the test lets it go, so any job that started beside
+    // another one shows up in maxActive: the overlap is by construction.
+    const held: Array<() => void> = [];
     const worker = new Worker(
       name,
       async () => {
         active++;
         maxActive = Math.max(maxActive, active);
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise<void>((release) => held.push(release));
         active--;
         if (++done === ORGS.length) resolveAll();
       },
@@ -113,6 +116,21 @@ describe.skipIf(!available)("myDATA sync queue on a real Redis", () => {
     );
     try {
       for (const org of ORGS) await queues.enqueueMydataSync(org, "manual");
+      const queue = queues.getRegisteredQueues().find((q) => q.name === name)!;
+      await vi.waitFor(
+        async () =>
+          expect(await queue.getJobCounts("active", "waiting")).toEqual({
+            active: 1,
+            waiting: ORGS.length - 1,
+          }),
+        { timeout: 10_000 },
+      );
+      for (let i = 0; i < ORGS.length; i++) {
+        await vi.waitFor(() => expect(held.length).toBeGreaterThan(0), {
+          timeout: 10_000,
+        });
+        held.shift()!();
+      }
       await finished;
       expect(maxActive).toBe(1);
     } finally {

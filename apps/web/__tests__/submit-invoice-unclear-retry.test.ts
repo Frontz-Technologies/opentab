@@ -269,15 +269,23 @@ describe("Retry after an unclear send", () => {
   });
 
   it("AC-7: two clicks at once make one check and at most one send", async () => {
+    let releaseCheck!: () => void;
+    const checkHeld = new Promise<void>((resolve) => {
+      releaseCheck = resolve;
+    });
     findSent.mockImplementation(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await checkHeld;
       return { state: "not_found" };
     });
     const inv = await invoiceWith({ errorCode: "SEND_UNCLEAR" });
-    const [a, b] = await Promise.all([
-      submitInvoiceThroughPlugins(inv.id, org()),
-      submitInvoiceThroughPlugins(inv.id, org()),
-    ]);
+    // The first click holds the check open, so the second one arrives while it runs.
+    const firstClick = submitInvoiceThroughPlugins(inv.id, org());
+    await vi.waitFor(() => expect(findSent).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const b = await submitInvoiceThroughPlugins(inv.id, org());
+    releaseCheck();
+    const a = await firstClick;
     expect(findSent).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
     const codes = [a[0].errorCode, b[0].errorCode];
