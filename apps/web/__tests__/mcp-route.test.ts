@@ -266,8 +266,15 @@ describe("POST /api/mcp", () => {
     it("an old token after the user disconnected and connected again", async () => {
       const u = await fresh("reconnect@example.test");
       await h.db.delete(oauthConsent).where(eq(oauthConsent.userId, u.userId));
-      await new Promise((r) => setTimeout(r, 1200));
-      const again = await connect(h, u);
+      // `iat` and the consent time have whole-second precision: move the clock
+      // on instead of waiting for the next second.
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2_000 });
+      let again: Awaited<ReturnType<typeof connect>>;
+      try {
+        again = await connect(h, u);
+      } finally {
+        vi.useRealTimers();
+      }
       expect((await callTool(again.accessToken)).status).toBe(200);
       expect((await callTool(u.accessToken)).status).toBe(401);
     });

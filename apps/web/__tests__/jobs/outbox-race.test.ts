@@ -18,7 +18,7 @@ const { sent } = vi.hoisted(() => ({
 vi.mock("@/lib/jobs/queues", () => ({
   enqueue: vi.fn(
     async (queue: string, payload: unknown, opts: { jobId: string }) => {
-      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setImmediate(r));
       sent.push({ queue, payload, jobId: opts.jobId });
       return { id: opts.jobId };
     },

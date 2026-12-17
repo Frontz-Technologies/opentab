@@ -47,32 +47,45 @@ describe("withOrgLock re-entrancy", () => {
 
   it("takes the lock again for a callback that outlives the outer call", async () => {
     let escaped: Promise<string> | undefined;
+    let outerReturned!: () => void;
+    const returned = new Promise<void>((resolve) => {
+      outerReturned = resolve;
+    });
 
     await withOrgLock("org-a", async () => {
-      escaped = (async () => {
-        await new Promise((r) => setTimeout(r, 0));
-        return withOrgLock("org-a", async () => "late");
-      })();
+      escaped = returned.then(() => withOrgLock("org-a", async () => "late"));
     });
 
     expect(begin).toHaveBeenCalledTimes(1);
+    outerReturned();
     expect(await escaped).toBe("late");
     expect(begin).toHaveBeenCalledTimes(2);
   });
 
   it("takes its own lock for a call that starts while the outer call commits", async () => {
+    let committing!: () => void;
+    const callbackDone = new Promise<void>((resolve) => {
+      committing = resolve;
+    });
+    let finishCommit!: () => void;
+    const commitHeld = new Promise<void>((resolve) => {
+      finishCommit = resolve;
+    });
     begin.mockImplementationOnce(async (cb) => {
       const result = await cb(vi.fn(async () => []));
-      await new Promise((res) => setTimeout(res, 20));
+      committing();
+      await commitHeld;
       return result;
     });
 
     let escaped: Promise<string> | undefined;
 
     await withOrgLock("org-a", async () => {
-      escaped = new Promise((r) => setTimeout(r, 5)).then(() =>
-        withOrgLock("org-a", async () => "late"),
-      );
+      escaped = callbackDone.then(() => {
+        const late = withOrgLock("org-a", async () => "late");
+        finishCommit();
+        return late;
+      });
     });
 
     expect(await escaped).toBe("late");

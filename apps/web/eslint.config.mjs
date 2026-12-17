@@ -241,6 +241,19 @@ const eslintConfig = [
           message:
             "Do not insert a mailbox sync row by hand: use seedMailboxSync from __tests__/helpers/mailbox-sync.ts, which adds the account too.",
         },
+        // A fixed sleep then an assert is a flaky test. See __tests__/AGENTS.md.
+        {
+          selector:
+            "NewExpression[callee.name='Promise'] CallExpression[callee.name='setTimeout'][arguments.0.type='Identifier']",
+          message:
+            "Do not wait a fixed time in a test. Wait for the event: vi.waitFor(() => expect(...), { timeout: 5_000 }), expect.poll, or a deferred promise the test resolves. To yield one turn use setImmediate. If the wait proves that nothing happened, add // eslint-disable-next-line no-restricted-syntax -- <reason>.",
+        },
+        {
+          selector:
+            "ImportDeclaration[source.value=/^(node:)?timers\\/promises$/] ImportSpecifier[imported.name='setTimeout']",
+          message:
+            "Do not import setTimeout from node:timers/promises in a test: it is the same fixed sleep. Use vi.waitFor, expect.poll or a deferred promise.",
+        },
         ...realDateSelectors,
       ],
     },
