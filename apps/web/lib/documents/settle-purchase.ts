@@ -273,14 +273,13 @@ async function flagRefusal(
   decision: Review,
   plan: DraftPlan | null,
 ): Promise<IngestOutcome> {
-  const target = firstExpense(decision.candidates);
-  if (target) {
-    const id = await createFlag(
-      orgId,
-      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      target,
-      { ...docOf(row), differences: decision.differences },
-    );
+  // The same rule as for a decided review: one card for the same facts.
+  const flag = reviewFlagOf(decision, row);
+  if (flag) {
+    const id = await createFlag(orgId, flag.kind, flag.target, {
+      ...docOf(row),
+      differences: flag.differences,
+    });
     return flagged(row, id);
   }
   // A fresh draft that would book other VAT than the record states.
@@ -301,10 +300,10 @@ function outcomeOf(
   row: InboundDocument,
   result: ApplyResult,
 ): IngestOutcome | Review {
-  if (result.kind === "created") {
+  if (result.kind === "created" && !result.replayed) {
     return { kind: "created", inboundDocumentId: row.id, expenseId: result.id };
   }
-  if (result.kind === "linked") {
+  if (result.kind === "linked" || result.kind === "created") {
     return { kind: "linked", inboundDocumentId: row.id, expenseId: result.id };
   }
   if (result.kind === "review") return result.decision;

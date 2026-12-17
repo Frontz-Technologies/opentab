@@ -206,7 +206,7 @@ export async function claimAndFill(
  * Claims the row, inserts the planned expense under `key` and links the two,
  * in the caller's `tx`. A failure is returned, and the caller rolls back. When
  * the key is already taken by another record of the same document, the expense
- * is checked against the plan (total, currency, VAT) before it is linked, so a
+ * is checked against the plan (total, currency) and the row's VAT before it is linked, so a
  * record with other values never joins it: `amount_differs` names it.
  */
 export async function insertKeyedDraft(

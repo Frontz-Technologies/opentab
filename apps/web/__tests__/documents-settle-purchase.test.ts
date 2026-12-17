@@ -377,7 +377,9 @@ describe("settlePurchase", () => {
     const third = await newOrg();
     await seedExpense(db(), third, {
       supplierInvoiceNumber: "X-9",
-      total: "200.00",
+      total: "-200.00",
+      subtotal: "-200.00",
+      taxAmount: "0.00",
     });
     const credit = await creditRow(third, {
       source: "mydata_transmitted",
@@ -389,6 +391,7 @@ describe("settlePurchase", () => {
       prepare: preparing(third, "-50.00", "0.00"),
     });
     expect(out.kind).toBe("created");
+    expect((await counts(third)).flags).toEqual([]);
   });
 
   it("S-9 a credit note links to its negative expense: the sign is no difference", async () => {
@@ -751,7 +754,7 @@ describe("settlePurchase", () => {
       expect((await counts(org)).expenses).toBe(1);
     });
 
-    it("S-20c a credit note of another amount flags the first expense", async () => {
+    it("S-20c a credit note of another amount is a possible_duplicate on the first expense", async () => {
       const { org, e1, second, out } = await backstop(true, "60.00");
       expect(out.kind).toBe("flagged");
       const [flag] = await db()
@@ -759,7 +762,7 @@ describe("settlePurchase", () => {
         .from(documentFlags)
         .where(eq(documentFlags.orgId, org));
       expect(flag).toMatchObject({
-        kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
         expenseId: e1,
       });
       expect(flag.detailJson).toMatchObject({
@@ -814,7 +817,7 @@ describe("settlePurchase", () => {
     const b = await storedRow(db(), org, { sourceUid: u });
     const outs = await Promise.all([settle(org, a), settle(org, b)]);
     // The first turn also links the second record (a waiting copy of the UID).
-    expect(outs.map((o) => o.kind)).toContain("created");
+    expect(outs.map((o) => o.kind)).toEqual(["created", "unmatched"]);
     expect(await counts(org)).toMatchObject({ expenses: 1, matched: 2 });
   });
 
