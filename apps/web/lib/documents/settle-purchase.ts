@@ -1,7 +1,4 @@
-import { and, eq } from "drizzle-orm";
 import {
-  documentFlags,
-  expenses,
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
@@ -133,15 +130,15 @@ export async function writeRow(
     : result;
 }
 
-/** The first expense a decision points at; a review record only names it. */
-function candidateExpenseId(decision: Decision): string | null {
-  if (decision.kind === "link") {
-    return decision.target.type === "expense" ? decision.target.id : null;
-  }
-  return decision.kind === "review"
-    ? (firstExpense(decision.candidates)?.id ?? null)
-    : null;
-}
+/** The expense a decision points at, if any; a review record only names it. */
+const candidateExpenseId = (decision: Decision): string | null =>
+  firstExpense(
+    decision.kind === "link"
+      ? [decision.target]
+      : decision.kind === "review"
+        ? decision.candidates
+        : [],
+  )?.id ?? null;
 
 async function settleSourceReviewLocked(
   orgId: string,
