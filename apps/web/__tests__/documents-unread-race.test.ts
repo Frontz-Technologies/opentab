@@ -79,6 +79,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
 import {
   completeSourceRecord,
   createExpenseFromSourceRecord,
+  draftKeyFor,
   setReadState,
   stageSourceFile,
 } from "@/lib/documents";
@@ -203,13 +204,17 @@ describe("Create expense on an unread file", () => {
 
   it("does not adopt a 0.00 draft an older try left under the file's key", async () => {
     const id = await stageUnread();
+    const [staged] = await dbHolder.current
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, id));
     const orphan = await seedExpense(dbHolder.current, orgId, {
       total: "0.00",
       subtotal: "0.00",
       taxAmount: "0.00",
       contactVatNumber: null,
       supplierInvoiceNumber: null,
-      importIdempotencyKey: `doc:${id}`,
+      importIdempotencyKey: draftKeyFor(staged),
     });
 
     const outcome = await completeSourceRecord(orgId, id, {

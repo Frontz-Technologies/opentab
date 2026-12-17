@@ -2,6 +2,7 @@ import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import * as Sentry from "@sentry/nextjs";
 import { sentryInitOptions } from "@/lib/sentry/init-options";
 import { createLogger } from "@/lib/logging";
+import { sentryReady } from "@/lib/logging/sentry-ready";
 
 // Real SDK, fake transport, one request scope: what the transport receives is
 // what would leave the process.
@@ -55,9 +56,10 @@ describe("remote events carry only allow-listed fields", () => {
         userEmail: EMAIL,
         errorMessage: `Failed query: select 1\n${PARAMS}`,
       });
-      await new Promise((r) => setTimeout(r, 200));
+      // The logger imports the SDK dynamically: wait for that import.
+      await sentryReady();
     });
-    await Sentry.flush(2000);
+    expect(await Sentry.flush(2000)).toBe(true);
   });
 
   afterAll(async () => {

@@ -183,8 +183,13 @@ describe("mailbox controls", () => {
     expect(paused.host).toBe(before.host);
     expect(paused.folder).toBe("Invoices");
     const pausedAt = paused.updatedAt.getTime();
-    await new Promise((r) => setTimeout(r, 5));
-    expect(await setMailboxEnabled(true)).toEqual({ ok: true });
+    // The action stamps `new Date()`: move the clock instead of sleeping.
+    vi.useFakeTimers({ toFake: ["Date"], now: pausedAt + 5_000 });
+    try {
+      expect(await setMailboxEnabled(true)).toEqual({ ok: true });
+    } finally {
+      vi.useRealTimers();
+    }
     const resumed = await account(orgId);
     expect(resumed.enabled).toBe(true);
     // The stale-notice grace day counts from this time.

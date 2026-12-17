@@ -58,6 +58,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
+  draftKeyFor,
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
@@ -97,7 +98,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .where(eq(inboundDocuments.orgId, orgId));
     // The older two-step try left the keyed draft, then the user edited its VAT.
     const draft = await seedExpense(dbHolder.current, orgId, {
-      importIdempotencyKey: `doc:${row.id}`,
+      importIdempotencyKey: draftKeyFor(row),
       currencyCode: "EUR",
     });
     return { row, draft };

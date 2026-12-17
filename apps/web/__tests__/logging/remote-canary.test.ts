@@ -2,6 +2,7 @@ import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import * as Sentry from "@sentry/nextjs";
 import { sentryInitOptions } from "@/lib/sentry/init-options";
 import { createLogger } from "@/lib/logging";
+import { sentryReady } from "@/lib/logging/sentry-ready";
 
 // Real SDK, fake transport: whatever the transport receives (logs, events,
 // breadcrumbs, contexts) is what would leave the process.
@@ -65,9 +66,9 @@ describe("remote logging canary leak test", () => {
       new Error(`thrown ${CANARY_ERR} ${CANARY_EMAIL} ${CANARY_IBAN}`),
     );
 
-    // The logger imports the SDK dynamically: give it a tick, then flush.
-    await new Promise((r) => setTimeout(r, 200));
-    await Sentry.flush(2000);
+    // The logger imports the SDK dynamically: wait for that import, then flush.
+    await sentryReady();
+    expect(await Sentry.flush(2000)).toBe(true);
   });
 
   afterAll(async () => {

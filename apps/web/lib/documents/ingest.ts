@@ -18,6 +18,7 @@ import { prepareSlot, type AfterLink } from "./missing-vat";
 import {
   canDraftWithRealRate,
   findDraftForRow,
+  hasLinkedRecord,
   isDraftFor,
   prepareExpenseFromRecord,
 } from "./draft-expense";
@@ -32,6 +33,7 @@ import {
   type CanonicalMatch,
   type MatchTarget,
 } from "./match";
+import type { Difference } from "./reconcile-types";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { builtOutcome, settleCreditNote } from "./settle-credit-note";
@@ -206,10 +208,14 @@ export interface IngestOptions {
    * Creates the expense for an unmatched received record, instead of the
    * default one-item draft. It must be safe to run twice for one row. It may
    * flag the row instead of drafting it and return the flag ids.
+   * `replayed: true`: linked to the expense another record of the same UID
+   * booked; reported as `linked`.
    */
   build?: (
     row: InboundDocument,
-  ) => Promise<{ expenseId: string } | { flagIds: string[] }>;
+  ) => Promise<
+    { expenseId: string; replayed?: boolean } | { flagIds: string[] }
+  >;
   /**
    * Creates the external invoice for an unmatched issued record. Without it
    * an issued record stays unmatched. It must be safe to run twice for one
@@ -368,6 +374,19 @@ async function ingestLocked(
   return settleStoredRow(orgId, inserted, options);
 }
 
+/** The source row as a flag stores it, with what differs when the decision was a review. */
+function flagDoc(
+  row: StoredRow,
+  match: { differences?: Difference[] } | { kind: string },
+) {
+  return {
+    id: row.id,
+    amount: row.amount ?? "0",
+    bookedVat: row.bookedVat,
+    ...("differences" in match && { differences: match.differences }),
+  };
+}
+
 /**
  * Everything after the row is stored: match against what the user already
  * has (link, or raise a flag), then draft. Shared by a fresh ingest, a stored
@@ -397,14 +416,18 @@ export async function settleStoredRow(
   const { afterLink } = options;
   const { fill, slot } = prepareSlot(afterLink, row);
 
-  // A draft made for this row by an earlier try whose link failed: link it,
-  // so the row is not matched against (and flagged as a copy of) its own draft.
-  // Only when it is the expense this row would make: a draft of a row that
-  // was not read yet has another total. Like a normal link, it fills or flags
-  // the VAT before adopting: a draft edited to another VAT keeps it, and a
-  // person decides.
-  const earlier = await findDraftForRow(db, orgId, row.id);
-  if (earlier && isDraftFor(earlier, row)) {
+  // A draft an earlier try of this row left under its key (its link failed):
+  // link it, so the row is not flagged as a copy of its own draft. Skipped
+  // when a record is already linked to it (a UID sibling booked it; the match
+  // or the key replay links this row) or when its total is not what this row
+  // books now. The VAT is filled or flagged as in any link: a draft edited to
+  // another VAT keeps it, and a person decides.
+  const earlier = await findDraftForRow(db, orgId, row);
+  if (
+    earlier &&
+    isDraftFor(earlier, row) &&
+    !(await hasLinkedRecord(db, orgId, earlier.id))
+  ) {
     const linked = await linkAndFill(
       orgId,
       row,
@@ -450,12 +473,7 @@ export async function settleStoredRow(
       orgId,
       FLAG_KIND_BY_MATCH[match.kind],
       match.target,
-      {
-        id: row.id,
-        amount: row.amount ?? "0",
-        bookedVat: row.bookedVat,
-        ...("differences" in match && { differences: match.differences }),
-      },
+      flagDoc(row, match),
     );
     return {
       kind: "flagged",

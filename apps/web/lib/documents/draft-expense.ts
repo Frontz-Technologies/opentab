@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { expenses, organisations } from "@opentab/db/schema";
+import { expenses, inboundDocuments, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   prepareDraftExpense,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { expenseSourceFor } from "./expense-source";
+import type { Tx } from "./link";
 
 /** The fields of a source record, as a fresh record or a stored row has them. */
 export type DraftableRecord = {
@@ -61,10 +63,30 @@ export async function canDraftWithRealRate(
   }
 }
 
-/** The idempotency key of the draft made for one stored row. */
-export const draftKeyFor = (rowId: string) => `doc:${rowId}`;
+/**
+ * The idempotency key of the expense made for an inbound record: its source and
+ * a shortened sha256 of the tax office's UID, else of the reference (MARK or
+ * mail id). Two records of one document share it, so the unique index stops a
+ * second expense. `own` hashes the record's id instead: a person's "Not a
+ * duplicate" must not replay a UID sibling's expense. At most 55 of the 64
+ * characters of `import_idempotency_key`.
+ */
+export function draftKeyFor(
+  row: {
+    id: string;
+    source: string;
+    sourceUid: string | null;
+    externalRef: string | null;
+  },
+  opts: { own?: boolean } = {},
+): string {
+  const input = opts.own ? row.id : row.sourceUid || row.externalRef;
+  if (!input) throw new Error("A source record needs a UID or a reference");
+  const hash = createHash("sha256").update(input).digest("hex").slice(0, 32);
+  return `src:${row.source}:${hash}`;
+}
 
-/** A draft an older try left behind under the row's key. */
+/** The expense found under a source record's key: what `isDraftFor` compares with the record. */
 export interface KeyedDraft {
   id: string;
   total: string;
@@ -73,14 +95,14 @@ export interface KeyedDraft {
 }
 
 /**
- * The draft already made under this row's key, if any. Earlier code made the
- * draft and the link in two steps, so a crash between them left one unlinked.
- * Reads on `exec`, so it can run inside the transaction of the link.
+ * The expense already under this row's key, if any: a draft a crashed try left
+ * unlinked, or the one another record of the same UID booked. Reads on `exec`,
+ * so it can run inside the transaction of the link.
  */
 export async function findDraftForRow(
   exec: Pick<typeof db, "select">,
   orgId: string,
-  rowId: string,
+  row: Parameters<typeof draftKeyFor>[0],
 ): Promise<KeyedDraft | null> {
   const [found] = await exec
     .select({
@@ -93,13 +115,52 @@ export async function findDraftForRow(
     .where(
       and(
         eq(expenses.orgId, orgId),
-        eq(expenses.importIdempotencyKey, draftKeyFor(rowId)),
+        eq(expenses.importIdempotencyKey, draftKeyFor(row)),
       ),
     );
   return found ?? null;
 }
 
+/**
+ * Whether any source record is linked to this expense, so it is not a draft a
+ * crashed try left behind but the one another record of the UID booked.
+ */
+export async function hasLinkedRecord(
+  exec: Pick<typeof db, "select">,
+  orgId: string,
+  expenseId: string,
+): Promise<boolean> {
+  const [found] = await exec
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.matchedExpenseId, expenseId),
+      ),
+    )
+    .limit(1);
+  return found !== undefined;
+}
+
+/** What a provider prepares for an inbound record; nothing is written yet. */
+export interface DraftPlan {
+  /** From `prepareDraftExpense` (FX, contact, lines). */
+  prepared: PreparedDraftExpense;
+  /** The provider derived VAT from the document itself: link without the VAT agreement check. */
+  trusted?: boolean;
+  /** Runs in the insert transaction when the expense is new (not for a replayed key). */
+  afterInsert?(
+    tx: Tx,
+    expense: { id: string; total: string; taxAmount: string },
+  ): Promise<void>;
+}
+
 const cents = (value: string) => Number(value).toFixed(2);
+
+/** Whether two money amounts (numeric text) are equal to the cent; null equals only null. */
+export const sameMoney = (a: string | null, b: string | null) =>
+  a === b || (a !== null && b !== null && cents(a) === cents(b));
 
 /**
  * Whether a keyed draft is the expense this row would make now: the same total

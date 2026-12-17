@@ -54,7 +54,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
   };
 });
 
-import { createExpenseFromSourceRecord } from "@/lib/documents";
+import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/documents";
 import { linkAndFill } from "@/lib/documents/claim";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
@@ -102,7 +102,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     // matches no match rule, so the record goes on to the keyed-draft path.
     const doc = await seedDoc({ bookedVat: "30.00" }, org);
     const draft = await seedExpense(dbHolder.current, org, {
-      importIdempotencyKey: `doc:${doc.id}`,
+      importIdempotencyKey: draftKeyFor(doc),
       currencyCode: "EUR",
       supplierInvoiceNumber: "ZZZ99",
     });
@@ -165,7 +165,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
         org,
       );
       const draft = await seedExpense(dbHolder.current, org, {
-        importIdempotencyKey: `doc:${doc.id}`,
+        importIdempotencyKey: draftKeyFor(doc),
         supplierInvoiceNumber: "ZZZ99",
         currencyCode: "EUR",
         subtotal: "124.00",
@@ -263,7 +263,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     const org = await seedOrg(dbHolder.current, "keyed-vat-close");
     const doc = await seedDoc({ bookedVat: "30.00" }, org);
     const draft = await seedExpense(dbHolder.current, org, {
-      importIdempotencyKey: `doc:${doc.id}`,
+      importIdempotencyKey: draftKeyFor(doc),
       currencyCode: "EUR",
       supplierInvoiceNumber: "ZZZ99",
     });

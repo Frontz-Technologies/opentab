@@ -27,6 +27,7 @@ import {
   draftKeyFor,
   draftOptionsFor,
   findDraftForRow,
+  hasLinkedRecord,
   isDraftFor,
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
@@ -233,14 +234,19 @@ export async function claimDraftAndLink(
     throw new Error("A transmitted sale cannot become an expense");
   }
   if (!(await claimRow(tx, orgId, row.id, options))) return null;
-  const left = await findDraftForRow(tx, orgId, row.id);
+  const left = await findDraftForRow(tx, orgId, row);
   const basis = {
     amount: prepared.totals.total,
     currency: prepared.currencyCode,
   };
   const fill = (id: string) =>
     fillAndLink(tx, orgId, row, id, method, basis, options.afterLink);
-  const keyed = left && isDraftFor(left, basis) ? left : null;
+  const keyed =
+    left &&
+    isDraftFor(left, basis) &&
+    !(await hasLinkedRecord(tx, orgId, left.id))
+      ? left
+      : null;
   const expenseId =
     keyed?.id ??
     (
@@ -248,7 +254,7 @@ export async function claimDraftAndLink(
         tx,
         orgId,
         prepared,
-        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row.id)),
+        draftOptionsFor(row.source, left ? undefined : draftKeyFor(row)),
       )
     ).expense.id;
   const linked = await fill(expenseId);

@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  afterEach,
+  vi,
+} from "vitest";
 import { mkdtemp, readFile, rm, stat } from "fs/promises";
 import { Readable } from "stream";
 import { tmpdir } from "os";
@@ -29,6 +37,8 @@ const { dbHolder, storageHolder } = vi.hoisted(() => ({
     onRead: null as null | (() => Promise<void>),
     // Object storage can keep a cut-off upload as a complete object.
     keepCutOffUpload: false,
+    // Cut-off uploads still running after buildPackage rejected.
+    pending: [] as Promise<unknown>[],
   },
 }));
 
@@ -51,12 +61,19 @@ vi.mock("@/lib/storage", async (importOriginal) => {
       if (!storageHolder.keepCutOffUpload) {
         return actual.putFileStream(key, stream);
       }
-      await new Promise<void>((resolve) => {
-        stream.on("data", () => undefined);
-        stream.once("error", () => undefined);
-        stream.once("close", () => resolve());
-      });
-      await actual.putFileStream(key, Readable.from([Buffer.from("cut off")]));
+      const upload = (async () => {
+        await new Promise<void>((resolve) => {
+          stream.on("data", () => undefined);
+          stream.once("error", () => undefined);
+          stream.once("close", () => resolve());
+        });
+        await actual.putFileStream(
+          key,
+          Readable.from([Buffer.from("cut off")]),
+        );
+      })();
+      storageHolder.pending.push(upload);
+      await upload;
     },
     getFileStream: async (key: string) => {
       await storageHolder.onRead?.();
@@ -115,6 +132,10 @@ describe("accountant package build, edge cases", () => {
     uploads = await mkdtemp(join(tmpdir(), "acc-pkg-edge-"));
     process.env.UPLOADS_DIR = uploads;
     delete process.env.S3_ENDPOINT;
+  });
+
+  afterEach(() => {
+    storageHolder.pending.length = 0;
   });
 
   afterAll(async () => {
@@ -367,8 +388,8 @@ describe("accountant package build, edge cases", () => {
       } finally {
         storageHolder.keepCutOffUpload = false;
       }
-      // Give a late upload the time to land, so a missing cleanup shows.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      // Let the late upload land, so a missing cleanup shows.
+      await Promise.allSettled(storageHolder.pending);
       await expect(
         stat(join(uploads, `${org.orgId}/packages/${pkg.id}.zip`)),
       ).rejects.toThrow();

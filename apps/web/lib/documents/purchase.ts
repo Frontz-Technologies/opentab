@@ -16,17 +16,3 @@ export function isTransmittedPurchase(
     row.direction === "purchase"
   );
 }
-
-/** A record that does not reconcile (its stored review reason): amounts are never set from it. */
-export function purchaseNeedsPerson(
-  row: Pick<InboundDocument, "reviewReason">,
-): boolean {
-  return row.reviewReason !== null;
-}
-
-/** The ids of the rows among `rows` that need a person (see `purchaseNeedsPerson`). */
-export function purchasesNeedingPerson(
-  rows: Pick<InboundDocument, "id" | "reviewReason">[],
-): Set<string> {
-  return new Set(rows.filter(purchaseNeedsPerson).map((r) => r.id));
-}
