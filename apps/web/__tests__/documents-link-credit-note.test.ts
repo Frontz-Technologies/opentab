@@ -76,17 +76,16 @@ const link = (
   orgId: string,
   docId: string,
   cnId: string,
-  agrees?: () => boolean,
 ) =>
   db.transaction((tx) =>
-    linkDocumentToCreditNote(tx as never, orgId, docId, cnId, "number", agrees),
+    linkDocumentToCreditNote(tx as never, orgId, docId, cnId, "number"),
   );
 
 describe("linkDocumentToCreditNote", () => {
   it("links an unmatched row, and a repeat is not a failure", async () => {
     const { db, org, cn, doc } = await seed();
-    expect(await link(db, org.id, doc.id, cn.id)).toBe("linked");
-    expect(await link(db, org.id, doc.id, cn.id)).toBe("linked");
+    expect(await link(db, org.id, doc.id, cn.id)).toBe(true);
+    expect(await link(db, org.id, doc.id, cn.id)).toBe(true);
     const [row] = await db
       .select()
       .from(inboundDocuments)
@@ -101,7 +100,7 @@ describe("linkDocumentToCreditNote", () => {
   it("does not link a credit note of another organisation", async () => {
     const a = await seed();
     const b = await seed();
-    expect(await link(a.db, a.org.id, a.doc.id, b.cn.id)).toBe("lost");
+    expect(await link(a.db, a.org.id, a.doc.id, b.cn.id)).toBe(false);
     const [row] = await a.db
       .select()
       .from(inboundDocuments)
@@ -122,17 +121,7 @@ describe("linkDocumentToCreditNote", () => {
         reason: "correction",
       })
       .returning();
-    expect(await link(a.db, a.org.id, a.doc.id, a.cn.id)).toBe("linked");
-    expect(await link(a.db, a.org.id, a.doc.id, other.id)).toBe("lost");
-  });
-
-  it("links nothing when the check under the lock refuses", async () => {
-    const { db, org, cn, doc } = await seed();
-    expect(await link(db, org.id, doc.id, cn.id, () => false)).toBe("differs");
-    const [row] = await db
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, doc.id));
-    expect(row.matchedCreditNoteId).toBeNull();
+    expect(await link(a.db, a.org.id, a.doc.id, a.cn.id)).toBe(true);
+    expect(await link(a.db, a.org.id, a.doc.id, other.id)).toBe(false);
   });
 });

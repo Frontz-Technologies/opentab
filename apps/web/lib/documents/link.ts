@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import {
   creditNotes,
-  CREDIT_NOTE_STATUS,
   expenseAttachments,
   inboundDocuments,
   invoices,
@@ -172,11 +171,10 @@ export async function linkDocumentToInvoice(
 
 /**
  * Links a source row to a credit note of the same org. No file is attached.
- * Like the invoice link it locks the credit note first, lets `agrees` check
- * it again, and claims the row only while it is UNMATCHED. Returns `"lost"`,
- * changing nothing, when the credit note is not in the org or the row was
- * ignored or linked elsewhere; linking again to the same credit note is
- * `"linked"`.
+ * Like the invoice link it claims the row only while it is UNMATCHED.
+ * Returns false, changing nothing, when the credit note is not in the org or
+ * the row was ignored or linked elsewhere; linking again to the same credit
+ * note returns true.
  */
 export async function linkDocumentToCreditNote(
   tx: Tx,
@@ -184,25 +182,12 @@ export async function linkDocumentToCreditNote(
   docId: string,
   creditNoteId: string,
   method: string,
-  agrees?: (sale: SaleFields) => boolean,
-): Promise<"linked" | "lost" | "differs"> {
+): Promise<boolean> {
   const [creditNote] = await tx
-    .select({
-      number: creditNotes.creditNoteNumber,
-      contactVatNumber: creditNotes.contactVatNumber,
-      contactName: creditNotes.contactName,
-      issueDate: creditNotes.issueDate,
-      currencyCode: creditNotes.currencyCode,
-      total: creditNotes.total,
-      taxAmount: creditNotes.taxAmount,
-      status: creditNotes.status,
-    })
+    .select({ id: creditNotes.id })
     .from(creditNotes)
-    .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)))
-    .for("update");
-  if (!creditNote) return "lost";
-  const cancelled = creditNote.status === CREDIT_NOTE_STATUS.CANCELLED;
-  if (agrees && !agrees({ ...creditNote, cancelled })) return "differs";
+    .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)));
+  if (!creditNote) return false;
 
   const claimed = await tx
     .update(inboundDocuments)
@@ -220,8 +205,7 @@ export async function linkDocumentToCreditNote(
       ),
     )
     .returning({ id: inboundDocuments.id });
-  return claimed.length > 0 ||
-    (await linkedTo(tx, orgId, docId, { creditNoteId }))
-    ? "linked"
-    : "lost";
+  return (
+    claimed.length > 0 || (await linkedTo(tx, orgId, docId, { creditNoteId }))
+  );
 }

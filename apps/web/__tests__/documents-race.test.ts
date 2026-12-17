@@ -8,12 +8,16 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
 import {
+  contacts,
   documentFlags,
   expenses,
   inboundDocuments,
+  invoices,
+  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
+import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
 
 const enabled = process.env.DOCUMENTS_RACE === "1";
 
@@ -42,12 +46,18 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
+import { getSession } from "@/lib/session";
 import {
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
 } from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
+
+const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { toSourceRecord } = await import(`${mydata}/mapper`);
+const { buildExternalInvoice } = await import(`${mydata}/issued-builder`);
+const { deleteInvoice } = await import("@/app/(app)/invoices/actions");
 
 const createdOrgs: string[] = [];
 
@@ -325,6 +335,122 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     }
   }, 120_000);
 
+  /** A sale of 124.00 numbered A 0040 with the UID of its document; one MARK per call. */
+  const sale = (uid: string, aa = "0040") => ({
+    ...parsedInvoice(`4000000${String(++n).padStart(8, "0")}`, {
+      counterpartVat: "987654321",
+      aa,
+    }),
+    uid,
+  });
+  const ingestSale = (orgId: string, doc: ReturnType<typeof sale>) =>
+    ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
+      buildInvoice: (r) => buildExternalInvoice(orgId, r, doc),
+    });
+  const invoicesOf = (orgId: string) =>
+    db.select().from(invoices).where(eq(invoices.orgId, orgId));
+  async function typedInvoice(
+    orgId: string,
+    status: number = INVOICE_STATUS.SENT,
+  ) {
+    const [contact] = await db
+      .insert(contacts)
+      .values({ orgId, displayName: "Race client" })
+      .returning();
+    const [row] = await db
+      .insert(invoices)
+      .values({
+        orgId,
+        contactId: contact.id,
+        status,
+        invoiceNumber: "A 0040",
+        issueDate: new Date().getUTCFullYear() + "-03-10",
+        contactName: "Race client",
+        contactVatNumber: "987654321",
+        total: "124.00",
+        taxAmount: "24.00",
+      })
+      .returning();
+    return row;
+  }
+  // The link waits on a row lock, which nothing outside the database can observe.
+  // eslint-disable-next-line no-restricted-syntax -- a fixed pause lets the record reach the lock
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("RACE-9: an invoice edited while the link waits for its lock is flagged, never linked (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const orgId = await newOrg();
+      const typed = await typedInvoice(orgId);
+      const t0 = Date.now();
+      let waiting!: ReturnType<typeof ingestSale>;
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(eq(invoices.id, typed.id))
+          .for("update");
+        // The record decides to link, then waits for the lock held here.
+        waiting = ingestSale(orgId, sale(`UID-${randomUUID()}`));
+        waiting.catch(() => undefined);
+        await sleep(300);
+        await tx
+          .update(invoices)
+          .set({ total: "130.00" })
+          .where(eq(invoices.id, typed.id));
+      });
+      expect((await waiting).kind).toBe("flagged");
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      const [row] = await rowsOf(orgId);
+      expect(row).toMatchObject({
+        matchedInvoiceId: null,
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      });
+      expect(await flagsOf(orgId)).toMatchObject([{ kind: "number_conflict" }]);
+    }
+  }, 120_000);
+
+  it("RACE-10: two MARKs of one UID in parallel: one invoice, both rows linked to it (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const orgId = await newOrg();
+      const uid = `UID-${randomUUID()}`;
+      const outcomes = await Promise.all([
+        ingestSale(orgId, sale(uid)),
+        ingestSale(orgId, sale(uid)),
+      ]);
+      expect(outcomes.map((o) => o.kind).sort()).toEqual([
+        "created_invoice",
+        "linked",
+      ]);
+      const made = await invoicesOf(orgId);
+      expect(made).toHaveLength(1);
+      const rows = await rowsOf(orgId);
+      expect(rows.every((r) => r.matchedInvoiceId === made[0].id)).toBe(true);
+    }
+  }, 120_000);
+
+  it("RACE-19: a link next to the delete of a draft invoice leaves no linked record without an invoice (20 rounds)", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const orgId = await newOrg();
+      const typed = await typedInvoice(orgId, INVOICE_STATUS.DRAFT);
+      vi.mocked(getSession).mockResolvedValue({
+        org: { id: orgId },
+        user: { id: randomUUID() },
+      } as never);
+      const t0 = Date.now();
+      const settled = await Promise.allSettled([
+        ingestSale(orgId, sale(`UID-${randomUUID()}`)),
+        deleteInvoice(typed.id),
+      ]);
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(settled[0].status).toBe("fulfilled");
+      const left = await invoicesOf(orgId);
+      for (const row of await rowsOf(orgId)) {
+        if (row.status !== INBOUND_DOCUMENT_STATUS.MATCHED) continue;
+        expect(left.some((inv) => inv.id === row.matchedInvoiceId)).toBe(true);
+      }
+    }
+  }, 120_000);
+
   describe("without the organisation's turn (RACE-6)", () => {
     beforeAll(() => {
       lockOff.on = true;
@@ -417,6 +543,36 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         expect(made).toHaveLength(1);
         expect(
           (await rowsOf(orgId)).every((r) => r.matchedExpenseId === made[0].id),
+        ).toBe(true);
+      }
+    }, 120_000);
+
+    it("RACE-10b: two MARKs of one UID, one invoice: the loser fails on the number, its repair links it by UID (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const uid = `UID-${randomUUID()}`;
+        const docs = [sale(uid), sale(uid)];
+        const t0 = Date.now();
+        const settled = await Promise.allSettled(
+          docs.map((d) => ingestSale(orgId, d)),
+        );
+        expect(Date.now() - t0).toBeLessThan(10_000);
+        for (const s of settled) {
+          if (s.status === "rejected") {
+            expect(String(s.reason)).toMatch(/number_conflict/);
+          }
+        }
+        for (const row of await rowsOf(orgId)) {
+          if (row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED) continue;
+          const doc = docs.find((d) => d.mark === row.externalRef)!;
+          await resumeSourceRecord(orgId, row.id, {
+            buildInvoice: (r) => buildExternalInvoice(orgId, r, doc),
+          });
+        }
+        const made = await invoicesOf(orgId);
+        expect(made).toHaveLength(1);
+        expect(
+          (await rowsOf(orgId)).every((r) => r.matchedInvoiceId === made[0].id),
         ).toBe(true);
       }
     }, 120_000);

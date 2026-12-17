@@ -18,12 +18,12 @@ import {
   SAME_UID_AS_IGNORED,
 } from "./ignore-row";
 import { isEuroOrUnstated, type IngestOptions } from "./ingest";
-import { linkDocumentToCreditNote, linkDocumentToInvoice } from "./link";
+import { linkDocumentToInvoice } from "./link";
 import { methodOfVia } from "./link-method";
 import { withOrgLock } from "./lock";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, DocumentIdentity } from "./reconcile-types";
-import { SOURCE_RECORD_KIND, type IngestOutcome } from "./types";
+import type { IngestOutcome } from "./types";
 
 type Link = Extract<Decision, { kind: "link" }>;
 type Review = Extract<Decision, { kind: "review" }>;
@@ -35,21 +35,21 @@ export function saleFlagKind(decision: Review) {
     : DOCUMENT_FLAG_KIND.NUMBER_CONFLICT;
 }
 
-/**
- * The card of a review. An invoice is its target; a credit note has none (a
- * flag has no credit note column). The record's amount is stored unsigned.
- */
+/** The card of a review: it names the first invoice the decision found. */
 async function raiseSaleFlag(
   orgId: string,
   row: InboundDocument,
   decision: Review,
 ): Promise<IngestOutcome> {
   const found = decision.candidates.find((t) => t.type === "invoice");
+  if (found?.type !== "invoice") {
+    throw new Error("A review of a sale invoice names an invoice");
+  }
   const identity = identityOfRow(row);
   const flagId = await createFlag(
     orgId,
     saleFlagKind(decision),
-    found?.type === "invoice" ? { type: "invoice", id: found.id } : null,
+    { type: "invoice", id: found.id },
     {
       id: row.id,
       amount: identity.amount ?? "0",
@@ -70,10 +70,10 @@ async function countryOf(orgId: string): Promise<string | null> {
 }
 
 /**
- * Links the row to the invoice or credit note the decision named. The
- * document is read again under its lock: one edited or cancelled since the
- * decision takes no record and gets a card with what differs now. Null when
- * the document is gone or the row was settled meanwhile.
+ * Links the row to the invoice the decision named. The invoice is read again
+ * under its lock: one edited or cancelled since the decision takes no record
+ * and gets a card with what differs now. Null when the invoice is gone or the
+ * row was settled meanwhile.
  */
 async function linkSaleRow(
   orgId: string,
@@ -82,19 +82,16 @@ async function linkSaleRow(
   decision: Link,
 ): Promise<IngestOutcome | null> {
   const { target } = decision;
-  const docType = target.type;
-  if (docType !== "invoice" && docType !== "credit_note") return null;
+  if (target.type !== "invoice") return null;
   const country = await countryOf(orgId);
   const seen: { ours?: DocumentIdentity } = {};
   const agrees = (sale: SaleFields) => {
-    seen.ours = identityOfSale(docType, sale, country);
+    seen.ours = identityOfSale("invoice", sale, country);
     return saleAgrees(seen.ours, identity);
   };
   const method = methodOfVia(decision.via);
   const linked = await db.transaction((tx) =>
-    docType === "invoice"
-      ? linkDocumentToInvoice(tx, orgId, row.id, target.id, method, agrees)
-      : linkDocumentToCreditNote(tx, orgId, row.id, target.id, method, agrees),
+    linkDocumentToInvoice(tx, orgId, row.id, target.id, method, agrees),
   );
   if (linked === "lost") return null;
   if (linked === "differs") {
@@ -104,12 +101,10 @@ async function linkSaleRow(
       reviewValues([{ target, identity: seen.ours! }], identity),
     );
   }
-  return docType === "invoice"
-    ? { kind: "linked", inboundDocumentId: row.id, invoiceId: target.id }
-    : { kind: "linked", inboundDocumentId: row.id, creditNoteId: target.id };
+  return { kind: "linked", inboundDocumentId: row.id, invoiceId: target.id };
 }
 
-/** No document is the record: ignore it, leave it for a person, or build the external invoice or credit note (euro only for an invoice). */
+/** No invoice is the record: ignore it, leave it for a person, or build the external invoice (euro only). */
 async function buildSale(
   orgId: string,
   row: InboundDocument,
@@ -121,15 +116,6 @@ async function buildSale(
     return { kind: "ignored", inboundDocumentId: row.id };
   }
   if (options.manualOnly) return unmatched;
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    if (!options.buildCreditNote) return unmatched;
-    const { creditNoteId } = await options.buildCreditNote(row);
-    return {
-      kind: "created_credit_note",
-      inboundDocumentId: row.id,
-      creditNoteId,
-    };
-  }
   if (!options.buildInvoice || !isEuroOrUnstated(row.currency)) {
     return unmatched;
   }
@@ -155,7 +141,7 @@ async function settleLocked(
     );
   if (!row) return { kind: "duplicate", inboundDocumentId: given.id };
   if (row.direction !== INBOUND_DOCUMENT_DIRECTION.SALE) {
-    throw new Error("Only a sale becomes an invoice or credit note");
+    throw new Error("Only a sale becomes an invoice");
   }
   if (await hasIgnoredSibling(orgId, row)) {
     await ignoreStillUnmatched(orgId, row.id, SAME_UID_AS_IGNORED);
@@ -173,10 +159,11 @@ async function settleLocked(
 
 /**
  * Settles a stored sale row that is UNMATCHED and has no review reason: ignored
- * with its UID sibling, flagged for a person, linked to the invoice or credit
- * note it is, or built as an external invoice or credit note. The caller holds
- * the organisation's turn; this takes it again (re-entrant). Nothing here
- * numbers, sends or submits anything to a tax system.
+ * with its UID sibling, flagged for a person, linked to the invoice it is, or
+ * built as an external invoice. A sale credit note is settled by
+ * `settleCreditNote`. The caller holds the organisation's turn; this takes it
+ * again (re-entrant). Nothing here numbers, sends or submits anything to a tax
+ * system.
  */
 export function settleSale(
   orgId: string,

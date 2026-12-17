@@ -1346,7 +1346,8 @@
         "base_differs": "The base of the VAT you calculate is not the base of the cost lines. Nothing was booked.",
         "totals_differ": "The lines do not add up to the record's totals. Nothing was booked.",
         "gross_differs": "The record's gross total is not its net total plus VAT. Nothing was booked.",
-        "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked."
+        "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked.",
+        "cancelled": "The matching document is cancelled, so nothing was linked."
       }
     },
     "action": {

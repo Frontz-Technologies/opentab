@@ -30,6 +30,15 @@ const detail = (over: Record<string, string | boolean | null>) => ({
   ...over,
 });
 
+describe("mismatchLine of a cancelled match", () => {
+  it("says the matching document is cancelled, whatever the amounts", () => {
+    const cancelled = { ...row, reason: "cancelled" } as typeof row;
+    expect(mismatchLine(t, cancelled, detail({}), undefined)).toBe(
+      "todo.review.cancelled",
+    );
+  });
+});
+
 describe("mismatchLine shows a VAT difference", () => {
   it("adds a VAT line when only the VAT differs", () => {
     expect(

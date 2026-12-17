@@ -1346,7 +1346,8 @@
         "base_differs": "La base del IVA que calculas no es la base de las líneas de gasto. No se ha registrado nada.",
         "totals_differ": "Las líneas no suman los totales del documento. No se ha registrado nada.",
         "gross_differs": "El total bruto del documento no es su total neto más el IVA. No se ha registrado nada.",
-        "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada."
+        "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
+        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
       }
     },
     "action": {
