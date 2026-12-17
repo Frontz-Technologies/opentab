@@ -139,9 +139,11 @@ async function targetExists(orgId: string, target: Target): Promise<boolean> {
 }
 
 /**
- * Writes the new expense and links the waiting record to it. Both rows are
- * locked in id order first, so two arrivals of one pair cannot wait on each
- * other. Null when the waiting record is gone or taken.
+ * Writes the new expense and links the waiting record to it when their
+ * values and VAT agree; otherwise the expense is written alone and the waiting
+ * record stays waiting (a person's link to it then does not link it). Both rows
+ * are locked in id order first, so two arrivals of one pair cannot wait on
+ * each other. Null when the waiting record is gone or taken.
  */
 async function insertAndLinkWaiting(
   tx: Tx,
@@ -355,7 +357,7 @@ async function applyLocked(
  * 4. a new document is inserted by `doc.insert`; a link to an expense goes
  *    through `doc.link`, or fills only the empty `fill` fields; a link to a
  *    waiting record inserts the expense and links that record to it, in one
- *    transaction;
+ *    transaction, when the values and VAT agree (else the expense stands alone);
  * 5. a hook returning `{ failed }` rolls the transaction back: `lost` is
  *    `changed`, `amount_differs` is a `values_differ` review.
  *
