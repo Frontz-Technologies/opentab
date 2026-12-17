@@ -10,6 +10,7 @@ import {
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { sameMoney } from "./draft-expense";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { withOrgLock } from "./lock";
 import { storedIdentityOf } from "./stored-identity";
@@ -43,10 +44,6 @@ type RefreshRecord = Pick<
   | "counterpartyName"
   | "counterpartyTaxId"
 >;
-
-/** Amounts are numeric(12,2): "100" and "100.00" are the same figure. */
-const sameMoney = (a: string | null, b: string | null) =>
-  a === b || (a !== null && b !== null && Number(a) === Number(b));
 
 const isUnlinked = (row: InboundDocument) =>
   row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED &&
