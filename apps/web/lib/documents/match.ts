@@ -53,8 +53,7 @@ function closestInWindow<T extends { expenseDate: string }>(
 }
 
 export type MatchTarget =
-  | { type: "expense"; id: string }
-  | { type: "invoice"; id: string };
+  { type: "expense"; id: string } | { type: "invoice"; id: string };
 
 type LinkMethod =
   (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
@@ -330,8 +329,7 @@ export async function findCanonicalMatch(
   if (record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { kind: "none" };
 
   const match = await matchRecord(orgId, record, options);
-  // A record that needs a person never links (the stored reason is the gate
-  // here; other paths still ask `purchaseNeedsPerson` until the next part).
+  // A record that needs a person never links (the stored reason is the gate).
   // What it matched stays as a candidate for the person to look at.
   return record.reviewReason !== null && match.kind === "linked"
     ? { kind: "possible_duplicate", target: match.target }

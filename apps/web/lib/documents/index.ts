@@ -26,6 +26,7 @@ export {
   resumeSourceRecord,
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
+export { refreshStoredRow } from "./refresh-stored-row";
 export {
   linkDocumentToCreditNote,
   linkDocumentToExpense,
@@ -100,7 +101,7 @@ export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
-export { OrgLockTimeoutError } from "./lock";
+export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export type { StageInput, StageOutcome } from "./stage";
 export {
@@ -142,3 +143,4 @@ export type {
   SourceRecordInput,
   SourceReviewReason,
 } from "./types";
+export type { SourceChange } from "./source-overwrite";

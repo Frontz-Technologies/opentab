@@ -610,6 +610,74 @@ describe("runMydataSync", () => {
     });
   });
 
+  describe("a stored row read again", () => {
+    const ctxOf = () => ({
+      orgId,
+      direction: "received" as const,
+      startDate: `${YEAR}-01-01`,
+      dryRun: false,
+      counts: emptyCounts(),
+    });
+
+    /** Syncs inv(1), then unlinks its row and hands the expense to the user. */
+    async function unlinkedRowWithManualExpense(spec: InvoiceSpec = {}) {
+      m.requestPage.mockResolvedValueOnce(page([inv(1, spec)]));
+      await sync();
+      const [exp] = await expenseRows();
+      await db()
+        .update(expenses)
+        .set({ source: "manual", importIdempotencyKey: null })
+        .where(eq(expenses.id, exp.id));
+      await db()
+        .update(inboundDocuments)
+        .set({ matchedExpenseId: null, status: 1, amount: "1.00" })
+        .where(eq(inboundDocuments.orgId, orgId));
+      return exp;
+    }
+
+    it("counts the new settle outcome like a fresh record, not as skipped", async () => {
+      const exp = await unlinkedRowWithManualExpense();
+      const ctx = ctxOf();
+      await dispatchInvoice(ctx, inv(1));
+      expect(ctx.counts.linked).toBe(1);
+      expect(ctx.counts.skipped).toBe(0);
+      const [row] = await rows();
+      expect(row.matchedExpenseId).toBe(exp.id);
+    });
+
+    it("applies a cancellation to the target the new settle linked", async () => {
+      const exp = await unlinkedRowWithManualExpense();
+      await dispatchInvoice(ctxOf(), inv(1, { cancelledByMark: mark(99) }));
+      const flags = await db()
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.expenseId, exp.id));
+      expect(flags.length).toBeGreaterThan(0);
+    });
+
+    it("settles with the dispatcher's options: a record of the direction's type is built", async () => {
+      await unlinkedRowWithManualExpense();
+      await db().delete(expenses).where(eq(expenses.orgId, orgId));
+      const ctx = ctxOf();
+      await dispatchInvoice(ctx, inv(1));
+      expect(ctx.counts.created).toBe(1);
+      expect(await expenseRows()).toHaveLength(1);
+    });
+
+    it("settles with the dispatcher's options: a self-recorded type is never drafted", async () => {
+      m.requestPage.mockResolvedValueOnce(page([inv(1, { type: "13.1" })]));
+      await sync();
+      await db()
+        .update(inboundDocuments)
+        .set({ amount: "1.00" })
+        .where(eq(inboundDocuments.orgId, orgId));
+      await dispatchInvoice(ctxOf(), inv(1, { type: "13.1" }));
+      expect(await expenseRows()).toHaveLength(0);
+      const [row] = await rows();
+      expect(row.matchedExpenseId).toBeNull();
+    });
+  });
+
   it("AC-9: an invalid record is counted, never blocks the others, holds the baseline until it gives up after five tries", async () => {
     const bad = inv(1, { gross: "12345678901.00" });
     for (let i = 1; i <= 4; i++) {

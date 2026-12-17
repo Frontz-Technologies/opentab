@@ -13,28 +13,29 @@ import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { bookedVatAgrees } from "./booked-vat";
-import { expensesTakingFill, type AfterLink } from "./missing-vat";
-import { prepareSourceOverwrite } from "./source-overwrite";
-import { purchaseSuppliers, purchasesNeedingPerson } from "./purchase";
+import type { AfterLink } from "./missing-vat";
+import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
+import { purchaseSuppliers } from "./purchase";
 import { readStateOf, type ReadState } from "./read-state";
+import { signedAmount } from "./signed-amount";
 import {
   SOURCE_RECORD_KIND,
   type ExceptionRow,
   type FlagDetail,
+  type SourceReviewReason,
 } from "./types";
 
 /**
  * What the cards say about an amount mismatch, chosen from the row's own data:
- * a genuine reverse charge first (a person decides, the amounts are never set
- * from it); then the amounts, whenever the flag has an expense or an invoice of
+ * the reason stored on a record that needs a person first (the amounts are
+ * never set from it); then the amounts, whenever the flag has an expense or an invoice of
  * the user's; a flag with neither says only what the source states, because
  * nothing was booked. An issued record (a sale or an issued credit note) never
- * gets expense copy: with no owner it says nothing about amounts. Never the
- * reverse-charge copy on an ordinary flag.
+ * gets expense copy: with no owner it says nothing about amounts. A review
+ * reason only ever comes from the row.
  */
 export type MismatchReason =
-  | "reverse_charge_vat"
-  | "no_expense_reverse_charge"
+  | SourceReviewReason
   | "amounts"
   | "no_expense_vat"
   | "no_expense_amount"
@@ -58,12 +59,15 @@ export type ExceptionView = ExceptionRow & {
   readState: ReadState | null;
   /** Where the source record came from, for a record or a flag on one. */
   recordSource: string | null;
-  /** The record is a purchase whose VAT a person must decide: amounts are never set from it. */
-  needsPerson: boolean;
+  /** Why a person must decide this record (stored on it): amounts are never set from it. */
+  reviewReason: SourceReviewReason | null;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
-  /** "Use myDATA values" would work: the proposal of `prepareSourceOverwrite` exists and books the record's VAT. */
-  canUseSource: boolean;
+  /**
+   * What "Use myDATA values" would change, as the record's amounts will be
+   * written; null when the button is not offered (see `prepareSourceOverwrite`).
+   */
+  sourceChange: SourceChange | null;
 };
 
 type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
@@ -97,49 +101,50 @@ function blockedBy(
   return null;
 }
 
-/** The expenses of amount mismatch rows that may take the country's fill. */
-async function fillingExpenses(
-  orgId: string,
-  rows: ExceptionRow[],
-  afterLink?: AfterLink,
-) {
-  if (!afterLink?.prepare) return new Set<string>();
-  const ids = rows
-    .filter((r) => r.flagKind === "amount_mismatch")
-    .map((r) => r.expenseId);
-  return expensesTakingFill(db, orgId, unique(ids));
-}
-
-/** The card's test for "Use myDATA values", over rows already loaded. */
+/**
+ * The card's test for "Use myDATA values", over rows already loaded. A record
+ * whose lines cannot be prepared (the country throws) gets no button; the
+ * other rows of the list still render.
+ */
 function sourceChecker(
   expenseById: Map<string, Expense>,
   docById: Map<string, InboundDocument>,
   suppliers: Map<string, unknown>,
-  filling: Set<string>,
   afterLink?: AfterLink,
 ) {
-  return (row: ExceptionRow, needsPerson: boolean) => {
+  return (row: ExceptionRow): SourceChange | null => {
     const doc = row.inboundDocumentId
       ? docById.get(row.inboundDocumentId)
       : undefined;
-    if (row.flagKind !== "amount_mismatch" || !doc) return false;
+    if (row.flagKind !== "amount_mismatch" || !doc) return null;
     const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
-    return !!prepareSourceOverwrite({
+    if (!expense) return null;
+    let fill = null;
+    try {
+      fill = afterLink?.prepare?.(doc) ?? null;
+    } catch {
+      return null;
+    }
+    const overwrite = prepareSourceOverwrite({
       doc,
       isPurchase: suppliers.has(doc.id),
-      needsPerson,
-      expense: expense ?? null,
-      fill:
-        expense && filling.has(expense.id)
-          ? (afterLink?.prepare?.(doc) ?? null)
-          : null,
+      expense,
+      fill,
     });
+    return overwrite
+      ? {
+          expenseTotal: expense.total,
+          expenseVat: expense.taxAmount,
+          recordTotal: overwrite.total,
+          recordVat: overwrite.taxAmount,
+        }
+      : null;
   };
 }
 
 /**
  * Adds number, counterparty and amount to exception rows, for the to-do list.
- * Batched queries (one per table, plus two for the fill check), each scoped to `orgId`; a row whose document is not
+ * Batched queries (one per table), each scoped to `orgId`; a row whose document is not
  * in the org simply gets no details.
  */
 export async function describeExceptions(
@@ -211,7 +216,6 @@ export async function describeExceptions(
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
   const suppliers = await purchaseSuppliers(docRows);
-  const needing = await purchasesNeedingPerson(docRows);
   const byDoc = new Map<string, Described>(
     docRows.map((d) => [
       d.id,
@@ -221,41 +225,38 @@ export async function describeExceptions(
         counterparty: suppliers.has(d.id)
           ? (suppliers.get(d.id)?.name ?? null)
           : d.counterpartyName,
-        amount: d.amount,
+        amount: signedAmount(d.kind, d.amount),
         currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
-        draftBlockedBy: needing.has(d.id)
-          ? "reverse_charge_vat"
+        draftBlockedBy: d.reviewReason
+          ? "source_review"
           : blockedBy(
               d,
               readStateOf(d, new Date()),
               parkReason,
               suppliers.has(d.id),
             ),
-        needsPerson: needing.has(d.id),
+        reviewReason: d.reviewReason as SourceReviewReason | null,
         readState: readStateOf(d, new Date()),
         recordSource: d.source,
       },
     ]),
   );
 
-  // The overwrite is judged on what it would leave, from rows already loaded;
-  // only the fill check reads more, once for all rows.
+  // The overwrite is judged on what it would leave, from rows already loaded.
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
-  const filling = await fillingExpenses(orgId, rows, afterLink);
-  const canUseSource = sourceChecker(
+  const sourceChange = sourceChecker(
     expenseById,
     docById,
     suppliers,
-    filling,
     afterLink,
   );
 
   return rows.map((row) =>
     withDetails(row, byExpense, byInvoice, byDoc, {
-      canUseSource,
+      sourceChange,
       currentExpense: (id) => (id ? expenseById.get(id) : undefined),
       // Issued by the user, not received: no purchase supplier, no expense source.
       isIssued: (id) => {
@@ -269,13 +270,12 @@ export async function describeExceptions(
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
 function reasonOf(
   row: ExceptionRow,
-  needsPerson: boolean,
+  reviewReason: SourceReviewReason | null,
   issued: boolean,
 ): MismatchReason {
+  if (reviewReason) return reviewReason;
   const owned = !!(row.expenseId || row.invoiceId);
   if (issued && !owned) return "no_amount";
-  if (needsPerson)
-    return owned ? "reverse_charge_vat" : "no_expense_reverse_charge";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }
@@ -300,6 +300,22 @@ function withCurrentExpense(
   };
 }
 
+/**
+ * A source record's own amounts carry its kind's sign (a credit note shows a
+ * minus). The expense side is stored signed already, so it is left alone.
+ */
+function withSourceSign(
+  detail: FlagDetail | null,
+  recordKind: string | null | undefined,
+) {
+  if (!detail) return detail;
+  return {
+    ...detail,
+    documentAmount: signedAmount(recordKind ?? null, detail.documentAmount),
+    documentVat: signedAmount(recordKind ?? null, detail.documentVat),
+  };
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -307,7 +323,7 @@ function withDetails(
   byInvoice: Map<string, Described>,
   byDoc: Map<string, Described>,
   ctx: {
-    canUseSource: (row: ExceptionRow, needsPerson: boolean) => boolean;
+    sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
     currentExpense: (
@@ -324,7 +340,7 @@ function withDetails(
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
-  const needsPerson = own.needsPerson ?? doc?.needsPerson ?? false;
+  const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
   return {
     ...row,
     number: null,
@@ -337,14 +353,14 @@ function withDetails(
     draftBlockedBy: null,
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
-    needsPerson,
+    reviewReason,
     ...own,
-    flagDetail: withCurrentExpense(
-      row.flagDetail,
-      ctx.currentExpense(row.expenseId),
+    flagDetail: withSourceSign(
+      withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
+      doc?.recordKind,
     ),
-    reason: reasonOf(row, needsPerson, ctx.isIssued(row.inboundDocumentId)),
-    canUseSource: ctx.canUseSource(row, needsPerson),
+    reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
+    sourceChange: ctx.sourceChange(row),
   };
 }
 

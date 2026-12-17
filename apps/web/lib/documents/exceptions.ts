@@ -32,7 +32,7 @@ import { sortByGroup } from "./group-exceptions";
 import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
-import { allItemsZeroRate, isDomesticSupplier } from "./vat-rule";
+import { missingVatCondition } from "./missing-vat-condition";
 
 export type ExceptionPeriod = { from?: string; to?: string };
 
@@ -131,62 +131,14 @@ async function missingVatExceptions(
   orgId: string,
   period?: ExceptionPeriod,
 ): Promise<ExceptionRow[]> {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  const confirmed = db
-    .select({ one: sql`1` })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.expenseId, expenses.id),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-      ),
-    );
-  const candidates = await db
-    .select({
-      id: expenses.id,
-      date: expenses.expenseDate,
-      contactCountry: contacts.countryCode,
-    })
+  const missing = await db
+    .select({ id: expenses.id, date: expenses.expenseDate })
     .from(expenses)
-    .leftJoin(
-      contacts,
-      and(eq(contacts.id, expenses.contactId), eq(contacts.orgId, orgId)),
-    )
-    .where(and(expenseRange(orgId, period), notExists(confirmed)))
+    .where(and(expenseRange(orgId, period), missingVatCondition(orgId)))
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  if (candidates.length === 0) return [];
-
-  const items = await db
-    .select({
-      expenseId: expenseItems.expenseId,
-      taxRate: expenseItems.taxRate,
-    })
-    .from(expenseItems)
-    .where(
-      inArray(
-        expenseItems.expenseId,
-        candidates.map((c) => c.id),
-      ),
-    );
-  const rates = new Map<string, string[]>();
-  for (const item of items) {
-    rates.set(item.expenseId, [
-      ...(rates.get(item.expenseId) ?? []),
-      item.taxRate,
-    ]);
-  }
-
-  return candidates
-    .filter(
-      (c) =>
-        isDomesticSupplier(c.contactCountry, org?.countryCode ?? null) &&
-        allItemsZeroRate(rates.get(c.id) ?? []),
-    )
-    .map((c) => row("expense_missing_vat", { expenseId: c.id, date: c.date }));
+  return missing.map((c) =>
+    row("expense_missing_vat", { expenseId: c.id, date: c.date }),
+  );
 }
 
 async function invoiceExceptions(

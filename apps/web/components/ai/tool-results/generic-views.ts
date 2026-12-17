@@ -75,27 +75,25 @@ export const exceptionsView = z
     page: z.object({ total: z.number().int() }),
     meta: metaView,
   })
-  .transform(
-    (d): GenericCard => ({
-      title: "exceptions.title",
-      period: d.period ?? undefined,
-      figures: [
-        {
-          label: "exceptions.expenses",
-          cell: count(d.counts.distinctExpenses),
-        },
-      ],
-      rows: d.expenses.map((e) => ({
-        label: book(labelOrFallback(e.supplier, e.number), "unnamed"),
-        detail: e.issues.map((i) => ({ t: `exceptions.kind.${i}` })),
-        cell: money(e.total, d.meta.currency),
-        href: safeHref({ type: "expense", id: e.id }),
-      })),
-      totalRows: d.page.total,
-      notes: [],
-      meta: d.meta,
-    }),
-  );
+  .transform((d): GenericCard => ({
+    title: "exceptions.title",
+    period: d.period ?? undefined,
+    figures: [
+      {
+        label: "exceptions.expenses",
+        cell: count(d.counts.distinctExpenses),
+      },
+    ],
+    rows: d.expenses.map((e) => ({
+      label: book(labelOrFallback(e.supplier, e.number), "unnamed"),
+      detail: e.issues.map((i) => ({ t: `exceptions.kind.${i}` })),
+      cell: money(e.total, d.meta.currency),
+      href: safeHref({ type: "expense", id: e.id }),
+    })),
+    totalRows: d.page.total,
+    notes: [],
+    meta: d.meta,
+  }));
 
 export const vatView = z
   .object({
@@ -169,26 +167,24 @@ export const syncView = z
     }),
     meta: metaView,
   })
-  .transform(
-    (d): GenericCard => ({
-      title: "sync.title",
-      showBasis: false,
-      figures: [
-        { label: "sync.configured", cell: count(d.summary.configured) },
-        { label: "sync.errors", cell: count(d.summary.withErrors) },
-        { label: "sync.never", cell: count(d.summary.neverSynced) },
-      ],
-      rows: d.connectors.map((c) => ({
-        label: { t: `sync.kind.${c.kind}` },
-        detail: [{ t: `sync.state.${c.state}` }],
-        cell: c.lastSuccessAt
-          ? { kind: "time", iso: c.lastSuccessAt }
-          : undefined,
-      })),
-      notes: [],
-      meta: d.meta,
-    }),
-  );
+  .transform((d): GenericCard => ({
+    title: "sync.title",
+    showBasis: false,
+    figures: [
+      { label: "sync.configured", cell: count(d.summary.configured) },
+      { label: "sync.errors", cell: count(d.summary.withErrors) },
+      { label: "sync.never", cell: count(d.summary.neverSynced) },
+    ],
+    rows: d.connectors.map((c) => ({
+      label: { t: `sync.kind.${c.kind}` },
+      detail: [{ t: `sync.state.${c.state}` }],
+      cell: c.lastSuccessAt
+        ? { kind: "time", iso: c.lastSuccessAt }
+        : undefined,
+    })),
+    notes: [],
+    meta: d.meta,
+  }));
 
 export const searchView = z
   .object({
@@ -205,24 +201,22 @@ export const searchView = z
     ),
     meta: metaView,
   })
-  .transform(
-    (d): GenericCard => ({
-      title: "search.title",
-      showBasis: false,
-      figures: [],
-      rows: d.documents.map((x) => ({
-        label: book(labelOrFallback(x.counterparty, x.number ?? ""), "unnamed"),
-        detail: [
-          { t: `search.type.${x.type}` },
-          ...(x.date ? [{ date: x.date }] : []),
-        ],
-        cell: amountCell(x.amount, x.currency),
-        href: safeHref(x),
-      })),
-      notes: [],
-      meta: d.meta,
-    }),
-  );
+  .transform((d): GenericCard => ({
+    title: "search.title",
+    showBasis: false,
+    figures: [],
+    rows: d.documents.map((x) => ({
+      label: book(labelOrFallback(x.counterparty, x.number ?? ""), "unnamed"),
+      detail: [
+        { t: `search.type.${x.type}` },
+        ...(x.date ? [{ date: x.date }] : []),
+      ],
+      cell: amountCell(x.amount, x.currency),
+      href: safeHref(x),
+    })),
+    notes: [],
+    meta: d.meta,
+  }));
 
 const taxScenario = z.object({ setAsideNow: z.number() });
 
@@ -328,26 +322,24 @@ export const checklistView = z
     ),
     meta: metaView,
   })
-  .transform(
-    (d): GenericCard => ({
-      title: "checklist.title",
-      period: monthBounds(d.period),
-      showBasis: false,
-      figures: [
-        { label: "checklist.issued", cell: count(d.counts.issued) },
-        { label: "checklist.received", cell: count(d.counts.received) },
-        { label: "checklist.missing", cell: count(d.counts.missing) },
-        ...(d.counts.unmatched > 0
-          ? [{ label: "checklist.unmatched", cell: count(d.counts.unmatched) }]
-          : []),
-      ],
-      rows: d.missing.map((m) => ({
-        label: book(labelOrFallback(m.counterparty, m.number ?? ""), "unnamed"),
-        detail: [{ t: `checklist.section.${m.section}` }, { date: m.date }],
-        href: safeHref({ type: m.documentType, id: m.documentId }),
-      })),
-      totalRows: d.counts.missing,
-      notes: d.noDocuments ? [{ key: "checklist.noDocuments" }] : [],
-      meta: d.meta,
-    }),
-  );
+  .transform((d): GenericCard => ({
+    title: "checklist.title",
+    period: monthBounds(d.period),
+    showBasis: false,
+    figures: [
+      { label: "checklist.issued", cell: count(d.counts.issued) },
+      { label: "checklist.received", cell: count(d.counts.received) },
+      { label: "checklist.missing", cell: count(d.counts.missing) },
+      ...(d.counts.unmatched > 0
+        ? [{ label: "checklist.unmatched", cell: count(d.counts.unmatched) }]
+        : []),
+    ],
+    rows: d.missing.map((m) => ({
+      label: book(labelOrFallback(m.counterparty, m.number ?? ""), "unnamed"),
+      detail: [{ t: `checklist.section.${m.section}` }, { date: m.date }],
+      href: safeHref({ type: m.documentType, id: m.documentId }),
+    })),
+    totalRows: d.counts.missing,
+    notes: d.noDocuments ? [{ key: "checklist.noDocuments" }] : [],
+    meta: d.meta,
+  }));

@@ -28,3 +28,10 @@ export const SHARE_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy":
     "default-src 'self'; script-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
 };
+
+const SHARE_SEGMENT = /(\/share\/package\/)[^/?#\s]+/g;
+
+/** Replaces the secret segment after `/share/package/` wherever it appears. */
+export function scrubSharePath(text: string): string {
+  return text.replace(SHARE_SEGMENT, "$1[token]");
+}

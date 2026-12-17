@@ -16,7 +16,7 @@ import {
   isPrivateHost,
 } from "@/lib/accountant-package/share-url";
 import { beforeSend } from "@/lib/sentry/before-send";
-import { scrubShareUrl } from "@/lib/sentry/scrub-share-url";
+import { scrubSharePath } from "@/lib/share-paths";
 import type { ErrorEvent } from "@sentry/nextjs";
 
 describe("share secrets", () => {
@@ -223,7 +223,7 @@ describe("sentry share scrubbing", () => {
     [`/share/package/${token}`, "/share/package/[token]"],
     ["/dashboard", "/dashboard"],
   ])("scrubs %s", (input, expected) => {
-    expect(scrubShareUrl(input)).toBe(expected);
+    expect(scrubSharePath(input)).toBe(expected);
   });
 
   it("removes the token from request, transaction and breadcrumbs", () => {
@@ -239,7 +239,7 @@ describe("sentry share scrubbing", () => {
     } as unknown as ErrorEvent;
     const out = beforeSend(event, {})!;
     expect(JSON.stringify(out)).not.toContain(token);
-    expect(out.request?.url).toContain("[token]");
+    expect(out.request?.url).toBe("https://x.test");
   });
 
   it("drops the body, cookies and cookie header of a share request only", () => {
