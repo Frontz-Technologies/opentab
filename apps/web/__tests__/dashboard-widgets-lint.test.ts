@@ -1,12 +1,20 @@
 // AC-6: widget code cannot import report queries, by alias or relative path.
 import path from "node:path";
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { ESLint } from "eslint";
 
 const root = path.resolve(__dirname, "..");
 
+// One instance: each ESLint loads the whole flat config, which is slow when
+// the machine is busy.
+let eslint: ESLint;
+
+beforeAll(async () => {
+  eslint = new ESLint({ cwd: root });
+  await eslint.lintText("export {};\n", { filePath: path.join(root, "x.ts") });
+}, 60_000);
+
 async function restricted(file: string, source: string) {
-  const eslint = new ESLint({ cwd: root });
   const [result] = await eslint.lintText(source, {
     filePath: path.join(root, file),
   });

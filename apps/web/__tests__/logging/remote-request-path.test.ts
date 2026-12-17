@@ -36,7 +36,8 @@ describe("an Issue for a request path carries no secret segment", () => {
         scope.setTransactionName(`GET ${path}`);
         Sentry.addBreadcrumb({ category: "http", data: { url: path } });
         Sentry.captureException(new Error("pdf failed"));
-        await new Promise((r) => setTimeout(r, 100));
+        // Flush inside the scope, so each event is sent before the scope ends.
+        expect(await Sentry.flush(2000)).toBe(true);
       });
     }
     await Sentry.flush(2000);

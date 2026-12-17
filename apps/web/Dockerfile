@@ -25,7 +25,7 @@ COPY apps/web/scripts apps/web/scripts
 COPY apps/web/worker.ts apps/web/tsconfig.json apps/web/
 WORKDIR /app/apps/web
 ENV NODE_ENV=production
-CMD ["pnpm", "worker"]
+CMD ["node", "--conditions=react-server", "--import", "tsx", "./worker.ts"]
 
 # --- Builder stage ---
 FROM base AS builder
@@ -63,4 +63,4 @@ WORKDIR /app/apps/web
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 \
   CMD curl --fail http://localhost:3000/api/healthz || exit 1
-CMD ["pnpm", "start"]
+CMD ["node", "node_modules/next/dist/bin/next", "start"]

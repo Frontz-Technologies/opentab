@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ToolUIPart } from "ai";
@@ -34,6 +34,9 @@ function renderPart(part: Record<string, unknown>) {
 
 describe("AiToolResult", () => {
   afterEach(cleanup);
+
+  // The catalogue is a large cold import: load it before the 5 s test clock.
+  beforeAll(() => import("@/lib/tool-catalogue"), 60_000);
 
   it("does not call a lost result failed", () => {
     show(UNKNOWN_OUTCOME_TEXT);

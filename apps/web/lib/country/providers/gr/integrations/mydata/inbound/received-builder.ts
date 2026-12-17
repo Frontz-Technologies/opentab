@@ -1,7 +1,9 @@
 // Turns one stored received myDATA document into an expense: one item per VAT
 // group with AADE's own VAT amount, the supplier as a contact, and the link to
-// the source row, all in one transaction. A second run for the same MARK finds
-// the idempotency key and links the expense that exists, never a second one.
+// the source row. `prepareReceived` reads and computes without writing;
+// `buildReceivedExpense` inserts and links in one transaction. The expense is
+// keyed by the record's UID (`draftKeyFor`), so a second MARK of one document,
+// or a second run, links the expense that exists and never makes another.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -10,16 +12,22 @@ import {
   EXPENSE_SOURCE,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
+  draftKeyFor,
+  isDraftFor,
+  sameMoney,
   linkDocumentToExpense,
   lockInboundRow,
   raiseAmountMismatch,
+  type DraftPlan,
 } from "@/lib/documents";
 import {
   insertDraftExpense,
+  lockExpense,
   matchSupplier,
   negatePreparedExpense,
   prepareDraftExpense,
@@ -41,15 +49,6 @@ export class BuildError extends Error {
 
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
-
-/** One key per organisation, source and MARK. */
-export function expenseIdempotencyKey(
-  orgId: string,
-  source: string,
-  mark: string,
-): string {
-  return sha256(`${orgId}\nmydata\n${source}\n${mark}`);
-}
 
 /**
  * The stored payload is the parsed invoice. It was validated when it was
@@ -170,21 +169,22 @@ export function receivedExpenseLines(
 }
 
 /**
- * Creates the expense for a received document and links the source row to it.
- * The caller has already decided that this record may be drafted (a supported
- * currency with a rate, no open flag). A credit note becomes an expense with
- * negative amounts.
+ * Reads and computes everything the expense of a received document needs,
+ * before any write: lines, supplier contact, FX. Returns null for a record
+ * that needs a person (a review reason): nothing is booked. The expense books
+ * the VAT the document states, so the link skips the VAT agreement check
+ * (`trusted`); a summary that does not add up raises an amount-mismatch flag in
+ * the insert transaction. A credit note becomes an expense with negative amounts.
  *
  * Throws `BuildError("totals_mismatch")` when the line sums differ from the
  * document's own net and VAT by more than a cent: nothing is guessed.
  */
-export async function buildReceivedExpense(
+export async function prepareReceived(
   orgId: string,
   row: InboundDocument,
   invoice: ParsedInvoice,
-): Promise<{ expenseId: string } | { flagIds: string[] }> {
-  // The gate flags a record with a review reason before anything is built.
-  if (row.reviewReason) throw new BuildError("needs_review");
+): Promise<DraftPlan | null> {
+  if (row.reviewReason) return null;
   const { items, extras } = receivedExpenseLines(row, invoice);
 
   const contactId = await supplierContactId(
@@ -206,21 +206,91 @@ export async function buildReceivedExpense(
     items,
   });
 
-  // A supplier credit note is an expense with negative amounts.
-  const isCredit = row.kind === "credit_note";
-  const prepared = isCredit ? negatePreparedExpense(positive) : positive;
+  const prepared =
+    row.kind === "credit_note" ? negatePreparedExpense(positive) : positive;
+  return {
+    prepared,
+    trusted: true,
+    afterInsert: extras.mismatch
+      ? async (tx, expense) => {
+          await raiseAmountMismatch(tx, orgId, {
+            expenseId: expense.id,
+            inboundDocumentId: row.id,
+            documentAmount:
+              row.amount ?? invoice.invoiceSummary.totalGrossValue,
+            canonicalAmount: expense.total,
+            documentVat: row.bookedVat,
+            canonicalVat: expense.taxAmount,
+          });
+        }
+      : undefined,
+  };
+}
 
-  const key = expenseIdempotencyKey(orgId, row.source, row.externalRef ?? "");
+/**
+ * Creates the expense for a received document and links the source row to it.
+ * The caller has already decided that this record may be drafted (a supported
+ * currency with a rate, no open flag). If another record of the same UID
+ * booked the expense, it is linked instead (`replayed: true`). When its total,
+ * currency or VAT differs, it flags the row and links nothing. A row no longer
+ * unmatched throws `link_failed`.
+ */
+export async function buildReceivedExpense(
+  orgId: string,
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): Promise<{ expenseId: string; replayed?: boolean } | { flagIds: string[] }> {
+  // The gate flags a record with a review reason before anything is built.
+  const plan = await prepareReceived(orgId, row, invoice);
+  if (!plan) throw new BuildError("needs_review");
   return db.transaction(async (tx) => {
     // The source row first, then the number: the order of `claimRow` ("Create
     // expense"), so the two paths on one row queue on the row, not each other.
     if (!(await lockInboundRow(tx, orgId, row.id))) {
       throw new BuildError("link_failed");
     }
-    const { expense } = await insertDraftExpense(tx, orgId, prepared, {
-      source: EXPENSE_SOURCE.MYDATA,
-      importIdempotencyKey: key,
-    });
+    const { expense, created } = await insertDraftExpense(
+      tx,
+      orgId,
+      plan.prepared,
+      {
+        source: EXPENSE_SOURCE.MYDATA,
+        importIdempotencyKey: draftKeyFor(row),
+      },
+    );
+    // The key was taken: another record of one UID booked this expense. It
+    // is the same document only when its total, currency and VAT agree (read
+    // under the expense lock); else a person decides.
+    if (!created) {
+      const booked = await lockExpense(tx, orgId, expense.id);
+      if (!booked) throw new BuildError("link_failed");
+      const { total, taxAmount } = plan.prepared.totals;
+      const agrees =
+        isDraftFor(booked, {
+          amount: total,
+          currency: plan.prepared.currencyCode,
+        }) && sameMoney(booked.taxAmount, taxAmount);
+      if (!agrees) {
+        // Flag only a row that is still unmatched; one a person ignored or
+        // another path linked meanwhile fails with `link_failed`.
+        if (
+          !(await lockInboundRow(tx, orgId, row.id, {
+            status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+          }))
+        ) {
+          throw new BuildError("link_failed");
+        }
+        const flag = await raiseAmountMismatch(tx, orgId, {
+          expenseId: expense.id,
+          inboundDocumentId: row.id,
+          documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
+          canonicalAmount: booked.total,
+          documentVat: row.bookedVat,
+          canonicalVat: booked.taxAmount,
+        });
+        return { flagIds: [flag.id] };
+      }
+    }
     const linked = await linkDocumentToExpense(
       tx,
       orgId,
@@ -229,16 +299,9 @@ export async function buildReceivedExpense(
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     );
     if (!linked) throw new BuildError("link_failed");
-    if (extras.mismatch) {
-      await raiseAmountMismatch(tx, orgId, {
-        expenseId: expense.id,
-        inboundDocumentId: row.id,
-        documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
-        canonicalAmount: expense.total,
-        documentVat: row.bookedVat,
-        canonicalVat: expense.taxAmount,
-      });
-    }
-    return { expenseId: expense.id };
+    if (created) await plan.afterInsert?.(tx, expense);
+    return created
+      ? { expenseId: expense.id }
+      : { expenseId: expense.id, replayed: true };
   });
 }

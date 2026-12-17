@@ -29,6 +29,7 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 import { createLogger } from "@/lib/logging/logger";
+import { sentryReady } from "@/lib/logging/sentry-ready";
 
 describe("logger error level → Sentry", () => {
   // Warm the dynamic `import("@sentry/nextjs")` cache once. On cold CI
@@ -140,9 +141,9 @@ describe("logger error level → Sentry", () => {
     log.warn("watch out");
     log.debug("verbose");
 
-    // Give any leaked microtask plenty of time to land — on a healthy
-    // logger nothing should fire because info/warn/debug skip the Sentry
-    // path entirely.
+    // Wait for the logger's queued work (the shared Sentry import promise),
+    // then a fixed time: a wait proves that nothing happened, no event to await.
+    await sentryReady();
     await new Promise((r) => setTimeout(r, 100));
     expect(captureException).not.toHaveBeenCalled();
   });

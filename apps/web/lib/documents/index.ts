@@ -32,6 +32,8 @@ export {
   linkDocumentToExpense,
   linkDocumentToInvoice,
 } from "./link";
+export { draftKeyFor, isDraftFor, sameMoney } from "./draft-expense";
+export type { DraftPlan } from "./draft-expense";
 export { lockInboundRow } from "./lock-row";
 export { isUuid } from "./ids";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
