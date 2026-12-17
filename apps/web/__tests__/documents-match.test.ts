@@ -8,7 +8,6 @@ import {
   invoices,
   contacts,
   organisations,
-  INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
@@ -33,13 +32,13 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import {
-  findCanonicalMatch,
   ingestSourceRecord,
   normalizeDocumentNumber,
   normalizeTaxId,
   reconcileDocument,
 } from "@/lib/documents";
 import { identityOfRow } from "@/lib/documents/identity";
+import { findSubmittedInvoice } from "@/lib/documents/match";
 
 describe("normalizeDocumentNumber", () => {
   it.each([
@@ -339,7 +338,7 @@ describe("stored rows against the books", () => {
     expect(await decisionOf(orgId, doc.id)).toEqual({ kind: "new" });
   });
 
-  it("links a transmitted record to an invoice by MARK", async () => {
+  it("finds the invoice sent under a MARK, only in its own org", async () => {
     const [contact] = await dbHolder.current
       .insert(contacts)
       .values({ orgId, displayName: "Client" })
@@ -360,16 +359,15 @@ describe("stored rows against the books", () => {
       invoiceId: invoice.id,
       externalId: "400001234567890",
     });
-    const doc = await stored(orgId, {
-      source: "mydata_transmitted",
-      externalRef: "400001234567890",
-    });
 
-    expect(await findCanonicalMatch(orgId, doc.id)).toEqual({
-      kind: "linked",
-      target: { type: "invoice", id: invoice.id },
-      method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
-    });
+    expect(await findSubmittedInvoice(orgId, "400001234567890")).toBe(
+      invoice.id,
+    );
+    expect(await findSubmittedInvoice(orgId, "400009999999999")).toBeNull();
+    expect(await findSubmittedInvoice(orgId, null)).toBeNull();
+    expect(
+      await findSubmittedInvoice(crypto.randomUUID(), "400001234567890"),
+    ).toBeNull();
   });
 
   describe("90-day number window", () => {

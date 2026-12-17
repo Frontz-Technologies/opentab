@@ -40,7 +40,6 @@ export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export { lockExpenseWithMissingVat } from "./missing-vat";
 export type { AfterLink, PreparedVatFill } from "./missing-vat";
-export { findCanonicalMatch } from "./match";
 export { diffIdentities } from "./differences";
 export {
   identityFromFields,
@@ -62,7 +61,7 @@ export type {
   DocumentIdentity,
   Target,
 } from "./reconcile-types";
-export type { CanonicalMatch, MatchTarget } from "./match";
+export type { MatchTarget } from "./match";
 export { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 export { taxIdSql } from "./tax-id-sql";
 export { listExceptions, listInbox } from "./exceptions";
