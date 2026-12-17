@@ -6,7 +6,7 @@ import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, page } from "./helpers/mydata-sync-fixtures";
 
 // "Create expense" from the inbox locks the source row and then takes the
-// expense number from the sequence. The builder of a received document must
+// expense number from the sequence. The documents engine, which books a received document, must
 // take the same order. PGlite has one connection, so two paths cannot wait on
 // each other here; the test pins the order of the calls instead.
 
@@ -118,7 +118,7 @@ afterAll(async () => {
   await teardown();
 });
 
-describe("received document builder lock order", () => {
+describe("received document engine lock order", () => {
   it("locks the source row before it takes the expense number", async () => {
     const orgId = await seedOrg(dbHolder.current, "builder-lock-order");
     m.received.mockResolvedValue(page([]));

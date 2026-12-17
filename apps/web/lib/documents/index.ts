@@ -32,9 +32,8 @@ export {
   linkDocumentToExpense,
   linkDocumentToInvoice,
 } from "./link";
-export { draftKeyFor, isDraftFor, sameMoney } from "./draft-expense";
+export { draftKeyFor, sameMoney } from "./draft-expense";
 export type { DraftPlan } from "./draft-expense";
-export { lockInboundRow } from "./lock-row";
 export { isUuid } from "./ids";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";
@@ -110,7 +109,7 @@ export type {
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
-export type { FlagAction, FlagBuild, ResolveFlagResult } from "./flags";
+export type { FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";

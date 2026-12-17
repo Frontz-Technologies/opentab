@@ -19,7 +19,6 @@ import {
 } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
-import type { FlagBuild } from "./book-credit-note";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -30,8 +29,6 @@ import { linkDocumentToExpense, type Tx } from "./link";
 import type { Difference } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
-
-export type { FlagBuild };
 
 const FLAG_ACTIONS = [
   "use_source",
