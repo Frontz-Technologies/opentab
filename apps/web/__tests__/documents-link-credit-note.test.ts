@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
+  CREDIT_NOTE_STATUS,
   creditNotes,
   inboundDocuments,
   organisations,
@@ -24,6 +25,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { linkDocumentToCreditNote } from "@/lib/documents/link";
+import type { SaleFields } from "@/lib/documents/identity-sale";
 
 let teardown: () => Promise<void>;
 let n = 0;
@@ -76,16 +78,17 @@ const link = (
   orgId: string,
   docId: string,
   cnId: string,
+  agrees?: (sale: SaleFields) => boolean,
 ) =>
   db.transaction((tx) =>
-    linkDocumentToCreditNote(tx as never, orgId, docId, cnId, "number"),
+    linkDocumentToCreditNote(tx as never, orgId, docId, cnId, "number", agrees),
   );
 
 describe("linkDocumentToCreditNote", () => {
   it("links an unmatched row, and a repeat is not a failure", async () => {
     const { db, org, cn, doc } = await seed();
-    expect(await link(db, org.id, doc.id, cn.id)).toBe(true);
-    expect(await link(db, org.id, doc.id, cn.id)).toBe(true);
+    expect(await link(db, org.id, doc.id, cn.id)).toBe("linked");
+    expect(await link(db, org.id, doc.id, cn.id)).toBe("linked");
     const [row] = await db
       .select()
       .from(inboundDocuments)
@@ -100,7 +103,7 @@ describe("linkDocumentToCreditNote", () => {
   it("does not link a credit note of another organisation", async () => {
     const a = await seed();
     const b = await seed();
-    expect(await link(a.db, a.org.id, a.doc.id, b.cn.id)).toBe(false);
+    expect(await link(a.db, a.org.id, a.doc.id, b.cn.id)).toBe("lost");
     const [row] = await a.db
       .select()
       .from(inboundDocuments)
@@ -121,7 +124,44 @@ describe("linkDocumentToCreditNote", () => {
         reason: "correction",
       })
       .returning();
-    expect(await link(a.db, a.org.id, a.doc.id, a.cn.id)).toBe(true);
-    expect(await link(a.db, a.org.id, a.doc.id, other.id)).toBe(false);
+    expect(await link(a.db, a.org.id, a.doc.id, a.cn.id)).toBe("linked");
+    expect(await link(a.db, a.org.id, a.doc.id, other.id)).toBe("lost");
+  });
+
+  it("hands the stored values to the check and links nothing when it refuses", async () => {
+    const { db, org, cn, doc } = await seed();
+    await db
+      .update(creditNotes)
+      .set({ creditNoteNumber: "CN-7", total: "-50.00", taxAmount: "-9.68" })
+      .where(eq(creditNotes.id, cn.id));
+    const seen: SaleFields[] = [];
+    const refuse = (sale: SaleFields) => {
+      seen.push(sale);
+      return false;
+    };
+    expect(await link(db, org.id, doc.id, cn.id, refuse)).toBe("differs");
+    expect(seen).toMatchObject([
+      { number: "CN-7", total: "-50.00", taxAmount: "-9.68", cancelled: false },
+    ]);
+    const [row] = await db
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, doc.id));
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(await link(db, org.id, doc.id, cn.id, () => true)).toBe("linked");
+  });
+
+  it("tells the check when the credit note is cancelled", async () => {
+    const { db, org, cn, doc } = await seed();
+    await db
+      .update(creditNotes)
+      .set({ status: CREDIT_NOTE_STATUS.CANCELLED })
+      .where(eq(creditNotes.id, cn.id));
+    let cancelled: boolean | undefined;
+    await link(db, org.id, doc.id, cn.id, (sale) => {
+      cancelled = sale.cancelled;
+      return true;
+    });
+    expect(cancelled).toBe(true);
   });
 });
