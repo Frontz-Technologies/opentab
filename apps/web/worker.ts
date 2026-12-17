@@ -20,7 +20,7 @@ import {
   scheduleMydataReconcile,
   scheduleOutboxDrain,
 } from "./lib/jobs/queues";
-import { SCHEDULER_JOB_IDS } from "./lib/logging";
+import { SCHEDULER_JOB_IDS, flushRemote } from "./lib/logging";
 import { reconcileMydataSchedulers } from "./lib/jobs/mydata-schedulers";
 import { processOutboxDrain } from "./lib/jobs/processors/outbox-drain";
 import { processMydataReconcile } from "./lib/jobs/processors/mydata-reconcile";
@@ -313,15 +313,17 @@ async function main() {
     log.info("worker shutting down");
     for (const w of workers) await w.close();
     for (const q of getRegisteredQueues()) await q.close();
+    await flushRemote();
     process.exit(0);
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   log.error("worker fatal", {
     errorMessage: err instanceof Error ? err.message : String(err),
   });
+  await flushRemote();
   process.exit(1);
 });

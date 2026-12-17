@@ -3,6 +3,7 @@
 
 import { defaultEvent, redactRemote } from "./redact";
 import { scrubText } from "./scrub-text";
+import { sentryReady } from "./sentry-ready";
 import {
   parseForwardLevel,
   shouldForward,
@@ -63,9 +64,9 @@ export function forwardLog(input: RemoteLogInput): void {
     if (!process.env.SENTRY_DSN) return;
     if (!shouldForward(input.level, forwardLevel())) return;
     const { message, attributes } = remoteRecord(input);
-    void import("@sentry/nextjs")
+    void sentryReady()
       .then((Sentry) => {
-        Sentry.logger[input.level](message, attributes);
+        Sentry?.logger[input.level](message, attributes);
       })
       .catch(() => {});
   } catch {
@@ -76,8 +77,9 @@ export function forwardLog(input: RemoteLogInput): void {
 export function captureIssue(input: RemoteLogInput): void {
   try {
     const { message, attributes } = remoteRecord(input);
-    void import("@sentry/nextjs")
+    void sentryReady()
       .then((Sentry) => {
+        if (!Sentry) return;
         Sentry.withScope((scope) => {
           scope.setTag("module", input.module);
           scope.setExtras(attributes);
