@@ -2,6 +2,7 @@
 // up like instrumentation.ts. The client's trace headers must not become the
 // request's trace, each request keeps its own Sentry scope, and nothing
 // trace-related goes out on outbound requests.
+import * as Sentry from "@sentry/nextjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sentryTraceOptions } from "@/lib/sentry/trace-options";
 import { stripInboundTraceHeaders } from "@/lib/logging/inbound-trace";
@@ -21,6 +22,8 @@ beforeAll(async () => {
   servers = await startServers({ ...sentryTraceOptions, tracesSampleRate: 1 });
   await get(servers.app, CLIENT_HEADERS);
   await get(servers.app, CLIENT_HEADERS);
+  // `beforeSend` runs async: wait for it, so every event is recorded.
+  expect(await Sentry.flush(2000)).toBe(true);
 });
 afterAll(() => servers.close());
 

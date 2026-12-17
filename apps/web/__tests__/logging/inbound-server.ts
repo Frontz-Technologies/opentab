@@ -66,6 +66,11 @@ export async function startServers(
     dsn: "https://public@sentry.invalid/1",
     tracesSampleRate: 0,
     ...sentryOptions,
+    // No network: events are captured in `beforeSend`, nothing is sent.
+    transport: () => ({
+      send: async () => ({}),
+      flush: async () => true,
+    }),
     beforeSend: (event) => {
       events.push(withTraceTag(event));
       return null;
