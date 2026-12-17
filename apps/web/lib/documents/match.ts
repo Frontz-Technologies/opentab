@@ -10,6 +10,7 @@ import {
 import { db } from "@/lib/db";
 import { identityOfRow } from "./identity";
 import { isUuid } from "./ids";
+import { methodOfVia } from "./link-method";
 import { SOURCE_RECORD_KIND } from "./types";
 import { matchIssuedInvoice } from "./match-invoice";
 import { isTransmittedPurchase } from "./purchase";
@@ -59,15 +60,6 @@ export type CanonicalMatch =
     }
   | { kind: "number_conflict"; target: MatchTarget };
 
-const METHOD_OF_VIA = {
-  uid: INBOUND_DOCUMENT_LINK_METHOD.UID,
-  mark: INBOUND_DOCUMENT_LINK_METHOD.MARK,
-  number_amount: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
-} as const satisfies Record<
-  Extract<Decision, { kind: "link" }>["via"],
-  LinkMethod
->;
-
 /** The first target that is an expense: a flag needs something to point at. */
 function firstExpense(targets: Target[]): MatchTarget | null {
   const t = targets.find((c) => c.type === "expense");
@@ -90,7 +82,7 @@ export function canonicalFromDecision(
       ? {
           kind: "linked",
           target: { type: "expense", id: decision.target.id },
-          method: METHOD_OF_VIA[decision.via],
+          method: methodOfVia(decision.via),
         }
       : { kind: "none" };
   }

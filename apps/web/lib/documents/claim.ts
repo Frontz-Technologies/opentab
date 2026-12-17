@@ -29,10 +29,13 @@ import {
   findDraftForRow,
   hasLinkedRecord,
   isDraftFor,
+  type DraftPlan,
 } from "./draft-expense";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
+import type { WriteFailure } from "./reconcile-types";
+import { signedAmount } from "./signed-amount";
 
 /** Thrown when a reusable draft no longer agrees with the record. */
 export class KeyedDraftMismatchError extends Error {
@@ -181,7 +184,12 @@ export async function claimAndFill(
     amount?: string | null;
   } = {},
 ): Promise<LinkAndFillResult> {
-  const { afterLink, amount = row.amount, ...claim } = options;
+  // A stored credit note is unsigned; the expense it links to is negative.
+  const {
+    afterLink,
+    amount = signedAmount(row.kind, row.amount),
+    ...claim
+  } = options;
   if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
   return fillAndLink(
     tx,
@@ -192,6 +200,70 @@ export async function claimAndFill(
     { amount, currency: row.currency },
     afterLink,
   );
+}
+
+/**
+ * Claims the row, inserts the planned expense under `key` and links the two,
+ * in the caller's `tx`. A failure is returned, and the caller rolls back. When
+ * the key is already taken by another record of the same document, the expense
+ * is checked against the plan (total, currency, VAT) before it is linked, so a
+ * record with other values never joins it: `amount_differs` names it.
+ */
+export async function insertKeyedDraft(
+  tx: Tx,
+  orgId: string,
+  row: InboundDocument,
+  plan: DraftPlan,
+  key: string,
+  method: string,
+  options: ClaimOptions & {
+    afterLink?: AfterLink;
+    /** Called when the key already held an expense that this record joined. */
+    onReuse?: () => void;
+  } = {},
+): Promise<string | WriteFailure> {
+  if (
+    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    !isTransmittedPurchase(row)
+  ) {
+    throw new Error("A transmitted sale cannot become an expense");
+  }
+  const { afterLink, onReuse, ...claim } = options;
+  if (!(await claimRow(tx, orgId, row.id, claim))) return { failed: "lost" };
+  const { expense, created } = await insertDraftExpense(
+    tx,
+    orgId,
+    plan.prepared,
+    draftOptionsFor(row.source, key),
+  );
+  if (created && plan.trusted) {
+    if (!(await linkDocumentToExpense(tx, orgId, row, expense.id, method))) {
+      return { failed: "lost" };
+    }
+  } else {
+    // The plan's own total carries the sign (a credit note is negative).
+    const linked = await fillAndLink(
+      tx,
+      orgId,
+      row,
+      expense.id,
+      method,
+      {
+        amount: plan.prepared.totals.total,
+        currency: plan.prepared.currencyCode,
+      },
+      afterLink,
+    );
+    if (linked === "lost") return { failed: "lost" };
+    if (linked === "amount_differs") {
+      return created
+        ? { failed: "amount_differs" }
+        : { failed: "amount_differs", expenseId: expense.id };
+    }
+  }
+  if (created) await plan.afterInsert?.(tx, expense);
+  else onReuse?.();
+  return expense.id;
 }
 
 /** Roll back on a lost claim or disagreement; only disagreements are flagged. */

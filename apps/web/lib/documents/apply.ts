@@ -4,19 +4,27 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
+  organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { claimRow, inOneTransaction, openFlagOn } from "./claim";
+import { diffIdentities, valueDifferences } from "./differences";
+import { identityOfExpense } from "./identity";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
-import type { Decision, DocumentIdentity, Target } from "./reconcile-types";
+import type {
+  Decision,
+  Difference,
+  DocumentIdentity,
+  Target,
+  WriteFailure,
+} from "./reconcile-types";
 import { keyOf, sameDecision } from "./same-decision";
 
-/** A write the hook could not finish; the engine rolls the transaction back. */
-export type WriteFailure = { failed: "lost" | "amount_differs" };
+export type { WriteFailure };
 
 /** How the arriving document reaches the books. */
 export interface ReconciledDoc {
@@ -80,6 +88,27 @@ async function fillExpense(
       .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
   }
   return expenseId;
+}
+
+/**
+ * What differs between the expense a write failed against and the arriving
+ * document. Null when there is no such expense in this org.
+ */
+async function differencesAgainst(
+  orgId: string,
+  expenseId: string | undefined,
+  identity: DocumentIdentity,
+): Promise<Difference[] | null> {
+  if (!expenseId) return null;
+  const [row] = await db
+    .select({ expense: expenses, countryCode: organisations.countryCode })
+    .from(expenses)
+    .innerJoin(organisations, eq(organisations.id, expenses.orgId))
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  if (!row) return null;
+  return valueDifferences(
+    diffIdentities(identityOfExpense(row.expense, row.countryCode), identity),
+  );
 }
 
 /** A link target must still exist: an expense, or a waiting record without a flag. */
@@ -244,13 +273,18 @@ async function applyLocked(
   ): Promise<ApplyResult> => {
     if (typeof written === "string") return { kind, id: written };
     if (written === null || written.failed === "lost") return changed();
+    // The expense the failure names is a candidate only when it is in this org.
+    const first = candidates[0];
+    const id =
+      written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
+    const differences = await differencesAgainst(orgId, id, doc.identity);
     return {
       kind: "review",
       decision: {
         kind: "review",
         reason: "values_differ",
-        candidates,
-        differences: [],
+        candidates: id && differences ? [{ type: "expense", id }] : candidates,
+        differences: differences ?? [],
       },
     };
   };

@@ -1,6 +1,6 @@
 import { bookedVatAgrees } from "./booked-vat";
 import { daysApart, withinDays } from "./date-window";
-import { diffIdentities } from "./differences";
+import { diffIdentities, valueDifferences } from "./differences";
 import { normalizeSupplierName } from "./normalize-number";
 import type {
   Candidate,
@@ -52,12 +52,6 @@ const review = (
   candidates: Target[],
   differences: Difference[],
 ): Decision => ({ kind: "review", reason, candidates, differences });
-
-/** Only the values a person can settle: amount, VAT and currency. */
-const valueDifferences = (differences: Difference[]): Difference[] =>
-  differences.filter(
-    (d) => d.field === "amount" || d.field === "vat" || d.field === "currency",
-  );
 
 /** The tax ID is stated and the candidate has the same one. */
 const taxEqual = (ctx: Ctx, c: Candidate) =>
@@ -120,6 +114,25 @@ const reviewOf = (
     diffIdentities(found[0].identity, id),
   );
 
+/**
+ * The sibling nearest the arriving record: fewest value differences, then the
+ * smallest amount delta, then the first in the list (the oldest).
+ */
+function closestHit(
+  hits: Candidate[],
+  id: DocumentIdentity,
+  diffsOf: (c: Candidate) => Difference[],
+): Candidate {
+  const delta = (c: Candidate) =>
+    c.identity.amount !== null && id.amount !== null
+      ? Math.abs(Number(c.identity.amount) - Number(id.amount))
+      : Number.POSITIVE_INFINITY;
+  return hits.reduce((best, c) => {
+    const byCount = diffsOf(c).length - diffsOf(best).length;
+    return byCount < 0 || (byCount === 0 && delta(c) < delta(best)) ? c : best;
+  });
+}
+
 /** Tier 1: the same UID or MARK is already booked. */
 function bySourceId(
   id: DocumentIdentity,
@@ -139,9 +152,7 @@ function bySourceId(
   const equal = distinctTargets(hits.filter((c) => diffsOf(c).length === 0));
   if (equal.length === 1) return { kind: "link", target: equal[0], via };
   if (equal.length > 1) return review("several", equal, []);
-  const closest = hits.reduce((b, c) =>
-    diffsOf(c).length < diffsOf(b).length ? c : b,
-  );
+  const closest = closestHit(hits, id, diffsOf);
   return review("source_differs", [closest.target], diffsOf(closest));
 }
 

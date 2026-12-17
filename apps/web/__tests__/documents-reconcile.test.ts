@@ -151,6 +151,38 @@ describe("reconcileDocument", () => {
     });
   });
 
+  it("N1-5 two booked siblings with the same createdAt: the smaller id is closest, every call", async () => {
+    const org = await seedOrg(dbHolder.current, "reconcile-tie");
+    const at = new Date("2026-03-01T10:00:00Z");
+    const made: { rowId: string; expenseId: string }[] = [];
+    for (const total of ["100.00", "300.00"]) {
+      const e = await seedExpense(dbHolder.current, org, {
+        supplierInvoiceNumber: `X-${total}`,
+        total,
+        createdAt: at,
+      });
+      const row = await stored(org, {
+        sourceUid: "UID-T",
+        createdAt: at,
+        amount: total,
+        matchedExpenseId: e.id,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      });
+      made.push({ rowId: row.id, expenseId: e.id });
+    }
+    // The booked records are read in createdAt, then id, order: the first is the oldest.
+    const first = [...made].sort((a, b) => a.rowId.localeCompare(b.rowId))[0]
+      .expenseId;
+    for (let i = 0; i < 3; i++) {
+      expect(
+        await reconcileDocument(
+          org,
+          arriving({ sourceUid: "UID-T", amount: "200.00" }),
+        ),
+      ).toMatchObject({ candidates: [{ type: "expense", id: first }] });
+    }
+  });
+
   it("a waiting record is a candidate; an ignored one and the record itself are not", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-waiting");
     const waiting = await stored(org);
