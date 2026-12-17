@@ -277,7 +277,6 @@ export async function seedDocuments(email: string): Promise<void> {
       amount: "124.00",
       reviewReason: "supplier_vat_charged",
       source: "mydata_transmitted",
-      reviewReason: "supplier_vat_charged",
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: {
@@ -316,7 +315,6 @@ export async function seedDocuments(email: string): Promise<void> {
       amount: "199.20",
       reviewReason: "base_differs",
       source: "mydata_transmitted",
-      reviewReason: "supplier_vat_charged",
       payload: {
         invoiceHeader: { invoiceType: "14.2" },
         issuer: { name: `Supplier ${tag}`, vatNumber: "123456789" },
