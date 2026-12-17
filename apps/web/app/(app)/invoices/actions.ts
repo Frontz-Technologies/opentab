@@ -633,13 +633,15 @@ export async function deleteInvoice(id: string) {
   // both. The tombstone `recordActivity` call below stays best-effort
   // outside the transaction — it shouldn't gate the user's delete on
   // the audit table being healthy.
-  await db.transaction(async (tx) => {
+  const deleted = await db.transaction(async (tx) => {
     // Lock the invoice, then the source rows linked to it: the order of a link.
-    await tx
-      .select({ id: invoices.id })
+    // The status is checked again under the lock.
+    const [locked] = await tx
+      .select({ status: invoices.status })
       .from(invoices)
       .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
       .for("update");
+    if (locked?.status !== INVOICE_STATUS.DRAFT) return false;
     await markSourceRecordsDeleted(tx, orgId, { invoiceId: id });
     await tx
       .delete(activities)
@@ -652,7 +654,11 @@ export async function deleteInvoice(id: string) {
     await tx
       .delete(invoices)
       .where(and(eq(invoices.id, id), eq(invoices.orgId, session.org.id)));
+    return true;
   });
+  if (!deleted) {
+    return { success: false, error: "Only draft invoices can be deleted" };
+  }
 
   log.info("invoice deleted", { orgId, invoiceId: id });
 

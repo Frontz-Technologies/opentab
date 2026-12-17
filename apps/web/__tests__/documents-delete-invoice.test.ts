@@ -24,9 +24,24 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
+const { beforeLock } = vi.hoisted(() => ({
+  beforeLock: { run: null as null | (() => Promise<void>) },
+}));
+// A hook that runs between the status check and the transaction of a delete.
 vi.mock("@/lib/db", () => ({
   get db() {
-    return dbHolder.current;
+    const real = dbHolder.current;
+    return new Proxy(real, {
+      get: (target, prop, receiver) =>
+        prop === "transaction"
+          ? async (...args: unknown[]) => {
+              await beforeLock.run?.();
+              return (target.transaction as (...a: unknown[]) => unknown)(
+                ...args,
+              );
+            }
+          : Reflect.get(target, prop, receiver),
+    });
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
@@ -90,6 +105,30 @@ describe("deleting an invoice keeps the linked records in step", () => {
       invoiceNumber: "B 1",
     });
     expect(await deleteInvoice(plain.id)).toEqual({ success: true });
+  });
+
+  it("DL-5 an invoice issued after the status check is not deleted", async () => {
+    const orgId = await seedOrg(db(), `del-inv-${++slug}`);
+    getSessionMock.mockResolvedValue(session(orgId));
+    const invoice = await seedInvoice(db(), orgId, {
+      status: INVOICE_STATUS.DRAFT,
+    });
+    const row = await saleRow(db(), orgId, {
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedInvoiceId: invoice.id,
+    });
+    beforeLock.run = async () => {
+      beforeLock.run = null;
+      await db()
+        .update(invoices)
+        .set({ status: INVOICE_STATUS.SENT })
+        .where(eq(invoices.id, invoice.id));
+    };
+    expect((await deleteInvoice(invoice.id)).success).toBe(false);
+    expect(
+      await db().select().from(invoices).where(eq(invoices.id, invoice.id)),
+    ).toHaveLength(1);
+    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
   });
 
   it("DL-3 a deleted invoice's record arriving again is not linked to the deleted id", async () => {

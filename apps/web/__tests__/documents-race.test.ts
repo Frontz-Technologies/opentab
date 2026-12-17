@@ -451,6 +451,28 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     }
   }, 120_000);
 
+  it("RACE-19b: an invoice issued while it is deleted is never deleted after the issue (20 rounds)", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const orgId = await newOrg();
+      const typed = await typedInvoice(orgId, INVOICE_STATUS.DRAFT);
+      vi.mocked(getSession).mockResolvedValue({
+        org: { id: orgId },
+        user: { id: randomUUID() },
+      } as never);
+      const [result] = await Promise.all([
+        deleteInvoice(typed.id),
+        db
+          .update(invoices)
+          .set({ status: INVOICE_STATUS.SENT })
+          .where(eq(invoices.id, typed.id)),
+      ]);
+      const left = await invoicesOf(orgId);
+      // Deleted only if the delete took the lock while it was still a draft.
+      expect(left.length === 0).toBe(result.success);
+      if (left.length > 0) expect(left[0].status).toBe(INVOICE_STATUS.SENT);
+    }
+  }, 120_000);
+
   describe("without the organisation's turn (RACE-6)", () => {
     beforeAll(() => {
       lockOff.on = true;
