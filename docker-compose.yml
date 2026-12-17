@@ -6,6 +6,7 @@ services:
     pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: always
     init: true
+    stop_grace_period: 30s
     ports:
       - "127.0.0.1:${OPENTAB_PORT:-3000}:3000"
     environment:

@@ -8,3 +8,4 @@ export { redactRemote } from "./redact";
 export { scrubText } from "./scrub-text";
 export { SCHEDULER_JOB_IDS } from "./scheduler-ids";
 export { flushRemote } from "./flush";
+export { flushOnShutdown } from "./flush-on-shutdown";

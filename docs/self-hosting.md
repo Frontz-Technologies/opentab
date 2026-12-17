@@ -141,8 +141,9 @@ stack. The OpenTab database restore below does not include GlitchTip's database.
 To also send app log lines to the Logs tab, set `LOG_FORWARD_LEVEL` to `info`,
 `warn` or `error` (default `off`). Only allow-listed fields leave the host, and
 stdout is unchanged. On stop, once running jobs finish, the worker waits up to
-about 2 seconds to send pending lines, and gives up if the sink is down. The web
-app also starts sending on stop, but Next can exit before the lines arrive.
+about 2 seconds to send pending lines, and gives up if the sink is down. The
+web app finishes in-flight requests, then sends pending lines (about 2
+seconds at most), then exits.
 The containers run node directly, so `docker stop` reaches them. The worker gets
 60 seconds to stop before Docker kills it.
 
