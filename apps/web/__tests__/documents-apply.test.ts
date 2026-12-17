@@ -400,6 +400,28 @@ describe("applyReconciled", () => {
     expect(row.matchedExpenseId).toBe(res.id);
   });
 
+  it.each([
+    ["another total", { amount: "130.00" }],
+    ["other VAT", { bookedVat: "10.00" }],
+  ])(
+    "a waiting record with %s is not linked: it stays waiting",
+    async (_n, over) => {
+      const org = await newOrg();
+      const w = await seedWaiting(org, over);
+      const res = await apply(org, await makeDoc(org), {
+        resolve: { kind: "link", target: { type: "source", id: w.id } },
+      });
+      expect(res.kind).toBe("created");
+      expect(await expenseRows(org)).toHaveLength(1);
+      const [row] = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, w.id));
+      expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      expect(row.matchedExpenseId).toBeNull();
+    },
+  );
+
   it("resolve link to a flagged waiting record is changed", async () => {
     const org = await newOrg();
     const w = await seedWaiting(org);

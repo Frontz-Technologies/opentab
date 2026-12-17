@@ -12,7 +12,7 @@ import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { bookedVatAgrees } from "./booked-vat";
 import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
-import { identityOfExpense } from "./identity";
+import { identityOfExpense, identityOfRow } from "./identity";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
@@ -173,14 +173,17 @@ async function insertAndLinkWaiting(
   if (!waiting) return null;
   const id = await doc.insert(tx, key);
   if (typeof id !== "string") return id;
-  // A waiting record that states other VAT than the new expense is not linked
+  // A waiting record with other values or VAT than the new expense is not linked
   // here: it stays waiting, and its own turn links it with the usual VAT fill
   // or raises a card that names the expense.
   const [booked] = await tx
     .select({ taxAmount: expenses.taxAmount })
     .from(expenses)
     .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
-  if (!booked || !bookedVatAgrees(waiting, booked)) return id;
+  const same =
+    valueDifferences(diffIdentities(identityOfRow(waiting), doc.identity))
+      .length === 0;
+  if (!same || !booked || !bookedVatAgrees(waiting, booked)) return id;
   const linked =
     (await claimRow(tx, orgId, waitingId)) &&
     (await linkDocumentToExpense(
