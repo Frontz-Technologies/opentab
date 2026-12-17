@@ -143,7 +143,8 @@ To also send app log lines to the Logs tab, set `LOG_FORWARD_LEVEL` to `info`,
 stdout is unchanged. On stop, once running jobs finish, the worker waits up to
 about 2 seconds to send pending lines, and gives up if the sink is down. The web
 app also starts sending on stop, but Next can exit before the lines arrive.
-The containers run node directly, so `docker stop` reaches them.
+The containers run node directly, so `docker stop` reaches them. The worker gets
+60 seconds to stop before Docker kills it.
 
 ## If you run the previous Compose file
 

@@ -6,6 +6,7 @@ services:
       dockerfile: apps/web/Dockerfile
       target: backup-runner
     restart: unless-stopped
+    init: true
     env_file: .env.backup
     environment:
       BACKUP_MODE: combined

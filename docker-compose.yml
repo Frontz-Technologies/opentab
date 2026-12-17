@@ -74,6 +74,8 @@ services:
     pull_policy: ${OPENTAB_PULL_POLICY:-always}
     restart: always
     init: true
+    # Gives a running job time to finish before the log flush; the default is 10 s.
+    stop_grace_period: 60s
     command:
       ["node", "--conditions=react-server", "--import", "tsx", "./worker.ts"]
     # The image's healthcheck probes the web server, which this service never runs.
