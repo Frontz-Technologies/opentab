@@ -887,6 +887,21 @@ async function pushSchema(pglite: PGlite) {
     `CREATE UNIQUE INDEX "accountant_package_share_token_hash_idx" ON "accountant_package" ("share_token_hash") WHERE "share_token_hash" IS NOT NULL`,
     `CREATE UNIQUE INDEX "accountant_package_building_idx" ON "accountant_package" ("org_id", "period") WHERE "status" = 'building'`,
 
+    `CREATE TABLE IF NOT EXISTS "job_outbox" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      "org_id" uuid NOT NULL REFERENCES "organisation"("id") ON DELETE CASCADE,
+      "queue" text NOT NULL,
+      "payload" jsonb NOT NULL,
+      "attempts" integer NOT NULL DEFAULT 0,
+      "next_attempt_at" timestamptz NOT NULL DEFAULT now(),
+      "last_error" text,
+      "failed_at" timestamptz,
+      "created_at" timestamptz NOT NULL DEFAULT now()
+    )`,
+
+    `CREATE INDEX "job_outbox_due_idx" ON "job_outbox" ("next_attempt_at") WHERE "failed_at" IS NULL`,
+    `CREATE INDEX "job_outbox_org_idx" ON "job_outbox" ("org_id")`,
+
     `CREATE TABLE IF NOT EXISTS "fx_rate_cache" (
       "date" date NOT NULL,
       "from_currency" varchar(3) NOT NULL,

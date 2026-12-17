@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   runAsWorker: vi.fn(),
   scheduleReconcile: vi.fn(),
   reconcileJob: vi.fn(),
+  scheduleDrain: vi.fn(),
+  drainJob: vi.fn(),
   order: [] as string[],
   sweep: vi.fn(),
   reconcile: vi.fn(),
@@ -60,6 +62,10 @@ vi.mock("../../lib/jobs/queues", () => ({
   limitDocumentFetchConcurrency: h.limitFetch,
   runAsWorker: h.runAsWorker,
   scheduleMydataReconcile: h.scheduleReconcile,
+  scheduleOutboxDrain: h.scheduleDrain,
+}));
+vi.mock("../../lib/jobs/processors/outbox-drain", () => ({
+  processOutboxDrain: h.drainJob,
 }));
 vi.mock("../../lib/jobs/processors/mydata-reconcile", () => ({
   processMydataReconcile: h.reconcileJob,
@@ -129,6 +135,8 @@ beforeEach(() => {
   });
   h.scheduleReconcile.mockReset().mockResolvedValue(undefined);
   h.reconcileJob.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
+  h.scheduleDrain.mockReset().mockResolvedValue(undefined);
+  h.drainJob.mockReset().mockResolvedValue({ sent: 0, failed: 0, dead: 0 });
   h.tick.mockReset().mockImplementation(async () => {
     h.order.push("tick");
   });
@@ -177,6 +185,15 @@ describe("worker wiring for waiting on Redis", () => {
     expect(w).toBeDefined();
     await w!.handler({ data: {} });
     expect(h.reconcileJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers the outbox drain and runs it in a worker", async () => {
+    await boot();
+    expect(h.scheduleDrain).toHaveBeenCalledTimes(1);
+    const w = h.workers.find((x) => x.name === "outbox-drain");
+    expect(w).toBeDefined();
+    await w!.handler({ data: {} });
+    expect(h.drainJob).toHaveBeenCalledTimes(1);
   });
 
   it("starts no reconcile in the backup-only worker", async () => {
