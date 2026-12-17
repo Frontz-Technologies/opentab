@@ -627,6 +627,31 @@ describe("applyReconciled", () => {
       expect(await expenseRows(org)).toHaveLength(1);
     });
 
+    it("replays a double resolve new of one stored row under its own key", async () => {
+      const org = await newOrg();
+      const a = await seedWaiting(org, {
+        sourceUid: "UID-X",
+        externalRef: "M-A",
+      });
+      const o: Partial<ApplyOptions> = {
+        idempotencyKey: draftKeyFor(a, { own: true }),
+        resolve: { kind: "new" },
+      };
+      const first = await apply(org, await docFor(org, a), o);
+      const second = await apply(org, await docFor(org, a), o);
+
+      expect(first.kind).toBe("created");
+      expect(second).toMatchObject({
+        kind: "created",
+        id: first.id,
+        replayed: true,
+      });
+      expect(await expenseRows(org)).toHaveLength(1);
+      const stored = await rowOf(a.id);
+      expect(stored.matchedExpenseId).toBe(first.id);
+      expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    });
+
     it("still replays a retry of the row that booked the expense", async () => {
       const org = await newOrg();
       const a = await seedWaiting(org, {

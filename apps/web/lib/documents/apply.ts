@@ -166,9 +166,7 @@ async function findReplay(
   identity: DocumentIdentity,
   resolve: ApplyOptions["resolve"],
 ): Promise<string | null> {
-  // A link to an expense is a person's choice to attach, not a retry; a new
-  // one is written under its own key.
-  if (resolve?.kind === "new") return null;
+  // A link to an expense is a person's choice to attach, not a retry.
   if (resolve?.kind === "link" && resolve.target.type === "expense") {
     return null;
   }
@@ -300,9 +298,10 @@ async function applyLocked(
  * turn (`withOrgLock`), then, in order:
  * 1. an expense already made under `idempotencyKey` is returned as `created`
  *    with `replayed`, and nothing else happens, when this document is already
- *    linked to it (or has no stored record). Not for a `resolve` of `new` or a
- *    link to an expense, nor for a UID sibling that shares the key: it goes on
- *    to the decision, which links it or reviews it;
+ *    linked to it (or has no stored record). Not for a link to an expense, nor
+ *    for a UID sibling that shares the key: it goes on to the decision, which
+ *    links it or reviews it. A doc without `rowId` must pass a key unique to
+ *    that document, because its replay is by key alone;
  * 2. with `expect`, or without `resolve`, the decision is made again; when it
  *    is not the same as `expect` (`sameDecision`) nothing is written and the
  *    result is `changed`;
