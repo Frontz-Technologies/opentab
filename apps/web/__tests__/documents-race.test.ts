@@ -393,7 +393,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     });
   const creditsOf = (orgId: string) =>
     db.select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
-  async function typedCredit(orgId: string) {
+  async function typedCredit(
+    orgId: string,
+    status: number = CREDIT_NOTE_STATUS.SENT,
+  ) {
     const [contact] = await db
       .insert(contacts)
       .values({ orgId, displayName: "Race client" })
@@ -403,7 +406,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       .values({
         orgId,
         contactId: contact.id,
-        status: CREDIT_NOTE_STATUS.SENT,
+        status,
         creditNoteNumber: "A 0040",
         issueDate: new Date().getUTCFullYear() + "-03-10",
         contactName: "Race client",
@@ -546,9 +549,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   }, 120_000);
 
   it("RACE-18: a link next to the delete of a credit note leaves no linked record without a credit note (20 rounds)", async () => {
+    let deletedRounds = 0;
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
-      const typed = await typedCredit(orgId);
+      const typed = await typedCredit(orgId, CREDIT_NOTE_STATUS.DRAFT);
       const t0 = Date.now();
       const settled = await Promise.allSettled([
         ingestCredit(orgId, credit(`UID-${randomUUID()}`)),
@@ -557,11 +561,14 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       expect(Date.now() - t0).toBeLessThan(10_000);
       expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
       const left = await creditsOf(orgId);
+      if (!left.some((c) => c.id === typed.id)) deletedRounds += 1;
       for (const row of await rowsOf(orgId)) {
         if (row.status !== INBOUND_DOCUMENT_STATUS.MATCHED) continue;
         expect(left.some((c) => c.id === row.matchedCreditNoteId)).toBe(true);
       }
     }
+    // The delete must win in some rounds, or the lock order is never tried.
+    expect(deletedRounds).toBeGreaterThan(0);
   }, 120_000);
 
   it("RACE-19b: an invoice issued while it is deleted is never deleted after the issue (20 rounds)", async () => {
