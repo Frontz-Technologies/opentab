@@ -565,7 +565,12 @@ export async function deleteCreditNote(id: string) {
   }
 
   // Tombstone activity outside the delete transaction, best-effort.
-  await deleteCreditNoteRow(orgId, id);
+  if (!(await deleteCreditNoteRow(orgId, id))) {
+    return {
+      success: false,
+      error: "Only draft credit notes can be deleted",
+    };
+  }
 
   await recordActivity({
     orgId,
