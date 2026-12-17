@@ -197,6 +197,7 @@ describe("get_accountant_checklist", () => {
         supplierInvoiceNumber: number,
       });
       await db.insert(inboundDocuments).values({
+        direction: "purchase",
         orgId: ORG_A,
         countryCode: "GR",
         kind: "invoice",
@@ -220,6 +221,7 @@ describe("get_accountant_checklist", () => {
 
   it("lists unmatched tax-office records and never says all is complete while one is left", async () => {
     await db.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId: ORG_A,
       countryCode: "GR",
       kind: "invoice",

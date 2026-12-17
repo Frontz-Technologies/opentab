@@ -117,6 +117,7 @@ describe("documents — cross-org isolation", () => {
     const [docB] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: orgBId,
         countryCode: "GR",
         kind: "invoice",

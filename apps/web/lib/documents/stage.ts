@@ -5,6 +5,7 @@ import {
   expenseAttachments,
   expenses,
   inboundDocuments,
+  INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_SOURCE,
   invoiceAttachments,
   invoices,
@@ -99,6 +100,7 @@ export async function stageSourceFile(
         countryCode: org.countryCode ?? "GR",
         kind: SOURCE_RECORD_KIND.INVOICE,
         source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+        direction: INBOUND_DOCUMENT_DIRECTION.PURCHASE,
         externalRef: file.externalRef,
         rawPayloadJson: {
           mail: { date: file.mailDate },

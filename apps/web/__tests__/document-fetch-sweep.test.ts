@@ -73,6 +73,7 @@ describe("runDocumentFetchSweep", () => {
     const [row] = await db()
       .insert(inboundDocuments)
       .values({
+        direction: "purchase" as const,
         orgId,
         countryCode: "GR",
         kind: "invoice",
@@ -300,6 +301,7 @@ describe("runDocumentFetchSweep", () => {
         .insert(inboundDocuments)
         .values(
           Array.from({ length: 130 }, (_, i) => ({
+            direction: "purchase" as const,
             orgId: orgA,
             countryCode: "GR",
             kind: "invoice",

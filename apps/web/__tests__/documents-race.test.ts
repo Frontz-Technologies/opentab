@@ -49,6 +49,7 @@ const record = (overrides: Record<string, unknown> = {}) => {
   n += 1;
   return {
     source: "mydata_received",
+    direction: "purchase" as const,
     externalRef: `RACE-${randomUUID()}-${n}`,
     kind: "invoice",
     counterpartyTaxId: "EL123456789",

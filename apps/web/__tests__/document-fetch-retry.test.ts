@@ -48,6 +48,7 @@ describe("retry and status of a PDF fetch", () => {
     const [doc] = await db()
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

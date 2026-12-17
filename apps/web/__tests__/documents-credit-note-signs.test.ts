@@ -53,6 +53,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
         countryCode: "GR",
         kind,
         source: "mydata_received",
+        direction: "purchase",
         externalRef: `SIGN-${n}`,
         amount,
         currency: "EUR",

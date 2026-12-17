@@ -71,6 +71,7 @@ describe("a record that states the VAT", () => {
       countryCode: "GR",
       kind: "invoice",
       source,
+      direction: "purchase",
       externalRef: `VS-${counter}`,
       amount: "100.00",
       currency: "EUR",

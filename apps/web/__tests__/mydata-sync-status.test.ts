@@ -166,6 +166,7 @@ describe("getSyncStatus", () => {
     });
     await state(orgA, "mydata:transmitted"); // exists, nothing run yet
     await db().insert(inboundDocuments).values({
+      direction: "purchase",
       orgId: orgA,
       countryCode: "GR",
       kind: "invoice",
@@ -199,6 +200,7 @@ describe("getSyncStatus", () => {
       lastCountsJson: { created: 99 },
     });
     await db().insert(inboundDocuments).values({
+      direction: "purchase",
       orgId: orgB,
       countryCode: "GR",
       kind: "invoice",

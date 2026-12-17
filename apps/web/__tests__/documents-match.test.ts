@@ -107,6 +107,7 @@ describe("findCanonicalMatch", () => {
     const [row] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId: org,
         countryCode: "GR",
         kind: "invoice",
@@ -666,6 +667,7 @@ describe("ingestSourceRecord linking", () => {
 
     const outcome = await ingestSourceRecord(orgId, {
       source: "mydata_received",
+      direction: "purchase",
       externalRef: "MARK-LINK-1",
       kind: "invoice",
       counterpartyTaxId: "EL123456789",
@@ -699,6 +701,7 @@ describe("ingestSourceRecord linking", () => {
 
     const outcome = await ingestSourceRecord(orgId, {
       source: "mydata_received",
+      direction: "purchase",
       externalRef: "MARK-DUP-1",
       kind: "invoice",
       counterpartyTaxId: "987654321",

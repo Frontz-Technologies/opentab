@@ -116,6 +116,7 @@ describe("search_documents", () => {
     // from dated rows into this block and move inside it.
     await db.insert(inboundDocuments).values(
       ["Undated one", "Undated two", "Undated three"].map((n, i) => ({
+        direction: "purchase" as const,
         orgId: ORG_A,
         countryCode: "GR",
         kind: "invoice",

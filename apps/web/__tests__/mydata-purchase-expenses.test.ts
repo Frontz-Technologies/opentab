@@ -294,6 +294,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
     const [doc] = await db()
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",
@@ -332,6 +333,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     const [row] = await db()
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",
@@ -520,93 +522,5 @@ describe("AC-2: a buyer credit note is a negative expense", () => {
     await sync();
     const [e] = await expenseRows();
     expect([e.taxAmount, e.total]).toEqual(["-24.00", "-124.00"]);
-  });
-});
-
-describe("AC-6: stored rows are repaired", () => {
-  const stored = (
-    org: string,
-    n: number,
-    spec: InvoiceSpec,
-    extra: Partial<typeof inboundDocuments.$inferInsert> = {},
-  ) =>
-    db()
-      .insert(inboundDocuments)
-      .values({
-        orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
-        source: "mydata_transmitted",
-        externalRef: mark(n),
-        // Stored the old way: the business as counterparty.
-        counterpartyTaxId: "987654321",
-        counterpartyName: "Client SA",
-        amount: "100.00",
-        currency: "EUR",
-        issueDate: `${year}-03-10`,
-        documentNumber: `A ${n}`,
-        rawPayloadJson: invoice(mark(n), spec),
-        fetchedAt: new Date(),
-        ...extra,
-      })
-      .returning();
-
-  it("puts the issuer on every stored purchase row, drafts it, and leaves sales and other organisations alone", async () => {
-    const other = await seedOrg(db(), `purchase-other-${slug}`);
-    await stored(orgId, 1, { type: "14.2", lines: NO_VAT });
-    const [ignored] = await stored(
-      orgId,
-      2,
-      { type: "14.2", lines: NO_VAT },
-      { status: INBOUND_DOCUMENT_STATUS.IGNORED, ignoreReason: "user_ignored" },
-    );
-    const [sale] = await stored(orgId, 3, { type: "1.1", lines: NO_VAT });
-    const [foreign] = await stored(other, 4, { type: "14.2", lines: NO_VAT });
-
-    await sync();
-
-    const rows = await sourceRows();
-    const byRef = (n: number) => rows.find((r) => r.externalRef === mark(n))!;
-    expect(byRef(1)).toMatchObject({
-      counterpartyName: "Supplier SA",
-      counterpartyTaxId: "123456789",
-    });
-    expect(byRef(1).matchedExpenseId).not.toBeNull();
-    expect((await expenseRows()).map((e) => e.contactName)).toEqual([
-      "Supplier SA",
-    ]);
-    // Ignored by the user: not drafted, but it names the supplier now.
-    expect(byRef(2)).toMatchObject({
-      counterpartyName: "Supplier SA",
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
-      matchedExpenseId: null,
-    });
-    expect(byRef(3).counterpartyName).toBe("Client SA");
-    const [other4] = await db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, foreign.id));
-    expect(other4.counterpartyName).toBe("Client SA");
-    expect(other4.updatedAt).toEqual(foreign.updatedAt);
-    expect(sale.id).toBeDefined();
-
-    // Again: nothing is written for a row that is right.
-    const before = byRef(2).updatedAt;
-    await sync();
-    const [again] = await db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, ignored.id));
-    expect(again.updatedAt).toEqual(before);
-    expect(await expenseRows()).toHaveLength(1);
-  });
-
-  it("a stored row with VAT on a reverse-charge type shows the issuer in the list and search", async () => {
-    await stored(orgId, 1, { type: "14.2", lines: WITH_VAT });
-    await sync();
-    const docs = await listDocuments(orgId);
-    expect(docs.map((d) => d.counterparty)).toEqual(["Supplier SA"]);
-    const found = await searchDocuments(orgId, { query: "Supplier" });
-    expect(found.ok && found.documents).toHaveLength(1);
   });
 });

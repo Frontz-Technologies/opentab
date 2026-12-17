@@ -27,6 +27,7 @@ describe("inbound_document number columns", () => {
     const [inserted] = await db
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",
@@ -53,6 +54,7 @@ describe("inbound_document number columns", () => {
 
   it("looks up by org, tax id and normalized number", async () => {
     await db.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId,
       countryCode: "GR",
       kind: "invoice",

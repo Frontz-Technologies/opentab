@@ -224,6 +224,7 @@ describe("updateExpense on an expense without line items", () => {
   it("an expense linked to a received document keeps its total", async () => {
     const e = await importedExpense();
     await dbHolder.current.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId,
       countryCode: "GR",
       kind: "invoice",

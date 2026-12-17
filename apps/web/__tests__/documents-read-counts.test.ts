@@ -50,6 +50,7 @@ describe("documents: mailbox read counts", () => {
   ) {
     n += 1;
     await dbHolder.current.insert(inboundDocuments).values({
+      direction: "purchase",
       orgId: forOrg,
       countryCode: "GR",
       kind: "invoice",
@@ -107,6 +108,7 @@ describe("documents: mailbox read counts", () => {
     const [flagged] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
+        direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",

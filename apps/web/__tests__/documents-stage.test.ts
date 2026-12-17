@@ -240,6 +240,7 @@ describe("stage and complete a mailbox file", () => {
       issueDate: "2026-03-10",
       rawPayloadJson: { mail: { date: "2026-03-09" }, read: { state: "done" } },
     });
+    expect(row?.bareNumber).toBe("Z-9");
     expect(await completeSourceRecord(orgA, id, unique)).toEqual({
       kind: "duplicate",
       inboundDocumentId: id,
