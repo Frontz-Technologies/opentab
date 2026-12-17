@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import {
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -45,7 +46,7 @@ class FlagGoneError extends Error {}
  */
 export async function bookCreditNoteNotDuplicate(
   orgId: string,
-  flag: { id: string; inboundDocumentId: string },
+  flag: { id: string; inboundDocumentId: string; expenseId: string | null },
   build: FlagBuild,
 ): Promise<ResolveFlagResult> {
   return withOrgLock(orgId, async (): Promise<ResolveFlagResult> => {
@@ -67,14 +68,21 @@ export async function bookCreditNoteNotDuplicate(
     ) {
       return { kind: "not_found" };
     }
-    // A sibling of the same UID may already hold these values: link to it.
-    // 3d moves this to `settleByMatch`.
+    // A sibling of the same UID or MARK may already hold these values: link to
+    // it. Never to the expense the person just rejected. 3d moves this to
+    // `settleByMatch`.
     const match = canonicalFromDecision(
       await reconcileDocument(orgId, identityOfRow(row), {
         includeWaiting: false,
       }),
     );
-    if (match.kind === "linked" && match.target.type === "expense") {
+    if (
+      match.kind === "linked" &&
+      match.target.type === "expense" &&
+      (match.method === INBOUND_DOCUMENT_LINK_METHOD.UID ||
+        match.method === INBOUND_DOCUMENT_LINK_METHOD.MARK) &&
+      match.target.id !== flag.expenseId
+    ) {
       const target = match.target.id;
       try {
         await db.transaction(async (tx) => {

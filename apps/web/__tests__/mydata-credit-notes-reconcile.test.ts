@@ -302,6 +302,44 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     for (const row of sources) expect(row.matchedExpenseId).toBe(rows[0].id);
   });
 
+  it('"Not a duplicate" never links back to the expense the person rejected, even once its values agree', async () => {
+    const typed = await typedCredit({
+      total: "-900.00",
+      subtotal: "-900.00",
+      taxAmount: "0.00",
+    });
+    next(credit(2));
+    await sync();
+    const [flag] = await flagRows();
+    await db()
+      .update(expenses)
+      .set({ total: "-1000.00", subtotal: "-806.45", taxAmount: "-193.55" })
+      .where(eq(expenses.id, typed.id));
+    const [typedBefore] = await expenseRows();
+
+    const { resolveFlag } = await import("@/lib/documents");
+    const { buildReceivedFromRow } = await import(`${base}/received-builder`);
+    const result = await resolveFlag(
+      orgId,
+      flag.id,
+      "not_duplicate",
+      undefined,
+      undefined,
+      buildReceivedFromRow,
+    );
+
+    expect(result.kind).toBe("created");
+    if (result.kind !== "created") return;
+    expect(result.expenseId).not.toBe(typed.id);
+    const all = await expenseRows();
+    expect(all).toHaveLength(2);
+    expect(all.find((e) => e.id === typed.id)).toEqual(typedBefore);
+    const [row] = await sourceRows();
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(row.matchedExpenseId).toBe(result.expenseId);
+    expect((await flagRows())[0].status).toBe("resolved");
+  });
+
   describe('"Not a duplicate" on a credit note flag', () => {
     /** Same-number negative expense of another amount: the sync raises the flag. */
     async function flaggedCredit() {
