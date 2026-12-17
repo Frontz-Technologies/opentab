@@ -1,35 +1,22 @@
 // Turns one stored received myDATA document into an expense: one item per VAT
 // group with AADE's own VAT amount, the supplier as a contact, and the link to
-// the source row. `prepareReceived` reads and computes without writing;
-// `buildReceivedExpense` inserts and links in one transaction. The expense is
-// keyed by the record's UID (`draftKeyFor`), so a second MARK of one document,
-// or a second run, links the expense that exists and never makes another.
+// the source row. `prepareReceived` reads and computes without writing; the
+// documents engine inserts and links it.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
   contacts,
-  EXPENSE_SOURCE,
-  INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
-  draftKeyFor,
-  isDraftFor,
-  sameMoney,
-  linkDocumentToExpense,
-  lockInboundRow,
   raiseAmountMismatch,
   type DraftPlan,
-  type FlagBuild,
   type NotDraftableReason,
 } from "@/lib/documents";
 import {
-  insertDraftExpense,
-  lockExpense,
   matchSupplier,
   negatePreparedExpense,
   prepareDraftExpense,
@@ -48,8 +35,6 @@ export class BuildError extends Error {
     this.name = "BuildError";
   }
 }
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -230,117 +215,6 @@ export async function prepareReceived(
       : undefined,
   };
 }
-
-/**
- * Creates the expense for a received document and links the source row to it.
- * The caller has already decided that this record may be drafted (a supported
- * currency with a rate, no open flag). If another record of the same UID
- * booked the expense, it is linked instead (`replayed: true`). When its total,
- * currency or VAT differs, it flags the row and links nothing. A row no longer
- * unmatched throws `link_failed`.
- * `onBooked` runs in the booking's own transaction, after the link (a new
- * expense or a replay); when it throws, nothing is booked. `own` books under
- * the record's own key, so a UID sibling's expense is never replayed: a
- * person has said this is no duplicate.
- */
-export async function buildReceivedExpense(
-  orgId: string,
-  row: InboundDocument,
-  invoice: ParsedInvoice,
-  onBooked?: (tx: Tx) => Promise<void>,
-  opts: { own?: boolean } = {},
-): Promise<{ expenseId: string; replayed?: boolean } | { flagIds: string[] }> {
-  // The gate flags a record with a review reason before anything is built.
-  const plan = await prepareReceived(orgId, row, invoice);
-  if (!plan) throw new BuildError("needs_review");
-  return db.transaction(async (tx) => {
-    // The source row first, then the number: the order of `claimRow` ("Create
-    // expense"), so the two paths on one row queue on the row, not each other.
-    if (!(await lockInboundRow(tx, orgId, row.id))) {
-      throw new BuildError("link_failed");
-    }
-    const { expense, created } = await insertDraftExpense(
-      tx,
-      orgId,
-      plan.prepared,
-      {
-        source: EXPENSE_SOURCE.MYDATA,
-        importIdempotencyKey: draftKeyFor(row, { own: opts.own }),
-      },
-    );
-    // The key was taken: another record of one UID booked this expense. It
-    // is the same document only when its total, currency and VAT agree (read
-    // under the expense lock); else a person decides.
-    if (!created) {
-      const booked = await lockExpense(tx, orgId, expense.id);
-      if (!booked) throw new BuildError("link_failed");
-      const { total, taxAmount } = plan.prepared.totals;
-      const agrees =
-        isDraftFor(booked, {
-          amount: total,
-          currency: plan.prepared.currencyCode,
-        }) && sameMoney(booked.taxAmount, taxAmount);
-      if (!agrees) {
-        // Flag only a row that is still unmatched; one a person ignored or
-        // another path linked meanwhile fails with `link_failed`.
-        if (
-          !(await lockInboundRow(tx, orgId, row.id, {
-            status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-          }))
-        ) {
-          throw new BuildError("link_failed");
-        }
-        const flag = await raiseAmountMismatch(tx, orgId, {
-          expenseId: expense.id,
-          inboundDocumentId: row.id,
-          documentAmount: row.amount ?? invoice.invoiceSummary.totalGrossValue,
-          canonicalAmount: booked.total,
-          documentVat: row.bookedVat,
-          canonicalVat: booked.taxAmount,
-        });
-        return { flagIds: [flag.id] };
-      }
-    }
-    const linked = await linkDocumentToExpense(
-      tx,
-      orgId,
-      row,
-      expense.id,
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
-    );
-    if (!linked) throw new BuildError("link_failed");
-    if (created) await plan.afterInsert?.(tx, expense);
-    await onBooked?.(tx);
-    return created
-      ? { expenseId: expense.id }
-      : { expenseId: expense.id, replayed: true };
-  });
-}
-
-/**
- * Books a stored received record from its own payload (a flag settled by a
- * person). A payload that cannot be read or lines that do not add up come
- * back `refused` with the reason the person sees; nothing is booked.
- */
-export const buildReceivedFromRow: FlagBuild = async (row, onBooked) => {
-  try {
-    return await buildReceivedExpense(
-      row.orgId,
-      row,
-      payloadAsInvoice(row.rawPayloadJson),
-      onBooked,
-      { own: true },
-    );
-  } catch (err) {
-    if (err instanceof BuildError && err.code === "totals_mismatch") {
-      return { refused: "credit_totals" };
-    }
-    if (err instanceof BuildError && err.code === "bad_payload") {
-      return { refused: "incomplete" };
-    }
-    throw err;
-  }
-};
 
 /**
  * Plans a stored received record from its own payload (a flag settled by a
