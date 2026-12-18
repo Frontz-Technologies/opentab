@@ -3,15 +3,19 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  documentFlags,
   expenses,
   inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
-const { dbHolder } = vi.hoisted(() => ({
+const { dbHolder, cardHolder } = vi.hoisted(() => ({
+  cardHolder: { fail: false },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -27,12 +31,24 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
+vi.mock("@/lib/documents/suggest", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/documents/suggest")>();
+  return {
+    ...actual,
+    raiseSuggestion: (...args: Parameters<typeof actual.raiseSuggestion>) => {
+      if (cardHolder.fail) throw new Error("The card was not raised");
+      return actual.raiseSuggestion(...args);
+    },
+  };
+});
 vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
 import { applyChecked, releaseSourceRecords, type Tx } from "@/lib/documents";
+import { raiseSuggestion } from "@/lib/documents/suggest";
 import { typedDoc, typedIdentity } from "@/app/(app)/expenses/typed-expense";
 import { prepareDraftExpense } from "@/lib/expenses";
 
@@ -275,6 +291,105 @@ describe("applyChecked", () => {
     const identity = typedIdentity(negative, "GR");
     expect(identity.docType).toBe("credit_note");
     expect(identity.amount).toBe("12.00");
+  });
+
+  describe("a typed document that may be one the user has (suggestion card)", () => {
+    const flagsOf = (org: string) =>
+      db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
+
+    /** The older expense has no number: same supplier, 124.00, the same day. */
+    const withOlder = async (org: string) =>
+      seedExpense(db(), org, { supplierInvoiceNumber: null });
+
+    it("SC-1 saves it and raises the card in the same write", async () => {
+      const org = await newOrg();
+      const older = await withOlder(org);
+      const prepared = await typed(org, { number: "" });
+      const result = await check(org, randomUUID(), false, prepared);
+      expect(result.kind).toBe("saved");
+      if (result.kind !== "saved") return;
+      const [saved] = await db()
+        .select()
+        .from(expenses)
+        .where(eq(expenses.id, result.id));
+      const [flag] = await flagsOf(org);
+      expect(await flagsOf(org)).toHaveLength(1);
+      expect(flag).toMatchObject({
+        kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+        status: DOCUMENT_FLAG_STATUS.OPEN,
+        expenseId: result.id,
+        relatedExpenseId: older.id,
+        inboundDocumentId: null,
+      });
+      expect(flag.detailJson).toMatchObject({
+        reason: "suggested",
+        documentAmount: "124.00",
+        draftUpdatedAt: saved.updatedAt.toISOString(),
+      });
+    });
+
+    it("SC-1 rolls the expense back when the card fails", async () => {
+      const org = await newOrg();
+      await withOlder(org);
+      const prepared = await typed(org, { number: "" });
+      cardHolder.fail = true;
+      try {
+        await expect(check(org, randomUUID(), false, prepared)).rejects.toThrow(
+          "The card was not raised",
+        );
+      } finally {
+        cardHolder.fail = false;
+      }
+      expect(await expensesOf(org)).toHaveLength(1);
+      expect(await flagsOf(org)).toHaveLength(0);
+    });
+
+    it("SC-2 a replayed attempt raises no second card", async () => {
+      const org = await newOrg();
+      await withOlder(org);
+      const id = randomUUID();
+      const prepared = await typed(org, { number: "" });
+      await check(org, id, false, prepared);
+      const again = await check(org, id, false, prepared);
+      expect(again).toMatchObject({ kind: "saved", replayed: true });
+      expect(await expensesOf(org)).toHaveLength(2);
+      expect(await flagsOf(org)).toHaveLength(1);
+    });
+
+    it("SC-3 saves with no card when the older expense is gone at the raise", async () => {
+      const org = await newOrg();
+      const result = await check(org, randomUUID());
+      if (result.kind !== "saved") throw new Error("not saved");
+      await db().transaction((tx) =>
+        raiseSuggestion(
+          tx as unknown as Tx,
+          org,
+          { rowId: null, amount: "124.00" },
+          result.id,
+          randomUUID(),
+        ),
+      );
+      expect(await expensesOf(org)).toHaveLength(1);
+      expect(await flagsOf(org)).toHaveLength(0);
+    });
+
+    it("saves it apart with no card when the person said so", async () => {
+      const org = await newOrg();
+      await withOlder(org);
+      const prepared = await typed(org, { number: "" });
+      const result = await check(org, randomUUID(), true, prepared);
+      expect(result.kind).toBe("saved");
+      expect(await flagsOf(org)).toHaveLength(0);
+    });
+
+    it("raises no card when the older expense has another amount", async () => {
+      const org = await newOrg();
+      await withOlder(org);
+      const prepared = await typed(org, { number: "", unitPrice: "50.00" });
+      const result = await check(org, randomUUID(), false, prepared);
+      expect(result.kind).toBe("saved");
+      expect(await flagsOf(org)).toHaveLength(0);
+    });
   });
 
   describe("releaseSourceRecords", () => {

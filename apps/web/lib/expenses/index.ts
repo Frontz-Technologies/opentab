@@ -38,6 +38,8 @@ export type { ExpenseTx } from "./lock-expense";
 export {
   addFileToExpense,
   attachStoredFile,
+  deleteUnusedFiles,
+  moveFilesToExpense,
   removeFileFromExpense,
 } from "./expense-files";
 export type { AddFileResult } from "./expense-files";

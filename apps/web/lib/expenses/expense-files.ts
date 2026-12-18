@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "crypto";
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   expenseAttachments,
   expenses,
@@ -293,14 +293,68 @@ export async function removeFileFromExpense(
   });
   if (!removed) return false;
 
-  const path = removed.filePath;
-  const inSources = path.startsWith(`${orgId}/sources/`);
-  if (
-    !inSources &&
-    isOrgStorageKey(orgId, path) &&
-    !(await pathStillUsed(orgId, path))
-  ) {
-    await deleteBestEffort(path);
-  }
+  await deleteUnusedFiles(orgId, [removed.filePath]);
   return true;
+}
+
+/**
+ * After a commit that dropped file rows: deletes the stored bytes of each
+ * path no other row holds, never under `sources/` (received documents keep
+ * their file).
+ */
+export async function deleteUnusedFiles(orgId: string, paths: string[]) {
+  for (const path of paths) {
+    const inSources = path.startsWith(`${orgId}/sources/`);
+    if (
+      !inSources &&
+      isOrgStorageKey(orgId, path) &&
+      !(await pathStillUsed(orgId, path))
+    ) {
+      await deleteBestEffort(path);
+    }
+  }
+}
+
+/**
+ * Moves the files of one expense to another in the caller's transaction, both
+ * expenses already locked. A file whose bytes the target holds, or that would
+ * pass the cap, stays behind; the paths of those are returned for
+ * `deleteUnusedFiles` once the caller has deleted the expense.
+ */
+export async function moveFilesToExpense(
+  tx: FileTx,
+  fromId: string,
+  toId: string,
+): Promise<string[]> {
+  const mine = await tx
+    .select({
+      id: expenseAttachments.id,
+      path: expenseAttachments.filePath,
+      hash: expenseAttachments.fileHash,
+    })
+    .from(expenseAttachments)
+    .where(eq(expenseAttachments.expenseId, fromId))
+    .orderBy(asc(expenseAttachments.uploadedAt), asc(expenseAttachments.id));
+  const held = await tx
+    .select({ hash: expenseAttachments.fileHash })
+    .from(expenseAttachments)
+    .where(eq(expenseAttachments.expenseId, toId));
+  const hashes = new Set(held.map((h) => h.hash));
+  const move: string[] = [];
+  const left: string[] = [];
+  for (const file of mine) {
+    if (hashes.has(file.hash) || hashes.size >= MAX_EXPENSE_FILES) {
+      left.push(file.path);
+      continue;
+    }
+    hashes.add(file.hash);
+    move.push(file.id);
+  }
+  if (move.length > 0) {
+    await tx
+      .update(expenseAttachments)
+      .set({ expenseId: toId })
+      .where(inArray(expenseAttachments.id, move));
+  }
+  return left;
 }

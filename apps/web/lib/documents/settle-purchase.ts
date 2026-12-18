@@ -123,7 +123,7 @@ export async function writeRow(
               await raiseSuggestion(
                 inTx,
                 orgId,
-                row,
+                { rowId: row.id, amount: row.amount ?? "0" },
                 expense.id,
                 suggestion.expenseId,
               );

@@ -53,6 +53,7 @@ vi.mock("@/lib/fx", () => ({
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import {
+  applyChecked,
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
@@ -60,7 +61,8 @@ import {
 } from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 import { createFlag } from "@/lib/documents/create-flag";
-import { lockExpense } from "@/lib/expenses";
+import { lockExpense, prepareDraftExpense } from "@/lib/expenses";
+import { typedDoc } from "@/app/(app)/expenses/typed-expense";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -825,7 +827,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       orgId,
       record({
         documentNumber: null,
-        amount: "90.00",
+        amount: "124.00",
         issueDate: "2026-03-10",
         ...over,
       }),
@@ -921,7 +923,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             orgId,
             record({
               documentNumber: null,
-              amount: "90.00",
+              amount: "124.00",
               issueDate: "2026-03-10",
             }),
           ),
@@ -945,7 +947,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           orgId,
           record({
             documentNumber: null,
-            amount: "80.00",
+            amount: "124.00",
             issueDate: "2026-03-04",
           }),
         );
@@ -967,6 +969,96 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         );
         expect(await expensesOf(orgId)).toHaveLength(1);
         expect(first.relatedExpenseId).toBeTruthy();
+      }
+    }, 120_000);
+
+    /** An older expense (A-77) and a typed one with no number: the typed expense and its card. */
+    async function typedSuggestion(orgId: string) {
+      await ingestSourceRecord(
+        orgId,
+        record({ documentNumber: "A-77", issueDate: "2026-03-07" }),
+      );
+      const prepared = await prepareDraftExpense(orgId, {
+        categoryId: "",
+        expenseDate: "2026-03-10",
+        currencyCode: "EUR",
+        usesInclusiveTax: false,
+        supplierInvoiceNumber: "",
+        contactName: "Supplier SA",
+        contactVatNumber: "123456789",
+        paymentDate: "",
+        description: "",
+        notes: "",
+        items: [
+          {
+            sortOrder: 0,
+            name: "Item",
+            description: "",
+            quantity: "1",
+            unitPrice: "100.00",
+            taxRate: "24.00",
+          },
+        ],
+      });
+      const saved = await applyChecked(orgId, typedDoc(orgId, prepared, "GR"), {
+        idempotencyKey: `form:${randomUUID()}`,
+        separate: false,
+      });
+      expect(saved.kind).toBe("saved");
+      const [flag] = await db
+        .select()
+        .from(documentFlags)
+        .where(
+          and(
+            eq(documentFlags.orgId, orgId),
+            eq(documentFlags.kind, "suggested_match"),
+          ),
+        );
+      expect(flag.inboundDocumentId).toBeNull();
+      return flag;
+    }
+
+    it("RACE-36: two Same document on one typed card: one resolved, one not_found, one expense left (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const flag = await typedSuggestion(orgId);
+        const results = await Promise.all([
+          resolveFlag(orgId, flag.id, "same_document"),
+          resolveFlag(orgId, flag.id, "same_document"),
+        ]);
+        expect(results.map((r) => r.kind).sort()).toEqual([
+          "not_found",
+          "resolved",
+        ]);
+        expect(await expensesOf(orgId)).toHaveLength(1);
+      }
+    }, 120_000);
+
+    it("RACE-37: Same document next to a save of the typed expense: refused as edited, or the save finds it gone (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const flag = await typedSuggestion(orgId);
+        const [saved, resolved] = await Promise.all([
+          underLock(orgId, flag.expenseId!, async (tx) => {
+            await tx
+              .update(expenses)
+              .set({ updatedAt: new Date(Date.now() + 60_000) })
+              .where(eq(expenses.id, flag.expenseId!));
+          }),
+          resolveFlag(orgId, flag.id, "same_document"),
+        ]);
+        const left = await expensesOf(orgId);
+        if (resolved.kind === "resolved") {
+          expect(saved).toBe("gone");
+          expect(left).toHaveLength(1);
+        } else {
+          expect(resolved).toEqual({
+            kind: "unsupported",
+            reason: "draft_edited",
+          });
+          expect(saved).toBe("done");
+          expect(left).toHaveLength(2);
+        }
       }
     }, 120_000);
 
@@ -1140,7 +1232,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             record({
               sourceUid: uid,
               documentNumber: null,
-              amount: "90.00",
+              amount: "124.00",
               issueDate: "2026-03-10",
             }),
           ),

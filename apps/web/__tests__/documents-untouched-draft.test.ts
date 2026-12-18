@@ -51,6 +51,30 @@ describe("isUntouchedDraft", () => {
     expect(isUntouchedDraft(draft(), AT, none, ROW)).toBe(false);
   });
 
+  describe("SC-8 a draft with no record of its own (a typed expense)", () => {
+    const none = { rowIds: [], attachmentRowIds: [] };
+
+    it("is true when updatedAt equals the stored time and no record is linked", () => {
+      expect(isUntouchedDraft(draft(), AT, none, null)).toBe(true);
+    });
+
+    it("ignores the user's own files", () => {
+      const files = { rowIds: [], attachmentRowIds: [null, null] };
+      expect(isUntouchedDraft(draft(), AT, files, null)).toBe(true);
+    });
+
+    it("is false when a record is linked to it", () => {
+      expect(isUntouchedDraft(draft(), AT, one, null)).toBe(false);
+    });
+
+    it("is false when updatedAt moved or the stored time is missing", () => {
+      const moved = draft(new Date(new Date(AT).getTime() + 1));
+      expect(isUntouchedDraft(moved, AT, none, null)).toBe(false);
+      expect(isUntouchedDraft(draft(), null, none, null)).toBe(false);
+      expect(isUntouchedDraft(draft(), "not a date", none, null)).toBe(false);
+    });
+  });
+
   it("QW-57 is false with a user attachment or another row's", () => {
     const user = { rowIds: [ROW], attachmentRowIds: [ROW, null] };
     expect(isUntouchedDraft(draft(), AT, user, ROW)).toBe(false);
