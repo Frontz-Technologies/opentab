@@ -10,7 +10,11 @@ async function typeExpense(page: Page, number: string) {
   await page.getByPlaceholder("Select or type a supplier").fill(TYPED.supplier);
   await page.getByPlaceholder("VAT / Tax ID").fill(TYPED.taxId);
   await pickFirstCategory(page);
-  await page.getByLabel("Supplier invoice #").fill(number);
+  await page
+    .getByText("Supplier invoice #")
+    .locator("..")
+    .locator("input")
+    .fill(number);
   await page.getByRole("button", { name: "Add item" }).click();
   await fillLineItem(page, { name: "Office supplies", qty: "1", price: "50" });
 }
