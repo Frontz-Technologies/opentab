@@ -39,9 +39,14 @@ describe("isUntouchedDraft", () => {
     expect(isUntouchedDraft(draft(), "not a date", one, ROW)).toBe(false);
   });
 
-  it("QW-57 is false with a second linked row or none", () => {
-    const two = { rowIds: [ROW, "row-2"], attachmentRowIds: [ROW] };
-    expect(isUntouchedDraft(draft(), AT, two, ROW)).toBe(false);
+  it("QW-57 is true with a second linked record and its file", () => {
+    const two = { rowIds: [ROW, "row-2"], attachmentRowIds: [ROW, "row-2"] };
+    expect(isUntouchedDraft(draft(), AT, two, ROW)).toBe(true);
+  });
+
+  it("QW-57 is false when the card's record is not linked", () => {
+    const other = { rowIds: ["row-2"], attachmentRowIds: [] };
+    expect(isUntouchedDraft(draft(), AT, other, ROW)).toBe(false);
     const none = { rowIds: [], attachmentRowIds: [] };
     expect(isUntouchedDraft(draft(), AT, none, ROW)).toBe(false);
   });
@@ -49,7 +54,7 @@ describe("isUntouchedDraft", () => {
   it("QW-57 is false with a user attachment or another row's", () => {
     const user = { rowIds: [ROW], attachmentRowIds: [ROW, null] };
     expect(isUntouchedDraft(draft(), AT, user, ROW)).toBe(false);
-    const other = { rowIds: [ROW], attachmentRowIds: [ROW, "row-2"] };
+    const other = { rowIds: [ROW], attachmentRowIds: [ROW, "row-3"] };
     expect(isUntouchedDraft(draft(), AT, other, ROW)).toBe(false);
   });
 });

@@ -47,7 +47,9 @@ import {
   listExceptions,
   resolveFlag,
   raiseAmountMismatch,
+  describeExceptions,
 } from "@/lib/documents";
+import { canFillMissingVat, type AfterLink } from "@/lib/documents/missing-vat";
 import { openFlagId } from "@/lib/documents/open-flag";
 import { isAmountLocked } from "@/lib/documents/amount-lock";
 import { settlePurchase } from "@/lib/documents/settle-purchase";
@@ -299,6 +301,96 @@ describe("suggested_match card", () => {
     ).toHaveLength(0);
   });
 
+  it("SG-19 a draft with a second record is not edited: every record moves to the older expense", async () => {
+    const org = await newOrg();
+    const { older: o, draft, row, flag } = await seedSuggestion(org);
+    const sibling = await arriving(org, {
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: draft.id,
+      filePath: "org/sources/second.pdf",
+      fileName: "second.pdf",
+      contentSha256: "b".repeat(64),
+    });
+    expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
+      kind: "resolved",
+    });
+    for (const id of [row.id, sibling.id]) {
+      expect(await reread(id)).toMatchObject({
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        matchedExpenseId: o.id,
+        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
+      });
+    }
+    const files = await db()
+      .select()
+      .from(expenseAttachments)
+      .where(eq(expenseAttachments.expenseId, o.id));
+    expect(files).toHaveLength(2);
+    expect(await expensesOf(org)).toHaveLength(1);
+  });
+
+  describe("the older expense's missing VAT", () => {
+    const run = async (edited: boolean) => {
+      const org = await newOrg();
+      const o = await seedExpense(db(), org, {
+        supplierInvoiceNumber: "A-77",
+        expenseDate: "2026-03-07",
+        total: "100.00",
+        subtotal: "100.00",
+        taxAmount: "0.00",
+        taxRate: "0.00",
+      });
+      const row = await arriving(org);
+      const out = await settle(org, row);
+      if (out.kind !== "created") throw new Error(out.kind);
+      const [flag] = await flagsOf(org);
+      if (edited) {
+        await db()
+          .update(expenses)
+          .set({ updatedAt: new Date(Date.now() + 60_000) })
+          .where(eq(expenses.id, o.id));
+      }
+      const fill: AfterLink = async (tx, _row, id) => {
+        const [e] = await tx.select().from(expenses).where(eq(expenses.id, id));
+        if (await canFillMissingVat(tx, org, e)) {
+          await tx
+            .update(expenses)
+            .set({ taxAmount: "30.00" })
+            .where(eq(expenses.id, id));
+        }
+      };
+      await resolveFlag(org, flag.id, "same_document", fill);
+      return (await expensesOf(org)).find((e) => e.id === o.id)!;
+    };
+
+    it("SG-20 an untouched older expense gets the record's VAT", async () => {
+      expect((await run(false)).taxAmount).toBe("30.00");
+    });
+
+    it("SG-20 an edited older expense keeps its own", async () => {
+      expect((await run(true)).taxAmount).toBe("0.00");
+    });
+  });
+
+  it("SG-21 the card names an older expense whose invoice number is empty by its own number", async () => {
+    const org = await newOrg();
+    const o = await seedExpense(db(), org, {
+      supplierInvoiceNumber: "",
+      expenseNumber: "EXP-LABEL-1",
+      expenseDate: "2026-03-07",
+      total: "100.00",
+      subtotal: "100.00",
+      taxAmount: "0.00",
+    });
+    const row = await arriving(org);
+    await settle(org, row);
+    const view = (
+      await describeExceptions(org, await listExceptions(org))
+    ).find((v) => v.flagKind === "suggested_match");
+    expect(view?.related?.number).toBe("EXP-LABEL-1");
+    expect(o.id).toBeTruthy();
+  });
+
   it("SG-18 open cards about the draft move to the older expense instead of vanishing", async () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
@@ -356,7 +448,7 @@ describe("suggested_match card", () => {
     });
   });
 
-  it("SG-10 a user attachment or a second linked record makes the draft touched", async () => {
+  it("SG-10 a user's own attachment makes the draft touched", async () => {
     const org = await newOrg();
     const one = await seedSuggestion(org);
     await db()
@@ -373,19 +465,6 @@ describe("suggested_match card", () => {
       kind: "unsupported",
       reason: "draft_edited",
     });
-
-    const org2 = await newOrg();
-    const two = await seedSuggestion(org2);
-    await storedRow(db(), org2, {
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: two.draft.id,
-    });
-    expect(await resolveFlag(org2, two.flag.id, "same_document")).toMatchObject(
-      {
-        kind: "unsupported",
-        reason: "draft_edited",
-      },
-    );
   });
 
   it("SG-10 category, description and notes filled by the engine do not count as an edit", async () => {

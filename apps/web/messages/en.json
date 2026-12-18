@@ -1416,7 +1416,7 @@
       "amount_mismatch": "The total or VAT differs. Check the difference in the to-do list.",
       "reading": "This file is being read. It needs nothing from you yet.",
       "source_review": "This record does not add up, so no expense is created. Review it in the to-do list.",
-      "draft_edited": "The new expense was edited, so it was not removed. Delete it yourself if it is the same document, or choose Different."
+      "draft_edited": "The new expense was edited, so it was not removed. Open it to check, or choose Different."
     },
     "result": {
       "done": "Done.",

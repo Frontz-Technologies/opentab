@@ -1,4 +1,4 @@
-import { and, eq, or, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, inArray, or, TransactionRollbackError } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   activities,
@@ -90,18 +90,10 @@ async function draftIsUntouched(
   tx: Tx,
   orgId: string,
   draft: { id: string; updatedAt: Date },
+  rows: InboundDocument[],
   rowId: string,
   stored: unknown,
 ): Promise<boolean> {
-  const rows = await tx
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, draft.id),
-      ),
-    );
   const files = await tx
     .select({ rowId: expenseAttachments.inboundDocumentId })
     .from(expenseAttachments)
@@ -118,15 +110,15 @@ async function draftIsUntouched(
 }
 
 /**
- * Moves the record to the older expense (the file is attached once, the
- * values stay) and deletes the draft with what hangs on it. No file deletion
- * is queued: the stored file now belongs to the older expense. False when the
- * record cannot be linked, and the caller rolls back.
+ * Moves every record of the draft to the older expense (each file is attached
+ * once, the values stay) and deletes the draft with what hangs on it. No file
+ * deletion is queued: the stored files now belong to the older expense. False
+ * when a record cannot be linked, and the caller rolls back.
  */
 async function moveRecordAndDeleteDraft(
   tx: Tx,
   orgId: string,
-  row: InboundDocument,
+  rows: InboundDocument[],
   ids: { draftId: string; olderId: string },
   afterLink?: AfterLink,
 ): Promise<boolean> {
@@ -138,13 +130,21 @@ async function moveRecordAndDeleteDraft(
       linkMethod: null,
     })
     .where(
-      and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        inArray(
+          inboundDocuments.id,
+          rows.map((r) => r.id),
+        ),
+      ),
     );
   const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
-  if (!(await linkDocumentToExpense(tx, orgId, row, ids.olderId, method))) {
-    return false;
+  for (const row of rows) {
+    if (!(await linkDocumentToExpense(tx, orgId, row, ids.olderId, method))) {
+      return false;
+    }
+    await afterLink?.(tx, row, ids.olderId);
   }
-  await afterLink?.(tx, row, ids.olderId);
   // Other open cards about the draft (a cancelled record, a later suggestion
   // that named it) now name the expense that stays.
   const ofDraft = (col: AnyPgColumn) =>
@@ -205,15 +205,16 @@ export async function resolveSuggested(
     .transaction(async (tx): Promise<ResolveFlagResult> => {
       const draft = await lockBoth(tx, orgId, draftId, olderId);
       if (!draft) return { kind: "not_found" };
-      const [row] = await tx
+      const rows = await tx
         .select()
         .from(inboundDocuments)
         .where(
           and(
-            eq(inboundDocuments.id, rowId),
             eq(inboundDocuments.orgId, orgId),
+            eq(inboundDocuments.matchedExpenseId, draftId),
           ),
         )
+        .orderBy(inboundDocuments.id)
         .for("update");
       const [open] = await tx
         .select({ detail: documentFlags.detailJson })
@@ -226,19 +227,19 @@ export async function resolveSuggested(
           ),
         )
         .for("update");
-      if (row?.matchedExpenseId !== draftId || !open) {
+      if (!rows.some((r) => r.id === rowId) || !open) {
         return { kind: "not_found" };
       }
       const stored = (open.detail as { draftUpdatedAt?: unknown } | null)
         ?.draftUpdatedAt;
-      if (!(await draftIsUntouched(tx, orgId, draft, rowId, stored))) {
+      if (!(await draftIsUntouched(tx, orgId, draft, rows, rowId, stored))) {
         return { kind: "unsupported", reason: "draft_edited" };
       }
       if (!(await closeFlag(tx, orgId, flag.id, RESOLVED))) {
         return { kind: "not_found" };
       }
       const ids = { draftId, olderId };
-      if (!(await moveRecordAndDeleteDraft(tx, orgId, row, ids, afterLink))) {
+      if (!(await moveRecordAndDeleteDraft(tx, orgId, rows, ids, afterLink))) {
         return tx.rollback();
       }
       return { kind: "resolved" };

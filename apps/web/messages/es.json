@@ -1416,7 +1416,7 @@
       "amount_mismatch": "El total o el IVA difieren. Revisa la diferencia en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti.",
       "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la lista de tareas pendientes.",
-      "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Bórralo tú si es el mismo documento o elige «Diferente»."
+      "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Revísalo o elige «Diferente»."
     },
     "result": {
       "done": "Hecho.",

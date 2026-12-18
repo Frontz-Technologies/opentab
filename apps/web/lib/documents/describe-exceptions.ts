@@ -268,7 +268,7 @@ export async function describeExceptions(
     expenseRows.map((e) => [
       e.id,
       {
-        number: e.supplierInvoiceNumber ?? e.expenseNumber,
+        number: e.supplierInvoiceNumber || e.expenseNumber,
         counterparty: e.contactName,
         amount: e.total,
         currency: e.currencyCode,

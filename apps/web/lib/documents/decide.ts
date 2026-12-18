@@ -216,7 +216,7 @@ function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
   return reviewOf("values_differ", inWindow, id);
 }
 
-/** Tiers 3 to 5: a series, a tax ID or a number missing on one side. */
+/** Tiers 3 and 4: a series, or a tax ID (a number missing on one side is `suggestionFor`'s). */
 function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
   const { id } = ctx;
   const series = pool.filter(
