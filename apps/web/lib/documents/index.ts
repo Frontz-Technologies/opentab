@@ -81,6 +81,7 @@ export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
 export { describeExceptions, describeGroups } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
+export type { CardButton } from "./card-actions";
 export {
   groupExceptions,
   groupKey,

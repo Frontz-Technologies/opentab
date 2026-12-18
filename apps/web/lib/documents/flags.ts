@@ -9,7 +9,6 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -25,6 +24,7 @@ import {
   type NotDraftableReason,
   type PrepareFromRow,
 } from "./draft-source-record";
+import { allowsAction } from "./card-actions";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
@@ -79,10 +79,6 @@ async function ignoreUnlinkedSource(
     );
 }
 
-/** A review card allows only "Mark as done" (`dismiss`), never `keep`. */
-const isKeepOnReview = (kind: string, action: FlagAction) =>
-  action === "keep" && kind === DOCUMENT_FLAG_KIND.SOURCE_REVIEW;
-
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
   orgId: string,
@@ -123,17 +119,20 @@ async function resolveNotDuplicate(
 }
 
 /**
- * "It is a duplicate" and "Keep mine" on a mail file mean the file belongs to
- * the expense the flag names: the record is linked to it and its PDF attached,
- * once, with the amounts left as they are. One transaction: a second click,
- * a second tab or an expense that is gone changes nothing and is `not_found`.
- * The link takes the expense lock inside the org, so a file never reaches
- * another organisation's expense.
+ * "It is a duplicate" and "Keep mine" mean the record belongs to the expense
+ * the flag names, whatever its source: the record is linked to it and its file
+ * attached, once, with the amounts left as they are (method `entered`, so no
+ * amount lock). `afterLink` then fills what the expense lacks. One
+ * transaction: a second click, a second tab or an expense that is gone changes
+ * nothing and is `not_found`. A record linked elsewhere meanwhile can never
+ * link, so its card closes and nothing is linked. The link takes the expense
+ * lock inside the org, so a file never reaches another organisation's expense.
  */
-async function linkMailFile(
+async function linkRecordToExpense(
   orgId: string,
   flag: { id: string; expenseId: string; inboundDocumentId: string },
   status: string,
+  afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   const [doc] = await db
     .select()
@@ -155,7 +154,21 @@ async function linkMailFile(
         flag.expenseId,
         INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
       );
-      if (!linked) tx.rollback();
+      if (!linked) {
+        const [now] = await tx
+          .select({ status: inboundDocuments.status })
+          .from(inboundDocuments)
+          .where(
+            and(
+              eq(inboundDocuments.id, doc.id),
+              eq(inboundDocuments.orgId, orgId),
+            ),
+          );
+        // Still waiting: the expense is not ours or is gone, so the card stays.
+        if (now?.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) tx.rollback();
+        return false;
+      }
+      await afterLink?.(tx, doc, flag.expenseId);
       return true;
     })
     .catch((err: unknown) => {
@@ -168,14 +181,38 @@ async function linkMailFile(
   };
 }
 
-async function isMailFile(orgId: string, docId: string): Promise<boolean> {
-  const [doc] = await db
-    .select({ source: inboundDocuments.source })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
+/** Whether the one button table lets this action run on the flag's card. */
+async function cardAllows(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  action: FlagAction,
+): Promise<boolean> {
+  const [row] = flag.inboundDocumentId
+    ? await db
+        .select({ direction: inboundDocuments.direction })
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.id, flag.inboundDocumentId),
+            eq(inboundDocuments.orgId, orgId),
+          ),
+        )
+    : [];
+  const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
+  try {
+    return allowsAction(
+      {
+        flagKind: flag.kind,
+        reason: typeof reason === "string" ? reason : null,
+        direction: row?.direction === "sale" ? "sale" : "purchase",
+        hasExpense: flag.expenseId !== null,
+        canUseSource: true,
+      },
+      action,
     );
-  return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -255,10 +292,10 @@ export async function resolveFlag(
     return { kind: "not_found" };
   }
 
+  if (!(await cardAllows(orgId, flag, action))) return { kind: "unsupported" };
+
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
-
-  if (isKeepOnReview(flag.kind, action)) return { kind: "unsupported" };
 
   const status =
     action === "dismiss"
@@ -279,9 +316,10 @@ export async function resolveFlag(
       flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) &&
     flag.expenseId &&
     flag.inboundDocumentId &&
-    (await isMailFile(orgId, flag.inboundDocumentId))
+    // `several` names only the first of the documents that fit: no guessing.
+    (flag.detailJson as { reason?: unknown } | null)?.reason !== "several"
   ) {
-    return linkMailFile(
+    return linkRecordToExpense(
       orgId,
       {
         id: flag.id,
@@ -289,6 +327,7 @@ export async function resolveFlag(
         inboundDocumentId: flag.inboundDocumentId,
       },
       status,
+      afterLink,
     );
   }
 

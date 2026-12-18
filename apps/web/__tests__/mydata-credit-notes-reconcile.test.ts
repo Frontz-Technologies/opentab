@@ -110,6 +110,17 @@ const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+/**
+ * "Not a duplicate" only exists on a possible_duplicate card, and a credit note
+ * of other values is now an amount_mismatch: turn the card into the one a
+ * review that cannot tell raises (`no_tax_id`).
+ */
+async function asDuplicate(flagId: string) {
+  await db()
+    .update(documentFlags)
+    .set({ kind: "possible_duplicate", detailJson: { reason: "no_tax_id" } })
+    .where(eq(documentFlags.id, flagId));
+}
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });
 const next = (...docs: ReturnType<typeof invoice>[]) =>
   m.received.mockResolvedValueOnce(page(docs));
@@ -197,7 +208,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(await expenseRows()).toHaveLength(1);
     const [flag] = await flagRows();
     expect(flag).toMatchObject({
-      kind: "possible_duplicate",
+      kind: "amount_mismatch",
       expenseId: typed.id,
     });
     expect(flag.detailJson).toHaveProperty("differences", [
@@ -217,6 +228,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     next(credit(2));
     await sync();
     const [flag] = await flagRows();
+    await asDuplicate(flag.id);
 
     const { resolveFlag } = await import("@/lib/documents");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
@@ -251,7 +263,8 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     await sync();
 
     const [flag] = await flagRows();
-    expect(flag.kind).toBe("possible_duplicate");
+    expect(flag.kind).toBe("amount_mismatch");
+    await asDuplicate(flag.id);
 
     const { resolveFlag, draftKeyFor } = await import("@/lib/documents");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
@@ -311,6 +324,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     next(credit(2));
     await sync();
     const [flag] = await flagRows();
+    await asDuplicate(flag.id);
     await db()
       .update(expenses)
       .set({ total: "-1000.00", subtotal: "-806.45", taxAmount: "-193.55" })
@@ -351,6 +365,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       next(credit(2));
       await sync();
       const [flag] = await flagRows();
+      await asDuplicate(flag.id);
       return flag;
     }
     const resolve = async (
@@ -379,10 +394,8 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         .where(eq(inboundDocuments.orgId, orgId));
       const before = (await expenseRows()).length;
 
-      expect(await resolve(flag.id)).toEqual({
-        kind: "unsupported",
-        reason: "issued",
-      });
+      // A sale card never becomes an expense: the button table refuses it.
+      expect(await resolve(flag.id)).toEqual({ kind: "unsupported" });
       expect(await expenseRows()).toHaveLength(before);
       expect((await flagRows())[0].status).toBe("open");
     });
@@ -435,6 +448,8 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       next({ ...credit(3, { aa: "0002" }), uid: "UID-TWIN" });
       await sync();
       const [f1, f2] = await flagRows();
+      await asDuplicate(f1.id);
+      await asDuplicate(f2.id);
       expect(f1.status).toBe("open");
       expect(f2.status).toBe("open");
       const before = (await expenseRows()).length;
@@ -464,6 +479,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       });
       await sync();
       const [flag] = await flagRows();
+      await asDuplicate(flag.id);
       expect((await resolve(flag.id)).kind).toBe("created");
       expect(await expenseRows()).toHaveLength(2);
 

@@ -10,6 +10,8 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
+import { createLogger } from "@/lib/logging";
+import { cardButtons, type CardButton, type CardFacts } from "./card-actions";
 import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
@@ -77,6 +79,8 @@ export type ExceptionView = ExceptionRow & {
   target: CardTarget;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
+  /** The buttons this card shows, from the one table in `card-actions.ts`; none when the table refuses the card. */
+  buttons: CardButton[];
   /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
   candidates: CandidateLabel[];
   /**
@@ -104,6 +108,8 @@ type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>> & {
 const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
 ];
+
+const log = createLogger("document-cards");
 
 type ParkReason = typeof import("@/lib/country").creditParkReason;
 
@@ -351,6 +357,8 @@ export async function describeExceptions(
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
         // Issued by the user, not received: no purchase supplier, no expense source.
+        directionOf: (id) =>
+          id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
         isIssued: (id) => {
           const doc = id ? docById.get(id) : undefined;
           return (
@@ -487,6 +495,7 @@ function withDetails(
     matchedOf: (docId: string | null) => InboundDocument | undefined;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
+    directionOf: (docId: string | null) => "purchase" | "sale";
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
     currentExpense: (
       expenseId: string | null,
@@ -505,6 +514,8 @@ function withDetails(
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
+  const target = targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId);
+  const sourceChange = ctx.sourceChange(row);
   return {
     ...row,
     number: null,
@@ -518,7 +529,12 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     reviewReason,
-    target: targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId),
+    target,
+    buttons: buttonsOf(row, {
+      direction: ctx.directionOf(row.inboundDocumentId),
+      hasExpense: target.expenseId !== null,
+      canUseSource: sourceChange !== null,
+    }),
     ...own,
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
@@ -526,8 +542,32 @@ function withDetails(
     ),
     candidates: labelCandidates(row, byId),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
-    sourceChange: ctx.sourceChange(row),
+    sourceChange,
   };
+}
+
+/**
+ * The buttons of an open flag, judged on the checked target (never the raw
+ * flag ids). A review flag the table refuses (it has no reason) gets none and
+ * is logged, so one bad row never breaks the page.
+ */
+function buttonsOf(
+  row: ExceptionRow,
+  facts: Pick<CardFacts, "direction" | "hasExpense" | "canUseSource">,
+): CardButton[] {
+  if (row.kind !== "open_flag") return [];
+  try {
+    return cardButtons({
+      flagKind: row.flagKind,
+      reason: row.flagDetail?.reason ?? null,
+      ...facts,
+    });
+  } catch {
+    log.warn("a review flag has no reason, its card shows no buttons", {
+      flagKind: row.flagKind,
+    });
+    return [];
+  }
 }
 
 /**

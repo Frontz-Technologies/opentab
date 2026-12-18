@@ -693,6 +693,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
         orgId,
         kind: "amount_mismatch",
         expenseId: mine.id,
+        detailJson: { reason: "values_differ" },
         inboundDocumentId: row.id,
       })
       .returning();

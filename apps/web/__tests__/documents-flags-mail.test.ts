@@ -233,7 +233,7 @@ describe("flags on a mail file", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
-  it("leaves a tax office record's duplicate flag as before: ignored, not linked", async () => {
+  it("links a tax office record's duplicate flag like a mail file", async () => {
     const orgId = await seedOrg(db(), "fm-tax-dup");
     await seedExpense(db(), orgId, { supplierInvoiceNumber: "" });
     const out = await ingestSourceRecord(
@@ -246,6 +246,7 @@ describe("flags on a mail file", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, out.inboundDocumentId));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(row.linkMethod).toBe("entered");
   });
 });

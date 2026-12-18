@@ -341,8 +341,8 @@ export async function TodoList({
                       )}
                       kind={row.kind}
                       flagId={row.flagId}
-                      flagKind={row.flagKind}
-                      expenseId={row.expenseId}
+                      buttons={row.buttons}
+                      expenseId={row.target.expenseId}
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}

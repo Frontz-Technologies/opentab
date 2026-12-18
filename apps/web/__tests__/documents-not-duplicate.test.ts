@@ -115,7 +115,7 @@ describe("not a duplicate, create expense (engine)", () => {
       org,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       { type: "expense", id: expenseId },
-      { id: r.id, amount: r.amount ?? "0" },
+      { id: r.id, amount: r.amount ?? "0", reason: "number_missing" },
     );
   }
 
@@ -308,7 +308,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const never = vi.fn();
     const check = async (
       r: InboundDocument,
-      reason: string,
+      reason: string | undefined,
       prepare: Parameters<typeof resolveFlag>[5] = never,
     ) => {
       const flag = await flagged(org, r, e1);
@@ -320,7 +320,9 @@ describe("not a duplicate, create expense (engine)", () => {
         undefined,
         prepare,
       );
-      expect(result).toEqual({ kind: "unsupported", reason });
+      expect(result).toEqual(
+        reason ? { kind: "unsupported", reason } : { kind: "unsupported" },
+      );
       const [open] = await db()
         .select()
         .from(documentFlags)
@@ -338,7 +340,8 @@ describe("not a duplicate, create expense (engine)", () => {
         direction: "sale",
         externalRef: "D7-SALE",
       }),
-      "issued",
+      // A sale card never becomes an expense: the button table refuses it.
+      undefined,
     );
     await check(
       await row(org, {
@@ -452,7 +455,7 @@ describe("not a duplicate, create expense (engine)", () => {
     );
   });
 
-  it("D-7b a refused write on a credit note keeps the possible_duplicate card, no mismatch card", async () => {
+  it("D-7b a refused write on a credit note is a mismatch card, like an invoice", async () => {
     const org = await newOrg();
     const e1 = await seedExpense(db(), org, { total: "-50.00" });
     const r = await row(org, {
@@ -480,9 +483,9 @@ describe("not a duplicate, create expense (engine)", () => {
       async () => planFor(org, "-50.00", "0.00", { trusted: true }),
     );
 
-    expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
+    expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
     const kinds = (await flagsOf(org)).map((f) => f.kind);
-    expect(kinds).not.toContain(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+    expect(kinds).toContain(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
     expect((await reread(r.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
   });
 

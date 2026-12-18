@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { SourceChange } from "@/lib/documents";
+import type { CardButton, SourceChange } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
 import {
@@ -32,7 +32,8 @@ type Outcome = Awaited<ReturnType<typeof markNoVat>>;
 export interface ExceptionActionsProps {
   kind: string;
   flagId: string | null;
-  flagKind: string | null;
+  /** The buttons of an open flag, decided on the server (`cardButtons`). */
+  buttons: CardButton[];
   expenseId: string | null;
   inboundDocumentId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
@@ -53,31 +54,6 @@ type RowButton = { label: string; onClick: () => void };
 
 /** The decisions that leave the list only after a confirm dialog. */
 type ConfirmKind = "ignore" | "done" | "useSource";
-
-/**
- * The buttons of an amount-mismatch flag. With no expense there is nothing of
- * the user's to keep: the flag is closed and the record ignored, which "Mark as
- * done" says out loud.
- */
-function mismatchButtons(
-  props: ExceptionActionsProps,
-  flagId: string,
-  t: ReturnType<typeof useTranslations>,
-  run: (call: () => Promise<Outcome>, done: string) => void,
-  askConfirm: (kind: ConfirmKind) => void,
-): RowButton[] {
-  const useSource = {
-    label: t("action.useSource"),
-    onClick: () => askConfirm("useSource"),
-  };
-  const decide = props.expenseId
-    ? {
-        label: t("action.keepMine"),
-        onClick: () => run(() => keepMine(flagId), t("result.done")),
-      }
-    : { label: t("action.markDone"), onClick: () => askConfirm("done") };
-  return props.useSource ? [useSource, decide] : [decide];
-}
 
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
@@ -139,34 +115,48 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     });
   }
 
-  const { flagId, expenseId, inboundDocumentId } = props;
-  const buttons: RowButton[] = [];
-
-  if (props.kind === "open_flag" && flagId) {
-    if (props.flagKind === "amount_mismatch") {
-      buttons.push(...mismatchButtons(props, flagId, t, run, askConfirm));
-    } else if (props.flagKind === "possible_duplicate") {
-      buttons.push(
-        {
+  const flagButton = (button: CardButton, id: string): RowButton => {
+    switch (button) {
+      case "use_source":
+        return {
+          label: t("action.useSource"),
+          onClick: () => askConfirm("useSource"),
+        };
+      case "keep_mine":
+        return {
+          label: t("action.keepMine"),
+          onClick: () => run(() => keepMine(id), t("result.done")),
+        };
+      case "not_duplicate":
+        return {
           label: t("action.notDuplicate"),
           onClick: () =>
             run(
-              () => notDuplicate(flagId),
+              () => notDuplicate(id),
               t("result.created"),
               // An unread file is drafted with no amount: the user types it.
               Boolean(props.readState),
             ),
-        },
-        {
+        };
+      case "is_duplicate":
+        return {
           label: t("action.itIsDuplicate"),
-          onClick: () => run(() => confirmDuplicate(flagId), t("result.done")),
-        },
-      );
-    } else {
-      buttons.push({
-        label: t("action.markDone"),
-        onClick: () => askConfirm("done"),
-      });
+          onClick: () => run(() => confirmDuplicate(id), t("result.done")),
+        };
+      case "mark_done":
+        return {
+          label: t("action.markDone"),
+          onClick: () => askConfirm("done"),
+        };
+    }
+  };
+
+  const { flagId, expenseId, inboundDocumentId } = props;
+  const buttons: RowButton[] = [];
+
+  if (props.kind === "open_flag" && flagId) {
+    for (const button of props.buttons) {
+      buttons.push(flagButton(button, flagId));
     }
   }
   if (props.kind === "expense_missing_vat" && expenseId) {
