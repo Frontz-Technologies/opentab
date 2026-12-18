@@ -75,6 +75,8 @@ export const SEEDED = {
   purchaseBusiness: `Own Business ${tag}`,
   exoticRecord: `EXO-${tag}`,
   /** The longest number and name the columns hold, no spaces: must not stretch the page. */
+  /** A record two expenses of one number could be: a `several` card with a line per candidate. */
+  several: `SEV-${tag}`,
   longRecord: `LONG-${tag}-`.padEnd(100, "x"),
 };
 
@@ -442,6 +444,42 @@ export async function seedDocuments(email: string): Promise<void> {
       documentAmount: "119.00",
       canonicalAmount: "130.00",
     });
+    const severalA = await expense("12", SEEDED.several, "100.00", "24.00");
+    const severalB = await expense("13", SEEDED.several, "110.00", "24.00");
+    const severalDoc = await source(`${SEEDED.several}-SRC`, {
+      amount: "105.00",
+    });
+    const dateDiff = {
+      field: "date",
+      ours: "2031-05-10",
+      theirs: "2031-05-12",
+    };
+    await sql`
+      INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
+      VALUES (${orgId}, 'possible_duplicate', ${severalDoc},
+        ${sql.json({
+          documentAmount: "105.00",
+          canonicalAmount: null,
+          reason: "several",
+          differences: [],
+          candidates: [
+            {
+              type: "expense",
+              id: severalA,
+              differences: [
+                { field: "amount", ours: "100.00", theirs: "105.00" },
+                dateDiff,
+              ],
+            },
+            {
+              type: "expense",
+              id: severalB,
+              differences: [
+                { field: "amount", ours: "110.00", theirs: "105.00" },
+              ],
+            },
+          ],
+        })})`;
     await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
     await source(SEEDED.issuedRecord, {
       amount: "88.00",

@@ -51,7 +51,11 @@ export async function InboxList({
         const key = groupKey(row);
         const href = cardHref(row.target);
         const title =
-          row.number ?? row.fileName ?? row.counterparty ?? row.date ?? "-";
+          row.number ??
+          row.fileName ??
+          row.counterparty ??
+          fmt.day(row.date) ??
+          "-";
         const flag = row.flagDetail;
         return (
           <li

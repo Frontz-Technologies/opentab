@@ -140,6 +140,16 @@ export function mismatchLine(
   }
 }
 
+/** A myDATA amount with no currency stated is in euro; any other source says nothing. */
+function withStatedCurrency(row: ExceptionView): ExceptionView {
+  if (!row.recordSource?.startsWith("mydata")) return row;
+  return {
+    ...row,
+    currency: row.currency ?? "EUR",
+    documentCurrency: row.documentCurrency ?? "EUR",
+  };
+}
+
 /** One line per document a `several` card lists, then how many more there are. */
 function candidateLines(
   t: Translate,
@@ -179,11 +189,12 @@ function candidateLines(
  */
 export function cardLines(
   t: Translate,
-  row: ExceptionView,
+  stored: ExceptionView,
   flag: Parameters<typeof mismatchLine>[2] | null,
   fmt: CardFormat,
   groupKey: string,
 ): string[] {
+  const row = withStatedCurrency(stored);
   if (groupKey === "cancelled_in_source") {
     const { expenseId, invoiceId, creditNoteId } = row.target;
     const hasTarget = expenseId || invoiceId || creditNoteId;
@@ -269,7 +280,7 @@ export async function TodoList({
                 row.number ??
                 row.fileName ??
                 row.counterparty ??
-                row.date ??
+                fmt.day(row.date) ??
                 "-";
               const flag = row.flagDetail;
               return (

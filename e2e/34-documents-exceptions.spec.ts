@@ -313,6 +313,32 @@ test("offers no way to issue or submit an invoice", async () => {
   ).toHaveCount(0);
 });
 
+test("a several card lists each candidate on its own line, with dates in the locale", async () => {
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await goReady(page, inbox);
+    const several = card(`${SEEDED.several}-SRC`);
+    await expect(several).toBeVisible();
+    await expect(
+      several.getByText("The same number is on several documents", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    // One paragraph per candidate: the number, the day and the amount.
+    const lines = several.locator("p").filter({ hasText: /^SEV-.* · .* - / });
+    await expect(lines).toHaveCount(2);
+    await expect(lines.first()).toContainText("May 10, 2031");
+    await expect(lines.first()).toContainText("Date: yours May 10, 2031");
+    await expect(several).not.toContainText(/\d{4}-\d{2}-\d{2}/);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, `several card at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 test("a long number and a 255-character name fit phone and desktop screens", async () => {
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
