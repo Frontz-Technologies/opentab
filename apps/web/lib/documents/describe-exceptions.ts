@@ -144,6 +144,56 @@ function sourceChecker(
   };
 }
 
+/** The rows the cards point at, one query per table, each scoped to `orgId`. */
+async function loadByIds(orgId: string, rows: ExceptionRow[]) {
+  const ids = (pick: (r: ExceptionRow) => string | null) =>
+    unique(rows.map(pick));
+  const expenseIds = ids((r) => r.expenseId);
+  const invoiceIds = ids((r) => r.invoiceId);
+  const creditNoteIds = ids((r) => r.creditNoteId);
+  const docIds = ids((r) => r.inboundDocumentId);
+  return Promise.all([
+    expenseIds.length
+      ? db
+          .select()
+          .from(expenses)
+          .where(
+            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
+          )
+      : [],
+    invoiceIds.length
+      ? db
+          .select()
+          .from(invoices)
+          .where(
+            and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
+          )
+      : [],
+    creditNoteIds.length
+      ? db
+          .select()
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.orgId, orgId),
+              inArray(creditNotes.id, creditNoteIds),
+            ),
+          )
+      : [],
+    docIds.length
+      ? db
+          .select()
+          .from(inboundDocuments)
+          .where(
+            and(
+              eq(inboundDocuments.orgId, orgId),
+              inArray(inboundDocuments.id, docIds),
+            ),
+          )
+      : [],
+  ]);
+}
+
 /**
  * Adds number, counterparty and amount to exception rows, for the to-do list.
  * Batched queries (one per table), each scoped to `orgId`; a row whose document is not
@@ -155,52 +205,9 @@ export async function describeExceptions(
   /** The country's fill, so the card knows the VAT a fill would book. */
   afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
-  const expenseIds = unique(rows.map((r) => r.expenseId));
-  const invoiceIds = unique(rows.map((r) => r.invoiceId));
-  const creditNoteIds = unique(rows.map((r) => r.creditNoteId));
-  const docIds = unique(rows.map((r) => r.inboundDocumentId));
-
-  const [expenseRows, invoiceRows, creditNoteRows, docRows] = await Promise.all(
-    [
-      expenseIds.length
-        ? db
-            .select()
-            .from(expenses)
-            .where(
-              and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-            )
-        : [],
-      invoiceIds.length
-        ? db
-            .select()
-            .from(invoices)
-            .where(
-              and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
-            )
-        : [],
-      creditNoteIds.length
-        ? db
-            .select()
-            .from(creditNotes)
-            .where(
-              and(
-                eq(creditNotes.orgId, orgId),
-                inArray(creditNotes.id, creditNoteIds),
-              ),
-            )
-        : [],
-      docIds.length
-        ? db
-            .select()
-            .from(inboundDocuments)
-            .where(
-              and(
-                eq(inboundDocuments.orgId, orgId),
-                inArray(inboundDocuments.id, docIds),
-              ),
-            )
-        : [],
-    ],
+  const [expenseRows, invoiceRows, creditNoteRows, docRows] = await loadByIds(
+    orgId,
+    rows,
   );
 
   const byExpense = new Map<string, Described>(
