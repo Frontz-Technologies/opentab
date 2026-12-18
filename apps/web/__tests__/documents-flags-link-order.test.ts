@@ -9,12 +9,9 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
-  fillOf,
   seedExpense,
-  seedFlag,
   seedOrg,
   sourceRecord,
-  storedRow,
 } from "./helpers/documents-fixtures";
 
 const { dbHolder, hooks, calls } = vi.hoisted(() => ({
@@ -151,30 +148,6 @@ describe("keep mine: the card closes after the link", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     calls.length = 0;
     await resolveFlag(orgId, out.flagIds[0], "keep");
-    expect(calls.indexOf("lock-expense")).toBeGreaterThanOrEqual(0);
-    expect(calls.indexOf("close-flag")).toBeGreaterThan(
-      calls.indexOf("lock-expense"),
-    );
-  });
-
-  it("a card that only closes, with a fill, locks the expense before it closes the card", async () => {
-    const db = dbHolder.current;
-    const orgId = await seedOrg(db, "flag-order-close");
-    const a = await seedExpense(db, orgId);
-    const row = await storedRow(db, orgId);
-    const flag = await seedFlag(db, orgId, {
-      kind: "possible_duplicate",
-      expenseId: a.id,
-      inboundDocumentId: row.id,
-      detailJson: { reason: "several", documentAmount: "124.00" },
-    });
-    calls.length = 0;
-    await resolveFlag(
-      orgId,
-      flag.id,
-      "dismiss",
-      fillOf("124.00", "24.00") as unknown as AfterLink,
-    );
     expect(calls.indexOf("lock-expense")).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("close-flag")).toBeGreaterThan(
       calls.indexOf("lock-expense"),

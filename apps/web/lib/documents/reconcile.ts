@@ -218,6 +218,10 @@ async function loadBooked(
   });
 }
 
+/** The source-record kind whose sign a document type carries. */
+const kindOf = (docType: DocumentIdentity["docType"]) =>
+  docType === "credit_note" ? SOURCE_RECORD_KIND.CREDIT_NOTE : null;
+
 /**
  * Expenses that carry the arriving number but not its VAT, and may still
  * receive it: the fill the provider is about to write makes them agree.
@@ -236,7 +240,8 @@ async function loadFillable(
     if (
       id.number !== "" &&
       normalizeDocumentNumber(e.supplierInvoiceNumber ?? "") === id.number &&
-      Number(e.total).toFixed(2) === signedAmount(id.docType, proposal.total) &&
+      Number(e.total).toFixed(2) ===
+        signedAmount(kindOf(id.docType), proposal.total) &&
       (await canFillMissingVat(db, orgId, e))
     ) {
       out.add(e.id);
