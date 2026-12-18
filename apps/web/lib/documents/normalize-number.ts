@@ -4,7 +4,7 @@
  * look-alikes (Τ looks like T, Ρ like P) and transliterations (Π is P,
  * Σ is S). Where a letter has both readings the look-alike wins, so the
  * result is stable. A false match between two different series is harmless:
- * `match.ts` also requires the same tax ID and total before it links.
+ * `decide.ts` also requires the same tax ID and total before it links.
  */
 const GREEK_TO_LATIN: Record<string, string> = {
   Α: "A",
@@ -77,7 +77,7 @@ export function ownTaxIdPrefixes(
  * organisation's own country prefix, so for a Greek organisation
  * `EL 123456789`, `GR123456789` and `123456789` are equal. A bare number is
  * domestic. A foreign prefix stays, so `DE123456789` never equals
- * `123456789`. `match.ts` applies the same steps in SQL; keep the two in step.
+ * `123456789`. `tax-id-sql.ts` applies the same steps in SQL; keep the two in step.
  */
 export function normalizeTaxId(
   raw: string,

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  countryIntegrationSubmissions,
   documentFlags,
   expenses,
   inboundDocuments,
@@ -9,6 +10,7 @@ import {
 } from "@opentab/db/schema";
 import {
   seedExpense,
+  seedInvoice,
   seedOrg,
   sourceRecord,
 } from "../helpers/documents-fixtures";
@@ -41,13 +43,13 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  findCanonicalMatch,
   ingestSourceRecord,
   listDocuments,
   listExceptions,
   markSourceRecordsDeleted,
   resolveFlag,
 } from "@/lib/documents";
+import { findSubmittedInvoice } from "@/lib/documents/match";
 
 describe("documents — cross-org isolation", () => {
   let teardown: () => Promise<void>;
@@ -113,21 +115,20 @@ describe("documents — cross-org isolation", () => {
     expect(b.kind).not.toBe("duplicate");
   });
 
-  it("findCanonicalMatch ignores another org's source row", async () => {
-    const [docB] = await dbHolder.current
-      .insert(inboundDocuments)
-      .values({
-        direction: "purchase",
-        orgId: orgBId,
-        countryCode: "GR",
-        kind: "invoice",
-        externalRef: "XB-MATCH",
-      })
-      .returning();
-
-    expect(await findCanonicalMatch(orgAId, docB.id)).toEqual({
-      kind: "none",
+  it("findSubmittedInvoice ignores another org's submission", async () => {
+    const invoiceB = await seedInvoice(dbHolder.current, orgBId);
+    await dbHolder.current.insert(countryIntegrationSubmissions).values({
+      orgId: orgBId,
+      countryCode: "GR",
+      kind: "mydata",
+      invoiceId: invoiceB.id,
+      externalId: "400001234567891",
     });
+
+    expect(await findSubmittedInvoice(orgAId, "400001234567891")).toBeNull();
+    expect(await findSubmittedInvoice(orgBId, "400001234567891")).toBe(
+      invoiceB.id,
+    );
   });
 
   it("org A cannot resolve org B's flag", async () => {
