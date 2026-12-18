@@ -31,6 +31,7 @@ export {
   linkDocumentToCreditNote,
   linkDocumentToExpense,
   linkDocumentToInvoice,
+  lockRecordAndTarget,
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
 export type { DraftPlan } from "./draft-expense";

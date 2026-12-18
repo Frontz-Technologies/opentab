@@ -132,6 +132,7 @@ export async function writeRow(
         : plan;
       return insertKeyedDraft(tx, orgId, row, withCard, key, req.method, {
         ...hooks,
+        suggestionOf: suggestion?.expenseId,
         onReuse: () => {
           reused = true;
         },

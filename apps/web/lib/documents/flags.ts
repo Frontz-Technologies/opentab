@@ -20,6 +20,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { lockExpense } from "@/lib/expenses";
 import {
   overwriteWithSourceLines,
   type OverwriteContext,
@@ -155,7 +156,7 @@ async function linkRecordToExpense(
   if (!doc) return { kind: "not_found" };
   const done = await db
     .transaction(async (tx) => {
-      if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
+      // The link locks the expense, then the record; the card closes last.
       const linked = await linkDocumentToExpense(
         tx,
         orgId,
@@ -175,8 +176,11 @@ async function linkRecordToExpense(
           );
         // Still waiting: the expense is not ours or is gone, so the card stays.
         if (now?.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) tx.rollback();
+        await closeFlag(tx, orgId, flag.id, status);
         return false;
       }
+      // Settled elsewhere meanwhile: the link is undone with the rest.
+      if (!(await closeFlag(tx, orgId, flag.id, status))) tx.rollback();
       await afterLink?.(tx, doc, flag.expenseId);
       return true;
     })
@@ -329,6 +333,8 @@ async function closeAndFill(
           )
       : [];
   return db.transaction(async (tx) => {
+    // The expense lock first, as everywhere; the card closes last.
+    if (doc && flag.expenseId) await lockExpense(tx, orgId, flag.expenseId);
     if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
     if (doc && flag.expenseId) await afterLink?.(tx, doc, flag.expenseId);
     return true;
