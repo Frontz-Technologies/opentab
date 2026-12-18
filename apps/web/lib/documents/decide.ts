@@ -213,7 +213,14 @@ function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
             close(ctx, c, DUPLICATE_DAYS),
         );
   if (noTaxId.length > 0) return reviewOf("no_tax_id", noTaxId, id);
-  const numberMissing = pool.filter(
+  return numberMissing(ctx, pool);
+}
+
+/** The tax ID, amount and currency agree within a week and one side has no number. */
+function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
+  const { id } = ctx;
+  if (id.amount === null || id.issueDate === null) return null;
+  const found = pool.filter(
     (c) =>
       taxEqual(ctx, c) &&
       (id.number === "" || c.identity.number === "") &&
@@ -221,9 +228,7 @@ function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
       currencyAgrees(ctx, c) &&
       close(ctx, c, DUPLICATE_DAYS),
   );
-  return numberMissing.length > 0
-    ? reviewOf("number_missing", numberMissing, id)
-    : null;
+  return found.length > 0 ? reviewOf("number_missing", found, id) : null;
 }
 
 /** The nearest expense of the same supplier within a week, when a number is missing. */
@@ -269,6 +274,66 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
     : { kind: "new" };
 }
 
+/** `number` is the record's number, or the record's number without its series. */
+const isSaleNumber = (id: DocumentIdentity, number: string) =>
+  number !== "" &&
+  (number === id.number || (!!id.bareNumber && number === id.bareNumber));
+
+/**
+ * An existing invoice or credit note (`ours`) is the arriving sale (`theirs`):
+ * same number, same client tax ID (two empty ones are equal), an amount before
+ * or after withholding, the same currency, a VAT it books, and not cancelled.
+ */
+export function saleAgrees(
+  ours: DocumentIdentity,
+  theirs: DocumentIdentity,
+): boolean {
+  return (
+    isSaleNumber(theirs, ours.number) &&
+    ours.partyTaxId === theirs.partyTaxId &&
+    theirs.amount !== null &&
+    (ours.amount === theirs.amount ||
+      ours.amount === (theirs.amountAfterWithholding ?? null)) &&
+    (!theirs.currency || ours.currency === theirs.currency) &&
+    bookedVatAgrees(
+      { bookedVat: theirs.bookedVat },
+      { taxAmount: ours.bookedVat ?? "0" },
+    ) &&
+    !ours.cancelled
+  );
+}
+
+/**
+ * Sales keep today's number rule: a live document that agrees on every value
+ * links whatever the date or the client; any other document with this number
+ * goes to a person.
+ */
+function bySaleNumber(
+  id: DocumentIdentity,
+  pool: Candidate[],
+): Decision | null {
+  const same = pool.filter((c) => isSaleNumber(id, c.identity.number));
+  if (same.length === 0) return null;
+  const exact = same.filter((c) => saleAgrees(c.identity, id));
+  if (exact.length === 1) {
+    return { kind: "link", target: exact[0].target, via: "number_amount" };
+  }
+  if (same.length > 1) return review("several", distinctTargets(same), []);
+  return reviewOf("values_differ", same, id);
+}
+
+function decideSale(id: DocumentIdentity, input: DecideInput): Decision {
+  const pool = input.pool.filter((c) => sameDoc(id, c));
+  return (
+    bySourceId(
+      id,
+      input.booked.filter((c) => sameDoc(id, c)),
+    ) ??
+    bySaleNumber(id, pool) ??
+    numberMissing({ id }, pool) ?? { kind: "new" }
+  );
+}
+
 /**
  * Decides what to do with an arriving document: link it to an existing one,
  * send it to a person with the candidates and the differences, or file it as
@@ -276,11 +341,17 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
  * document that needs a person, on either side, never links.
  */
 export function decide(id: DocumentIdentity, input: DecideInput): Decision {
-  const result = decideInner(id, input);
+  const result =
+    id.direction === "sale" ? decideSale(id, input) : decideInner(id, input);
   if (result.kind !== "link") return result;
-  const needsPerson = [...input.pool, ...input.booked].some(
-    (c) => sameTarget(c.target, result.target) && c.identity.reviewReason,
+  const known = [...input.pool, ...input.booked].filter((c) =>
+    sameTarget(c.target, result.target),
   );
+  // A cancelled invoice or credit note never takes a record, by any tier.
+  if (known.some((c) => c.identity.cancelled)) {
+    return review("values_differ", [result.target], []);
+  }
+  const needsPerson = known.some((c) => c.identity.reviewReason);
   return id.reviewReason || needsPerson
     ? review("needs_person", [result.target], [])
     : result;

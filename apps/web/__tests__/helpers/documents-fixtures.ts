@@ -1,9 +1,14 @@
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
+  contacts,
+  creditNotes,
+  CREDIT_NOTE_STATUS,
   expenses,
   expenseItems,
   inboundDocuments,
+  invoices,
+  INVOICE_STATUS,
   organisations,
   users,
   type InboundDocument,
@@ -221,4 +226,90 @@ export async function planFor(
     trusted: opts.trusted,
     afterInsert: opts.afterInsert,
   };
+}
+
+async function seedContact(db: TestDb, orgId: string) {
+  const [contact] = await db
+    .insert(contacts)
+    .values({ orgId, displayName: "Fictional Client" })
+    .returning();
+  return contact.id;
+}
+
+/**
+ * An invoice of the org: client tax ID 987654321, number "A 0040",
+ * 2026-03-10, EUR, total 124.00 with VAT 24.00, status SENT.
+ */
+export async function seedInvoice(
+  db: TestDb,
+  orgId: string,
+  over: Partial<typeof invoices.$inferInsert> = {},
+) {
+  const [row] = await db
+    .insert(invoices)
+    .values({
+      orgId,
+      contactId: await seedContact(db, orgId),
+      status: INVOICE_STATUS.SENT,
+      invoiceNumber: "A 0040",
+      issueDate: "2026-03-10",
+      contactName: "Fictional Client",
+      contactVatNumber: "987654321",
+      total: "124.00",
+      taxAmount: "24.00",
+      ...over,
+    })
+    .returning();
+  return row;
+}
+
+/** A credit note with the same defaults as `seedInvoice`. */
+export async function seedCreditNote(
+  db: TestDb,
+  orgId: string,
+  over: Partial<typeof creditNotes.$inferInsert> = {},
+) {
+  const [row] = await db
+    .insert(creditNotes)
+    .values({
+      orgId,
+      contactId: await seedContact(db, orgId),
+      status: CREDIT_NOTE_STATUS.SENT,
+      creditNoteNumber: "A 0040",
+      issueDate: "2026-03-10",
+      contactName: "Fictional Client",
+      contactVatNumber: "987654321",
+      reason: "correction",
+      total: "124.00",
+      taxAmount: "24.00",
+      ...over,
+    })
+    .returning();
+  return row;
+}
+
+/**
+ * An UNMATCHED sale record: source mydata_transmitted, client 987654321,
+ * number "A 0040" (normalised A40, bare 0040), 2026-03-10, EUR, 124.00 with
+ * VAT 24.00, a UID and a MARK of its own.
+ */
+export async function saleRow(
+  db: TestDb,
+  orgId: string,
+  over: Partial<typeof inboundDocuments.$inferInsert> = {},
+): Promise<InboundDocument> {
+  counter += 1;
+  return storedRow(db, orgId, {
+    source: "mydata_transmitted",
+    direction: "sale",
+    externalRef: `4000000000${counter}`,
+    sourceUid: `UID-S${counter}`,
+    counterpartyTaxId: "987654321",
+    counterpartyName: "Fictional Client",
+    documentNumber: "A 0040",
+    documentNumberNormalized: "A40",
+    bareNumber: "0040",
+    withheldAmount: "0.00",
+    ...over,
+  });
 }

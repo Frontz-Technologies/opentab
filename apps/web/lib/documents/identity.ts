@@ -7,7 +7,7 @@ import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import type { DocumentIdentity } from "./reconcile-types";
 import { SOURCE_RECORD_KIND } from "./types";
 
-const money = (v: string) => Math.abs(Number(v)).toFixed(2);
+export const money = (v: string) => Math.abs(Number(v)).toFixed(2);
 
 export interface IdentityFields {
   direction: DocumentIdentity["direction"];

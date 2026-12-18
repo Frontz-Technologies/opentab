@@ -3,6 +3,8 @@ import {
   asc,
   eq,
   gte,
+  inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -11,7 +13,11 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  creditNotes,
+  CREDIT_NOTE_STATUS,
   expenses,
+  invoices,
+  INVOICE_STATUS,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_STATUS,
@@ -25,6 +31,7 @@ import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
 import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
+import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
 import { windowOf } from "./sql-window";
 import { taxIdSql } from "./tax-id-sql";
@@ -37,6 +44,7 @@ export interface ReconcileOptions {
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
+type InboundDocumentRow = typeof inboundDocuments.$inferSelect;
 
 /**
  * Expenses of the org the arriving document may be: the same supplier (same
@@ -112,7 +120,48 @@ async function loadWaiting(
   }));
 }
 
-/** Other records with the same UID or MARK that already are a booked expense. */
+/** Ids among the rows' sale targets that are cancelled (an expense never is). */
+async function cancelledTargets(
+  orgId: string,
+  type: "expense" | "invoice" | "credit_note",
+  rows: InboundDocumentRow[],
+): Promise<Set<string>> {
+  if (type === "expense") return new Set();
+  const ids = rows.flatMap((r) => {
+    const id = type === "invoice" ? r.matchedInvoiceId : r.matchedCreditNoteId;
+    return id ? [id] : [];
+  });
+  if (ids.length === 0) return new Set();
+  const found =
+    type === "invoice"
+      ? await db
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.orgId, orgId),
+              inArray(invoices.id, ids),
+              eq(invoices.status, INVOICE_STATUS.CANCELLED),
+            ),
+          )
+      : await db
+          .select({ id: creditNotes.id })
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.orgId, orgId),
+              inArray(creditNotes.id, ids),
+              eq(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
+            ),
+          );
+  return new Set(found.map((r) => r.id));
+}
+
+/**
+ * Other records with the same UID or MARK that already are a booked expense
+ * (a purchase), invoice or credit note (a sale): the target follows the
+ * arriving document, so a purchase never gets an invoice nor a sale an expense.
+ */
 async function loadBooked(
   orgId: string,
   id: DocumentIdentity,
@@ -122,28 +171,50 @@ async function loadBooked(
     id.sourceMark ? eq(inboundDocuments.externalRef, id.sourceMark) : undefined,
   ].filter((c) => c !== undefined);
   if (same.length === 0) return [];
+  const type =
+    id.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
+      ? "expense"
+      : id.docType === "credit_note"
+        ? "credit_note"
+        : "invoice";
+  const column = {
+    expense: inboundDocuments.matchedExpenseId,
+    invoice: inboundDocuments.matchedInvoiceId,
+    credit_note: inboundDocuments.matchedCreditNoteId,
+  }[type];
   const rows = await db
     .select()
     .from(inboundDocuments)
     .where(
       and(
         eq(inboundDocuments.orgId, orgId),
-        sql`${inboundDocuments.matchedExpenseId} is not null`,
+        eq(inboundDocuments.direction, id.direction),
+        isNotNull(column),
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
-  return rows.flatMap((r) =>
-    r.matchedExpenseId
+  const cancelled = await cancelledTargets(orgId, type, rows);
+  return rows.flatMap((r) => {
+    const targetId =
+      type === "expense"
+        ? r.matchedExpenseId
+        : type === "invoice"
+          ? r.matchedInvoiceId
+          : r.matchedCreditNoteId;
+    return targetId
       ? [
           {
-            target: { type: "expense" as const, id: r.matchedExpenseId },
-            identity: identityOfRow(r),
+            target: { type, id: targetId },
+            identity: {
+              ...identityOfRow(r),
+              cancelled: cancelled.has(targetId),
+            },
           },
         ]
-      : [],
-  );
+      : [];
+  });
 }
 
 /**
@@ -176,17 +247,15 @@ async function loadFillable(
 /**
  * Decides what an arriving document is: the same as one OpenTab holds (link),
  * unclear (review, with the differences), or new. Read-only: it takes no lock
- * and never submits anything; the caller writes. A sale is not decided here
- * yet and is always `new`. Every query is scoped to `orgId`.
+ * and never submits anything; the caller writes. A sale is decided against
+ * the org's invoices or credit notes, never expenses. Every query is scoped to
+ * `orgId`.
  */
 export async function reconcileDocument(
   orgId: string,
   identity: DocumentIdentity,
   options: ReconcileOptions = {},
 ): Promise<Decision> {
-  if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
-    return { kind: "new" };
-  }
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
@@ -197,15 +266,22 @@ export async function reconcileDocument(
     ...identity,
     partyTaxId: normalizeTaxId(identity.partyTaxId, countryCode),
   };
+  const pending = (options.pending ?? []).map((p, index) => ({
+    target: { type: "pending" as const, index },
+    identity: p,
+  }));
+  if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
+    const [sales, booked] = await Promise.all([
+      loadSaleCandidates(orgId, identity, countryCode),
+      loadBooked(orgId, identity),
+    ]);
+    return decide(identity, { booked, pool: [...sales, ...pending] });
+  }
   const [rows, waiting, booked] = await Promise.all([
     loadExpenses(orgId, identity, countryCode),
     loadWaiting(orgId, identity),
     loadBooked(orgId, identity),
   ]);
-  const pending = (options.pending ?? []).map((p, index) => ({
-    target: { type: "pending" as const, index },
-    identity: p,
-  }));
   const pool: Candidate[] = [
     ...rows.map((e) => ({
       target: { type: "expense" as const, id: e.id },
