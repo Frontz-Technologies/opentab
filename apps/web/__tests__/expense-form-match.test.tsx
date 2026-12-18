@@ -253,8 +253,23 @@ describe("new expense form: match panel", () => {
     expect(sent(1).get("attemptId")).not.toBe(sent(0).get("attemptId"));
   });
 
-  it("does not hide an error of the server behind the connection message", async () => {
-    createMock.mockRejectedValueOnce(new Error("boom"));
+  it("keeps the form when the answer is not a server error (a gateway page)", async () => {
+    createMock.mockRejectedValueOnce(
+      new Error("An unexpected response was received from the server."),
+    );
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    expect(
+      screen.getByText(
+        "Could not reach the server. Your entry is kept, press Save again.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("does not hide an error the server reported behind the connection message", async () => {
+    createMock.mockRejectedValueOnce(
+      Object.assign(new Error("boom"), { digest: "123" }),
+    );
     await filledForm();
     await expect(act(async () => fireEvent.click(save()))).rejects.toThrow(
       "boom",
