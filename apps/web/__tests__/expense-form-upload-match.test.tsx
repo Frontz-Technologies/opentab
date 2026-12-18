@@ -211,6 +211,22 @@ describe("new expense form: the receipt matches a document", () => {
     expect(sentForm.items[0]).not.toHaveProperty("taxAmount");
   });
 
+  it("does not skip the check when prices were switched to include VAT while the panel was open", async () => {
+    createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
+    const { container } = renderForm();
+    await upload(container);
+    await act(async () =>
+      fireEvent.click(
+        container.querySelector("#usesInclusiveTax") as HTMLElement,
+      ),
+    );
+    await click("Use it as a new expense");
+    await act(async () => fireEvent.click(save()));
+    expect(
+      (createMock.mock.calls[0][0] as FormData).get("separate"),
+    ).toBeNull();
+  });
+
   it("does not skip the check when the form changed while the panel was open", async () => {
     createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
     const { container } = renderForm();

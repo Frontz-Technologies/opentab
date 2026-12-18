@@ -121,6 +121,7 @@ const formIdentity = (s: {
   supplierInvoiceNumber: string;
   expenseDate: string;
   currencyCode: string;
+  usesInclusiveTax: boolean;
   items: LineItem[];
 }) =>
   JSON.stringify([
@@ -130,6 +131,7 @@ const formIdentity = (s: {
     s.supplierInvoiceNumber,
     s.expenseDate,
     s.currencyCode,
+    s.usesInclusiveTax,
     s.items,
   ]);
 
@@ -354,6 +356,7 @@ export function ExpenseForm({
     supplierInvoiceNumber,
     expenseDate,
     currencyCode,
+    usesInclusiveTax,
     items,
   });
   const match = found?.form === identity ? found.view : null;
@@ -443,7 +446,7 @@ export function ExpenseForm({
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
     setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
-    return formIdentity(accepted.nextState);
+    return formIdentity({ ...accepted.nextState, usesInclusiveTax });
   }
 
   /** Fills the form from the receipt and asks, unless the user chose "always". */
@@ -503,7 +506,10 @@ export function ExpenseForm({
         })),
       });
       if (!checked.success || !checked.match) return null;
-      return { view: checked.match, form: formContent(next) };
+      return {
+        view: checked.match,
+        form: formContent({ ...next, usesInclusiveTax }),
+      };
     } catch {
       return null;
     }
@@ -643,6 +649,7 @@ export function ExpenseForm({
       setShowAutofillPrompt(false);
       setShowNoDataNotice(false);
       setUploadMatch(found);
+      setSeparateFor(null);
       setAddError(null);
 
       if (hasData && !found) {
@@ -861,7 +868,9 @@ export function ExpenseForm({
     if (!extractResult) return;
     const plan = planAutofill(extractResult);
     const unchanged =
-      !!plan && formContent(plan.nextState) === uploadMatch?.form;
+      !!plan &&
+      formContent({ ...plan.nextState, usesInclusiveTax }) ===
+        uploadMatch?.form;
     setUploadMatch(null);
     const filled = fillFromReceipt(extractResult);
     // A form that changed while the panel was open was not checked.
