@@ -207,7 +207,7 @@ describe("new expense form: match panel", () => {
   });
 
   it("keeps the form and the attempt id when the call fails, and Save again gets the replay", async () => {
-    createMock.mockRejectedValueOnce(new Error("Failed to fetch"));
+    createMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     createMock.mockResolvedValueOnce({
       success: true,
       replayed: true,
@@ -237,6 +237,27 @@ describe("new expense form: match panel", () => {
     await act(async () => fireEvent.click(save()));
     expect(document.activeElement).toBe(
       screen.getByTestId("expense-match-panel"),
+    );
+  });
+
+  it("uses a new attempt id when the entry changed after a lost answer", async () => {
+    createMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    createMock.mockResolvedValueOnce({ success: true, expense: { id: "e8" } });
+    const container = await filledForm();
+    await act(async () => fireEvent.click(save()));
+    const number = container.querySelector(
+      'input[maxlength="100"]',
+    ) as HTMLInputElement;
+    fireEvent.change(number, { target: { value: "CHANGED-1" } });
+    await act(async () => fireEvent.click(save()));
+    expect(sent(1).get("attemptId")).not.toBe(sent(0).get("attemptId"));
+  });
+
+  it("does not hide an error of the server behind the connection message", async () => {
+    createMock.mockRejectedValueOnce(new Error("boom"));
+    await filledForm();
+    await expect(act(async () => fireEvent.click(save()))).rejects.toThrow(
+      "boom",
     );
   });
 });

@@ -26,7 +26,7 @@ export function ExpenseMatchPanel({
   // view and move focus to it so keyboard and screen reader users reach it.
   useEffect(() => {
     panel.current?.scrollIntoView?.({ block: "center" });
-    panel.current?.focus();
+    panel.current?.focus({ preventScroll: true });
   }, []);
   return (
     <div

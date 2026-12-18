@@ -59,6 +59,7 @@ test("a typed expense with another number saves without a panel", async ({
 
 test("a lost answer keeps the form, and Save again opens the saved expense once", async ({
   page,
+  account: _account,
   gotoReady,
 }) => {
   await gotoReady("/expenses/new");

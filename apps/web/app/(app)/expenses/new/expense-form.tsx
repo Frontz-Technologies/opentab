@@ -160,7 +160,9 @@ export function ExpenseForm({
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   // One id per form: a repeated submit of it is one expense on the server.
-  const [attemptId] = useState(() => crypto.randomUUID());
+  const [attemptId, setAttemptId] = useState(() => crypto.randomUUID());
+  // The send whose answer was lost: only an unchanged resend may reuse its id.
+  const lostSend = useRef<string | null>(null);
   // The documents the typed expense matches, with the form they were found
   // for: an edit of what identifies the document hides them, and the next Save
   // checks again.
@@ -666,7 +668,14 @@ export function ExpenseForm({
     formData.set("description", description);
     formData.set("notes", notes);
     formData.set("items", JSON.stringify(items));
-    formData.set("attemptId", attemptId);
+    const entry = JSON.stringify([...formData.entries()]);
+    let sendId = attemptId;
+    if (lostSend.current !== null && lostSend.current !== entry) {
+      sendId = crypto.randomUUID();
+      setAttemptId(sendId);
+    }
+    lostSend.current = null;
+    formData.set("attemptId", sendId);
     if (separate) formData.set("separate", "1");
     if (uploadedFile) {
       formData.set("attachment", JSON.stringify(uploadedFile));
@@ -697,8 +706,11 @@ export function ExpenseForm({
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
           return;
         }
+        // Any other error is the server's: let the error page report it.
+        if (!(err instanceof TypeError)) throw err;
         // The answer may have been lost after the server saved: keep the form
         // and the attempt id, so Save again is a replay and not a second expense.
+        lostSend.current = entry;
         setError(t("match.unreachable"));
       }
     });
