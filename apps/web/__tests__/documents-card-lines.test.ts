@@ -258,4 +258,13 @@ describe("cardLines", () => {
     });
     expect(linesOf(row, "possible_duplicate").at(-1)).toBe("and 25 more");
   });
+
+  it("adds the candidates past five to the ones the flag did not keep", () => {
+    const row = view({
+      flagDetail: detail({ reason: "several" }),
+      candidates: mkCandidates(7),
+      candidatesCut: 3,
+    });
+    expect(linesOf(row, "possible_duplicate").at(-1)).toBe("and 5 more");
+  });
 });
