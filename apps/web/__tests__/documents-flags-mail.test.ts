@@ -217,8 +217,9 @@ describe("flags on a mail file", () => {
       .set({ expenseId: foreign.id })
       .where(eq(documentFlags.id, flagId));
 
+    // A foreign expense counts as none: the card can still be closed.
     expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
-      kind: "not_found",
+      kind: "dismissed",
     });
     expect(await attachments(foreign.id)).toHaveLength(0);
     const [row] = await db()
@@ -230,7 +231,7 @@ describe("flags on a mail file", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.id, flagId));
-    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
   });
 
   it("links a tax office record's duplicate flag like a mail file", async () => {
