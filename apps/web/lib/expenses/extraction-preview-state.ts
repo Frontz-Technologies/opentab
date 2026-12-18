@@ -79,6 +79,22 @@ function canFillCurrency(
   return state.currencyCode === defaultCurrency && !userSet.currency;
 }
 
+/** The receipt's number fills an empty field; a number the user typed is never replaced. */
+function previewNumber(
+  state: CurrentFormState,
+  data: ExtractedData,
+  out: {
+    next: CurrentFormState;
+    previewFields: Set<PreviewableFieldName>;
+    snapshot: Snapshot;
+  },
+) {
+  if (!data.documentNumber || state.supplierInvoiceNumber) return;
+  out.snapshot.supplierInvoiceNumber = state.supplierInvoiceNumber;
+  out.next.supplierInvoiceNumber = data.documentNumber;
+  out.previewFields.add("supplierInvoiceNumber");
+}
+
 export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
   const { state, defaultCurrency, supplierMatch, data, builtItems } = input;
   const userSet = input.userSet ?? {};
@@ -112,12 +128,7 @@ export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
     }
   }
 
-  // A number the user typed is never replaced.
-  if (data.documentNumber && !state.supplierInvoiceNumber) {
-    snapshot.supplierInvoiceNumber = state.supplierInvoiceNumber;
-    next.supplierInvoiceNumber = data.documentNumber;
-    previewFields.add("supplierInvoiceNumber");
-  }
+  previewNumber(state, data, { next, previewFields, snapshot });
 
   if (data.date && canFillDate(state, userSet)) {
     snapshot.expenseDate = state.expenseDate;
