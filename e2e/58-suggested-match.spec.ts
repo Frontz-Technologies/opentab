@@ -26,7 +26,7 @@ test("Same document removes the new expense and attaches the file to the older o
   await expect(page.getByText(draft)).toHaveCount(0);
 
   await gotoReady("/expenses");
-  const rows = page.getByTestId("expense-row");
+  const rows = page.locator('[data-testid="expense-row"]:visible');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("100");
   await rows.first().getByRole("link").click();
@@ -46,5 +46,7 @@ test("Different closes the card and keeps both expenses", async ({
   await expect(page.getByRole("button", { name: "Different" })).toHaveCount(0);
 
   await gotoReady("/expenses");
-  await expect(page.getByTestId("expense-row")).toHaveCount(2);
+  await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
+    2,
+  );
 });
