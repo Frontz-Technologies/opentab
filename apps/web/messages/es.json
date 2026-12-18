@@ -1584,7 +1584,8 @@
       "openIt": "Ábrelo",
       "separate": "Guardar como gasto aparte",
       "busy": "El sistema está ocupado. Inténtalo de nuevo en un momento.",
-      "alreadySaved": "Ya está guardado."
+      "alreadySaved": "Ya está guardado.",
+      "unreachable": "No se pudo contactar con el servidor. Tu entrada se conserva, pulsa Guardar de nuevo."
     },
     "fileError": {
       "forbidden": "Su rol no permite cambiar gastos.",

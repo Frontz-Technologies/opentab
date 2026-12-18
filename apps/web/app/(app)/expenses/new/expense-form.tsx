@@ -697,7 +697,9 @@ export function ExpenseForm({
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
           return;
         }
-        throw err;
+        // The answer may have been lost after the server saved: keep the form
+        // and the attempt id, so Save again is a replay and not a second expense.
+        setError(t("match.unreachable"));
       }
     });
   }

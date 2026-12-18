@@ -56,3 +56,41 @@ test("a typed expense with another number saves without a panel", async ({
     2,
   );
 });
+
+test("a lost answer keeps the form, and Save again opens the saved expense once", async ({
+  page,
+  gotoReady,
+}) => {
+  await gotoReady("/expenses/new");
+  // The server saves, then the answer never reaches the page (first call only).
+  let lost = false;
+  await page.route("**/expenses/new", async (route) => {
+    const request = route.request();
+    if (
+      lost ||
+      request.method() !== "POST" ||
+      !request.headers()["next-action"]
+    ) {
+      return route.continue();
+    }
+    lost = true;
+    await route.fetch();
+    return route.abort();
+  });
+  await typeExpense(page, "TYP-743-LOST");
+  await page.getByTestId("expense-save").click();
+  await expect(
+    page.getByText(
+      "Could not reach the server. Your entry is kept, press Save again.",
+    ),
+  ).toBeVisible();
+
+  await page.getByTestId("expense-save").click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Already saved.")).toBeVisible();
+
+  await gotoReady("/expenses");
+  await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
+    1,
+  );
+});

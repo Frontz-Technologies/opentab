@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { MatchView } from "../match-view";
@@ -20,8 +21,17 @@ export function ExpenseMatchPanel({
   onSeparate,
 }: ExpenseMatchPanelProps) {
   const t = useTranslations("expenses.match");
+  const panel = useRef<HTMLDivElement>(null);
+  // The panel appears below the Save button, often off screen: bring it into
+  // view and move focus to it so keyboard and screen reader users reach it.
+  useEffect(() => {
+    panel.current?.scrollIntoView?.({ block: "center" });
+    panel.current?.focus();
+  }, []);
   return (
     <div
+      ref={panel}
+      tabIndex={-1}
       role="alert"
       data-testid="expense-match-panel"
       className="bg-surface-container rounded-xl p-6 space-y-4"

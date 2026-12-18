@@ -205,4 +205,38 @@ describe("new expense form: match panel", () => {
       screen.getByText("The system is busy. Try again in a moment."),
     ).toBeTruthy();
   });
+
+  it("keeps the form and the attempt id when the call fails, and Save again gets the replay", async () => {
+    createMock.mockRejectedValueOnce(new Error("Failed to fetch"));
+    createMock.mockResolvedValueOnce({
+      success: true,
+      replayed: true,
+      expense: { id: "e7" },
+    });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    expect(
+      screen.getByText(
+        "Could not reach the server. Your entry is kept, press Save again.",
+      ),
+    ).toBeTruthy();
+    expect(pushMock).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(save()));
+    expect(sent(1).get("attemptId")).toBe(sent(0).get("attemptId"));
+    expect(sent(1).get("items")).toBe(sent(0).get("items"));
+    expect(pushMock).toHaveBeenCalledWith("/expenses/e7");
+  });
+
+  it("moves focus to the panel when it appears", async () => {
+    createMock.mockResolvedValue({
+      success: false,
+      error: { _: ["alreadyRecorded"] },
+      match,
+    });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    expect(document.activeElement).toBe(
+      screen.getByTestId("expense-match-panel"),
+    );
+  });
 });

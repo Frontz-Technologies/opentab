@@ -1584,7 +1584,8 @@
       "openIt": "Open it",
       "separate": "Save as separate expense",
       "busy": "The system is busy. Try again in a moment.",
-      "alreadySaved": "Already saved."
+      "alreadySaved": "Already saved.",
+      "unreachable": "Could not reach the server. Your entry is kept, press Save again."
     },
     "fileError": {
       "forbidden": "Your role cannot change expenses.",
