@@ -473,6 +473,15 @@ function labelCandidates(
   });
 }
 
+/** Documents that fit a `several` card but were not kept on its flag. */
+function candidatesCutOf(row: ExceptionRow): number {
+  const detail = row.flagDetail;
+  return Math.max(
+    0,
+    (detail?.candidateCount ?? 0) - (detail?.candidates?.length ?? 0),
+  );
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -524,11 +533,7 @@ function withDetails(
       doc?.recordKind,
     ),
     candidates: labelCandidates(row, byId),
-    candidatesCut: Math.max(
-      0,
-      (row.flagDetail?.candidateCount ?? 0) -
-        (row.flagDetail?.candidates?.length ?? 0),
-    ),
+    candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange: ctx.sourceChange(row),
   };
