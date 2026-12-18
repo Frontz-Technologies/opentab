@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import {
+  creditNotes,
   documentFlags,
   expenses,
   invoices,
@@ -13,8 +14,8 @@ import type { Difference } from "./reconcile-types";
 /**
  * Raises a flag against a source row. A flag of the same kind for the same
  * source row is never raised twice, open or already handled: the existing
- * flag's id is returned instead. A null `target` (a credit note, which has
- * no flag column of its own) stores no invoice or expense. An `amount_mismatch` goes through
+ * flag's id is returned instead. A null `target` stores no expense, invoice
+ * or credit note. An `amount_mismatch` goes through
  * `raiseAmountMismatch`, which also closes `closeFlagId` (the flag it
  * supersedes) in the same transaction.
  */
@@ -47,20 +48,12 @@ export async function createFlag(
   if (existing && kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     return existing.id;
   }
-  const isInvoice = target?.type === "invoice";
-  const [canonical] = !target
-    ? []
-    : isInvoice
-      ? await db
-          .select({ total: invoices.total, taxAmount: invoices.taxAmount })
-          .from(invoices)
-          .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)))
-      : await db
-          .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-          .from(expenses)
-          .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
+  const [canonical] = target ? await canonicalOf(orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
-    if (!target) throw new Error("An amount mismatch names its target");
+    if (!target || target.type === "credit_note") {
+      throw new Error("An amount mismatch names an expense or an invoice");
+    }
+    const isInvoice = target.type === "invoice";
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         expenseId: isInvoice ? null : target.id,
@@ -81,8 +74,7 @@ export async function createFlag(
     .values({
       orgId,
       kind,
-      ...(target &&
-        (isInvoice ? { invoiceId: target.id } : { expenseId: target.id })),
+      ...targetColumns(target),
       inboundDocumentId: doc.id,
       detailJson: {
         documentAmount: doc.amount,
@@ -95,4 +87,32 @@ export async function createFlag(
     })
     .returning({ id: documentFlags.id });
   return flag.id;
+}
+
+/** The flag column a target is stored in. */
+function targetColumns(target: MatchTarget | null) {
+  if (target?.type === "invoice") return { invoiceId: target.id };
+  if (target?.type === "credit_note") return { creditNoteId: target.id };
+  if (target?.type === "expense") return { expenseId: target.id };
+  return {};
+}
+
+/** The target's own total and VAT, read by id within the org. */
+function canonicalOf(orgId: string, target: MatchTarget) {
+  if (target.type === "invoice") {
+    return db
+      .select({ total: invoices.total, taxAmount: invoices.taxAmount })
+      .from(invoices)
+      .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)));
+  }
+  if (target.type === "credit_note") {
+    return db
+      .select({ total: creditNotes.total, taxAmount: creditNotes.taxAmount })
+      .from(creditNotes)
+      .where(and(eq(creditNotes.id, target.id), eq(creditNotes.orgId, orgId)));
+  }
+  return db
+    .select({ total: expenses.total, taxAmount: expenses.taxAmount })
+    .from(expenses)
+    .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
 }

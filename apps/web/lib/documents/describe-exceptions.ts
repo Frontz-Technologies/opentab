@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  creditNotes,
   expenses,
   inboundDocuments,
   invoices,
@@ -156,37 +157,51 @@ export async function describeExceptions(
 ): Promise<ExceptionView[]> {
   const expenseIds = unique(rows.map((r) => r.expenseId));
   const invoiceIds = unique(rows.map((r) => r.invoiceId));
+  const creditNoteIds = unique(rows.map((r) => r.creditNoteId));
   const docIds = unique(rows.map((r) => r.inboundDocumentId));
 
-  const [expenseRows, invoiceRows, docRows] = await Promise.all([
-    expenseIds.length
-      ? db
-          .select()
-          .from(expenses)
-          .where(
-            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-          )
-      : [],
-    invoiceIds.length
-      ? db
-          .select()
-          .from(invoices)
-          .where(
-            and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
-          )
-      : [],
-    docIds.length
-      ? db
-          .select()
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, docIds),
-            ),
-          )
-      : [],
-  ]);
+  const [expenseRows, invoiceRows, creditNoteRows, docRows] = await Promise.all(
+    [
+      expenseIds.length
+        ? db
+            .select()
+            .from(expenses)
+            .where(
+              and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
+            )
+        : [],
+      invoiceIds.length
+        ? db
+            .select()
+            .from(invoices)
+            .where(
+              and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
+            )
+        : [],
+      creditNoteIds.length
+        ? db
+            .select()
+            .from(creditNotes)
+            .where(
+              and(
+                eq(creditNotes.orgId, orgId),
+                inArray(creditNotes.id, creditNoteIds),
+              ),
+            )
+        : [],
+      docIds.length
+        ? db
+            .select()
+            .from(inboundDocuments)
+            .where(
+              and(
+                eq(inboundDocuments.orgId, orgId),
+                inArray(inboundDocuments.id, docIds),
+              ),
+            )
+        : [],
+    ],
+  );
 
   const byExpense = new Map<string, Described>(
     expenseRows.map((e) => [
@@ -207,6 +222,17 @@ export async function describeExceptions(
         counterparty: i.contactName,
         amount: i.total,
         currency: i.currencyCode,
+      },
+    ]),
+  );
+  const byCreditNote = new Map<string, Described>(
+    creditNoteRows.map((c) => [
+      c.id,
+      {
+        number: c.creditNoteNumber,
+        counterparty: c.contactName,
+        amount: c.total,
+        currency: c.currencyCode,
       },
     ]),
   );
@@ -255,15 +281,21 @@ export async function describeExceptions(
   );
 
   return rows.map((row) =>
-    withDetails(row, byExpense, byInvoice, byDoc, {
-      sourceChange,
-      currentExpense: (id) => (id ? expenseById.get(id) : undefined),
-      // Issued by the user, not received: no purchase supplier, no expense source.
-      isIssued: (id) => {
-        const doc = id ? docById.get(id) : undefined;
-        return !!doc && !canBecomeExpense(doc.source) && !suppliers.has(doc.id);
+    withDetails(
+      row,
+      { byExpense, byInvoice, byCreditNote, byDoc },
+      {
+        sourceChange,
+        currentExpense: (id) => (id ? expenseById.get(id) : undefined),
+        // Issued by the user, not received: no purchase supplier, no expense source.
+        isIssued: (id) => {
+          const doc = id ? docById.get(id) : undefined;
+          return (
+            !!doc && !canBecomeExpense(doc.source) && !suppliers.has(doc.id)
+          );
+        },
       },
-    }),
+    ),
   );
 }
 
@@ -320,9 +352,12 @@ function withSourceSign(
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
-  byExpense: Map<string, Described>,
-  byInvoice: Map<string, Described>,
-  byDoc: Map<string, Described>,
+  byId: {
+    byExpense: Map<string, Described>;
+    byInvoice: Map<string, Described>;
+    byCreditNote: Map<string, Described>;
+    byDoc: Map<string, Described>;
+  },
   ctx: {
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
@@ -332,6 +367,7 @@ function withDetails(
     ) => { total: string; taxAmount: string } | undefined;
   },
 ): ExceptionView {
+  const { byExpense, byInvoice, byCreditNote, byDoc } = byId;
   // A flag on an unread file needs the file's read state too.
   const doc = row.inboundDocumentId
     ? byDoc.get(row.inboundDocumentId)
@@ -339,6 +375,7 @@ function withDetails(
   const own =
     (row.expenseId && byExpense.get(row.expenseId)) ||
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
+    (row.creditNoteId && byCreditNote.get(row.creditNoteId)) ||
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;

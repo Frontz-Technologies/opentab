@@ -1,0 +1,4 @@
+ALTER TABLE "document_flag" ADD COLUMN "credit_note_id" uuid;--> statement-breakpoint
+ALTER TABLE "document_flag" ADD CONSTRAINT "document_flag_credit_note_id_credit_note_id_fk" FOREIGN KEY ("credit_note_id") REFERENCES "public"."credit_note"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+UPDATE "document_flag" f SET "credit_note_id" = d."matched_credit_note_id" FROM "inbound_document" d WHERE f."inbound_document_id" = d."id" AND d."matched_credit_note_id" IS NOT NULL AND f."invoice_id" IS NULL AND f."expense_id" IS NULL;--> statement-breakpoint
+DELETE FROM "document_flag" f USING "inbound_document" d WHERE f."inbound_document_id" = d."id" AND d."kind" = 'credit_note' AND d."direction" = 'sale' AND d."status" = 1 AND f."status" = 'open' AND f."kind" IN ('number_conflict', 'possible_duplicate') AND f."invoice_id" IS NULL AND f."expense_id" IS NULL AND f."credit_note_id" IS NULL;

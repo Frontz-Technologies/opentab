@@ -95,7 +95,12 @@ export async function findSourceRow(
  */
 export async function flagCancelled(
   orgId: string,
-  target: { inboundDocumentId: string; expenseId?: string; invoiceId?: string },
+  target: {
+    inboundDocumentId: string;
+    expenseId?: string;
+    invoiceId?: string;
+    creditNoteId?: string;
+  },
 ): Promise<void> {
   const [existing] = await db
     .select({ id: documentFlags.id })
@@ -115,6 +120,7 @@ export async function flagCancelled(
     inboundDocumentId: target.inboundDocumentId,
     expenseId: target.expenseId ?? null,
     invoiceId: target.invoiceId ?? null,
+    creditNoteId: target.creditNoteId ?? null,
   });
 }
 

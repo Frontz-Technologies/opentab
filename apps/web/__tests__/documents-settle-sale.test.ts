@@ -532,8 +532,11 @@ describe("settleSale: credit notes", () => {
     expect(buildCreditNote).not.toHaveBeenCalled();
   });
 
-  it("SS-10 flags another total with no target and an unsigned amount", async () => {
-    await seedCreditNote(db(), orgId, { total: "60.00", taxAmount: "9.68" });
+  it("SS-10 flags another total with the credit note as target and an unsigned amount", async () => {
+    const cn = await seedCreditNote(db(), orgId, {
+      total: "60.00",
+      taxAmount: "9.68",
+    });
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row)).toMatchObject({ kind: "flagged" });
     const [flag] = await flags();
@@ -541,10 +544,11 @@ describe("settleSale: credit notes", () => {
       kind: "number_conflict",
       invoiceId: null,
       expenseId: null,
+      creditNoteId: cn.id,
     });
     expect(flag.detailJson).toMatchObject({
       documentAmount: "50.00",
-      canonicalAmount: null,
+      canonicalAmount: "60.00",
       differences: [expect.objectContaining({ field: "amount" })],
     });
     expect(buildCreditNote).not.toHaveBeenCalled();
@@ -557,8 +561,8 @@ describe("settleSale: credit notes", () => {
     expect(await rowOf(row.id)).toMatchObject({ matchedCreditNoteId: null });
   });
 
-  it("SS-10 flags a missing number as a possible duplicate without a target", async () => {
-    await seedFifty();
+  it("SS-10 flags a missing number as a possible duplicate on the credit note", async () => {
+    const cn = await seedFifty();
     const row = await credit({
       bookedVat: "9.68",
       documentNumber: null,
@@ -567,7 +571,12 @@ describe("settleSale: credit notes", () => {
     });
     await settle(row);
     expect(await flags()).toMatchObject([
-      { kind: "possible_duplicate", invoiceId: null, expenseId: null },
+      {
+        kind: "possible_duplicate",
+        invoiceId: null,
+        expenseId: null,
+        creditNoteId: cn.id,
+      },
     ]);
   });
 

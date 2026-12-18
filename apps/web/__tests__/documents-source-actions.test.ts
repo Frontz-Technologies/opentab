@@ -407,6 +407,7 @@ describe("documents: create expense and ignore from a source record", () => {
           kind: "unprocessed_source_record",
           expenseId: null,
           invoiceId: null,
+          creditNoteId: null,
           inboundDocumentId: theirs.id,
           flagId: null,
           flagKind: null,

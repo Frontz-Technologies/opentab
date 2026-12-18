@@ -1352,6 +1352,10 @@
         "cancelled": "The matching document is cancelled, so nothing was linked.",
         "needs_person": "The matching document needs a person to review it, so nothing was linked."
       },
+      "cancelled": {
+        "kept": "The tax office cancelled the record behind this. Yours was left as it is.",
+        "noTarget": "The tax office cancelled this record. Nothing was booked for it."
+      },
       "diff": {
         "amount": "Amount: yours {yours}, source {source}",
         "vat": "VAT: yours {yours}, source {source}",

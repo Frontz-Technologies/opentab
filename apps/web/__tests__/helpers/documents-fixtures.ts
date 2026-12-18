@@ -4,6 +4,7 @@ import {
   contacts,
   creditNotes,
   CREDIT_NOTE_STATUS,
+  documentFlags,
   expenses,
   expenseItems,
   inboundDocuments,
@@ -312,4 +313,17 @@ export async function saleRow(
     withheldAmount: "0.00",
     ...over,
   });
+}
+
+/** An open flag of `kind` on `row`, with whatever targets and detail `over` gives. */
+export async function seedFlag(
+  db: TestDb,
+  orgId: string,
+  over: Partial<typeof documentFlags.$inferInsert> = {},
+) {
+  const [row] = await db
+    .insert(documentFlags)
+    .values({ orgId, kind: "number_conflict", ...over })
+    .returning();
+  return row;
 }
