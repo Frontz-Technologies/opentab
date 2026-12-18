@@ -337,6 +337,31 @@ async function closeAndFill(
   });
 }
 
+/** "Mark as done" and "It is a duplicate" dismiss the card; the other buttons resolve it. */
+function statusOf(action: FlagAction) {
+  return action === "dismiss" || action === "duplicate"
+    ? DOCUMENT_FLAG_STATUS.DISMISSED
+    : DOCUMENT_FLAG_STATUS.RESOLVED;
+}
+
+/**
+ * Only "Keep mine" and "It is a duplicate" link, so a button never links by
+ * accident; "Mark as done" never does. Null when the card is only closed.
+ */
+async function linkingAction(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  expenseId: string | null,
+  action: FlagAction,
+  status: string,
+  afterLink?: AfterLink,
+): Promise<ResolveFlagResult | null> {
+  if (action !== "keep" && action !== "duplicate") return null;
+  const link = linkTargetOf(flag, expenseId);
+  if (link) return linkRecordToExpense(orgId, link, status, afterLink);
+  return action === "duplicate" ? { kind: "unsupported" } : null;
+}
+
 /**
  * Settles one open flag with the action a button of its card runs. Any action
  * `cardButtons` does not allow for the card is `unsupported` and changes
@@ -385,10 +410,7 @@ export async function resolveFlag(
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
 
-  const status =
-    action === "dismiss" || action === "duplicate"
-      ? DOCUMENT_FLAG_STATUS.DISMISSED
-      : DOCUMENT_FLAG_STATUS.RESOLVED;
+  const status = statusOf(action);
 
   if (action === "use_source") {
     const { userId, expected } = context ?? {};
@@ -399,12 +421,15 @@ export async function resolveFlag(
     });
   }
 
-  // Only "Keep mine" and "It is a duplicate" link; "Mark as done" never does.
-  if (action === "keep" || action === "duplicate") {
-    const link = linkTargetOf(flag, card.target.expenseId);
-    if (link) return linkRecordToExpense(orgId, link, status, afterLink);
-    if (action === "duplicate") return { kind: "unsupported" };
-  }
+  const linked = await linkingAction(
+    orgId,
+    flag,
+    card.target.expenseId,
+    action,
+    status,
+    afterLink,
+  );
+  if (linked) return linked;
 
   if (!(await closeAndFill(orgId, flag, status, afterLink))) {
     return { kind: "not_found" };
