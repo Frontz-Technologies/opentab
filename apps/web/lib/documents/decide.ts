@@ -47,11 +47,13 @@ function distinctTargets(candidates: Candidate[]): Target[] {
   return out;
 }
 
+type Review = Extract<Decision, { kind: "review" }>;
+
 const review = (
   reason: ReviewReason,
   candidates: Target[],
   differences: Difference[],
-): Decision => ({ kind: "review", reason, candidates, differences });
+): Review => ({ kind: "review", reason, candidates, differences });
 
 /** The tax ID is stated and the candidate has the same one. */
 const taxEqual = (ctx: Ctx, c: Candidate) =>
@@ -274,6 +276,20 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
     : { kind: "new" };
 }
 
+/**
+ * Review of one sale document that does not take the record: what differs, or
+ * that it is cancelled when nothing differs (a card needs one or the other).
+ */
+export function reviewValues(found: Candidate[], id: DocumentIdentity): Review {
+  const differences = diffIdentities(found[0].identity, id);
+  const cancelled = differences.length === 0 && !!found[0].identity.cancelled;
+  return review(
+    cancelled ? "cancelled" : "values_differ",
+    found.map((c) => c.target),
+    differences,
+  );
+}
+
 /** `number` is the record's number, or the record's number without its series. */
 const isSaleNumber = (id: DocumentIdentity, number: string) =>
   number !== "" &&
@@ -312,14 +328,17 @@ function bySaleNumber(
   id: DocumentIdentity,
   pool: Candidate[],
 ): Decision | null {
-  const same = pool.filter((c) => isSaleNumber(id, c.identity.number));
+  const named = pool.filter((c) => isSaleNumber(id, c.identity.number));
+  // A cancelled document only counts when no live one carries the number.
+  const live = named.filter((c) => !c.identity.cancelled);
+  const same = live.length > 0 ? live : named;
   if (same.length === 0) return null;
   const exact = same.filter((c) => saleAgrees(c.identity, id));
   if (exact.length === 1) {
     return { kind: "link", target: exact[0].target, via: "number_amount" };
   }
   if (same.length > 1) return review("several", distinctTargets(same), []);
-  return reviewOf("values_differ", same, id);
+  return reviewValues(same, id);
 }
 
 function decideSale(id: DocumentIdentity, input: DecideInput): Decision {
@@ -349,7 +368,7 @@ export function decide(id: DocumentIdentity, input: DecideInput): Decision {
   );
   // A cancelled invoice or credit note never takes a record, by any tier.
   if (known.some((c) => c.identity.cancelled)) {
-    return review("values_differ", [result.target], []);
+    return review("cancelled", [result.target], []);
   }
   const needsPerson = known.some((c) => c.identity.reviewReason);
   return id.reviewReason || needsPerson

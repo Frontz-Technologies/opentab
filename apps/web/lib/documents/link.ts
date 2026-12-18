@@ -4,20 +4,13 @@ import {
   expenseAttachments,
   inboundDocuments,
   invoices,
+  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
-
-/** What the lock check of a sale reads from its invoice. */
-export type SaleInvoice = {
-  invoiceNumber: string | null;
-  contactVatNumber: string | null;
-  total: string;
-  taxAmount: string;
-  status: number;
-};
+import type { SaleFields } from "./identity-sale";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -135,13 +128,15 @@ export async function linkDocumentToInvoice(
   docId: string,
   invoiceId: string,
   method: string,
-  agrees?: (invoice: SaleInvoice) => boolean,
+  agrees?: (sale: SaleFields) => boolean,
 ): Promise<"linked" | "lost" | "differs"> {
   const [invoice] = await tx
     .select({
-      id: invoices.id,
-      invoiceNumber: invoices.invoiceNumber,
+      number: invoices.invoiceNumber,
       contactVatNumber: invoices.contactVatNumber,
+      contactName: invoices.contactName,
+      issueDate: invoices.issueDate,
+      currencyCode: invoices.currencyCode,
       total: invoices.total,
       taxAmount: invoices.taxAmount,
       status: invoices.status,
@@ -150,7 +145,8 @@ export async function linkDocumentToInvoice(
     .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
     .for("update");
   if (!invoice) return "lost";
-  if (agrees && !agrees(invoice)) return "differs";
+  const cancelled = invoice.status === INVOICE_STATUS.CANCELLED;
+  if (agrees && !agrees({ ...invoice, cancelled })) return "differs";
 
   const claimed = await tx
     .update(inboundDocuments)

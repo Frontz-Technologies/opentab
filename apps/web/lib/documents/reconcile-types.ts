@@ -66,6 +66,8 @@ export type ReviewReason =
   | "no_tax_id"
   /** A number is missing on one side; supplier, amount and currency agree. */
   | "number_missing"
+  /** The matching invoice or credit note is cancelled: it never takes a record. */
+  | "cancelled"
   /** A document that needs a person never links. */
   | "needs_person";
 

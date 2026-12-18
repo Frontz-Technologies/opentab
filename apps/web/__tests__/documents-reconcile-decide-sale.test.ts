@@ -143,9 +143,9 @@ describe("decide, sales: the same number", () => {
 });
 
 describe("decide, sales: cancelled and several", () => {
-  it("SD-11 reviews a cancelled invoice with equal values, no differences", () => {
+  it("SD-11 reviews a cancelled invoice with equal values as cancelled", () => {
     const d = decideWith(idn(), [inv("i1", { cancelled: true })]);
-    expect(d).toMatchObject({ kind: "review", reason: "values_differ" });
+    expect(d).toMatchObject({ kind: "review", reason: "cancelled" });
     expect(d).toHaveProperty("differences", []);
   });
 
@@ -332,8 +332,48 @@ describe("decide, sales: needs a person and the sign", () => {
       ),
     ).toMatchObject({
       kind: "review",
-      reason: "values_differ",
+      reason: "cancelled",
       candidates: [{ type: "invoice", id: "i1" }],
     });
+  });
+
+  it("SD-27 a cancelled invoice does not make several: the live one is reviewed on its values", () => {
+    const d = decideWith(idn(), [
+      inv("i1", { cancelled: true }),
+      inv("i2", { amount: "130.00" }),
+    ]);
+    expect(d).toMatchObject({
+      kind: "review",
+      reason: "values_differ",
+      candidates: [{ type: "invoice", id: "i2" }],
+    });
+  });
+
+  it("SD-26 a review that names a difference never has an empty list", () => {
+    const cancelled = { cancelled: true };
+    const cases = [
+      decideWith(idn(), [inv("i1", cancelled)]),
+      decideWith(
+        idn({ sourceUid: "U1" }),
+        [],
+        [sibling("i1", { sourceUid: "U1", ...cancelled })],
+      ),
+      decideWith(
+        idn({ sourceMark: "M1" }),
+        [],
+        [sibling("i1", { sourceMark: "M1", ...cancelled })],
+      ),
+      decideWith(idn({ amount: "130.00" }), [inv("i1")]),
+      decideWith(
+        idn({ sourceUid: "U1", amount: "130.00" }),
+        [],
+        [sibling("i1", { sourceUid: "U1" })],
+      ),
+    ];
+    for (const d of cases) {
+      if (d.kind !== "review") throw new Error("expected a review");
+      const needsList = ["values_differ", "source_differs"].includes(d.reason);
+      expect(!needsList || d.differences.length > 0).toBe(true);
+    }
   });
 });

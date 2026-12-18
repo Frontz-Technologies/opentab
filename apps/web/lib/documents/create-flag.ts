@@ -27,6 +27,8 @@ export async function createFlag(
     bookedVat?: string | null;
     /** What differs, from a review decision; stored in the flag's detail. */
     differences?: Difference[];
+    /** Why the decision was a review; stored in the flag's detail. */
+    reason?: string;
   },
   closeFlagId?: string,
 ) {
@@ -83,6 +85,7 @@ export async function createFlag(
         documentVat: doc.bookedVat ?? null,
         canonicalVat: canonical?.taxAmount ?? null,
         ...(doc.differences && { differences: doc.differences }),
+        ...(doc.reason && { reason: doc.reason }),
       },
     })
     .returning({ id: documentFlags.id });

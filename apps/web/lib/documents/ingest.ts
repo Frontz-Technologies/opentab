@@ -8,7 +8,6 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
-  DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
@@ -16,17 +15,16 @@ import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
-import { createFlag } from "./create-flag";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { ignoreStillUnmatched } from "./ignore-row";
-import { linkSale } from "./link-sale";
+import { linkDocumentToInvoice } from "./link";
 import { withOrgLock } from "./lock";
-import { findCanonicalMatch, findSubmittedInvoice } from "./match";
-import type { Difference } from "./reconcile-types";
+import { findSubmittedInvoice } from "./match";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { settleCreditNote } from "./settle-credit-note";
 import { settlePurchase, settleSourceReview } from "./settle-purchase";
+import { settleSale } from "./settle-sale";
 import {
   SOURCE_RECORD_KIND,
   sourceRecordSchema,
@@ -109,45 +107,26 @@ async function insertRow(
   return inserted;
 }
 
-const FLAG_KIND_BY_MATCH = {
-  possible_duplicate: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-  amount_mismatch: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-  number_conflict: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
-} as const;
-
 export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
 
-type InvoiceLink = {
-  target: { type: "invoice"; id: string };
-  method: string;
-  orgCountryCode?: string | null;
-};
-
-/** Links a stored row to the invoice a sale or a submitted MARK names. */
-async function applyLink(
+/** Links a stored row to the invoice a submitted MARK names; null when the invoice is gone. */
+async function linkSubmitted(
   orgId: string,
   row: StoredRow,
-  { target, method, orgCountryCode }: InvoiceLink,
+  invoiceId: string,
 ): Promise<IngestOutcome | null> {
-  const linked = await linkSale(
-    orgId,
-    row,
-    target.id,
-    method,
-    // Only the exact-sale match carries it; a MARK link never reads it.
-    orgCountryCode ?? null,
-  );
-  if (linked === "lost") return null;
-  if (linked === "differs") {
-    const flagId = await createFlag(
+  const linked = await db.transaction((tx) =>
+    linkDocumentToInvoice(
+      tx,
       orgId,
-      DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
-      target,
-      { id: row.id, amount: row.amount ?? "0", bookedVat: row.bookedVat },
-    );
-    return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
-  }
-  return { kind: "linked", inboundDocumentId: row.id, invoiceId: target.id };
+      row.id,
+      invoiceId,
+      INBOUND_DOCUMENT_LINK_METHOD.MARK,
+    ),
+  );
+  return linked === "linked"
+    ? { kind: "linked", inboundDocumentId: row.id, invoiceId }
+    : null;
 }
 
 export interface IngestOptions {
@@ -316,19 +295,6 @@ async function ingestLocked(
   return settleStoredRow(orgId, inserted, options);
 }
 
-/** The source row as a flag stores it, with what differs when the decision was a review. */
-function flagDoc(
-  row: StoredRow,
-  match: { differences?: Difference[] } | { kind: string },
-) {
-  return {
-    id: row.id,
-    amount: row.amount ?? "0",
-    bookedVat: row.bookedVat,
-    ...("differences" in match && { differences: match.differences }),
-  };
-}
-
 /**
  * Everything after the row is stored: match against what the user already
  * has (link, or raise a flag), then draft. Shared by a fresh ingest, a stored
@@ -345,82 +311,21 @@ export async function settleStoredRow(
   // A record with a stored review reason is never matched, linked or drafted
   // by a machine.
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
-  if (row.direction === INBOUND_DOCUMENT_DIRECTION.SALE) {
-    return settleSale(orgId, row, options);
-  }
-  // The invoice OpenTab itself sent under this MARK comes back as a purchase
-  // record of the tax office: it is that invoice, not a new expense.
+  // The invoice OpenTab itself sent under this MARK comes back as a record of
+  // the tax office, a purchase or a sale: it is that invoice, not a new document.
   if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
     const invoiceId = await findSubmittedInvoice(orgId, row.externalRef);
     if (invoiceId) {
-      const outcome = await applyLink(orgId, row, {
-        target: { type: "invoice", id: invoiceId },
-        method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
-      });
+      const outcome = await linkSubmitted(orgId, row, invoiceId);
       if (outcome) return outcome;
     }
   }
-  return settlePurchase(orgId, row, options);
-}
-
-/**
- * A sale the tax office holds: a credit note takes its own path; an invoice is
- * linked to the invoice it is, flagged for a person, ignored, or built as an
- * external invoice.
- */
-async function settleSale(
-  orgId: string,
-  row: StoredRow,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    return settleCreditNote(orgId, row, options);
+  if (row.direction !== INBOUND_DOCUMENT_DIRECTION.SALE) {
+    return settlePurchase(orgId, row, options);
   }
-  const match = await findCanonicalMatch(orgId, row.id);
-  if (match.kind === "linked" && match.target.type === "invoice") {
-    const { target, method, orgCountryCode } = match;
-    const outcome = await applyLink(orgId, row, {
-      target,
-      method,
-      orgCountryCode,
-    });
-    if (outcome) return outcome;
-    // The target vanished between match and link: treat the record as unmatched.
-  }
-  if (
-    match.kind === "possible_duplicate" ||
-    match.kind === "amount_mismatch" ||
-    match.kind === "number_conflict"
-  ) {
-    const flagId = await createFlag(
-      orgId,
-      FLAG_KIND_BY_MATCH[match.kind],
-      match.target,
-      flagDoc(row, match),
-    );
-    return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
-  }
-  if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(orgId, row.id, options.ignoreIfUnmatched);
-    return { kind: "ignored", inboundDocumentId: row.id };
-  }
-  return buildIssued(row, options);
-}
-
-/** A sale the tax office holds: built as an external invoice, in euro only. */
-async function buildIssued(
-  row: StoredRow,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  if (
-    options.manualOnly ||
-    !options.buildInvoice ||
-    !isEuroOrUnstated(row.currency)
-  ) {
-    return { kind: "unmatched", inboundDocumentId: row.id };
-  }
-  const { invoiceId } = await options.buildInvoice(row);
-  return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+  return row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE
+    ? settleCreditNote(orgId, row, options)
+    : settleSale(orgId, row, options);
 }
 
 /**

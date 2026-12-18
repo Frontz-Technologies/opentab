@@ -55,7 +55,7 @@ function row(
 
 function flagDetail(detail: unknown): FlagDetail | null {
   if (!detail || typeof detail !== "object") return null;
-  const { documentAmount, canonicalAmount, documentVat, canonicalVat } =
+  const { documentAmount, canonicalAmount, documentVat, canonicalVat, reason } =
     detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   const bookedVat = amount(documentVat);
@@ -67,6 +67,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     canonicalVat: taxAmount,
     vatDiffers:
       taxAmount !== null && !bookedVatAgrees({ bookedVat }, { taxAmount }),
+    ...(reason === "cancelled" && { cancelled: true }),
   };
 }
 

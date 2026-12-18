@@ -35,15 +35,16 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
-// Lets a test change the invoice between the match and the link.
-vi.mock("@/lib/documents/match", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/match")>();
+// Lets a test change the invoice between the decision and the link.
+vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("@/lib/documents/reconcile")>();
   return {
     ...real,
-    findCanonicalMatch: async (
-      ...args: Parameters<typeof real.findCanonicalMatch>
+    reconcileDocument: async (
+      ...args: Parameters<typeof real.reconcileDocument>
     ) => {
-      const found = await real.findCanonicalMatch(...args);
+      const found = await real.reconcileDocument(...args);
       await afterMatch.run?.();
       return found;
     },
@@ -209,7 +210,7 @@ describe("issued document matches an invoice that exists", () => {
       expenseId: null,
       status: "open",
     });
-    expect(flag.detailJson).toEqual({
+    expect(flag.detailJson).toMatchObject({
       documentAmount: "124.00",
       canonicalAmount: "200.00",
       documentVat: "24.00",
@@ -228,7 +229,7 @@ describe("issued document matches an invoice that exists", () => {
     expect(outcome.kind).toBe("flagged");
     const [flag] = await flagRows();
     expect(flag).toMatchObject({ kind: "number_conflict", invoiceId: mine.id });
-    expect(flag.detailJson).toEqual({
+    expect(flag.detailJson).toMatchObject({
       documentAmount: "124.00",
       canonicalAmount: "124.00",
       documentVat: "24.00",

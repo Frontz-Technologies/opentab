@@ -221,6 +221,8 @@ export type FlagDetail = {
   canonicalVat: string | null;
   /** Both VATs are stored and the expense does not book the record's (the one rule, `bookedVatAgrees`). */
   vatDiffers: boolean;
+  /** The sale review found the matching invoice cancelled: the amounts agree and say nothing. */
+  cancelled?: boolean;
 };
 
 export type ExceptionRow = {

@@ -39,7 +39,8 @@ export type MismatchReason =
   | "amounts"
   | "no_expense_vat"
   | "no_expense_amount"
-  | "no_amount";
+  | "no_amount"
+  | "cancelled";
 
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
@@ -273,6 +274,7 @@ function reasonOf(
   issued: boolean,
 ): MismatchReason {
   if (reviewReason) return reviewReason;
+  if (row.flagDetail?.cancelled) return "cancelled";
   const owned = !!(row.expenseId || row.invoiceId);
   if (issued && !owned) return "no_amount";
   if (owned) return "amounts";

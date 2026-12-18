@@ -88,6 +88,8 @@ export function mismatchLine(
           numberFormat,
         ),
       });
+    case "cancelled":
+      return t("todo.review.cancelled");
     case "no_amount":
       return "";
     case "no_expense_amount":
