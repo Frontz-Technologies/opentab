@@ -1,23 +1,9 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { RECEIPT_PNG, fillLineItem, pickFirstCategory } from "./helpers";
-import { TYPED, seedBookedExpense } from "./typed-expense-rows";
+import { RECEIPT_PNG } from "./helpers";
+import { TYPED, seedBookedExpense, typeExpense } from "./typed-expense-rows";
 
 // A typed expense is checked against what the user already has. A match shows
 // a panel before anything is saved; "Save as separate expense" saves it anyway.
-
-async function typeExpense(page: Page, number: string) {
-  await page.getByPlaceholder("Select or type a supplier").fill(TYPED.supplier);
-  await page.getByPlaceholder("VAT / Tax ID").fill(TYPED.taxId);
-  await pickFirstCategory(page);
-  await page
-    .getByText("Supplier invoice #")
-    .locator("..")
-    .locator("input")
-    .fill(number);
-  await page.getByRole("button", { name: "Add item" }).click();
-  await fillLineItem(page, { name: "Office supplies", qty: "1", price: "50" });
-}
 
 test("a typed expense that matches shows a panel, and Save as separate expense keeps both", async ({
   page,

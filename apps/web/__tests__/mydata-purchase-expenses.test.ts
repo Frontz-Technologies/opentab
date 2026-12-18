@@ -208,7 +208,7 @@ describe("AC-1: the issuer is the supplier", () => {
       contactVatNumber: null,
       supplierInvoiceNumber: null,
       expenseDate: `${year}-03-12`,
-      total: "55.00",
+      total: "100.00",
     });
     next(bought(1));
     await sync();

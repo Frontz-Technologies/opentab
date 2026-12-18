@@ -180,7 +180,11 @@ describe("AC-1 (#739): two purchases from one supplier with different numbers an
   });
 
   it("a mailbox expense with no number is booked beside, with a suggestion card", async () => {
-    await mailboxBill({ supplierInvoiceNumber: null });
+    await mailboxBill({
+      supplierInvoiceNumber: null,
+      total: "100.00",
+      subtotal: "100.00",
+    });
     next(bought(1));
     await sync();
 
