@@ -1343,15 +1343,20 @@
       "showing": "Showing {shown} of {total}. Settle some, or choose a shorter date range.",
       "decision": {
         "source_differs": "The same document was already recorded with other values, so nothing was linked.",
-        "several": "The same number is on several documents, so nothing was linked.",
+        "several": "Several documents fit, so nothing was linked.",
         "values_differ": "The matching document has other values, so nothing was linked.",
         "no_date": "The record has no date, so nothing was linked.",
         "series": "The number matches a document that has a series, so nothing was linked.",
         "no_tax_id": "A tax ID is missing on one side, so nothing was linked.",
-        "number_missing": "The record has no number, so nothing was linked.",
+        "number_missing": "A number is missing on one side, so nothing was linked.",
         "cancelled": "The matching document is cancelled, so nothing was linked.",
-        "needs_person": "The matching document needs a person to review it, so nothing was linked."
+        "needs_person": "The matching document needs a person to review it, so nothing was linked.",
+        "lines_differ": "The record's lines add up to another total than the record states, so the expense was booked from the lines.",
+        "draft_vat_differs": "A new expense would book other VAT than the record states, so none was made."
       },
+      "candidate": "{number} · {date} · {amount}",
+      "candidateLine": "{label} - {differences}",
+      "candidatesMore": "and {count} more",
       "cancelled": {
         "kept": "The tax office cancelled the record behind this. Yours was left as it is.",
         "noTarget": "The tax office cancelled this record. Nothing was booked for it."

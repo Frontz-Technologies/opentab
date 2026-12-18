@@ -561,6 +561,29 @@ describe("settlePurchase", () => {
       sourceUid: uid(),
     });
     expect((await settle(o4, d, ignore)).kind).toBe("flagged");
+    const [held] = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, o4));
+    expect(held.detailJson).toMatchObject({ reason: "number_missing" });
+  });
+
+  it("S-16b a draft that would book other VAT than the record states is refused with its own reason", async () => {
+    const org = await newOrg();
+    const r = await storedRow(db(), org, { sourceUid: uid() });
+    const out = await settle(org, r, {
+      prepare: async () => planFor(org, "124.00", "0.00"),
+    });
+    expect(out.kind).toBe("flagged");
+    const [flag] = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    expect(flag).toMatchObject({
+      kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+      expenseId: null,
+    });
+    expect(flag.detailJson).toMatchObject({ reason: "draft_vat_differs" });
   });
 
   it("S-17 a record for review gets a source_review card naming the matching expense", async () => {
@@ -654,6 +677,7 @@ describe("settlePurchase", () => {
               inboundDocumentId: r.id,
               documentAmount: "124.00",
               canonicalAmount: expense.total,
+              reason: "lines_differ",
             });
           },
         }),

@@ -1343,15 +1343,20 @@
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto.",
       "decision": {
         "source_differs": "El mismo documento ya se registró con otros valores, así que no se ha vinculado nada.",
-        "several": "Hay varios documentos con el mismo número, así que no se ha vinculado nada.",
+        "several": "Varios documentos coinciden, así que no se ha vinculado nada.",
         "values_differ": "El documento coincidente tiene otros valores, así que no se ha vinculado nada.",
         "no_date": "El registro no tiene fecha, así que no se ha vinculado nada.",
         "series": "El número coincide con un documento que tiene serie, así que no se ha vinculado nada.",
         "no_tax_id": "Falta el NIF en uno de los lados, así que no se ha vinculado nada.",
-        "number_missing": "El registro no tiene número, así que no se ha vinculado nada.",
+        "number_missing": "Falta el número en uno de los lados, así que no se ha vinculado nada.",
         "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
-        "needs_person": "El documento coincidente necesita que lo revise una persona, así que no se ha vinculado nada."
+        "needs_person": "El documento coincidente necesita que lo revise una persona, así que no se ha vinculado nada.",
+        "lines_differ": "Las líneas del registro suman otro total que el que indica el registro, así que el gasto se ha registrado con las líneas.",
+        "draft_vat_differs": "Un gasto nuevo registraría otro IVA que el que indica el registro, así que no se ha creado."
       },
+      "candidate": "{number} · {date} · {amount}",
+      "candidateLine": "{label} - {differences}",
+      "candidatesMore": "y {count} más",
       "cancelled": {
         "kept": "La agencia tributaria canceló el registro detrás de este. El tuyo quedó como estaba.",
         "noTarget": "La agencia tributaria canceló este registro. No se contabilizó nada para él."

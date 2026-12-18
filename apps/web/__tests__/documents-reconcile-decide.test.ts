@@ -444,3 +444,47 @@ describe("decide: closest UID sibling (N1)", () => {
     expect(d).toMatchObject({ candidates: [{ type: "expense", id: "e1" }] });
   });
 });
+
+describe("decide: several carries each", () => {
+  it("TX-3-1 byNumber: one entry per candidate with the differences", () => {
+    const d = decide(idn({ amount: "130.00" }), {
+      booked: [],
+      pool: [exp("e1"), exp("e2", { amount: "120.00" })],
+    });
+    expect(d).toMatchObject({ kind: "review", reason: "several" });
+    expect(d).toHaveProperty("each", [
+      {
+        target: { type: "expense", id: "e1" },
+        differences: [{ field: "amount", ours: "124.00", theirs: "130.00" }],
+      },
+      {
+        target: { type: "expense", id: "e2" },
+        differences: [{ field: "amount", ours: "120.00", theirs: "130.00" }],
+      },
+    ]);
+  });
+
+  it("TX-3-2 bySourceId: one entry per candidate, empty differences", () => {
+    const d = decide(idn({ sourceUid: "uid-1" }), {
+      booked: [
+        exp("e9", { sourceUid: "uid-1" }),
+        exp("e10", { sourceUid: "uid-1" }),
+      ],
+      pool: [],
+    });
+    expect(d).toMatchObject({ kind: "review", reason: "several" });
+    expect(d).toHaveProperty("each", [
+      { target: { type: "expense", id: "e9" }, differences: [] },
+      { target: { type: "expense", id: "e10" }, differences: [] },
+    ]);
+  });
+
+  it("TX-3-3 a review that is not several has no each", () => {
+    const d = decide(idn({ amount: "130.00" }), {
+      booked: [],
+      pool: [exp("e1")],
+    });
+    expect(d).toMatchObject({ kind: "review", reason: "values_differ" });
+    expect(d).not.toHaveProperty("each");
+  });
+});

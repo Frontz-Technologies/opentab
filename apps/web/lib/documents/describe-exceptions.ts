@@ -10,6 +10,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
+import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
@@ -76,6 +77,10 @@ export type ExceptionView = ExceptionRow & {
   target: CardTarget;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
+  /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
+  candidates: CandidateLabel[];
+  /** Documents that fit but were not kept on the flag (it stores a few); they are only counted. */
+  candidatesCut: number;
   /**
    * What "Use myDATA values" would change, as the record's amounts will be
    * written; null when the button is not offered (see `prepareSourceOverwrite`).
@@ -83,7 +88,20 @@ export type ExceptionView = ExceptionRow & {
   sourceChange: SourceChange | null;
 };
 
-type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
+/** One document a `several` card lists: labels only, no ids. */
+export type CandidateLabel = {
+  number: string | null;
+  /** ISO day. */
+  day: string | null;
+  amount: string | null;
+  currency: string | null;
+  differences: Difference[];
+};
+
+type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>> & {
+  /** ISO issue day of an expense, invoice or credit note. */
+  day?: string | null;
+};
 
 const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
@@ -159,6 +177,13 @@ function sourceChecker(
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
+  /** The documents a `several` card lists. */
+  const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
+    rows.flatMap((r) =>
+      (r.flagDetail?.candidates ?? [])
+        .filter((c) => c.type === type)
+        .map((c) => c.id),
+    );
   const docIds = ids((r) => r.inboundDocumentId);
   const docRows = docIds.length
     ? await db
@@ -176,14 +201,17 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   const expenseIds = unique([
     ...rows.map((r) => r.expenseId),
     ...docRows.map((d) => d.matchedExpenseId),
+    ...candidateIds("expense"),
   ]);
   const invoiceIds = unique([
     ...rows.map((r) => r.invoiceId),
     ...docRows.map((d) => d.matchedInvoiceId),
+    ...candidateIds("invoice"),
   ]);
   const creditNoteIds = unique([
     ...rows.map((r) => r.creditNoteId),
     ...docRows.map((d) => d.matchedCreditNoteId),
+    ...candidateIds("credit_note"),
   ]);
   const [expenseRows, invoiceRows, creditNoteRows] = await Promise.all([
     expenseIds.length
@@ -241,6 +269,7 @@ export async function describeExceptions(
         counterparty: e.contactName,
         amount: e.total,
         currency: e.currencyCode,
+        day: e.expenseDate,
       },
     ]),
   );
@@ -252,6 +281,7 @@ export async function describeExceptions(
         counterparty: i.contactName,
         amount: i.total,
         currency: i.currencyCode,
+        day: i.issueDate,
       },
     ]),
   );
@@ -263,6 +293,7 @@ export async function describeExceptions(
         counterparty: c.contactName,
         amount: c.total,
         currency: c.currencyCode,
+        day: c.issueDate,
       },
     ]),
   );
@@ -411,6 +442,46 @@ function withSourceSign(
   };
 }
 
+/** The documents a `several` card lists; one not found in the org is left out. */
+function labelCandidates(
+  row: ExceptionRow,
+  byId: {
+    byExpense: Map<string, Described>;
+    byInvoice: Map<string, Described>;
+    byCreditNote: Map<string, Described>;
+  },
+): CandidateLabel[] {
+  return (row.flagDetail?.candidates ?? []).flatMap((c) => {
+    const found = (
+      c.type === "expense"
+        ? byId.byExpense
+        : c.type === "invoice"
+          ? byId.byInvoice
+          : byId.byCreditNote
+    ).get(c.id);
+    return found
+      ? [
+          {
+            number: found.number ?? null,
+            day: found.day ?? null,
+            amount: found.amount ?? null,
+            currency: found.currency ?? null,
+            differences: c.differences,
+          },
+        ]
+      : [];
+  });
+}
+
+/** Documents that fit a `several` card but were not kept on its flag. */
+function candidatesCutOf(row: ExceptionRow): number {
+  const detail = row.flagDetail;
+  return Math.max(
+    0,
+    (detail?.candidateCount ?? 0) - (detail?.candidates?.length ?? 0),
+  );
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -461,6 +532,8 @@ function withDetails(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
     ),
+    candidates: labelCandidates(row, byId),
+    candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange: ctx.sourceChange(row),
   };

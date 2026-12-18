@@ -15,6 +15,8 @@ export interface DocumentIdentity {
   partyName: string;
   /** `normalizeDocumentNumber`; "" when none. */
   number: string;
+  /** The number as written, for a card; `number` is only for matching. */
+  numberText?: string;
   /** The number without its series (`normalizeDocumentNumber` of `bare_number`); `number` when absent. */
   bareNumber?: string;
   issueDate: string | null;
@@ -75,6 +77,16 @@ export const REVIEW_REASONS = [
 
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
 
+/**
+ * Why an `amount_mismatch` card was raised by a write rather than by a
+ * decision: `lines_differ` (a draft was booked from a record whose lines add
+ * up to another total), `draft_vat_differs` (a fresh draft would book other
+ * VAT, so none was made).
+ */
+export const WRITE_REASONS = ["lines_differ", "draft_vat_differs"] as const;
+
+export type FlagReason = ReviewReason | (typeof WRITE_REASONS)[number];
+
 export type Decision =
   | { kind: "new"; suggestion?: { expenseId: string } }
   | {
@@ -87,6 +99,8 @@ export type Decision =
       reason: ReviewReason;
       candidates: Target[];
       differences: Difference[];
+      /** `several` only: what differs on each candidate, in the order of `candidates`. */
+      each?: { target: Target; differences: Difference[] }[];
     };
 
 /** An existing document the arriving one is compared with. */

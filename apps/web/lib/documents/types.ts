@@ -226,8 +226,16 @@ export type FlagDetail = {
   cancelled?: boolean;
   /** What a sale review found different from the matching invoice or credit note. */
   differences?: Difference[];
-  /** Why the sale review was raised (a decision reason). */
+  /** Why the card was raised (a decision reason, or the write that raised it). */
   reason?: string;
+  /** `several`: how many documents fit; `candidates` keeps only the first ones. */
+  candidateCount?: number;
+  /** `several`: the documents that fit, each with what differs on it. */
+  candidates?: {
+    type: "expense" | "invoice" | "credit_note";
+    id: string;
+    differences: Difference[];
+  }[];
 };
 
 export type ExceptionRow = {

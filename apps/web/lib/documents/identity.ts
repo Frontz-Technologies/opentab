@@ -43,6 +43,7 @@ export function identityOfRow(row: InboundDocument): DocumentIdentity {
     // Normalised when stored; `reconcileDocument` normalises again for the org.
     partyTaxId: row.counterpartyTaxId ?? "",
     partyName: row.counterpartyName ?? "",
+    numberText: row.documentNumber ?? row.bareNumber ?? "",
     number:
       row.documentNumberNormalized ??
       (row.bareNumber ? normalizeDocumentNumber(row.bareNumber) : ""),
@@ -82,6 +83,7 @@ export function identityOfExpense(
     partyTaxId: normalizeTaxId(e.contactVatNumber ?? "", orgCountryCode),
     partyName: e.contactName ?? "",
     number,
+    numberText: e.supplierInvoiceNumber ?? "",
     bareNumber: number,
     issueDate: e.expenseDate,
     currency: e.currencyCode.toUpperCase(),
@@ -102,6 +104,7 @@ export function identityFromFields(
     partyTaxId: normalizeTaxId(f.partyTaxId ?? "", orgCountryCode),
     partyName: f.partyName ?? "",
     number,
+    numberText: f.number ?? "",
     bareNumber: number,
     issueDate: f.issueDate ?? null,
     currency: f.currency?.toUpperCase() ?? null,

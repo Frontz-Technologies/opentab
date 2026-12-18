@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   saleRow,
+  storedRow,
   seedCreditNote,
   seedExpense,
   seedFlag,
@@ -61,6 +62,36 @@ describe("cards: cross-org isolation", () => {
     expect(text).not.toContain("SECRET-9");
     expect(text).not.toContain("Org B Client");
     expect(text).not.toContain("777.00");
+  });
+
+  it("CO-2b a candidate of org A's flag that belongs to org B prints nothing of B", async () => {
+    const db = dbHolder.current;
+    const foreign = await seedExpense(db, orgBId, {
+      supplierInvoiceNumber: "SECRET-7",
+      contactName: "Org B Supplier",
+      total: "888.00",
+    });
+    const row = await storedRow(db, orgAId);
+    await seedFlag(db, orgAId, {
+      kind: "possible_duplicate",
+      inboundDocumentId: row.id,
+      detailJson: {
+        documentAmount: "124.00",
+        reason: "several",
+        candidates: [{ type: "expense", id: foreign.id, differences: [] }],
+      },
+    });
+    const views = await describeExceptions(
+      orgAId,
+      await listExceptions(orgAId),
+    );
+    expect(
+      views.find((v) => v.flagKind === "possible_duplicate"),
+    ).toMatchObject({ candidates: [] });
+    const text = JSON.stringify(views);
+    expect(text).not.toContain("SECRET-7");
+    expect(text).not.toContain("Org B Supplier");
+    expect(text).not.toContain("888.00");
   });
 
   it.each(["expense", "invoice", "credit_note"] as const)(

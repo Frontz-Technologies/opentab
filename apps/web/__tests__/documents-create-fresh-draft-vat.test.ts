@@ -114,6 +114,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     expect(flag.detailJson).toMatchObject({
       documentVat: "30.00",
       canonicalVat: "0.00",
+      reason: "draft_vat_differs",
     });
 
     // No draft was made: the row is still unmatched and unlinked.
@@ -263,6 +264,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
         inboundDocumentId: doc.id,
         documentAmount: "124.00",
         canonicalAmount: null,
+        reason: "draft_vat_differs",
         closeFlagId: named.id,
       });
 

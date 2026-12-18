@@ -20,7 +20,7 @@ import { raiseAmountMismatch } from "./flags";
 import { savedTotal } from "./incomplete";
 import { identityOfRow } from "./identity";
 import { isUuid } from "./ids";
-import { createFlag } from "./create-flag";
+import { createFlag, type FlagCandidate } from "./create-flag";
 import { methodOfVia } from "./link-method";
 import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";
@@ -33,7 +33,7 @@ import { chooseForNotDuplicate } from "./not-duplicate-choice";
 import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
 import { readStateOf } from "./read-state";
 import { reconcileDocument } from "./reconcile";
-import type { Decision } from "./reconcile-types";
+import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { effectiveSourceDate } from "./source-date";
 import { reviewFlagOf, writeRow } from "./settle-purchase";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -267,7 +267,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
   if (decision.kind === "review") {
     const flag = reviewFlagOf(decision, row);
     // A review that names only waiting records books this one as new.
-    return flag ? hold(d, flag.kind, flag.target, flag.differences) : NEW;
+    return flag ? hold(d, flag.kind, flag.target, flag) : NEW;
   }
   if (
     decision.kind === "new" &&
@@ -275,10 +275,12 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
     isTransmittedPurchase(row) &&
     !isReceivedCreditNoteRow(row)
   ) {
-    return hold(d, DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE, {
-      type: "expense",
-      id: decision.suggestion.expenseId,
-    });
+    return hold(
+      d,
+      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+      { type: "expense", id: decision.suggestion.expenseId },
+      { reason: "number_missing" },
+    );
   }
   return decision.kind === "link"
     ? {
@@ -292,13 +294,17 @@ async function hold(
   d: Draft,
   kind: string,
   target: { type: "expense"; id: string },
-  differences?: Review["differences"],
+  why: {
+    reason: ReviewReason;
+    differences?: Difference[];
+    candidates?: FlagCandidate[];
+  },
 ): Promise<Step> {
   await createFlag(d.orgId, kind, target, {
     id: d.row.id,
     amount: d.shown,
     bookedVat: d.row.bookedVat,
-    differences,
+    ...why,
   });
   const reason =
     kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
@@ -398,6 +404,8 @@ async function refuse(
         amount: d.shown,
         bookedVat: row.bookedVat,
         differences: flag.differences,
+        reason: flag.reason,
+        candidates: flag.candidates,
       },
       closeFlagId,
     );
@@ -410,6 +418,7 @@ async function refuse(
         canonicalAmount: null,
         documentVat: row.bookedVat,
         canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+        reason: "draft_vat_differs",
         closeFlagId,
       }),
     );

@@ -34,6 +34,8 @@ describe("reviewFlagOf", () => {
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       target: { type: "expense", id: "e1" },
       differences,
+      reason: "values_differ",
+      candidates: [],
     });
   });
 
@@ -50,6 +52,7 @@ describe("reviewFlagOf", () => {
     );
     expect(flag?.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
     expect(flag?.target).toEqual({ type: "expense", id: "e1" });
+    expect(flag?.reason).toBe("several");
   });
 
   it("R-4 number_missing is a possible_duplicate", () => {
