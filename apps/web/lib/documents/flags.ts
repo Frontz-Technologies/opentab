@@ -33,7 +33,7 @@ import {
   type NotDraftableReason,
   type PrepareFromRow,
 } from "./draft-source-record";
-import { allowsAction } from "./card-actions";
+import { allowsAction, cardFactsOf } from "./card-actions";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { resolveSuggested } from "./suggest";
@@ -41,9 +41,10 @@ import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
 
-const FLAG_ACTIONS = [
+export const FLAG_ACTIONS = [
   "use_source",
   "keep",
+  "duplicate",
   "dismiss",
   "not_duplicate",
   "same_document",
@@ -287,13 +288,14 @@ function cardAllows(
   const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
   try {
     return allowsAction(
-      {
-        flagKind: flag.kind,
-        reason: typeof reason === "string" ? reason : null,
-        direction: card.direction,
-        hasExpense: card.target.expenseId !== null,
-        canUseSource: true,
-      },
+      cardFactsOf(
+        {
+          kind: flag.kind,
+          reason: typeof reason === "string" ? reason : null,
+          expenseId: flag.expenseId,
+        },
+        { direction: card.direction, target: card.target, canUseSource: true },
+      ),
       action,
     );
   } catch {
@@ -302,37 +304,41 @@ function cardAllows(
 }
 
 /**
- * Closes the flag and, for a tax office record, lets `afterLink` fill in what
- * the expense lacks, in one transaction under the expense lock. False when the
- * flag was settled elsewhere meanwhile.
+ * Closes the flag in its own transaction. Nothing is linked and no expense
+ * changes: only a link fills in what an expense lacks. False when the flag was
+ * settled elsewhere meanwhile.
  */
-async function closeAndFill(
+function closeOnly(
   orgId: string,
-  flag: {
-    id: string;
-    expenseId: string | null;
-    inboundDocumentId: string | null;
-  },
+  flagId: string,
+  status: string,
+): Promise<boolean> {
+  return db.transaction((tx) => closeFlag(tx, orgId, flagId, status));
+}
+
+/** "Mark as done" and "It is a duplicate" dismiss the card; the other buttons resolve it. */
+function statusOf(action: FlagAction) {
+  return action === "dismiss" || action === "duplicate"
+    ? DOCUMENT_FLAG_STATUS.DISMISSED
+    : DOCUMENT_FLAG_STATUS.RESOLVED;
+}
+
+/**
+ * Of the buttons that reach here, only "Keep mine" and "It is a duplicate"
+ * link; "Mark as done" never does. Null when the card is only closed.
+ */
+async function linkingAction(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  expenseId: string | null,
+  action: FlagAction,
   status: string,
   afterLink?: AfterLink,
-): Promise<boolean> {
-  const [doc] =
-    afterLink && flag.expenseId && flag.inboundDocumentId
-      ? await db
-          .select()
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.id, flag.inboundDocumentId),
-              eq(inboundDocuments.orgId, orgId),
-            ),
-          )
-      : [];
-  return db.transaction(async (tx) => {
-    if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
-    if (doc && flag.expenseId) await afterLink?.(tx, doc, flag.expenseId);
-    return true;
-  });
+): Promise<ResolveFlagResult | null> {
+  if (action !== "keep" && action !== "duplicate") return null;
+  const link = linkTargetOf(flag, expenseId);
+  if (link) return linkRecordToExpense(orgId, link, status, afterLink);
+  return action === "duplicate" ? { kind: "unsupported" } : null;
 }
 
 /**
@@ -344,8 +350,7 @@ async function closeAndFill(
  *   (see `overwriteWithSourceLines`); `unsupported` when
  *   `prepareSourceOverwrite` refuses, `changed` when the amounts differ from
  *   the dialog's, `invalid` without a user or those amounts.
- * - `keep` ("Keep mine") and `dismiss` on a possible duplicate ("It is a
- *   duplicate"): link the record to the card's expense, values untouched.
+ * - `keep` ("Keep mine") and `duplicate` ("It is a duplicate"): link the record to the card's expense, values untouched.
  * - `not_duplicate` ("Not a duplicate"): books the record as its own expense
  *   and closes the flag; `unsupported` (flag stays open) when it cannot be
  *   booked; `linked` when an expense of the same UID or MARK already holds it.
@@ -384,10 +389,7 @@ export async function resolveFlag(
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
 
-  const status =
-    action === "dismiss"
-      ? DOCUMENT_FLAG_STATUS.DISMISSED
-      : DOCUMENT_FLAG_STATUS.RESOLVED;
+  const status = statusOf(action);
 
   if (action === "use_source") {
     const { userId, expected } = context ?? {};
@@ -398,10 +400,17 @@ export async function resolveFlag(
     });
   }
 
-  const link = linkTargetOf(flag, card.target.expenseId);
-  if (link) return linkRecordToExpense(orgId, link, status, afterLink);
+  const linked = await linkingAction(
+    orgId,
+    flag,
+    card.target.expenseId,
+    action,
+    status,
+    afterLink,
+  );
+  if (linked) return linked;
 
-  if (!(await closeAndFill(orgId, flag, status, afterLink))) {
+  if (!(await closeOnly(orgId, flag.id, status))) {
     return { kind: "not_found" };
   }
   if (flag.inboundDocumentId) {

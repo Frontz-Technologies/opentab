@@ -166,7 +166,7 @@ describe("flags on a mail file", () => {
 
   it.each([
     [
-      "dismiss",
+      "duplicate",
       { amount: "124.00", documentNumber: "TPY12", counterpartyTaxId: null },
     ],
     ["keep", { amount: "104.00", documentNumber: "TPY12" }],
@@ -249,7 +249,7 @@ describe("flags on a mail file", () => {
       sourceRecord({ counterpartyTaxId: undefined }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
-    await resolveFlag(orgId, out.flagIds[0], "dismiss");
+    await resolveFlag(orgId, out.flagIds[0], "duplicate");
     const [row] = await db()
       .select()
       .from(inboundDocuments)

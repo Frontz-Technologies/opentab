@@ -11,7 +11,7 @@ import {
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
-import { pageButtons, type CardButton, type CardFacts } from "./card-actions";
+import { cardFactsOf, pageButtons, type CardButton } from "./card-actions";
 import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
@@ -530,7 +530,7 @@ function withDetails(
     target,
     buttons: buttonsOf(row, {
       direction: ctx.directionOf(row.inboundDocumentId),
-      hasExpense: target.expenseId !== null,
+      target,
       canUseSource: sourceChange !== null,
     }),
     ...own,
@@ -549,14 +549,19 @@ function withDetails(
 /** The buttons of an open flag, judged on the checked target, never the raw flag ids. */
 function buttonsOf(
   row: ExceptionRow,
-  facts: Pick<CardFacts, "direction" | "hasExpense" | "canUseSource">,
+  card: Parameters<typeof cardFactsOf>[1],
 ): CardButton[] {
   if (row.kind !== "open_flag") return [];
-  return pageButtons({
-    flagKind: row.flagKind,
-    reason: row.flagDetail?.reason ?? null,
-    ...facts,
-  });
+  return pageButtons(
+    cardFactsOf(
+      {
+        kind: row.flagKind,
+        reason: row.flagDetail?.reason ?? null,
+        expenseId: row.expenseId,
+      },
+      card,
+    ),
+  );
 }
 
 /**
