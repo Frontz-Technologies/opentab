@@ -226,7 +226,7 @@ export type FlagDetail = {
   cancelled?: boolean;
   /** What a sale review found different from the matching invoice or credit note. */
   differences?: Difference[];
-  /** Why the review was raised (a decision reason). */
+  /** Why the card was raised (a decision reason, or the write that raised it). */
   reason?: string;
   /** `several`: the documents that fit, each with what differs on it. */
   candidates?: {

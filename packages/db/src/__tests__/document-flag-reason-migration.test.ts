@@ -136,7 +136,7 @@ describe("document flag reason migration", () => {
     ids.docG = (
       await seedDoc("G1", {
         source: "mailbox",
-        rawPayloadJson: { read: { state: "done", settled: true } },
+        rawPayloadJson: { read: { state: "done", settled: true, tries: 5 } },
       })
     ).id;
     await seedFlag("possible_duplicate", "open", ids.docG, {
@@ -178,7 +178,9 @@ describe("document flag reason migration", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, ids.docG));
-    expect(row!.rawPayloadJson).toMatchObject({ read: { settled: false } });
+    expect(row!.rawPayloadJson).toMatchObject({
+      read: { settled: false, tries: 0 },
+    });
   });
 
   it("leaves handled flags untouched", async () => {

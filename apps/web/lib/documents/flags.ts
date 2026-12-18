@@ -322,7 +322,7 @@ export async function raiseAmountMismatch(
     documentVat?: string | null;
     canonicalVat?: string | null;
     differences?: Difference[];
-    /** Why the card was raised (a decision reason, or `values_differ`). */
+    /** Why the card was raised (a decision reason, or the write that raised it). */
     reason: FlagReason;
     closeFlagId?: string;
   },

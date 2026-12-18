@@ -320,7 +320,7 @@ test("a several card lists each candidate on its own line, with dates in the loc
     const several = card(`${SEEDED.several}-SRC`);
     await expect(several).toBeVisible();
     await expect(
-      several.getByText("The same number is on several documents", {
+      several.getByText("Several documents fit", {
         exact: false,
       }),
     ).toBeVisible();
