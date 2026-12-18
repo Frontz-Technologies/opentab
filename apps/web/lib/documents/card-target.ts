@@ -4,7 +4,6 @@ export type CardTarget = {
   creditNoteId: string | null;
 };
 
-/** Which documents exist in the organisation; the page and the server each supply their own lookup. */
 export type KnownDocuments = {
   expense: (id: string) => boolean;
   invoice: (id: string) => boolean;
@@ -39,7 +38,6 @@ export function cardTarget(
   };
 }
 
-/** The target ids a source row is matched to. */
 export const matchedTargetOf = (
   doc:
     | {
