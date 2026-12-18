@@ -21,7 +21,6 @@ import {
 import { db } from "@/lib/db";
 import {
   ingestSourceRecord,
-  insertOpenFlag,
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
@@ -115,14 +114,17 @@ export async function flagCancelled(
     )
     .limit(1);
   if (existing) return;
-  await insertOpenFlag(db, {
-    orgId,
-    kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
-    inboundDocumentId: target.inboundDocumentId,
-    expenseId: target.expenseId ?? null,
-    invoiceId: target.invoiceId ?? null,
-    creditNoteId: target.creditNoteId ?? null,
-  });
+  await db
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+      inboundDocumentId: target.inboundDocumentId,
+      expenseId: target.expenseId ?? null,
+      invoiceId: target.invoiceId ?? null,
+      creditNoteId: target.creditNoteId ?? null,
+    })
+    .onConflictDoNothing();
 }
 
 /**

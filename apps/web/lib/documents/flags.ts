@@ -26,7 +26,7 @@ import {
 } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
-import { insertOpenFlag } from "./open-flag";
+import { openFlagId } from "./open-flag";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -448,28 +448,39 @@ export async function raiseAmountMismatch(
     )
     .limit(1)
     .for("update");
-  const inserted = existing
-    ? null
-    : await insertOpenFlag(tx, {
-        orgId,
-        kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-        expenseId: target.expenseId,
-        invoiceId: target.invoiceId ?? null,
-        inboundDocumentId: target.inboundDocumentId,
-        detailJson: {
-          documentAmount: target.documentAmount,
-          canonicalAmount: target.canonicalAmount,
-          documentVat: target.documentVat ?? null,
-          canonicalVat: target.canonicalVat ?? null,
-          ...(target.differences && { differences: target.differences }),
-          reason: target.reason,
-        },
-      });
-  const id = (inserted ?? existing).id;
+  const [inserted] = existing
+    ? []
+    : await tx
+        .insert(documentFlags)
+        .values({
+          orgId,
+          kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+          expenseId: target.expenseId,
+          invoiceId: target.invoiceId ?? null,
+          inboundDocumentId: target.inboundDocumentId,
+          detailJson: {
+            documentAmount: target.documentAmount,
+            canonicalAmount: target.canonicalAmount,
+            documentVat: target.documentVat ?? null,
+            canonicalVat: target.canonicalVat ?? null,
+            ...(target.differences && { differences: target.differences }),
+            reason: target.reason,
+          },
+        })
+        .onConflictDoNothing()
+        .returning({ id: documentFlags.id });
+  const id =
+    inserted?.id ??
+    existing?.id ??
+    (await openFlagId(
+      tx,
+      orgId,
+      target.inboundDocumentId,
+      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+    ));
   // The caller's rollback undid the close of the flag the user settled, so the
   // row keeps exactly one open card; a handled flag leaves the named one open.
-  const open =
-    inserted !== null || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
+  const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
   if (target.closeFlagId && id !== target.closeFlagId && open) {
     await closeFlag(
       tx,
@@ -478,7 +489,7 @@ export async function raiseAmountMismatch(
       DOCUMENT_FLAG_STATUS.RESOLVED,
     );
   }
-  return { id, created: inserted?.created ?? false };
+  return { id, created: Boolean(inserted) };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
@@ -44,12 +44,11 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 }));
 
 import {
-  insertOpenFlag,
   listExceptions,
   resolveFlag,
   raiseAmountMismatch,
 } from "@/lib/documents";
-const asExecutor = (d: unknown) => d as Parameters<typeof insertOpenFlag>[0];
+import { openFlagId } from "@/lib/documents/open-flag";
 import { isAmountLocked } from "@/lib/documents/amount-lock";
 import { settlePurchase } from "@/lib/documents/settle-purchase";
 import { createExpenseFromSourceRecord } from "@/lib/documents/draft-source-record";
@@ -427,7 +426,7 @@ describe("suggested_match card", () => {
     expect(await expensesOf(org)).toHaveLength(2);
   });
 
-  it("OF-1 a second open card of a kind on one record is the first one; a handled one does not block", async () => {
+  it("OF-1 a second open card of a kind on one record cannot be inserted; a handled one does not block", async () => {
     const org = await newOrg();
     const row = await arriving(org);
     const values = {
@@ -435,14 +434,15 @@ describe("suggested_match card", () => {
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
       inboundDocumentId: row.id,
     };
-    const first = await insertOpenFlag(asExecutor(db()), values);
-    const again = await insertOpenFlag(asExecutor(db()), values);
-    expect(first.created).toBe(true);
-    expect(again).toEqual({ id: first.id, created: false });
+    const insert = () => db().insert(documentFlags).values(values);
+    const [first] = await insert().returning({ id: documentFlags.id });
+    await expect(insert()).rejects.toThrow();
+    expect(await insert().onConflictDoNothing().returning()).toEqual([]);
+    expect(await openFlagId(db(), org, row.id, values.kind)).toBe(first.id);
     await db()
       .update(documentFlags)
       .set({ status: DOCUMENT_FLAG_STATUS.DISMISSED })
-      .where(and(eq(documentFlags.id, first.id)));
-    expect((await insertOpenFlag(asExecutor(db()), values)).created).toBe(true);
+      .where(eq(documentFlags.id, first.id));
+    expect(await insert().onConflictDoNothing().returning()).toHaveLength(1);
   });
 });

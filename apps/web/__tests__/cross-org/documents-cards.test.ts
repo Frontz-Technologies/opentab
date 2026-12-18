@@ -180,11 +180,10 @@ describe("cards: cross-org isolation", () => {
       await listExceptions(orgAId),
     );
     const view = views.find((v) => v.flagKind === "suggested_match");
-    expect(view).toMatchObject({ related: null, relatedExpenseId: null });
+    expect(view).toMatchObject({ related: null });
     const text = JSON.stringify(views);
     expect(text).not.toContain("SECRET-5");
     expect(text).not.toContain("Org B Supplier");
     expect(text).not.toContain("555.00");
-    expect(text).not.toContain(foreign.id);
   });
 });

@@ -1,4 +1,4 @@
-import { and, eq, ne, or, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, or, TransactionRollbackError } from "drizzle-orm";
 import {
   activities,
   documentFlags,
@@ -18,7 +18,6 @@ import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
-import { insertOpenFlag } from "./open-flag";
 import { isUntouchedDraft } from "./untouched-draft";
 
 /**
@@ -58,20 +57,25 @@ export async function raiseSuggestion(
     .from(expenses)
     .where(and(eq(expenses.id, draftId), eq(expenses.orgId, orgId)));
   if (!draft) return;
-  await insertOpenFlag(tx, {
-    orgId,
-    kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-    expenseId: draftId,
-    relatedExpenseId: olderId,
-    inboundDocumentId: row.id,
-    detailJson: {
-      documentAmount: row.amount ?? "0",
-      canonicalAmount: olderExpense.total,
-      reason: "suggested",
-      draftUpdatedAt: draft.updatedAt.toISOString(),
-    },
-  });
+  await tx
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+      expenseId: draftId,
+      relatedExpenseId: olderId,
+      inboundDocumentId: row.id,
+      detailJson: {
+        documentAmount: row.amount ?? "0",
+        canonicalAmount: olderExpense.total,
+        reason: "suggested",
+        draftUpdatedAt: draft.updatedAt.toISOString(),
+      },
+    })
+    .onConflictDoNothing();
 }
+
+const { DISMISSED, RESOLVED } = DOCUMENT_FLAG_STATUS;
 
 type SuggestedFlag = {
   id: string;
@@ -80,15 +84,90 @@ type SuggestedFlag = {
   inboundDocumentId: string | null;
 };
 
+/** Whether the draft is still as the engine made it (see `isUntouchedDraft`), read under its lock. */
+async function draftIsUntouched(
+  tx: Tx,
+  orgId: string,
+  draft: { id: string; updatedAt: Date },
+  rowId: string,
+  stored: unknown,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.matchedExpenseId, draft.id),
+      ),
+    );
+  const files = await tx
+    .select({ rowId: expenseAttachments.inboundDocumentId })
+    .from(expenseAttachments)
+    .where(eq(expenseAttachments.expenseId, draft.id));
+  return isUntouchedDraft(
+    draft,
+    typeof stored === "string" ? stored : null,
+    {
+      rowIds: rows.map((r) => r.id),
+      attachmentRowIds: files.map((f) => f.rowId),
+    },
+    rowId,
+  );
+}
+
+/**
+ * Moves the record to the older expense (the file is attached once, the
+ * values stay) and deletes the draft with what hangs on it. No file deletion
+ * is queued: the stored file now belongs to the older expense. False when the
+ * record cannot be linked, and the caller rolls back.
+ */
+async function moveRecordAndDeleteDraft(
+  tx: Tx,
+  orgId: string,
+  row: InboundDocument,
+  ids: { draftId: string; olderId: string },
+  afterLink?: AfterLink,
+): Promise<boolean> {
+  await tx
+    .update(inboundDocuments)
+    .set({
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      matchedExpenseId: null,
+      linkMethod: null,
+    })
+    .where(
+      and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
+    );
+  const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+  if (!(await linkDocumentToExpense(tx, orgId, row, ids.olderId, method))) {
+    return false;
+  }
+  await afterLink?.(tx, row, ids.olderId);
+  // The replaced-lines notes of the draft have no foreign key to it.
+  await tx
+    .delete(activities)
+    .where(
+      and(
+        eq(activities.orgId, orgId),
+        eq(activities.entityType, ENTITY_TYPE.EXPENSE),
+        eq(activities.entityId, ids.draftId),
+        eq(activities.type, ACTIVITY_TYPE.EXPENSE_LINES_REPLACED),
+      ),
+    );
+  await tx
+    .delete(expenses)
+    .where(and(eq(expenses.id, ids.draftId), eq(expenses.orgId, orgId)));
+  return true;
+}
+
 /**
  * "Same document" and "Different" on a suggestion card. "Different" only
- * closes the card. "Same document" moves the record to the older expense (the
- * file is attached once, the values stay) and deletes the draft, but only
- * while the draft is untouched; an edited draft is refused (`draft_edited`)
- * and the card stays. One transaction, locks in the order of `deleteExpense`:
- * both expenses by id, then the record, then the card. A second click or a
- * second tab finds the card closed and is `not_found`. The draft's stored
- * file now belongs to the older expense, so no file deletion is queued.
+ * closes the card. "Same document" works while the draft is untouched; an
+ * edited draft is refused (`draft_edited`) and the card stays. One
+ * transaction, locks in the order of `deleteExpense`: both expenses by id,
+ * then the record, then the card. A second click or tab finds the card closed
+ * and is `not_found`.
  */
 export async function resolveSuggested(
   orgId: string,
@@ -97,27 +176,18 @@ export async function resolveSuggested(
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   if (action === "different") {
-    const closed = await closeFlag(
-      db,
-      orgId,
-      flag.id,
-      DOCUMENT_FLAG_STATUS.DISMISSED,
-    );
-    return closed ? { kind: "dismissed" } : { kind: "not_found" };
+    const closed = await closeFlag(db, orgId, flag.id, DISMISSED);
+    return { kind: closed ? "dismissed" : "not_found" };
   }
   const { expenseId: draftId, relatedExpenseId: olderId } = flag;
-  if (!draftId || !olderId || !flag.inboundDocumentId) {
+  if (!draftId || !olderId || draftId === olderId || !flag.inboundDocumentId) {
     return { kind: "not_found" };
   }
   const rowId = flag.inboundDocumentId;
   return db
     .transaction(async (tx): Promise<ResolveFlagResult> => {
-      const locked = new Map<string, { updatedAt: Date }>();
-      for (const id of [draftId, olderId].sort()) {
-        const found = await lockExpense(tx, orgId, id);
-        if (!found) return { kind: "not_found" };
-        locked.set(id, found);
-      }
+      const draft = await lockBoth(tx, orgId, draftId, olderId);
+      if (!draft) return { kind: "not_found" };
       const [row] = await tx
         .select()
         .from(inboundDocuments)
@@ -128,13 +198,6 @@ export async function resolveSuggested(
           ),
         )
         .for("update");
-      if (
-        !row ||
-        row.status !== INBOUND_DOCUMENT_STATUS.MATCHED ||
-        row.matchedExpenseId !== draftId
-      ) {
-        return { kind: "not_found" };
-      }
       const [open] = await tx
         .select({ detail: documentFlags.detailJson })
         .from(documentFlags)
@@ -146,84 +209,21 @@ export async function resolveSuggested(
           ),
         )
         .for("update");
-      if (!open) return { kind: "not_found" };
-
-      const stored = (open.detail as { draftUpdatedAt?: unknown } | null)
-        ?.draftUpdatedAt;
-      const linkedRows = await tx
-        .select({ id: inboundDocuments.id })
-        .from(inboundDocuments)
-        .where(
-          and(
-            eq(inboundDocuments.orgId, orgId),
-            eq(inboundDocuments.matchedExpenseId, draftId),
-          ),
-        );
-      const files = await tx
-        .select({ rowId: expenseAttachments.inboundDocumentId })
-        .from(expenseAttachments)
-        .where(eq(expenseAttachments.expenseId, draftId));
-      const untouched = isUntouchedDraft(
-        locked.get(draftId)!,
-        typeof stored === "string" ? stored : null,
-        {
-          rowIds: linkedRows.map((r) => r.id),
-          attachmentRowIds: files.map((f) => f.rowId),
-        },
-        rowId,
-      );
-      if (!untouched) return { kind: "unsupported", reason: "draft_edited" };
-
-      if (
-        !(await closeFlag(tx, orgId, flag.id, DOCUMENT_FLAG_STATUS.RESOLVED))
-      ) {
+      if (row?.matchedExpenseId !== draftId || !open) {
         return { kind: "not_found" };
       }
-      await tx
-        .update(inboundDocuments)
-        .set({
-          status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-          matchedExpenseId: null,
-          linkMethod: null,
-        })
-        .where(
-          and(
-            eq(inboundDocuments.id, rowId),
-            eq(inboundDocuments.orgId, orgId),
-          ),
-        );
-      if (
-        !(await linkDocumentToExpense(
-          tx,
-          orgId,
-          row,
-          olderId,
-          INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
-        ))
-      ) {
+      const stored = (open.detail as { draftUpdatedAt?: unknown } | null)
+        ?.draftUpdatedAt;
+      if (!(await draftIsUntouched(tx, orgId, draft, rowId, stored))) {
+        return { kind: "unsupported", reason: "draft_edited" };
+      }
+      if (!(await closeFlag(tx, orgId, flag.id, RESOLVED))) {
+        return { kind: "not_found" };
+      }
+      const ids = { draftId, olderId };
+      if (!(await moveRecordAndDeleteDraft(tx, orgId, row, ids, afterLink))) {
         return tx.rollback();
       }
-      await afterLink?.(tx, row, olderId);
-      // The replaced-lines notes of the draft have no foreign key to it.
-      await tx
-        .delete(activities)
-        .where(
-          and(
-            eq(activities.orgId, orgId),
-            eq(activities.entityType, ENTITY_TYPE.EXPENSE),
-            eq(activities.entityId, draftId),
-            eq(activities.type, ACTIVITY_TYPE.EXPENSE_LINES_REPLACED),
-          ),
-        );
-      await tx
-        .delete(expenses)
-        .where(
-          and(
-            eq(expenses.id, draftId),
-            eq(expenses.orgId, orgId),
-            ne(expenses.id, olderId),
-          ),
-        );
       return { kind: "resolved" };
     })
     .catch((err: unknown) => {
@@ -232,4 +232,20 @@ export async function resolveSuggested(
       }
       throw err;
     });
+}
+
+/** Locks both expenses in id order; the draft, or null when either is gone. */
+async function lockBoth(
+  tx: Tx,
+  orgId: string,
+  draftId: string,
+  olderId: string,
+) {
+  let draft = null;
+  for (const id of [draftId, olderId].sort()) {
+    const found = await lockExpense(tx, orgId, id);
+    if (!found) return null;
+    if (id === draftId) draft = found;
+  }
+  return draft;
 }
