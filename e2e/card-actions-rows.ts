@@ -19,6 +19,7 @@ function databaseUrl(): string {
 export const ACTION_CARDS = {
   mismatchNumber: "ACT-MISMATCH-1",
   saleNumber: "ACT-SALE-1",
+  fileName: "act-card-record.pdf",
 };
 
 /**
@@ -52,10 +53,13 @@ export async function seedActionCards(email: string): Promise<string> {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
           direction, external_ref, document_number, counterparty_name, amount,
-          currency, issue_date, status)
+          currency, issue_date, status, file_path, file_name, mime_type,
+          file_size, content_sha256)
         VALUES (${orgId}, 'GR', 'invoice', ${source}, ${direction},
           ${`SEED-ACT-${direction}`}, ${number}, 'Action Supplier', ${amount},
-          'EUR', '2031-05-10', 1)
+          'EUR', '2031-05-10', 1, ${`${orgId}/sources/act-${direction}.pdf`},
+          ${ACTION_CARDS.fileName}, 'application/pdf', 10,
+          ${(direction === "sale" ? "b" : "a").repeat(64)})
         RETURNING id`;
       return row.id;
     };

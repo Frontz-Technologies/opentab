@@ -35,4 +35,6 @@ test("keep mine clears the card and leaves the expense; a sale card has one butt
   await gotoReady(`/expenses/${expenseId}`);
   await expect(page.getByText(/100[.,]00/).first()).toBeVisible();
   await expect(page.getByText(/130[.,]00/)).toHaveCount(0);
+  // The record was attached: its file is on the expense now.
+  await expect(page.getByText(ACTION_CARDS.fileName)).toBeVisible();
 });

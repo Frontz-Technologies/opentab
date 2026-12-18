@@ -352,9 +352,9 @@ export async function describeExceptions(
         matchedOf: (id) => (id ? docById.get(id) : undefined),
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
-        // Issued by the user, not received: no purchase supplier, no expense source.
         directionOf: (id) =>
           id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
+        // Issued by the user, not received: no purchase supplier, no expense source.
         isIssued: (id) => {
           const doc = id ? docById.get(id) : undefined;
           return (

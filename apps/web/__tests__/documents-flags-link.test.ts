@@ -378,6 +378,13 @@ describe("keep mine and it is a duplicate attach the record", () => {
       (await listExceptions(orgId)).filter((r) => r.flagId === flagId),
     );
     expect(broken.target.expenseId).toBeNull();
-    expect(broken.buttons).not.toContain("keep_mine");
+    expect(broken.buttons).toEqual(["mark_done"]);
+    // the server judges the same target: the shown button works
+    expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
+      kind: "unsupported",
+    });
+    expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
+      kind: "dismissed",
+    });
   });
 });

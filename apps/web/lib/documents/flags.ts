@@ -181,6 +181,14 @@ async function linkRecordToExpense(
   };
 }
 
+async function expenseInOrg(orgId: string, expenseId: string) {
+  const [found] = await db
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  return Boolean(found);
+}
+
 /**
  * The expense and record a "Keep mine" or "It is a duplicate" on this flag
  * links, or null when it only closes the card. `several` names only the first
@@ -279,7 +287,8 @@ async function closeAndFill(
  * `unsupported` when `prepareSourceOverwrite` refuses, `changed` when
  * the amounts differ from the ones the dialog showed, and `invalid` without
  * a user or those amounts.
- * `keep` leaves the expense untouched and resolves.
+ * `keep` ("Keep mine") and `dismiss` on a possible duplicate ("It is a
+ * duplicate") link the record to the card's expense and leave its values.
  * `not_duplicate` only applies to `possible_duplicate` flags: it books the
  * stored source record as its own expense and closes the flag in one step, and
  * is `unsupported` (flag stays open) when the record cannot be booked. It links
@@ -288,9 +297,10 @@ async function closeAndFill(
  * note is planned by `prepare`, the provider's plan (negative lines); any other
  * row is checked like every other draft (an issued credit note is
  * `unsupported`).
- * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
- * set an unlinked source row to IGNORED once no other open flag points at
- * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
+ * `dismiss` ("Mark as done") closes the flag without a decision and sets an
+ * unlinked source row to IGNORED once no other open flag points at it. Which
+ * actions a card allows is decided by `cardButtons`. An expense id on the flag
+ * that is not in the org counts as no expense. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
  * time: an unknown action is `unsupported` and changes nothing; an id that is
  * not a UUID is `not_found`.
  */
@@ -312,6 +322,10 @@ export async function resolveFlag(
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
   if (!flag || flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
     return { kind: "not_found" };
+  }
+  // The page shows buttons for the target it checked; judge the same one.
+  if (flag.expenseId && !(await expenseInOrg(orgId, flag.expenseId))) {
+    flag.expenseId = null;
   }
 
   if (!(await cardAllows(orgId, flag, action))) return { kind: "unsupported" };
