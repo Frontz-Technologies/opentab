@@ -16,12 +16,14 @@ import {
   documentFlags,
   inboundDocuments,
   INVOICE_STATUS,
+  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import {
   saleRow,
   seedCreditNote,
   seedExpense,
+  seedFlag,
   seedInvoice,
   seedOrg,
 } from "./helpers/documents-fixtures";
@@ -63,6 +65,7 @@ import {
 } from "@/lib/documents";
 import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
 import { cardText, showsMismatchLine } from "@/app/(app)/documents/todo-list";
+import { cardHref } from "@/app/(app)/documents/card-href";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -104,7 +107,7 @@ const fifty = (over: Partial<typeof creditNotes.$inferInsert> = {}) =>
   seedCreditNote(db(), orgId, { total: "50.00", taxAmount: "9.68", ...over });
 
 const textOf = (view: ExceptionView) =>
-  cardText(t, view, view.flagDetail!, undefined, groupKey(view));
+  cardText(t, view, view.flagDetail, undefined, groupKey(view));
 
 async function views() {
   return describeExceptions(orgId, await listExceptions(orgId));
@@ -240,12 +243,59 @@ describe("the card of a sale invoice review", () => {
   });
 });
 
+describe("CT-6 the cancelled card", () => {
+  const cases = [
+    ["no target", "none", "todo.cancelled.noTarget"],
+    ["an expense", "expense", "todo.cancelled.kept"],
+    ["an invoice", "invoice", "todo.cancelled.kept"],
+    ["a credit note", "credit_note", "todo.cancelled.kept"],
+  ] as const;
+  it.each(cases)(
+    "with %s and no detail says one line",
+    async (_n, target, key) => {
+      const row = await saleRow(db(), orgId);
+      await seedFlag(db(), orgId, {
+        kind: "cancelled_in_source",
+        inboundDocumentId: row.id,
+        expenseId:
+          target === "expense" ? (await seedExpense(db(), orgId)).id : null,
+        invoiceId:
+          target === "invoice" ? (await seedInvoice(db(), orgId)).id : null,
+        creditNoteId: target === "credit_note" ? (await fifty()).id : null,
+      });
+      const view = (await views()).find(
+        (v) => v.flagKind === "cancelled_in_source",
+      )!;
+      expect(textOf(view)).toBe(lookup(en, key));
+    },
+  );
+});
+
+describe("a cancelled card with no target of its own", () => {
+  it("says the record was booked and links to what it is matched to now", async () => {
+    const expense = await seedExpense(db(), orgId);
+    const row = await saleRow(db(), orgId, {
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: expense.id,
+    });
+    await seedFlag(db(), orgId, {
+      kind: "cancelled_in_source",
+      inboundDocumentId: row.id,
+    });
+    const view = (await views()).find(
+      (v) => v.flagKind === "cancelled_in_source",
+    )!;
+    expect(textOf(view)).toBe(lookup(en, "todo.cancelled.kept"));
+    expect(cardHref(view.target)).toBe(`/expenses/${expense.id}`);
+  });
+});
+
 describe("every flag kind, reason and target has a card text", () => {
   // A confirmed zero VAT is a record of a decision, not a card.
   const FLAG_KINDS = Object.values(DOCUMENT_FLAG_KIND).filter(
     (k) => k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
   );
-  const targets = ["none", "invoice", "expense"] as const;
+  const targets = ["none", "invoice", "expense", "credit_note"] as const;
   const withDiffs = [false, true];
   const differences = [
     { field: "date", ours: "2026-03-12", theirs: "2026-03-10" },
@@ -269,6 +319,14 @@ describe("every flag kind, reason and target has a card text", () => {
                 : null;
             const expenseId =
               target === "expense" ? (await seedExpense(db(), orgId)).id : null;
+            const creditNoteId =
+              target === "credit_note"
+                ? (
+                    await seedCreditNote(db(), orgId, {
+                      creditNoteNumber: `C${wanted.size}`,
+                    })
+                  ).id
+                : null;
             const [flag] = await db()
               .insert(documentFlags)
               .values({
@@ -276,6 +334,7 @@ describe("every flag kind, reason and target has a card text", () => {
                 kind,
                 invoiceId,
                 expenseId,
+                creditNoteId,
                 inboundDocumentId: row.id,
                 detailJson: {
                   documentAmount: "124.00",
@@ -295,9 +354,14 @@ describe("every flag kind, reason and target has a card text", () => {
     for (const view of all) {
       const { reason, diffs } = wanted.get(view.flagId!)!;
       const text = textOf(view);
-      const label = `${view.flagKind} ${reason} ${view.invoiceId ? "invoice" : view.expenseId ? "expense" : "none"} ${diffs}`;
+      const label = `${view.flagKind} ${reason} ${view.invoiceId ? "invoice" : view.expenseId ? "expense" : view.creditNoteId ? "credit_note" : "none"} ${diffs}`;
       expect(text, label).not.toBe("");
       expect(text, label).not.toMatch(/todo\.|\{\w+\}/);
+      if (view.flagKind === "cancelled_in_source") {
+        // The kind says it, whatever reason or differences are stored.
+        expect(text, label).toMatch(/^The tax office cancelled /);
+        continue;
+      }
       expect(text, label).toContain(sentence(reason));
       if (diffs) {
         expect(text, label).toContain("Date:");

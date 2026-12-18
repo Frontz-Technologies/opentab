@@ -9,6 +9,7 @@ import {
 import { organisations } from "./organisations";
 import { invoices } from "./invoices";
 import { expenses } from "./expenses";
+import { creditNotes } from "./credit-notes";
 import { inboundDocuments } from "./country-integrations";
 
 export const DOCUMENT_FLAG_KIND = {
@@ -39,6 +40,9 @@ export const documentFlags = pgTable(
       onDelete: "cascade",
     }),
     expenseId: uuid("expense_id").references(() => expenses.id, {
+      onDelete: "cascade",
+    }),
+    creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
       onDelete: "cascade",
     }),
     inboundDocumentId: uuid("inbound_document_id").references(

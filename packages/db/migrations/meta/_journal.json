@@ -148,6 +148,13 @@
       "when": 1797464692162,
       "tag": "20261216234452_rekey_draft_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797583481693,
+      "tag": "20261218084441_document_flag_credit_note",
+      "breakpoints": true
     }
   ]
 }

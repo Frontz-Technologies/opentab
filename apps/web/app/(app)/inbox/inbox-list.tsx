@@ -3,16 +3,11 @@ import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "../documents/format-amount";
 import { cardText } from "../documents/todo-list";
+import { cardHref } from "../documents/card-href";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
 import { cn } from "@/lib/utils";
 import { ExceptionActions } from "../documents/exception-actions";
-
-function hrefFor(row: ExceptionView): string | null {
-  if (row.expenseId) return `/expenses/${row.expenseId}`;
-  if (row.invoiceId) return `/invoices/${row.invoiceId}`;
-  return null;
-}
 
 /** Flags use the warning chip, source records the neutral secondary one. */
 const CHIP_CLASS = {
@@ -48,7 +43,7 @@ export async function InboxList({
     <ul data-testid="inbox-list" className="flex flex-col gap-3">
       {rows.map((row) => {
         const key = groupKey(row);
-        const href = hrefFor(row);
+        const href = cardHref(row.target);
         const title =
           row.number ?? row.fileName ?? row.counterparty ?? row.date ?? "-";
         const flag = row.flagDetail;
@@ -113,7 +108,7 @@ export async function InboxList({
                   ) : null}
                 </p>
               ) : null}
-              {flag && cardText(t, row, flag, numberFormat, key) ? (
+              {cardText(t, row, flag, numberFormat, key) ? (
                 <p className="text-sm">
                   {cardText(t, row, flag, numberFormat, key)}
                 </p>

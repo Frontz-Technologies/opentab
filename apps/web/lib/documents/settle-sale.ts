@@ -37,20 +37,24 @@ export function saleFlagKind(decision: Review) {
 }
 
 /**
- * The card of a review. It names the first invoice the decision found; a
- * credit note has none (a flag has no credit note column).
+ * The card of a review. It names the first invoice or credit note the
+ * decision found.
  */
 async function raiseSaleFlag(
   orgId: string,
   row: InboundDocument,
   decision: Review,
 ): Promise<IngestOutcome> {
-  const found = decision.candidates.find((t) => t.type === "invoice");
+  const found = decision.candidates.find(
+    (t) => t.type === "invoice" || t.type === "credit_note",
+  );
   const identity = identityOfRow(row);
   const flagId = await createFlag(
     orgId,
     saleFlagKind(decision),
-    found?.type === "invoice" ? { type: "invoice", id: found.id } : null,
+    found?.type === "invoice" || found?.type === "credit_note"
+      ? { type: found.type, id: found.id }
+      : null,
     {
       id: row.id,
       amount: identity.amount ?? "0",

@@ -3,7 +3,9 @@ import { countryIntegrationSubmissions } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 
 export type MatchTarget =
-  { type: "expense"; id: string } | { type: "invoice"; id: string };
+  | { type: "expense"; id: string }
+  | { type: "invoice"; id: string }
+  | { type: "credit_note"; id: string };
 
 /** The invoice OpenTab sent under this MARK, if any. */
 export async function findSubmittedInvoice(

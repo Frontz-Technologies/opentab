@@ -1,0 +1,128 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  saleRow,
+  seedCreditNote,
+  seedExpense,
+  seedFlag,
+  seedInvoice,
+  seedOrg,
+} from "../helpers/documents-fixtures";
+
+const { dbHolder } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+
+import { describeExceptions, listExceptions } from "@/lib/documents";
+import { cardHref } from "@/app/(app)/documents/card-href";
+
+describe("cards: cross-org isolation", () => {
+  let teardown: () => Promise<void>;
+  let orgAId: string;
+  let orgBId: string;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgAId = await seedOrg(ctx.db, "xorg-cards-a");
+    orgBId = await seedOrg(ctx.db, "xorg-cards-b");
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("CO-1 a flag of org A on a credit note of org B shows nothing of B", async () => {
+    const db = dbHolder.current;
+    const foreign = await seedCreditNote(db, orgBId, {
+      creditNoteNumber: "SECRET-9",
+      contactName: "Org B Client",
+      total: "777.00",
+    });
+    const row = await saleRow(db, orgAId, { kind: "credit_note" });
+    await seedFlag(db, orgAId, {
+      inboundDocumentId: row.id,
+      creditNoteId: foreign.id,
+    });
+    const views = await describeExceptions(
+      orgAId,
+      await listExceptions(orgAId),
+    );
+    const text = JSON.stringify(views);
+    expect(text).not.toContain("SECRET-9");
+    expect(text).not.toContain("Org B Client");
+    expect(text).not.toContain("777.00");
+  });
+
+  it.each(["expense", "invoice", "credit_note"] as const)(
+    "CO-2 a flag of org A that names a %s of org B has no target and no link",
+    async (type) => {
+      const db = dbHolder.current;
+      const foreign = await {
+        expense: () => seedExpense(db, orgBId),
+        invoice: () => seedInvoice(db, orgBId),
+        credit_note: () => seedCreditNote(db, orgBId),
+      }[type]();
+      const row = await saleRow(db, orgAId);
+      await seedFlag(db, orgAId, {
+        inboundDocumentId: row.id,
+        ...{
+          expense: { expenseId: foreign.id },
+          invoice: { invoiceId: foreign.id },
+          credit_note: { creditNoteId: foreign.id },
+        }[type],
+      });
+      const views = await describeExceptions(
+        orgAId,
+        await listExceptions(orgAId),
+      );
+      const view = views.find((v) => v.inboundDocumentId === row.id)!;
+      expect(view.target).toEqual({
+        expenseId: null,
+        invoiceId: null,
+        creditNoteId: null,
+      });
+      expect(cardHref(view.target)).toBeNull();
+    },
+  );
+
+  it.each(["expense", "invoice", "credit_note"] as const)(
+    "CO-3 a source row of org A matched to a %s of org B gives its card no target",
+    async (type) => {
+      const db = dbHolder.current;
+      const foreign = await {
+        expense: () => seedExpense(db, orgBId),
+        invoice: () => seedInvoice(db, orgBId, { invoiceNumber: "CO3-I" }),
+        credit_note: () =>
+          seedCreditNote(db, orgBId, { creditNoteNumber: "CO3-C" }),
+      }[type]();
+      const row = await saleRow(db, orgAId, {
+        status: 2,
+        ...{
+          expense: { matchedExpenseId: foreign.id },
+          invoice: { matchedInvoiceId: foreign.id },
+          credit_note: { matchedCreditNoteId: foreign.id },
+        }[type],
+      });
+      await seedFlag(db, orgAId, {
+        kind: "cancelled_in_source",
+        inboundDocumentId: row.id,
+      });
+      const views = await describeExceptions(
+        orgAId,
+        await listExceptions(orgAId),
+      );
+      const view = views.find((v) => v.inboundDocumentId === row.id)!;
+      expect(cardHref(view.target)).toBeNull();
+    },
+  );
+});

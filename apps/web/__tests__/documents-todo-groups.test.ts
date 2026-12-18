@@ -15,6 +15,7 @@ function row(
     kind,
     expenseId: id,
     invoiceId: null,
+    creditNoteId: null,
     inboundDocumentId: null,
     flagId: flagKind ? id : null,
     flagKind,

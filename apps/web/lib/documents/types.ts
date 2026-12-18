@@ -234,6 +234,7 @@ export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
   invoiceId: string | null;
+  creditNoteId: string | null;
   inboundDocumentId: string | null;
   flagId: string | null;
   /** The flag's kind for an `open_flag` row. */

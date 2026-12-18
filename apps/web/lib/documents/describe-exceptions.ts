@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  creditNotes,
   expenses,
   inboundDocuments,
   invoices,
@@ -42,6 +43,12 @@ export type MismatchReason =
   | "no_amount"
   | "cancelled";
 
+export type CardTarget = {
+  expenseId: string | null;
+  invoiceId: string | null;
+  creditNoteId: string | null;
+};
+
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
   number: string | null;
@@ -62,6 +69,11 @@ export type ExceptionView = ExceptionRow & {
   recordSource: string | null;
   /** Why a person must decide this record (stored on it): amounts are never set from it. */
   reviewReason: SourceReviewReason | null;
+  /**
+   * What the record is linked to: the flag's own targets, else what its
+   * source row is matched to now. Title link and cancelled text read it.
+   */
+  target: CardTarget;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
   /**
@@ -143,22 +155,37 @@ function sourceChecker(
   };
 }
 
-/**
- * Adds number, counterparty and amount to exception rows, for the to-do list.
- * Batched queries (one per table), each scoped to `orgId`; a row whose document is not
- * in the org simply gets no details.
- */
-export async function describeExceptions(
-  orgId: string,
-  rows: ExceptionRow[],
-  /** The country's fill, so the card knows the VAT a fill would book. */
-  afterLink?: AfterLink,
-): Promise<ExceptionView[]> {
-  const expenseIds = unique(rows.map((r) => r.expenseId));
-  const invoiceIds = unique(rows.map((r) => r.invoiceId));
-  const docIds = unique(rows.map((r) => r.inboundDocumentId));
-
-  const [expenseRows, invoiceRows, docRows] = await Promise.all([
+/** The rows the cards point at, one query per table, each scoped to `orgId`. */
+async function loadByIds(orgId: string, rows: ExceptionRow[]) {
+  const ids = (pick: (r: ExceptionRow) => string | null) =>
+    unique(rows.map(pick));
+  const docIds = ids((r) => r.inboundDocumentId);
+  const docRows = docIds.length
+    ? await db
+        .select()
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.orgId, orgId),
+            inArray(inboundDocuments.id, docIds),
+          ),
+        )
+    : [];
+  // A source row's own links are loaded too, so a card shows them only when
+  // they are documents of this organisation.
+  const expenseIds = unique([
+    ...rows.map((r) => r.expenseId),
+    ...docRows.map((d) => d.matchedExpenseId),
+  ]);
+  const invoiceIds = unique([
+    ...rows.map((r) => r.invoiceId),
+    ...docRows.map((d) => d.matchedInvoiceId),
+  ]);
+  const creditNoteIds = unique([
+    ...rows.map((r) => r.creditNoteId),
+    ...docRows.map((d) => d.matchedCreditNoteId),
+  ]);
+  const [expenseRows, invoiceRows, creditNoteRows] = await Promise.all([
     expenseIds.length
       ? db
           .select()
@@ -175,18 +202,36 @@ export async function describeExceptions(
             and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
           )
       : [],
-    docIds.length
+    creditNoteIds.length
       ? db
           .select()
-          .from(inboundDocuments)
+          .from(creditNotes)
           .where(
             and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, docIds),
+              eq(creditNotes.orgId, orgId),
+              inArray(creditNotes.id, creditNoteIds),
             ),
           )
       : [],
   ]);
+  return [expenseRows, invoiceRows, creditNoteRows, docRows] as const;
+}
+
+/**
+ * Adds number, counterparty and amount to exception rows, for the to-do list.
+ * Batched queries (one per table), each scoped to `orgId`; a row whose document is not
+ * in the org simply gets no details.
+ */
+export async function describeExceptions(
+  orgId: string,
+  rows: ExceptionRow[],
+  /** The country's fill, so the card knows the VAT a fill would book. */
+  afterLink?: AfterLink,
+): Promise<ExceptionView[]> {
+  const [expenseRows, invoiceRows, creditNoteRows, docRows] = await loadByIds(
+    orgId,
+    rows,
+  );
 
   const byExpense = new Map<string, Described>(
     expenseRows.map((e) => [
@@ -207,6 +252,17 @@ export async function describeExceptions(
         counterparty: i.contactName,
         amount: i.total,
         currency: i.currencyCode,
+      },
+    ]),
+  );
+  const byCreditNote = new Map<string, Described>(
+    creditNoteRows.map((c) => [
+      c.id,
+      {
+        number: c.creditNoteNumber,
+        counterparty: c.contactName,
+        amount: c.total,
+        currency: c.currencyCode,
       },
     ]),
   );
@@ -255,16 +311,54 @@ export async function describeExceptions(
   );
 
   return rows.map((row) =>
-    withDetails(row, byExpense, byInvoice, byDoc, {
-      sourceChange,
-      currentExpense: (id) => (id ? expenseById.get(id) : undefined),
-      // Issued by the user, not received: no purchase supplier, no expense source.
-      isIssued: (id) => {
-        const doc = id ? docById.get(id) : undefined;
-        return !!doc && !canBecomeExpense(doc.source) && !suppliers.has(doc.id);
+    withDetails(
+      row,
+      { byExpense, byInvoice, byCreditNote, byDoc },
+      {
+        matchedOf: (id) => (id ? docById.get(id) : undefined),
+        sourceChange,
+        currentExpense: (id) => (id ? expenseById.get(id) : undefined),
+        // Issued by the user, not received: no purchase supplier, no expense source.
+        isIssued: (id) => {
+          const doc = id ? docById.get(id) : undefined;
+          return (
+            !!doc && !canBecomeExpense(doc.source) && !suppliers.has(doc.id)
+          );
+        },
       },
-    }),
+    ),
   );
+}
+
+/**
+ * The flag's own targets, or with none what its source row is matched to now,
+ * each kept only when the document was loaded for this organisation.
+ */
+function targetOf(
+  row: ExceptionRow,
+  doc: InboundDocument | undefined,
+  loaded: {
+    byExpense: Map<string, unknown>;
+    byInvoice: Map<string, unknown>;
+    byCreditNote: Map<string, unknown>;
+  },
+): CardTarget {
+  const own = {
+    expenseId: loaded.byExpense.has(row.expenseId ?? "") ? row.expenseId : null,
+    invoiceId: loaded.byInvoice.has(row.invoiceId ?? "") ? row.invoiceId : null,
+    creditNoteId: loaded.byCreditNote.has(row.creditNoteId ?? "")
+      ? row.creditNoteId
+      : null,
+  };
+  if (own.expenseId || own.invoiceId || own.creditNoteId) return own;
+  if (row.expenseId || row.invoiceId || row.creditNoteId) return own;
+  const kept = (id: string | null | undefined, ids: Map<string, unknown>) =>
+    id && ids.has(id) ? id : null;
+  return {
+    expenseId: kept(doc?.matchedExpenseId, loaded.byExpense),
+    invoiceId: kept(doc?.matchedInvoiceId, loaded.byInvoice),
+    creditNoteId: kept(doc?.matchedCreditNoteId, loaded.byCreditNote),
+  };
 }
 
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
@@ -320,10 +414,14 @@ function withSourceSign(
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
-  byExpense: Map<string, Described>,
-  byInvoice: Map<string, Described>,
-  byDoc: Map<string, Described>,
+  byId: {
+    byExpense: Map<string, Described>;
+    byInvoice: Map<string, Described>;
+    byCreditNote: Map<string, Described>;
+    byDoc: Map<string, Described>;
+  },
   ctx: {
+    matchedOf: (docId: string | null) => InboundDocument | undefined;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
@@ -332,6 +430,7 @@ function withDetails(
     ) => { total: string; taxAmount: string } | undefined;
   },
 ): ExceptionView {
+  const { byExpense, byInvoice, byCreditNote, byDoc } = byId;
   // A flag on an unread file needs the file's read state too.
   const doc = row.inboundDocumentId
     ? byDoc.get(row.inboundDocumentId)
@@ -339,6 +438,7 @@ function withDetails(
   const own =
     (row.expenseId && byExpense.get(row.expenseId)) ||
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
+    (row.creditNoteId && byCreditNote.get(row.creditNoteId)) ||
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
@@ -355,6 +455,7 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     reviewReason,
+    target: targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId),
     ...own,
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),

@@ -10,12 +10,7 @@ import type {
 import type { Difference } from "@/lib/documents/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
-
-function hrefFor(row: ExceptionView): string | null {
-  if (row.expenseId) return `/expenses/${row.expenseId}`;
-  if (row.invoiceId) return `/invoices/${row.invoiceId}`;
-  return null;
-}
+import { cardHref } from "./card-href";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
 
@@ -132,15 +127,22 @@ export function mismatchLine(
  * The one text under a card, for every flag whatever its kind and target: the
  * sentence for the decision's reason, then what differs, then, in the groups
  * that always showed it, the amounts line. Amounts and VAT are left out of
- * the differences when the amounts line already carries them.
+ * the differences when the amounts line already carries them. A cancelled
+ * card says what the kind means, with or without a stored detail.
  */
 export function cardText(
   t: Translate,
   row: ExceptionView,
-  flag: Parameters<typeof mismatchLine>[2],
+  flag: Parameters<typeof mismatchLine>[2] | null,
   numberFormat: FormatMoneyOptions["numberFormat"],
   groupKey: string,
 ): string {
+  if (groupKey === "cancelled_in_source") {
+    const { expenseId, invoiceId, creditNoteId } = row.target;
+    const hasTarget = expenseId || invoiceId || creditNoteId;
+    return t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget");
+  }
+  if (!flag) return "";
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason
@@ -217,7 +219,7 @@ export async function TodoList({
           ) : null}
           <ul className="flex flex-col gap-3">
             {group.rows.map((row) => {
-              const href = hrefFor(row);
+              const href = cardHref(row.target);
               const title =
                 row.number ??
                 row.fileName ??
@@ -276,7 +278,7 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {flag && cardText(t, row, flag, numberFormat, group.key) ? (
+                    {cardText(t, row, flag, numberFormat, group.key) ? (
                       <p className="text-sm">
                         {cardText(t, row, flag, numberFormat, group.key)}
                       </p>
