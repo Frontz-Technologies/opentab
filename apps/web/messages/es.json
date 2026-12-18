@@ -1587,15 +1587,19 @@
       "busy": "El sistema está ocupado. Inténtalo de nuevo en un momento.",
       "alreadySaved": "Ya está guardado.",
       "diff": {
-        "amount": "Importe: escribió {yours}, registrado {source}",
-        "vat": "IVA: escribió {yours}, registrado {source}",
-        "currency": "Moneda: escribió {yours}, registrado {source}",
-        "date": "Fecha: escribió {yours}, registrado {source}",
-        "number": "Número: escribió {yours}, registrado {source}",
-        "party": "Contacto: escribió {yours}, registrado {source}"
+        "amount": "Importe: escribiste {yours}, registrado {source}",
+        "vat": "IVA: escribiste {yours}, registrado {source}",
+        "currency": "Moneda: escribiste {yours}, registrado {source}",
+        "date": "Fecha: escribiste {yours}, registrado {source}",
+        "number": "Número: escribiste {yours}, registrado {source}",
+        "party": "Contacto: escribiste {yours}, registrado {source}"
       },
       "unreachable": "No se pudo contactar con el servidor. Tu entrada se conserva, pulsa Guardar de nuevo.",
       "unreachableAdd": "No se pudo contactar con el servidor. Pulsa de nuevo Añadir mi archivo."
+    },
+    "upload": {
+      "useAsNew": "Usarlo como gasto nuevo",
+      "hint": "Todavía no se ha rellenado nada con tu recibo."
     },
     "fileError": {
       "forbidden": "Su rol no permite cambiar gastos.",

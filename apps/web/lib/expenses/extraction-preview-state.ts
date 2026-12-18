@@ -4,6 +4,7 @@ export interface CurrentFormState {
   contactId: string;
   supplierName: string;
   supplierVat: string;
+  supplierInvoiceNumber: string;
   expenseDate: string;
   currencyCode: string;
   description: string;
@@ -14,6 +15,7 @@ export interface CurrentFormState {
 export interface ExtractedData {
   vendorName: string | null;
   vendorVat: string | null;
+  documentNumber: string | null;
   date: string | null;
   currency: string | null;
   description: string | null;
@@ -26,6 +28,7 @@ export type PreviewableFieldName =
   | "contactId"
   | "supplierName"
   | "supplierVat"
+  | "supplierInvoiceNumber"
   | "expenseDate"
   | "currencyCode"
   | "description"
@@ -35,6 +38,7 @@ export type Snapshot = Partial<{
   contactId: string;
   supplierName: string;
   supplierVat: string;
+  supplierInvoiceNumber: string;
   expenseDate: string;
   currencyCode: string;
   description: string;
@@ -108,6 +112,13 @@ export function acceptExtractionPreview(input: AcceptInput): AcceptOutput {
     }
   }
 
+  // A number the user typed is never replaced.
+  if (data.documentNumber && !state.supplierInvoiceNumber) {
+    snapshot.supplierInvoiceNumber = state.supplierInvoiceNumber;
+    next.supplierInvoiceNumber = data.documentNumber;
+    previewFields.add("supplierInvoiceNumber");
+  }
+
   if (data.date && canFillDate(state, userSet)) {
     snapshot.expenseDate = state.expenseDate;
     next.expenseDate = data.date;
@@ -165,6 +176,11 @@ export function discardPreview(input: DiscardInput): DiscardOutput {
       next.supplierName = snapshot.supplierName;
     } else if (name === "supplierVat" && snapshot.supplierVat !== undefined) {
       next.supplierVat = snapshot.supplierVat;
+    } else if (
+      name === "supplierInvoiceNumber" &&
+      snapshot.supplierInvoiceNumber !== undefined
+    ) {
+      next.supplierInvoiceNumber = snapshot.supplierInvoiceNumber;
     } else if (name === "expenseDate" && snapshot.expenseDate !== undefined) {
       next.expenseDate = snapshot.expenseDate;
     } else if (name === "currencyCode" && snapshot.currencyCode !== undefined) {

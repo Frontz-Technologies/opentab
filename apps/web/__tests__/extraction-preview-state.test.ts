@@ -20,6 +20,7 @@ const baseState: CurrentFormState = {
   contactId: "",
   supplierName: "",
   supplierVat: "",
+  supplierInvoiceNumber: "",
   expenseDate: "2026-04-27",
   currencyCode: "EUR",
   description: "",
@@ -30,6 +31,7 @@ const baseState: CurrentFormState = {
 const baseExtraction: ExtractedData = {
   vendorName: null,
   vendorVat: null,
+  documentNumber: null,
   date: null,
   currency: null,
   description: null,
@@ -341,6 +343,7 @@ describe("discardPreview", () => {
       contactId: "contact-1",
       supplierName: "",
       supplierVat: "",
+      supplierInvoiceNumber: "",
       expenseDate: "2026-04-15",
       currencyCode: "GBP",
       description: "Coffee receipt",
@@ -398,6 +401,7 @@ describe("discardPreview", () => {
     const state: CurrentFormState = {
       contactId: "user-typed",
       supplierName: "User Inc",
+      supplierInvoiceNumber: "",
       supplierVat: "",
       expenseDate: "2026-04-27",
       currencyCode: "EUR",
@@ -608,5 +612,58 @@ describe("removing the attachment", () => {
     });
     expect(next.contactId).toBe("");
     expect(next.supplierName).toBe("");
+  });
+});
+
+describe("the number printed on the receipt", () => {
+  const accept = (state: CurrentFormState, documentNumber: string | null) =>
+    acceptExtractionPreview({
+      state,
+      defaultCurrency: "EUR",
+      defaultTaxRate: "24.00",
+      usesInclusiveTax: false,
+      supplierMatch: null,
+      data: { ...baseExtraction, documentNumber },
+      builtItems: [],
+    });
+
+  it("fills an empty number as a preview the user can discard", () => {
+    const accepted = accept(baseState, "TPY12");
+    expect(accepted.nextState.supplierInvoiceNumber).toBe("TPY12");
+    expect(accepted.previewFields.has("supplierInvoiceNumber")).toBe(true);
+    const discarded = discardPreview({
+      state: accepted.nextState,
+      previewFields: accepted.previewFields,
+      previewLineItems: accepted.previewLineItems,
+      snapshot: accepted.snapshot,
+    });
+    expect(discarded.nextState.supplierInvoiceNumber).toBe("");
+  });
+
+  it("never overwrites a number the user typed", () => {
+    const typed = { ...baseState, supplierInvoiceNumber: "MINE-1" };
+    const accepted = accept(typed, "TPY12");
+    expect(accepted.nextState.supplierInvoiceNumber).toBe("MINE-1");
+    expect(accepted.previewFields.has("supplierInvoiceNumber")).toBe(false);
+  });
+
+  it("leaves the number alone when the receipt has none", () => {
+    const accepted = accept(baseState, null);
+    expect(accepted.previewFields.has("supplierInvoiceNumber")).toBe(false);
+  });
+
+  it("is cleared with the attachment while it is still the receipt's", () => {
+    const accepted = accept(baseState, "TPY12");
+    const origin = recordReceiptOrigin(emptyReceiptOrigin(), accepted);
+    expect(
+      removeReceiptValues({ state: accepted.nextState, origin })
+        .supplierInvoiceNumber,
+    ).toBe("");
+    expect(
+      removeReceiptValues({
+        state: { ...accepted.nextState, supplierInvoiceNumber: "TPY13" },
+        origin,
+      }).supplierInvoiceNumber,
+    ).toBe("TPY13");
   });
 });

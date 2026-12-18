@@ -10,6 +10,10 @@ interface ExpenseMatchPanelProps {
   /** A file is attached to the form, so it can be added to the expense found. */
   hasFile: boolean;
   busy: boolean;
+  /** "upload": a receipt was just read and the form is not filled in yet. */
+  mode?: "typed" | "upload";
+  /** Why a file was refused, shown next to the buttons. */
+  error?: string | null;
   /** A waiting record has no expense page: the caller sends the user to the inbox. */
   onOpen: (item: MatchView["items"][number]) => void;
   onAddFile: (expenseId: string) => void;
@@ -21,11 +25,14 @@ export function ExpenseMatchPanel({
   match,
   hasFile,
   busy,
+  mode = "typed",
+  error = null,
   onOpen,
   onAddFile,
   onSeparate,
 }: ExpenseMatchPanelProps) {
   const t = useTranslations("expenses.match");
+  const tUpload = useTranslations("expenses.upload");
   const [only] = match.items;
   const canAddFile =
     hasFile &&
@@ -48,6 +55,9 @@ export function ExpenseMatchPanel({
       className="bg-surface-container rounded-xl p-6 space-y-4"
     >
       <p className="text-sm font-medium text-on-surface">{match.intro}</p>
+      {mode === "upload" && (
+        <p className="text-xs text-on-surface-variant">{tUpload("hint")}</p>
+      )}
       <ul className="space-y-3">
         {match.items.map((item) => (
           <li key={`${item.type}-${item.id}`} className="space-y-1">
@@ -92,9 +102,10 @@ export function ExpenseMatchPanel({
           disabled={busy}
           onClick={onSeparate}
         >
-          {t("separate")}
+          {mode === "upload" ? tUpload("useAsNew") : t("separate")}
         </Button>
       </div>
+      {error && <p className="text-sm text-error">{error}</p>}
     </div>
   );
 }

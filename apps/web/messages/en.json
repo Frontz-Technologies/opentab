@@ -1597,6 +1597,10 @@
       "unreachable": "Could not reach the server. Your entry is kept, press Save again.",
       "unreachableAdd": "Could not reach the server. Press Add my file to it again."
     },
+    "upload": {
+      "useAsNew": "Use it as a new expense",
+      "hint": "Nothing from your receipt is filled in yet."
+    },
     "fileError": {
       "forbidden": "Your role cannot change expenses.",
       "notFound": "This expense or file no longer exists.",

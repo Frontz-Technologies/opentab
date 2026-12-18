@@ -54,11 +54,13 @@ import {
 import {
   createExpense,
   addReceiptToExpense,
+  checkReceiptMatch,
   uploadAndExtractReceipt,
   cleanupTempAttachment,
   lookupVat,
   findContactByVat,
   createSupplierContact,
+  type ReceiptExtractedData,
   type UploadedFileInfo,
   type UploadReceiptResult,
 } from "../actions";
@@ -110,6 +112,26 @@ function formatExpenseError(
   }
   return JSON.stringify(error);
 }
+
+/** What identifies the document: an edit of any of these is a different document. */
+const formIdentity = (s: {
+  contactId: string;
+  supplierName: string;
+  supplierVat: string;
+  supplierInvoiceNumber: string;
+  expenseDate: string;
+  currencyCode: string;
+  items: LineItem[];
+}) =>
+  JSON.stringify([
+    s.contactId,
+    s.supplierName,
+    s.supplierVat,
+    s.supplierInvoiceNumber,
+    s.expenseDate,
+    s.currencyCode,
+    s.items,
+  ]);
 
 interface ExpenseFormProps {
   contacts: Contact[];
@@ -174,6 +196,14 @@ export function ExpenseForm({
   const [found, setFound] = useState<{ view: MatchView; form: string } | null>(
     null,
   );
+  // The receipt just read matches a document the user has: shown before the
+  // form is filled in.
+  const [uploadMatch, setUploadMatch] = useState<MatchView | null>(null);
+  // Why "Add my file to it" was refused, shown in the panel.
+  const [addError, setAddError] = useState<string | null>(null);
+  // The form for which the user said "use it as a new expense": a Save of it
+  // is not checked again. Any edit of the identity fields changes the form.
+  const [separateFor, setSeparateFor] = useState<string | null>(null);
   const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(
     null,
   );
@@ -206,6 +236,7 @@ export function ExpenseForm({
     contactId,
     supplierName,
     supplierVat,
+    supplierInvoiceNumber,
     expenseDate,
     currencyCode,
     description,
@@ -219,6 +250,7 @@ export function ExpenseForm({
       contactId,
       supplierName,
       supplierVat,
+      supplierInvoiceNumber,
       expenseDate,
       currencyCode,
       description,
@@ -289,7 +321,7 @@ export function ExpenseForm({
 
   const submittedRef = useRef(false);
 
-  const identity = JSON.stringify([
+  const identity = formIdentity({
     contactId,
     supplierName,
     supplierVat,
@@ -297,7 +329,7 @@ export function ExpenseForm({
     expenseDate,
     currencyCode,
     items,
-  ]);
+  });
   const match = found?.form === identity ? found.view : null;
 
   const [rateInfo, setRateInfo] = useState<{
@@ -331,7 +363,7 @@ export function ExpenseForm({
 
   function applyAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
-    if (!data) return;
+    if (!data) return null;
     const cur = latestForm.current;
 
     const builtItems =
@@ -350,6 +382,7 @@ export function ExpenseForm({
         contactId: cur.contactId,
         supplierName: cur.supplierName,
         supplierVat: cur.supplierVat,
+        supplierInvoiceNumber: cur.supplierInvoiceNumber,
         expenseDate: cur.expenseDate,
         currencyCode: cur.currencyCode,
         description: cur.description,
@@ -368,6 +401,7 @@ export function ExpenseForm({
     setContactId(accepted.nextState.contactId);
     setSupplierName(accepted.nextState.supplierName);
     setSupplierVat(accepted.nextState.supplierVat);
+    setSupplierInvoiceNumber(accepted.nextState.supplierInvoiceNumber);
     setExpenseDate(accepted.nextState.expenseDate);
     setCurrencyCode(accepted.nextState.currencyCode);
     setDescription(accepted.nextState.description);
@@ -378,6 +412,35 @@ export function ExpenseForm({
     setPreviewLineItems(accepted.previewLineItems);
     setPreExtractionSnapshot(accepted.snapshot);
     setReceiptOrigin((prev) => recordReceiptOrigin(prev, accepted));
+    return formIdentity(accepted.nextState);
+  }
+
+  /** Fills the form from the receipt and asks, unless the user chose "always". */
+  function fillFromReceipt(result: UploadReceiptSuccess) {
+    const filled = applyAutofill(result);
+    if (localStorage.getItem("receiptAutofillPreference") === "always") {
+      handleApplyPanel();
+    } else {
+      setShowAutofillPrompt(true);
+    }
+    return filled;
+  }
+
+  /** The panel for a document the receipt matches, or null (also when the check fails: the save checks again). */
+  async function receiptMatch(data: NonNullable<ReceiptExtractedData>) {
+    try {
+      const checked = await checkReceiptMatch({
+        vendorName: data.vendorName,
+        vendorVat: data.vendorVat,
+        documentNumber: data.documentNumber,
+        date: data.date,
+        totalAmount: data.totalAmount,
+        currency: data.currency,
+      });
+      return checked.success ? checked.match : null;
+    } catch {
+      return null;
+    }
   }
 
   function handleApplyPanel() {
@@ -393,6 +456,7 @@ export function ExpenseForm({
         contactId,
         supplierName,
         supplierVat,
+        supplierInvoiceNumber,
         expenseDate,
         currencyCode,
         description,
@@ -406,6 +470,7 @@ export function ExpenseForm({
     setContactId(result.nextState.contactId);
     setSupplierName(result.nextState.supplierName);
     setSupplierVat(result.nextState.supplierVat);
+    setSupplierInvoiceNumber(result.nextState.supplierInvoiceNumber);
     setExpenseDate(result.nextState.expenseDate);
     setCurrencyCode(result.nextState.currencyCode);
     setDescription(result.nextState.description);
@@ -426,6 +491,7 @@ export function ExpenseForm({
         contactId,
         supplierName,
         supplierVat,
+        supplierInvoiceNumber,
         expenseDate,
         currencyCode,
         description,
@@ -495,28 +561,27 @@ export function ExpenseForm({
         setIsUploading(false);
         return;
       }
+      const data = result.extractedData;
+      const hasData =
+        data &&
+        (data.vendorName ||
+          data.totalAmount ||
+          data.date ||
+          data.categoryId ||
+          data.lineItems.length > 0);
+      // A match is found before the file is shown, so it cannot be removed
+      // while the check runs.
+      const found = hasData ? await receiptMatch(data) : null;
       setUploadedFile(result.fileInfo ?? null);
       setExtractResult(result);
       setShowAutofillPrompt(false);
       setShowNoDataNotice(false);
+      setUploadMatch(found);
+      setAddError(null);
 
-      const hasData =
-        result.extractedData &&
-        (result.extractedData.vendorName ||
-          result.extractedData.totalAmount ||
-          result.extractedData.date ||
-          result.extractedData.categoryId ||
-          result.extractedData.lineItems.length > 0);
-
-      if (hasData) {
-        applyAutofill(result);
-        const pref = localStorage.getItem("receiptAutofillPreference");
-        if (pref === "always") {
-          handleApplyPanel();
-        } else {
-          setShowAutofillPrompt(true);
-        }
-      } else {
+      if (hasData && !found) {
+        fillFromReceipt(result);
+      } else if (!hasData) {
         setShowNoDataNotice(true);
       }
     } catch {
@@ -533,6 +598,7 @@ export function ExpenseForm({
           contactId,
           supplierName,
           supplierVat,
+          supplierInvoiceNumber,
           expenseDate,
           currencyCode,
           description,
@@ -544,6 +610,7 @@ export function ExpenseForm({
       setContactId(next.contactId);
       setSupplierName(next.supplierName);
       setSupplierVat(next.supplierVat);
+      setSupplierInvoiceNumber(next.supplierInvoiceNumber);
       setExpenseDate(next.expenseDate);
       setCurrencyCode(next.currencyCode);
       setDescription(next.description);
@@ -554,6 +621,7 @@ export function ExpenseForm({
       setPreExtractionSnapshot({});
       setReceiptOrigin(emptyReceiptOrigin());
       await cleanupTempAttachment(uploadedFile.filePath);
+      setUploadMatch(null);
       setUploadedFile(null);
       setExtractResult(null);
       setShowAutofillPrompt(false);
@@ -635,6 +703,9 @@ export function ExpenseForm({
     setPreExtractionSnapshot({});
     setReceiptOrigin(emptyReceiptOrigin());
     setError(null);
+    setUploadMatch(null);
+    setAddError(null);
+    setSeparateFor(null);
     setUploadedFile(null);
     setExtractResult(null);
     setShowAutofillPrompt(false);
@@ -645,6 +716,7 @@ export function ExpenseForm({
 
   function handleSubmit(separate = false) {
     if (isUploading) return;
+    setAddError(null);
     if (!categoryId) {
       setError(t("categoryRequired"));
       return;
@@ -684,7 +756,7 @@ export function ExpenseForm({
     }
     lostSend.current = null;
     formData.set("attemptId", sendId);
-    if (separate) formData.set("separate", "1");
+    if (separate || separateFor === identity) formData.set("separate", "1");
 
     startTransition(async () => {
       try {
@@ -723,9 +795,24 @@ export function ExpenseForm({
     });
   }
 
+  /** "Use it as a new expense": the form is filled and its Save is not checked again. */
+  function handleUseAsNew() {
+    if (!extractResult) return;
+    setUploadMatch(null);
+    setSeparateFor(fillFromReceipt(extractResult));
+  }
+
+  /** "Open it" on a receipt just read: the uploaded file is not needed. */
+  async function handleOpenFromUpload(item: MatchView["items"][number]) {
+    if (uploadedFile) await cleanupTempAttachment(uploadedFile.filePath);
+    submittedRef.current = true;
+    router.push(item.type === "expense" ? `/expenses/${item.id}` : "/inbox");
+  }
+
   /** "Add my file to it": the uploaded file goes to the expense the panel named. */
   function handleAddFile(expenseId: string) {
     if (!uploadedFile) return;
+    setAddError(null);
     startTransition(async () => {
       try {
         const result = await addReceiptToExpense(
@@ -736,13 +823,13 @@ export function ExpenseForm({
           submittedRef.current = true;
           router.push(`/expenses/${expenseId}`);
         } else {
-          setError(formatExpenseError(result.error, t));
+          setAddError(formatExpenseError(result.error, t));
         }
       } catch (err) {
         // A server error carries a digest; anything else is a lost answer.
         // Clicking again is safe: the same file on the same expense is "already".
         if ((err as { digest?: unknown } | null)?.digest) throw err;
-        setError(t("match.unreachableAdd"));
+        setAddError(t("match.unreachableAdd"));
       }
     });
   }
@@ -879,6 +966,19 @@ export function ExpenseForm({
           </div>
         )}
       </div>
+
+      {uploadMatch && (
+        <ExpenseMatchPanel
+          mode="upload"
+          match={uploadMatch}
+          hasFile={uploadedFile !== null}
+          busy={isPending}
+          error={addError}
+          onOpen={handleOpenFromUpload}
+          onAddFile={handleAddFile}
+          onSeparate={handleUseAsNew}
+        />
+      )}
 
       {error && (
         <div
@@ -1053,11 +1153,16 @@ export function ExpenseForm({
             <label className="block text-sm font-label text-on-surface/60 mb-1">
               {t("supplierInvoiceNumber")}
             </label>
-            <Input
-              value={supplierInvoiceNumber}
-              onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
-              maxLength={100}
-            />
+            <div className={fieldWrapperClass("supplierInvoiceNumber")}>
+              <Input
+                value={supplierInvoiceNumber}
+                onChange={(e) => {
+                  handleExitFieldPreview("supplierInvoiceNumber");
+                  setSupplierInvoiceNumber(e.target.value);
+                }}
+                maxLength={100}
+              />
+            </div>
           </div>
           <div>
             <label className="block text-sm font-label text-on-surface/60 mb-1">
@@ -1194,6 +1299,7 @@ export function ExpenseForm({
           match={match}
           hasFile={uploadedFile !== null}
           busy={isPending}
+          error={addError}
           onOpen={(item) =>
             router.push(
               item.type === "expense" ? `/expenses/${item.id}` : "/inbox",

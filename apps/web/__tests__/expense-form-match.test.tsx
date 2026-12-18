@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
@@ -21,6 +22,7 @@ vi.mock("@/app/(app)/expenses/actions", () => ({
   createExpense: createMock,
   addReceiptToExpense: addMock,
   uploadAndExtractReceipt: uploadMock,
+  checkReceiptMatch: vi.fn().mockResolvedValue({ success: true, match: null }),
   cleanupTempAttachment: vi.fn(),
   lookupVat: vi.fn(),
   findContactByVat: vi.fn(),
@@ -401,12 +403,12 @@ describe("new expense form: Add my file to it", () => {
         screen.getByRole("button", { name: "Add my file to it" }),
       ),
     );
+    // Next to the button, not only in the bar at the top of the form.
     expect(
-      screen.getByText(
+      within(screen.getByTestId("expense-match-panel")).getByText(
         "This file is already attached to another expense or document.",
       ),
     ).toBeTruthy();
-    expect(screen.getByTestId("expense-match-panel")).toBeTruthy();
     expect(pushMock).not.toHaveBeenCalled();
   });
 
