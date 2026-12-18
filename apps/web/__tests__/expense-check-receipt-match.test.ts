@@ -190,7 +190,7 @@ describe("checkReceiptMatch", () => {
     const e = await seedExpense(db(), orgId);
     const result = await checkReceiptMatch({
       ...read,
-      date: "2026-13-45",
+      date: "2026-02-30",
       totalAmount: "about 124",
       currency: null,
     });

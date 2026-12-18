@@ -196,6 +196,18 @@ describe("new expense form: the receipt matches a document", () => {
     expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
   });
 
+  it("sends the saved contact the upload matched, so the check judges the form as Save will", async () => {
+    const first = await uploadMock();
+    uploadMock.mockClear();
+    uploadMock.mockResolvedValue({
+      ...first,
+      supplierMatch: { contactId: "c1", displayName: "Supplier SA" },
+    });
+    const { container } = renderForm();
+    await upload(container);
+    expect(checkMock.mock.calls[0][0]).toMatchObject({ contactId: "c1" });
+  });
+
   it("opens the expense even when the temp file cannot be removed", async () => {
     cleanupMock.mockRejectedValueOnce(new Error("storage down"));
     const { container } = renderForm();

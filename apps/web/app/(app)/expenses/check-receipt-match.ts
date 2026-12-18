@@ -20,12 +20,7 @@ const receiptFieldsSchema = z.object({
   documentNumber: z.string().max(100).nullable(),
   /** The saved contact the upload matched; the form switches to it. */
   contactId: z.string().uuid().nullable().catch(null),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .refine((d) => !Number.isNaN(Date.parse(d)))
-    .nullable()
-    .catch(null),
+  date: z.iso.date().nullable().catch(null),
   totalAmount: z
     .string()
     .regex(/^-?\d{1,12}(\.\d{1,4})?$/)
