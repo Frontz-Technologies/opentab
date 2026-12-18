@@ -223,7 +223,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     expect(items.map((i) => i.taxRate)).toEqual(["0.00"]);
   });
 
-  it("a flag's keep on a tax office record fills the VAT in, once", async () => {
+  it("a flag's it-is-a-duplicate on a tax office record fills the VAT in, once", async () => {
     const orgId = await seedOrg(db(), `fill-${++slug}`);
     // No supplier VAT number on the mail: the tax office record is flagged,
     // not linked.
@@ -235,9 +235,9 @@ describe("filling in the VAT of an expense that a mail made", () => {
       .where(eq(documentFlags.orgId, orgId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
 
-    const first = await resolveFlag(orgId, flag.id, "keep", fillMissingVat);
-    const second = await resolveFlag(orgId, flag.id, "keep", fillMissingVat);
-    expect(first).toEqual({ kind: "resolved" });
+    const first = await resolveFlag(orgId, flag.id, "dismiss", fillMissingVat);
+    const second = await resolveFlag(orgId, flag.id, "dismiss", fillMissingVat);
+    expect(first).toEqual({ kind: "dismissed" });
     expect(second).toEqual({ kind: "not_found" });
     const { expense: e, items } = await expense(orgId);
     expect(e.total).toBe("124.00");

@@ -169,7 +169,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     expect(after.matchedExpenseId).toBeNull();
   });
 
-  it("keeps the use_source unsupported and resolves the keep decision", async () => {
+  it("keeps the use_source unsupported and links the record", async () => {
     const { row, draft } = await seedRowWithKeyedDraft();
 
     const result = await resumeSourceRecord(orgId, row.id);
@@ -206,8 +206,9 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
-    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect(after.ignoreReason).toBe("kept_existing");
+    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(after.matchedExpenseId).toBe(draft.id);
+    expect(after.linkMethod).toBe("entered");
 
     const [untouched] = await dbHolder.current
       .select()

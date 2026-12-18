@@ -231,7 +231,11 @@ describe("prepareReceived through the documents engine", () => {
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       { type: "expense", id: a.expenseId },
-      { id: second.id, amount: second.amount ?? "0" },
+      {
+        id: second.id,
+        amount: second.amount ?? "0",
+        reason: "number_missing",
+      },
     );
     const made = await createExpenseFromSourceRecord(orgId, second.id, {
       closeFlagId: flagId,
@@ -294,9 +298,10 @@ describe("prepareReceived through the documents engine", () => {
         .from(documentFlags)
         .where(eq(documentFlags.inboundDocumentId, id));
     expect(await flagsOf(first.id)).toHaveLength(1);
+    // The sibling's card is the one mismatch card of its own row.
     expect(
       (await flagsOf(second.id)).filter((f) => f.kind === "amount_mismatch"),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
   });
 
   it("settles a second MARK of one UID as a link, not a second expense", async () => {
