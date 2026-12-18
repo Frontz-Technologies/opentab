@@ -301,17 +301,13 @@ async function deleteRefusedExpense(orgId: string, expenseId: string) {
   });
 }
 
-export async function createExpense(formData: FormData) {
-  const session = await getWriterSession();
-  if (!session) return { success: false, error: { _: ["forbidden"] } };
-
-  await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
-
+/** The fields of the new expense form, parsed. Client input: nothing here is trusted. */
+function parseExpenseForm(formData: FormData) {
   let rawItems: unknown;
   try {
     rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
   } catch {
-    return { success: false, error: { items: ["Invalid line items data"] } };
+    return { error: { items: ["Invalid line items data"] } };
   }
 
   const parsed = createExpenseFormSchema.safeParse({
@@ -331,13 +327,22 @@ export async function createExpense(formData: FormData) {
     items: rawItems,
   });
 
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.flatten().fieldErrors };
-  }
+  return parsed.success
+    ? { data: parsed.data }
+    : { error: parsed.error.flatten().fieldErrors };
+}
 
+export async function createExpense(formData: FormData) {
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: { _: ["forbidden"] } };
+
+  await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
+
+  const form = parseExpenseForm(formData);
+  if (!form.data) return { success: false, error: form.error };
   // A repeat of a saved attempt (a double click, a lost response) is answered
   // before the file is read: the file was moved by the first call.
-  const key = `form:${parsed.data.attemptId}`;
+  const key = `form:${form.data.attemptId}`;
   const saved = await findSavedExpense(session.org.id, key);
   if (saved)
     return { success: true as const, expense: saved, replayed: true as const };
@@ -349,7 +354,7 @@ export async function createExpense(formData: FormData) {
   if (!checked.ok) return { success: false, error: checked.error };
   const attachment = checked.attachment;
 
-  const outcome = await saveChecked(session, parsed.data, key);
+  const outcome = await saveChecked(session, form.data, key);
   if (outcome.stop) return outcome.stop;
   const { expense } = outcome;
   if (outcome.replayed) {
