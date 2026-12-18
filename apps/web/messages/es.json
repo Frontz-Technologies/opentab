@@ -1341,13 +1341,22 @@
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto.",
+      "diff": {
+        "amount": "Importe: el suyo {yours}, origen {source}",
+        "vat": "IVA: el suyo {yours}, origen {source}",
+        "currency": "Moneda: la suya {yours}, origen {source}",
+        "date": "Fecha: la suya {yours}, origen {source}",
+        "number": "Número: el suyo {yours}, origen {source}",
+        "party": "Cliente: el suyo {yours}, origen {source}"
+      },
       "review": {
         "supplier_vat_charged": "El proveedor cobró IVA y ninguna línea muestra tu propio cálculo. No se ha registrado nada.",
         "base_differs": "La base del IVA que calculas no es la base de las líneas de gasto. No se ha registrado nada.",
         "totals_differ": "Las líneas no suman los totales del documento. No se ha registrado nada.",
         "gross_differs": "El total bruto del documento no es su total neto más el IVA. No se ha registrado nada.",
         "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
-        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
+        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
+        "several": "Hay varios documentos con el mismo número, así que no se ha vinculado nada."
       }
     },
     "action": {
