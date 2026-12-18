@@ -11,6 +11,7 @@ export {
   insertDraftExpense,
   prepareDraftExpense,
   prepareLineReplacement,
+  draftTotalsOf,
   replaceExpenseLines,
   writePreparedLineReplacement,
 } from "./draft-expenses";

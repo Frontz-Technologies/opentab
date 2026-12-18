@@ -1594,6 +1594,14 @@
         "number": "Número: escribiste {yours}, registrado {source}",
         "party": "Contacto: escribiste {yours}, registrado {source}"
       },
+      "receiptDiff": {
+        "amount": "Importe: el recibo dice {yours}, registrado {source}",
+        "vat": "IVA: el recibo dice {yours}, registrado {source}",
+        "currency": "Moneda: el recibo dice {yours}, registrado {source}",
+        "date": "Fecha: el recibo dice {yours}, registrado {source}",
+        "number": "Número: el recibo dice {yours}, registrado {source}",
+        "party": "Contacto: el recibo dice {yours}, registrado {source}"
+      },
       "unreachable": "No se pudo contactar con el servidor. Tu entrada se conserva, pulsa Guardar de nuevo.",
       "unreachableAdd": "No se pudo contactar con el servidor. Pulsa de nuevo Añadir mi archivo."
     },

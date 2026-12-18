@@ -114,6 +114,16 @@ function draftTotals(data: DraftData) {
   return sumLines(data.items.map((i) => draftLine(i, data.usesInclusiveTax)));
 }
 
+/**
+ * Subtotal, VAT and total of lines as the save computes them, or null when the
+ * lines are not valid. For a check that must see the total Save will book.
+ */
+export function draftTotalsOf(items: unknown, usesInclusiveTax: boolean) {
+  const parsed = z.array(draftExpenseItemSchema).min(1).safeParse(items);
+  if (!parsed.success) return null;
+  return sumLines(parsed.data.map((i) => draftLine(i, usesInclusiveTax)));
+}
+
 /** Everything `insertDraftExpense` needs, read or computed before any write. */
 export interface PreparedDraftExpense {
   data: DraftData;

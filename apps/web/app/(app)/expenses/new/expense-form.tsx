@@ -230,6 +230,15 @@ export function ExpenseForm({
 
   const selectedContact = contacts.find((c) => c.id === contactId);
 
+  /** The supplier name and tax ID a saved contact gives, else what was typed: what Save sends. */
+  function contactFieldsOf(id: string, name: string, vat: string) {
+    const contact = contacts.find((c) => c.id === id);
+    return {
+      contactName: contact?.displayName ?? name ?? "",
+      contactVatNumber: contact?.vatNumber ?? vat ?? "",
+    };
+  }
+
   // The read takes seconds; applyAutofill runs after it from the render in
   // which the file was picked. Read the form as it is now, not as it was.
   const latestForm = useRef({
@@ -361,7 +370,8 @@ export function ExpenseForm({
     };
   }, [currencyCode, expenseDate, defaultCurrency]);
 
-  function applyAutofill(result: UploadReceiptSuccess) {
+  /** The form as filling in the receipt would leave it; nothing is changed. */
+  function planAutofill(result: UploadReceiptSuccess) {
     const data = result.extractedData;
     if (!data) return null;
     const cur = latestForm.current;
@@ -377,7 +387,7 @@ export function ExpenseForm({
           })
         : [];
 
-    const accepted = acceptExtractionPreview({
+    return acceptExtractionPreview({
       state: {
         contactId: cur.contactId,
         supplierName: cur.supplierName,
@@ -397,7 +407,11 @@ export function ExpenseForm({
       builtItems,
       userSet: { date: cur.dateTouched, currency: cur.currencyTouched },
     });
+  }
 
+  function applyAutofill(result: UploadReceiptSuccess) {
+    const accepted = planAutofill(result);
+    if (!accepted) return null;
     setContactId(accepted.nextState.contactId);
     setSupplierName(accepted.nextState.supplierName);
     setSupplierVat(accepted.nextState.supplierVat);
@@ -426,20 +440,29 @@ export function ExpenseForm({
     return filled;
   }
 
-  /** The panel for a document the receipt matches, or null (also when the check fails: the save checks again). */
-  async function receiptMatch(
-    data: NonNullable<ReceiptExtractedData>,
-    contactId: string | null,
-  ) {
+  /**
+   * The panel for a document the form would match once the receipt is filled
+   * in, or null (also when the check fails: the save checks again). It sends
+   * the form as Save would.
+   */
+  async function receiptMatch(accepted: ReturnType<typeof planAutofill>) {
+    if (!accepted) return null;
+    const next = accepted.nextState;
     try {
       const checked = await checkReceiptMatch({
-        vendorName: data.vendorName,
-        vendorVat: data.vendorVat,
-        documentNumber: data.documentNumber,
-        contactId,
-        date: data.date,
-        totalAmount: data.totalAmount,
-        currency: data.currency,
+        contactId: next.contactId || null,
+        ...contactFieldsOf(next.contactId, next.supplierName, next.supplierVat),
+        supplierInvoiceNumber: next.supplierInvoiceNumber,
+        expenseDate: next.expenseDate || null,
+        currencyCode: next.currencyCode,
+        usesInclusiveTax,
+        items: next.items.map((i) => ({
+          name: i.name,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+          taxRate: i.taxRate,
+          taxAmount: i.taxAmount,
+        })),
       });
       return checked.success ? checked.match : null;
     } catch {
@@ -575,9 +598,7 @@ export function ExpenseForm({
           data.lineItems.length > 0);
       // A match is found before the file is shown, so it cannot be removed
       // while the check runs.
-      const found = hasData
-        ? await receiptMatch(data, result.supplierMatch?.contactId ?? null)
-        : null;
+      const found = hasData ? await receiptMatch(planAutofill(result)) : null;
       setUploadedFile(result.fileInfo ?? null);
       setExtractResult(result);
       setShowAutofillPrompt(false);
@@ -740,14 +761,9 @@ export function ExpenseForm({
     formData.set("currencyCode", currencyCode);
     formData.set("usesInclusiveTax", String(usesInclusiveTax));
     formData.set("supplierInvoiceNumber", supplierInvoiceNumber);
-    formData.set(
-      "contactName",
-      selectedContact?.displayName ?? supplierName ?? "",
-    );
-    formData.set(
-      "contactVatNumber",
-      selectedContact?.vatNumber ?? supplierVat ?? "",
-    );
+    const contactFields = contactFieldsOf(contactId, supplierName, supplierVat);
+    formData.set("contactName", contactFields.contactName);
+    formData.set("contactVatNumber", contactFields.contactVatNumber);
     formData.set("description", description);
     formData.set("notes", notes);
     formData.set("items", JSON.stringify(items));
@@ -1310,7 +1326,7 @@ export function ExpenseForm({
           match={match}
           hasFile={uploadedFile !== null}
           busy={isPending}
-          error={addError}
+          error={uploadMatch ? null : addError}
           onOpen={(item) =>
             router.push(
               item.type === "expense" ? `/expenses/${item.id}` : "/inbox",

@@ -1594,6 +1594,14 @@
         "number": "Number: you typed {yours}, on record {source}",
         "party": "Contact: you typed {yours}, on record {source}"
       },
+      "receiptDiff": {
+        "amount": "Amount: the receipt says {yours}, on record {source}",
+        "vat": "VAT: the receipt says {yours}, on record {source}",
+        "currency": "Currency: the receipt says {yours}, on record {source}",
+        "date": "Date: the receipt says {yours}, on record {source}",
+        "number": "Number: the receipt says {yours}, on record {source}",
+        "party": "Contact: the receipt says {yours}, on record {source}"
+      },
       "unreachable": "Could not reach the server. Your entry is kept, press Save again.",
       "unreachableAdd": "Could not reach the server. Press Add my file to it again."
     },

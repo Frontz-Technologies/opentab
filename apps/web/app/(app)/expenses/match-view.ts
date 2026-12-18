@@ -35,13 +35,15 @@ const typedFirst = (d: Difference): Difference => ({
 });
 
 /**
- * The panel for a typed expense that matches documents the user already has.
+ * The panel for a typed expense, or a receipt just read, that matches documents the user already has.
  * Targets of another organisation, or gone since the decision, are left out.
  */
 export async function matchView(
   orgId: string,
   userId: string,
   decision: Extract<CheckedResult, { kind: "existing" }>["decision"],
+  /** What was compared with the records: what the user typed, or a receipt just read. */
+  compared: "typed" | "receipt" = "typed",
 ): Promise<MatchView> {
   const t = await getTranslations("expenses");
   const format = await getFormatter();
@@ -86,7 +88,14 @@ export async function matchView(
             : "-",
         }),
         lines: typed.map((d) =>
-          differenceLine(t, d, typed, label.currency, fmt, "match.diff"),
+          differenceLine(
+            t,
+            d,
+            typed,
+            label.currency,
+            fmt,
+            compared === "receipt" ? "match.receiptDiff" : "match.diff",
+          ),
         ),
       };
     }),

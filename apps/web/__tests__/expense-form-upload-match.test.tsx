@@ -142,14 +142,14 @@ describe("new expense form: the receipt matches a document", () => {
   it("checks what the read gave and shows the panel before the form is filled", async () => {
     const { container } = renderForm();
     await upload(container);
-    expect(checkMock).toHaveBeenCalledWith({
-      vendorName: "Supplier SA",
-      vendorVat: null,
-      documentNumber: "TPY12",
+    // The form as Save would send it once filled, not the raw read.
+    expect(checkMock.mock.calls[0][0]).toMatchObject({
       contactId: null,
-      date: "2026-03-10",
-      totalAmount: "124.00",
-      currency: "EUR",
+      contactName: "Supplier SA",
+      supplierInvoiceNumber: "TPY12",
+      expenseDate: "2026-03-10",
+      currencyCode: "EUR",
+      items: [expect.objectContaining({ quantity: "1" })],
     });
     expect(screen.getByTestId("expense-match-panel")).toBeTruthy();
     expect(values(container)).not.toContain("Supplier SA");
@@ -194,6 +194,15 @@ describe("new expense form: the receipt matches a document", () => {
     await click("Open it");
     expect(cleanupMock).toHaveBeenCalledWith(fileInfo.filePath);
     expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
+  });
+
+  it("sends the number the user typed, not the receipt's", async () => {
+    const { container } = renderForm();
+    fireEvent.change(numberField(container), { target: { value: "MINE-1" } });
+    await upload(container);
+    expect(checkMock.mock.calls[0][0]).toMatchObject({
+      supplierInvoiceNumber: "MINE-1",
+    });
   });
 
   it("sends the saved contact the upload matched, so the check judges the form as Save will", async () => {

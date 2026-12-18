@@ -2,64 +2,38 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import {
-  identityFromFields,
-  isExisting,
-  reconcileDocument,
-} from "@/lib/documents";
+import { draftTotalsOf } from "@/lib/expenses";
+import { isExisting, reconcileDocument } from "@/lib/documents";
 import { matchView, type MatchView } from "./match-view";
+import { identityOfTyped } from "./typed-expense";
 
 /**
- * What the read of a receipt gave. It is client input, so it is parsed. A date,
- * amount or currency the model wrote oddly counts as not read, so the check
- * still runs on the rest.
+ * The form as Save would send it once the read receipt is filled in. It is
+ * client input, so it is parsed. A date that is not a real day counts as not
+ * read, so the check still runs on the rest.
  */
-const receiptFieldsSchema = z.object({
-  vendorName: z.string().max(200).nullable(),
-  vendorVat: z.string().max(50).nullable(),
-  documentNumber: z.string().max(100).nullable(),
-  /** The saved contact the upload matched; the form switches to it. */
-  contactId: z.string().uuid().nullable().catch(null),
-  date: z.iso.date().nullable().catch(null),
-  totalAmount: z
-    .string()
-    .regex(/^-?\d{1,12}(\.\d{1,4})?$/)
-    .nullable()
-    .catch(null),
-  currency: z
-    .string()
-    .regex(/^[A-Za-z]{3}$/)
-    .nullable()
-    .catch(null),
+const receiptFormSchema = z.object({
+  contactId: z.string().uuid().nullable(),
+  contactName: z.string().max(255),
+  contactVatNumber: z.string().max(50),
+  supplierInvoiceNumber: z.string().max(100),
+  expenseDate: z.iso.date().nullable().catch(null),
+  currencyCode: z.string().regex(/^[A-Za-z]{3}$/),
+  usesInclusiveTax: z.boolean(),
+  items: z.array(z.unknown()).max(200),
 });
 
-/**
- * The supplier's tax ID as the save will send it: the saved contact's when the
- * upload matched one (the form switches to it), else the one printed.
- */
-async function supplierTaxId(
-  orgId: string,
-  contactId: string | null,
-  printed: string | null,
-) {
-  if (!contactId) return printed;
-  const [contact] = await db
-    .select({ vatNumber: contacts.vatNumber })
-    .from(contacts)
-    .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)));
-  return contact ? (contact.vatNumber ?? "") : printed;
-}
-
-export type ReceiptFields = z.input<typeof receiptFieldsSchema>;
+export type ReceiptForm = z.input<typeof receiptFormSchema>;
 
 export type CheckReceiptResult =
   | { success: true; match: MatchView | null }
   | { success: false; error: "invalid" };
 
 /**
- * Checks what a receipt says against the organisation's documents before the
- * form is filled. Read only: no lock and no write. A waiting record is not
- * shown here: the save links it. Nothing is sent to a tax system.
+ * Checks the form a read receipt would give, before it is filled in, with the
+ * same identity rule as Save (`identityOfTyped`). Read only: no lock and no
+ * write. A waiting record is not shown here: the save links it. Nothing is
+ * sent to a tax system.
  */
 export async function runCheckReceiptMatch(
   session: {
@@ -68,23 +42,36 @@ export async function runCheckReceiptMatch(
   },
   fields: unknown,
 ): Promise<CheckReceiptResult> {
-  const parsed = receiptFieldsSchema.safeParse(fields);
+  const parsed = receiptFormSchema.safeParse(fields);
   if (!parsed.success) return { success: false, error: "invalid" };
   const f = parsed.data;
   const { org } = session;
+  // A form with no lines has no total yet; one with bad lines is not a form.
+  const totals = f.items.length
+    ? draftTotalsOf(f.items, f.usesInclusiveTax)
+    : { total: null, taxAmount: null };
+  if (!totals) return { success: false, error: "invalid" };
+  const [contact] = f.contactId
+    ? await db
+        .select({
+          displayName: contacts.displayName,
+          vatNumber: contacts.vatNumber,
+        })
+        .from(contacts)
+        .where(and(eq(contacts.id, f.contactId), eq(contacts.orgId, org.id)))
+    : [];
   const decision = await reconcileDocument(
     org.id,
-    identityFromFields(
+    identityOfTyped(
       {
-        direction: "purchase",
-        docType: Number(f.totalAmount) < 0 ? "credit_note" : "invoice",
-        partyTaxId: await supplierTaxId(org.id, f.contactId, f.vendorVat),
-        partyName: f.vendorName,
-        number: f.documentNumber,
-        issueDate: f.date,
-        // Without a currency the form keeps the user's own: nothing to compare.
-        currency: f.currency,
-        amount: f.totalAmount,
+        contactName: f.contactName,
+        contactVatNumber: f.contactVatNumber,
+        contact: contact ?? null,
+        supplierInvoiceNumber: f.supplierInvoiceNumber,
+        expenseDate: f.expenseDate,
+        currencyCode: f.currencyCode,
+        total: totals.total,
+        taxAmount: totals.taxAmount,
       },
       org.countryCode,
     ),
@@ -92,6 +79,6 @@ export async function runCheckReceiptMatch(
   if (!isExisting(decision)) return { success: true, match: null };
   return {
     success: true,
-    match: await matchView(org.id, session.user.id, decision),
+    match: await matchView(org.id, session.user.id, decision, "receipt"),
   };
 }

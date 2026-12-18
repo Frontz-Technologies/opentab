@@ -173,10 +173,7 @@ import { lockExpense } from "@/lib/expenses";
 import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { runUpdateExpense } from "./update-expense";
-import {
-  runCheckReceiptMatch,
-  type ReceiptFields,
-} from "./check-receipt-match";
+import { runCheckReceiptMatch, type ReceiptForm } from "./check-receipt-match";
 import { isOrgTempKey } from "@/lib/storage";
 
 const log = createLogger("expenses");
@@ -727,7 +724,7 @@ export async function uploadAndExtractReceipt(
  * After a receipt is read and before the form is filled: the panel for a
  * document the user has already, or `null`. Read only; the save checks again.
  */
-export async function checkReceiptMatch(fields: ReceiptFields) {
+export async function checkReceiptMatch(fields: ReceiptForm) {
   const session = await getWriterSession();
   if (!session) return { success: false as const, error: "forbidden" as const };
   return runCheckReceiptMatch(session, fields);
