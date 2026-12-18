@@ -345,6 +345,16 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         (r) => r.linkMethod === "entered",
       );
       expect(entered).toHaveLength(1);
+      // The sibling is never lost: matched, or waiting with an open card.
+      const flags = await flagsOf(orgId);
+      for (const row of await rowsOf(orgId)) {
+        expect(
+          row.status === INBOUND_DOCUMENT_STATUS.MATCHED ||
+            flags.some(
+              (f) => f.inboundDocumentId === row.id && f.status === "open",
+            ),
+        ).toBe(true);
+      }
     }
   }, 120_000);
 

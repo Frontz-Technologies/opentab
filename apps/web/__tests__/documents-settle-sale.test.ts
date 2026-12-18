@@ -279,7 +279,7 @@ describe("settleSale: invoices", () => {
     await saleRow(db(), orgId, {
       sourceUid: "UID-Y",
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
-      ignoreReason: "kept_existing",
+      ignoreReason: "flag_dismissed",
       matchedInvoiceId: null,
     });
     const row = await saleRow(db(), orgId, { sourceUid: "UID-Y" });
