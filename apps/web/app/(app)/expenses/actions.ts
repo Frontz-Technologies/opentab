@@ -429,14 +429,16 @@ async function attachNewFile(
 
 /**
  * "Add my file to it": attaches the file the form uploaded to an expense the
- * user already has. The temp copy is removed on success and kept when the
- * file is refused, so the form can still save it with a new expense.
+ * user already has. The temp copy always stays (the temp-file sweep removes
+ * it), so the form can still save it with a new expense after a refusal, and a
+ * repeat after a lost answer finds the file on the expense: `already`.
  */
 export async function addReceiptToExpense(
   expenseId: string,
   attachmentJson: string,
 ): Promise<
-  { success: true } | { success: false; error: Record<string, string[]> }
+  | { success: true; already?: true }
+  | { success: false; error: Record<string, string[]> }
 > {
   const session = await getWriterSession();
   if (!session) return { success: false, error: { _: ["forbidden"] } };
@@ -459,10 +461,12 @@ export async function addReceiptToExpense(
     bytes,
     name: attachment.fileName,
   });
+  if (added.kind === "refused" && added.code === "alreadyAttached") {
+    return { success: true, already: true };
+  }
   if (added.kind === "refused") {
     return { success: false, error: { attachment: [added.code] } };
   }
-  await deleteTempFile(attachment.filePath).catch(() => {});
   revalidatePath(`/expenses/${expenseId}`);
   revalidatePath("/expenses");
   return { success: true };

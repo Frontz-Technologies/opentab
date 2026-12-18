@@ -673,6 +673,9 @@ export function ExpenseForm({
     formData.set("description", description);
     formData.set("notes", notes);
     formData.set("items", JSON.stringify(items));
+    if (uploadedFile) {
+      formData.set("attachment", JSON.stringify(uploadedFile));
+    }
     const entry = JSON.stringify([...formData.entries()]);
     let sendId = attemptId;
     if (lostSend.current !== null && lostSend.current !== entry) {
@@ -682,9 +685,6 @@ export function ExpenseForm({
     lostSend.current = null;
     formData.set("attemptId", sendId);
     if (separate) formData.set("separate", "1");
-    if (uploadedFile) {
-      formData.set("attachment", JSON.stringify(uploadedFile));
-    }
 
     startTransition(async () => {
       try {
@@ -727,15 +727,22 @@ export function ExpenseForm({
   function handleAddFile(expenseId: string) {
     if (!uploadedFile) return;
     startTransition(async () => {
-      const result = await addReceiptToExpense(
-        expenseId,
-        JSON.stringify(uploadedFile),
-      );
-      if (result.success) {
-        submittedRef.current = true;
-        router.push(`/expenses/${expenseId}`);
-      } else {
-        setError(formatExpenseError(result.error, t));
+      try {
+        const result = await addReceiptToExpense(
+          expenseId,
+          JSON.stringify(uploadedFile),
+        );
+        if (result.success) {
+          submittedRef.current = true;
+          router.push(`/expenses/${expenseId}`);
+        } else {
+          setError(formatExpenseError(result.error, t));
+        }
+      } catch (err) {
+        // A server error carries a digest; anything else is a lost answer.
+        // Clicking again is safe: the same file on the same expense is "already".
+        if ((err as { digest?: unknown } | null)?.digest) throw err;
+        setError(t("match.unreachable"));
       }
     });
   }
