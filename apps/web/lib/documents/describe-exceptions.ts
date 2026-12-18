@@ -350,14 +350,32 @@ export async function describeExceptions(
   );
 }
 
-/** The flag's own targets, else what its source row is matched to now. */
-function targetOf(row: ExceptionRow, doc: InboundDocument | undefined) {
-  const own = row.expenseId || row.invoiceId || row.creditNoteId;
+/**
+ * The flag's own targets, kept only when the document was loaded for this
+ * organisation; with none, what its source row is matched to now.
+ */
+function targetOf(
+  row: ExceptionRow,
+  doc: InboundDocument | undefined,
+  loaded: {
+    byExpense: Map<string, unknown>;
+    byInvoice: Map<string, unknown>;
+    byCreditNote: Map<string, unknown>;
+  },
+): CardTarget {
+  const own = {
+    expenseId: loaded.byExpense.has(row.expenseId ?? "") ? row.expenseId : null,
+    invoiceId: loaded.byInvoice.has(row.invoiceId ?? "") ? row.invoiceId : null,
+    creditNoteId: loaded.byCreditNote.has(row.creditNoteId ?? "")
+      ? row.creditNoteId
+      : null,
+  };
+  if (own.expenseId || own.invoiceId || own.creditNoteId) return own;
+  if (row.expenseId || row.invoiceId || row.creditNoteId) return own;
   return {
-    expenseId: row.expenseId ?? (own ? null : (doc?.matchedExpenseId ?? null)),
-    invoiceId: row.invoiceId ?? (own ? null : (doc?.matchedInvoiceId ?? null)),
-    creditNoteId:
-      row.creditNoteId ?? (own ? null : (doc?.matchedCreditNoteId ?? null)),
+    expenseId: doc?.matchedExpenseId ?? null,
+    invoiceId: doc?.matchedInvoiceId ?? null,
+    creditNoteId: doc?.matchedCreditNoteId ?? null,
   };
 }
 
@@ -486,7 +504,7 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     reviewReason,
-    target: targetOf(row, ctx.matchedOf(row.inboundDocumentId)),
+    target: targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId),
     ...own,
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
