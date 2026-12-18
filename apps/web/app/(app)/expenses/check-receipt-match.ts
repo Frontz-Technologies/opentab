@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { matchSupplier } from "@/lib/expenses/supplier-matching";
+import { matchSupplier } from "@/lib/expenses";
 import {
   identityFromFields,
   isExisting,

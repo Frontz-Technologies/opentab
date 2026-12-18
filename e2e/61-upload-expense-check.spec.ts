@@ -71,6 +71,8 @@ test("Use it as a new expense fills the form with the receipt's number, and Save
     page.getByText("Supplier invoice #").locator("..").locator("input"),
   ).toHaveValue(TYPED.number);
 
+  // The read is over: the mock would also catch the Save, which is multipart too.
+  await page.unroute("**/expenses/new");
   await pickFirstCategory(page);
   await page.getByTestId("expense-save").click();
   await page.waitForURL("**/expenses");
