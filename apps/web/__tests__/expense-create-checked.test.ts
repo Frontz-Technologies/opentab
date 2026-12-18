@@ -217,7 +217,7 @@ describe("createExpense checks a typed expense", () => {
     expect(await count()).toBe(1);
   });
 
-  it("names the difference, yours first, when the total is another", async () => {
+  it("shows the panel for a document with the same number and another total", async () => {
     await seedExpense(db(), orgId);
     const fd = form(randomUUID());
     fd.set(
@@ -233,14 +233,14 @@ describe("createExpense checks a typed expense", () => {
       ]),
     );
     const result = await createExpense(fd);
-    if (result.success || !("match" in result) || !result.match)
-      throw new Error("no panel");
-    expect(result.match.kind).toBe("similar");
-    const line = result.match.items[0].lines.find((l) =>
-      l.startsWith("Amount"),
-    );
-    expect(line).toContain("you typed");
-    expect(line!.indexOf("248")).toBeLessThan(line!.indexOf("124"));
+    expect(result).toMatchObject({
+      success: false,
+      match: {
+        kind: "similar",
+        intro: "You have a document with this number but other values.",
+      },
+    });
+    expect(await count()).toBe(1);
   });
 
   it("saves it apart when the user says so", async () => {

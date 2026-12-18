@@ -1584,15 +1584,7 @@
       "openIt": "Ábrelo",
       "separate": "Guardar como gasto aparte",
       "busy": "El sistema está ocupado. Inténtalo de nuevo en un momento.",
-      "alreadySaved": "Ya está guardado.",
-      "diff": {
-        "amount": "Importe: escribiste {yours}, registrado {source}",
-        "vat": "IVA: escribiste {yours}, registrado {source}",
-        "currency": "Moneda: escribiste {yours}, registrada {source}",
-        "date": "Fecha: escribiste {yours}, registrada {source}",
-        "number": "Número: escribiste {yours}, registrado {source}",
-        "party": "Contacto: escribiste {yours}, registrado {source}"
-      }
+      "alreadySaved": "Ya está guardado."
     },
     "fileError": {
       "forbidden": "Su rol no permite cambiar gastos.",

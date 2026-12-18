@@ -42,11 +42,6 @@ export function ExpenseMatchPanel({
                 {t("openIt")}
               </Button>
             </div>
-            {item.lines.map((line) => (
-              <p key={line} className="text-xs text-on-surface-variant">
-                {line}
-              </p>
-            ))}
           </li>
         ))}
       </ul>

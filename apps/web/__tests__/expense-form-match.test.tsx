@@ -52,7 +52,6 @@ const match = {
       id: "e1",
       type: "expense",
       title: "TPY12 · Mar 10, 2026 · €124.00",
-      lines: [],
     },
   ],
   more: 0,
@@ -159,10 +158,7 @@ describe("new expense form: match panel", () => {
       error: { _: ["alreadyRecorded"] },
       match: {
         ...match,
-        items: [
-          ...match.items,
-          { id: "r1", type: "source", title: "R", lines: [] },
-        ],
+        items: [...match.items, { id: "r1", type: "source", title: "R" }],
       },
     });
     await filledForm();

@@ -16,13 +16,11 @@ const match: MatchView = {
       id: "e1",
       type: "expense",
       title: "TPY12 · Mar 10, 2026 · €124.00",
-      lines: [],
     },
     {
       id: "r1",
       type: "source",
       title: "TPY12 · Mar 10, 2026 · €130.00",
-      lines: ["Amount: you typed €124.00, on record €130.00"],
     },
   ],
   more: 2,
@@ -47,11 +45,10 @@ function renderPanel(
 }
 
 describe("ExpenseMatchPanel", () => {
-  it("shows the intro, each match with its differences and the count of the rest", () => {
+  it("shows the intro, each match and the count of the rest", () => {
     renderPanel();
     expect(screen.getByText("You already have this document.")).toBeTruthy();
     expect(screen.getByText(/TPY12 · Mar 10, 2026 · €124.00/)).toBeTruthy();
-    expect(screen.getByText(/you typed €124.00/)).toBeTruthy();
     expect(screen.getByText("and 2 more")).toBeTruthy();
   });
 
