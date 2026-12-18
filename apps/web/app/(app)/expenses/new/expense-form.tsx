@@ -161,9 +161,12 @@ export function ExpenseForm({
   const [error, setError] = useState<string | null>(null);
   // One id per form: a repeated submit of it is one expense on the server.
   const [attemptId] = useState(() => crypto.randomUUID());
-  // The documents the typed expense matches; any edit of what identifies the
-  // document clears it, and the next Save checks again.
-  const [match, setMatch] = useState<MatchView | null>(null);
+  // The documents the typed expense matches, with the form they were found
+  // for: an edit of what identifies the document hides them, and the next Save
+  // checks again.
+  const [found, setFound] = useState<{ view: MatchView; form: string } | null>(
+    null,
+  );
   const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(
     null,
   );
@@ -279,9 +282,7 @@ export function ExpenseForm({
 
   const submittedRef = useRef(false);
 
-  useEffect(() => {
-    setMatch(null);
-  }, [
+  const identity = JSON.stringify([
     contactId,
     supplierName,
     supplierVat,
@@ -290,6 +291,7 @@ export function ExpenseForm({
     currencyCode,
     items,
   ]);
+  const match = found?.form === identity ? found.view : null;
 
   const [rateInfo, setRateInfo] = useState<{
     rate: number;
@@ -686,7 +688,7 @@ export function ExpenseForm({
           router.push("/expenses");
         } else if ("match" in result && result.match) {
           setError(null);
-          setMatch(result.match);
+          setFound({ view: result.match, form: identity });
         } else {
           setError(formatExpenseError(result.error, t));
         }

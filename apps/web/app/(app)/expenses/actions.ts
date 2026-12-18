@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
 import { detectCountryFromTaxId } from "@/lib/utils";
 
@@ -165,7 +166,7 @@ import {
   OrgLockTimeoutError,
   releaseSourceRecords,
 } from "@/lib/documents";
-import { matchView } from "./match-view";
+import { matchView, type MatchView } from "./match-view";
 import { typedDoc } from "./typed-expense";
 import { lockExpense } from "@/lib/expenses";
 import { enqueueInTx } from "@/lib/jobs";
@@ -242,6 +243,64 @@ async function findSavedExpense(orgId: string, key: string) {
   return saved ?? null;
 }
 
+type WriterSession = NonNullable<Awaited<ReturnType<typeof getWriterSession>>>;
+
+/**
+ * Checks the typed expense against what the org has and saves it once. `stop`
+ * is the answer to send back instead: a panel to show, or "busy".
+ */
+async function saveChecked(
+  session: WriterSession,
+  data: z.output<typeof createExpenseFormSchema>,
+  key: string,
+): Promise<
+  | {
+      stop: { success: false; error: { _: string[] }; match?: MatchView };
+      expense?: undefined;
+    }
+  | {
+      stop?: undefined;
+      expense: NonNullable<Awaited<ReturnType<typeof findSavedExpense>>>;
+      replayed: boolean;
+    }
+> {
+  const orgId = session.org.id;
+  const prepared = await prepareDraftExpense(orgId, data);
+  let outcome: Awaited<ReturnType<typeof applyChecked>>;
+  try {
+    outcome = await applyChecked(
+      orgId,
+      typedDoc(orgId, prepared, session.org.countryCode),
+      { idempotencyKey: key, separate: data.separate },
+    );
+  } catch (err) {
+    if (!(err instanceof OrgLockTimeoutError)) throw err;
+    return { stop: { success: false, error: { _: ["busy"] } } };
+  }
+  if (outcome.kind === "existing") {
+    const match = await matchView(orgId, session.user.id, outcome.decision);
+    return {
+      stop: { success: false, error: { _: ["alreadyRecorded"] }, match },
+    };
+  }
+  const expense = await findSavedExpense(orgId, key);
+  if (!expense) throw new Error("The saved expense was not found");
+  return { expense, replayed: outcome.replayed };
+}
+
+/**
+ * Removes the expense of a save whose file was refused. A waiting record the
+ * save linked to it waits again.
+ */
+async function deleteRefusedExpense(orgId: string, expenseId: string) {
+  await db.transaction(async (tx) => {
+    await releaseSourceRecords(tx, orgId, expenseId);
+    await tx
+      .delete(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  });
+}
+
 export async function createExpense(formData: FormData) {
   const session = await getWriterSession();
   if (!session) return { success: false, error: { _: ["forbidden"] } };
@@ -290,29 +349,9 @@ export async function createExpense(formData: FormData) {
   if (!checked.ok) return { success: false, error: checked.error };
   const attachment = checked.attachment;
 
-  const prepared = await prepareDraftExpense(session.org.id, parsed.data);
-  let outcome: Awaited<ReturnType<typeof applyChecked>>;
-  try {
-    outcome = await applyChecked(
-      session.org.id,
-      typedDoc(session.org.id, prepared, session.org.countryCode),
-      { idempotencyKey: key, separate: parsed.data.separate },
-    );
-  } catch (err) {
-    if (err instanceof OrgLockTimeoutError) {
-      return { success: false, error: { _: ["busy"] } };
-    }
-    throw err;
-  }
-  if (outcome.kind === "existing") {
-    return {
-      success: false,
-      error: { _: ["alreadyRecorded"] },
-      match: await matchView(session.org.id, session.user.id, outcome.decision),
-    };
-  }
-  const expense = await findSavedExpense(session.org.id, key);
-  if (!expense) throw new Error("The saved expense was not found");
+  const outcome = await saveChecked(session, parsed.data, key);
+  if (outcome.stop) return outcome.stop;
+  const { expense } = outcome;
   if (outcome.replayed) {
     return { success: true as const, expense, replayed: true as const };
   }
@@ -325,19 +364,7 @@ export async function createExpense(formData: FormData) {
       attachment,
     );
     if (attached.kind === "refused") {
-      // The save made this expense and may have linked a waiting record to
-      // it: that record waits again.
-      await db.transaction(async (tx) => {
-        await releaseSourceRecords(tx, session.org.id, expense.id);
-        await tx
-          .delete(expenses)
-          .where(
-            and(
-              eq(expenses.id, expense.id),
-              eq(expenses.orgId, session.org.id),
-            ),
-          );
-      });
+      await deleteRefusedExpense(session.org.id, expense.id);
       return {
         success: false,
         error: { attachment: ["usedElsewhere"] },
