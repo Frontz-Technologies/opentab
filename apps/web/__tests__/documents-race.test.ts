@@ -1255,7 +1255,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const { orgId, flagId } = await flaggedSibling();
         const settled = await Promise.allSettled([
           resolveFlag(orgId, flagId, "not_duplicate"),
-          resolveFlag(orgId, flagId, "dismiss"),
+          resolveFlag(orgId, flagId, "duplicate", fillOf("124.00", "24.00")),
         ]);
         expect(settled.map((s) => s.status)).toEqual([
           "fulfilled",
