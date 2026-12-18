@@ -7,6 +7,7 @@ import type {
   ExceptionView,
   FlagDetail,
 } from "@/lib/documents";
+import type { Difference } from "@/lib/documents/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
@@ -27,12 +28,29 @@ export function showsMismatchLine(groupKey: string): boolean {
   );
 }
 
+/** One difference of a sale review: yours against the source, money in its currency. */
+function differenceLine(
+  t: Translate,
+  d: Difference,
+  currency: string | null,
+  numberFormat: FormatMoneyOptions["numberFormat"],
+): string {
+  const money = d.field === "amount" || d.field === "vat";
+  const value = (v: string | null) =>
+    v === null ? "-" : money ? formatAmount(v, currency, numberFormat) : v;
+  return t(`todo.diff.${d.field}`, {
+    yours: value(d.ours),
+    source: value(d.theirs),
+  });
+}
+
 /** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,
   flag: Pick<
     FlagDetail,
+    | "differences"
     | "canonicalAmount"
     | "documentAmount"
     | "canonicalVat"
@@ -90,6 +108,12 @@ export function mismatchLine(
       });
     case "cancelled":
       return t("todo.review.cancelled");
+    case "differences":
+      return (flag.differences ?? [])
+        .map((d) => differenceLine(t, d, row.documentCurrency, numberFormat))
+        .join(" · ");
+    case "several":
+      return t("todo.review.several");
     case "no_amount":
       return "";
     case "no_expense_amount":
