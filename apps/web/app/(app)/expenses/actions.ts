@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { z } from "zod";
+import { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
 import { detectCountryFromTaxId } from "@/lib/utils";
 
@@ -147,6 +147,7 @@ import {
   moveTempToExpense,
 } from "@/lib/expenses/file-storage";
 import {
+  addFileToExpense,
   attachStoredFile,
   checkReceiptFile,
   MAX_RECEIPT_BYTES,
@@ -424,6 +425,47 @@ async function attachNewFile(
     });
     return { kind: "failed" };
   }
+}
+
+/**
+ * "Add my file to it": attaches the file the form uploaded to an expense the
+ * user already has. The temp copy is removed on success and kept when the
+ * file is refused, so the form can still save it with a new expense.
+ */
+export async function addReceiptToExpense(
+  expenseId: string,
+  attachmentJson: string,
+): Promise<
+  { success: true } | { success: false; error: Record<string, string[]> }
+> {
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: { _: ["forbidden"] } };
+  const orgId = session.org.id;
+  const notFound = {
+    success: false as const,
+    error: { attachment: ["notFound"] },
+  };
+  if (!z.string().uuid().safeParse(expenseId).success) return notFound;
+  const checked = await readAttachmentInput(orgId, attachmentJson);
+  if (!checked.ok) return { success: false, error: checked.error };
+  const attachment = checked.attachment;
+  if (!attachment) return notFound;
+
+  const bytes = await getFile(attachment.filePath).catch(() => null);
+  if (!bytes) {
+    return { success: false, error: { attachment: ["attachmentInvalid"] } };
+  }
+  const added = await addFileToExpense(orgId, expenseId, {
+    bytes,
+    name: attachment.fileName,
+  });
+  if (added.kind === "refused") {
+    return { success: false, error: { attachment: [added.code] } };
+  }
+  await deleteTempFile(attachment.filePath).catch(() => {});
+  revalidatePath(`/expenses/${expenseId}`);
+  revalidatePath("/expenses");
+  return { success: true };
 }
 
 export interface UploadedFileInfo {

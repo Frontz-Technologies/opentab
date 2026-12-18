@@ -53,6 +53,7 @@ import {
 } from "@/lib/expenses/extraction-preview-state";
 import {
   createExpense,
+  addReceiptToExpense,
   uploadAndExtractReceipt,
   cleanupTempAttachment,
   lookupVat,
@@ -76,6 +77,9 @@ type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 
 /** Codes of a refused receipt file: the same texts as on a saved expense. */
 const FILE_ERROR_CODES = [
+  "notFound",
+  "tooMany",
+  "alreadyAttached",
   "empty",
   "tooLarge",
   "type",
@@ -702,6 +706,23 @@ export function ExpenseForm({
     });
   }
 
+  /** "Add my file to it": the uploaded file goes to the expense the panel named. */
+  function handleAddFile(expenseId: string) {
+    if (!uploadedFile) return;
+    startTransition(async () => {
+      const result = await addReceiptToExpense(
+        expenseId,
+        JSON.stringify(uploadedFile),
+      );
+      if (result.success) {
+        submittedRef.current = true;
+        router.push(`/expenses/${expenseId}`);
+      } else {
+        setError(formatExpenseError(result.error, t));
+      }
+    });
+  }
+
   return (
     <div className="space-y-6 max-w-4xl">
       <UnsavedChangesGuard isDirty={isDirty} />
@@ -1147,12 +1168,14 @@ export function ExpenseForm({
       {match && (
         <ExpenseMatchPanel
           match={match}
+          hasFile={uploadedFile !== null}
           busy={isPending}
           onOpen={(item) =>
             router.push(
               item.type === "expense" ? `/expenses/${item.id}` : "/inbox",
             )
           }
+          onAddFile={handleAddFile}
           onSeparate={() => handleSubmit(true)}
         />
       )}

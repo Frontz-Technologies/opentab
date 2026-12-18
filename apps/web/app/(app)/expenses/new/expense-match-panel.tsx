@@ -6,20 +6,31 @@ import type { MatchView } from "../match-view";
 
 interface ExpenseMatchPanelProps {
   match: MatchView;
+  /** A file is attached to the form, so it can be added to the expense found. */
+  hasFile: boolean;
   busy: boolean;
   /** A waiting record has no expense page: the caller sends the user to the inbox. */
   onOpen: (item: MatchView["items"][number]) => void;
+  onAddFile: (expenseId: string) => void;
   onSeparate: () => void;
 }
 
 /** The documents a typed expense matches, with what to do about it. */
 export function ExpenseMatchPanel({
   match,
+  hasFile,
   busy,
   onOpen,
+  onAddFile,
   onSeparate,
 }: ExpenseMatchPanelProps) {
   const t = useTranslations("expenses.match");
+  const [only] = match.items;
+  const canAddFile =
+    hasFile &&
+    match.kind === "same" &&
+    match.items.length === 1 &&
+    only.type === "expense";
   return (
     <div
       role="alert"
@@ -42,6 +53,11 @@ export function ExpenseMatchPanel({
                 {t("openIt")}
               </Button>
             </div>
+            {item.lines.map((line) => (
+              <p key={line} className="text-xs text-on-surface-variant">
+                {line}
+              </p>
+            ))}
           </li>
         ))}
       </ul>
@@ -50,14 +66,25 @@ export function ExpenseMatchPanel({
           {t("more", { count: match.more })}
         </p>
       )}
-      <Button
-        variant="outline"
-        type="button"
-        disabled={busy}
-        onClick={onSeparate}
-      >
-        {t("separate")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {canAddFile && (
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() => onAddFile(only.id)}
+          >
+            {t("addFile")}
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          type="button"
+          disabled={busy}
+          onClick={onSeparate}
+        >
+          {t("separate")}
+        </Button>
+      </div>
     </div>
   );
 }

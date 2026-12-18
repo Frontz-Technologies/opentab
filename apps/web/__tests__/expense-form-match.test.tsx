@@ -10,14 +10,16 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-const { uploadMock, createMock, pushMock } = vi.hoisted(() => ({
+const { uploadMock, createMock, addMock, pushMock } = vi.hoisted(() => ({
   uploadMock: vi.fn(),
   createMock: vi.fn(),
+  addMock: vi.fn(),
   pushMock: vi.fn(),
 }));
 
 vi.mock("@/app/(app)/expenses/actions", () => ({
   createExpense: createMock,
+  addReceiptToExpense: addMock,
   uploadAndExtractReceipt: uploadMock,
   cleanupTempAttachment: vi.fn(),
   lookupVat: vi.fn(),
@@ -52,6 +54,7 @@ const match = {
       id: "e1",
       type: "expense",
       title: "TPY12 · Mar 10, 2026 · €124.00",
+      lines: [],
     },
   ],
   more: 0,
@@ -158,7 +161,10 @@ describe("new expense form: match panel", () => {
       error: { _: ["alreadyRecorded"] },
       match: {
         ...match,
-        items: [...match.items, { id: "r1", type: "source", title: "R" }],
+        items: [
+          ...match.items,
+          { id: "r1", type: "source", title: "R", lines: [] },
+        ],
       },
     });
     await filledForm();
@@ -204,5 +210,69 @@ describe("new expense form: match panel", () => {
     expect(
       screen.getByText("The system is busy. Try again in a moment."),
     ).toBeTruthy();
+  });
+});
+
+describe("new expense form: Add my file to it", () => {
+  const same = {
+    success: false,
+    error: { _: ["alreadyRecorded"] },
+    match,
+  };
+
+  it("adds the uploaded file to the expense found and opens it", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockResolvedValue({ success: true });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(addMock).toHaveBeenCalledTimes(1);
+    expect(addMock.mock.calls[0][0]).toBe("e1");
+    expect(JSON.parse(addMock.mock.calls[0][1])).toMatchObject({
+      filePath: "org/tmp/t.pdf",
+      fileName: "r.pdf",
+    });
+    expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
+  });
+
+  it("shows why a file was refused and keeps the panel", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockResolvedValue({
+      success: false,
+      error: { attachment: ["usedElsewhere"] },
+    });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(
+      screen.getByText(
+        "This file is already attached to another expense or document.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId("expense-match-panel")).toBeTruthy();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("offers no button once the file is removed", async () => {
+    createMock.mockResolvedValue(same);
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    expect(
+      screen.getByRole("button", { name: "Add my file to it" }),
+    ).toBeTruthy();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Remove" })),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Add my file to it" }),
+    ).toBeNull();
   });
 });
