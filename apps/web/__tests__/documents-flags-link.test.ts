@@ -182,7 +182,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const { orgId, expense, docId, flagId } = await duplicate("l2");
     const before = await money(expense.id);
 
-    expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
+    expect(await resolveFlag(orgId, flagId, "duplicate")).toEqual({
       kind: "dismissed",
     });
 
@@ -387,7 +387,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
   });
 
-  it("CA-6 a flag with no expense of its own takes the one its record is matched to, on the page and on the server", async () => {
+  it("CA-6 a flag with no expense of its own shows only Mark as done, on the page and on the server", async () => {
     n++;
     const orgId = await seedOrg(db(), `ca6-${n}`);
     const expense = await seedExpense(db(), orgId);
@@ -405,9 +405,83 @@ describe("keep mine and it is a duplicate attach the record", () => {
       (await listExceptions(orgId)).filter((r) => r.flagId === flag.id),
     );
     expect(view.target.expenseId).toBe(expense.id);
-    expect(view.buttons).toContain("keep_mine");
+    expect(view.buttons).toEqual(["mark_done"]);
     expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
-      kind: "resolved",
+      kind: "unsupported",
     });
+  });
+
+  /** A possible_duplicate flag that names no expense, on a record already matched to one. */
+  async function matchedOnly(slug: string) {
+    n++;
+    const orgId = await seedOrg(db(), `${slug}-${n}`);
+    const expense = await seedExpense(db(), orgId);
+    const row = await storedRow(db(), orgId, {
+      ...withFile,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: expense.id,
+    });
+    const flag = await seedFlag(db(), orgId, {
+      kind: "possible_duplicate",
+      inboundDocumentId: row.id,
+      detailJson: { reason: "values_differ", documentAmount: "124.00" },
+    });
+    return { orgId, expense, row, flag };
+  }
+
+  it("TX-5e-8 a card that targets only the row's match offers Mark as done, not Not a duplicate", async () => {
+    const { orgId, flag } = await matchedOnly("t8");
+    const [view] = await describeExceptions(
+      orgId,
+      (await listExceptions(orgId)).filter((r) => r.flagId === flag.id),
+    );
+    expect(view.buttons).toEqual(["mark_done"]);
+    expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
+      kind: "unsupported",
+    });
+    expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  it("TX-5e-13 Mark as done closes the card and links nothing", async () => {
+    const { orgId, expense, row, flag } = await matchedOnly("t13");
+    expect(await resolveFlag(orgId, flag.id, "dismiss")).toEqual({
+      kind: "dismissed",
+    });
+    expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
+    expect(await rowOf(row.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: expense.id,
+    });
+    expect(await files(expense.id)).toHaveLength(0);
+    expect(await resolveFlag(orgId, flag.id, "duplicate")).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("TX-5e-10 a forged dismiss on a card that offers It is a duplicate changes nothing", async () => {
+    const { orgId, expense, docId, flagId } = await duplicate("t10");
+    expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
+      kind: "unsupported",
+    });
+    expect((await flagOf(flagId)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    expect((await rowOf(docId)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(await files(expense.id)).toHaveLength(0);
+  });
+
+  it("TX-5e-12 duplicate on a several card is unsupported", async () => {
+    n++;
+    const orgId = await seedOrg(db(), `t12-${n}`);
+    const a = await seedExpense(db(), orgId);
+    const row = await storedRow(db(), orgId, withFile);
+    const flag = await seedFlag(db(), orgId, {
+      kind: "possible_duplicate",
+      expenseId: a.id,
+      inboundDocumentId: row.id,
+      detailJson: { reason: "several", documentAmount: "124.00" },
+    });
+    expect(await resolveFlag(orgId, flag.id, "duplicate")).toEqual({
+      kind: "unsupported",
+    });
+    expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 });

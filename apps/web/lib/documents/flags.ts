@@ -33,7 +33,7 @@ import {
   type NotDraftableReason,
   type PrepareFromRow,
 } from "./draft-source-record";
-import { allowsAction } from "./card-actions";
+import { allowsAction, cardFactsOf } from "./card-actions";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { resolveSuggested } from "./suggest";
@@ -41,9 +41,10 @@ import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
 
-const FLAG_ACTIONS = [
+export const FLAG_ACTIONS = [
   "use_source",
   "keep",
+  "duplicate",
   "dismiss",
   "not_duplicate",
   "same_document",
@@ -287,13 +288,14 @@ function cardAllows(
   const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
   try {
     return allowsAction(
-      {
-        flagKind: flag.kind,
-        reason: typeof reason === "string" ? reason : null,
-        direction: card.direction,
-        hasExpense: card.target.expenseId !== null,
-        canUseSource: true,
-      },
+      cardFactsOf(
+        {
+          kind: flag.kind,
+          reason: typeof reason === "string" ? reason : null,
+          expenseId: flag.expenseId,
+        },
+        { direction: card.direction, target: card.target, canUseSource: true },
+      ),
       action,
     );
   } catch {
@@ -344,8 +346,7 @@ async function closeAndFill(
  *   (see `overwriteWithSourceLines`); `unsupported` when
  *   `prepareSourceOverwrite` refuses, `changed` when the amounts differ from
  *   the dialog's, `invalid` without a user or those amounts.
- * - `keep` ("Keep mine") and `dismiss` on a possible duplicate ("It is a
- *   duplicate"): link the record to the card's expense, values untouched.
+ * - `keep` ("Keep mine") and `duplicate` ("It is a duplicate"): link the record to the card's expense, values untouched.
  * - `not_duplicate` ("Not a duplicate"): books the record as its own expense
  *   and closes the flag; `unsupported` (flag stays open) when it cannot be
  *   booked; `linked` when an expense of the same UID or MARK already holds it.
@@ -385,7 +386,7 @@ export async function resolveFlag(
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
 
   const status =
-    action === "dismiss"
+    action === "dismiss" || action === "duplicate"
       ? DOCUMENT_FLAG_STATUS.DISMISSED
       : DOCUMENT_FLAG_STATUS.RESOLVED;
 
@@ -398,8 +399,12 @@ export async function resolveFlag(
     });
   }
 
-  const link = linkTargetOf(flag, card.target.expenseId);
-  if (link) return linkRecordToExpense(orgId, link, status, afterLink);
+  // Only "Keep mine" and "It is a duplicate" link; "Mark as done" never does.
+  if (action === "keep" || action === "duplicate") {
+    const link = linkTargetOf(flag, card.target.expenseId);
+    if (link) return linkRecordToExpense(orgId, link, status, afterLink);
+    if (action === "duplicate") return { kind: "unsupported" };
+  }
 
   if (!(await closeAndFill(orgId, flag, status, afterLink))) {
     return { kind: "not_found" };

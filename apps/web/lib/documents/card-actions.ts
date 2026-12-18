@@ -17,7 +17,8 @@ export interface CardFacts {
   /** The flag's stored `reason`; every review flag carries one. */
   reason: string | null;
   direction: "purchase" | "sale";
-  hasExpense: boolean;
+  /** The flag itself names an expense that exists; the row's match does not count. */
+  ownExpense: boolean;
   canUseSource: boolean;
 }
 
@@ -41,22 +42,49 @@ export function cardButtons(card: CardFacts): CardButton[] {
   if (kind === "suggested_match") return ["same_document", "different"];
   if (card.direction === "sale") return ["mark_done"];
   if (kind === "amount_mismatch") {
-    if (!card.hasExpense) return ["mark_done"];
+    if (!card.ownExpense) return ["mark_done"];
     return card.canUseSource ? ["use_source", "keep_mine"] : ["keep_mine"];
   }
   if (kind === "possible_duplicate") {
     if (card.reason === "several") return ["not_duplicate", "mark_done"];
-    return card.hasExpense ? ["not_duplicate", "is_duplicate"] : ["mark_done"];
+    return card.ownExpense ? ["not_duplicate", "is_duplicate"] : ["mark_done"];
   }
   return ["mark_done"];
 }
 
-/** The server action each button runs. */
+/**
+ * The facts of a card, built one way for the page and for the server guard so
+ * they cannot disagree. `target` is the checked card target; the expense counts
+ * as the flag's own only when it is the one the flag names.
+ */
+export function cardFactsOf(
+  flag: {
+    kind: string | null;
+    reason: string | null;
+    expenseId: string | null;
+  },
+  card: {
+    direction: "purchase" | "sale";
+    target: { expenseId: string | null };
+    canUseSource: boolean;
+  },
+): CardFacts {
+  return {
+    flagKind: flag.kind,
+    reason: flag.reason,
+    direction: card.direction,
+    ownExpense:
+      flag.expenseId !== null && card.target.expenseId === flag.expenseId,
+    canUseSource: card.canUseSource,
+  };
+}
+
+/** The server action each button runs; one id per button. */
 export const ACTION_OF: Record<CardButton, FlagAction> = {
   use_source: "use_source",
   keep_mine: "keep",
   not_duplicate: "not_duplicate",
-  is_duplicate: "dismiss",
+  is_duplicate: "duplicate",
   mark_done: "dismiss",
   same_document: "same_document",
   different: "different",

@@ -105,7 +105,7 @@ export async function keepMine(flagId: string): Promise<ActionResult> {
 
 /** "It is a duplicate": settles the flag and links the received record to the expense. */
 export async function confirmDuplicate(flagId: string): Promise<ActionResult> {
-  return settleFlag({ flagId }, "dismiss");
+  return settleFlag({ flagId }, "duplicate");
 }
 
 /** "Not a duplicate": the received record becomes its own expense. */
