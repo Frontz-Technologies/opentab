@@ -75,6 +75,8 @@ export type ExceptionView = ExceptionRow & {
   reason: MismatchReason;
   /** The buttons this card shows, from the one table in `card-actions.ts`; none when the table refuses the card. */
   buttons: CardButton[];
+  /** `suggested_match`: the older expense, as labels; null when it is not in the org. */
+  related: RelatedLabel | null;
   /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
   candidates: CandidateLabel[];
   /** Documents that fit but were not kept on the flag (it stores a few); they are only counted. */
@@ -85,6 +87,8 @@ export type ExceptionView = ExceptionRow & {
    */
   sourceChange: SourceChange | null;
 };
+
+export type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
 
 /** One document a `several` card lists: labels only, no ids. */
 export type CandidateLabel = {
@@ -198,6 +202,7 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   // they are documents of this organisation.
   const expenseIds = unique([
     ...rows.map((r) => r.expenseId),
+    ...rows.map((r) => r.relatedExpenseId),
     ...docRows.map((d) => d.matchedExpenseId),
     ...candidateIds("expense"),
   ]);
@@ -263,7 +268,7 @@ export async function describeExceptions(
     expenseRows.map((e) => [
       e.id,
       {
-        number: e.supplierInvoiceNumber ?? e.expenseNumber,
+        number: e.supplierInvoiceNumber || e.expenseNumber,
         counterparty: e.contactName,
         amount: e.total,
         currency: e.currencyCode,
@@ -459,6 +464,13 @@ function labelCandidates(
   });
 }
 
+function relatedLabel(
+  row: ExceptionRow,
+  byExpense: Map<string, Described>,
+): RelatedLabel | null {
+  return byExpense.get(row.relatedExpenseId ?? "") ?? null;
+}
+
 /** Documents that fit a `several` card but were not kept on its flag. */
 function candidatesCutOf(row: ExceptionRow): number {
   const detail = row.flagDetail;
@@ -526,6 +538,7 @@ function withDetails(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
     ),
+    related: relatedLabel(row, byExpense),
     candidates: labelCandidates(row, byId),
     candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),

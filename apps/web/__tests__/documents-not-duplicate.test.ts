@@ -499,10 +499,7 @@ describe("not a duplicate, create expense (engine)", () => {
 
     const org2 = await newOrg();
     const e1 = await book(org2, await row(org2, { sourceUid: "D11B" }));
-    const dup = await row(org2, {
-      documentNumber: null,
-      documentNumberNormalized: null,
-    });
+    const dup = await row(org2, { counterpartyTaxId: null });
     expect(await createExpenseFromSourceRecord(org2, dup.id)).toEqual({
       kind: "unsupported",
       reason: "duplicate_found",

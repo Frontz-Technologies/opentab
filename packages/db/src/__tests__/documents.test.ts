@@ -28,6 +28,7 @@ describe("documents schema foreign keys", () => {
       ["org_id", "organisation"],
       ["invoice_id", "invoice"],
       ["expense_id", "expense"],
+      ["related_expense_id", "expense"],
       ["credit_note_id", "credit_note"],
       ["inbound_document_id", "inbound_document"],
     ]);

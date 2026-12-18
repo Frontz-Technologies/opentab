@@ -26,6 +26,7 @@ import {
 } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
+import { openFlagId } from "./open-flag";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -35,6 +36,7 @@ import {
 import { allowsAction } from "./card-actions";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { linkDocumentToExpense, type Tx } from "./link";
+import { resolveSuggested } from "./suggest";
 import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
@@ -44,6 +46,8 @@ const FLAG_ACTIONS = [
   "keep",
   "dismiss",
   "not_duplicate",
+  "same_document",
+  "different",
 ] as const;
 
 export type FlagAction = (typeof FLAG_ACTIONS)[number];
@@ -374,6 +378,9 @@ export async function resolveFlag(
 
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
+  if (action === "same_document" || action === "different") {
+    return resolveSuggested(orgId, flag, action, afterLink);
+  }
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
 
@@ -460,8 +467,17 @@ export async function raiseAmountMismatch(
             reason: target.reason,
           },
         })
+        .onConflictDoNothing()
         .returning({ id: documentFlags.id });
-  const id = (inserted ?? existing).id;
+  const id =
+    inserted?.id ??
+    existing?.id ??
+    (await openFlagId(
+      tx,
+      orgId,
+      target.inboundDocumentId,
+      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+    ));
   // The caller's rollback undid the close of the flag the user settled, so the
   // row keeps exactly one open card; a handled flag leaves the named one open.
   const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;

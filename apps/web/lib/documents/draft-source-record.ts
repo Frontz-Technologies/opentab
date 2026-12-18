@@ -55,7 +55,9 @@ export type NotDraftableReason =
   /** A possible duplicate was just found and flagged by this call. */
   | "duplicate_found"
   /** The same document was found with a different total: the difference is flagged. */
-  | "amount_mismatch";
+  | "amount_mismatch"
+  /** "Same document" found the new expense edited: it stays, and the person decides. */
+  | "draft_edited";
 
 /** The provider's plan for a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (
@@ -188,6 +190,8 @@ interface Draft {
   saved: string | null;
   /** The amount a card shows for this record. */
   shown: string;
+  /** The older expense a new draft may be (a card is raised with the draft). */
+  suggestion?: { expenseId: string };
   afterLink?: AfterLink;
 }
 
@@ -246,6 +250,10 @@ async function createLocked(
       : identity,
     { fillProposal: fill ?? undefined },
   );
+  // "Not a duplicate" has already said the record is its own document.
+  if (decision.kind === "new" && !options.closeFlagId) {
+    d.suggestion = decision.suggestion;
+  }
   const step = await choose(d, decision);
   return "stop" in step ? step.stop : writeChoice(d, step.choice);
 }
@@ -268,19 +276,6 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
     const flag = reviewFlagOf(decision);
     // A review that names only waiting records books this one as new.
     return flag ? hold(d, flag.kind, flag.target, flag) : NEW;
-  }
-  if (
-    decision.kind === "new" &&
-    decision.suggestion &&
-    isTransmittedPurchase(row) &&
-    !isReceivedCreditNoteRow(row)
-  ) {
-    return hold(
-      d,
-      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: decision.suggestion.expenseId },
-      { reason: "number_missing" },
-    );
   }
   return decision.kind === "link"
     ? {
@@ -370,6 +365,7 @@ async function writeChoice(
     // No amount was read, so a link must not lock the expense's amount.
     amount: choice.kind === "link" && row.amount === null ? d.saved : undefined,
     key: draftKeyFor(row, { own: !!options.closeFlagId }),
+    suggestion: d.suggestion,
   });
   if (result.kind === "changed") return { kind: "not_found" };
   if (result.kind === "review") return refuse(d, result.decision, plan);

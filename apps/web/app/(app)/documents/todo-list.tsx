@@ -197,6 +197,24 @@ export function cardLines(
     const hasTarget = expenseId || invoiceId || creditNoteId;
     return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
   }
+  if (groupKey === "suggested_match") {
+    const { related } = row;
+    return related
+      ? [
+          t("todo.suggested", {
+            number: related.number ?? "-",
+            day: fmt.day(related.day ?? null) ?? "-",
+            amount: related.amount
+              ? formatAmount(
+                  related.amount,
+                  related.currency ?? null,
+                  fmt.numberFormat,
+                )
+              : "-",
+          }),
+        ]
+      : [];
+  }
   if (!flag) return [];
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";

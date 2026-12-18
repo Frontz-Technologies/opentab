@@ -202,7 +202,7 @@ describe("AC-1: the issuer is the supplier", () => {
     expect(await flagRows()).toEqual([]);
   });
 
-  it("a same-supplier expense within 7 days with no number raises a flag and nothing is drafted", async () => {
+  it("a same-supplier expense within 7 days with no number is booked beside, with a suggestion card", async () => {
     await seedExpense(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: null,
@@ -212,10 +212,8 @@ describe("AC-1: the issuer is the supplier", () => {
     });
     next(bought(1));
     await sync();
-    expect(await expenseRows()).toHaveLength(1);
-    expect((await flagRows()).map((f) => f.kind)).toEqual([
-      "possible_duplicate",
-    ]);
+    expect(await expenseRows()).toHaveLength(2);
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["suggested_match"]);
   });
 });
 

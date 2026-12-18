@@ -5,7 +5,9 @@ import {
   timestamp,
   jsonb,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { invoices } from "./invoices";
 import { expenses } from "./expenses";
@@ -20,6 +22,8 @@ export const DOCUMENT_FLAG_KIND = {
   VAT_ZERO_CONFIRMED: "vat_zero_confirmed",
   // A source record that does not reconcile: a person decides (the reason is on the row).
   SOURCE_REVIEW: "source_review",
+  // A new draft looks like an expense the user already has (expenseId = the draft, relatedExpenseId = the older one).
+  SUGGESTED_MATCH: "suggested_match",
 } as const;
 
 export const DOCUMENT_FLAG_STATUS = {
@@ -42,6 +46,10 @@ export const documentFlags = pgTable(
     expenseId: uuid("expense_id").references(() => expenses.id, {
       onDelete: "cascade",
     }),
+    /** `suggested_match` only: the older expense the draft may be. */
+    relatedExpenseId: uuid("related_expense_id").references(() => expenses.id, {
+      onDelete: "cascade",
+    }),
     creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
       onDelete: "cascade",
     }),
@@ -58,6 +66,10 @@ export const documentFlags = pgTable(
   },
   (table) => [
     index("document_flag_org_status_idx").on(table.orgId, table.status),
+    // One open card of a kind per record.
+    uniqueIndex("document_flag_open_kind_idx")
+      .on(table.orgId, table.inboundDocumentId, table.kind)
+      .where(sql`${table.status} = 'open'`),
   ],
 );
 

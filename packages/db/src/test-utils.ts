@@ -761,6 +761,7 @@ async function pushSchema(pglite: PGlite) {
       "kind" varchar(50) NOT NULL,
       "invoice_id" uuid REFERENCES "invoice"("id") ON DELETE CASCADE,
       "expense_id" uuid REFERENCES "expense"("id") ON DELETE CASCADE,
+      "related_expense_id" uuid REFERENCES "expense"("id") ON DELETE CASCADE,
       "credit_note_id" uuid REFERENCES "credit_note"("id") ON DELETE CASCADE,
       "inbound_document_id" uuid REFERENCES "inbound_document"("id") ON DELETE CASCADE,
       "detail_json" jsonb,
@@ -770,6 +771,8 @@ async function pushSchema(pglite: PGlite) {
     )`,
 
     `CREATE INDEX IF NOT EXISTS "document_flag_org_status_idx" ON "document_flag" ("org_id", "status")`,
+
+    `CREATE UNIQUE INDEX IF NOT EXISTS "document_flag_open_kind_idx" ON "document_flag" ("org_id", "inbound_document_id", "kind") WHERE "status" = 'open'`,
 
     `CREATE TABLE IF NOT EXISTS "connector_sync_state" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),

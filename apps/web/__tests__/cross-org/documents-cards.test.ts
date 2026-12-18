@@ -156,4 +156,34 @@ describe("cards: cross-org isolation", () => {
       expect(cardHref(view.target)).toBeNull();
     },
   );
+
+  it("CO-3 a suggested_match card of org A whose older expense belongs to org B shows nothing of B", async () => {
+    const db = dbHolder.current;
+    const foreign = await seedExpense(db, orgBId, {
+      supplierInvoiceNumber: "SECRET-5",
+      contactName: "Org B Supplier",
+      total: "555.00",
+    });
+    const own = await seedExpense(db, orgAId, {
+      supplierInvoiceNumber: "OWN-1",
+    });
+    const row = await storedRow(db, orgAId);
+    await seedFlag(db, orgAId, {
+      kind: "suggested_match",
+      expenseId: own.id,
+      relatedExpenseId: foreign.id,
+      inboundDocumentId: row.id,
+      detailJson: { documentAmount: "124.00", reason: "suggested" },
+    });
+    const views = await describeExceptions(
+      orgAId,
+      await listExceptions(orgAId),
+    );
+    const view = views.find((v) => v.flagKind === "suggested_match");
+    expect(view).toMatchObject({ related: null });
+    const text = JSON.stringify(views);
+    expect(text).not.toContain("SECRET-5");
+    expect(text).not.toContain("Org B Supplier");
+    expect(text).not.toContain("555.00");
+  });
 });

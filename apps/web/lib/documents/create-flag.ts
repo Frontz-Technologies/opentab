@@ -8,6 +8,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { raiseAmountMismatch } from "./flags";
+import { openFlagId } from "./open-flag";
 import type { MatchTarget } from "./match";
 import type { Difference, ReviewReason, Target } from "./reconcile-types";
 
@@ -114,8 +115,9 @@ export async function createFlag(
         }),
       },
     })
+    .onConflictDoNothing()
     .returning({ id: documentFlags.id });
-  return flag.id;
+  return flag?.id ?? openFlagId(db, orgId, doc.id, kind);
 }
 
 /** The flag column a target is stored in. */

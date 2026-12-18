@@ -39,6 +39,7 @@ import type {
   Target,
 } from "./reconcile-types";
 import { raiseSourceReview } from "./source-review";
+import { raiseSuggestion } from "./suggest";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
@@ -88,6 +89,8 @@ export interface WriteRequest {
   amount?: string | null;
   key: string;
   identity?: DocumentIdentity;
+  /** The older expense a new draft may be: its card is raised in the booking's transaction. */
+  suggestion?: { expenseId: string };
 }
 
 /**
@@ -106,12 +109,28 @@ export async function writeRow(
     ...req.claim,
     afterLink: req.afterLink,
   };
+  const { plan, suggestion } = req;
   const doc: ReconciledDoc = {
     entity: "expense",
     identity: req.identity ?? identityOfRow(row),
     insert: async (tx, key) => {
-      if (!req.plan) throw new Error("A new expense needs a plan");
-      return insertKeyedDraft(tx, orgId, row, req.plan, key, req.method, {
+      if (!plan) throw new Error("A new expense needs a plan");
+      const withCard: DraftPlan = suggestion
+        ? {
+            ...plan,
+            afterInsert: async (inTx, expense) => {
+              await plan.afterInsert?.(inTx, expense);
+              await raiseSuggestion(
+                inTx,
+                orgId,
+                row,
+                expense.id,
+                suggestion.expenseId,
+              );
+            },
+          }
+        : plan;
+      return insertKeyedDraft(tx, orgId, row, withCard, key, req.method, {
         ...hooks,
         onReuse: () => {
           reused = true;
@@ -194,7 +213,6 @@ async function flagDecision(
   orgId: string,
   row: InboundDocument,
   decision: Decision,
-  hold: boolean,
 ): Promise<IngestOutcome | null> {
   if (decision.kind === "review") {
     const flag = reviewFlagOf(decision);
@@ -205,16 +223,6 @@ async function flagDecision(
       reason: flag.reason,
       candidates: flag.candidates,
     });
-    return flagged(row, id);
-  }
-  // A suggestion holds a buyer-made record until a later part adds cards.
-  if (decision.kind === "new" && decision.suggestion && hold) {
-    const id = await createFlag(
-      orgId,
-      DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: decision.suggestion.expenseId },
-      { ...docOf(row), reason: "number_missing" },
-    );
     return flagged(row, id);
   }
   return null;
@@ -345,12 +353,7 @@ async function settleLocked(
   const decision = await reconcileDocument(orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
-  const card = await flagDecision(
-    orgId,
-    row,
-    decision,
-    isTransmittedPurchase(row) && !isReceivedCreditNoteRow(row),
-  );
+  const card = await flagDecision(orgId, row, decision);
   if (card) return card;
 
   // A review that names only waiting records books this one as new.
@@ -373,6 +376,7 @@ async function settleLocked(
     claim: {},
     afterLink: slot,
     key: draftKeyFor(row),
+    suggestion: decision.kind === "new" ? decision.suggestion : undefined,
   });
   const done = outcomeOf(row, result);
   if (!("reason" in done)) return done;

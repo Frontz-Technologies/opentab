@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   contacts,
   CREDIT_NOTE_STATUS,
@@ -55,6 +55,8 @@ import {
   resumeSourceRecord,
 } from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
+import { createFlag } from "@/lib/documents/create-flag";
+import { lockExpense } from "@/lib/expenses";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -125,7 +127,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     }
   }, 120_000);
 
-  it("AC-2: no number on either record: one expense and one possible-duplicate flag (20 rounds)", async () => {
+  it("AC-2: no number on either record: both are booked and one suggestion card names the older (20 rounds)", async () => {
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
       const outcomes = await Promise.all([
@@ -139,17 +141,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         ),
       ]);
 
-      expect(await expensesOf(orgId)).toHaveLength(1);
-      expect(outcomes.map((o) => o.kind).sort()).toEqual([
-        "created",
-        "flagged",
-      ]);
-      expect(
-        await db
-          .select()
-          .from(documentFlags)
-          .where(eq(documentFlags.orgId, orgId)),
-      ).toHaveLength(1);
+      expect(await expensesOf(orgId)).toHaveLength(2);
+      expect(outcomes.map((o) => o.kind)).toEqual(["created", "created"]);
+      const flags = await db
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId));
+      expect(flags.map((f) => f.kind)).toEqual(["suggested_match"]);
     }
   }, 120_000);
 
@@ -808,6 +806,191 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             (r) => r.matchedCreditNoteId === made[0].id,
           ),
         ).toBe(true);
+      }
+    }, 120_000);
+  });
+
+  /** An older expense (A-77) and a later record with no number, ingested: the draft, its card. */
+  async function suggestion(orgId: string, over: Record<string, unknown> = {}) {
+    await ingestSourceRecord(
+      orgId,
+      record({ documentNumber: "A-77", issueDate: "2026-03-07" }),
+    );
+    await ingestSourceRecord(
+      orgId,
+      record({
+        documentNumber: null,
+        amount: "90.00",
+        issueDate: "2026-03-10",
+        ...over,
+      }),
+    );
+    const [flag] = await db
+      .select()
+      .from(documentFlags)
+      .where(
+        and(
+          eq(documentFlags.orgId, orgId),
+          eq(documentFlags.kind, "suggested_match"),
+        ),
+      );
+    return flag;
+  }
+
+  /** What a save or a delete of an expense does first: take its lock. */
+  const underLock = (
+    orgId: string,
+    expenseId: string,
+    work: (tx: Parameters<typeof lockExpense>[0]) => Promise<void>,
+  ) =>
+    db.transaction(async (tx) => {
+      if (!(await lockExpense(tx, orgId, expenseId))) return "gone";
+      await work(tx);
+      return "done";
+    });
+
+  describe("suggestion cards", () => {
+    it("RACE-21: Same document next to a save of the new expense: refused as edited, or the save finds it gone (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const flag = await suggestion(orgId);
+        const [saved, resolved] = await Promise.all([
+          underLock(orgId, flag.expenseId!, async (tx) => {
+            await tx
+              .update(expenses)
+              .set({ updatedAt: new Date(Date.now() + 60_000) })
+              .where(eq(expenses.id, flag.expenseId!));
+          }),
+          resolveFlag(orgId, flag.id, "same_document"),
+        ]);
+        const left = await expensesOf(orgId);
+        if (resolved.kind === "resolved") {
+          expect(saved).toBe("gone");
+          expect(left).toHaveLength(1);
+        } else {
+          expect(resolved).toEqual({
+            kind: "unsupported",
+            reason: "draft_edited",
+          });
+          expect(saved).toBe("done");
+          expect(left).toHaveLength(2);
+        }
+      }
+    }, 120_000);
+
+    it("RACE-22: Same document next to the delete of the new or the older expense: no orphan, no deadlock (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const flag = await suggestion(orgId);
+        const victim = i % 2 === 0 ? flag.expenseId! : flag.relatedExpenseId!;
+        const [, resolved] = await Promise.all([
+          underLock(orgId, victim, async (tx) => {
+            await tx.delete(expenses).where(eq(expenses.id, victim));
+          }),
+          resolveFlag(orgId, flag.id, "same_document"),
+        ]);
+        expect(["resolved", "not_found"]).toContain(resolved.kind);
+        const ids = (await expensesOf(orgId)).map((e) => e.id);
+        for (const row of await db
+          .select()
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.orgId, orgId))) {
+          if (row.matchedExpenseId) expect(ids).toContain(row.matchedExpenseId);
+        }
+      }
+    }, 120_000);
+
+    it("RACE-24: a booking next to the delete of the older expense: the draft books, no foreign key error (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        await ingestSourceRecord(
+          orgId,
+          record({ documentNumber: "A-77", issueDate: "2026-03-07" }),
+        );
+        const [older] = await expensesOf(orgId);
+        const [, outcome] = await Promise.all([
+          underLock(orgId, older.id, async (tx) => {
+            await tx.delete(expenses).where(eq(expenses.id, older.id));
+          }),
+          ingestSourceRecord(
+            orgId,
+            record({
+              documentNumber: null,
+              amount: "90.00",
+              issueDate: "2026-03-10",
+            }),
+          ),
+        ]);
+        expect(["created", "flagged"]).toContain(outcome.kind);
+        const flags = await db
+          .select()
+          .from(documentFlags)
+          .where(eq(documentFlags.orgId, orgId));
+        expect(flags.length).toBeLessThanOrEqual(1);
+        const ids = (await expensesOf(orgId)).map((e) => e.id);
+        for (const f of flags) expect(ids).toContain(f.relatedExpenseId);
+      }
+    }, 120_000);
+
+    it("RACE-25: two suggestions on one older expense settled at once: both resolve, one expense is left (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const first = await suggestion(orgId);
+        await ingestSourceRecord(
+          orgId,
+          record({
+            documentNumber: null,
+            amount: "80.00",
+            issueDate: "2026-03-04",
+          }),
+        );
+        const flags = await db
+          .select()
+          .from(documentFlags)
+          .where(
+            and(
+              eq(documentFlags.orgId, orgId),
+              eq(documentFlags.status, "open"),
+            ),
+          );
+        expect(flags.length).toBeGreaterThanOrEqual(2);
+        const results = await Promise.all(
+          flags.map((f) => resolveFlag(orgId, f.id, "same_document")),
+        );
+        expect(results.map((r) => r.kind)).toEqual(
+          results.map(() => "resolved"),
+        );
+        expect(await expensesOf(orgId)).toHaveLength(1);
+        expect(first.relatedExpenseId).toBeTruthy();
+      }
+    }, 120_000);
+
+    it("RACE-S16: two raises of one card kind on one record leave one open card (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const flag = await suggestion(orgId);
+        const doc = {
+          id: flag.inboundDocumentId!,
+          amount: "90.00",
+          reason: "no_date" as const,
+        };
+        const target = { type: "expense" as const, id: flag.relatedExpenseId! };
+        const ids = await Promise.all([
+          createFlag(orgId, "possible_duplicate", target, doc),
+          createFlag(orgId, "possible_duplicate", target, doc),
+        ]);
+        expect(ids[0]).toBe(ids[1]);
+        const open = await db
+          .select()
+          .from(documentFlags)
+          .where(
+            and(
+              eq(documentFlags.orgId, orgId),
+              eq(documentFlags.kind, "possible_duplicate"),
+              eq(documentFlags.status, "open"),
+            ),
+          );
+        expect(open).toHaveLength(1);
       }
     }, 120_000);
   });

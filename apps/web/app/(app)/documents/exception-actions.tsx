@@ -21,8 +21,10 @@ import {
   createExpenseFromRecord,
   ignoreRecord,
   keepMine,
+  markDifferent,
   markFlagDone,
   markNoVat,
+  sameDocument,
   notDuplicate,
   applySourceValues,
 } from "./actions";
@@ -95,6 +97,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         const show =
           outcome.reason === "duplicate_found" ||
           outcome.reason === "amount_mismatch" ||
+          outcome.reason === "draft_edited" ||
           outcome.reason === "source_review"
             ? toast.info
             : toast.error;
@@ -147,6 +150,16 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         return {
           label: t("action.markDone"),
           onClick: () => askConfirm("done"),
+        };
+      case "same_document":
+        return {
+          label: t("action.sameDocument"),
+          onClick: () => run(() => sameDocument(id), t("result.sameDocument")),
+        };
+      case "different":
+        return {
+          label: t("action.different"),
+          onClick: () => run(() => markDifferent(id), t("result.done")),
         };
     }
   };

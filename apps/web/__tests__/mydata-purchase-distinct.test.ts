@@ -179,14 +179,12 @@ describe("AC-1 (#739): two purchases from one supplier with different numbers an
     expect(row.matchedExpenseId).not.toBe(mail.id);
   });
 
-  it("a mailbox expense with no number still holds the record", async () => {
+  it("a mailbox expense with no number is booked beside, with a suggestion card", async () => {
     await mailboxBill({ supplierInvoiceNumber: null });
     next(bought(1));
     await sync();
 
-    expect(await expenseRows()).toHaveLength(1);
-    expect((await flagRows()).map((f) => f.kind)).toEqual([
-      "possible_duplicate",
-    ]);
+    expect(await expenseRows()).toHaveLength(2);
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["suggested_match"]);
   });
 });

@@ -4,7 +4,13 @@ import type { FlagAction } from "./flags";
 const log = createLogger("document-cards");
 
 export type CardButton =
-  "use_source" | "keep_mine" | "not_duplicate" | "is_duplicate" | "mark_done";
+  | "use_source"
+  | "keep_mine"
+  | "not_duplicate"
+  | "is_duplicate"
+  | "mark_done"
+  | "same_document"
+  | "different";
 
 export interface CardFacts {
   flagKind: string | null;
@@ -32,6 +38,7 @@ export function cardButtons(card: CardFacts): CardButton[] {
   if (REVIEW_KINDS.includes(kind) && card.reason === null) {
     throw new Error(`A ${kind} flag has no reason`);
   }
+  if (kind === "suggested_match") return ["same_document", "different"];
   if (card.direction === "sale") return ["mark_done"];
   if (kind === "amount_mismatch") {
     if (!card.hasExpense) return ["mark_done"];
@@ -51,6 +58,8 @@ export const ACTION_OF: Record<CardButton, FlagAction> = {
   not_duplicate: "not_duplicate",
   is_duplicate: "dismiss",
   mark_done: "dismiss",
+  same_document: "same_document",
+  different: "different",
 };
 
 /** Whether the table lets `action` run on this card; "Use myDATA values" is judged on the page, so it counts as available. */

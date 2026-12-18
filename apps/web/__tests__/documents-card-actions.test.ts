@@ -112,6 +112,8 @@ describe("ACTION_OF", () => {
       not_duplicate: "not_duplicate",
       is_duplicate: "dismiss",
       mark_done: "dismiss",
+      same_document: "same_document",
+      different: "different",
     });
   });
 });

@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { documentFlags, DOCUMENT_FLAG_KIND } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { openFlagId } from "./open-flag";
 
 /**
  * Raises the flag of a source record that needs a person (its stored
@@ -40,6 +41,9 @@ export async function raiseSourceReview(
         canonicalVat: null,
       },
     })
+    .onConflictDoNothing()
     .returning({ id: documentFlags.id });
-  return flag.id;
+  return (
+    flag?.id ?? openFlagId(db, orgId, doc.id, DOCUMENT_FLAG_KIND.SOURCE_REVIEW)
+  );
 }

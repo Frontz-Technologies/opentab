@@ -274,7 +274,7 @@ export async function documentsForKeys(
       type: "expense",
       id: e.id,
       date: e.expenseDate,
-      number: e.supplierInvoiceNumber ?? e.expenseNumber,
+      number: e.supplierInvoiceNumber || e.expenseNumber,
       counterparty: e.contactName,
       amount: e.total,
       currency: e.currencyCode,
