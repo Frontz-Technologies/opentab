@@ -31,6 +31,7 @@ export function identityOfSale(
     partyTaxId: normalizeTaxId(s.contactVatNumber ?? "", orgCountryCode),
     partyName: s.contactName ?? "",
     number,
+    numberText: s.number ?? "",
     bareNumber: number,
     issueDate: s.issueDate,
     currency: s.currencyCode.toUpperCase(),

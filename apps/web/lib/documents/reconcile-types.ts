@@ -15,6 +15,8 @@ export interface DocumentIdentity {
   partyName: string;
   /** `normalizeDocumentNumber`; "" when none. */
   number: string;
+  /** The number as written, for a card; `number` is only for matching. */
+  numberText?: string;
   /** The number without its series (`normalizeDocumentNumber` of `bare_number`); `number` when absent. */
   bareNumber?: string;
   issueDate: string | null;

@@ -94,9 +94,17 @@ export function mismatchLine(
               amount: formatAmount(value, currency, numberFormat),
             })
           : "";
+      // Equal amounts say nothing: the card shows only what differs.
+      const same =
+        flag.canonicalAmount !== null &&
+        flag.documentAmount !== null &&
+        Math.abs(Number(flag.canonicalAmount)) ===
+          Math.abs(Number(flag.documentAmount));
       return [
-        show("yourAmount", flag.canonicalAmount, row.currency),
-        show("sourceAmount", flag.documentAmount, row.documentCurrency),
+        same ? "" : show("yourAmount", flag.canonicalAmount, row.currency),
+        same
+          ? ""
+          : show("sourceAmount", flag.documentAmount, row.documentCurrency),
         flag.vatDiffers
           ? t("todo.vatLine", {
               yours: formatAmount(

@@ -267,4 +267,38 @@ describe("cardLines", () => {
     });
     expect(linesOf(row, "possible_duplicate").at(-1)).toBe("and 5 more");
   });
+
+  it("never prints the amounts line when both amounts are equal, in any kind", () => {
+    for (const flagKind of FLAG_KINDS) {
+      const row = ownCard(flagKind, {
+        flagDetail: detail({
+          reason: "several",
+          documentAmount: "50.00",
+          canonicalAmount: "50.00",
+        }),
+      });
+      const lines = linesOf(row, flagKind);
+      expect(
+        lines.some((l) => l.startsWith("Yours: ")),
+        flagKind,
+      ).toBe(false);
+      expect(lines, flagKind).toEqual([lookup("todo.decision.several")]);
+    }
+  });
+
+  it("keeps the VAT line when only the VAT differs", () => {
+    const row = ownCard("amount_mismatch", {
+      flagDetail: detail({
+        reason: "values_differ",
+        documentAmount: "124.00",
+        canonicalAmount: "124.00",
+        documentVat: "24.00",
+        canonicalVat: "0.00",
+        vatDiffers: true,
+      }),
+    });
+    const lines = linesOf(row, "amount_mismatch");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^VAT: yours .*0[.,]00.*source .*24[.,]00/);
+  });
 });

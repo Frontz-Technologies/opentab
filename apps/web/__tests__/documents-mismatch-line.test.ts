@@ -52,13 +52,11 @@ describe("mismatchLine shows a VAT difference", () => {
         }),
         undefined,
       ),
-    ).toBe(
-      "todo.yourAmount 100.00 · todo.sourceAmount 100.00 · todo.vatLine 19.35|0.00",
-    );
+    ).toBe("todo.vatLine 19,35|0,00");
   });
 
   it("adds nothing when the VAT agrees or is not stored", () => {
-    const plain = "todo.yourAmount 100.00 · todo.sourceAmount 100.00";
+    const plain = "";
     expect(
       mismatchLine(
         t,
@@ -101,7 +99,7 @@ describe("mismatchLine says the real reason for a flag with no expense", () => {
   it("says the stated source amount when no VAT is stored", () => {
     expect(
       mismatchLine(t, withReason("no_expense_amount"), detail({}), undefined),
-    ).toBe("todo.noExpenseAmount 100.00");
+    ).toBe("todo.noExpenseAmount 100,00");
   });
 
   it("says nothing when the source states no amount", () => {

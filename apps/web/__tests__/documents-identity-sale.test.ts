@@ -20,6 +20,7 @@ describe("identityOfSale", () => {
       partyTaxId: "987654321",
       partyName: "Fictional Client",
       number: "A40",
+      numberText: "A 0040",
       bareNumber: "A40",
       issueDate: "2026-03-10",
       currency: "EUR",

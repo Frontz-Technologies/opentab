@@ -270,4 +270,17 @@ describe("review cards say why and what differs", () => {
     expect(view.candidatesCut).toBe(10);
     expect(linesOf(view).at(-1)).toBe("and 10 more");
   });
+
+  it("a number difference shows the numbers as written, not the matching form", async () => {
+    const org = await newOrg();
+    await aside(org, { supplierInvoiceNumber: "12" });
+    const row = await storedRow(db(), org, {
+      documentNumber: "G 12",
+      documentNumberNormalized: "G12",
+      bareNumber: "12",
+    });
+    await settle(org, row);
+    const [view] = await views(org);
+    expect(linesOf(view)).toContain("Number: yours 12, source G 12");
+  });
 });
