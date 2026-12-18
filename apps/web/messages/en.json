@@ -1593,7 +1593,8 @@
         "date": "Date: you typed {yours}, on record {source}",
         "number": "Number: you typed {yours}, on record {source}",
         "party": "Contact: you typed {yours}, on record {source}"
-      }
+      },
+      "unreachable": "Could not reach the server. Your entry is kept, press Save again."
     },
     "fileError": {
       "forbidden": "Your role cannot change expenses.",
