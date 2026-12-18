@@ -107,6 +107,21 @@ export async function claimRow(
   );
 }
 
+/** The expense a draft key already holds, read without a lock. */
+export async function expenseHeldBy(
+  tx: Tx,
+  orgId: string,
+  key: string,
+): Promise<string | null> {
+  const [held] = await tx
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(
+      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+    );
+  return held?.id ?? null;
+}
+
 export type LinkAndFillResult = "linked" | "lost" | "amount_differs";
 
 /** Recheck the matched expense under lock before filling or attaching. */
@@ -162,6 +177,8 @@ export async function claimAndFill(
     amount = signedAmount(row.kind, row.amount),
     ...claim
   } = options;
+  // The expense first, then the record: the order of every other writer.
+  if (!(await lockExpense(tx, orgId, expenseId))) return "lost";
   if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
   return fillAndLink(
     tx,
@@ -176,7 +193,8 @@ export async function claimAndFill(
 
 /**
  * Claims the row, inserts the planned expense under `key` and links the two,
- * in the caller's `tx`. A failure is returned, and the caller rolls back. When
+ * in the caller's `tx`. The expense the key already holds, or else the older
+ * one a card will name, is locked before the claim. A failure is returned, and the caller rolls back. When
  * the key is already taken by another record of the same document, the expense
  * is checked against the plan (total, currency) and the row's VAT before it is linked, so a
  * record with other values never joins it: `amount_differs` names it.
@@ -192,6 +210,8 @@ export async function insertKeyedDraft(
     afterLink?: AfterLink;
     /** Called when the key already held an expense that this record joined. */
     onReuse?: () => void;
+    /** The older expense a card about the new draft will name: locked before the claim. */
+    suggestionOf?: string;
   } = {},
 ): Promise<string | WriteFailure> {
   if (
@@ -200,7 +220,11 @@ export async function insertKeyedDraft(
   ) {
     throw new Error("A transmitted sale cannot become an expense");
   }
-  const { afterLink, onReuse, ...claim } = options;
+  const { afterLink, onReuse, suggestionOf, ...claim } = options;
+  // Every expense this write will touch is locked before the record is claimed.
+  // The draft itself is new, or already held by the key: that one first.
+  const toLock = (await expenseHeldBy(tx, orgId, key)) ?? suggestionOf;
+  if (toLock) await lockExpense(tx, orgId, toLock);
   if (!(await claimRow(tx, orgId, row.id, claim))) return { failed: "lost" };
   const { expense, created } = await insertDraftExpense(
     tx,

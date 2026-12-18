@@ -12,13 +12,16 @@ import {
   CREDIT_NOTE_STATUS,
   creditNotes,
   documentFlags,
+  expenseAttachments,
   expenses,
   inboundDocuments,
   invoices,
   INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   organisations,
+  users,
 } from "@opentab/db/schema";
+import { fillOf } from "./helpers/documents-fixtures";
 import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
 
 const enabled = process.env.DOCUMENTS_RACE === "1";
@@ -53,6 +56,7 @@ import {
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
+  storeAndAttachFile,
 } from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 import { createFlag } from "@/lib/documents/create-flag";
@@ -65,6 +69,7 @@ const { buildExternalCreditNote } = await import(`${mydata}/credit-builder`);
 const { deleteCreditNoteRow } =
   await import("@/lib/invoicing/delete-credit-note");
 const { deleteInvoice } = await import("@/app/(app)/invoices/actions");
+const { deleteExpense } = await import("@/app/(app)/expenses/actions");
 
 const createdOrgs: string[] = [];
 
@@ -991,6 +996,292 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             ),
           );
         expect(open).toHaveLength(1);
+      }
+    }, 120_000);
+  });
+
+  // One lock order: the document, then its records, then the card. Each case
+  // pairs two writers that took the same two locks in opposite orders before.
+  describe("one lock order", () => {
+    const asUser = (orgId: string) =>
+      vi.mocked(getSession).mockResolvedValue({
+        org: { id: orgId },
+        user: { id: randomUUID() },
+      } as never);
+    const attach = (orgId: string, rowId: string) =>
+      storeAndAttachFile(
+        orgId,
+        rowId,
+        Buffer.from("race"),
+        "race.pdf",
+        "application/pdf",
+      );
+    const existingTargets = async (orgId: string) => {
+      const ids = new Set((await expensesOf(orgId)).map((e) => e.id));
+      for (const row of await rowsOf(orgId)) {
+        if (row.matchedExpenseId) expect(ids).toContain(row.matchedExpenseId);
+      }
+    };
+    /** "Use myDATA values" as the dialog sends it, for the amounts the expense has now. */
+    async function overwriteFromSource(
+      orgId: string,
+      flagId: string,
+      expenseId: string,
+    ) {
+      const userId = randomUUID();
+      await db
+        .insert(users)
+        .values({ id: userId, email: `${userId}@example.test`, name: "U" });
+      const [e] = await db
+        .select()
+        .from(expenses)
+        .where(eq(expenses.id, expenseId));
+      return resolveFlag(
+        orgId,
+        flagId,
+        "use_source",
+        fillOf(e.total, e.taxAmount),
+        {
+          userId,
+          expected: {
+            expenseTotal: e.total,
+            expenseVat: e.taxAmount,
+            recordTotal: e.total,
+            recordVat: e.taxAmount,
+          },
+        },
+      );
+    }
+    /** A suggestion card, and an open amount_mismatch card on the same draft and record. */
+    async function mismatchOnDraft(orgId: string, over = {}) {
+      const suggested = await suggestion(orgId, over);
+      const [card] = await db
+        .insert(documentFlags)
+        .values({
+          orgId,
+          kind: "amount_mismatch",
+          expenseId: suggested.expenseId,
+          inboundDocumentId: suggested.inboundDocumentId,
+          detailJson: { reason: "values_differ" },
+        })
+        .returning();
+      return { suggested, card };
+    }
+
+    it("RACE-26: Use myDATA values next to Same document on the draft: no deadlock, no orphan (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const { suggested, card } = await mismatchOnDraft(orgId);
+        const settled = await Promise.allSettled([
+          overwriteFromSource(orgId, card.id, suggested.expenseId!),
+          resolveFlag(orgId, suggested.id, "same_document"),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-27: a file attached next to Same document: no deadlock, the file ends on one expense (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const suggested = await suggestion(orgId);
+        const settled = await Promise.allSettled([
+          attach(orgId, suggested.inboundDocumentId!),
+          resolveFlag(orgId, suggested.id, "same_document"),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        const files = await db
+          .select()
+          .from(expenseAttachments)
+          .where(
+            eq(
+              expenseAttachments.inboundDocumentId,
+              suggested.inboundDocumentId!,
+            ),
+          );
+        expect(files.length).toBeLessThanOrEqual(1);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-28: a file attached next to the delete of its expense: no deadlock, no half link (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        asUser(orgId);
+        const booked = await ingestSourceRecord(orgId, record());
+        if (booked.kind !== "created") throw new Error("not booked");
+        const settled = await Promise.allSettled([
+          attach(orgId, booked.inboundDocumentId),
+          deleteExpense(booked.expenseId),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-29: a sibling record ingested next to Same document on its expense: no deadlock, rows add up (10 rounds)", async () => {
+      for (let i = 0; i < 10; i += 1) {
+        const orgId = await newOrg();
+        const uid = `UID-${randomUUID()}`;
+        const suggested = await suggestion(orgId, { sourceUid: uid });
+        const settled = await Promise.allSettled([
+          resolveFlag(orgId, suggested.id, "same_document"),
+          ingestSourceRecord(
+            orgId,
+            record({
+              sourceUid: uid,
+              documentNumber: null,
+              amount: "90.00",
+              issueDate: "2026-03-10",
+            }),
+          ),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-30: Use myDATA values next to the delete of the expense: no deadlock (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        asUser(orgId);
+        const { card } = await mismatchOnDraft(orgId);
+        const settled = await Promise.allSettled([
+          overwriteFromSource(orgId, card.id, card.expenseId!),
+          deleteExpense(card.expenseId!),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-31: Keep mine next to Same document on the same expense: no deadlock, one expense is left (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        const suggested = await suggestion(orgId);
+        const [waiting] = await db
+          .insert(inboundDocuments)
+          .values({
+            orgId,
+            countryCode: "GR",
+            kind: "invoice",
+            source: "mydata_received",
+            direction: "purchase",
+            externalRef: `RACE-${randomUUID()}`,
+            amount: "90.00",
+            currency: "EUR",
+            issueDate: "2026-03-10",
+          })
+          .returning();
+        const [keep] = await db
+          .insert(documentFlags)
+          .values({
+            orgId,
+            kind: "amount_mismatch",
+            expenseId: suggested.expenseId,
+            inboundDocumentId: waiting.id,
+            detailJson: { reason: "values_differ" },
+          })
+          .returning();
+        const settled = await Promise.allSettled([
+          resolveFlag(orgId, keep.id, "keep"),
+          resolveFlag(orgId, suggested.id, "same_document"),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-32: a file attached next to the delete of a draft invoice: no deadlock, no linked record without an invoice (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const orgId = await newOrg();
+        asUser(orgId);
+        const typed = await typedInvoice(orgId, INVOICE_STATUS.DRAFT);
+        const [row] = await db
+          .insert(inboundDocuments)
+          .values({
+            orgId,
+            countryCode: "GR",
+            kind: "invoice",
+            source: "mydata_transmitted",
+            direction: "sale",
+            externalRef: `RACE-${randomUUID()}`,
+            amount: "124.00",
+            currency: "EUR",
+            issueDate: "2026-03-10",
+            status: INBOUND_DOCUMENT_STATUS.MATCHED,
+            matchedInvoiceId: typed.id,
+          })
+          .returning();
+        const settled = await Promise.allSettled([
+          attach(orgId, row.id),
+          deleteInvoice(typed.id),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        const left = await invoicesOf(orgId);
+        for (const r of await rowsOf(orgId)) {
+          if (r.matchedInvoiceId) {
+            expect(left.some((inv) => inv.id === r.matchedInvoiceId)).toBe(
+              true,
+            );
+          }
+        }
+      }
+    }, 120_000);
+
+    it("RACE-33: Not a duplicate next to It is a duplicate on one card: no deadlock, rows add up (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const { orgId, flagId } = await flaggedSibling();
+        const settled = await Promise.allSettled([
+          resolveFlag(orgId, flagId, "not_duplicate"),
+          resolveFlag(orgId, flagId, "duplicate", fillOf("124.00", "24.00")),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        expect([1, 2]).toContain((await expensesOf(orgId)).length);
+        await existingTargets(orgId);
+      }
+    }, 120_000);
+
+    it("RACE-34: Use myDATA values next to Keep mine on one card: no deadlock, one wins (20 rounds)", async () => {
+      for (let i = 0; i < 20; i += 1) {
+        const { orgId, flagId } = await mismatchCard();
+        const [flag] = await db
+          .select()
+          .from(documentFlags)
+          .where(eq(documentFlags.id, flagId));
+        const settled = await Promise.allSettled([
+          overwriteFromSource(orgId, flagId, flag.expenseId!),
+          resolveFlag(orgId, flagId, "keep"),
+        ]);
+        expect(settled.map((s) => s.status)).toEqual([
+          "fulfilled",
+          "fulfilled",
+        ]);
+        await existingTargets(orgId);
       }
     }, 120_000);
   });

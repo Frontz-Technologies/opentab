@@ -328,6 +328,10 @@ Comments and test labels describe present-tense **behaviour**, not the historica
 git grep -nE '#[0-9]{2,4}' apps packages e2e -- '*.ts' '*.tsx'
 ```
 
+### Locks
+
+A writer that holds more than one row takes the locks in one order: the target documents (expenses or invoices) by id, then the records (`inbound_documents`) by id, then the cards (`document_flags`). Use `lockRecordAndTarget` (`lib/documents/link.ts`) for a record and its target. When you only know the record, read its target without a lock, lock target then record, and check again that the record still points there. A writer that takes a lock out of order can wait on another writer that took them in order.
+
 ---
 
 ## Testing

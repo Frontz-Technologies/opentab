@@ -15,6 +15,56 @@ import type { SaleFields } from "./identity-sale";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+type LockTarget = { expenseId: string } | { invoiceId: string };
+
+/**
+ * The one lock order for a writer that holds a record and the document it is
+ * linked to: the target (expense or invoice) first, then the record, and any
+ * flag after both. `deleteExpense`, `deleteInvoice` and the link functions
+ * take them in this order too, so no two writers wait on each other. Returns
+ * null when the target or the record is not in the org.
+ */
+export async function lockRecordAndTarget(
+  tx: Tx,
+  orgId: string,
+  args: { rowId: string; target: { expenseId: string } },
+): Promise<{
+  row: InboundDocument;
+  expense: NonNullable<Awaited<ReturnType<typeof lockExpense>>>;
+} | null>;
+export async function lockRecordAndTarget(
+  tx: Tx,
+  orgId: string,
+  args: { rowId: string; target: { invoiceId: string } },
+): Promise<{ row: InboundDocument } | null>;
+export async function lockRecordAndTarget(
+  tx: Tx,
+  orgId: string,
+  args: { rowId: string; target: LockTarget },
+): Promise<{ row: InboundDocument; expense?: unknown } | null> {
+  const { rowId, target } = args;
+  let expense: unknown;
+  if ("expenseId" in target) {
+    expense = await lockExpense(tx, orgId, target.expenseId);
+    if (!expense) return null;
+  } else {
+    const [invoice] = await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)))
+      .for("update");
+    if (!invoice) return null;
+  }
+  const [row] = await tx
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
+    )
+    .for("update");
+  return row ? { row, expense } : null;
+}
+
 /** True when the row already is linked to this very target: a repeat is not a failure. */
 async function linkedTo(
   tx: Tx,

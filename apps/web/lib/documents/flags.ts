@@ -156,7 +156,7 @@ async function linkRecordToExpense(
   if (!doc) return { kind: "not_found" };
   const done = await db
     .transaction(async (tx) => {
-      if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
+      // The link locks the expense, then the record; the card closes last.
       const linked = await linkDocumentToExpense(
         tx,
         orgId,
@@ -176,8 +176,11 @@ async function linkRecordToExpense(
           );
         // Still waiting: the expense is not ours or is gone, so the card stays.
         if (now?.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) tx.rollback();
+        await closeFlag(tx, orgId, flag.id, status);
         return false;
       }
+      // Settled elsewhere meanwhile: the link is undone with the rest.
+      if (!(await closeFlag(tx, orgId, flag.id, status))) tx.rollback();
       await afterLink?.(tx, doc, flag.expenseId);
       return true;
     })

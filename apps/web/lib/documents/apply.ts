@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { lockExpense } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { bookedVatAgrees } from "./booked-vat";
-import { claimRow, inOneTransaction, openFlagOn } from "./claim";
+import { claimRow, expenseHeldBy, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
 import { identityOfExpense, identityOfRow } from "./identity";
 import { linkDocumentToExpense, type Tx } from "./link";
@@ -141,8 +141,9 @@ async function targetExists(orgId: string, target: Target): Promise<boolean> {
 /**
  * Writes the new expense and links the waiting record to it when their
  * values and VAT agree; otherwise the expense is written alone and the waiting
- * record stays waiting (a person's link to it then does not link it). Both rows
- * are locked in id order first, so two arrivals of one pair cannot wait on
+ * record stays waiting (a person's link to it then does not link it). The
+ * expense the key already holds is locked first, then both rows
+ * in id order, so two arrivals of one pair cannot wait on
  * each other. Null when the waiting record is gone or taken.
  */
 async function insertAndLinkWaiting(
@@ -152,6 +153,9 @@ async function insertAndLinkWaiting(
   key: string,
   waitingId: string,
 ): Promise<string | WriteFailure | null> {
+  // The expense the key already holds is locked before the records, as everywhere.
+  const held = await expenseHeldBy(tx, orgId, key);
+  if (held) await lockExpense(tx, orgId, held);
   const ids = [doc.identity.rowId, waitingId].filter(
     (id): id is string => !!id,
   );

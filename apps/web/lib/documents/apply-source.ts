@@ -2,7 +2,6 @@ import { and, asc, eq, TransactionRollbackError } from "drizzle-orm";
 import {
   expenseItems,
   expenses,
-  inboundDocuments,
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
@@ -13,12 +12,12 @@ import {
   ENTITY_TYPE,
   type ExpenseLinesReplacedPayload,
 } from "@/lib/entities";
-import { lockExpense, writePreparedLineReplacement } from "@/lib/expenses";
+import { writePreparedLineReplacement } from "@/lib/expenses";
 import { bookedVatAgrees } from "./booked-vat";
 import { sameMoney } from "./draft-expense";
 import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
-import { linkDocumentToExpense } from "./link";
+import { linkDocumentToExpense, lockRecordAndTarget } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
@@ -68,8 +67,8 @@ type Outcome = Exclude<
 
 /**
  * "Use myDATA values": the record's own lines replace the expense's, in one
- * transaction that takes its locks in the order of a link (record row, flag,
- * expense). The same `prepareSourceOverwrite` the card used decides on the
+ * transaction that takes its locks in the one order: the expense, the record
+ * row, then the flag. The same `prepareSourceOverwrite` the card used decides on the
  * locked values; no is `unsupported`. Amounts that differ from what the dialog
  * showed are `changed`: the expense half is compared first, so an edit of the
  * expense is `changed` whatever else it did. Any failure undoes the link, the
@@ -105,22 +104,15 @@ export async function overwriteWithSourceLines(
         outcome = kind;
         return tx.rollback();
       };
-      const [doc] = await tx
-        .select()
-        .from(inboundDocuments)
-        .where(
-          and(
-            eq(inboundDocuments.id, docId),
-            eq(inboundDocuments.orgId, orgId),
-          ),
-        )
-        .for("update");
-      if (!doc) return fail("not_found");
+      const locked = await lockRecordAndTarget(tx, orgId, {
+        rowId: docId,
+        target: { expenseId },
+      });
+      if (!locked) return fail("not_found");
+      const { row: doc, expense } = locked;
       if (!(await closeFlag(tx, orgId, flag.id, status))) {
         return fail("not_found");
       }
-      const expense = await lockExpense(tx, orgId, expenseId);
-      if (!expense) return fail("unsupported");
       if (!sameAmounts(expected.expenseTotal, expected.expenseVat, expense)) {
         return fail("changed");
       }

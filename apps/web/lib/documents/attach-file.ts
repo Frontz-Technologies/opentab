@@ -12,7 +12,7 @@ import {
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { isUuid } from "./ids";
-import type { Tx } from "./link";
+import { lockRecordAndTarget, type Tx } from "./link";
 
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
@@ -30,28 +30,24 @@ interface FileFacts {
   fileHash: string;
 }
 
-/** Adds the `original` attachment to the linked expense or invoice, unless the target already has any file. */
+/**
+ * Adds the `original` attachment to the expense or invoice the row is linked
+ * to, unless the target already has any file. The caller holds the target's lock.
+ */
 async function attachToTarget(
   tx: Tx,
-  orgId: string,
   doc: { id: string; expenseId: string | null; invoiceId: string | null },
   file: FileFacts,
 ): Promise<"attached" | "skipped_user_file" | "gone"> {
   if (doc.expenseId) {
-    const [target] = await tx
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(and(eq(expenses.id, doc.expenseId), eq(expenses.orgId, orgId)))
-      .for("update");
-    if (!target) return "gone";
     const [any] = await tx
       .select({ id: expenseAttachments.id })
       .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, target.id))
+      .where(eq(expenseAttachments.expenseId, doc.expenseId))
       .limit(1);
     if (any) return "skipped_user_file";
     await tx.insert(expenseAttachments).values({
-      expenseId: target.id,
+      expenseId: doc.expenseId,
       ...file,
       aiStatus: "completed",
       inboundDocumentId: doc.id,
@@ -60,20 +56,14 @@ async function attachToTarget(
     return "attached";
   }
   if (doc.invoiceId) {
-    const [target] = await tx
-      .select({ id: invoices.id })
-      .from(invoices)
-      .where(and(eq(invoices.id, doc.invoiceId), eq(invoices.orgId, orgId)))
-      .for("update");
-    if (!target) return "gone";
     const [any] = await tx
       .select({ id: invoiceAttachments.id })
       .from(invoiceAttachments)
-      .where(eq(invoiceAttachments.invoiceId, target.id))
+      .where(eq(invoiceAttachments.invoiceId, doc.invoiceId))
       .limit(1);
     if (any) return "skipped_user_file";
     await tx.insert(invoiceAttachments).values({
-      invoiceId: target.id,
+      invoiceId: doc.invoiceId,
       ...file,
       inboundDocumentId: doc.id,
       provenance: "original",
@@ -113,10 +103,10 @@ export async function storeAndAttachFile(
   };
 
   return db.transaction(async (tx) => {
-    const [doc] = await tx
+    // Read without a lock to learn the target; the lock order is the target
+    // first, then the record, and the link is checked again under both.
+    const [peek] = await tx
       .select({
-        id: inboundDocuments.id,
-        filePath: inboundDocuments.filePath,
         expenseId: inboundDocuments.matchedExpenseId,
         invoiceId: inboundDocuments.matchedInvoiceId,
       })
@@ -127,12 +117,35 @@ export async function storeAndAttachFile(
           eq(inboundDocuments.orgId, orgId),
           inArray(inboundDocuments.status, LINKED),
         ),
-      )
-      .for("update");
-    if (!doc) return "gone";
+      );
+    const locked = peek?.expenseId
+      ? await lockRecordAndTarget(tx, orgId, {
+          rowId: docId,
+          target: { expenseId: peek.expenseId },
+        })
+      : peek?.invoiceId
+        ? await lockRecordAndTarget(tx, orgId, {
+            rowId: docId,
+            target: { invoiceId: peek.invoiceId },
+          })
+        : null;
+    if (!locked) return "gone";
+    const doc = {
+      id: locked.row.id,
+      filePath: locked.row.filePath,
+      expenseId: locked.row.matchedExpenseId,
+      invoiceId: locked.row.matchedInvoiceId,
+    };
+    if (
+      !(LINKED as number[]).includes(locked.row.status) ||
+      doc.expenseId !== peek.expenseId ||
+      doc.invoiceId !== peek.invoiceId
+    ) {
+      return "gone";
+    }
     if (doc.filePath) return "already_has_file";
 
-    const result = await attachToTarget(tx, orgId, doc, file);
+    const result = await attachToTarget(tx, doc, file);
     if (result !== "attached") return result;
     await tx
       .update(inboundDocuments)
