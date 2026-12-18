@@ -78,6 +78,7 @@ type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 /** Codes of a refused receipt file: the same texts as on a saved expense. */
 const FILE_ERROR_CODES = [
   "notFound",
+  "failed",
   "tooMany",
   "alreadyAttached",
   "empty",

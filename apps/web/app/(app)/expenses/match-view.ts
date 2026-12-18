@@ -68,10 +68,13 @@ export async function matchView(
     kind: review ? "similar" : "same",
     intro: t(`match.${intro}`),
     items: labels.slice(0, SHOWN).map((label) => {
+      // Without a list per candidate, the differences are those of the first.
       const found = review?.each?.find((e) => isTarget(e.target, label));
-      const typed = (found?.differences ?? review?.differences ?? []).map(
-        typedFirst,
-      );
+      const first = review?.candidates[0];
+      const own =
+        found?.differences ??
+        (first && isTarget(first, label) ? review?.differences : undefined);
+      const typed = (own ?? []).map(typedFirst);
       return {
         id: label.id,
         type: label.type,

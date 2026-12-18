@@ -261,6 +261,24 @@ describe("new expense form: Add my file to it", () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
+  it("shows the reason when a storage error stops the file", async () => {
+    createMock.mockResolvedValue(same);
+    addMock.mockResolvedValue({
+      success: false,
+      error: { attachment: ["failed"] },
+    });
+    await filledForm();
+    await act(async () => fireEvent.click(save()));
+    await act(async () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add my file to it" }),
+      ),
+    );
+    expect(
+      screen.getByText("Could not change the file. Try again."),
+    ).toBeTruthy();
+  });
+
   it("offers no button once the file is removed", async () => {
     createMock.mockResolvedValue(same);
     await filledForm();

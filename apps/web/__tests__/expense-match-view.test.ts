@@ -134,6 +134,23 @@ describe("matchView difference lines", () => {
     expect(view.items[1].lines).toEqual([]);
   });
 
+  it("puts the differences of a review with no per-candidate list on the first candidate only", async () => {
+    const second = (await seedExpense(db(), orgId)).id;
+    const view = await matchView(orgId, "u1", {
+      kind: "review",
+      reason: "series",
+      candidates: [
+        { type: "expense", id: expenseId },
+        { type: "expense", id: second },
+      ],
+      differences: [{ field: "number", ours: "TPY12", theirs: "12" }],
+    } as never);
+    expect(view.items[0].lines).toEqual([
+      "Number: you typed 12, on record TPY12",
+    ]);
+    expect(view.items[1].lines).toEqual([]);
+  });
+
   it("shows no lines for a document that is the same", async () => {
     const view = await matchView(orgId, "u1", {
       kind: "link",
