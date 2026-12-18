@@ -1575,6 +1575,25 @@
     "removeFile": "Remove file",
     "removeFileConfirm": "Remove this file from the expense? A file that also sits in Documents stays there.",
     "removeLastFileConfirm": "Remove the last file? The file stays in Documents if it came from there. This expense will show in To do as missing a receipt.",
+    "match": {
+      "introSame": "You already have this document.",
+      "introDiffers": "You have a document with this number but other values.",
+      "introMay": "You may already have this document.",
+      "item": "{number} · {day} · {amount}",
+      "more": "and {count} more",
+      "openIt": "Open it",
+      "separate": "Save as separate expense",
+      "busy": "The system is busy. Try again in a moment.",
+      "alreadySaved": "Already saved.",
+      "diff": {
+        "amount": "Amount: you typed {yours}, on record {source}",
+        "vat": "VAT: you typed {yours}, on record {source}",
+        "currency": "Currency: you typed {yours}, on record {source}",
+        "date": "Date: you typed {yours}, on record {source}",
+        "number": "Number: you typed {yours}, on record {source}",
+        "party": "Contact: you typed {yours}, on record {source}"
+      }
+    },
     "fileError": {
       "forbidden": "Your role cannot change expenses.",
       "notFound": "This expense or file no longer exists.",

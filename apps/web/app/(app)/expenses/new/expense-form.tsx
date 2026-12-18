@@ -21,6 +21,8 @@ import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { DatePicker } from "@/components/ui/date-picker";
 import { CategoryCombobox } from "./category-combobox";
+import { ExpenseMatchPanel } from "./expense-match-panel";
+import type { MatchView } from "../match-view";
 import {
   Dialog,
   DialogContent,
@@ -70,7 +72,7 @@ type UploadReceiptSuccess = Extract<UploadReceiptResult, { success: true }>;
 type FieldErrors = Record<string, string[] | undefined>;
 
 const KNOWN_ERROR_KEYS = ["categoryRequired", "attachmentInvalid"] as const;
-type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number];
+type KnownErrorKey = (typeof KNOWN_ERROR_KEYS)[number] | "match.busy";
 
 /** Codes of a refused receipt file: the same texts as on a saved expense. */
 const FILE_ERROR_CODES = [
@@ -95,6 +97,7 @@ function formatExpenseError(
     for (const messages of Object.values(error)) {
       const first = messages?.[0];
       if (isFileError(first)) return t(`fileError.${first}`);
+      if (first === "busy") return t("match.busy");
       if (first && (KNOWN_ERROR_KEYS as readonly string[]).includes(first)) {
         return t(first as KnownErrorKey);
       }
@@ -156,6 +159,11 @@ export function ExpenseForm({
   const [notes, setNotes] = useState(seed?.notes ?? "");
   const [items, setItems] = useState<LineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // One id per form: a repeated submit of it is one expense on the server.
+  const [attemptId] = useState(() => crypto.randomUUID());
+  // The documents the typed expense matches; any edit of what identifies the
+  // document clears it, and the next Save checks again.
+  const [match, setMatch] = useState<MatchView | null>(null);
   const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(
     null,
   );
@@ -270,6 +278,18 @@ export function ExpenseForm({
     items.length > 0;
 
   const submittedRef = useRef(false);
+
+  useEffect(() => {
+    setMatch(null);
+  }, [
+    contactId,
+    supplierName,
+    supplierVat,
+    supplierInvoiceNumber,
+    expenseDate,
+    currencyCode,
+    items,
+  ]);
 
   const [rateInfo, setRateInfo] = useState<{
     rate: number;
@@ -614,7 +634,7 @@ export function ExpenseForm({
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  function handleSubmit() {
+  function handleSubmit(separate = false) {
     if (isUploading) return;
     if (!categoryId) {
       setError(t("categoryRequired"));
@@ -644,6 +664,8 @@ export function ExpenseForm({
     formData.set("description", description);
     formData.set("notes", notes);
     formData.set("items", JSON.stringify(items));
+    formData.set("attemptId", attemptId);
+    if (separate) formData.set("separate", "1");
     if (uploadedFile) {
       formData.set("attachment", JSON.stringify(uploadedFile));
     }
@@ -653,10 +675,18 @@ export function ExpenseForm({
         const result = await createExpense(formData);
         if (result.success) {
           submittedRef.current = true;
+          if ("replayed" in result && result.expense) {
+            toast.message(t("match.alreadySaved"));
+            router.push(`/expenses/${result.expense.id}`);
+            return;
+          }
           if ("fileNotAttached" in result) {
             toast.warning(t("fileNotAttached"));
           }
           router.push("/expenses");
+        } else if ("match" in result && result.match) {
+          setError(null);
+          setMatch(result.match);
         } else {
           setError(formatExpenseError(result.error, t));
         }
@@ -1112,6 +1142,18 @@ export function ExpenseForm({
       </div>
 
       <RequiredFieldsHint />
+      {match && (
+        <ExpenseMatchPanel
+          match={match}
+          busy={isPending}
+          onOpen={(item) =>
+            router.push(
+              item.type === "expense" ? `/expenses/${item.id}` : "/inbox",
+            )
+          }
+          onSeparate={() => handleSubmit(true)}
+        />
+      )}
       <div className="flex items-center justify-end gap-2">
         <Button
           variant="outline"
@@ -1123,7 +1165,7 @@ export function ExpenseForm({
         </Button>
         {/* Saving now would leave the file out and in the temp folder. */}
         <Button
-          onClick={handleSubmit}
+          onClick={() => handleSubmit()}
           disabled={isPending || isUploading}
           data-testid="expense-save"
         >

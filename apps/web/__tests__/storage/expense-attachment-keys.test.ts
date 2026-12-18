@@ -48,6 +48,13 @@ async function loadModules() {
     },
   }));
   vi.doMock("@/lib/session", () => ({ getSession: getSessionMock }));
+  // PGlite has one connection, so the real advisory lock is not available.
+  vi.doMock("@/lib/documents/lock", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+    withOrgLock: (
+      await import("../helpers/org-lock-stub")
+    ).serialReentrantLock(),
+  }));
   vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
   vi.doMock("@/lib/expenses/category-seed", () => ({
     ensureCategoriesSeeded: vi.fn().mockResolvedValue(undefined),
@@ -135,6 +142,7 @@ describe("expense attachment storage keys", () => {
 
   function formData(attachment?: string): FormData {
     const fd = new FormData();
+    fd.set("attemptId", crypto.randomUUID());
     fd.set("expenseDate", "2026-04-02");
     fd.set("currencyCode", "EUR");
     fd.set("categoryId", categoryA);

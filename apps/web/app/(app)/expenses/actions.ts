@@ -127,7 +127,7 @@ import {
   ACTIVITY_TYPE,
   ENTITY_TYPE,
   expenses,
-  createExpenseSchema,
+  createExpenseFormSchema,
   expenseAttachmentInputSchema,
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
@@ -136,7 +136,7 @@ import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
-import { createDraftExpense } from "@/lib/expenses/draft-expenses";
+import { prepareDraftExpense } from "@/lib/expenses/draft-expenses";
 import {
   generateTempId,
   storeTempFile,
@@ -159,7 +159,14 @@ import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/ai/settings";
-import { markSourceRecordsDeleted } from "@/lib/documents";
+import {
+  applyChecked,
+  markSourceRecordsDeleted,
+  OrgLockTimeoutError,
+  releaseSourceRecords,
+} from "@/lib/documents";
+import { matchView } from "./match-view";
+import { typedDoc } from "./typed-expense";
 import { lockExpense } from "@/lib/expenses";
 import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
@@ -224,6 +231,17 @@ async function readAttachmentInput(
   };
 }
 
+/** The expense this org saved under the key of a form attempt, if any. */
+async function findSavedExpense(orgId: string, key: string) {
+  const [saved] = await db
+    .select()
+    .from(expenses)
+    .where(
+      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+    );
+  return saved ?? null;
+}
+
 export async function createExpense(formData: FormData) {
   const session = await getWriterSession();
   if (!session) return { success: false, error: { _: ["forbidden"] } };
@@ -237,7 +255,9 @@ export async function createExpense(formData: FormData) {
     return { success: false, error: { items: ["Invalid line items data"] } };
   }
 
-  const parsed = createExpenseSchema.safeParse({
+  const parsed = createExpenseFormSchema.safeParse({
+    attemptId: formData.get("attemptId") ?? "",
+    separate: formData.get("separate") === "1",
     contactId: formData.get("contactId") ?? "",
     categoryId: formData.get("categoryId") ?? "",
     expenseDate: formData.get("expenseDate"),
@@ -256,6 +276,13 @@ export async function createExpense(formData: FormData) {
     return { success: false, error: parsed.error.flatten().fieldErrors };
   }
 
+  // A repeat of a saved attempt (a double click, a lost response) is answered
+  // before the file is read: the file was moved by the first call.
+  const key = `form:${parsed.data.attemptId}`;
+  const saved = await findSavedExpense(session.org.id, key);
+  if (saved)
+    return { success: true as const, expense: saved, replayed: true as const };
+
   const checked = await readAttachmentInput(
     session.org.id,
     formData.get("attachment") as string | null,
@@ -263,7 +290,32 @@ export async function createExpense(formData: FormData) {
   if (!checked.ok) return { success: false, error: checked.error };
   const attachment = checked.attachment;
 
-  const { expense } = await createDraftExpense(session.org.id, parsed.data);
+  const prepared = await prepareDraftExpense(session.org.id, parsed.data);
+  let outcome: Awaited<ReturnType<typeof applyChecked>>;
+  try {
+    outcome = await applyChecked(
+      session.org.id,
+      typedDoc(session.org.id, prepared, session.org.countryCode),
+      { idempotencyKey: key, separate: parsed.data.separate },
+    );
+  } catch (err) {
+    if (err instanceof OrgLockTimeoutError) {
+      return { success: false, error: { _: ["busy"] } };
+    }
+    throw err;
+  }
+  if (outcome.kind === "existing") {
+    return {
+      success: false,
+      error: { _: ["alreadyRecorded"] },
+      match: await matchView(session.org.id, session.user.id, outcome.decision),
+    };
+  }
+  const expense = await findSavedExpense(session.org.id, key);
+  if (!expense) throw new Error("The saved expense was not found");
+  if (outcome.replayed) {
+    return { success: true as const, expense, replayed: true as const };
+  }
 
   let fileNotAttached = false;
   if (attachment) {
@@ -273,11 +325,19 @@ export async function createExpense(formData: FormData) {
       attachment,
     );
     if (attached.kind === "refused") {
-      await db
-        .delete(expenses)
-        .where(
-          and(eq(expenses.id, expense.id), eq(expenses.orgId, session.org.id)),
-        );
+      // The save made this expense and may have linked a waiting record to
+      // it: that record waits again.
+      await db.transaction(async (tx) => {
+        await releaseSourceRecords(tx, session.org.id, expense.id);
+        await tx
+          .delete(expenses)
+          .where(
+            and(
+              eq(expenses.id, expense.id),
+              eq(expenses.orgId, session.org.id),
+            ),
+          );
+      });
       return {
         success: false,
         error: { attachment: ["usedElsewhere"] },

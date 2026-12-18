@@ -1575,6 +1575,25 @@
     "removeFile": "Quitar archivo",
     "removeFileConfirm": "¿Quitar este archivo del gasto? Si también está en Documentos, sigue allí.",
     "removeLastFileConfirm": "¿Quitar el último archivo? Si viene de Documentos, sigue allí. Este gasto aparecerá en Pendientes como sin recibo.",
+    "match": {
+      "introSame": "Ya tienes este documento.",
+      "introDiffers": "Tienes un documento con este número, pero con otros valores.",
+      "introMay": "Puede que ya tengas este documento.",
+      "item": "{number} · {day} · {amount}",
+      "more": "y {count} más",
+      "openIt": "Ábrelo",
+      "separate": "Guardar como gasto aparte",
+      "busy": "El sistema está ocupado. Inténtalo de nuevo en un momento.",
+      "alreadySaved": "Ya está guardado.",
+      "diff": {
+        "amount": "Importe: escribiste {yours}, registrado {source}",
+        "vat": "IVA: escribiste {yours}, registrado {source}",
+        "currency": "Moneda: escribiste {yours}, registrada {source}",
+        "date": "Fecha: escribiste {yours}, registrada {source}",
+        "number": "Número: escribiste {yours}, registrado {source}",
+        "party": "Contacto: escribiste {yours}, registrado {source}"
+      }
+    },
     "fileError": {
       "forbidden": "Su rol no permite cambiar gastos.",
       "notFound": "Este gasto o archivo ya no existe.",

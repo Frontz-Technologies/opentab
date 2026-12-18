@@ -39,3 +39,30 @@ export async function markSourceRecordsDeleted(
     })
     .where(and(eq(inboundDocuments.orgId, orgId), link));
 }
+
+/**
+ * Call inside the delete transaction of an expense a save made, before the
+ * row is removed: the records linked to it wait again (UNMATCHED) and a later
+ * save or sync can link them. Unlike `markSourceRecordsDeleted`, a person
+ * did not delete anything.
+ */
+export async function releaseSourceRecords(
+  tx: Tx,
+  orgId: string,
+  expenseId: string,
+): Promise<void> {
+  await tx
+    .update(inboundDocuments)
+    .set({
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      matchedExpenseId: null,
+      linkMethod: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.matchedExpenseId, expenseId),
+      ),
+    );
+}

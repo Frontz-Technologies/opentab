@@ -34,13 +34,14 @@ export function showsMismatchLine(groupKey: string): boolean {
   );
 }
 
-/** One difference of a sale review: yours against the source, money in its currency. */
-function differenceLine(
+/** One difference of a review: yours against the source, money in its currency. `prefix` names the keys' group. */
+export function differenceLine(
   t: Translate,
   d: Difference,
   all: Difference[],
   currency: string | null,
   fmt: CardFormat,
+  prefix = "todo.diff",
 ): string {
   const money = d.field === "amount" || d.field === "vat";
   // Yours is in your currency, which is named when the currency differs.
@@ -54,7 +55,7 @@ function differenceLine(
         : d.field === "date"
           ? (fmt.day(v) ?? v)
           : v;
-  return t(`todo.diff.${d.field}`, {
+  return t(`${prefix}.${d.field}`, {
     yours: value(d.ours, yourCurrency),
     source: value(d.theirs, currency),
   });
