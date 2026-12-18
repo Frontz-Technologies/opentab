@@ -43,7 +43,7 @@ export async function InboxList({
     <ul data-testid="inbox-list" className="flex flex-col gap-3">
       {rows.map((row) => {
         const key = groupKey(row);
-        const href = cardHref(row);
+        const href = cardHref(row.target);
         const title =
           row.number ?? row.fileName ?? row.counterparty ?? row.date ?? "-";
         const flag = row.flagDetail;

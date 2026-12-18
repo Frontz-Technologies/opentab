@@ -16,6 +16,7 @@ import {
   documentFlags,
   inboundDocuments,
   INVOICE_STATUS,
+  INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import {
@@ -64,6 +65,7 @@ import {
 } from "@/lib/documents";
 import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
 import { cardText, showsMismatchLine } from "@/app/(app)/documents/todo-list";
+import { cardHref } from "@/app/(app)/documents/card-href";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -267,6 +269,25 @@ describe("CT-6 the cancelled card", () => {
       expect(textOf(view)).toBe(lookup(en, key));
     },
   );
+});
+
+describe("a cancelled card with no target of its own", () => {
+  it("says the record was booked and links to what it is matched to now", async () => {
+    const expense = await seedExpense(db(), orgId);
+    const row = await saleRow(db(), orgId, {
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: expense.id,
+    });
+    await seedFlag(db(), orgId, {
+      kind: "cancelled_in_source",
+      inboundDocumentId: row.id,
+    });
+    const view = (await views()).find(
+      (v) => v.flagKind === "cancelled_in_source",
+    )!;
+    expect(textOf(view)).toBe(lookup(en, "todo.cancelled.kept"));
+    expect(cardHref(view.target)).toBe(`/expenses/${expense.id}`);
+  });
 });
 
 describe("every flag kind, reason and target has a card text", () => {

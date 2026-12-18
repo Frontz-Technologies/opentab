@@ -138,7 +138,8 @@ export function cardText(
   groupKey: string,
 ): string {
   if (groupKey === "cancelled_in_source") {
-    const hasTarget = row.expenseId || row.invoiceId || row.creditNoteId;
+    const { expenseId, invoiceId, creditNoteId } = row.target;
+    const hasTarget = expenseId || invoiceId || creditNoteId;
     return t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget");
   }
   if (!flag) return "";
@@ -218,7 +219,7 @@ export async function TodoList({
           ) : null}
           <ul className="flex flex-col gap-3">
             {group.rows.map((row) => {
-              const href = cardHref(row);
+              const href = cardHref(row.target);
               const title =
                 row.number ??
                 row.fileName ??

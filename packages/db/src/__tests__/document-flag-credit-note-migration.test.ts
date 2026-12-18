@@ -38,6 +38,8 @@ const runMigration = async (db: TestDatabase) => {
   }
 };
 
+const header = (invoiceType: string) => ({ invoiceHeader: { invoiceType } });
+
 describe("document flag credit note migration", () => {
   let db: TestDatabase;
   let teardown: () => Promise<void>;
@@ -161,10 +163,19 @@ describe("document flag credit note migration", () => {
       })
     ).id;
     await seedFlag("cancelled_in_source", "open", ids.docA);
-    ids.docB = (await seedDoc("credit_note", "B1")).id;
+    ids.docB = (
+      await seedDoc("credit_note", "B1", { rawPayloadJson: header("5.1") })
+    ).id;
     await seedFlag("number_conflict", "open", ids.docB);
-    ids.docC = (await seedDoc("credit_note", "C1")).id;
+    ids.docC = (
+      await seedDoc("credit_note", "C1", { rawPayloadJson: header("11.4") })
+    ).id;
     await seedFlag("possible_duplicate", "open", ids.docC);
+    // A type the repair never builds: its card stays.
+    ids.docG = (
+      await seedDoc("credit_note", "G1", { rawPayloadJson: header("8.5") })
+    ).id;
+    await seedFlag("number_conflict", "open", ids.docG);
     ids.docD = (await seedDoc("credit_note", "D1")).id;
     await seedFlag("number_conflict", "resolved", ids.docD);
     ids.docE = (await seedDoc("invoice", "E1")).id;
@@ -192,6 +203,10 @@ describe("document flag credit note migration", () => {
   it("deletes open sale credit-note flags that have no target, so the repair decides the row again", async () => {
     expect(await flagsOf(ids.docB)).toEqual([]);
     expect(await flagsOf(ids.docC)).toEqual([]);
+  });
+
+  it("keeps a flag of a credit note the repair would not build", async () => {
+    expect(await flagsOf(ids.docG)).toHaveLength(1);
   });
 
   it("keeps handled, invoice and expense flags as they were", async () => {

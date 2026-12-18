@@ -43,6 +43,12 @@ export type MismatchReason =
   | "no_amount"
   | "cancelled";
 
+export type CardTarget = {
+  expenseId: string | null;
+  invoiceId: string | null;
+  creditNoteId: string | null;
+};
+
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
   number: string | null;
@@ -63,6 +69,11 @@ export type ExceptionView = ExceptionRow & {
   recordSource: string | null;
   /** Why a person must decide this record (stored on it): amounts are never set from it. */
   reviewReason: SourceReviewReason | null;
+  /**
+   * What the record is linked to: the flag's own targets, else what its
+   * source row is matched to now. Title link and cancelled text read it.
+   */
+  target: CardTarget;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
   /**
@@ -292,6 +303,7 @@ export async function describeExceptions(
       row,
       { byExpense, byInvoice, byCreditNote, byDoc },
       {
+        matchedOf: (id) => (id ? docById.get(id) : undefined),
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
         // Issued by the user, not received: no purchase supplier, no expense source.
@@ -304,6 +316,17 @@ export async function describeExceptions(
       },
     ),
   );
+}
+
+/** The flag's own targets, else what its source row is matched to now. */
+function targetOf(row: ExceptionRow, doc: InboundDocument | undefined) {
+  const own = row.expenseId || row.invoiceId || row.creditNoteId;
+  return {
+    expenseId: row.expenseId ?? (own ? null : (doc?.matchedExpenseId ?? null)),
+    invoiceId: row.invoiceId ?? (own ? null : (doc?.matchedInvoiceId ?? null)),
+    creditNoteId:
+      row.creditNoteId ?? (own ? null : (doc?.matchedCreditNoteId ?? null)),
+  };
 }
 
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
@@ -366,6 +389,7 @@ function withDetails(
     byDoc: Map<string, Described>;
   },
   ctx: {
+    matchedOf: (docId: string | null) => InboundDocument | undefined;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
@@ -399,6 +423,7 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     reviewReason,
+    target: targetOf(row, ctx.matchedOf(row.inboundDocumentId)),
     ...own,
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
