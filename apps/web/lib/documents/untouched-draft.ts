@@ -4,8 +4,9 @@
  * right after the insert), the card's record is among its linked records, and
  * every file on it came from one of them (a user's file is not). A typed
  * expense has no record (`rowId` null): it is untouched while no record is
- * linked to it, and its files are the user's own. Category, description and the like
- * are not tested: the engine fills them without moving `updatedAt`.
+ * linked to it, and its files are the user's own. Fields are not compared: a
+ * write that moves `updatedAt`, a person's save or a link that fills empty
+ * fields, makes the draft count as touched.
  */
 export function isUntouchedDraft(
   e: { updatedAt: Date },
