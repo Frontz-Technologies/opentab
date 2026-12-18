@@ -29,7 +29,7 @@ test("Same document removes the new expense and attaches the file to the older o
   const rows = page.locator('[data-testid="expense-row"]:visible');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("100");
-  await rows.first().getByRole("link").click();
+  await rows.first().click();
   await expect(page.getByText(SUGGESTION.fileName)).toBeVisible();
 });
 
