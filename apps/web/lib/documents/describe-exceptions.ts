@@ -88,10 +88,7 @@ export type ExceptionView = ExceptionRow & {
   sourceChange: SourceChange | null;
 };
 
-export type RelatedLabel = Pick<
-  CandidateLabel,
-  "number" | "day" | "amount" | "currency"
->;
+export type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
 
 /** One document a `several` card lists: labels only, no ids. */
 export type CandidateLabel = {
@@ -471,17 +468,7 @@ function relatedLabel(
   row: ExceptionRow,
   byExpense: Map<string, Described>,
 ): RelatedLabel | null {
-  const found = row.relatedExpenseId
-    ? byExpense.get(row.relatedExpenseId)
-    : undefined;
-  return found
-    ? {
-        number: found.number ?? null,
-        day: found.day ?? null,
-        amount: found.amount ?? null,
-        currency: found.currency ?? null,
-      }
-    : null;
+  return byExpense.get(row.relatedExpenseId ?? "") ?? null;
 }
 
 /** Documents that fit a `several` card but were not kept on its flag. */

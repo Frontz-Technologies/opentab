@@ -203,9 +203,13 @@ export function cardLines(
       ? [
           t("todo.suggested", {
             number: related.number ?? "-",
-            day: fmt.day(related.day) ?? "-",
+            day: fmt.day(related.day ?? null) ?? "-",
             amount: related.amount
-              ? formatAmount(related.amount, related.currency, fmt.numberFormat)
+              ? formatAmount(
+                  related.amount,
+                  related.currency ?? null,
+                  fmt.numberFormat,
+                )
               : "-",
           }),
         ]
