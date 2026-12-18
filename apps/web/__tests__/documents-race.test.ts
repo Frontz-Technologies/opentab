@@ -1023,7 +1023,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       }
     };
     /** "Use myDATA values" as the dialog sends it, for the amounts the expense has now. */
-    async function useSource(orgId: string, flagId: string, expenseId: string) {
+    async function overwriteFromSource(
+      orgId: string,
+      flagId: string,
+      expenseId: string,
+    ) {
       const userId = randomUUID();
       await db
         .insert(users)
@@ -1069,7 +1073,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const { suggested, card } = await mismatchOnDraft(orgId);
         const settled = await Promise.allSettled([
-          useSource(orgId, card.id, suggested.expenseId!),
+          overwriteFromSource(orgId, card.id, suggested.expenseId!),
           resolveFlag(orgId, suggested.id, "same_document"),
         ]);
         expect(settled.map((s) => s.status)).toEqual([
@@ -1155,7 +1159,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         asUser(orgId);
         const { card } = await mismatchOnDraft(orgId);
         const settled = await Promise.allSettled([
-          useSource(orgId, card.id, card.expenseId!),
+          overwriteFromSource(orgId, card.id, card.expenseId!),
           deleteExpense(card.expenseId!),
         ]);
         expect(settled.map((s) => s.status)).toEqual([
@@ -1270,7 +1274,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .from(documentFlags)
           .where(eq(documentFlags.id, flagId));
         const settled = await Promise.allSettled([
-          useSource(orgId, flagId, flag.expenseId!),
+          overwriteFromSource(orgId, flagId, flag.expenseId!),
           resolveFlag(orgId, flagId, "keep"),
         ]);
         expect(settled.map((s) => s.status)).toEqual([
