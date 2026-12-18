@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  CREDIT_NOTE_STATUS,
   creditNotes,
   inboundDocuments,
   invoices,
@@ -153,7 +154,9 @@ describe("deleting an invoice keeps the linked records in step", () => {
     const invoice = await seedInvoice(db(), b, {
       status: INVOICE_STATUS.DRAFT,
     });
-    const credit = await seedCreditNote(db(), b);
+    const credit = await seedCreditNote(db(), b, {
+      status: CREDIT_NOTE_STATUS.DRAFT,
+    });
     const rows = [
       await saleRow(db(), b, {
         status: INBOUND_DOCUMENT_STATUS.MATCHED,

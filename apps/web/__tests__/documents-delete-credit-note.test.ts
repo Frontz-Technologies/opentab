@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
+  CREDIT_NOTE_STATUS,
   creditNotes,
   inboundDocuments,
   organisations,
@@ -90,6 +91,20 @@ describe("deleting a credit note linked to a stored document", () => {
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
     expect(row.ignoreReason).toBe("user_deleted");
     expect(row.matchedCreditNoteId).toBeNull();
+  });
+
+  it("deletes nothing when the credit note was issued meanwhile", async () => {
+    const { db, org, cn, doc } = await seedLinked();
+    await db
+      .update(creditNotes)
+      .set({ status: CREDIT_NOTE_STATUS.SENT })
+      .where(eq(creditNotes.id, cn.id));
+    expect(await deleteCreditNoteRow(org.id, cn.id)).toBe(false);
+    expect(
+      await db.select().from(creditNotes).where(eq(creditNotes.id, cn.id)),
+    ).toHaveLength(1);
+    const [row] = await reread(db, doc.id);
+    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
   });
 
   it("leaves another organisation's row alone", async () => {

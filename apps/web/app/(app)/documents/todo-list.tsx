@@ -7,6 +7,7 @@ import type {
   ExceptionView,
   FlagDetail,
 } from "@/lib/documents";
+import type { Difference } from "@/lib/documents/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 
@@ -27,12 +28,34 @@ export function showsMismatchLine(groupKey: string): boolean {
   );
 }
 
+/** One difference of a sale review: yours against the source, money in its currency. */
+function differenceLine(
+  t: Translate,
+  d: Difference,
+  all: Difference[],
+  currency: string | null,
+  numberFormat: FormatMoneyOptions["numberFormat"],
+): string {
+  const money = d.field === "amount" || d.field === "vat";
+  // Yours is in your currency, which is named when the currency differs.
+  const yourCurrency =
+    all.find((x) => x.field === "currency")?.ours ?? currency;
+  const value = (v: string | null, own: string | null) =>
+    v === null ? "-" : money ? formatAmount(v, own, numberFormat) : v;
+  return t(`todo.diff.${d.field}`, {
+    yours: value(d.ours, yourCurrency),
+    source: value(d.theirs, currency),
+  });
+}
+
 /** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
 export function mismatchLine(
   t: Translate,
   row: ExceptionView,
   flag: Pick<
     FlagDetail,
+    | "differences"
+    | "reason"
     | "canonicalAmount"
     | "documentAmount"
     | "canonicalVat"
@@ -103,6 +126,48 @@ export function mismatchLine(
           })
         : "";
   }
+}
+
+/**
+ * The one text under a card, for every flag whatever its kind and target: the
+ * sentence for the decision's reason, then what differs, then, in the groups
+ * that always showed it, the amounts line. Amounts and VAT are left out of
+ * the differences when the amounts line already carries them.
+ */
+export function cardText(
+  t: Translate,
+  row: ExceptionView,
+  flag: Parameters<typeof mismatchLine>[2],
+  numberFormat: FormatMoneyOptions["numberFormat"],
+  groupKey: string,
+): string {
+  const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
+  const own = amounts && row.reason === "amounts";
+  const sentence = flag.reason
+    ? t(`todo.decision.${flag.reason}`)
+    : row.reason === "cancelled"
+      ? t("todo.review.cancelled")
+      : "";
+  const diffs = (flag.differences ?? []).filter(
+    (d) => !(own && (d.field === "amount" || d.field === "vat")),
+  );
+  return [
+    sentence,
+    diffs
+      .map((d) =>
+        differenceLine(
+          t,
+          d,
+          flag.differences ?? [],
+          row.documentCurrency,
+          numberFormat,
+        ),
+      )
+      .join(" · "),
+    amounts ? mismatchLine(t, row, flag, numberFormat) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /**
@@ -211,9 +276,9 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {showsMismatchLine(group.key) && flag ? (
+                    {flag && cardText(t, row, flag, numberFormat, group.key) ? (
                       <p className="text-sm">
-                        {mismatchLine(t, row, flag, numberFormat)}
+                        {cardText(t, row, flag, numberFormat, group.key)}
                       </p>
                     ) : null}
                   </div>

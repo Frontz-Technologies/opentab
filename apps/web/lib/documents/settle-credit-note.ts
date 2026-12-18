@@ -42,7 +42,7 @@ export async function settleCreditNote(
         match.method,
       ),
     );
-    if (linked) {
+    if (linked === "linked") {
       return {
         kind: "linked",
         inboundDocumentId: row.id,

@@ -149,6 +149,31 @@ describe("decide, sales: cancelled and several", () => {
     expect(d).toHaveProperty("differences", []);
   });
 
+  it("SD-11b a cancelled document is the reason whatever else differs", () => {
+    for (const make of [inv, credit]) {
+      const d = decideWith(
+        idn({ docType: make === credit ? "credit_note" : "invoice" }),
+        [make("c1", { cancelled: true, issueDate: "2026-03-20" })],
+      );
+      expect(d).toMatchObject({ kind: "review", reason: "cancelled" });
+      expect(d).toMatchObject({
+        differences: [expect.objectContaining({ field: "date" })],
+      });
+    }
+  });
+
+  it("SD-25b a cancelled UID sibling is the reason, though its values differ too", () => {
+    const d = decideWith(
+      idn({ sourceUid: "U1", amount: "130.00" }),
+      [],
+      [sibling("i1", { sourceUid: "U1", cancelled: true })],
+    );
+    expect(d).toMatchObject({ kind: "review", reason: "cancelled" });
+    expect(d).toMatchObject({
+      differences: [expect.objectContaining({ field: "amount" })],
+    });
+  });
+
   it("SD-12 links the live one of a live and a cancelled candidate", () => {
     expect(
       decideWith(idn(), [inv("i1", { cancelled: true }), inv("i2")]),

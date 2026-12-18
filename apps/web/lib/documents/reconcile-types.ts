@@ -51,25 +51,29 @@ export type Target =
   | { type: "expense" | "invoice" | "credit_note" | "source"; id: string }
   | { type: "pending"; index: number };
 
-export type ReviewReason =
-  /** The same UID or MARK is booked, with other values. */
-  | "source_differs"
-  /** Several documents fit. */
-  | "several"
-  /** The same number, another amount, currency or VAT. */
-  | "values_differ"
-  /** The same number and values, but the arriving document has no date. */
-  | "no_date"
-  /** A bare number against one with a series. */
-  | "series"
-  /** A tax ID is missing on one side; number and amount agree. */
-  | "no_tax_id"
-  /** A number is missing on one side; supplier, amount and currency agree. */
-  | "number_missing"
-  /** The matching invoice or credit note is cancelled: it never takes a record. */
-  | "cancelled"
-  /** A document that needs a person never links. */
-  | "needs_person";
+/**
+ * Why a decision is a review: `source_differs` (the same UID or MARK is booked
+ * with other values), `several` (several documents fit), `values_differ` (the
+ * same number, another amount, currency or VAT), `no_date` (same number and
+ * values, the arriving document has no date), `series` (a bare number against
+ * one with a series), `no_tax_id` (a tax ID is missing on one side),
+ * `number_missing` (a number is missing on one side), `cancelled` (the
+ * matching invoice or credit note is cancelled and never takes a record),
+ * `needs_person` (a document that needs a person never links).
+ */
+export const REVIEW_REASONS = [
+  "source_differs",
+  "several",
+  "values_differ",
+  "no_date",
+  "series",
+  "no_tax_id",
+  "number_missing",
+  "cancelled",
+  "needs_person",
+] as const;
+
+export type ReviewReason = (typeof REVIEW_REASONS)[number];
 
 export type Decision =
   | { kind: "new"; suggestion?: { expenseId: string } }

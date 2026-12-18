@@ -1341,6 +1341,25 @@
       "yourAmount": "El tuyo: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto.",
+      "decision": {
+        "source_differs": "El mismo documento ya se registró con otros valores, así que no se ha vinculado nada.",
+        "several": "Hay varios documentos con el mismo número, así que no se ha vinculado nada.",
+        "values_differ": "El documento coincidente tiene otros valores, así que no se ha vinculado nada.",
+        "no_date": "El registro no tiene fecha, así que no se ha vinculado nada.",
+        "series": "El número coincide con un documento que tiene serie, así que no se ha vinculado nada.",
+        "no_tax_id": "Falta el NIF en uno de los lados, así que no se ha vinculado nada.",
+        "number_missing": "El registro no tiene número, así que no se ha vinculado nada.",
+        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
+        "needs_person": "El documento coincidente necesita que lo revise una persona, así que no se ha vinculado nada."
+      },
+      "diff": {
+        "amount": "Importe: el tuyo {yours}, origen {source}",
+        "vat": "IVA: el tuyo {yours}, origen {source}",
+        "currency": "Moneda: la tuya {yours}, origen {source}",
+        "date": "Fecha: la tuya {yours}, origen {source}",
+        "number": "Número: el tuyo {yours}, origen {source}",
+        "party": "Contacto: el tuyo {yours}, origen {source}"
+      },
       "review": {
         "supplier_vat_charged": "El proveedor cobró IVA y ninguna línea muestra tu propio cálculo. No se ha registrado nada.",
         "base_differs": "La base del IVA que calculas no es la base de las líneas de gasto. No se ha registrado nada.",

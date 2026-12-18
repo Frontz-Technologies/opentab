@@ -12,6 +12,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { AnyColumn, SQL } from "drizzle-orm";
+import type { Difference } from "./reconcile-types";
 import {
   contacts,
   documentFlags,
@@ -55,8 +56,14 @@ function row(
 
 function flagDetail(detail: unknown): FlagDetail | null {
   if (!detail || typeof detail !== "object") return null;
-  const { documentAmount, canonicalAmount, documentVat, canonicalVat, reason } =
-    detail as Record<string, unknown>;
+  const {
+    documentAmount,
+    canonicalAmount,
+    documentVat,
+    canonicalVat,
+    reason,
+    differences,
+  } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   const bookedVat = amount(documentVat);
   const taxAmount = amount(canonicalVat);
@@ -68,6 +75,10 @@ function flagDetail(detail: unknown): FlagDetail | null {
     vatDiffers:
       taxAmount !== null && !bookedVatAgrees({ bookedVat }, { taxAmount }),
     ...(reason === "cancelled" && { cancelled: true }),
+    ...(typeof reason === "string" && { reason }),
+    ...(Array.isArray(differences) && {
+      differences: differences as Difference[],
+    }),
   };
 }
 

@@ -10,6 +10,8 @@ import {
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  CREDIT_NOTE_STATUS,
+  creditNotes,
   documentFlags,
   expenses,
   inboundDocuments,
@@ -18,7 +20,12 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { saleRow, seedInvoice, seedOrg } from "./helpers/documents-fixtures";
+import {
+  saleRow,
+  seedCreditNote,
+  seedInvoice,
+  seedOrg,
+} from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder, afterDecide } = vi.hoisted(() => ({
@@ -70,10 +77,13 @@ let orgId: string;
 let slug = 0;
 
 const buildInvoice = vi.fn(async () => ({ invoiceId: "built-invoice" }));
-const builders = { buildInvoice };
+const buildCreditNote = vi.fn(async () => ({ creditNoteId: "built-credit" }));
+const builders = { buildInvoice, buildCreditNote };
 
 const settle = (row: InboundDocument, options = builders) =>
   settleSale(row.orgId, row, options as never);
+const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
+  saleRow(db(), orgId, { kind: "credit_note", amount: "50.00", ...over });
 const flags = (org = orgId) =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
 const rowOf = async (id: string) =>
@@ -466,6 +476,204 @@ describe("settleSale: the recheck under the lock", () => {
       expect(flag.detailJson).toMatchObject({ reason: expect.any(String) });
     },
   );
+
+  it.each(edits)(
+    "SS-12 flags instead of linking when the credit note %s changed",
+    async (_n, edit) => {
+      const cn = await seedCreditNote(db(), orgId, {
+        total: "50.00",
+        taxAmount: "9.68",
+      });
+      const { number, status, total, taxAmount, ...rest } = edit as Record<
+        string,
+        unknown
+      >;
+      afterDecide.run = async () => {
+        await db()
+          .update(creditNotes)
+          .set({
+            ...rest,
+            ...(total
+              ? { total: "60.00", taxAmount: taxAmount as string }
+              : {}),
+            ...(number ? { creditNoteNumber: number as string } : {}),
+            ...(status ? { status: CREDIT_NOTE_STATUS.CANCELLED } : {}),
+          })
+          .where(eq(creditNotes.id, cn.id));
+      };
+      const row = await credit({ bookedVat: "9.68" });
+      expect(await settle(row)).toMatchObject({ kind: "flagged" });
+      expect(await rowOf(row.id)).toMatchObject({
+        matchedCreditNoteId: null,
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      });
+      const [flag] = await flags();
+      expect(flag).toMatchObject({ kind: "number_conflict", invoiceId: null });
+    },
+  );
+});
+
+describe("settleSale: credit notes", () => {
+  const seedFifty = (over: Partial<typeof creditNotes.$inferInsert> = {}) =>
+    seedCreditNote(db(), orgId, { total: "50.00", taxAmount: "9.68", ...over });
+
+  it("SS-10 links an equal credit note, whatever its stored sign", async () => {
+    const cn = await seedFifty({ total: "-50.00", taxAmount: "-9.68" });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toEqual({
+      kind: "linked",
+      inboundDocumentId: row.id,
+      creditNoteId: cn.id,
+    });
+    expect(await rowOf(row.id)).toMatchObject({
+      matchedCreditNoteId: cn.id,
+      matchedInvoiceId: null,
+    });
+    expect(buildCreditNote).not.toHaveBeenCalled();
+  });
+
+  it("SS-10 flags another total with no target and an unsigned amount", async () => {
+    await seedCreditNote(db(), orgId, { total: "60.00", taxAmount: "9.68" });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toMatchObject({ kind: "flagged" });
+    const [flag] = await flags();
+    expect(flag).toMatchObject({
+      kind: "number_conflict",
+      invoiceId: null,
+      expenseId: null,
+    });
+    expect(flag.detailJson).toMatchObject({
+      documentAmount: "50.00",
+      canonicalAmount: null,
+      differences: [expect.objectContaining({ field: "amount" })],
+    });
+    expect(buildCreditNote).not.toHaveBeenCalled();
+  });
+
+  it("SS-10 flags a credit note with another VAT", async () => {
+    await seedFifty({ taxAmount: "0.00" });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toMatchObject({ kind: "flagged" });
+    expect(await rowOf(row.id)).toMatchObject({ matchedCreditNoteId: null });
+  });
+
+  it("SS-10 flags a missing number as a possible duplicate without a target", async () => {
+    await seedFifty();
+    const row = await credit({
+      bookedVat: "9.68",
+      documentNumber: null,
+      documentNumberNormalized: null,
+      bareNumber: null,
+    });
+    await settle(row);
+    expect(await flags()).toMatchObject([
+      { kind: "possible_duplicate", invoiceId: null, expenseId: null },
+    ]);
+  });
+
+  it("SS-10 builds a credit note when nothing matches, and frees a cancelled external number", async () => {
+    await seedFifty({
+      status: CREDIT_NOTE_STATUS.CANCELLED,
+      origin: "external",
+    });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toEqual({
+      kind: "created_credit_note",
+      inboundDocumentId: row.id,
+      creditNoteId: "built-credit",
+    });
+  });
+
+  it("SS-10 a live credit note beats a cancelled one of the same number", async () => {
+    await seedFifty({
+      status: CREDIT_NOTE_STATUS.CANCELLED,
+      creditNoteNumber: "A-0040",
+    });
+    const live = await seedFifty();
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toMatchObject({
+      kind: "linked",
+      creditNoteId: live.id,
+    });
+  });
+
+  it("SS-10 an invoice of the same number and amount is never linked to a credit note", async () => {
+    await seedInvoice(db(), orgId, { total: "50.00", taxAmount: "9.68" });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toMatchObject({ kind: "created_credit_note" });
+    expect((await rowOf(row.id)).matchedInvoiceId).toBeNull();
+  });
+
+  it("SS-10 several credit notes of one number flag with no target", async () => {
+    await seedFifty({ total: "60.00", creditNoteNumber: "A 0040" });
+    await seedFifty({ total: "70.00", creditNoteNumber: "A-0040" });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toMatchObject({ kind: "flagged" });
+    const [flag] = await flags();
+    expect(flag).toMatchObject({ invoiceId: null, expenseId: null });
+    expect(flag.detailJson).toMatchObject({ reason: "several" });
+  });
+
+  it("SS-10 links a second MARK of one UID to its sibling's credit note, even when the totals differ", async () => {
+    const cn = await seedFifty({ total: "-52.00" });
+    await credit({
+      sourceUid: "UID-C1",
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedCreditNoteId: cn.id,
+    });
+    const second = await credit({ sourceUid: "UID-C1" });
+    expect(await settle(second)).toMatchObject({
+      kind: "linked",
+      creditNoteId: cn.id,
+    });
+    expect((await rowOf(second.id)).linkMethod).toBe("uid");
+  });
+
+  it("SS-10 a second MARK of one UID whose credit note was cancelled is flagged as cancelled", async () => {
+    const cn = await seedFifty();
+    await credit({
+      sourceUid: "UID-C2",
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedCreditNoteId: cn.id,
+    });
+    await db()
+      .update(creditNotes)
+      .set({ status: CREDIT_NOTE_STATUS.CANCELLED })
+      .where(eq(creditNotes.id, cn.id));
+    const second = await credit({ sourceUid: "UID-C2" });
+    expect(await settle(second)).toMatchObject({ kind: "flagged" });
+    expect((await rowOf(second.id)).matchedCreditNoteId).toBeNull();
+    const [flag] = await flags();
+    expect(flag.detailJson).toMatchObject({ reason: "cancelled" });
+  });
+
+  it("SS-8 a manualOnly credit note links to an equal one and builds nothing otherwise", async () => {
+    const cn = await seedFifty();
+    const manual = { ...builders, manualOnly: true };
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row, manual as never)).toMatchObject({
+      kind: "linked",
+      creditNoteId: cn.id,
+    });
+    const other = await credit({ documentNumberNormalized: "Z9" });
+    expect(await settle(other, manual as never)).toMatchObject({
+      kind: "unmatched",
+    });
+    expect(buildCreditNote).not.toHaveBeenCalled();
+  });
+
+  it("SS-15 a credit note of another organisation is never seen", async () => {
+    const other = await seedOrg(db(), `settle-sale-other-${++slug}`);
+    await seedCreditNote(db(), other, { total: "50.00", taxAmount: "9.68" });
+    const row = await credit({ bookedVat: "9.68" });
+    expect(await settle(row)).toMatchObject({ kind: "created_credit_note" });
+  });
+
+  it("SS-16 a credit note never becomes an expense or an invoice", async () => {
+    await settle(await credit({ bookedVat: "9.68" }));
+    expect(await count(expenses)).toBe(0);
+    expect(buildInvoice).not.toHaveBeenCalled();
+  });
 });
 
 describe("settleSale: every review gives the person something to read", () => {

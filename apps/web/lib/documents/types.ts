@@ -5,6 +5,7 @@ import {
   type InboundDocumentDirection,
 } from "@opentab/db/schema";
 import type { DocumentBadge } from "./badges";
+import type { Difference } from "./reconcile-types";
 
 const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
 const directions = Object.values(INBOUND_DOCUMENT_DIRECTION) as [
@@ -223,6 +224,10 @@ export type FlagDetail = {
   vatDiffers: boolean;
   /** The sale review found the matching invoice cancelled: the amounts agree and say nothing. */
   cancelled?: boolean;
+  /** What a sale review found different from the matching invoice or credit note. */
+  differences?: Difference[];
+  /** Why the sale review was raised (a decision reason). */
+  reason?: string;
 };
 
 export type ExceptionRow = {

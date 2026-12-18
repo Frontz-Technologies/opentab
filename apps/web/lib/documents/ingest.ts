@@ -22,7 +22,6 @@ import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
-import { settleCreditNote } from "./settle-credit-note";
 import { settlePurchase, settleSourceReview } from "./settle-purchase";
 import { settleSale } from "./settle-sale";
 import {
@@ -323,9 +322,7 @@ export async function settleStoredRow(
   if (row.direction !== INBOUND_DOCUMENT_DIRECTION.SALE) {
     return settlePurchase(orgId, row, options);
   }
-  return row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE
-    ? settleCreditNote(orgId, row, options)
-    : settleSale(orgId, row, options);
+  return settleSale(orgId, row, options);
 }
 
 /**

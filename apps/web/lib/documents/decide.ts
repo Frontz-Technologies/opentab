@@ -155,7 +155,12 @@ function bySourceId(
   if (equal.length === 1) return { kind: "link", target: equal[0], via };
   if (equal.length > 1) return review("several", equal, []);
   const closest = closestHit(hits, id, diffsOf);
-  return review("source_differs", [closest.target], diffsOf(closest));
+  // A cancelled sibling is the reason, whatever else differs.
+  return review(
+    closest.identity.cancelled ? "cancelled" : "source_differs",
+    [closest.target],
+    diffsOf(closest),
+  );
 }
 
 /** Tier 2: the same number from the same supplier. */
@@ -277,12 +282,12 @@ function decideInner(id: DocumentIdentity, input: DecideInput): Decision {
 }
 
 /**
- * Review of one sale document that does not take the record: what differs, or
- * that it is cancelled when nothing differs (a card needs one or the other).
+ * Review of one sale document that does not take the record: that it is
+ * cancelled (the reason whatever else differs), or what differs.
  */
 export function reviewValues(found: Candidate[], id: DocumentIdentity): Review {
   const differences = diffIdentities(found[0].identity, id);
-  const cancelled = differences.length === 0 && !!found[0].identity.cancelled;
+  const cancelled = !!found[0].identity.cancelled;
   return review(
     cancelled ? "cancelled" : "values_differ",
     found.map((c) => c.target),
