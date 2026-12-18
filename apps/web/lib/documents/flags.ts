@@ -18,6 +18,7 @@ import {
 } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
+import { insertOpenFlag } from "./open-flag";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -26,6 +27,7 @@ import {
 } from "./draft-source-record";
 import { allowsAction } from "./card-actions";
 import { linkDocumentToExpense, type Tx } from "./link";
+import { resolveSuggested } from "./suggest";
 import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
@@ -35,6 +37,8 @@ const FLAG_ACTIONS = [
   "keep",
   "dismiss",
   "not_duplicate",
+  "same_document",
+  "different",
 ] as const;
 
 export type FlagAction = (typeof FLAG_ACTIONS)[number];
@@ -330,6 +334,9 @@ export async function resolveFlag(
 
   if (!(await cardAllows(orgId, flag, action))) return { kind: "unsupported" };
 
+  if (action === "same_document" || action === "different") {
+    return resolveSuggested(orgId, flag, action, afterLink);
+  }
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
 
@@ -397,30 +404,28 @@ export async function raiseAmountMismatch(
     )
     .limit(1)
     .for("update");
-  const [inserted] = existing
-    ? []
-    : await tx
-        .insert(documentFlags)
-        .values({
-          orgId,
-          kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-          expenseId: target.expenseId,
-          invoiceId: target.invoiceId ?? null,
-          inboundDocumentId: target.inboundDocumentId,
-          detailJson: {
-            documentAmount: target.documentAmount,
-            canonicalAmount: target.canonicalAmount,
-            documentVat: target.documentVat ?? null,
-            canonicalVat: target.canonicalVat ?? null,
-            ...(target.differences && { differences: target.differences }),
-            reason: target.reason,
-          },
-        })
-        .returning({ id: documentFlags.id });
+  const inserted = existing
+    ? null
+    : await insertOpenFlag(tx, {
+        orgId,
+        kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
+        expenseId: target.expenseId,
+        invoiceId: target.invoiceId ?? null,
+        inboundDocumentId: target.inboundDocumentId,
+        detailJson: {
+          documentAmount: target.documentAmount,
+          canonicalAmount: target.canonicalAmount,
+          documentVat: target.documentVat ?? null,
+          canonicalVat: target.canonicalVat ?? null,
+          ...(target.differences && { differences: target.differences }),
+          reason: target.reason,
+        },
+      });
   const id = (inserted ?? existing).id;
   // The caller's rollback undid the close of the flag the user settled, so the
   // row keeps exactly one open card; a handled flag leaves the named one open.
-  const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
+  const open =
+    inserted !== null || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
   if (target.closeFlagId && id !== target.closeFlagId && open) {
     await closeFlag(
       tx,
@@ -429,7 +434,7 @@ export async function raiseAmountMismatch(
       DOCUMENT_FLAG_STATUS.RESOLVED,
     );
   }
-  return { id, created: Boolean(inserted) };
+  return { id, created: inserted?.created ?? false };
 }
 
 /**

@@ -1318,7 +1318,8 @@
         "possible_duplicate": "Posible duplicado",
         "other_flag": "Requiere revisión",
         "number_conflict": "Número usado dos veces",
-        "cancelled_in_source": "Cancelado en el origen"
+        "cancelled_in_source": "Cancelado en el origen",
+        "suggested_match": "Posiblemente el mismo documento"
       },
       "hint": {
         "expense_missing_receipt": "Adjunta el recibo a este gasto.",
@@ -1332,7 +1333,8 @@
         "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
         "other_flag": "Abre el documento para revisarlo.",
         "number_conflict": "Dos documentos llevan el mismo número.",
-        "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí."
+        "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí.",
+        "suggested_match": "Un gasto nuevo se parece a uno que ya tienes. Quédate con ambos o indica que son el mismo documento."
       },
       "sourceAmount": "Origen: {amount}",
       "vatLine": "IVA: el tuyo {yours}, origen {source}",
@@ -1376,7 +1378,8 @@
         "gross_differs": "El total bruto del documento no es su total neto más el IVA. No se ha registrado nada.",
         "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
         "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
-      }
+      },
+      "suggested": "Posiblemente el mismo que {number} ({day}, {amount})."
     },
     "action": {
       "useSource": "Usar valores de myDATA",
@@ -1397,7 +1400,9 @@
       "editExpense": "Editar",
       "category": "Categoría",
       "chooseCategory": "Elija una categoría",
-      "saveCategory": "Guardar"
+      "saveCategory": "Guardar",
+      "sameDocument": "Mismo documento",
+      "different": "Diferente"
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",
@@ -1410,7 +1415,8 @@
       "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
       "amount_mismatch": "El total o el IVA difieren. Revisa la diferencia en la lista de pendientes.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti.",
-      "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la lista de tareas pendientes."
+      "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la lista de tareas pendientes.",
+      "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Bórralo tú si es el mismo documento o elige «Diferente»."
     },
     "result": {
       "done": "Hecho.",
@@ -1422,7 +1428,8 @@
       "forbidden": "Tu rol no puede modificar documentos.",
       "changed": "Los importes han cambiado. Revísalos de nuevo.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
-      "categorySaved": "Categoría guardada."
+      "categorySaved": "Categoría guardada.",
+      "sameDocument": "Vinculado al gasto anterior. Se eliminó el nuevo."
     },
     "readState": {
       "waiting_ai": "El archivo espera a que la IA lo lea. Aún puedes crear el gasto a mano.",

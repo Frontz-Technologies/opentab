@@ -113,6 +113,20 @@ export async function notDuplicate(flagId: string): Promise<ActionResult> {
   return settleFlag({ flagId }, "not_duplicate");
 }
 
+/** "Same document": the record joins the older expense and the new draft is removed. */
+export async function sameDocument(flagId: string): Promise<ActionResult> {
+  const result = await settleFlag({ flagId }, "same_document");
+  // An expense was deleted, so the totals move.
+  revalidatePath("/reports");
+  revalidatePath("/dashboard");
+  return result;
+}
+
+/** "Different": two documents. Closes the card and keeps both expenses. */
+export async function markDifferent(flagId: string): Promise<ActionResult> {
+  return settleFlag({ flagId }, "different");
+}
+
 /**
  * "Mark as done" for a flag with no other way out: closes it without a
  * decision. An unlinked source record behind it is ignored, not turned into

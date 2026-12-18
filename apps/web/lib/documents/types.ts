@@ -241,6 +241,8 @@ export type FlagDetail = {
 export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
+  /** `suggested_match` only: the older expense the draft may be. */
+  relatedExpenseId: string | null;
   invoiceId: string | null;
   creditNoteId: string | null;
   inboundDocumentId: string | null;

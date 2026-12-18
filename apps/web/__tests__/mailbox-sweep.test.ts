@@ -233,9 +233,10 @@ describe("mailbox sweep", () => {
       const taxId = "EL123456789";
       const first = await settle("first", { counterpartyTaxId: taxId });
       expect(first.outcome.kind).toBe("created");
+      // Same number and amount, no tax ID: a possible duplicate.
       const second = await settle("second", {
-        counterpartyTaxId: taxId,
-        documentNumber: null,
+        counterpartyTaxId: null,
+        documentNumber: "N-first",
       });
       expect(second.outcome.kind).toBe("flagged");
       if (first.outcome.kind !== "created") return;

@@ -165,7 +165,10 @@ describe("flags on a mail file", () => {
   });
 
   it.each([
-    ["dismiss", { amount: "124.00" }],
+    [
+      "dismiss",
+      { amount: "124.00", documentNumber: "TPY12", counterpartyTaxId: null },
+    ],
     ["keep", { amount: "104.00", documentNumber: "TPY12" }],
   ] as const)(
     "%s links the mail file to the expense and attaches it once",
@@ -211,7 +214,11 @@ describe("flags on a mail file", () => {
     const otherOrg = await seedOrg(db(), "fm-other");
     await seedExpense(db(), orgId);
     const foreign = await seedExpense(db(), otherOrg);
-    const { docId, flagId } = await mailFlag(orgId, { amount: "124.00" });
+    const { docId, flagId } = await mailFlag(orgId, {
+      amount: "124.00",
+      documentNumber: "TPY12",
+      counterpartyTaxId: null,
+    });
     await db()
       .update(documentFlags)
       .set({ expenseId: foreign.id })
@@ -236,10 +243,10 @@ describe("flags on a mail file", () => {
 
   it("links a tax office record's duplicate flag like a mail file", async () => {
     const orgId = await seedOrg(db(), "fm-tax-dup");
-    await seedExpense(db(), orgId, { supplierInvoiceNumber: "" });
+    await seedExpense(db(), orgId);
     const out = await ingestSourceRecord(
       orgId,
-      sourceRecord({ documentNumber: undefined }),
+      sourceRecord({ counterpartyTaxId: undefined }),
     );
     if (out.kind !== "flagged") throw new Error("expected a flag");
     await resolveFlag(orgId, out.flagIds[0], "dismiss");

@@ -338,7 +338,7 @@ describe("settlePurchase", () => {
     );
   });
 
-  it("S-8 a transmitted purchase without a number is held against a nearby expense", async () => {
+  it("S-8 a purchase without a number is booked, with a suggestion card naming a nearby expense", async () => {
     const org = await newOrg();
     const e1 = await seedExpense(db(), org, {
       supplierInvoiceNumber: "X-9",
@@ -350,16 +350,16 @@ describe("settlePurchase", () => {
       documentNumberNormalized: "",
       sourceUid: uid(),
     });
-    expect((await settle(org, held)).kind).toBe("flagged");
+    expect((await settle(org, held)).kind).toBe("created");
     const [flag] = await db()
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
-      kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      expenseId: e1.id,
+      kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+      relatedExpenseId: e1.id,
     });
-    expect((await counts(org)).expenses).toBe(1);
+    expect((await counts(org)).expenses).toBe(2);
 
     const other = await newOrg();
     await seedExpense(db(), other, {
@@ -373,6 +373,7 @@ describe("settlePurchase", () => {
     });
     expect((await settle(other, received)).kind).toBe("created");
     expect((await counts(other)).expenses).toBe(2);
+    expect((await counts(other)).flags).toEqual(["suggested_match"]);
 
     const third = await newOrg();
     await seedExpense(db(), third, {
@@ -391,7 +392,7 @@ describe("settlePurchase", () => {
       prepare: preparing(third, "-50.00", "0.00"),
     });
     expect(out.kind).toBe("created");
-    expect((await counts(third)).flags).toEqual([]);
+    expect((await counts(third)).flags).toEqual(["suggested_match"]);
   });
 
   it("S-9 a credit note links to its negative expense: the sign is no difference", async () => {
@@ -528,7 +529,7 @@ describe("settlePurchase", () => {
     expect((await counts(third)).expenses).toBe(0);
   });
 
-  it("S-16 ignoreIfUnmatched ignores what would be drafted, links the rest, holds a suggestion", async () => {
+  it("S-16 ignoreIfUnmatched ignores what would be drafted, links the rest, books a suggestion", async () => {
     const ignore = { ignoreIfUnmatched: "cancelled_in_source" };
     const org = await newOrg();
     const a = await storedRow(db(), org, { sourceUid: uid() });
@@ -560,12 +561,9 @@ describe("settlePurchase", () => {
       documentNumberNormalized: "",
       sourceUid: uid(),
     });
-    expect((await settle(o4, d, ignore)).kind).toBe("flagged");
-    const [held] = await db()
-      .select()
-      .from(documentFlags)
-      .where(eq(documentFlags.orgId, o4));
-    expect(held.detailJson).toMatchObject({ reason: "number_missing" });
+    // A cancelled record that would be drafted is ignored, suggestion or not.
+    expect((await settle(o4, d, ignore)).kind).toBe("ignored");
+    expect((await counts(o4)).flags).toEqual([]);
   });
 
   it("S-16b a draft that would book other VAT than the record states is refused with its own reason", async () => {

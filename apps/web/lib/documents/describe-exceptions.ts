@@ -80,6 +80,8 @@ export type ExceptionView = ExceptionRow & {
   reason: MismatchReason;
   /** The buttons this card shows, from the one table in `card-actions.ts`; none when the table refuses the card. */
   buttons: CardButton[];
+  /** `suggested_match`: the older expense the draft may be, as labels; null when it is not in the org. */
+  related: RelatedLabel | null;
   /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
   candidates: CandidateLabel[];
   /** Documents that fit but were not kept on the flag (it stores a few); they are only counted. */
@@ -90,6 +92,12 @@ export type ExceptionView = ExceptionRow & {
    */
   sourceChange: SourceChange | null;
 };
+
+/** The older expense a `suggested_match` card names: labels only, no ids. */
+export type RelatedLabel = Pick<
+  CandidateLabel,
+  "number" | "day" | "amount" | "currency"
+>;
 
 /** One document a `several` card lists: labels only, no ids. */
 export type CandidateLabel = {
@@ -203,6 +211,7 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   // they are documents of this organisation.
   const expenseIds = unique([
     ...rows.map((r) => r.expenseId),
+    ...rows.map((r) => r.relatedExpenseId),
     ...docRows.map((d) => d.matchedExpenseId),
     ...candidateIds("expense"),
   ]);
@@ -478,6 +487,24 @@ function labelCandidates(
   });
 }
 
+/** The older expense of a `suggested_match` card, when it is one of this organisation's. */
+function relatedLabel(
+  row: ExceptionRow,
+  byExpense: Map<string, Described>,
+): RelatedLabel | null {
+  const found = row.relatedExpenseId
+    ? byExpense.get(row.relatedExpenseId)
+    : undefined;
+  return found
+    ? {
+        number: found.number ?? null,
+        day: found.day ?? null,
+        amount: found.amount ?? null,
+        currency: found.currency ?? null,
+      }
+    : null;
+}
+
 /** Documents that fit a `several` card but were not kept on its flag. */
 function candidatesCutOf(row: ExceptionRow): number {
   const detail = row.flagDetail;
@@ -521,8 +548,11 @@ function withDetails(
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
   const target = targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId);
   const sourceChange = ctx.sourceChange(row);
+  const related = relatedLabel(row, byExpense);
   return {
     ...row,
+    // The older expense's id goes no further than the card when it is not this organisation's.
+    relatedExpenseId: related ? row.relatedExpenseId : null,
     number: null,
     counterparty: null,
     amount: null,
@@ -545,6 +575,7 @@ function withDetails(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
     ),
+    related,
     candidates: labelCandidates(row, byId),
     candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   countryIntegrationSubmissions,
+  documentFlags,
   expenses,
   inboundDocuments,
   invoices,
@@ -211,7 +212,7 @@ describe("stored rows against the books", () => {
     });
   });
 
-  it("reviews within 7 days when a number is missing", async () => {
+  it("suggests the expense within 7 days when a number is missing", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "333333333",
@@ -222,10 +223,9 @@ describe("stored rows against the books", () => {
       issueDate: "2026-03-17",
     });
 
-    expect(await decisionOf(orgId, doc.id)).toMatchObject({
-      kind: "review",
-      reason: "number_missing",
-      candidates: [{ type: "expense", id: expense.id }],
+    expect(await decisionOf(orgId, doc.id)).toEqual({
+      kind: "new",
+      suggestion: { expenseId: expense.id },
     });
   });
 
@@ -708,7 +708,7 @@ describe("ingestSourceRecord linking", () => {
     expect(all).toHaveLength(1);
   });
 
-  it("raises possible_duplicate without linking", async () => {
+  it("books a new expense and raises a suggestion card without linking to the older one", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "987654321",
@@ -726,12 +726,21 @@ describe("ingestSourceRecord linking", () => {
       documentNumber: "B-9",
     });
 
-    expect(outcome.kind).toBe("flagged");
+    expect(outcome.kind).toBe("created");
     const [doc] = await dbHolder.current
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.matchedExpenseId).toBeNull();
-    expect(expense.id).toBeTruthy();
+    expect(doc.matchedExpenseId).not.toBeNull();
+    expect(doc.matchedExpenseId).not.toBe(expense.id);
+    const [flag] = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, doc.id));
+    expect(flag).toMatchObject({
+      kind: "suggested_match",
+      expenseId: doc.matchedExpenseId,
+      relatedExpenseId: expense.id,
+    });
   });
 });

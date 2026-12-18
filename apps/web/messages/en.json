@@ -1318,7 +1318,8 @@
         "possible_duplicate": "Possible duplicate",
         "other_flag": "Needs review",
         "number_conflict": "Number used twice",
-        "cancelled_in_source": "Cancelled at the source"
+        "cancelled_in_source": "Cancelled at the source",
+        "suggested_match": "Possibly the same document"
       },
       "hint": {
         "expense_missing_receipt": "Attach the receipt to this expense.",
@@ -1332,7 +1333,8 @@
         "possible_duplicate": "A received document looks like an expense you already have.",
         "other_flag": "Open the document to review it.",
         "number_conflict": "Two documents carry the same number.",
-        "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there."
+        "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there.",
+        "suggested_match": "A new expense looks like one you already have. Keep both, or say they are the same document."
       },
       "sourceAmount": "Source: {amount}",
       "vatLine": "VAT: yours {yours}, source {source}",
@@ -1376,7 +1378,8 @@
         "gross_differs": "The record's gross total is not its net total plus VAT. Nothing was booked.",
         "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked.",
         "cancelled": "The matching document is cancelled, so nothing was linked."
-      }
+      },
+      "suggested": "Possibly the same as {number} ({day}, {amount})."
     },
     "action": {
       "useSource": "Use myDATA values",
@@ -1397,7 +1400,9 @@
       "editExpense": "Edit",
       "category": "Category",
       "chooseCategory": "Choose a category",
-      "saveCategory": "Save"
+      "saveCategory": "Save",
+      "sameDocument": "Same document",
+      "different": "Different"
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
@@ -1410,7 +1415,8 @@
       "duplicate_found": "A possible duplicate was found. Review it in the to-do list.",
       "amount_mismatch": "The total or VAT differs. Check the difference in the to-do list.",
       "reading": "This file is being read. It needs nothing from you yet.",
-      "source_review": "This record does not add up, so no expense is created. Review it in the to-do list."
+      "source_review": "This record does not add up, so no expense is created. Review it in the to-do list.",
+      "draft_edited": "The new expense was edited, so it was not removed. Delete it yourself if it is the same document, or choose Different."
     },
     "result": {
       "done": "Done.",
@@ -1422,7 +1428,8 @@
       "forbidden": "Your role cannot change documents.",
       "changed": "The amounts changed. Check them again.",
       "error": "Something went wrong. Try again.",
-      "categorySaved": "Category saved."
+      "categorySaved": "Category saved.",
+      "sameDocument": "Linked to the earlier expense. The new one was removed."
     },
     "readState": {
       "waiting_ai": "This file is waiting for AI to read it. You can still create the expense by hand.",

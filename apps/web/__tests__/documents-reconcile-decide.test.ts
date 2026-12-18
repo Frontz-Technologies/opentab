@@ -138,32 +138,44 @@ describe("decide", () => {
     });
   });
 
-  it("reviews number_missing when the arriving document has no number", () => {
+  it("SG-1 suggests, not reviews, when the arriving document has no number", () => {
     expect(
       decide(idn({ number: "", issueDate: "2026-03-13" }), {
         booked: [],
         pool: [exp("e1")],
       }),
-    ).toMatchObject({
-      kind: "review",
-      reason: "number_missing",
-      candidates: [{ type: "expense", id: "e1" }],
-    });
+    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
   });
 
-  it("reviews number_missing when the existing expense has no number", () => {
+  it("SG-1 suggests when the existing expense has no number", () => {
     expect(
       decide(idn(), { booked: [], pool: [exp("e1", { number: "" })] }),
-    ).toMatchObject({ kind: "review", reason: "number_missing" });
+    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
   });
 
-  it("reviews number_missing when the expense holds the amount after withholding", () => {
+  it("SG-1 suggests when the expense holds the amount after withholding", () => {
     expect(
       decide(idn({ amountAfterWithholding: "104.00" }), {
         booked: [],
         pool: [exp("e1", { number: "", amount: "104.00" })],
       }),
-    ).toMatchObject({ kind: "review", reason: "number_missing" });
+    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+  });
+
+  it("SG-1 suggests for a supplier known by name only, and not 8 days apart", () => {
+    const named = { partyTaxId: "", number: "" };
+    expect(
+      decide(idn({ ...named, issueDate: "2026-03-13" }), {
+        booked: [],
+        pool: [exp("e1", { ...named, issueDate: "2026-03-10" })],
+      }),
+    ).toEqual({ kind: "new", suggestion: { expenseId: "e1" } });
+    expect(
+      decide(idn({ number: "", issueDate: "2026-03-18" }), {
+        booked: [],
+        pool: [exp("e1")],
+      }),
+    ).toEqual({ kind: "new" });
   });
 
   it("reviews no_tax_id when the arriving document has no tax id", () => {

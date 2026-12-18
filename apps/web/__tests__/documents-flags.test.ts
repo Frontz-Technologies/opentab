@@ -357,14 +357,14 @@ describe("document flags", () => {
 
   it("use_source is unsupported on a possible_duplicate flag and changes nothing", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
-      supplierInvoiceNumber: null,
+      supplierInvoiceNumber: "D-1",
       contactVatNumber: "314159265",
     });
     const outcome = await ingestSourceRecord(
       orgId,
       sourceRecord({
         externalRef: "DUP-USE",
-        counterpartyTaxId: "314159265",
+        counterpartyTaxId: undefined,
         documentNumber: "D-1",
         amount: "124.00",
       }),

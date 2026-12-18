@@ -242,7 +242,8 @@ function byNearMiss(ctx: Ctx, pool: Candidate[]): Decision | null {
             close(ctx, c, DUPLICATE_DAYS),
         );
   if (noTaxId.length > 0) return reviewOf("no_tax_id", noTaxId, id);
-  return numberMissing(ctx, pool);
+  // A number missing on one side is a suggestion (`suggestionFor`), not a review.
+  return null;
 }
 
 /** The tax ID, amount and currency agree within a week and one side has no number. */

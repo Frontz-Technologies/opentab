@@ -8,6 +8,7 @@ export type KnownFlagKind =
   | "amount_mismatch"
   | "source_review"
   | "possible_duplicate"
+  | "suggested_match"
   | "number_conflict"
   | "cancelled_in_source";
 
@@ -22,15 +23,16 @@ const GROUP_ORDER: Record<GroupKey, number> = {
   amount_mismatch: 0,
   source_review: 1,
   possible_duplicate: 2,
-  number_conflict: 3,
-  cancelled_in_source: 4,
-  other_flag: 5,
-  unprocessed_source_record: 6,
-  expense_missing_vat: 7,
-  expense_missing_category: 8,
-  expense_missing_receipt: 9,
-  received_missing_pdf: 10,
-  issued_missing_pdf: 11,
+  suggested_match: 3,
+  number_conflict: 4,
+  cancelled_in_source: 5,
+  other_flag: 6,
+  unprocessed_source_record: 7,
+  expense_missing_vat: 8,
+  expense_missing_category: 9,
+  expense_missing_receipt: 10,
+  received_missing_pdf: 11,
+  issued_missing_pdf: 12,
 };
 
 const isGroupKey = (key: string): key is GroupKey =>

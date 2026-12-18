@@ -31,6 +31,8 @@ const fmt = { numberFormat: undefined, day: (d: string | null) => d };
 const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   kind: "open_flag",
   expenseId: null,
+  relatedExpenseId: null,
+  related: null,
   invoiceId: null,
   creditNoteId: null,
   inboundDocumentId: "d1",

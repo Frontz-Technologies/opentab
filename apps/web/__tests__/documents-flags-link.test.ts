@@ -107,12 +107,11 @@ describe("keep mine and it is a duplicate attach the record", () => {
   async function duplicate(slug: string) {
     n++;
     const orgId = await seedOrg(db(), `${slug}-${n}`);
-    const expense = await seedExpense(db(), orgId, {
-      supplierInvoiceNumber: "",
-    });
+    const expense = await seedExpense(db(), orgId);
+    // No tax ID on the record: a possible duplicate of the expense with its number.
     const out = await ingestSourceRecord(
       orgId,
-      sourceRecord({ externalRef: `LD${n}`, documentNumber: undefined }),
+      sourceRecord({ externalRef: `LD${n}`, counterpartyTaxId: undefined }),
     );
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()

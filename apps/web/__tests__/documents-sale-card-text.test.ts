@@ -297,9 +297,12 @@ describe("a cancelled card with no target of its own", () => {
 });
 
 describe("every flag kind, reason and target has a card text", () => {
-  // A confirmed zero VAT is a record of a decision, not a card.
+  // A confirmed zero VAT is a record of a decision, not a card; a suggestion
+  // has its own text and test (documents-suggest-card.test.ts).
   const FLAG_KINDS = Object.values(DOCUMENT_FLAG_KIND).filter(
-    (k) => k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+    (k) =>
+      k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED &&
+      k !== DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
   );
   const targets = ["none", "invoice", "expense", "credit_note"] as const;
   const withDiffs = [false, true];

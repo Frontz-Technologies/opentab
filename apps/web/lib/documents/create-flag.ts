@@ -8,6 +8,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { raiseAmountMismatch } from "./flags";
+import { insertOpenFlag } from "./open-flag";
 import type { MatchTarget } from "./match";
 import type { Difference, ReviewReason, Target } from "./reconcile-types";
 
@@ -94,27 +95,24 @@ export async function createFlag(
     );
     return raised.id;
   }
-  const [flag] = await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind,
-      ...targetColumns(target),
-      inboundDocumentId: doc.id,
-      detailJson: {
-        documentAmount: doc.amount,
-        canonicalAmount: canonical?.total ?? null,
-        documentVat: doc.bookedVat ?? null,
-        canonicalVat: canonical?.taxAmount ?? null,
-        ...(doc.differences && { differences: doc.differences }),
-        ...(doc.reason && { reason: doc.reason }),
-        ...(doc.candidates?.length && {
-          candidateCount: doc.candidates.length,
-          candidates: doc.candidates.slice(0, MAX_CANDIDATES),
-        }),
-      },
-    })
-    .returning({ id: documentFlags.id });
+  const flag = await insertOpenFlag(db, {
+    orgId,
+    kind,
+    ...targetColumns(target),
+    inboundDocumentId: doc.id,
+    detailJson: {
+      documentAmount: doc.amount,
+      canonicalAmount: canonical?.total ?? null,
+      documentVat: doc.bookedVat ?? null,
+      canonicalVat: canonical?.taxAmount ?? null,
+      ...(doc.differences && { differences: doc.differences }),
+      ...(doc.reason && { reason: doc.reason }),
+      ...(doc.candidates?.length && {
+        candidateCount: doc.candidates.length,
+        candidates: doc.candidates.slice(0, MAX_CANDIDATES),
+      }),
+    },
+  });
   return flag.id;
 }
 

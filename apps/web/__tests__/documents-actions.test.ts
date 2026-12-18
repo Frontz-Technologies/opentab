@@ -62,9 +62,11 @@ import {
   createExpenseFromRecord,
   ignoreRecord,
   keepMine,
+  markDifferent,
   markFlagDone,
   markNoVat,
   notDuplicate,
+  sameDocument,
 } from "@/app/(app)/documents/actions";
 
 /** What the dialog shows for seedMismatch: expense 124 / VAT 24, record 130 / VAT 30. */
@@ -138,6 +140,26 @@ describe("documents page actions", () => {
     await expect(applySourceValues("not-a-uuid", {} as never)).rejects.toThrow(
       "Unauthorized",
     );
+  });
+
+  it("SG-15 an accountant cannot settle a suggestion card, and a bad id is invalid", async () => {
+    const { flag } = await seedMismatch();
+    asRole("accountant");
+    expect(await sameDocument(flag.id)).toEqual({
+      success: false,
+      error: "forbidden",
+    });
+    expect(await markDifferent(flag.id)).toEqual({
+      success: false,
+      error: "forbidden",
+    });
+    asRole("owner");
+    expect(await sameDocument("not-a-uuid")).toMatchObject({
+      error: "invalid",
+    });
+    expect(await markDifferent(NIL_UUID)).toMatchObject({
+      error: "not_found",
+    });
   });
 
   it("rejects the accountant role without changing anything", async () => {

@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { documentFlags, DOCUMENT_FLAG_KIND } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { insertOpenFlag } from "./open-flag";
 
 /**
  * Raises the flag of a source record that needs a person (its stored
@@ -26,20 +27,17 @@ export async function raiseSourceReview(
     )
     .limit(1);
   if (existing) return existing.id;
-  const [flag] = await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
-      expenseId: candidateExpenseId,
-      inboundDocumentId: doc.id,
-      detailJson: {
-        documentAmount: doc.amount,
-        canonicalAmount: null,
-        documentVat: null,
-        canonicalVat: null,
-      },
-    })
-    .returning({ id: documentFlags.id });
+  const flag = await insertOpenFlag(db, {
+    orgId,
+    kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
+    expenseId: candidateExpenseId,
+    inboundDocumentId: doc.id,
+    detailJson: {
+      documentAmount: doc.amount,
+      canonicalAmount: null,
+      documentVat: null,
+      canonicalVat: null,
+    },
+  });
   return flag.id;
 }

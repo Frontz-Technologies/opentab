@@ -44,6 +44,7 @@ function row(
   return {
     kind,
     expenseId: null,
+    relatedExpenseId: null,
     invoiceId: null,
     creditNoteId: null,
     inboundDocumentId: null,
@@ -235,6 +236,7 @@ async function sourceExceptions(
     .select({
       id: documentFlags.id,
       expenseId: documentFlags.expenseId,
+      relatedExpenseId: documentFlags.relatedExpenseId,
       invoiceId: documentFlags.invoiceId,
       creditNoteId: documentFlags.creditNoteId,
       inboundDocumentId: documentFlags.inboundDocumentId,
@@ -262,6 +264,7 @@ async function sourceExceptions(
       row("open_flag", {
         flagId: f.id,
         expenseId: f.expenseId,
+        relatedExpenseId: f.relatedExpenseId,
         invoiceId: f.invoiceId,
         creditNoteId: f.creditNoteId,
         inboundDocumentId: f.inboundDocumentId,

@@ -228,7 +228,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(row!.matchedExpenseId).toBe(existing.id);
   });
 
-  it("flags a typed-in expense of the amount paid (104.00) as a possible duplicate: no second expense", async () => {
+  it("books beside a typed-in expense of the amount paid (104.00), with a suggestion card", async () => {
     await seedExpense(db(), orgId, {
       total: "104.00",
       contactVatNumber: "123456789",
@@ -243,10 +243,8 @@ describe("received expense total with fees, stamp duty and withholding", () => {
       ]),
     );
     await sync();
-    expect(await expenseRows()).toHaveLength(1);
-    expect((await flagRows()).map((f) => f.kind)).toEqual([
-      "possible_duplicate",
-    ]);
+    expect(await expenseRows()).toHaveLength(2);
+    expect((await flagRows()).map((f) => f.kind)).toEqual(["suggested_match"]);
   });
 
   it("fees and withholding together", async () => {

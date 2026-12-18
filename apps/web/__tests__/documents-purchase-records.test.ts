@@ -214,7 +214,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
   });
 
-  it("flags a mailbox USD expense of the same supplier within a week", async () => {
+  it("books beside a mailbox USD expense of the same supplier within a week, with a suggestion card", async () => {
     const org = await seedOrg(dbHolder.current, "pur-usd");
     await seedExpense(dbHolder.current, org, {
       contactName: "Fictional Supplies Ltd",
@@ -227,14 +227,13 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     const row = await seedTransmitted(org, "14.2");
 
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
-      kind: "unsupported",
-      reason: "duplicate_found",
-    });
-    expect(await expensesOf(org)).toHaveLength(1);
+    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
+      "created",
+    );
+    expect(await expensesOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
-    expect((await flagsOf(org))[0].detailJson).toMatchObject({
-      reason: "number_missing",
+    expect((await flagsOf(org))[0]).toMatchObject({
+      kind: "suggested_match",
     });
   });
 
@@ -354,7 +353,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
   });
 
-  it("still flags when more than 500 other expenses are closer in date", async () => {
+  it("still suggests when more than 500 other expenses are closer in date", async () => {
     const org = await seedOrg(dbHolder.current, "pur-many");
     await seedExpense(dbHolder.current, org, {
       contactName: "Fictional Supplies Ltd",
@@ -375,10 +374,12 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     );
     const row = await seedTransmitted(org, "14.2");
 
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
-      kind: "unsupported",
-      reason: "duplicate_found",
-    });
+    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
+      "created",
+    );
+    expect((await flagsOf(org)).map((f) => f.kind)).toEqual([
+      "suggested_match",
+    ]);
   });
 
   it.each([
@@ -399,7 +400,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     );
   });
 
-  it("flags a same-supplier expense whose name differs only by dots", async () => {
+  it("suggests a same-supplier expense whose name differs only by dots", async () => {
     const org = await seedOrg(dbHolder.current, "pur-dots");
     await seedExpense(dbHolder.current, org, {
       contactName: "Fictional Supplies S.A.",
@@ -409,14 +410,15 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const row = await seedTransmitted(org, "14.2", {
       name: "FICTIONAL SUPPLIES SA",
     });
+    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
+      "created",
+    );
+    expect((await flagsOf(org)).map((f) => f.kind)).toEqual([
+      "suggested_match",
+    ]);
+    // The record is booked: a second click finds nothing to do.
     expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
-      kind: "unsupported",
-      reason: "duplicate_found",
-    });
-    // The second click finds the open flag: the old message.
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
-      kind: "unsupported",
-      reason: "flagged",
+      kind: "not_found",
     });
   });
 
