@@ -119,6 +119,14 @@ describe("the card of a sale credit note review", () => {
     expect(await cardText()).toContain("todo.diff.currency");
   });
 
+  it("shows your amount in your currency when the currency differs too", async () => {
+    await fifty({ total: "60.00", currencyCode: "USD" });
+    await settle(await credit());
+    const text = await cardText();
+    expect(text).toMatch(/\$\s?60[.,]00/);
+    expect(text).toMatch(/€\s?50[.,]00|50[.,]00\s?€/);
+  });
+
   it("says that several documents fit", async () => {
     await fifty({ total: "60.00" });
     await fifty({ total: "70.00", creditNoteNumber: "A-0040" });

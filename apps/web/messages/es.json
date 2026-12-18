@@ -1342,12 +1342,12 @@
       "heading": "{kind} ({count})",
       "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto.",
       "diff": {
-        "amount": "Importe: el suyo {yours}, origen {source}",
-        "vat": "IVA: el suyo {yours}, origen {source}",
-        "currency": "Moneda: la suya {yours}, origen {source}",
-        "date": "Fecha: la suya {yours}, origen {source}",
-        "number": "Número: el suyo {yours}, origen {source}",
-        "party": "Cliente: el suyo {yours}, origen {source}"
+        "amount": "Importe: el tuyo {yours}, origen {source}",
+        "vat": "IVA: el tuyo {yours}, origen {source}",
+        "currency": "Moneda: la tuya {yours}, origen {source}",
+        "date": "Fecha: la tuya {yours}, origen {source}",
+        "number": "Número: el tuyo {yours}, origen {source}",
+        "party": "Cliente: el tuyo {yours}, origen {source}"
       },
       "review": {
         "supplier_vat_charged": "El proveedor cobró IVA y ninguna línea muestra tu propio cálculo. No se ha registrado nada.",

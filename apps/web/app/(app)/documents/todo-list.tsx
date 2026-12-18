@@ -32,15 +32,19 @@ export function showsMismatchLine(groupKey: string): boolean {
 function differenceLine(
   t: Translate,
   d: Difference,
+  all: Difference[],
   currency: string | null,
   numberFormat: FormatMoneyOptions["numberFormat"],
 ): string {
   const money = d.field === "amount" || d.field === "vat";
-  const value = (v: string | null) =>
-    v === null ? "-" : money ? formatAmount(v, currency, numberFormat) : v;
+  // Yours is in your currency, which is named when the currency differs.
+  const yourCurrency =
+    all.find((x) => x.field === "currency")?.ours ?? currency;
+  const value = (v: string | null, own: string | null) =>
+    v === null ? "-" : money ? formatAmount(v, own, numberFormat) : v;
   return t(`todo.diff.${d.field}`, {
-    yours: value(d.ours),
-    source: value(d.theirs),
+    yours: value(d.ours, yourCurrency),
+    source: value(d.theirs, currency),
   });
 }
 
@@ -110,7 +114,9 @@ export function mismatchLine(
       return t("todo.review.cancelled");
     case "differences":
       return (flag.differences ?? [])
-        .map((d) => differenceLine(t, d, row.documentCurrency, numberFormat))
+        .map((d, _i, all) =>
+          differenceLine(t, d, all, row.documentCurrency, numberFormat),
+        )
         .join(" · ");
     case "several":
       return t("todo.review.several");
