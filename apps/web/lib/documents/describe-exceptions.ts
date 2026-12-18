@@ -83,6 +83,8 @@ export type ExceptionView = ExceptionRow & {
   buttons: CardButton[];
   /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
   candidates: CandidateLabel[];
+  /** Documents that fit but were not kept on the flag (it stores a few); they are only counted. */
+  candidatesCut: number;
   /**
    * What "Use myDATA values" would change, as the record's amounts will be
    * written; null when the button is not offered (see `prepareSourceOverwrite`).
@@ -317,10 +319,7 @@ export async function describeExceptions(
         number: d.documentNumber,
         counterparty: d.counterpartyName,
         amount: signedAmount(d.kind, d.amount),
-        // A myDATA record states no currency when it is in euro.
-        currency:
-          d.currency ??
-          (d.source === INBOUND_DOCUMENT_SOURCE.MAILBOX ? null : "EUR"),
+        currency: d.currency,
         fileName: d.fileName,
         recordKind: d.kind,
         draftBlockedBy: d.reviewReason
@@ -482,6 +481,15 @@ function labelCandidates(
   });
 }
 
+/** Documents that fit a `several` card but were not kept on its flag. */
+function candidatesCutOf(row: ExceptionRow): number {
+  const detail = row.flagDetail;
+  return Math.max(
+    0,
+    (detail?.candidateCount ?? 0) - (detail?.candidates?.length ?? 0),
+  );
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -541,6 +549,7 @@ function withDetails(
       doc?.recordKind,
     ),
     candidates: labelCandidates(row, byId),
+    candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange,
   };

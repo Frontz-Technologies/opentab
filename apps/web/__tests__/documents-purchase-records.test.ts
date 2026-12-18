@@ -233,6 +233,9 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     expect(await expensesOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(1);
+    expect((await flagsOf(org))[0].detailJson).toMatchObject({
+      reason: "number_missing",
+    });
   });
 
   it("books a second bill of the same VAT number with another number and total, with no flag", async () => {

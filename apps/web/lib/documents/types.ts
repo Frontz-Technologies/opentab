@@ -229,6 +229,8 @@ export type FlagDetail = {
   /** Why the card was raised (a decision reason, or the write that raised it). */
   reason?: string;
   /** `several`: the documents that fit, each with what differs on it. */
+  /** How many documents fit; the list above keeps only the first ones. */
+  candidateCount?: number;
   candidates?: {
     type: "expense" | "invoice" | "credit_note";
     id: string;
