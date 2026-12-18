@@ -224,6 +224,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await flag("amount_mismatch", mismatch, mismatchDoc, {
       documentAmount: "130.00",
       canonicalAmount: "100.00",
+      reason: "values_differ",
     });
 
     const vatMismatch = await expense(
@@ -240,6 +241,7 @@ export async function seedDocuments(email: string): Promise<void> {
       canonicalAmount: "124.00",
       documentVat: "24.00",
       canonicalVat: "0.00",
+      reason: "values_differ",
     });
 
     const duplicate = await expense("3", SEEDED.duplicate, "55.00", "24.00");
@@ -249,6 +251,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await flag("possible_duplicate", duplicate, duplicateDoc, {
       documentAmount: "55.00",
       canonicalAmount: "55.00",
+      reason: "number_missing",
     });
 
     const cancelled = await expense("5", SEEDED.cancelled, "40.00", "24.00");
@@ -420,6 +423,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await flag("amount_mismatch", recon, reconDoc, {
       documentAmount: "100.00",
       canonicalAmount: "124.00",
+      reason: "values_differ",
     });
     const ded = await expense("11", SEEDED.deductions, "130.00", "0.00");
     const dedDoc = await source(`${SEEDED.deductions}-SRC`, {
@@ -443,6 +447,7 @@ export async function seedDocuments(email: string): Promise<void> {
     await flag("amount_mismatch", ded, dedDoc, {
       documentAmount: "119.00",
       canonicalAmount: "130.00",
+      reason: "values_differ",
     });
     const severalA = await expense("12", SEEDED.several, "100.00", "24.00");
     const severalB = await expense("13", SEEDED.several, "110.00", "24.00");
