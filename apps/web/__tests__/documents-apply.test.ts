@@ -340,6 +340,30 @@ describe("applyReconciled", () => {
     expect(rows.find((r) => r.id === kept.id)?.description).toBe("Keep");
   });
 
+  it("a link that fills empty fields marks the expense as updated, and only then", async () => {
+    const org = await newOrg();
+    const empty = await seedExpense(db(), org, { description: null });
+    const kept = await seedExpense(db(), org, { description: "Keep" });
+    const link = (id: string) => ({
+      kind: "link" as const,
+      target: { type: "expense" as const, id },
+    });
+    await apply(org, await makeDoc(org), {
+      resolve: link(empty.id),
+      fill: { description: "Hello" },
+    });
+    await apply(org, await makeDoc(org), {
+      resolve: link(kept.id),
+      fill: { description: "New" },
+    });
+    const rows = await expenseRows(org);
+    const after = (id: string) => rows.find((r) => r.id === id)!.updatedAt;
+    expect(after(empty.id).getTime()).toBeGreaterThan(
+      empty.updatedAt.getTime(),
+    );
+    expect(after(kept.id).getTime()).toBe(kept.updatedAt.getTime());
+  });
+
   it("resolve link to a missing expense is changed", async () => {
     const org = await newOrg();
     const res = await apply(org, await makeDoc(org), {

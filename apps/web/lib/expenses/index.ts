@@ -34,6 +34,7 @@ export type {
   ExtractedDocumentType,
 } from "./ai-extraction";
 export { lockExpense } from "./lock-expense";
+export { nextVersion } from "./next-version";
 export type { ExpenseTx } from "./lock-expense";
 export {
   addFileToExpense,

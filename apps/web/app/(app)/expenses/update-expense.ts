@@ -5,7 +5,7 @@ import { expenses, expenseItems, updateExpenseSchema } from "@/lib/entities";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { isSupportedCurrency } from "@/lib/currency";
-import { lockExpense, type ExpenseTx } from "@/lib/expenses";
+import { lockExpense, nextVersion, type ExpenseTx } from "@/lib/expenses";
 import { isAmountEditBlocked } from "@/lib/documents";
 import {
   assertContactInOrg,
@@ -170,9 +170,7 @@ async function writeExpense(
       description: data.description || null,
       notes: data.notes || null,
       // Always moves forward, so the next version differs from this one.
-      updatedAt: new Date(
-        Math.max(Date.now(), previousUpdatedAt.getTime() + 1),
-      ),
+      updatedAt: nextVersion(previousUpdatedAt),
     })
     .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
 

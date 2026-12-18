@@ -24,6 +24,7 @@ import {
   deleteUnusedFiles,
   lockExpense,
   moveFilesToExpense,
+  nextVersion,
 } from "@/lib/expenses";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { closeFlag } from "./close-flag";
@@ -223,9 +224,7 @@ async function moveTypedExpense(
       .set({
         supplierInvoiceNumber: draft.supplierInvoiceNumber,
         // A stale edit form of the older expense must be refused.
-        updatedAt: new Date(
-          Math.max(Date.now(), older.updatedAt.getTime() + 1),
-        ),
+        updatedAt: nextVersion(older.updatedAt),
       })
       .where(and(eq(expenses.id, ids.olderId), eq(expenses.orgId, orgId)));
   }
