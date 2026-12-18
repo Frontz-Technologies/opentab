@@ -332,30 +332,22 @@ async function closeAndFill(
 }
 
 /**
- * Settles one open flag with the action a button of its card runs. Which
- * actions a card allows is decided by `cardButtons`; any other action is
- * `unsupported` and changes nothing, and so is a review flag with no reason.
- * An expense id on the flag that is not in the org counts as no expense.
- * - `use_source` ("Use myDATA values", `amount_mismatch` only) replaces the
- *   expense's lines with the record's and links the source row when it is not
- *   linked yet, with method `manual` (see `overwriteWithSourceLines`). It is
- *   `unsupported` when `prepareSourceOverwrite` refuses, `changed` when the
- *   amounts differ from the ones the dialog showed, and `invalid` without a
- *   user or those amounts.
+ * Settles one open flag with the action a button of its card runs. Any action
+ * `cardButtons` does not allow for the card is `unsupported` and changes
+ * nothing, and so is a review flag with no reason.
+ * - `use_source` ("Use myDATA values", `amount_mismatch`): replaces the
+ *   expense's lines with the record's and links the row with method `manual`
+ *   (see `overwriteWithSourceLines`); `unsupported` when
+ *   `prepareSourceOverwrite` refuses, `changed` when the amounts differ from
+ *   the dialog's, `invalid` without a user or those amounts.
  * - `keep` ("Keep mine") and `dismiss` on a possible duplicate ("It is a
- *   duplicate") link the record to the card's expense and leave its values.
- * - `not_duplicate` ("Not a duplicate", `possible_duplicate` only) books the
- *   stored source record as its own expense and closes the flag in one step,
- *   and is `unsupported` (flag stays open) when the record cannot be booked.
- *   It links instead (`linked`) only to an expense of the same UID or MARK
- *   that already holds the record's UID or MARK, never to the one on the card.
- *   A received credit note is planned by `prepare`, the provider's plan
- *   (negative lines); any other row is checked like every other draft.
- * - `dismiss` ("Mark as done") closes the flag without a decision and sets an
- *   unlinked source row to IGNORED once no other open flag points at it.
- * Reads and writes are scoped to `orgId`. `action` and `flagId` come from a
- * caller and are checked at run time: an unknown action is `unsupported`; an
- * id that is not a UUID is `not_found`.
+ *   duplicate"): link the record to the card's expense, values untouched.
+ * - `not_duplicate` ("Not a duplicate"): books the record as its own expense
+ *   and closes the flag; `unsupported` (flag stays open) when it cannot be
+ *   booked; `linked` when an expense of the same UID or MARK already holds it.
+ * - `dismiss` ("Mark as done"): closes the flag and ignores an unlinked record
+ *   once no other open flag points at it.
+ * Scoped to `orgId`; a flagId that is not a UUID is `not_found`.
  */
 export async function resolveFlag(
   orgId: string,
