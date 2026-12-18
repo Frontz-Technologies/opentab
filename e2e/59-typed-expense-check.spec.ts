@@ -98,7 +98,9 @@ test("a lost answer keeps the form, and Save again opens the saved expense once"
     if (
       lost ||
       request.method() !== "POST" ||
-      !request.headers()["next-action"]
+      !request.headers()["next-action"] ||
+      // Other actions (a tax ID lookup) post to the same URL: lose only the save.
+      !request.postData()?.includes("attemptId")
     ) {
       return route.continue();
     }
