@@ -49,6 +49,10 @@ export {
 } from "./identity";
 export { reconcileDocument } from "./reconcile";
 export { applyReconciled } from "./apply";
+export { applyChecked } from "./apply-checked";
+export type { CheckedResult } from "./apply-checked";
+export { labelTargets } from "./label-targets";
+export type { TargetLabel } from "./label-targets";
 export type {
   ApplyOptions,
   ApplyResult,
@@ -111,7 +115,7 @@ export type {
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
-export { markSourceRecordsDeleted } from "./delete-hook";
+export { markSourceRecordsDeleted, releaseSourceRecords } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";

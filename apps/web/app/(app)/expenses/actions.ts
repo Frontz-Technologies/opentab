@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { z } from "zod";
 import { lookupVat as lookupVatAction } from "../contacts/actions";
 import { detectCountryFromTaxId } from "@/lib/utils";
 
@@ -127,7 +128,7 @@ import {
   ACTIVITY_TYPE,
   ENTITY_TYPE,
   expenses,
-  createExpenseSchema,
+  createExpenseFormSchema,
   expenseAttachmentInputSchema,
   type ExpenseAttachmentInput,
 } from "@/lib/entities";
@@ -136,7 +137,7 @@ import { db } from "@/lib/db";
 import { computeFileHash } from "@/lib/expenses/duplicate-detection";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
-import { createDraftExpense } from "@/lib/expenses/draft-expenses";
+import { prepareDraftExpense } from "@/lib/expenses/draft-expenses";
 import {
   generateTempId,
   storeTempFile,
@@ -159,7 +160,14 @@ import {
   isReceiptExtractionEnabled,
   getAiSettingsSecret,
 } from "@/lib/ai/settings";
-import { markSourceRecordsDeleted } from "@/lib/documents";
+import {
+  applyChecked,
+  markSourceRecordsDeleted,
+  OrgLockTimeoutError,
+  releaseSourceRecords,
+} from "@/lib/documents";
+import { matchView, type MatchView } from "./match-view";
+import { typedDoc } from "./typed-expense";
 import { lockExpense } from "@/lib/expenses";
 import { enqueueInTx } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
@@ -224,20 +232,85 @@ async function readAttachmentInput(
   };
 }
 
-export async function createExpense(formData: FormData) {
-  const session = await getWriterSession();
-  if (!session) return { success: false, error: { _: ["forbidden"] } };
+/** The expense this org saved under the key of a form attempt, if any. */
+async function findSavedExpense(orgId: string, key: string) {
+  const [saved] = await db
+    .select()
+    .from(expenses)
+    .where(
+      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+    );
+  return saved ?? null;
+}
 
-  await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
+type WriterSession = NonNullable<Awaited<ReturnType<typeof getWriterSession>>>;
 
+/**
+ * Checks the typed expense against what the org has and saves it once. `stop`
+ * is the answer to send back instead: a panel to show, or "busy".
+ */
+async function saveChecked(
+  session: WriterSession,
+  data: z.output<typeof createExpenseFormSchema>,
+  key: string,
+): Promise<
+  | {
+      stop: { success: false; error: { _: string[] }; match?: MatchView };
+      expense?: undefined;
+    }
+  | {
+      stop?: undefined;
+      expense: NonNullable<Awaited<ReturnType<typeof findSavedExpense>>>;
+      replayed: boolean;
+    }
+> {
+  const orgId = session.org.id;
+  const prepared = await prepareDraftExpense(orgId, data);
+  let outcome: Awaited<ReturnType<typeof applyChecked>>;
+  try {
+    outcome = await applyChecked(
+      orgId,
+      typedDoc(orgId, prepared, session.org.countryCode),
+      { idempotencyKey: key, separate: data.separate },
+    );
+  } catch (err) {
+    if (!(err instanceof OrgLockTimeoutError)) throw err;
+    return { stop: { success: false, error: { _: ["busy"] } } };
+  }
+  if (outcome.kind === "existing") {
+    const match = await matchView(orgId, session.user.id, outcome.decision);
+    return {
+      stop: { success: false, error: { _: ["alreadyRecorded"] }, match },
+    };
+  }
+  const expense = await findSavedExpense(orgId, key);
+  if (!expense) throw new Error("The saved expense was not found");
+  return { expense, replayed: outcome.replayed };
+}
+
+/** Removes the expense of a refused save; a record linked to it waits again. */
+async function deleteRefusedExpense(orgId: string, expenseId: string) {
+  await db.transaction(async (tx) => {
+    await lockExpense(tx, orgId, expenseId);
+    await releaseSourceRecords(tx, orgId, expenseId);
+    await tx
+      .delete(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
+  });
+}
+
+/** The new expense form fields, parsed (client input). */
+function parseExpenseForm(formData: FormData) {
   let rawItems: unknown;
   try {
     rawItems = JSON.parse((formData.get("items") as string) ?? "[]");
   } catch {
-    return { success: false, error: { items: ["Invalid line items data"] } };
+    return { error: { items: ["Invalid line items data"] } };
   }
 
-  const parsed = createExpenseSchema.safeParse({
+  const parsed = createExpenseFormSchema.safeParse({
+    attemptId: formData.get("attemptId") ?? "",
+    separate: formData.get("separate") === "1",
     contactId: formData.get("contactId") ?? "",
     categoryId: formData.get("categoryId") ?? "",
     expenseDate: formData.get("expenseDate"),
@@ -252,9 +325,25 @@ export async function createExpense(formData: FormData) {
     items: rawItems,
   });
 
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.flatten().fieldErrors };
-  }
+  return parsed.success
+    ? { data: parsed.data }
+    : { error: parsed.error.flatten().fieldErrors };
+}
+
+export async function createExpense(formData: FormData) {
+  const session = await getWriterSession();
+  if (!session) return { success: false, error: { _: ["forbidden"] } };
+
+  await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
+
+  const form = parseExpenseForm(formData);
+  if (!form.data) return { success: false, error: form.error };
+  // A repeat of a saved attempt (a double click, a lost response) is answered
+  // before the file is read: the file was moved by the first call.
+  const key = `form:${form.data.attemptId}`;
+  const saved = await findSavedExpense(session.org.id, key);
+  if (saved)
+    return { success: true as const, expense: saved, replayed: true as const };
 
   const checked = await readAttachmentInput(
     session.org.id,
@@ -263,7 +352,12 @@ export async function createExpense(formData: FormData) {
   if (!checked.ok) return { success: false, error: checked.error };
   const attachment = checked.attachment;
 
-  const { expense } = await createDraftExpense(session.org.id, parsed.data);
+  const outcome = await saveChecked(session, form.data, key);
+  if (outcome.stop) return outcome.stop;
+  const { expense } = outcome;
+  if (outcome.replayed) {
+    return { success: true as const, expense, replayed: true as const };
+  }
 
   let fileNotAttached = false;
   if (attachment) {
@@ -273,11 +367,7 @@ export async function createExpense(formData: FormData) {
       attachment,
     );
     if (attached.kind === "refused") {
-      await db
-        .delete(expenses)
-        .where(
-          and(eq(expenses.id, expense.id), eq(expenses.orgId, session.org.id)),
-        );
+      await deleteRefusedExpense(session.org.id, expense.id);
       return {
         success: false,
         error: { attachment: ["usedElsewhere"] },
@@ -322,8 +412,9 @@ async function attachNewFile(
       fileSize: attachment.fileSize,
       fileHash: attachment.fileHash,
     });
-    if (attached.kind !== "refused") return { kind: "attached" };
+    if (attached.kind === "added") return { kind: "attached" };
     await deleteStoredFile(finalPath).catch(() => {});
+    if (attached.kind === "already") return { kind: "attached" };
     return { kind: "refused", expenseId: attached.expenseId };
   } catch (err) {
     log.error("could not attach the file to a new expense", {

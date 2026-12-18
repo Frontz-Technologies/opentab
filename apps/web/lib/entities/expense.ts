@@ -36,6 +36,13 @@ export const createExpenseSchema = z.object({
     .min(1, "At least one line item is required"),
 });
 
+// The new expense form adds one id per form attempt: a repeated submit of the
+// same attempt is one expense. `separate` is the user's "save it apart" answer.
+export const createExpenseFormSchema = createExpenseSchema.extend({
+  attemptId: z.string().uuid(),
+  separate: z.boolean().default(false),
+});
+
 // The attachment sent back by the form after a receipt upload. Client input:
 // the storage key is checked separately against the caller's org.
 export const expenseAttachmentInputSchema = z.object({

@@ -194,12 +194,26 @@ export async function attachStoredFile(
     fileSize: number;
     fileHash: string;
   },
-): Promise<{ kind: "added" } | { kind: "refused"; expenseId?: string }> {
+): Promise<
+  | { kind: "added" }
+  | { kind: "already" }
+  | { kind: "refused"; expenseId?: string }
+> {
   return db.transaction(async (tx) => {
     if (!(await lockExpense(tx, orgId, expenseId))) {
       return { kind: "refused" as const };
     }
     await claimFileHash(tx, orgId, row.fileHash);
+    const [held] = await tx
+      .select({ id: expenseAttachments.id })
+      .from(expenseAttachments)
+      .where(
+        and(
+          eq(expenseAttachments.expenseId, expenseId),
+          eq(expenseAttachments.fileHash, row.fileHash),
+        ),
+      );
+    if (held) return { kind: "already" as const };
     const used = await usedElsewhere(tx, orgId, expenseId, row.fileHash);
     if (used) return { kind: "refused" as const, ...used };
     await tx

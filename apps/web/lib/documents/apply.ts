@@ -215,7 +215,7 @@ async function insertAndLinkWaiting(
  * key is shared by UID siblings, so a record that is not linked to the found
  * expense is not a retry: reconcile decides (link, or review on another amount).
  */
-async function findReplay(
+export async function findReplay(
   orgId: string,
   key: string,
   identity: DocumentIdentity,

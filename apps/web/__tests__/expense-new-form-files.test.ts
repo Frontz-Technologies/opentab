@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -35,6 +36,11 @@ const { dbHolder, getSessionMock, storage } = vi.hoisted(() => ({
   },
 }));
 
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: serialReentrantLock(),
+}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -155,6 +161,7 @@ describe("the same file checks on the new expense form", () => {
   describe("save", () => {
     const form = (attachment: object) => {
       const fd = new FormData();
+      fd.set("attemptId", crypto.randomUUID());
       fd.set("categoryId", categoryId);
       fd.set("expenseDate", "2026-03-10");
       fd.set("currencyCode", "EUR");
