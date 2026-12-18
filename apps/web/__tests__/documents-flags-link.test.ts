@@ -387,4 +387,28 @@ describe("keep mine and it is a duplicate attach the record", () => {
       kind: "dismissed",
     });
   });
+
+  it("CA-6 a flag with no expense of its own takes the one its record is matched to, on the page and on the server", async () => {
+    n++;
+    const orgId = await seedOrg(db(), `ca6-${n}`);
+    const expense = await seedExpense(db(), orgId);
+    const row = await storedRow(db(), orgId, {
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      matchedExpenseId: expense.id,
+    });
+    const flag = await seedFlag(db(), orgId, {
+      kind: "amount_mismatch",
+      inboundDocumentId: row.id,
+      detailJson: { reason: "values_differ", documentAmount: "150.00" },
+    });
+    const [view] = await describeExceptions(
+      orgId,
+      (await listExceptions(orgId)).filter((r) => r.flagId === flag.id),
+    );
+    expect(view.target.expenseId).toBe(expense.id);
+    expect(view.buttons).toContain("keep_mine");
+    expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
+      kind: "resolved",
+    });
+  });
 });
