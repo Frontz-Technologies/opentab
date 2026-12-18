@@ -210,6 +210,7 @@ export async function prepareReceived(
             canonicalAmount: expense.total,
             documentVat: row.bookedVat,
             canonicalVat: expense.taxAmount,
+            reason: "values_differ",
           });
         }
       : undefined,

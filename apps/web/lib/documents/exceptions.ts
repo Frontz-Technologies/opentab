@@ -55,6 +55,17 @@ function row(
   };
 }
 
+const isCandidate = (
+  c: unknown,
+): c is NonNullable<FlagDetail["candidates"]>[number] => {
+  const { type, id, differences } = (c ?? {}) as Record<string, unknown>;
+  return (
+    (type === "expense" || type === "invoice" || type === "credit_note") &&
+    typeof id === "string" &&
+    Array.isArray(differences)
+  );
+};
+
 function flagDetail(detail: unknown): FlagDetail | null {
   if (!detail || typeof detail !== "object") return null;
   const {
@@ -64,6 +75,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     canonicalVat,
     reason,
     differences,
+    candidates,
   } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   const bookedVat = amount(documentVat);
@@ -79,6 +91,9 @@ function flagDetail(detail: unknown): FlagDetail | null {
     ...(typeof reason === "string" && { reason }),
     ...(Array.isArray(differences) && {
       differences: differences as Difference[],
+    }),
+    ...(Array.isArray(candidates) && {
+      candidates: candidates.filter(isCandidate),
     }),
   };
 }

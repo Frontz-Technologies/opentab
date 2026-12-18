@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "./format-amount";
 import type {
@@ -11,8 +11,19 @@ import type { Difference } from "@/lib/documents/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 import { cardHref } from "./card-href";
+import { formatDay } from "./format-day";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
+
+/** What a card line needs to write numbers and days for the reader. */
+export type CardFormat = {
+  numberFormat: FormatMoneyOptions["numberFormat"];
+  /** A stored ISO day in the reader's locale; null stays null. */
+  day: (iso: string | null) => string | null;
+};
+
+/** The most candidates a `several` card lists; the rest are counted. */
+const SHOWN_CANDIDATES = 5;
 
 /** The groups whose cards print the mismatch line; one rule for both lists. */
 export function showsMismatchLine(groupKey: string): boolean {
@@ -29,14 +40,20 @@ function differenceLine(
   d: Difference,
   all: Difference[],
   currency: string | null,
-  numberFormat: FormatMoneyOptions["numberFormat"],
+  fmt: CardFormat,
 ): string {
   const money = d.field === "amount" || d.field === "vat";
   // Yours is in your currency, which is named when the currency differs.
   const yourCurrency =
     all.find((x) => x.field === "currency")?.ours ?? currency;
   const value = (v: string | null, own: string | null) =>
-    v === null ? "-" : money ? formatAmount(v, own, numberFormat) : v;
+    v === null
+      ? "-"
+      : money
+        ? formatAmount(v, own, fmt.numberFormat)
+        : d.field === "date"
+          ? (fmt.day(v) ?? v)
+          : v;
   return t(`todo.diff.${d.field}`, {
     yours: value(d.ours, yourCurrency),
     source: value(d.theirs, currency),
@@ -123,26 +140,56 @@ export function mismatchLine(
   }
 }
 
+/** One line per document a `several` card lists, then how many more there are. */
+function candidateLines(
+  t: Translate,
+  row: ExceptionView,
+  fmt: CardFormat,
+): string[] {
+  const lines = row.candidates.slice(0, SHOWN_CANDIDATES).map((c) => {
+    const label = t("todo.candidate", {
+      number: c.number ?? "-",
+      date: fmt.day(c.day) ?? "-",
+      amount: c.amount
+        ? formatAmount(c.amount, c.currency, fmt.numberFormat)
+        : "-",
+    });
+    const differences = c.differences
+      .map((d) =>
+        differenceLine(t, d, c.differences, row.documentCurrency, fmt),
+      )
+      .join(" · ");
+    return differences
+      ? t("todo.candidateLine", { label, differences })
+      : label;
+  });
+  const more = row.candidates.length - SHOWN_CANDIDATES;
+  return more > 0
+    ? [...lines, t("todo.candidatesMore", { count: more })]
+    : lines;
+}
+
 /**
- * The one text under a card, for every flag whatever its kind and target: the
- * sentence for the decision's reason, then what differs, then, in the groups
- * that always showed it, the amounts line. Amounts and VAT are left out of
- * the differences when the amounts line already carries them. A cancelled
- * card says what the kind means, with or without a stored detail.
+ * The lines under a card, for every flag whatever its kind and target, one
+ * fact each: the sentence for the decision's reason, what differs, then, in
+ * the groups that always showed it, the amounts line, then one line per
+ * candidate of a `several` card. Amounts and VAT are left out of the
+ * differences when the amounts line already carries them. A cancelled card
+ * says what the kind means, with or without a stored detail.
  */
-export function cardText(
+export function cardLines(
   t: Translate,
   row: ExceptionView,
   flag: Parameters<typeof mismatchLine>[2] | null,
-  numberFormat: FormatMoneyOptions["numberFormat"],
+  fmt: CardFormat,
   groupKey: string,
-): string {
+): string[] {
   if (groupKey === "cancelled_in_source") {
     const { expenseId, invoiceId, creditNoteId } = row.target;
     const hasTarget = expenseId || invoiceId || creditNoteId;
-    return t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget");
+    return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
   }
-  if (!flag) return "";
+  if (!flag) return [];
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason
@@ -157,19 +204,12 @@ export function cardText(
     sentence,
     diffs
       .map((d) =>
-        differenceLine(
-          t,
-          d,
-          flag.differences ?? [],
-          row.documentCurrency,
-          numberFormat,
-        ),
+        differenceLine(t, d, flag.differences ?? [], row.documentCurrency, fmt),
       )
       .join(" · "),
-    amounts ? mismatchLine(t, row, flag, numberFormat) : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    amounts ? mismatchLine(t, row, flag, fmt.numberFormat) : "",
+    ...candidateLines(t, row, fmt),
+  ].filter(Boolean);
 }
 
 /**
@@ -190,6 +230,11 @@ export async function TodoList({
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
+  const format = await getFormatter();
+  const fmt: CardFormat = {
+    numberFormat,
+    day: (iso) => formatDay(iso, format),
+  };
   if (groups.length === 0) {
     return (
       <p className="py-12 text-center text-on-surface/60">{t("empty.todo")}</p>
@@ -251,7 +296,7 @@ export async function TodoList({
                     )}
                     <p className="text-sm text-on-surface/60 [overflow-wrap:anywhere]">
                       {[
-                        row.date,
+                        fmt.day(row.date),
                         row.counterparty,
                         row.amount
                           ? formatAmount(row.amount, row.currency, numberFormat)
@@ -278,11 +323,11 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {cardText(t, row, flag, numberFormat, group.key) ? (
-                      <p className="text-sm">
-                        {cardText(t, row, flag, numberFormat, group.key)}
+                    {cardLines(t, row, flag, fmt, group.key).map((line, i) => (
+                      <p key={`${i}:${line}`} className="text-sm">
+                        {line}
                       </p>
-                    ) : null}
+                    ))}
                   </div>
                   {canEdit ? (
                     <ExceptionActions

@@ -9,7 +9,29 @@ import {
 import { db } from "@/lib/db";
 import { raiseAmountMismatch } from "./flags";
 import type { MatchTarget } from "./match";
-import type { Difference } from "./reconcile-types";
+import type { Difference, Target } from "./reconcile-types";
+
+export type FlagCandidate = {
+  type: "expense" | "invoice" | "credit_note";
+  id: string;
+  differences: Difference[];
+};
+
+/** The documents of a `several` review, each with what differs on it. */
+export function candidatesOf(decision: {
+  each?: { target: Target; differences: Difference[] }[];
+}): FlagCandidate[] {
+  return (decision.each ?? []).flatMap(({ target, differences }) =>
+    target.type === "expense" ||
+    target.type === "invoice" ||
+    target.type === "credit_note"
+      ? [{ type: target.type, id: target.id, differences }]
+      : [],
+  );
+}
+
+/** How many candidates a flag keeps: the card prints a few and counts the rest. */
+export const MAX_CANDIDATES = 50;
 
 /**
  * Raises a flag against a source row. A flag of the same kind for the same
@@ -31,6 +53,8 @@ export async function createFlag(
     differences?: Difference[];
     /** Why the decision was a review; stored in the flag's detail. */
     reason?: string;
+    /** `several` only: what differs on each document that fits, at most `MAX_CANDIDATES`. */
+    candidates?: FlagCandidate[];
   },
   closeFlagId?: string,
 ) {
@@ -64,6 +88,7 @@ export async function createFlag(
         documentVat: doc.bookedVat ?? null,
         canonicalVat: canonical?.taxAmount ?? null,
         differences: doc.differences,
+        reason: doc.reason ?? "values_differ",
         closeFlagId,
       }),
     );
@@ -83,6 +108,9 @@ export async function createFlag(
         canonicalVat: canonical?.taxAmount ?? null,
         ...(doc.differences && { differences: doc.differences }),
         ...(doc.reason && { reason: doc.reason }),
+        ...(doc.candidates?.length && {
+          candidates: doc.candidates.slice(0, MAX_CANDIDATES),
+        }),
       },
     })
     .returning({ id: documentFlags.id });

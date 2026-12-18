@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "../documents/format-amount";
-import { cardText } from "../documents/todo-list";
+import { cardLines, type CardFormat } from "../documents/todo-list";
+import { formatDay } from "../documents/format-day";
 import { cardHref } from "../documents/card-href";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
@@ -30,6 +31,11 @@ export async function InboxList({
 }) {
   const t = await getTranslations("documents");
   const tInbox = await getTranslations("inbox");
+  const format = await getFormatter();
+  const fmt: CardFormat = {
+    numberFormat,
+    day: (iso) => formatDay(iso, format),
+  };
   if (rows.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 py-16 text-center text-on-surface/60">
@@ -81,7 +87,7 @@ export async function InboxList({
               </div>
               <p className="text-sm text-on-surface/60 [overflow-wrap:anywhere]">
                 {[
-                  row.date,
+                  fmt.day(row.date),
                   row.counterparty,
                   row.amount
                     ? formatAmount(row.amount, row.currency, numberFormat)
@@ -108,11 +114,11 @@ export async function InboxList({
                   ) : null}
                 </p>
               ) : null}
-              {cardText(t, row, flag, numberFormat, key) ? (
-                <p className="text-sm">
-                  {cardText(t, row, flag, numberFormat, key)}
+              {cardLines(t, row, flag, fmt, key).map((line, i) => (
+                <p key={`${i}:${line}`} className="text-sm">
+                  {line}
                 </p>
-              ) : null}
+              ))}
             </div>
             {canEdit ? (
               <ExceptionActions

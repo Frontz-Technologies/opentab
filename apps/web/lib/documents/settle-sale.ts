@@ -8,7 +8,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { createFlag } from "./create-flag";
+import { candidatesOf, createFlag } from "./create-flag";
 import { reviewValues, saleAgrees } from "./decide";
 import { identityOfRow } from "./identity";
 import { identityOfSale, type SaleFields } from "./identity-sale";
@@ -61,6 +61,7 @@ async function raiseSaleFlag(
       bookedVat: identity.bookedVat,
       differences: decision.differences,
       reason: decision.reason,
+      candidates: candidatesOf(decision),
     },
   );
   return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };

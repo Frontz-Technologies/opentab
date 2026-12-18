@@ -30,10 +30,12 @@ import { withOrgLock } from "./lock";
 import { prepareSlot, type AfterLink } from "./missing-vat";
 import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
 import { reconcileDocument } from "./reconcile";
+import { candidatesOf, type FlagCandidate } from "./create-flag";
 import type {
   Decision,
   Difference,
   DocumentIdentity,
+  ReviewReason,
   Target,
 } from "./reconcile-types";
 import { raiseSourceReview } from "./source-review";
@@ -60,6 +62,8 @@ export function reviewFlagOf(
   kind: "possible_duplicate" | "amount_mismatch";
   target: ExpenseTarget;
   differences: Difference[];
+  reason: ReviewReason;
+  candidates: FlagCandidate[];
 } | null {
   const target = firstExpense(decision.candidates);
   if (!target) return null;
@@ -72,6 +76,8 @@ export function reviewFlagOf(
         : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
     target,
     differences: decision.differences,
+    reason: decision.reason,
+    candidates: candidatesOf(decision),
   };
 }
 
@@ -200,6 +206,8 @@ async function flagDecision(
     const id = await createFlag(orgId, flag.kind, flag.target, {
       ...docOf(row),
       differences: flag.differences,
+      reason: flag.reason,
+      candidates: flag.candidates,
     });
     return flagged(row, id);
   }
@@ -209,7 +217,7 @@ async function flagDecision(
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       { type: "expense", id: decision.suggestion.expenseId },
-      docOf(row),
+      { ...docOf(row), reason: "number_missing" },
     );
     return flagged(row, id);
   }
@@ -279,6 +287,8 @@ async function flagRefusal(
     const id = await createFlag(orgId, flag.kind, flag.target, {
       ...docOf(row),
       differences: flag.differences,
+      reason: flag.reason,
+      candidates: flag.candidates,
     });
     return flagged(row, id);
   }
@@ -291,6 +301,7 @@ async function flagRefusal(
       canonicalAmount: plan?.prepared.totals.total ?? null,
       documentVat: row.bookedVat,
       canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+      reason: "values_differ",
     }),
   );
   return flagged(row, raised.id);

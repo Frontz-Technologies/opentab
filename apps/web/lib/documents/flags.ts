@@ -322,6 +322,8 @@ export async function raiseAmountMismatch(
     documentVat?: string | null;
     canonicalVat?: string | null;
     differences?: Difference[];
+    /** Why the card was raised (a decision reason, or `values_differ`). */
+    reason: string;
     closeFlagId?: string;
   },
 ): Promise<{ id: string; created: boolean }> {
@@ -353,6 +355,7 @@ export async function raiseAmountMismatch(
             documentVat: target.documentVat ?? null,
             canonicalVat: target.canonicalVat ?? null,
             ...(target.differences && { differences: target.differences }),
+            reason: target.reason,
           },
         })
         .returning({ id: documentFlags.id });

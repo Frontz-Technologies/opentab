@@ -10,6 +10,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
+import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
@@ -76,6 +77,8 @@ export type ExceptionView = ExceptionRow & {
   target: CardTarget;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
+  /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
+  candidates: CandidateLabel[];
   /**
    * What "Use myDATA values" would change, as the record's amounts will be
    * written; null when the button is not offered (see `prepareSourceOverwrite`).
@@ -83,7 +86,20 @@ export type ExceptionView = ExceptionRow & {
   sourceChange: SourceChange | null;
 };
 
-type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>>;
+/** One document a `several` card lists: labels only, no ids. */
+export type CandidateLabel = {
+  number: string | null;
+  /** ISO day. */
+  day: string | null;
+  amount: string | null;
+  currency: string | null;
+  differences: Difference[];
+};
+
+type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>> & {
+  /** ISO issue day of an expense, invoice or credit note. */
+  day?: string | null;
+};
 
 const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
@@ -157,11 +173,21 @@ function sourceChecker(
 
 /** The rows the cards point at, one query per table, each scoped to `orgId`. */
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
-  const ids = (pick: (r: ExceptionRow) => string | null) =>
-    unique(rows.map(pick));
-  const expenseIds = ids((r) => r.expenseId);
-  const invoiceIds = ids((r) => r.invoiceId);
-  const creditNoteIds = ids((r) => r.creditNoteId);
+  const ids = (
+    pick: (r: ExceptionRow) => string | null,
+    type?: "expense" | "invoice" | "credit_note",
+  ) =>
+    unique([
+      ...rows.map(pick),
+      ...rows.flatMap((r) =>
+        (r.flagDetail?.candidates ?? [])
+          .filter((c) => c.type === type)
+          .map((c) => c.id),
+      ),
+    ]);
+  const expenseIds = ids((r) => r.expenseId, "expense");
+  const invoiceIds = ids((r) => r.invoiceId, "invoice");
+  const creditNoteIds = ids((r) => r.creditNoteId, "credit_note");
   const docIds = ids((r) => r.inboundDocumentId);
   return Promise.all([
     expenseIds.length
@@ -229,6 +255,7 @@ export async function describeExceptions(
         counterparty: e.contactName,
         amount: e.total,
         currency: e.currencyCode,
+        day: e.expenseDate,
       },
     ]),
   );
@@ -240,6 +267,7 @@ export async function describeExceptions(
         counterparty: i.contactName,
         amount: i.total,
         currency: i.currencyCode,
+        day: i.issueDate,
       },
     ]),
   );
@@ -251,6 +279,7 @@ export async function describeExceptions(
         counterparty: c.contactName,
         amount: c.total,
         currency: c.currencyCode,
+        day: c.issueDate,
       },
     ]),
   );
@@ -429,6 +458,26 @@ function withDetails(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
     ),
+    candidates: (row.flagDetail?.candidates ?? []).flatMap((c) => {
+      const found = (
+        c.type === "expense"
+          ? byExpense
+          : c.type === "invoice"
+            ? byInvoice
+            : byCreditNote
+      ).get(c.id);
+      return found
+        ? [
+            {
+              number: found.number ?? null,
+              day: found.day ?? null,
+              amount: found.amount ?? null,
+              currency: found.currency ?? null,
+              differences: c.differences,
+            },
+          ]
+        : [];
+    }),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange: ctx.sourceChange(row),
   };

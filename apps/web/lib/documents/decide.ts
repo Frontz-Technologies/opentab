@@ -55,6 +55,23 @@ const review = (
   differences: Difference[],
 ): Review => ({ kind: "review", reason, candidates, differences });
 
+/** Several documents fit: one review that also says what differs on each. */
+const severalOf = (
+  found: Candidate[],
+  differencesOf: (c: Candidate) => Difference[],
+): Review => {
+  const targets = distinctTargets(found);
+  return {
+    ...review("several", targets, []),
+    each: targets.map((target) => ({
+      target,
+      differences: differencesOf(
+        found.find((c) => sameTarget(c.target, target))!,
+      ),
+    })),
+  };
+};
+
 /** The tax ID is stated and the candidate has the same one. */
 const taxEqual = (ctx: Ctx, c: Candidate) =>
   ctx.id.partyTaxId !== "" && c.identity.partyTaxId === ctx.id.partyTaxId;
@@ -153,7 +170,12 @@ function bySourceId(
     valueDifferences(diffIdentities(c.identity, id));
   const equal = distinctTargets(hits.filter((c) => diffsOf(c).length === 0));
   if (equal.length === 1) return { kind: "link", target: equal[0], via };
-  if (equal.length > 1) return review("several", equal, []);
+  if (equal.length > 1) {
+    return severalOf(
+      hits.filter((c) => equal.some((t) => sameTarget(t, c.target))),
+      () => [],
+    );
+  }
   const closest = closestHit(hits, id, diffsOf);
   // A cancelled sibling is the reason, whatever else differs.
   return review(
@@ -189,7 +211,7 @@ function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
     return { kind: "link", target: exact[0].target, via: "number_amount" };
   }
   if (exact.length > 1 || inWindow.length > 1) {
-    return review("several", distinctTargets(inWindow), []);
+    return severalOf(inWindow, (c) => diffIdentities(c.identity, id));
   }
   return reviewOf("values_differ", inWindow, id);
 }
@@ -342,7 +364,9 @@ function bySaleNumber(
   if (exact.length === 1) {
     return { kind: "link", target: exact[0].target, via: "number_amount" };
   }
-  if (same.length > 1) return review("several", distinctTargets(same), []);
+  if (same.length > 1) {
+    return severalOf(same, (c) => diffIdentities(c.identity, id));
+  }
   return reviewValues(same, id);
 }
 

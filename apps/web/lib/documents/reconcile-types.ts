@@ -87,6 +87,8 @@ export type Decision =
       reason: ReviewReason;
       candidates: Target[];
       differences: Difference[];
+      /** `several` only: what differs on each candidate, in the order of `candidates`. */
+      each?: { target: Target; differences: Difference[] }[];
     };
 
 /** An existing document the arriving one is compared with. */

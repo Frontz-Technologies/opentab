@@ -1352,6 +1352,9 @@
         "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
         "needs_person": "El documento coincidente necesita que lo revise una persona, así que no se ha vinculado nada."
       },
+      "candidate": "{number} · {date} · {amount}",
+      "candidateLine": "{label} - {differences}",
+      "candidatesMore": "y {count} más",
       "cancelled": {
         "kept": "La agencia tributaria canceló el registro detrás de este. El tuyo quedó como estaba.",
         "noTarget": "La agencia tributaria canceló este registro. No se contabilizó nada para él."

@@ -54,6 +54,7 @@ vi.mock("@/app/(app)/documents/exception-actions", () => ({
 vi.mock("next-intl/server", () => ({
   getLocale: vi.fn(),
   getTranslations: vi.fn(),
+  getFormatter: vi.fn(),
 }));
 
 import { settleSale } from "@/lib/documents/settle-sale";
@@ -64,7 +65,7 @@ import {
   type ExceptionView,
 } from "@/lib/documents";
 import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
-import { cardText, showsMismatchLine } from "@/app/(app)/documents/todo-list";
+import { cardLines, showsMismatchLine } from "@/app/(app)/documents/todo-list";
 import { cardHref } from "@/app/(app)/documents/card-href";
 
 const db = () => dbHolder.current;
@@ -87,7 +88,7 @@ const t = ((key: string, vars: Record<string, string> = {}) => {
   const text = lookup(en, key);
   if (typeof text !== "string") throw new Error(`missing text ${key}`);
   return text.replace(/\{(\w+)\}/g, (_m, name) => vars[name] ?? `{${name}}`);
-}) as Parameters<typeof cardText>[0];
+}) as Parameters<typeof cardLines>[0];
 const sentence = (reason: string) =>
   lookup(en, `todo.decision.${reason}`) as string;
 
@@ -106,8 +107,10 @@ const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
 const fifty = (over: Partial<typeof creditNotes.$inferInsert> = {}) =>
   seedCreditNote(db(), orgId, { total: "50.00", taxAmount: "9.68", ...over });
 
+const fmt = { numberFormat: undefined, day: (d: string | null) => d };
+/** The lines of the card, one per fact, as the page prints them. */
 const textOf = (view: ExceptionView) =>
-  cardText(t, view, view.flagDetail, undefined, groupKey(view));
+  cardLines(t, view, view.flagDetail, fmt, groupKey(view)).join("\n");
 
 async function views() {
   return describeExceptions(orgId, await listExceptions(orgId));
@@ -159,7 +162,10 @@ describe("the card of a sale credit note review", () => {
     await fifty({ total: "60.00" });
     await fifty({ total: "70.00", creditNoteNumber: "A-0040" });
     await settle(await credit());
-    expect(await cardOfOne()).toBe(sentence("several"));
+    const [first, ...candidates] = (await cardOfOne()).split("\n");
+    expect(first).toBe(sentence("several"));
+    expect(candidates).toHaveLength(2);
+    expect(candidates.join("\n")).toContain("A-0040");
   });
 
   it("F8: a cancelled credit note is cancelled, and the date that differs is shown", async () => {
@@ -381,6 +387,15 @@ describe("every flag kind, reason and target has a card text", () => {
           lookup(messages, `todo.decision.${reason}`),
           reason,
         ).toBeTruthy();
+      }
+      for (const key of [
+        "cancelled.kept",
+        "cancelled.noTarget",
+        "candidate",
+        "candidateLine",
+        "candidatesMore",
+      ]) {
+        expect(lookup(messages, `todo.${key}`), key).toBeTruthy();
       }
       for (const field of [
         "amount",
