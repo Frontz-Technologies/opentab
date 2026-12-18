@@ -133,6 +133,18 @@ const formIdentity = (s: {
     s.items,
   ]);
 
+/** The form without line ids, which a new fill makes afresh: for comparing two fills. */
+const formContent = (s: Parameters<typeof formIdentity>[0]) =>
+  formIdentity({
+    ...s,
+    items: s.items.map(({ name, quantity, unitPrice, taxRate }) => ({
+      name,
+      quantity,
+      unitPrice,
+      taxRate,
+    })) as LineItem[],
+  });
+
 interface ExpenseFormProps {
   contacts: Contact[];
   groups: ExpenseGroup[];
@@ -198,7 +210,12 @@ export function ExpenseForm({
   );
   // The receipt just read matches a document the user has: shown before the
   // form is filled in.
-  const [uploadMatch, setUploadMatch] = useState<MatchView | null>(null);
+  // `form` is the form that was checked: "Use it as a new expense" skips the
+  // next check only for that form.
+  const [uploadMatch, setUploadMatch] = useState<{
+    view: MatchView;
+    form: string;
+  } | null>(null);
   // Why "Add my file to it" was refused, shown in the panel.
   const [addError, setAddError] = useState<string | null>(null);
   // The form for which the user said "use it as a new expense": a Save of it
@@ -440,6 +457,27 @@ export function ExpenseForm({
     return filled;
   }
 
+  /** The differences whose value the receipt gave, not the user. */
+  function receiptFieldsOf(
+    accepted: NonNullable<ReturnType<typeof planAutofill>>,
+  ) {
+    const filled = accepted.previewFields;
+    const lines = accepted.previewLineItems.size > 0;
+    return [
+      filled.has("supplierInvoiceNumber") && "number",
+      filled.has("expenseDate") && "date",
+      filled.has("currencyCode") && "currency",
+      (filled.has("supplierName") ||
+        filled.has("supplierVat") ||
+        filled.has("contactId")) &&
+        "party",
+      lines && "amount",
+      lines && "vat",
+    ].filter((f): f is NonNullable<typeof f> & string => !!f) as (
+      "number" | "date" | "currency" | "party" | "amount" | "vat"
+    )[];
+  }
+
   /**
    * The panel for a document the form would match once the receipt is filled
    * in, or null (also when the check fails: the save checks again). It sends
@@ -456,15 +494,16 @@ export function ExpenseForm({
         expenseDate: next.expenseDate || null,
         currencyCode: next.currencyCode,
         usesInclusiveTax,
+        receiptFields: receiptFieldsOf(accepted),
         items: next.items.map((i) => ({
           name: i.name,
           quantity: i.quantity,
           unitPrice: i.unitPrice,
           taxRate: i.taxRate,
-          taxAmount: i.taxAmount,
         })),
       });
-      return checked.success ? checked.match : null;
+      if (!checked.success || !checked.match) return null;
+      return { view: checked.match, form: formContent(next) };
     } catch {
       return null;
     }
@@ -820,8 +859,13 @@ export function ExpenseForm({
   /** "Use it as a new expense": the form is filled and its Save is not checked again. */
   function handleUseAsNew() {
     if (!extractResult) return;
+    const plan = planAutofill(extractResult);
+    const unchanged =
+      !!plan && formContent(plan.nextState) === uploadMatch?.form;
     setUploadMatch(null);
-    setSeparateFor(fillFromReceipt(extractResult));
+    const filled = fillFromReceipt(extractResult);
+    // A form that changed while the panel was open was not checked.
+    setSeparateFor(unchanged ? filled : null);
   }
 
   /** "Open it" on a receipt just read: the uploaded file is not needed. */
@@ -997,7 +1041,7 @@ export function ExpenseForm({
       {uploadMatch && (
         <ExpenseMatchPanel
           mode="upload"
-          match={uploadMatch}
+          match={uploadMatch.view}
           hasFile={uploadedFile !== null}
           busy={isPending}
           error={addError}

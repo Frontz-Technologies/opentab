@@ -42,8 +42,8 @@ export async function matchView(
   orgId: string,
   userId: string,
   decision: Extract<CheckedResult, { kind: "existing" }>["decision"],
-  /** What was compared with the records: what the user typed, or a receipt just read. */
-  compared: "typed" | "receipt" = "typed",
+  /** Differences whose value is the receipt's; the others are what the user typed. */
+  fromReceipt: readonly string[] = [],
 ): Promise<MatchView> {
   const t = await getTranslations("expenses");
   const format = await getFormatter();
@@ -94,7 +94,7 @@ export async function matchView(
             typed,
             label.currency,
             fmt,
-            compared === "receipt" ? "match.receiptDiff" : "match.diff",
+            fromReceipt.includes(d.field) ? "match.receiptDiff" : "match.diff",
           ),
         ),
       };

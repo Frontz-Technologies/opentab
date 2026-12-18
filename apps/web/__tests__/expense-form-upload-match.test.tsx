@@ -200,9 +200,27 @@ describe("new expense form: the receipt matches a document", () => {
     const { container } = renderForm();
     fireEvent.change(numberField(container), { target: { value: "MINE-1" } });
     await upload(container);
-    expect(checkMock.mock.calls[0][0]).toMatchObject({
-      supplierInvoiceNumber: "MINE-1",
-    });
+    const sentForm = checkMock.mock.calls[0][0];
+    expect(sentForm).toMatchObject({ supplierInvoiceNumber: "MINE-1" });
+    // The number is the user's: the panel must not call it the receipt's.
+    expect(sentForm.receiptFields).not.toContain("number");
+    expect(sentForm.receiptFields).toEqual(
+      expect.arrayContaining(["amount", "vat", "date"]),
+    );
+    // What Save recomputes from the rate, not a figure of the client.
+    expect(sentForm.items[0]).not.toHaveProperty("taxAmount");
+  });
+
+  it("does not skip the check when the form changed while the panel was open", async () => {
+    createMock.mockResolvedValue({ success: true, expense: { id: "n1" } });
+    const { container } = renderForm();
+    await upload(container);
+    fireEvent.change(numberField(container), { target: { value: "NEW-7" } });
+    await click("Use it as a new expense");
+    await act(async () => fireEvent.click(save()));
+    expect(
+      (createMock.mock.calls[0][0] as FormData).get("separate"),
+    ).toBeNull();
   });
 
   it("sends the saved contact the upload matched, so the check judges the form as Save will", async () => {

@@ -69,6 +69,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { checkReceiptMatch, createExpense } from "@/app/(app)/expenses/actions";
+import type { ReceiptForm } from "@/app/(app)/expenses/check-receipt-match";
 
 /** The form after the read, for the document `seedExpense` makes: 100.00 + 24% = 124.00. */
 const form = {
@@ -79,6 +80,15 @@ const form = {
   expenseDate: "2026-03-10",
   currencyCode: "EUR",
   usesInclusiveTax: false,
+  /** Which differences are values the receipt gave, not the user. */
+  receiptFields: [
+    "number",
+    "date",
+    "currency",
+    "party",
+    "amount",
+    "vat",
+  ] as ReceiptForm["receiptFields"],
   items: [
     { name: "Item", quantity: "1", unitPrice: "100.00", taxRate: "24.00" },
   ],
@@ -170,6 +180,20 @@ describe("checkReceiptMatch", () => {
     expect(result.match.items[0].lines).toEqual([
       "Amount: the receipt says €186,00, on record €124,00",
       "VAT: the receipt says €36,00, on record €24,00",
+    ]);
+  });
+
+  it('says "you typed" for a value the user had put in before the upload', async () => {
+    await seedExpense(db(), orgId);
+    const result = await checkReceiptMatch({
+      ...form,
+      receiptFields: ["number"],
+      items: [{ ...form.items[0], unitPrice: "40.00" }],
+    });
+    if (!result.success || !result.match) throw new Error("no panel");
+    expect(result.match.items[0].lines).toEqual([
+      "Amount: you typed €49,60, on record €124,00",
+      "VAT: you typed €9,60, on record €24,00",
     ]);
   });
 

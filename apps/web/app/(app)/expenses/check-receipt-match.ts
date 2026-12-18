@@ -20,6 +20,10 @@ const receiptFormSchema = z.object({
   expenseDate: z.iso.date().nullable().catch(null),
   currencyCode: z.string().regex(/^[A-Za-z]{3}$/),
   usesInclusiveTax: z.boolean(),
+  /** Differences whose value the receipt gave, so the panel can say so. */
+  receiptFields: z
+    .array(z.enum(["number", "date", "currency", "party", "amount", "vat"]))
+    .max(6),
   items: z.array(z.unknown()).max(200),
 });
 
@@ -79,6 +83,6 @@ export async function runCheckReceiptMatch(
   if (!isExisting(decision)) return { success: true, match: null };
   return {
     success: true,
-    match: await matchView(org.id, session.user.id, decision, "receipt"),
+    match: await matchView(org.id, session.user.id, decision, f.receiptFields),
   };
 }
