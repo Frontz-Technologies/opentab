@@ -32,7 +32,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { matchView } from "@/app/(app)/expenses/match-view";
-import type { Difference } from "@/lib/documents/reconcile-types";
+import type { Difference } from "@/lib/documents";
 
 describe("matchView difference lines", () => {
   let teardown: () => Promise<void>;

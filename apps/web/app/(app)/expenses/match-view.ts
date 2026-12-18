@@ -1,6 +1,10 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import { labelTargets, type CheckedResult } from "@/lib/documents";
-import type { Difference, Target } from "@/lib/documents/reconcile-types";
+import {
+  labelTargets,
+  type CheckedResult,
+  type Difference,
+  type Target,
+} from "@/lib/documents";
 import { differenceLine } from "../documents/todo-list";
 import { formatAmount } from "../documents/format-amount";
 import { formatDay } from "../documents/format-day";
