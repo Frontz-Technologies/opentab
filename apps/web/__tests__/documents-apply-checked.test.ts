@@ -232,6 +232,14 @@ describe("applyChecked", () => {
     expect(result.kind).toBe("saved");
   });
 
+  it("saves a document with the same tax ID and no number, near an older one", async () => {
+    const org = await newOrg();
+    await seedExpense(db(), org, { supplierInvoiceNumber: null });
+    const prepared = await typed(org, { number: "" });
+    const result = await check(org, randomUUID(), false, prepared);
+    expect(result.kind).toBe("saved");
+  });
+
   it("does not replay another organisation's attempt", async () => {
     const orgA = await newOrg();
     const orgB = await newOrg();

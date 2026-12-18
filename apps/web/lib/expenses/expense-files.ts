@@ -181,7 +181,8 @@ export async function addFileToExpense(
 /**
  * Attaches a file the new expense form stored earlier to the expense it just
  * saved, with the same org-wide claim as `addFileToExpense`. Refused (nothing
- * inserted) when the bytes are used elsewhere; `expenseId` names the expense
+ * inserted) when the bytes are used elsewhere; `already` when this expense
+ * holds them; `expenseId` names the expense
  * that holds them.
  */
 export async function attachStoredFile(
@@ -194,12 +195,27 @@ export async function attachStoredFile(
     fileSize: number;
     fileHash: string;
   },
-): Promise<{ kind: "added" } | { kind: "refused"; expenseId?: string }> {
+): Promise<
+  | { kind: "added" }
+  | { kind: "already" }
+  | { kind: "refused"; expenseId?: string }
+> {
   return db.transaction(async (tx) => {
     if (!(await lockExpense(tx, orgId, expenseId))) {
       return { kind: "refused" as const };
     }
     await claimFileHash(tx, orgId, row.fileHash);
+    // Already on this expense (a linked record brought it): keep one copy.
+    const [held] = await tx
+      .select({ id: expenseAttachments.id })
+      .from(expenseAttachments)
+      .where(
+        and(
+          eq(expenseAttachments.expenseId, expenseId),
+          eq(expenseAttachments.fileHash, row.fileHash),
+        ),
+      );
+    if (held) return { kind: "already" as const };
     const used = await usedElsewhere(tx, orgId, expenseId, row.fileHash);
     if (used) return { kind: "refused" as const, ...used };
     await tx

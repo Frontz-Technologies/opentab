@@ -294,6 +294,7 @@ async function saveChecked(
  */
 async function deleteRefusedExpense(orgId: string, expenseId: string) {
   await db.transaction(async (tx) => {
+    await lockExpense(tx, orgId, expenseId);
     await releaseSourceRecords(tx, orgId, expenseId);
     await tx
       .delete(expenses)
@@ -414,8 +415,9 @@ async function attachNewFile(
       fileSize: attachment.fileSize,
       fileHash: attachment.fileHash,
     });
-    if (attached.kind !== "refused") return { kind: "attached" };
+    if (attached.kind === "added") return { kind: "attached" };
     await deleteStoredFile(finalPath).catch(() => {});
+    if (attached.kind === "already") return { kind: "attached" };
     return { kind: "refused", expenseId: attached.expenseId };
   } catch (err) {
     log.error("could not attach the file to a new expense", {

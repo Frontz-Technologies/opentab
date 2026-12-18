@@ -36,7 +36,7 @@ export async function seedBookedExpense(email: string): Promise<void> {
       INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
         expense_date, total, subtotal, tax_amount, contact_name,
         contact_vat_number, source)
-      VALUES (${member.orgId}, 'E2E-TYP-OLD', ${TYPED.number}, '2031-05-07',
+      VALUES (${member.orgId}, 'E2E-TYP-OLD', ${TYPED.number}, CURRENT_DATE,
         '50.00', '50.00', '0.00', ${TYPED.supplier}, ${TYPED.taxId}, 'manual')`;
   } finally {
     await sql.end();

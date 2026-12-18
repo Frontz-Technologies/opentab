@@ -303,6 +303,31 @@ describe("createExpense checks a typed expense", () => {
     });
   });
 
+  it("keeps one copy of a file the linked waiting record already brought", async () => {
+    const hash = createHash("sha256").update(pdf).digest("hex");
+    await storedRow(db(), orgId, {
+      filePath: `${orgId}/sources/r.pdf`,
+      fileName: "r.pdf",
+      mimeType: "application/pdf",
+      fileSize: pdf.length,
+      contentSha256: hash,
+    });
+    storage.getFile.mockResolvedValue(pdf);
+    const result = await createExpense(form(randomUUID(), {}, claim()));
+    expect(result).toMatchObject({ success: true });
+    const rows = await db()
+      .select()
+      .from(expenseAttachments)
+      .where(
+        eq(
+          expenseAttachments.expenseId,
+          (result as { expense: { id: string } }).expense.id,
+        ),
+      );
+    expect(rows).toHaveLength(1);
+    expect(storage.deleteStoredFile).toHaveBeenCalledTimes(1);
+  });
+
   it("puts a linked waiting record back to waiting when the file is refused, and the same attempt saves again", async () => {
     const waiting = await storedRow(db(), orgId);
     const taken = Buffer.from("%PDF-1.4 held elsewhere");
