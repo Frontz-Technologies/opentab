@@ -711,8 +711,10 @@ export function ExpenseForm({
           toast.error(tCommon("rateUnavailable", { currency: currencyCode }));
           return;
         }
-        // Any other error is the server's: let the error page report it.
-        if (!(err instanceof TypeError)) throw err;
+        // An error the server reported carries a digest: let the error page
+        // report it. Anything else (a dropped connection, a gateway page) is a
+        // lost answer.
+        if ((err as { digest?: unknown } | null)?.digest) throw err;
         // The answer may have been lost after the server saved: keep the form
         // and the attempt id, so Save again is a replay and not a second expense.
         lostSend.current = entry;
