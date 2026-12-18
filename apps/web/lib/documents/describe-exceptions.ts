@@ -173,23 +173,45 @@ function sourceChecker(
 
 /** The rows the cards point at, one query per table, each scoped to `orgId`. */
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
-  const ids = (
-    pick: (r: ExceptionRow) => string | null,
-    type?: "expense" | "invoice" | "credit_note",
-  ) =>
-    unique([
-      ...rows.map(pick),
-      ...rows.flatMap((r) =>
-        (r.flagDetail?.candidates ?? [])
-          .filter((c) => c.type === type)
-          .map((c) => c.id),
-      ),
-    ]);
-  const expenseIds = ids((r) => r.expenseId, "expense");
-  const invoiceIds = ids((r) => r.invoiceId, "invoice");
-  const creditNoteIds = ids((r) => r.creditNoteId, "credit_note");
+  const ids = (pick: (r: ExceptionRow) => string | null) =>
+    unique(rows.map(pick));
+  /** The documents a `several` card lists. */
+  const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
+    rows.flatMap((r) =>
+      (r.flagDetail?.candidates ?? [])
+        .filter((c) => c.type === type)
+        .map((c) => c.id),
+    );
   const docIds = ids((r) => r.inboundDocumentId);
-  return Promise.all([
+  const docRows = docIds.length
+    ? await db
+        .select()
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.orgId, orgId),
+            inArray(inboundDocuments.id, docIds),
+          ),
+        )
+    : [];
+  // A source row's own links are loaded too, so a card shows them only when
+  // they are documents of this organisation.
+  const expenseIds = unique([
+    ...rows.map((r) => r.expenseId),
+    ...docRows.map((d) => d.matchedExpenseId),
+    ...candidateIds("expense"),
+  ]);
+  const invoiceIds = unique([
+    ...rows.map((r) => r.invoiceId),
+    ...docRows.map((d) => d.matchedInvoiceId),
+    ...candidateIds("invoice"),
+  ]);
+  const creditNoteIds = unique([
+    ...rows.map((r) => r.creditNoteId),
+    ...docRows.map((d) => d.matchedCreditNoteId),
+    ...candidateIds("credit_note"),
+  ]);
+  const [expenseRows, invoiceRows, creditNoteRows] = await Promise.all([
     expenseIds.length
       ? db
           .select()
@@ -217,18 +239,8 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
             ),
           )
       : [],
-    docIds.length
-      ? db
-          .select()
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, docIds),
-            ),
-          )
-      : [],
   ]);
+  return [expenseRows, invoiceRows, creditNoteRows, docRows] as const;
 }
 
 /**
@@ -351,8 +363,8 @@ export async function describeExceptions(
 }
 
 /**
- * The flag's own targets, kept only when the document was loaded for this
- * organisation; with none, what its source row is matched to now.
+ * The flag's own targets, or with none what its source row is matched to now,
+ * each kept only when the document was loaded for this organisation.
  */
 function targetOf(
   row: ExceptionRow,
@@ -372,10 +384,12 @@ function targetOf(
   };
   if (own.expenseId || own.invoiceId || own.creditNoteId) return own;
   if (row.expenseId || row.invoiceId || row.creditNoteId) return own;
+  const kept = (id: string | null | undefined, ids: Map<string, unknown>) =>
+    id && ids.has(id) ? id : null;
   return {
-    expenseId: doc?.matchedExpenseId ?? null,
-    invoiceId: doc?.matchedInvoiceId ?? null,
-    creditNoteId: doc?.matchedCreditNoteId ?? null,
+    expenseId: kept(doc?.matchedExpenseId, loaded.byExpense),
+    invoiceId: kept(doc?.matchedInvoiceId, loaded.byInvoice),
+    creditNoteId: kept(doc?.matchedCreditNoteId, loaded.byCreditNote),
   };
 }
 
