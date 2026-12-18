@@ -3,7 +3,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   saleRow,
   seedCreditNote,
+  seedExpense,
   seedFlag,
+  seedInvoice,
   seedOrg,
 } from "../helpers/documents-fixtures";
 
@@ -21,6 +23,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { describeExceptions, listExceptions } from "@/lib/documents";
+import { cardHref } from "@/app/(app)/documents/card-href";
 
 describe("cards: cross-org isolation", () => {
   let teardown: () => Promise<void>;
@@ -59,4 +62,36 @@ describe("cards: cross-org isolation", () => {
     expect(text).not.toContain("Org B Client");
     expect(text).not.toContain("777.00");
   });
+
+  it.each(["expense", "invoice", "credit_note"] as const)(
+    "CO-2 a flag of org A that names a %s of org B has no target and no link",
+    async (type) => {
+      const db = dbHolder.current;
+      const foreign = await {
+        expense: () => seedExpense(db, orgBId),
+        invoice: () => seedInvoice(db, orgBId),
+        credit_note: () => seedCreditNote(db, orgBId),
+      }[type]();
+      const row = await saleRow(db, orgAId);
+      await seedFlag(db, orgAId, {
+        inboundDocumentId: row.id,
+        ...{
+          expense: { expenseId: foreign.id },
+          invoice: { invoiceId: foreign.id },
+          credit_note: { creditNoteId: foreign.id },
+        }[type],
+      });
+      const views = await describeExceptions(
+        orgAId,
+        await listExceptions(orgAId),
+      );
+      const view = views.find((v) => v.inboundDocumentId === row.id)!;
+      expect(view.target).toEqual({
+        expenseId: null,
+        invoiceId: null,
+        creditNoteId: null,
+      });
+      expect(cardHref(view.target)).toBeNull();
+    },
+  );
 });

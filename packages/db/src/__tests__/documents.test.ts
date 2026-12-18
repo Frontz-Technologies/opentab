@@ -23,11 +23,12 @@ describe("documents schema foreign keys", () => {
       getTableName(fk.reference().foreignTable),
     ]);
 
-  it("document_flag links to org, invoice, expense and inbound document", () => {
+  it("document_flag links to org, invoice, expense, credit note and inbound document", () => {
     expect(targets(documentFlags)).toEqual([
       ["org_id", "organisation"],
       ["invoice_id", "invoice"],
       ["expense_id", "expense"],
+      ["credit_note_id", "credit_note"],
       ["inbound_document_id", "inbound_document"],
     ]);
   });
