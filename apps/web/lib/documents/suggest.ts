@@ -1,4 +1,11 @@
-import { and, eq, inArray, or, TransactionRollbackError } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  ne,
+  or,
+  TransactionRollbackError,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   activities,
@@ -119,7 +126,7 @@ async function moveRecordAndDeleteDraft(
   tx: Tx,
   orgId: string,
   rows: InboundDocument[],
-  ids: { draftId: string; olderId: string },
+  ids: { draftId: string; olderId: string; flagId: string },
   afterLink?: AfterLink,
 ): Promise<boolean> {
   await tx
@@ -145,12 +152,12 @@ async function moveRecordAndDeleteDraft(
     }
     await afterLink?.(tx, row, ids.olderId);
   }
-  // Other open cards about the draft (a cancelled record, a later suggestion
-  // that named it) now name the expense that stays.
+  // Every other card about the draft, open or handled (a cancelled record, a
+  // later suggestion that named it), now names the expense that stays.
   const ofDraft = (col: AnyPgColumn) =>
     and(
       eq(documentFlags.orgId, orgId),
-      eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ne(documentFlags.id, ids.flagId),
       eq(col, ids.draftId),
     );
   await tx
@@ -238,7 +245,7 @@ export async function resolveSuggested(
       if (!(await closeFlag(tx, orgId, flag.id, RESOLVED))) {
         return { kind: "not_found" };
       }
-      const ids = { draftId, olderId };
+      const ids = { draftId, olderId, flagId: flag.id };
       if (!(await moveRecordAndDeleteDraft(tx, orgId, rows, ids, afterLink))) {
         return tx.rollback();
       }

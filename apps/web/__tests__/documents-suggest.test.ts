@@ -391,23 +391,25 @@ describe("suggested_match card", () => {
     expect(o.id).toBeTruthy();
   });
 
-  it("SG-18 open cards about the draft move to the older expense instead of vanishing", async () => {
+  it("SG-18 cards about the draft, open or handled, move to the older expense instead of vanishing", async () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
     const other = await arriving(org);
+    const third = await seedExpense(db(), org);
     await db()
       .insert(documentFlags)
       .values([
         {
           orgId: org,
           kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+          status: DOCUMENT_FLAG_STATUS.DISMISSED,
           expenseId: draft.id,
           inboundDocumentId: row.id,
         },
         {
           orgId: org,
           kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-          expenseId: o.id,
+          expenseId: third.id,
           relatedExpenseId: draft.id,
           inboundDocumentId: other.id,
         },
@@ -417,8 +419,8 @@ describe("suggested_match card", () => {
     );
     const left = await flagsOf(org);
     expect(left).toHaveLength(2);
-    expect(left.every((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toBe(
-      true,
+    expect(left.find((f) => f.kind === "cancelled_in_source")?.status).toBe(
+      DOCUMENT_FLAG_STATUS.DISMISSED,
     );
     expect(left.find((f) => f.kind === "cancelled_in_source")?.expenseId).toBe(
       o.id,
