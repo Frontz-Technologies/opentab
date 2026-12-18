@@ -181,6 +181,28 @@ async function linkRecordToExpense(
   };
 }
 
+/**
+ * The expense and record a "Keep mine" or "It is a duplicate" on this flag
+ * links, or null when it only closes the card. `several` names only the first
+ * of the documents that fit, so it never links.
+ */
+function linkTargetOf(flag: typeof documentFlags.$inferSelect) {
+  const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
+  const links =
+    flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
+    flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH;
+  return links &&
+    flag.expenseId &&
+    flag.inboundDocumentId &&
+    reason !== "several"
+    ? {
+        id: flag.id,
+        expenseId: flag.expenseId,
+        inboundDocumentId: flag.inboundDocumentId,
+      }
+    : null;
+}
+
 /** Whether the one button table lets this action run on the flag's card. */
 async function cardAllows(
   orgId: string,
@@ -311,25 +333,8 @@ export async function resolveFlag(
     });
   }
 
-  if (
-    (flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
-      flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) &&
-    flag.expenseId &&
-    flag.inboundDocumentId &&
-    // `several` names only the first of the documents that fit: no guessing.
-    (flag.detailJson as { reason?: unknown } | null)?.reason !== "several"
-  ) {
-    return linkRecordToExpense(
-      orgId,
-      {
-        id: flag.id,
-        expenseId: flag.expenseId,
-        inboundDocumentId: flag.inboundDocumentId,
-      },
-      status,
-      afterLink,
-    );
-  }
+  const link = linkTargetOf(flag);
+  if (link) return linkRecordToExpense(orgId, link, status, afterLink);
 
   if (!(await closeAndFill(orgId, flag, status, afterLink))) {
     return { kind: "not_found" };

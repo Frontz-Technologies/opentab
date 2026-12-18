@@ -1,4 +1,7 @@
+import { createLogger } from "@/lib/logging";
 import type { FlagAction } from "./flags";
+
+const log = createLogger("document-cards");
 
 export type CardButton =
   "use_source" | "keep_mine" | "not_duplicate" | "is_duplicate" | "mark_done";
@@ -55,4 +58,19 @@ export function allowsAction(card: CardFacts, action: FlagAction): boolean {
   return cardButtons({ ...card, canUseSource: true }).some(
     (b) => ACTION_OF[b] === action,
   );
+}
+
+/**
+ * The buttons of a card for the page: a review flag the table refuses (it has
+ * no reason) gets none and is logged, so one bad row never breaks the page.
+ */
+export function pageButtons(card: CardFacts): CardButton[] {
+  try {
+    return cardButtons(card);
+  } catch {
+    log.warn("a review flag has no reason, its card shows no buttons", {
+      flagKind: card.flagKind,
+    });
+    return [];
+  }
 }

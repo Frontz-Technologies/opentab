@@ -10,8 +10,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
-import { createLogger } from "@/lib/logging";
-import { cardButtons, type CardButton, type CardFacts } from "./card-actions";
+import { pageButtons, type CardButton, type CardFacts } from "./card-actions";
 import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
@@ -110,8 +109,6 @@ type Described = Partial<Omit<ExceptionView, keyof ExceptionRow>> & {
 const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
 ];
-
-const log = createLogger("document-cards");
 
 type ParkReason = typeof import("@/lib/country").creditParkReason;
 
@@ -555,28 +552,17 @@ function withDetails(
   };
 }
 
-/**
- * The buttons of an open flag, judged on the checked target (never the raw
- * flag ids). A review flag the table refuses (it has no reason) gets none and
- * is logged, so one bad row never breaks the page.
- */
+/** The buttons of an open flag, judged on the checked target, never the raw flag ids. */
 function buttonsOf(
   row: ExceptionRow,
   facts: Pick<CardFacts, "direction" | "hasExpense" | "canUseSource">,
 ): CardButton[] {
   if (row.kind !== "open_flag") return [];
-  try {
-    return cardButtons({
-      flagKind: row.flagKind,
-      reason: row.flagDetail?.reason ?? null,
-      ...facts,
-    });
-  } catch {
-    log.warn("a review flag has no reason, its card shows no buttons", {
-      flagKind: row.flagKind,
-    });
-    return [];
-  }
+  return pageButtons({
+    flagKind: row.flagKind,
+    reason: row.flagDetail?.reason ?? null,
+    ...facts,
+  });
 }
 
 /**
