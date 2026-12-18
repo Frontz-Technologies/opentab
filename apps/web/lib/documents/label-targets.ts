@@ -14,11 +14,7 @@ export interface TargetLabel {
   party: string | null;
 }
 
-/**
- * The labels of the expenses and waiting records among `targets`, in their
- * order. Every query is scoped to `orgId`, so an id of another organisation,
- * and a target that is gone, give no entry. Other target types are ignored.
- */
+/** Labels of the expenses and waiting records among `targets`, in order; scoped to `orgId`. Foreign, gone and other targets give no entry. */
 export async function labelTargets(
   orgId: string,
   targets: Target[],

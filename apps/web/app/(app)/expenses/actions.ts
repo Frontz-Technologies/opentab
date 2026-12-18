@@ -288,10 +288,7 @@ async function saveChecked(
   return { expense, replayed: outcome.replayed };
 }
 
-/**
- * Removes the expense of a save whose file was refused. A waiting record the
- * save linked to it waits again.
- */
+/** Removes the expense of a refused save; a record linked to it waits again. */
 async function deleteRefusedExpense(orgId: string, expenseId: string) {
   await db.transaction(async (tx) => {
     await lockExpense(tx, orgId, expenseId);
@@ -302,7 +299,7 @@ async function deleteRefusedExpense(orgId: string, expenseId: string) {
   });
 }
 
-/** The fields of the new expense form, parsed. Client input: nothing here is trusted. */
+/** The new expense form fields, parsed (client input). */
 function parseExpenseForm(formData: FormData) {
   let rawItems: unknown;
   try {

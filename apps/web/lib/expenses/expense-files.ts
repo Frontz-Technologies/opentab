@@ -181,8 +181,7 @@ export async function addFileToExpense(
 /**
  * Attaches a file the new expense form stored earlier to the expense it just
  * saved, with the same org-wide claim as `addFileToExpense`. Refused (nothing
- * inserted) when the bytes are used elsewhere; `already` when this expense
- * holds them; `expenseId` names the expense
+ * inserted) when the bytes are used elsewhere; `expenseId` names the expense
  * that holds them.
  */
 export async function attachStoredFile(
@@ -205,7 +204,6 @@ export async function attachStoredFile(
       return { kind: "refused" as const };
     }
     await claimFileHash(tx, orgId, row.fileHash);
-    // Already on this expense (a linked record brought it): keep one copy.
     const [held] = await tx
       .select({ id: expenseAttachments.id })
       .from(expenseAttachments)
