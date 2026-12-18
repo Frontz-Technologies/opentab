@@ -13,6 +13,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import { createTranslator } from "next-intl";
 import { expenses, inboundDocuments } from "@opentab/db/schema";
 import en from "../messages/en.json";
+import { contacts } from "@opentab/db/schema";
 import { seedExpense, seedOrg, storedRow } from "./helpers/documents-fixtures";
 
 const { dbHolder, getSessionMock, lockSpy } = vi.hoisted(() => ({
@@ -121,6 +122,25 @@ describe("checkReceiptMatch", () => {
     expect(result.match.items[0].lines.join(" ")).toMatch(/Amount/);
   });
 
+  it("finds the supplier by name when the receipt prints no VAT, as the save does", async () => {
+    const e = await seedExpense(db(), orgId);
+    await db().insert(contacts).values({
+      orgId,
+      displayName: "Supplier SA",
+      type: "supplier",
+      vatNumber: "123456789",
+    });
+    const result = await checkReceiptMatch({
+      ...read,
+      vendorVat: null,
+      date: "2026-03-25",
+    });
+    expect(result).toMatchObject({
+      success: true,
+      match: { items: [{ id: e.id }] },
+    });
+  });
+
   it("gives no panel for a receipt that is new", async () => {
     await seedExpense(db(), orgId);
     const result = await checkReceiptMatch({
@@ -156,8 +176,17 @@ describe("checkReceiptMatch", () => {
   it("refuses fields that are not a read receipt", async () => {
     const result = await checkReceiptMatch({
       ...read,
-      date: "not a date",
-    } as never);
+      vendorName: "x".repeat(300),
+    });
     expect(result).toEqual({ success: false, error: "invalid" });
+  });
+
+  it("still checks when the date was read in a shape it does not know", async () => {
+    const e = await seedExpense(db(), orgId);
+    const result = await checkReceiptMatch({ ...read, date: "10/03/2026" });
+    expect(result).toMatchObject({
+      success: true,
+      match: { items: [{ id: e.id }] },
+    });
   });
 });

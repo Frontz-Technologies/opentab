@@ -13,6 +13,16 @@ export type CheckedResult =
       decision: Extract<Decision, { kind: "link" | "review" }>;
     };
 
+/** A decision that stops a typed save: the user has the document, or a person must look. */
+export function isExisting(
+  decision: Decision,
+): decision is Extract<Decision, { kind: "link" | "review" }> {
+  return (
+    decision.kind === "review" ||
+    (decision.kind === "link" && decision.target.type !== "source")
+  );
+}
+
 /** The document's insert, followed by the card that names the older expense. */
 function withCard(
   orgId: string,
@@ -65,12 +75,7 @@ export function applyChecked(
     const now: Decision = separate
       ? { kind: "new" }
       : await reconcileDocument(orgId, doc.identity);
-    if (
-      now.kind === "review" ||
-      (now.kind === "link" && now.target.type !== "source")
-    ) {
-      return { kind: "existing", decision: now };
-    }
+    if (isExisting(now)) return { kind: "existing", decision: now };
     const toWrite =
       now.kind === "new" && now.suggestion
         ? withCard(orgId, doc, now.suggestion.expenseId)

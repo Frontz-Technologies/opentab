@@ -49,7 +49,7 @@ export {
 } from "./identity";
 export { reconcileDocument } from "./reconcile";
 export { applyReconciled } from "./apply";
-export { applyChecked } from "./apply-checked";
+export { applyChecked, isExisting } from "./apply-checked";
 export type { CheckedResult } from "./apply-checked";
 export { labelTargets } from "./label-targets";
 export type { TargetLabel } from "./label-targets";

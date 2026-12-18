@@ -804,7 +804,10 @@ export function ExpenseForm({
 
   /** "Open it" on a receipt just read: the uploaded file is not needed. */
   async function handleOpenFromUpload(item: MatchView["items"][number]) {
-    if (uploadedFile) await cleanupTempAttachment(uploadedFile.filePath);
+    // The temp sweep removes the file later if this fails.
+    if (uploadedFile) {
+      await cleanupTempAttachment(uploadedFile.filePath).catch(() => {});
+    }
     submittedRef.current = true;
     router.push(item.type === "expense" ? `/expenses/${item.id}` : "/inbox");
   }
