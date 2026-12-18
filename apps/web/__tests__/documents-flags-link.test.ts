@@ -484,4 +484,24 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
     expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
+
+  it("Mark as done on a several card never changes an expense", async () => {
+    n++;
+    const orgId = await seedOrg(db(), `t15-${n}`);
+    const a = await seedExpense(db(), orgId);
+    const b = await seedExpense(db(), orgId);
+    const row = await storedRow(db(), orgId, withFile);
+    const flag = await seedFlag(db(), orgId, {
+      kind: "possible_duplicate",
+      expenseId: a.id,
+      inboundDocumentId: row.id,
+      detailJson: { reason: "several", documentAmount: "124.00" },
+    });
+    const afterLink = vi.fn() as unknown as AfterLink;
+    expect(await resolveFlag(orgId, flag.id, "dismiss", afterLink)).toEqual({
+      kind: "dismissed",
+    });
+    expect(afterLink).not.toHaveBeenCalled();
+    expect(await money(a.id)).toEqual(await money(b.id));
+  });
 });

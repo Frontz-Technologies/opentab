@@ -304,37 +304,16 @@ function cardAllows(
 }
 
 /**
- * Closes the flag and, for a tax office record, lets `afterLink` fill in what
- * the expense lacks, in one transaction under the expense lock. False when the
- * flag was settled elsewhere meanwhile.
+ * Closes the flag in its own transaction. Nothing is linked and no expense
+ * changes: only a link fills in what an expense lacks. False when the flag was
+ * settled elsewhere meanwhile.
  */
-async function closeAndFill(
+function closeOnly(
   orgId: string,
-  flag: {
-    id: string;
-    expenseId: string | null;
-    inboundDocumentId: string | null;
-  },
+  flagId: string,
   status: string,
-  afterLink?: AfterLink,
 ): Promise<boolean> {
-  const [doc] =
-    afterLink && flag.expenseId && flag.inboundDocumentId
-      ? await db
-          .select()
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.id, flag.inboundDocumentId),
-              eq(inboundDocuments.orgId, orgId),
-            ),
-          )
-      : [];
-  return db.transaction(async (tx) => {
-    if (!(await closeFlag(tx, orgId, flag.id, status))) return false;
-    if (doc && flag.expenseId) await afterLink?.(tx, doc, flag.expenseId);
-    return true;
-  });
+  return db.transaction((tx) => closeFlag(tx, orgId, flagId, status));
 }
 
 /** "Mark as done" and "It is a duplicate" dismiss the card; the other buttons resolve it. */
@@ -431,7 +410,7 @@ export async function resolveFlag(
   );
   if (linked) return linked;
 
-  if (!(await closeAndFill(orgId, flag, status, afterLink))) {
+  if (!(await closeOnly(orgId, flag.id, status))) {
     return { kind: "not_found" };
   }
   if (flag.inboundDocumentId) {
