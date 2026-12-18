@@ -107,6 +107,21 @@ export async function claimRow(
   );
 }
 
+/** The expense a draft key already holds, read without a lock. */
+export async function expenseHeldBy(
+  tx: Tx,
+  orgId: string,
+  key: string,
+): Promise<string | null> {
+  const [held] = await tx
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(
+      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+    );
+  return held?.id ?? null;
+}
+
 export type LinkAndFillResult = "linked" | "lost" | "amount_differs";
 
 /** Recheck the matched expense under lock before filling or attaching. */
@@ -208,13 +223,7 @@ export async function insertKeyedDraft(
   const { afterLink, onReuse, suggestionOf, ...claim } = options;
   // Every expense this write will touch is locked before the record is claimed.
   // The draft itself is new, or already held by the key: that one first.
-  const [held] = await tx
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(
-      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
-    );
-  const toLock = held?.id ?? suggestionOf;
+  const toLock = (await expenseHeldBy(tx, orgId, key)) ?? suggestionOf;
   if (toLock) await lockExpense(tx, orgId, toLock);
   if (!(await claimRow(tx, orgId, row.id, claim))) return { failed: "lost" };
   const { expense, created } = await insertDraftExpense(
