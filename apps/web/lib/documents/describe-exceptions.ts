@@ -408,6 +408,37 @@ function withSourceSign(
   };
 }
 
+/** The documents a `several` card lists; one not found in the org is left out. */
+function labelCandidates(
+  row: ExceptionRow,
+  byId: {
+    byExpense: Map<string, Described>;
+    byInvoice: Map<string, Described>;
+    byCreditNote: Map<string, Described>;
+  },
+): CandidateLabel[] {
+  return (row.flagDetail?.candidates ?? []).flatMap((c) => {
+    const found = (
+      c.type === "expense"
+        ? byId.byExpense
+        : c.type === "invoice"
+          ? byId.byInvoice
+          : byId.byCreditNote
+    ).get(c.id);
+    return found
+      ? [
+          {
+            number: found.number ?? null,
+            day: found.day ?? null,
+            amount: found.amount ?? null,
+            currency: found.currency ?? null,
+            differences: c.differences,
+          },
+        ]
+      : [];
+  });
+}
+
 /** One row with what is known about its expense, invoice or document. */
 function withDetails(
   row: ExceptionRow,
@@ -458,26 +489,7 @@ function withDetails(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
     ),
-    candidates: (row.flagDetail?.candidates ?? []).flatMap((c) => {
-      const found = (
-        c.type === "expense"
-          ? byExpense
-          : c.type === "invoice"
-            ? byInvoice
-            : byCreditNote
-      ).get(c.id);
-      return found
-        ? [
-            {
-              number: found.number ?? null,
-              day: found.day ?? null,
-              amount: found.amount ?? null,
-              currency: found.currency ?? null,
-              differences: c.differences,
-            },
-          ]
-        : [];
-    }),
+    candidates: labelCandidates(row, byId),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange: ctx.sourceChange(row),
   };
