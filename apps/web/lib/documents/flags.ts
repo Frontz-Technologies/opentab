@@ -129,7 +129,7 @@ async function resolveNotDuplicate(
 
 /**
  * "It is a duplicate" and "Keep mine" mean the record belongs to the expense
- * the flag names, whatever its source: the record is linked to it and its file
+ * the card is about, whatever its source: the record is linked to it and its file
  * attached, once, with the amounts left as they are (method `entered`, so no
  * amount lock). `afterLink` then fills what the expense lacks. One
  * transaction: a second click, a second tab or an expense that is gone changes
