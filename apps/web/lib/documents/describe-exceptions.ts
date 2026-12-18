@@ -42,7 +42,7 @@ export type MismatchReason =
   | "no_amount"
   | "cancelled"
   | "differences"
-  | "several";
+  | "decision";
 
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
@@ -270,12 +270,12 @@ export async function describeExceptions(
 }
 
 /**
- * A sale review with no invoice (a credit note) says what differs, or that
- * several documents fit; an older flag stores neither and says nothing.
+ * A sale review with no invoice (a credit note) says what differs, or else
+ * the decision's own reason; an older flag stores neither and says nothing.
  */
 function unownedSaleReason(detail: FlagDetail | null): MismatchReason {
   if (detail?.differences?.length) return "differences";
-  return detail?.reason === "several" ? "several" : "no_amount";
+  return detail?.reason ? "decision" : "no_amount";
 }
 
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */

@@ -155,7 +155,12 @@ function bySourceId(
   if (equal.length === 1) return { kind: "link", target: equal[0], via };
   if (equal.length > 1) return review("several", equal, []);
   const closest = closestHit(hits, id, diffsOf);
-  return review("source_differs", [closest.target], diffsOf(closest));
+  // A cancelled sibling is the reason, whatever else differs.
+  return review(
+    closest.identity.cancelled ? "cancelled" : "source_differs",
+    [closest.target],
+    diffsOf(closest),
+  );
 }
 
 /** Tier 2: the same number from the same supplier. */

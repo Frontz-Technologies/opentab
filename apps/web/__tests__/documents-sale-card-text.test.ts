@@ -12,6 +12,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   CREDIT_NOTE_STATUS,
   creditNotes,
+  documentFlags,
   INVOICE_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -21,6 +22,7 @@ import {
   seedInvoice,
   seedOrg,
 } from "./helpers/documents-fixtures";
+import { readFileSync } from "node:fs";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -51,6 +53,7 @@ vi.mock("next-intl/server", () => ({
 
 import { settleSale } from "@/lib/documents/settle-sale";
 import { describeExceptions, listExceptions } from "@/lib/documents";
+import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
 import { mismatchLine } from "@/app/(app)/documents/todo-list";
 
 const db = () => dbHolder.current;
@@ -131,7 +134,7 @@ describe("the card of a sale credit note review", () => {
     await fifty({ total: "60.00" });
     await fifty({ total: "70.00", creditNoteNumber: "A-0040" });
     await settle(await credit());
-    expect(await cardText()).toBe("todo.review.several");
+    expect(await cardText()).toBe("todo.decision.several");
   });
 
   it("says a cancelled credit note is cancelled, even when the date differs too", async () => {
@@ -168,5 +171,43 @@ describe("the card of a sale invoice review is never empty", () => {
     });
     await settle(await saleRow(db(), orgId));
     expect(await cardText()).toBe("todo.review.cancelled");
+  });
+});
+
+describe("every review reason has a card text", () => {
+  it.each(REVIEW_REASONS)(
+    "%s: a credit note flag with no differences says the reason",
+    async (reason) => {
+      const row = await saleRow(db(), orgId, {
+        kind: "credit_note",
+        amount: "50.00",
+      });
+      await db()
+        .insert(documentFlags)
+        .values({
+          orgId,
+          kind: "number_conflict",
+          inboundDocumentId: row.id,
+          detailJson: {
+            documentAmount: "50.00",
+            canonicalAmount: null,
+            reason,
+          },
+        });
+      const text = await cardText();
+      expect(text).not.toBe("");
+      if (reason !== "cancelled") {
+        expect(text).toBe(`todo.decision.${reason}`);
+      }
+    },
+  );
+
+  it.each(["en", "el", "es"])("%s has every reason text", (locale) => {
+    const messages = JSON.parse(
+      readFileSync(`messages/${locale}.json`, "utf8"),
+    );
+    for (const reason of REVIEW_REASONS) {
+      expect(messages.documents.todo.decision[reason]).toBeTruthy();
+    }
   });
 });

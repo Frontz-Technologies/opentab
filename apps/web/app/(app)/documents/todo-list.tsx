@@ -55,6 +55,7 @@ export function mismatchLine(
   flag: Pick<
     FlagDetail,
     | "differences"
+    | "reason"
     | "canonicalAmount"
     | "documentAmount"
     | "canonicalVat"
@@ -118,8 +119,8 @@ export function mismatchLine(
           differenceLine(t, d, all, row.documentCurrency, numberFormat),
         )
         .join(" · ");
-    case "several":
-      return t("todo.review.several");
+    case "decision":
+      return flag.reason ? t(`todo.decision.${flag.reason}`) : "";
     case "no_amount":
       return "";
     case "no_expense_amount":
