@@ -91,7 +91,7 @@ describe("addReceiptToExpense", () => {
     );
   });
 
-  it("attaches the uploaded file to the expense and removes the temp copy", async () => {
+  it("attaches the uploaded file to the expense and leaves the temp copy for the sweep, so a repeat can find the file", async () => {
     const e = await seedExpense(db(), orgId);
     expect(await addReceiptToExpense(e.id, claim())).toEqual({
       success: true,
@@ -100,9 +100,7 @@ describe("addReceiptToExpense", () => {
     expect(rows).toHaveLength(1);
     // The hash comes from the stored bytes, not from the client.
     expect(rows[0].fileHash).not.toBe("client-says-this");
-    expect(storage.deleteTempFile).toHaveBeenCalledWith(
-      `${orgId}/expenses/tmp/t1.pdf`,
-    );
+    expect(storage.deleteTempFile).not.toHaveBeenCalled();
   });
 
   it("keeps the temp file when the file is refused, so the form can still save it", async () => {
@@ -118,12 +116,14 @@ describe("addReceiptToExpense", () => {
     expect(await filesOf(e.id)).toHaveLength(0);
   });
 
-  it("says so when the expense already has the file", async () => {
+  it('answers "already" when the same file is added again, with no second copy', async () => {
     const e = await seedExpense(db(), orgId);
-    await addReceiptToExpense(e.id, claim());
     expect(await addReceiptToExpense(e.id, claim())).toEqual({
-      success: false,
-      error: { attachment: ["alreadyAttached"] },
+      success: true,
+    });
+    expect(await addReceiptToExpense(e.id, claim())).toEqual({
+      success: true,
+      already: true,
     });
     expect(await filesOf(e.id)).toHaveLength(1);
   });
@@ -167,7 +167,8 @@ describe("addReceiptToExpense", () => {
       addReceiptToExpense(e.id, claim()),
       addReceiptToExpense(e.id, claim()),
     ]);
-    expect(results.filter((r) => r.success)).toHaveLength(1);
+    expect(results.every((r) => r.success)).toBe(true);
+    expect(results.filter((r) => "already" in r)).toHaveLength(1);
     expect(await filesOf(e.id)).toHaveLength(1);
   });
 });
