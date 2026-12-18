@@ -113,14 +113,6 @@ export function mismatchLine(
       });
     case "cancelled":
       return t("todo.review.cancelled");
-    case "differences":
-      return (flag.differences ?? [])
-        .map((d, _i, all) =>
-          differenceLine(t, d, all, row.documentCurrency, numberFormat),
-        )
-        .join(" · ");
-    case "decision":
-      return flag.reason ? t(`todo.decision.${flag.reason}`) : "";
     case "no_amount":
       return "";
     case "no_expense_amount":
@@ -134,6 +126,48 @@ export function mismatchLine(
           })
         : "";
   }
+}
+
+/**
+ * The one text under a card, for every flag whatever its kind and target: the
+ * sentence for the decision's reason, then what differs, then, in the groups
+ * that always showed it, the amounts line. Amounts and VAT are left out of
+ * the differences when the amounts line already carries them.
+ */
+export function cardText(
+  t: Translate,
+  row: ExceptionView,
+  flag: Parameters<typeof mismatchLine>[2],
+  numberFormat: FormatMoneyOptions["numberFormat"],
+  groupKey: string,
+): string {
+  const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
+  const own = amounts && row.reason === "amounts";
+  const sentence = flag.reason
+    ? t(`todo.decision.${flag.reason}`)
+    : row.reason === "cancelled"
+      ? t("todo.review.cancelled")
+      : "";
+  const diffs = (flag.differences ?? []).filter(
+    (d) => !(own && (d.field === "amount" || d.field === "vat")),
+  );
+  return [
+    sentence,
+    diffs
+      .map((d) =>
+        differenceLine(
+          t,
+          d,
+          flag.differences ?? [],
+          row.documentCurrency,
+          numberFormat,
+        ),
+      )
+      .join(" · "),
+    amounts ? mismatchLine(t, row, flag, numberFormat) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /**
@@ -242,9 +276,9 @@ export async function TodoList({
                         ) : null}
                       </p>
                     ) : null}
-                    {showsMismatchLine(group.key) && flag ? (
+                    {flag && cardText(t, row, flag, numberFormat, group.key) ? (
                       <p className="text-sm">
-                        {mismatchLine(t, row, flag, numberFormat)}
+                        {cardText(t, row, flag, numberFormat, group.key)}
                       </p>
                     ) : null}
                   </div>

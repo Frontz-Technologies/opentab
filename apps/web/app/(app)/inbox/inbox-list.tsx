@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "../documents/format-amount";
-import { mismatchLine, showsMismatchLine } from "../documents/todo-list";
+import { cardText } from "../documents/todo-list";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
 import { cn } from "@/lib/utils";
@@ -113,9 +113,9 @@ export async function InboxList({
                   ) : null}
                 </p>
               ) : null}
-              {showsMismatchLine(key) && flag ? (
+              {flag && cardText(t, row, flag, numberFormat, key) ? (
                 <p className="text-sm">
-                  {mismatchLine(t, row, flag, numberFormat)}
+                  {cardText(t, row, flag, numberFormat, key)}
                 </p>
               ) : null}
             </div>

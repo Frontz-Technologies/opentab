@@ -12,13 +12,16 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   CREDIT_NOTE_STATUS,
   creditNotes,
+  DOCUMENT_FLAG_KIND,
   documentFlags,
+  inboundDocuments,
   INVOICE_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import {
   saleRow,
   seedCreditNote,
+  seedExpense,
   seedInvoice,
   seedOrg,
 } from "./helpers/documents-fixtures";
@@ -52,40 +55,65 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { settleSale } from "@/lib/documents/settle-sale";
-import { describeExceptions, listExceptions } from "@/lib/documents";
+import {
+  describeExceptions,
+  groupKey,
+  listExceptions,
+  type ExceptionView,
+} from "@/lib/documents";
 import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
-import { mismatchLine } from "@/app/(app)/documents/todo-list";
+import { cardText, showsMismatchLine } from "@/app/(app)/documents/todo-list";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
 let orgId: string;
 let slug = 0;
 
-const t = ((key: string, vars?: Record<string, string>) =>
-  vars ? `${key} ${Object.values(vars).join("|")}` : key) as Parameters<
-  typeof mismatchLine
->[0];
+type Messages = Record<string, unknown>;
+const load = (locale: string) =>
+  JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"))
+    .documents as Messages;
+const en = load("en");
+const lookup = (messages: Messages, key: string) =>
+  key
+    .split(".")
+    .reduce<unknown>((o, k) => (o as Messages | undefined)?.[k], messages);
+
+/** English texts: a missing key throws, so a card never prints a raw key. */
+const t = ((key: string, vars: Record<string, string> = {}) => {
+  const text = lookup(en, key);
+  if (typeof text !== "string") throw new Error(`missing text ${key}`);
+  return text.replace(/\{(\w+)\}/g, (_m, name) => vars[name] ?? `{${name}}`);
+}) as Parameters<typeof cardText>[0];
+const sentence = (reason: string) =>
+  lookup(en, `todo.decision.${reason}`) as string;
 
 const settle = (row: InboundDocument) =>
   settleSale(row.orgId, row, {
     buildInvoice: async () => ({ invoiceId: "x" }),
     buildCreditNote: async () => ({ creditNoteId: "x" }),
   } as never);
-const credit = () =>
+const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
   saleRow(db(), orgId, {
     kind: "credit_note",
     amount: "50.00",
     bookedVat: "9.68",
+    ...over,
   });
 const fifty = (over: Partial<typeof creditNotes.$inferInsert> = {}) =>
   seedCreditNote(db(), orgId, { total: "50.00", taxAmount: "9.68", ...over });
 
-/** The text the Inbox card prints for the one number conflict of the org. */
-async function cardText() {
-  const rows = await listExceptions(orgId);
-  const views = await describeExceptions(orgId, rows);
-  const [view] = views.filter((v) => v.flagKind === "number_conflict");
-  return mismatchLine(t, view, view.flagDetail!, undefined);
+const textOf = (view: ExceptionView) =>
+  cardText(t, view, view.flagDetail!, undefined, groupKey(view));
+
+async function views() {
+  return describeExceptions(orgId, await listExceptions(orgId));
+}
+/** The text the Inbox card prints for the one flag of the org. */
+async function cardOfOne() {
+  const all = await views();
+  expect(all).toHaveLength(1);
+  return textOf(all[0]);
 }
 
 beforeAll(async () => {
@@ -104,110 +132,202 @@ describe("the card of a sale credit note review", () => {
   it("shows another amount, with both values", async () => {
     await fifty({ total: "60.00" });
     await settle(await credit());
-    const text = await cardText();
-    expect(text).toContain("todo.diff.amount");
-    expect(text).toMatch(/60[.,]00/);
-    expect(text).toMatch(/50[.,]00/);
+    const text = await cardOfOne();
+    expect(text).toContain(sentence("values_differ"));
+    expect(text).toMatch(/Amount: yours .*60[.,]00.*source .*50[.,]00/);
   });
 
   it("shows another VAT", async () => {
     await fifty({ taxAmount: "0.00" });
     await settle(await credit());
-    expect(await cardText()).toContain("todo.diff.vat");
-  });
-
-  it("shows another currency", async () => {
-    await fifty({ currencyCode: "USD" });
-    await settle(await credit());
-    expect(await cardText()).toContain("todo.diff.currency");
+    expect(await cardOfOne()).toContain("VAT: yours");
   });
 
   it("shows your amount in your currency when the currency differs too", async () => {
     await fifty({ total: "60.00", currencyCode: "USD" });
     await settle(await credit());
-    const text = await cardText();
+    const text = await cardOfOne();
     expect(text).toMatch(/\$\s?60[.,]00/);
     expect(text).toMatch(/€\s?50[.,]00|50[.,]00\s?€/);
+    expect(text).toContain("Currency: yours USD, source EUR");
   });
 
   it("says that several documents fit", async () => {
     await fifty({ total: "60.00" });
     await fifty({ total: "70.00", creditNoteNumber: "A-0040" });
     await settle(await credit());
-    expect(await cardText()).toBe("todo.decision.several");
+    expect(await cardOfOne()).toBe(sentence("several"));
   });
 
-  it("says a cancelled credit note is cancelled, even when the date differs too", async () => {
+  it("F8: a cancelled credit note is cancelled, and the date that differs is shown", async () => {
     await fifty({
       status: CREDIT_NOTE_STATUS.CANCELLED,
       issueDate: "2026-03-12",
     });
     await settle(await credit());
-    expect(await cardText()).toBe("todo.review.cancelled");
+    const text = await cardOfOne();
+    expect(text).toContain(sentence("cancelled"));
+    expect(text).toContain("Date: yours 2026-03-12, source 2026-03-10");
+  });
+
+  it("F7: a record with no number says why and what differs, for a credit note", async () => {
+    await fifty();
+    await settle(
+      await credit({
+        documentNumber: null,
+        documentNumberNormalized: null,
+        bareNumber: null,
+      }),
+    );
+    const [view] = await views();
+    expect(view.flagKind).toBe("possible_duplicate");
+    const text = textOf(view);
+    expect(text).toContain(sentence("number_missing"));
+    expect(text).toContain("Number:");
   });
 });
 
-describe("the card of a sale invoice review is never empty", () => {
+describe("the card of a sale invoice review", () => {
   it.each([
-    ["another amount", { total: "130.00" }],
-    ["another VAT", { taxAmount: "0.00" }],
-    [
-      "a cancelled invoice that also differs",
-      {
-        status: INVOICE_STATUS.CANCELLED,
-        total: "130.00",
-      },
-    ],
-  ])("%s", async (_n, over) => {
+    ["another amount", { total: "130.00" }, "Yours: "],
+    ["another VAT", { taxAmount: "0.00" }, "VAT:"],
+  ])("%s says the reason and the difference", async (_n, over, label) => {
     await seedInvoice(db(), orgId, over);
     await settle(await saleRow(db(), orgId));
-    expect(await cardText()).not.toBe("");
+    const text = await cardOfOne();
+    expect(text).toContain(sentence("values_differ"));
+    expect(text).toContain(label);
   });
 
-  it("says a cancelled invoice is cancelled, even when the date differs", async () => {
+  it("F8: a cancelled invoice is cancelled, and the date that differs is shown", async () => {
     await seedInvoice(db(), orgId, {
       status: INVOICE_STATUS.CANCELLED,
       issueDate: "2026-03-12",
     });
     await settle(await saleRow(db(), orgId));
-    expect(await cardText()).toBe("todo.review.cancelled");
+    const text = await cardOfOne();
+    expect(text).toContain(sentence("cancelled"));
+    expect(text).toContain("Date: yours 2026-03-12, source 2026-03-10");
+  });
+
+  it("F9: two typed invoices of one number say that several fit", async () => {
+    await seedInvoice(db(), orgId, { invoiceNumber: "A 901" });
+    await seedInvoice(db(), orgId, { invoiceNumber: "A-901" });
+    await settle(
+      await saleRow(db(), orgId, {
+        documentNumber: "A 901",
+        documentNumberNormalized: "A901",
+        bareNumber: "901",
+      }),
+    );
+    expect(await cardOfOne()).toContain(sentence("several"));
+  });
+
+  it("F7: a record with no number says why and what differs, for an invoice", async () => {
+    await seedInvoice(db(), orgId);
+    await settle(
+      await saleRow(db(), orgId, {
+        documentNumber: null,
+        documentNumberNormalized: null,
+        bareNumber: null,
+      }),
+    );
+    const [view] = await views();
+    expect(view.flagKind).toBe("possible_duplicate");
+    const text = textOf(view);
+    expect(text).toContain(sentence("number_missing"));
+    expect(text).toContain("Number:");
   });
 });
 
-describe("every review reason has a card text", () => {
-  it.each(REVIEW_REASONS)(
-    "%s: a credit note flag with no differences says the reason",
-    async (reason) => {
-      const row = await saleRow(db(), orgId, {
-        kind: "credit_note",
-        amount: "50.00",
-      });
-      await db()
-        .insert(documentFlags)
-        .values({
-          orgId,
-          kind: "number_conflict",
-          inboundDocumentId: row.id,
-          detailJson: {
-            documentAmount: "50.00",
-            canonicalAmount: null,
-            reason,
-          },
-        });
-      const text = await cardText();
-      expect(text).not.toBe("");
-      if (reason !== "cancelled") {
-        expect(text).toBe(`todo.decision.${reason}`);
+describe("every flag kind, reason and target has a card text", () => {
+  // A confirmed zero VAT is a record of a decision, not a card.
+  const FLAG_KINDS = Object.values(DOCUMENT_FLAG_KIND).filter(
+    (k) => k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
+  );
+  const targets = ["none", "invoice", "expense"] as const;
+  const withDiffs = [false, true];
+  const differences = [
+    { field: "date", ours: "2026-03-12", theirs: "2026-03-10" },
+    { field: "amount", ours: "130.00", theirs: "124.00" },
+  ];
+
+  it("never prints nothing, a raw key or equal amounts alone", async () => {
+    const wanted = new Map<string, { reason: string; diffs: boolean }>();
+    for (const kind of FLAG_KINDS) {
+      for (const reason of REVIEW_REASONS) {
+        for (const target of targets) {
+          for (const diffs of withDiffs) {
+            const row = await saleRow(db(), orgId);
+            const invoiceId =
+              target === "invoice"
+                ? (
+                    await seedInvoice(db(), orgId, {
+                      invoiceNumber: `T${wanted.size}`,
+                    })
+                  ).id
+                : null;
+            const expenseId =
+              target === "expense" ? (await seedExpense(db(), orgId)).id : null;
+            const [flag] = await db()
+              .insert(documentFlags)
+              .values({
+                orgId,
+                kind,
+                invoiceId,
+                expenseId,
+                inboundDocumentId: row.id,
+                detailJson: {
+                  documentAmount: "124.00",
+                  canonicalAmount: target === "none" ? null : "124.00",
+                  reason,
+                  ...(diffs && { differences }),
+                },
+              })
+              .returning({ id: documentFlags.id });
+            wanted.set(flag.id, { reason, diffs });
+          }
+        }
+      }
+    }
+    const all = (await views()).filter((v) => wanted.has(v.flagId ?? ""));
+    expect(all).toHaveLength(wanted.size);
+    for (const view of all) {
+      const { reason, diffs } = wanted.get(view.flagId!)!;
+      const text = textOf(view);
+      const label = `${view.flagKind} ${reason} ${view.invoiceId ? "invoice" : view.expenseId ? "expense" : "none"} ${diffs}`;
+      expect(text, label).not.toBe("");
+      expect(text, label).not.toMatch(/todo\.|\{\w+\}/);
+      expect(text, label).toContain(sentence(reason));
+      if (diffs) {
+        expect(text, label).toContain("Date:");
+        const amounts =
+          view.reason === "amounts" && showsMismatchLine(groupKey(view));
+        if (!amounts) expect(text, label).toContain("Amount:");
+      }
+    }
+  }, 120_000);
+
+  it.each(["en", "el", "es"])(
+    "%s has every reason and difference text",
+    (locale) => {
+      const messages = load(locale);
+      for (const reason of REVIEW_REASONS) {
+        expect(
+          lookup(messages, `todo.decision.${reason}`),
+          reason,
+        ).toBeTruthy();
+      }
+      for (const field of [
+        "amount",
+        "vat",
+        "currency",
+        "date",
+        "number",
+        "party",
+      ]) {
+        expect(lookup(messages, `todo.diff.${field}`), field).toBeTruthy();
       }
     },
   );
-
-  it.each(["en", "el", "es"])("%s has every reason text", (locale) => {
-    const messages = JSON.parse(
-      readFileSync(`messages/${locale}.json`, "utf8"),
-    );
-    for (const reason of REVIEW_REASONS) {
-      expect(messages.documents.todo.decision[reason]).toBeTruthy();
-    }
-  });
 });
