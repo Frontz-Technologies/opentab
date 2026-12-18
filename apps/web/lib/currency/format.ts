@@ -58,6 +58,19 @@ export function formatMoney(
   );
 }
 
+const plainFormatter = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** An amount with two decimals and no symbol, for one whose currency is not known; separators from `numberFormat`. */
+export function formatNumber(
+  amount: number,
+  numberFormat: NumberFormat = "eu",
+): string {
+  return localizeSeparators(plainFormatter.format(amount), numberFormat);
+}
+
 /** A percentage with one decimal ("91.5"), separators from `numberFormat`. */
 export function formatPercent(
   value: number,

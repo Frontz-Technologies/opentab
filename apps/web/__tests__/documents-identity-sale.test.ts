@@ -20,6 +20,7 @@ describe("identityOfSale", () => {
       partyTaxId: "987654321",
       partyName: "Fictional Client",
       number: "A40",
+      numberText: "A 0040",
       bareNumber: "A40",
       issueDate: "2026-03-10",
       currency: "EUR",
@@ -73,5 +74,14 @@ describe("identityOfSale", () => {
     expect(
       identityOfSale("invoice", { ...record, cancelled: true }, "GR").cancelled,
     ).toBe(true);
+  });
+});
+
+describe("the number as written", () => {
+  it("is kept beside the matching form by identityFromFields", async () => {
+    const { identityFromFields } = await import("@/lib/documents/identity");
+    expect(
+      identityFromFields({ direction: "purchase", number: "inv-012" }),
+    ).toMatchObject({ number: expect.any(String), numberText: "inv-012" });
   });
 });
