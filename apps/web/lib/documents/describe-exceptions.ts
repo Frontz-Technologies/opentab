@@ -159,11 +159,33 @@ function sourceChecker(
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
-  const expenseIds = ids((r) => r.expenseId);
-  const invoiceIds = ids((r) => r.invoiceId);
-  const creditNoteIds = ids((r) => r.creditNoteId);
   const docIds = ids((r) => r.inboundDocumentId);
-  return Promise.all([
+  const docRows = docIds.length
+    ? await db
+        .select()
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.orgId, orgId),
+            inArray(inboundDocuments.id, docIds),
+          ),
+        )
+    : [];
+  // A source row's own links are loaded too, so a card shows them only when
+  // they are documents of this organisation.
+  const expenseIds = unique([
+    ...rows.map((r) => r.expenseId),
+    ...docRows.map((d) => d.matchedExpenseId),
+  ]);
+  const invoiceIds = unique([
+    ...rows.map((r) => r.invoiceId),
+    ...docRows.map((d) => d.matchedInvoiceId),
+  ]);
+  const creditNoteIds = unique([
+    ...rows.map((r) => r.creditNoteId),
+    ...docRows.map((d) => d.matchedCreditNoteId),
+  ]);
+  const [expenseRows, invoiceRows, creditNoteRows] = await Promise.all([
     expenseIds.length
       ? db
           .select()
@@ -191,18 +213,8 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
             ),
           )
       : [],
-    docIds.length
-      ? db
-          .select()
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, docIds),
-            ),
-          )
-      : [],
   ]);
+  return [expenseRows, invoiceRows, creditNoteRows, docRows] as const;
 }
 
 /**
@@ -319,8 +331,8 @@ export async function describeExceptions(
 }
 
 /**
- * The flag's own targets, kept only when the document was loaded for this
- * organisation; with none, what its source row is matched to now.
+ * The flag's own targets, or with none what its source row is matched to now,
+ * each kept only when the document was loaded for this organisation.
  */
 function targetOf(
   row: ExceptionRow,
@@ -340,10 +352,12 @@ function targetOf(
   };
   if (own.expenseId || own.invoiceId || own.creditNoteId) return own;
   if (row.expenseId || row.invoiceId || row.creditNoteId) return own;
+  const kept = (id: string | null | undefined, ids: Map<string, unknown>) =>
+    id && ids.has(id) ? id : null;
   return {
-    expenseId: doc?.matchedExpenseId ?? null,
-    invoiceId: doc?.matchedInvoiceId ?? null,
-    creditNoteId: doc?.matchedCreditNoteId ?? null,
+    expenseId: kept(doc?.matchedExpenseId, loaded.byExpense),
+    invoiceId: kept(doc?.matchedInvoiceId, loaded.byInvoice),
+    creditNoteId: kept(doc?.matchedCreditNoteId, loaded.byCreditNote),
   };
 }
 

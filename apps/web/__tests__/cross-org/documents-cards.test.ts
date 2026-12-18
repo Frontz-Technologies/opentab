@@ -94,4 +94,35 @@ describe("cards: cross-org isolation", () => {
       expect(cardHref(view.target)).toBeNull();
     },
   );
+
+  it.each(["expense", "invoice", "credit_note"] as const)(
+    "CO-3 a source row of org A matched to a %s of org B gives its card no target",
+    async (type) => {
+      const db = dbHolder.current;
+      const foreign = await {
+        expense: () => seedExpense(db, orgBId),
+        invoice: () => seedInvoice(db, orgBId, { invoiceNumber: "CO3-I" }),
+        credit_note: () =>
+          seedCreditNote(db, orgBId, { creditNoteNumber: "CO3-C" }),
+      }[type]();
+      const row = await saleRow(db, orgAId, {
+        status: 2,
+        ...{
+          expense: { matchedExpenseId: foreign.id },
+          invoice: { matchedInvoiceId: foreign.id },
+          credit_note: { matchedCreditNoteId: foreign.id },
+        }[type],
+      });
+      await seedFlag(db, orgAId, {
+        kind: "cancelled_in_source",
+        inboundDocumentId: row.id,
+      });
+      const views = await describeExceptions(
+        orgAId,
+        await listExceptions(orgAId),
+      );
+      const view = views.find((v) => v.inboundDocumentId === row.id)!;
+      expect(cardHref(view.target)).toBeNull();
+    },
+  );
 });
