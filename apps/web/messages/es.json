@@ -1594,7 +1594,8 @@
         "number": "Número: escribió {yours}, registrado {source}",
         "party": "Contacto: escribió {yours}, registrado {source}"
       },
-      "unreachable": "No se pudo contactar con el servidor. Tu entrada se conserva, pulsa Guardar de nuevo."
+      "unreachable": "No se pudo contactar con el servidor. Tu entrada se conserva, pulsa Guardar de nuevo.",
+      "unreachableAdd": "No se pudo contactar con el servidor. Pulsa de nuevo Añadir mi archivo."
     },
     "fileError": {
       "forbidden": "Su rol no permite cambiar gastos.",

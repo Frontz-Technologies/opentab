@@ -742,7 +742,7 @@ export function ExpenseForm({
         // A server error carries a digest; anything else is a lost answer.
         // Clicking again is safe: the same file on the same expense is "already".
         if ((err as { digest?: unknown } | null)?.digest) throw err;
-        setError(t("match.unreachable"));
+        setError(t("match.unreachableAdd"));
       }
     });
   }

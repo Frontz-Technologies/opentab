@@ -155,8 +155,8 @@ export async function addFileToExpense(
         return refused("notFound");
       }
       const held = await heldFiles(tx, expenseId, sha);
-      if (held.full) return refused("tooMany");
       if (held.same) return refused("alreadyAttached");
+      if (held.full) return refused("tooMany");
       await claimFileHash(tx, orgId, sha);
       const used = await usedElsewhere(tx, orgId, expenseId, sha);
       if (used) return { ...refused("usedElsewhere"), ...used };
