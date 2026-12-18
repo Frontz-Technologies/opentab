@@ -12,7 +12,11 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
 } from "@opentab/db/schema";
-import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
+import {
+  resolveWithShownAmounts,
+  seedExpense,
+  seedOrg,
+} from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -365,5 +369,113 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const flags = await flagsOf(orgId);
     expect(flags).toHaveLength(1);
     expect(flags[0].status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+  });
+
+  describe("a credit note", () => {
+    const credit = () =>
+      invoice("400000000000077", {
+        type: "5.1",
+        series: "A",
+        aa: "0077",
+        date: "2026-03-10",
+        lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
+      });
+
+    /** The stored credit note row, and a negative expense with no VAT. */
+    async function seedCredit(edited: boolean) {
+      const orgId = await seedOrg(db(), `fill-${++slug}`);
+      await dispatchInvoice(ctx(orgId), credit());
+      const [row] = await db()
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      const mine = await seedExpense(db(), orgId, {
+        supplierInvoiceNumber: "OWN-CN",
+        total: "-124.00",
+        subtotal: "-124.00",
+        taxAmount: "0.00",
+        ...(edited ? { updatedAt: new Date(Date.now() + 5000) } : {}),
+      });
+      await db()
+        .update(expenseItems)
+        .set({ taxRate: "0.00", taxAmount: "0.00" })
+        .where(eq(expenseItems.expenseId, mine.id));
+      return { orgId, row, mine };
+    }
+
+    const fillIn = (row: InboundDocument, expenseId: string) =>
+      db().transaction((tx) =>
+        fillMissingVat(tx as unknown as Tx, row, expenseId),
+      );
+
+    it("an untouched credit note expense gets the record's VAT, negative", async () => {
+      const { row, mine } = await seedCredit(false);
+      await fillIn(row, mine.id);
+      const [after] = await db()
+        .select()
+        .from(expenses)
+        .where(eq(expenses.id, mine.id));
+      expect([after.total, after.subtotal, after.taxAmount]).toEqual([
+        "-124.00",
+        "-100.00",
+        "-24.00",
+      ]);
+      const items = await db()
+        .select()
+        .from(expenseItems)
+        .where(eq(expenseItems.expenseId, mine.id));
+      expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
+        ["24.00", "-24.00"],
+      ]);
+    });
+
+    it.each([
+      ["keep", "amount_mismatch", "resolved"],
+      ["dismiss", "possible_duplicate", "dismissed"],
+    ] as const)(
+      "%s on a credit note card fills the missing VAT, once the expense is untouched",
+      async (action, kind, outcome) => {
+        for (const edited of [false, true]) {
+          const { orgId, row, mine } = await seedCredit(edited);
+          await db()
+            .update(inboundDocuments)
+            .set({ status: 1, matchedExpenseId: null })
+            .where(eq(inboundDocuments.id, row.id));
+          // Drop the draft the record built, so only the user's expense is left.
+          await db()
+            .delete(expenses)
+            .where(eq(expenses.id, row.matchedExpenseId!));
+          const [flag] = await db()
+            .insert(documentFlags)
+            .values({
+              orgId,
+              kind,
+              expenseId: mine.id,
+              inboundDocumentId: row.id,
+              detailJson: { reason: "values_differ" },
+            })
+            .returning();
+          expect(
+            await resolveFlag(orgId, flag.id, action, fillMissingVat),
+          ).toEqual({ kind: outcome });
+          const [after] = await db()
+            .select()
+            .from(expenses)
+            .where(eq(expenses.id, mine.id));
+          expect(after.taxAmount).toBe(edited ? "0.00" : "-24.00");
+          expect(after.total).toBe("-124.00");
+        }
+      },
+    );
+
+    it("an edited credit note expense is left as it is", async () => {
+      const { row, mine } = await seedCredit(true);
+      await fillIn(row, mine.id);
+      const [after] = await db()
+        .select()
+        .from(expenses)
+        .where(eq(expenses.id, mine.id));
+      expect(after.taxAmount).toBe("0.00");
+    });
   });
 });

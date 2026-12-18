@@ -19,8 +19,10 @@ describe("formatAmount", () => {
     expect(formatAmount("10.00", "eur")).toBe(formatMoney(10, "EUR"));
   });
 
-  it("returns the plain amount with no currency", () => {
-    expect(formatAmount("10.00", null)).toBe("10.00");
+  it("writes the number in the user's format, without a symbol, when no currency is stated", () => {
+    expect(formatAmount("1234.50", null, "eu")).toBe("1.234,50");
+    expect(formatAmount("1234.50", null, "us")).toBe("1,234.50");
+    expect(formatAmount("10", null)).toBe("10,00");
   });
 
   it("does not throw on an unknown currency code", () => {

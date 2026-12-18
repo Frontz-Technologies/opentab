@@ -2,7 +2,7 @@ import type { Difference, DocumentIdentity } from "./reconcile-types";
 
 /** Empty text means "not stated" in a stored identity. */
 function orNull(value: string): string | null {
-  return value === "" ? null : value;
+  return value.trim() === "" ? null : value;
 }
 
 const differsBy = (a: string, b: string, tolerance: number) =>
@@ -50,8 +50,8 @@ export function diffIdentities(
   if (ours.number !== theirs.number) {
     out.push({
       field: "number",
-      ours: orNull(ours.number),
-      theirs: orNull(theirs.number),
+      ours: orNull(ours.numberText ?? ours.number),
+      theirs: orNull(theirs.numberText ?? theirs.number),
     });
   }
   // Tax IDs tell parties apart; names only when neither side has a tax ID.

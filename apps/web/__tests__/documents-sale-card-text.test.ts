@@ -192,7 +192,7 @@ describe("the card of a sale credit note review", () => {
     expect(view.flagKind).toBe("possible_duplicate");
     const text = textOf(view);
     expect(text).toContain(sentence("number_missing"));
-    expect(text).toContain("Number:");
+    expect(text).toContain("Number: yours A 0040, source -");
   });
 });
 
@@ -245,7 +245,7 @@ describe("the card of a sale invoice review", () => {
     expect(view.flagKind).toBe("possible_duplicate");
     const text = textOf(view);
     expect(text).toContain(sentence("number_missing"));
-    expect(text).toContain("Number:");
+    expect(text).toContain("Number: yours A 0040, source -");
   });
 });
 
