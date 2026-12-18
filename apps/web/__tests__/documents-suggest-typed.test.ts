@@ -181,6 +181,34 @@ describe("suggestion card on a typed expense (no record)", () => {
     expect(after.supplierInvoiceNumber).toBe("TPY12");
   });
 
+  it("SC-5 moves every file the older one lacks, even past the cap of ten", async () => {
+    const org = await newOrg();
+    const { older, draftId, flag } = await seedCard(org);
+    for (let i = 0; i < 9; i++) {
+      await file(older.id, String(i).repeat(64), `${org}/expenses/o${i}.pdf`);
+    }
+    await file(draftId, "a".repeat(64), `${org}/expenses/a.pdf`);
+    await file(draftId, "b".repeat(64), `${org}/expenses/b.pdf`);
+
+    await resolveFlag(org, flag.id, "same_document");
+
+    expect(await filesOf(older.id)).toHaveLength(11);
+    expect(storage.deleteStoredFile).not.toHaveBeenCalled();
+  });
+
+  it("SC-5 copying the number moves the version, so a stale edit form is refused", async () => {
+    const org = await newOrg();
+    const { older, flag } = await seedCard(org, null);
+    await resolveFlag(org, flag.id, "same_document");
+    const [after] = await db()
+      .select()
+      .from(expenses)
+      .where(eq(expenses.id, older.id));
+    expect(after.updatedAt.getTime()).toBeGreaterThan(
+      older.updatedAt.getTime(),
+    );
+  });
+
   it("SC-5 keeps the older number when it has one", async () => {
     const org = await newOrg();
     const { older, flag } = await seedCard(org, "A-77");

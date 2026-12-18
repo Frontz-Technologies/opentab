@@ -206,7 +206,7 @@ async function deleteDraft(
 
 /**
  * "Same document" on a typed expense: its files move to the older expense
- * (those the older one holds, or beyond the cap, are dropped), the older one
+ * (those whose bytes the older one holds are dropped), the older one
  * takes the typed invoice number when it has none, and the typed expense is
  * deleted. Returns the paths of the dropped files for deletion after the commit.
  */
@@ -220,7 +220,13 @@ async function moveTypedExpense(
   if (!older.supplierInvoiceNumber && draft.supplierInvoiceNumber) {
     await tx
       .update(expenses)
-      .set({ supplierInvoiceNumber: draft.supplierInvoiceNumber })
+      .set({
+        supplierInvoiceNumber: draft.supplierInvoiceNumber,
+        // A stale edit form of the older expense must be refused.
+        updatedAt: new Date(
+          Math.max(Date.now(), older.updatedAt.getTime() + 1),
+        ),
+      })
       .where(and(eq(expenses.id, ids.olderId), eq(expenses.orgId, orgId)));
   }
   const dropped = await moveFilesToExpense(tx, ids.draftId, ids.olderId);

@@ -317,8 +317,8 @@ export async function deleteUnusedFiles(orgId: string, paths: string[]) {
 
 /**
  * Moves the files of one expense to another in the caller's transaction, both
- * expenses already locked. A file whose bytes the target holds, or that would
- * pass the cap, stays behind; the paths of those are returned for
+ * expenses already locked. A file whose bytes the target holds stays behind
+ * (the cap guards uploads, and no file of the person is lost here); the paths of those are returned for
  * `deleteUnusedFiles` once the caller has deleted the expense.
  */
 export async function moveFilesToExpense(
@@ -343,7 +343,7 @@ export async function moveFilesToExpense(
   const move: string[] = [];
   const left: string[] = [];
   for (const file of mine) {
-    if (hashes.has(file.hash) || hashes.size >= MAX_EXPENSE_FILES) {
+    if (hashes.has(file.hash)) {
       left.push(file.path);
       continue;
     }
