@@ -351,8 +351,8 @@ function statusOf(action: FlagAction) {
 }
 
 /**
- * Only "Keep mine" and "It is a duplicate" link, so a button never links by
- * accident; "Mark as done" never does. Null when the card is only closed.
+ * Of the buttons that reach here, only "Keep mine" and "It is a duplicate"
+ * link; "Mark as done" never does. Null when the card is only closed.
  */
 async function linkingAction(
   orgId: string,
