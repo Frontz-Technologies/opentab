@@ -2,7 +2,7 @@ import type { Difference, DocumentIdentity } from "./reconcile-types";
 
 /** Empty text means "not stated" in a stored identity. */
 function orNull(value: string): string | null {
-  return value === "" ? null : value;
+  return value.trim() === "" ? null : value;
 }
 
 const differsBy = (a: string, b: string, tolerance: number) =>

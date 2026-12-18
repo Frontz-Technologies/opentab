@@ -273,7 +273,7 @@ describe("review cards say why and what differs", () => {
 
   it("a number difference shows the numbers as written, not the matching form", async () => {
     const org = await newOrg();
-    await aside(org, { supplierInvoiceNumber: "12" });
+    await aside(org, { supplierInvoiceNumber: "0012" });
     const row = await storedRow(db(), org, {
       documentNumber: "G 12",
       documentNumberNormalized: "G12",
@@ -281,6 +281,6 @@ describe("review cards say why and what differs", () => {
     });
     await settle(org, row);
     const [view] = await views(org);
-    expect(linesOf(view)).toContain("Number: yours 12, source G 12");
+    expect(linesOf(view)).toContain("Number: yours 0012, source G 12");
   });
 });

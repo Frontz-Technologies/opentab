@@ -98,8 +98,7 @@ export function mismatchLine(
       const same =
         flag.canonicalAmount !== null &&
         flag.documentAmount !== null &&
-        Math.abs(Number(flag.canonicalAmount)) ===
-          Math.abs(Number(flag.documentAmount));
+        Number(flag.canonicalAmount) === Number(flag.documentAmount);
       return [
         same ? "" : show("yourAmount", flag.canonicalAmount, row.currency),
         same

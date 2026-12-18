@@ -76,3 +76,12 @@ describe("identityOfSale", () => {
     ).toBe(true);
   });
 });
+
+describe("the number as written", () => {
+  it("is kept beside the matching form by identityFromFields", async () => {
+    const { identityFromFields } = await import("@/lib/documents/identity");
+    expect(
+      identityFromFields({ direction: "purchase", number: "inv-012" }),
+    ).toMatchObject({ number: expect.any(String), numberText: "inv-012" });
+  });
+});
