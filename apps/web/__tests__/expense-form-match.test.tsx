@@ -357,7 +357,7 @@ describe("new expense form: Add my file to it", () => {
     );
     expect(
       screen.getByText(
-        "Could not reach the server. Your entry is kept, press Save again.",
+        "Could not reach the server. Press Add my file to it again.",
       ),
     ).toBeTruthy();
     expect(screen.getByTestId("expense-match-panel")).toBeTruthy();

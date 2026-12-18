@@ -161,6 +161,30 @@ describe("addReceiptToExpense", () => {
     });
   });
 
+  it('answers "already" on a repeat that fills the tenth place', async () => {
+    const e = await seedExpense(db(), orgId);
+    for (let i = 0; i < 9; i++) {
+      await db()
+        .insert(expenseAttachments)
+        .values({
+          expenseId: e.id,
+          filePath: `${orgId}/expenses/${e.id}/f${i}.pdf`,
+          fileName: `f${i}.pdf`,
+          mimeType: "application/pdf",
+          fileSize: 5,
+          fileHash: `${i}`.repeat(64),
+        });
+    }
+    expect(await addReceiptToExpense(e.id, claim())).toEqual({
+      success: true,
+    });
+    expect(await addReceiptToExpense(e.id, claim())).toEqual({
+      success: true,
+      already: true,
+    });
+    expect(await filesOf(e.id)).toHaveLength(10);
+  });
+
   it("adds the file once when two calls arrive together", async () => {
     const e = await seedExpense(db(), orgId);
     const results = await Promise.all([

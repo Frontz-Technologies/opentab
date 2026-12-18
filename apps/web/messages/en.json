@@ -1594,7 +1594,8 @@
         "number": "Number: you typed {yours}, on record {source}",
         "party": "Contact: you typed {yours}, on record {source}"
       },
-      "unreachable": "Could not reach the server. Your entry is kept, press Save again."
+      "unreachable": "Could not reach the server. Your entry is kept, press Save again.",
+      "unreachableAdd": "Could not reach the server. Press Add my file to it again."
     },
     "fileError": {
       "forbidden": "Your role cannot change expenses.",
