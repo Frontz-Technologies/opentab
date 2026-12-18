@@ -45,6 +45,7 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
+import { createFlag } from "@/lib/documents/create-flag";
 import { settlePurchase } from "@/lib/documents/settle-purchase";
 import { settleSale } from "@/lib/documents/settle-sale";
 import {
@@ -234,22 +235,39 @@ describe("review cards say why and what differs", () => {
     expect(linesOf(view)).toContain("Contact: yours 123456789, source -");
   });
 
-  it.each([
-    ["mydata_transmitted", "EUR"],
-    ["mailbox", null],
-  ])(
-    "a %s record with no currency stated is shown in %s",
-    async (source, expected) => {
-      const org = await newOrg();
-      const row = await storedRow(db(), org, { source, currency: null });
-      await seedFlag(db(), org, {
-        kind: "possible_duplicate",
-        inboundDocumentId: row.id,
-        detailJson: { documentAmount: "124.00", reason: "number_missing" },
-      });
-      const [view] = await views(org);
-      expect(view.documentCurrency).toBe(expected);
-      expect(view.currency).toBe(expected);
-    },
-  );
+  it("a mail file with no currency stated shows no currency", async () => {
+    const org = await newOrg();
+    const row = await storedRow(db(), org, {
+      source: "mailbox",
+      currency: null,
+    });
+    await seedFlag(db(), org, {
+      kind: "possible_duplicate",
+      inboundDocumentId: row.id,
+      detailJson: { documentAmount: "124.00", reason: "number_missing" },
+    });
+    const [view] = await views(org);
+    expect(view.currency).toBeNull();
+    expect(view.documentCurrency).toBeNull();
+  });
+
+  it("C keeps 50 candidates, stores how many fit, and the card counts the rest", async () => {
+    const org = await newOrg();
+    const row = await storedRow(db(), org);
+    await createFlag(org, "possible_duplicate", null, {
+      id: row.id,
+      amount: "124.00",
+      reason: "several",
+      candidates: Array.from({ length: 60 }, () => ({
+        type: "expense" as const,
+        id: randomUUID(),
+        differences: [],
+      })),
+    });
+    const [view] = await views(org);
+    expect(view.flagDetail?.candidates).toHaveLength(50);
+    expect(view.flagDetail?.candidateCount).toBe(60);
+    expect(view.candidatesCut).toBe(10);
+    expect(linesOf(view).at(-1)).toBe("and 10 more");
+  });
 });

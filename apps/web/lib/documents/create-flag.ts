@@ -109,6 +109,7 @@ export async function createFlag(
         ...(doc.differences && { differences: doc.differences }),
         ...(doc.reason && { reason: doc.reason }),
         ...(doc.candidates?.length && {
+          candidateCount: doc.candidates.length,
           candidates: doc.candidates.slice(0, MAX_CANDIDATES),
         }),
       },

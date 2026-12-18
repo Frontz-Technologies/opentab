@@ -52,6 +52,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   target: { expenseId: null, invoiceId: null, creditNoteId: null },
   reason: "amounts",
   candidates: [],
+  candidatesCut: 0,
   sourceChange: null,
   ...over,
 });
@@ -248,4 +249,13 @@ describe("cardLines", () => {
       expect(text).toContain(medium);
     },
   );
+
+  it("counts the candidates the flag did not keep", () => {
+    const row = view({
+      flagDetail: detail({ reason: "several" }),
+      candidates: mkCandidates(5),
+      candidatesCut: 25,
+    });
+    expect(linesOf(row, "possible_duplicate").at(-1)).toBe("and 25 more");
+  });
 });

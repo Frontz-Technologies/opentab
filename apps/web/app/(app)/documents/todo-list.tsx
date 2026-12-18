@@ -163,7 +163,8 @@ function candidateLines(
       ? t("todo.candidateLine", { label, differences })
       : label;
   });
-  const more = row.candidates.length - SHOWN_CANDIDATES;
+  const more =
+    Math.max(0, row.candidates.length - SHOWN_CANDIDATES) + row.candidatesCut;
   return more > 0
     ? [...lines, t("todo.candidatesMore", { count: more })]
     : lines;

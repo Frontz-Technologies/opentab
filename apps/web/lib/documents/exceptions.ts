@@ -76,6 +76,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     reason,
     differences,
     candidates,
+    candidateCount,
   } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   const bookedVat = amount(documentVat);
@@ -92,6 +93,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     ...(Array.isArray(differences) && {
       differences: differences as Difference[],
     }),
+    ...(typeof candidateCount === "number" && { candidateCount }),
     ...(Array.isArray(candidates) && {
       candidates: candidates.filter(isCandidate),
     }),

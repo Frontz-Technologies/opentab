@@ -142,6 +142,15 @@ describe("document flag reason migration", () => {
     await seedFlag("possible_duplicate", "open", ids.docG, {
       expenseId: ids.expense,
     });
+    // A closed flag of another kind next to an old open card: the repair skips
+    // a row with a flag of any status, so both go.
+    ids.docJ = (await seedDoc("J1")).id;
+    await seedFlag("cancelled_in_source", "resolved", ids.docJ);
+    await seedFlag("possible_duplicate", "open", ids.docJ, {
+      expenseId: ids.expense,
+    });
+    ids.docK = (await seedDoc("K1", { currency: null })).id;
+    ids.docL = (await seedDoc("L1", { source: "mailbox", currency: null })).id;
     ids.docF = (await seedDoc("F1")).id;
     await seedFlag("source_review", "open", ids.docF);
 
@@ -181,6 +190,22 @@ describe("document flag reason migration", () => {
     expect(row!.rawPayloadJson).toMatchObject({
       read: { settled: false, tries: 0 },
     });
+  });
+
+  it("deletes the closed flags of a row whose old card is deleted, so the repair takes it up", async () => {
+    expect(await flagsOf(ids.docJ)).toEqual([]);
+  });
+
+  it("states euro on a myDATA record with no currency, and leaves a mail file's unknown", async () => {
+    const currencyOf = async (id: string) =>
+      (
+        await db
+          .select({ currency: inboundDocuments.currency })
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.id, id))
+      )[0]!.currency;
+    expect(await currencyOf(ids.docK)).toBe("EUR");
+    expect(await currencyOf(ids.docL)).toBeNull();
   });
 
   it("leaves handled flags untouched", async () => {
