@@ -146,6 +146,7 @@ describe("new expense form: the receipt matches a document", () => {
       vendorName: "Supplier SA",
       vendorVat: null,
       documentNumber: "TPY12",
+      contactId: null,
       date: "2026-03-10",
       totalAmount: "124.00",
       currency: "EUR",
@@ -192,6 +193,14 @@ describe("new expense form: the receipt matches a document", () => {
     await upload(container);
     await click("Open it");
     expect(cleanupMock).toHaveBeenCalledWith(fileInfo.filePath);
+    expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
+  });
+
+  it("opens the expense even when the temp file cannot be removed", async () => {
+    cleanupMock.mockRejectedValueOnce(new Error("storage down"));
+    const { container } = renderForm();
+    await upload(container);
+    await click("Open it");
     expect(pushMock).toHaveBeenCalledWith("/expenses/e1");
   });
 

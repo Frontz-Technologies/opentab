@@ -427,12 +427,16 @@ export function ExpenseForm({
   }
 
   /** The panel for a document the receipt matches, or null (also when the check fails: the save checks again). */
-  async function receiptMatch(data: NonNullable<ReceiptExtractedData>) {
+  async function receiptMatch(
+    data: NonNullable<ReceiptExtractedData>,
+    contactId: string | null,
+  ) {
     try {
       const checked = await checkReceiptMatch({
         vendorName: data.vendorName,
         vendorVat: data.vendorVat,
         documentNumber: data.documentNumber,
+        contactId,
         date: data.date,
         totalAmount: data.totalAmount,
         currency: data.currency,
@@ -571,7 +575,9 @@ export function ExpenseForm({
           data.lineItems.length > 0);
       // A match is found before the file is shown, so it cannot be removed
       // while the check runs.
-      const found = hasData ? await receiptMatch(data) : null;
+      const found = hasData
+        ? await receiptMatch(data, result.supplierMatch?.contactId ?? null)
+        : null;
       setUploadedFile(result.fileInfo ?? null);
       setExtractResult(result);
       setShowAutofillPrompt(false);

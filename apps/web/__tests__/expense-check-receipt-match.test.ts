@@ -62,6 +62,7 @@ import { checkReceiptMatch } from "@/app/(app)/expenses/actions";
 
 /** What the read gave for a receipt of the document `seedExpense` makes. */
 const read = {
+  contactId: null as string | null,
   vendorName: "Supplier SA",
   vendorVat: "EL123456789",
   documentNumber: "TPY12",
@@ -122,17 +123,21 @@ describe("checkReceiptMatch", () => {
     expect(result.match.items[0].lines.join(" ")).toMatch(/Amount/);
   });
 
-  it("finds the supplier by name when the receipt prints no VAT, as the save does", async () => {
+  it("judges the receipt by the saved contact the form switches to, not the printed VAT", async () => {
     const e = await seedExpense(db(), orgId);
-    await db().insert(contacts).values({
-      orgId,
-      displayName: "Supplier SA",
-      type: "supplier",
-      vatNumber: "123456789",
-    });
+    const [contact] = await db()
+      .insert(contacts)
+      .values({
+        orgId,
+        displayName: "Supplier SA",
+        type: "supplier",
+        vatNumber: "123456789",
+      })
+      .returning();
     const result = await checkReceiptMatch({
       ...read,
-      vendorVat: null,
+      contactId: contact.id,
+      vendorVat: "EL999999999",
       date: "2026-03-25",
     });
     expect(result).toMatchObject({
@@ -179,6 +184,39 @@ describe("checkReceiptMatch", () => {
       vendorName: "x".repeat(300),
     });
     expect(result).toEqual({ success: false, error: "invalid" });
+  });
+
+  it("treats a date that is not a real day, and an unreadable amount, as not read", async () => {
+    const e = await seedExpense(db(), orgId);
+    const result = await checkReceiptMatch({
+      ...read,
+      date: "2026-13-45",
+      totalAmount: "about 124",
+      currency: null,
+    });
+    expect(result).toMatchObject({
+      success: true,
+      match: { items: [{ id: e.id }] },
+    });
+  });
+
+  it("ignores a contact of another organisation", async () => {
+    const other = await seedOrg(db(), `check-receipt-oc-${randomUUID()}`);
+    const [contact] = await db()
+      .insert(contacts)
+      .values({
+        orgId: other,
+        displayName: "Elsewhere",
+        type: "supplier",
+        vatNumber: "555555555",
+      })
+      .returning();
+    const e = await seedExpense(db(), orgId);
+    const result = await checkReceiptMatch({ ...read, contactId: contact.id });
+    expect(result).toMatchObject({
+      success: true,
+      match: { items: [{ id: e.id }] },
+    });
   });
 
   it("still checks when the date was read in a shape it does not know", async () => {

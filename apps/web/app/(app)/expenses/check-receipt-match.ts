@@ -2,7 +2,6 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { matchSupplier } from "@/lib/expenses";
 import {
   identityFromFields,
   isExisting,
@@ -19,9 +18,12 @@ const receiptFieldsSchema = z.object({
   vendorName: z.string().max(200).nullable(),
   vendorVat: z.string().max(50).nullable(),
   documentNumber: z.string().max(100).nullable(),
+  /** The saved contact the upload matched; the form switches to it. */
+  contactId: z.string().uuid().nullable().catch(null),
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((d) => !Number.isNaN(Date.parse(d)))
     .nullable()
     .catch(null),
   totalAmount: z
@@ -37,22 +39,20 @@ const receiptFieldsSchema = z.object({
 });
 
 /**
- * The supplier's tax ID: the one printed, or the saved contact's the form
- * would switch to when it only has the name (the same lookup as the upload).
+ * The supplier's tax ID as the save will send it: the saved contact's when the
+ * upload matched one (the form switches to it), else the one printed.
  */
 async function supplierTaxId(
   orgId: string,
-  vat: string | null,
-  name: string | null,
+  contactId: string | null,
+  printed: string | null,
 ) {
-  if (vat) return vat;
-  const found = name ? await matchSupplier(orgId, null, name) : null;
-  if (!found) return null;
+  if (!contactId) return printed;
   const [contact] = await db
     .select({ vatNumber: contacts.vatNumber })
     .from(contacts)
-    .where(and(eq(contacts.id, found.contactId), eq(contacts.orgId, orgId)));
-  return contact?.vatNumber ?? null;
+    .where(and(eq(contacts.id, contactId), eq(contacts.orgId, orgId)));
+  return contact ? (contact.vatNumber ?? "") : printed;
 }
 
 export type ReceiptFields = z.input<typeof receiptFieldsSchema>;
@@ -83,7 +83,7 @@ export async function runCheckReceiptMatch(
       {
         direction: "purchase",
         docType: Number(f.totalAmount) < 0 ? "credit_note" : "invoice",
-        partyTaxId: await supplierTaxId(org.id, f.vendorVat, f.vendorName),
+        partyTaxId: await supplierTaxId(org.id, f.contactId, f.vendorVat),
         partyName: f.vendorName,
         number: f.documentNumber,
         issueDate: f.date,
