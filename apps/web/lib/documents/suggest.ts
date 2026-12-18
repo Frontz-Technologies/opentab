@@ -1,4 +1,5 @@
 import { and, eq, or, TransactionRollbackError } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   activities,
   documentFlags,
@@ -144,6 +145,22 @@ async function moveRecordAndDeleteDraft(
     return false;
   }
   await afterLink?.(tx, row, ids.olderId);
+  // Other open cards about the draft (a cancelled record, a later suggestion
+  // that named it) now name the expense that stays.
+  const ofDraft = (col: AnyPgColumn) =>
+    and(
+      eq(documentFlags.orgId, orgId),
+      eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      eq(col, ids.draftId),
+    );
+  await tx
+    .update(documentFlags)
+    .set({ expenseId: ids.olderId })
+    .where(ofDraft(documentFlags.expenseId));
+  await tx
+    .update(documentFlags)
+    .set({ relatedExpenseId: ids.olderId })
+    .where(ofDraft(documentFlags.relatedExpenseId));
   // The replaced-lines notes of the draft have no foreign key to it.
   await tx
     .delete(activities)

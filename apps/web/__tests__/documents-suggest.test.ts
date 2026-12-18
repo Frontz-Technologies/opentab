@@ -299,6 +299,43 @@ describe("suggested_match card", () => {
     ).toHaveLength(0);
   });
 
+  it("SG-18 open cards about the draft move to the older expense instead of vanishing", async () => {
+    const org = await newOrg();
+    const { older: o, draft, row, flag } = await seedSuggestion(org);
+    const other = await arriving(org);
+    await db()
+      .insert(documentFlags)
+      .values([
+        {
+          orgId: org,
+          kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
+          expenseId: draft.id,
+          inboundDocumentId: row.id,
+        },
+        {
+          orgId: org,
+          kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+          expenseId: o.id,
+          relatedExpenseId: draft.id,
+          inboundDocumentId: other.id,
+        },
+      ]);
+    expect((await resolveFlag(org, flag.id, "same_document")).kind).toBe(
+      "resolved",
+    );
+    const left = await flagsOf(org);
+    expect(left).toHaveLength(2);
+    expect(left.every((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toBe(
+      true,
+    );
+    expect(left.find((f) => f.kind === "cancelled_in_source")?.expenseId).toBe(
+      o.id,
+    );
+    expect(left.find((f) => f.kind === "suggested_match")).toMatchObject({
+      relatedExpenseId: o.id,
+    });
+  });
+
   it("SG-10 an edited draft is not removed; Different still works", async () => {
     const org = await newOrg();
     const { draft, flag } = await seedSuggestion(org);
