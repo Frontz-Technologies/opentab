@@ -233,4 +233,23 @@ describe("review cards say why and what differs", () => {
     const [view] = await views(org);
     expect(linesOf(view)).toContain("Contact: yours 123456789, source -");
   });
+
+  it.each([
+    ["mydata_transmitted", "EUR"],
+    ["mailbox", null],
+  ])(
+    "a %s record with no currency stated is shown in %s",
+    async (source, expected) => {
+      const org = await newOrg();
+      const row = await storedRow(db(), org, { source, currency: null });
+      await seedFlag(db(), org, {
+        kind: "possible_duplicate",
+        inboundDocumentId: row.id,
+        detailJson: { documentAmount: "124.00", reason: "number_missing" },
+      });
+      const [view] = await views(org);
+      expect(view.documentCurrency).toBe(expected);
+      expect(view.currency).toBe(expected);
+    },
+  );
 });

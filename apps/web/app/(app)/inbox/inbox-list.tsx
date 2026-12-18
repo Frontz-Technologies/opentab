@@ -119,7 +119,10 @@ export async function InboxList({
                 </p>
               ) : null}
               {cardLines(t, row, flag, fmt, key).map((line, i) => (
-                <p key={`${i}:${line}`} className="text-sm">
+                <p
+                  key={`${i}:${line}`}
+                  className="text-sm [overflow-wrap:anywhere]"
+                >
                   {line}
                 </p>
               ))}

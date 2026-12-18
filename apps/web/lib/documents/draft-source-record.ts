@@ -33,7 +33,7 @@ import { chooseForNotDuplicate } from "./not-duplicate-choice";
 import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
 import { readStateOf } from "./read-state";
 import { reconcileDocument } from "./reconcile";
-import type { Decision, Difference } from "./reconcile-types";
+import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { effectiveSourceDate } from "./source-date";
 import { reviewFlagOf, writeRow } from "./settle-purchase";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -295,7 +295,7 @@ async function hold(
   kind: string,
   target: { type: "expense"; id: string },
   why: {
-    reason: string;
+    reason: ReviewReason;
     differences?: Difference[];
     candidates?: FlagCandidate[];
   },
@@ -418,7 +418,7 @@ async function refuse(
         canonicalAmount: null,
         documentVat: row.bookedVat,
         canonicalVat: plan?.prepared.totals.taxAmount ?? null,
-        reason: "values_differ",
+        reason: "draft_vat_differs",
         closeFlagId,
       }),
     );

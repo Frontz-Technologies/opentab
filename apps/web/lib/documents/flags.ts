@@ -26,7 +26,7 @@ import {
   type PrepareFromRow,
 } from "./draft-source-record";
 import { linkDocumentToExpense, type Tx } from "./link";
-import type { Difference } from "./reconcile-types";
+import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
 import { missingVatCondition } from "./missing-vat-condition";
 
@@ -323,7 +323,7 @@ export async function raiseAmountMismatch(
     canonicalVat?: string | null;
     differences?: Difference[];
     /** Why the card was raised (a decision reason, or `values_differ`). */
-    reason: string;
+    reason: FlagReason;
     closeFlagId?: string;
   },
 ): Promise<{ id: string; created: boolean }> {

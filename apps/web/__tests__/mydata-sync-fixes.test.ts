@@ -309,7 +309,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
         canonicalAmount: "124.00",
         documentVat: "24.00",
         canonicalVat: "24.00",
-        reason: "values_differ",
+        reason: "lines_differ",
       });
     });
 

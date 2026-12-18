@@ -299,7 +299,10 @@ export async function describeExceptions(
         number: d.documentNumber,
         counterparty: d.counterpartyName,
         amount: signedAmount(d.kind, d.amount),
-        currency: d.currency,
+        // A myDATA record states no currency when it is in euro.
+        currency:
+          d.currency ??
+          (d.source === INBOUND_DOCUMENT_SOURCE.MAILBOX ? null : "EUR"),
         fileName: d.fileName,
         recordKind: d.kind,
         draftBlockedBy: d.reviewReason

@@ -263,7 +263,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
         inboundDocumentId: doc.id,
         documentAmount: "124.00",
         canonicalAmount: null,
-        reason: "values_differ",
+        reason: "draft_vat_differs",
         closeFlagId: named.id,
       });
 

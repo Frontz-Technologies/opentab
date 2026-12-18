@@ -74,9 +74,9 @@ export const SEEDED = {
   purchaseSupplier: `Issuer ${tag} SA`,
   purchaseBusiness: `Own Business ${tag}`,
   exoticRecord: `EXO-${tag}`,
-  /** The longest number and name the columns hold, no spaces: must not stretch the page. */
   /** A record two expenses of one number could be: a `several` card with a line per candidate. */
   several: `SEV-${tag}`,
+  /** The longest number and name the columns hold, no spaces: must not stretch the page. */
   longRecord: `LONG-${tag}-`.padEnd(100, "x"),
 };
 

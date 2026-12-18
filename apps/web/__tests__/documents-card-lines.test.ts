@@ -248,29 +248,4 @@ describe("cardLines", () => {
       expect(text).toContain(medium);
     },
   );
-
-  it("a myDATA record with no currency stated shows euro, a mail file shows the bare amount", () => {
-    const flagDetail = detail({
-      reason: "values_differ",
-      differences: [{ field: "amount", ours: "70.00", theirs: "80.00" }],
-    });
-    const mydata = view({
-      flagKind: "possible_duplicate",
-      flagDetail,
-      currency: null,
-      documentCurrency: null,
-      recordSource: "mydata_transmitted",
-    });
-    expect(linesOf(mydata, "possible_duplicate")[1]).toMatch(/€/);
-    const mail = view({
-      flagKind: "possible_duplicate",
-      flagDetail,
-      currency: null,
-      documentCurrency: null,
-      recordSource: "mailbox",
-    });
-    expect(linesOf(mail, "possible_duplicate")[1]).toBe(
-      "Amount: yours 70.00, source 80.00",
-    );
-  });
 });

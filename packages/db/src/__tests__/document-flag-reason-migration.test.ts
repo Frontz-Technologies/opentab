@@ -133,6 +133,15 @@ describe("document flag reason migration", () => {
     });
     ids.docE = (await seedDoc("E1")).id;
     await seedFlag("possible_duplicate", "dismissed", ids.docE);
+    ids.docG = (
+      await seedDoc("G1", {
+        source: "mailbox",
+        rawPayloadJson: { read: { state: "done", settled: true } },
+      })
+    ).id;
+    await seedFlag("possible_duplicate", "open", ids.docG, {
+      expenseId: ids.expense,
+    });
     ids.docF = (await seedDoc("F1")).id;
     await seedFlag("source_review", "open", ids.docF);
 
@@ -154,13 +163,22 @@ describe("document flag reason migration", () => {
     expect(flags[0]!.detailJson).toMatchObject({ reason: "several" });
   });
 
-  it("sets the reason on an open flag of a linked record", async () => {
+  it("sets lines_differ on an open flag of a linked record", async () => {
     const flags = await flagsOf(ids.docD);
     expect(flags).toHaveLength(1);
     expect(flags[0]!.detailJson).toMatchObject({
-      reason: "values_differ",
+      reason: "lines_differ",
       documentAmount: "10.00",
     });
+  });
+
+  it("marks a mail file as not settled when its card is deleted, so the sweep reads it again", async () => {
+    expect(await flagsOf(ids.docG)).toEqual([]);
+    const [row] = await db
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, ids.docG));
+    expect(row!.rawPayloadJson).toMatchObject({ read: { settled: false } });
   });
 
   it("leaves handled flags untouched", async () => {

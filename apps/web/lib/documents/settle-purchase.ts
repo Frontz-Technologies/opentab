@@ -301,7 +301,7 @@ async function flagRefusal(
       canonicalAmount: plan?.prepared.totals.total ?? null,
       documentVat: row.bookedVat,
       canonicalVat: plan?.prepared.totals.taxAmount ?? null,
-      reason: "values_differ",
+      reason: "draft_vat_differs",
     }),
   );
   return flagged(row, raised.id);

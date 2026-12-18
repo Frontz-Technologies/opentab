@@ -64,7 +64,7 @@ import {
   listExceptions,
   type ExceptionView,
 } from "@/lib/documents";
-import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
+import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/documents/reconcile-types";
 import { cardLines, showsMismatchLine } from "@/app/(app)/documents/todo-list";
 import { cardHref } from "@/app/(app)/documents/card-href";
 
@@ -382,7 +382,7 @@ describe("every flag kind, reason and target has a card text", () => {
     "%s has every reason and difference text",
     (locale) => {
       const messages = load(locale);
-      for (const reason of REVIEW_REASONS) {
+      for (const reason of [...REVIEW_REASONS, ...WRITE_REASONS]) {
         expect(
           lookup(messages, `todo.decision.${reason}`),
           reason,

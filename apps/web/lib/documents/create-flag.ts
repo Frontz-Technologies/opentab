@@ -9,7 +9,7 @@ import {
 import { db } from "@/lib/db";
 import { raiseAmountMismatch } from "./flags";
 import type { MatchTarget } from "./match";
-import type { Difference, Target } from "./reconcile-types";
+import type { Difference, ReviewReason, Target } from "./reconcile-types";
 
 export type FlagCandidate = {
   type: "expense" | "invoice" | "credit_note";
@@ -52,7 +52,7 @@ export async function createFlag(
     /** What differs, from a review decision; stored in the flag's detail. */
     differences?: Difference[];
     /** Why the decision was a review; stored in the flag's detail. */
-    reason?: string;
+    reason?: ReviewReason;
     /** `several` only: what differs on each document that fits, at most `MAX_CANDIDATES`. */
     candidates?: FlagCandidate[];
   },

@@ -654,7 +654,7 @@ describe("settlePurchase", () => {
               inboundDocumentId: r.id,
               documentAmount: "124.00",
               canonicalAmount: expense.total,
-              reason: "values_differ",
+              reason: "lines_differ",
             });
           },
         }),
