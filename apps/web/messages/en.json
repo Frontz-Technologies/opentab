@@ -1341,13 +1341,24 @@
       "yourAmount": "Yours: {amount}",
       "heading": "{kind} ({count})",
       "showing": "Showing {shown} of {total}. Settle some, or choose a shorter date range.",
+      "decision": {
+        "source_differs": "The same document was already recorded with other values, so nothing was linked.",
+        "several": "The same number is on several documents, so nothing was linked.",
+        "values_differ": "The matching document has other values, so nothing was linked.",
+        "no_date": "The record has no date, so nothing was linked.",
+        "series": "The number matches a document that has a series, so nothing was linked.",
+        "no_tax_id": "A tax ID is missing on one side, so nothing was linked.",
+        "number_missing": "The record has no number, so nothing was linked.",
+        "cancelled": "The matching document is cancelled, so nothing was linked.",
+        "needs_person": "The matching document needs a person to review it, so nothing was linked."
+      },
       "diff": {
         "amount": "Amount: yours {yours}, source {source}",
         "vat": "VAT: yours {yours}, source {source}",
         "currency": "Currency: yours {yours}, source {source}",
         "date": "Date: yours {yours}, source {source}",
         "number": "Number: yours {yours}, source {source}",
-        "party": "Client: yours {yours}, source {source}"
+        "party": "Contact: yours {yours}, source {source}"
       },
       "review": {
         "supplier_vat_charged": "The supplier charged VAT and no line shows your own calculation. Nothing was booked.",
@@ -1355,8 +1366,7 @@
         "totals_differ": "The lines do not add up to the record's totals. Nothing was booked.",
         "gross_differs": "The record's gross total is not its net total plus VAT. Nothing was booked.",
         "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked.",
-        "cancelled": "The matching document is cancelled, so nothing was linked.",
-        "several": "The same number is on several documents, so nothing was linked."
+        "cancelled": "The matching document is cancelled, so nothing was linked."
       }
     },
     "action": {

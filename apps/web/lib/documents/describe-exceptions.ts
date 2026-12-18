@@ -40,9 +40,7 @@ export type MismatchReason =
   | "no_expense_vat"
   | "no_expense_amount"
   | "no_amount"
-  | "cancelled"
-  | "differences"
-  | "several";
+  | "cancelled";
 
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
@@ -269,15 +267,6 @@ export async function describeExceptions(
   );
 }
 
-/**
- * A sale review with no invoice (a credit note) says what differs, or that
- * several documents fit; an older flag stores neither and says nothing.
- */
-function unownedSaleReason(detail: FlagDetail | null): MismatchReason {
-  if (detail?.differences?.length) return "differences";
-  return detail?.reason === "several" ? "several" : "no_amount";
-}
-
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
 function reasonOf(
   row: ExceptionRow,
@@ -287,7 +276,7 @@ function reasonOf(
   if (reviewReason) return reviewReason;
   if (row.flagDetail?.cancelled) return "cancelled";
   const owned = !!(row.expenseId || row.invoiceId);
-  if (issued && !owned) return unownedSaleReason(row.flagDetail);
+  if (issued && !owned) return "no_amount";
   if (owned) return "amounts";
   return row.flagDetail?.documentVat ? "no_expense_vat" : "no_expense_amount";
 }

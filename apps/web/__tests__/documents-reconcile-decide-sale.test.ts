@@ -162,6 +162,18 @@ describe("decide, sales: cancelled and several", () => {
     }
   });
 
+  it("SD-25b a cancelled UID sibling is the reason, though its values differ too", () => {
+    const d = decideWith(
+      idn({ sourceUid: "U1", amount: "130.00" }),
+      [],
+      [sibling("i1", { sourceUid: "U1", cancelled: true })],
+    );
+    expect(d).toMatchObject({ kind: "review", reason: "cancelled" });
+    expect(d).toMatchObject({
+      differences: [expect.objectContaining({ field: "amount" })],
+    });
+  });
+
   it("SD-12 links the live one of a live and a cancelled candidate", () => {
     expect(
       decideWith(idn(), [inv("i1", { cancelled: true }), inv("i2")]),
