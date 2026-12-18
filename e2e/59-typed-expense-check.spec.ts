@@ -79,7 +79,7 @@ test("a typed expense with a file that matches one expense can add the file to i
 
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("typed-receipt.png")).toBeVisible();
-  await page.goto("/expenses");
+  await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
     1,
   );
