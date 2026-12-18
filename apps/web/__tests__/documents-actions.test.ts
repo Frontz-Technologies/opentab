@@ -125,6 +125,7 @@ describe("documents page actions", () => {
         kind: "amount_mismatch",
         expenseId: expense.id,
         inboundDocumentId: doc.id,
+        detailJson: { reason: "values_differ" },
       })
       .returning();
     return { expense, doc, flag };

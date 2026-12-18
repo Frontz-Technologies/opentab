@@ -10,6 +10,8 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
+import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
+import { pageButtons, type CardButton, type CardFacts } from "./card-actions";
 import type { Difference } from "./reconcile-types";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
@@ -44,12 +46,6 @@ export type MismatchReason =
   | "no_amount"
   | "cancelled";
 
-export type CardTarget = {
-  expenseId: string | null;
-  invoiceId: string | null;
-  creditNoteId: string | null;
-};
-
 /** An exception row with what the page shows about the document behind it. */
 export type ExceptionView = ExceptionRow & {
   number: string | null;
@@ -77,6 +73,8 @@ export type ExceptionView = ExceptionRow & {
   target: CardTarget;
   /** What the cards say about a mismatch row: the real reason, chosen from the row. */
   reason: MismatchReason;
+  /** The buttons this card shows, from the one table in `card-actions.ts`; none when the table refuses the card. */
+  buttons: CardButton[];
   /** `several`: the documents that fit, labelled for the card; ones not in the org are left out. */
   candidates: CandidateLabel[];
   /** Documents that fit but were not kept on the flag (it stores a few); they are only counted. */
@@ -349,6 +347,8 @@ export async function describeExceptions(
         matchedOf: (id) => (id ? docById.get(id) : undefined),
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
+        directionOf: (id) =>
+          id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
         // Issued by the user, not received: no purchase supplier, no expense source.
         isIssued: (id) => {
           const doc = id ? docById.get(id) : undefined;
@@ -361,10 +361,7 @@ export async function describeExceptions(
   );
 }
 
-/**
- * The flag's own targets, or with none what its source row is matched to now,
- * each kept only when the document was loaded for this organisation.
- */
+/** The card's target by the shared rule, over the documents loaded for this organisation. */
 function targetOf(
   row: ExceptionRow,
   doc: InboundDocument | undefined,
@@ -374,22 +371,11 @@ function targetOf(
     byCreditNote: Map<string, unknown>;
   },
 ): CardTarget {
-  const own = {
-    expenseId: loaded.byExpense.has(row.expenseId ?? "") ? row.expenseId : null,
-    invoiceId: loaded.byInvoice.has(row.invoiceId ?? "") ? row.invoiceId : null,
-    creditNoteId: loaded.byCreditNote.has(row.creditNoteId ?? "")
-      ? row.creditNoteId
-      : null,
-  };
-  if (own.expenseId || own.invoiceId || own.creditNoteId) return own;
-  if (row.expenseId || row.invoiceId || row.creditNoteId) return own;
-  const kept = (id: string | null | undefined, ids: Map<string, unknown>) =>
-    id && ids.has(id) ? id : null;
-  return {
-    expenseId: kept(doc?.matchedExpenseId, loaded.byExpense),
-    invoiceId: kept(doc?.matchedInvoiceId, loaded.byInvoice),
-    creditNoteId: kept(doc?.matchedCreditNoteId, loaded.byCreditNote),
-  };
+  return cardTarget(row, matchedTargetOf(doc), {
+    expense: (id) => loaded.byExpense.has(id),
+    invoice: (id) => loaded.byInvoice.has(id),
+    creditNote: (id) => loaded.byCreditNote.has(id),
+  });
 }
 
 /** What the cards say about a mismatch, from the row alone (see `MismatchReason`). */
@@ -495,6 +481,7 @@ function withDetails(
     matchedOf: (docId: string | null) => InboundDocument | undefined;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
+    directionOf: (docId: string | null) => "purchase" | "sale";
     /** The expense's total and VAT as they are now, not as they were when the flag was raised. */
     currentExpense: (
       expenseId: string | null,
@@ -513,6 +500,8 @@ function withDetails(
     (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
+  const target = targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId);
+  const sourceChange = ctx.sourceChange(row);
   return {
     ...row,
     number: null,
@@ -526,7 +515,12 @@ function withDetails(
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
     reviewReason,
-    target: targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId),
+    target,
+    buttons: buttonsOf(row, {
+      direction: ctx.directionOf(row.inboundDocumentId),
+      hasExpense: target.expenseId !== null,
+      canUseSource: sourceChange !== null,
+    }),
     ...own,
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
@@ -535,8 +529,21 @@ function withDetails(
     candidates: labelCandidates(row, byId),
     candidatesCut: candidatesCutOf(row),
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
-    sourceChange: ctx.sourceChange(row),
+    sourceChange,
   };
+}
+
+/** The buttons of an open flag, judged on the checked target, never the raw flag ids. */
+function buttonsOf(
+  row: ExceptionRow,
+  facts: Pick<CardFacts, "direction" | "hasExpense" | "canUseSource">,
+): CardButton[] {
+  if (row.kind !== "open_flag") return [];
+  return pageButtons({
+    flagKind: row.flagKind,
+    reason: row.flagDetail?.reason ?? null,
+    ...facts,
+  });
 }
 
 /**

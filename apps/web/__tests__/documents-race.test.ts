@@ -298,6 +298,66 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     }
   }, 120_000);
 
+  /** An amount_mismatch card: a second record of one UID with another amount. */
+  async function mismatchCard() {
+    const { orgId, uid, flagId } = await flaggedSibling();
+    await db
+      .update(documentFlags)
+      .set({ kind: "amount_mismatch" })
+      .where(eq(documentFlags.id, flagId));
+    return { orgId, uid, flagId };
+  }
+
+  it("RACE-20: Keep mine clicked twice at once: one resolved, one not_found, the record linked once (20 rounds)", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const { orgId, flagId } = await mismatchCard();
+      const started = Date.now();
+      const results = await Promise.all([
+        resolveFlag(orgId, flagId, "keep"),
+        resolveFlag(orgId, flagId, "keep"),
+      ]);
+
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(results.map((r) => r.kind).sort()).toEqual([
+        "not_found",
+        "resolved",
+      ]);
+      const rows = await rowsOf(orgId);
+      const entered = rows.filter((r) => r.linkMethod === "entered");
+      expect(entered).toHaveLength(1);
+      expect(await expensesOf(orgId)).toHaveLength(1);
+    }
+  }, 120_000);
+
+  it("RACE-23: Keep mine while a sibling record of the UID is ingested: no deadlock, one link (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const { orgId, uid, flagId } = await mismatchCard();
+      const started = Date.now();
+      const [clicked] = await Promise.all([
+        resolveFlag(orgId, flagId, "keep"),
+        ingestSourceRecord(orgId, record({ sourceUid: uid, amount: "150.00" })),
+      ]);
+
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(clicked.kind).toBe("resolved");
+      expect(await expensesOf(orgId)).toHaveLength(1);
+      const entered = (await rowsOf(orgId)).filter(
+        (r) => r.linkMethod === "entered",
+      );
+      expect(entered).toHaveLength(1);
+      // The sibling is never lost: matched, or waiting with an open card.
+      const flags = await flagsOf(orgId);
+      for (const row of await rowsOf(orgId)) {
+        expect(
+          row.status === INBOUND_DOCUMENT_STATUS.MATCHED ||
+            flags.some(
+              (f) => f.inboundDocumentId === row.id && f.status === "open",
+            ),
+        ).toBe(true);
+      }
+    }
+  }, 120_000);
+
   it("RACE-8: Not a duplicate clicked twice: one created, one not_found, one new expense (10 rounds)", async () => {
     for (let i = 0; i < 10; i += 1) {
       const { orgId, flagId } = await flaggedSibling();

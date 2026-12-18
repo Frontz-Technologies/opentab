@@ -52,6 +52,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   target: { expenseId: null, invoiceId: null, creditNoteId: null },
   reason: "amounts",
   candidates: [],
+  buttons: [],
   candidatesCut: 0,
   sourceChange: null,
   ...over,

@@ -136,7 +136,7 @@ describe("document flags", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
   });
 
-  it("keep resolves and dismiss dismisses, both leaving the amounts", async () => {
+  it("keep resolves leaving the amounts; a mismatch card with an expense has no mark as done", async () => {
     const kept = await mismatch(orgId, "F3");
     const dismissed = await mismatch(orgId, "F4");
 
@@ -144,7 +144,7 @@ describe("document flags", () => {
       kind: "resolved",
     });
     expect(await resolveFlag(orgId, dismissed.flagId, "dismiss")).toEqual({
-      kind: "dismissed",
+      kind: "unsupported",
     });
 
     expect(await expenseTotal(orgId, kept.expense.id)).toBe("124.00");
@@ -239,7 +239,7 @@ describe("document flags", () => {
     expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
   });
 
-  it("keep sets the unlinked source row to IGNORED", async () => {
+  it("keep links the source row to the expense, method entered", async () => {
     const { outcome, flagId } = await mismatch(orgId, "F7");
 
     await resolveFlag(orgId, flagId, "keep");
@@ -248,8 +248,8 @@ describe("document flags", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect(doc.ignoreReason).toBe("kept_existing");
+    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(doc.linkMethod).toBe("entered");
   });
 
   it("an unknown action is unsupported and changes nothing", async () => {
@@ -279,7 +279,7 @@ describe("document flags", () => {
 
   it("resolving twice or resolving a dismissed flag changes nothing", async () => {
     const dismissed = await mismatch(orgId, "F8");
-    await resolveFlag(orgId, dismissed.flagId, "dismiss");
+    await resolveFlag(orgId, dismissed.flagId, "keep");
     const twice = await mismatch(orgId, "F9");
     await resolveFlag(orgId, twice.flagId, "keep");
 
@@ -296,7 +296,7 @@ describe("document flags", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.id, dismissed.flagId));
-    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
+    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
   });
 
   it("use_source leaves items summing exactly to the new total and VAT", async () => {

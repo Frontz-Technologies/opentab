@@ -69,6 +69,8 @@ function prepareFill(row: InboundDocument): PreparedVatFill | null {
         expenseId,
         prepared,
         expense.total,
+        // A credit note's expense is negative: the lines are written negated.
+        { credit: row.kind === "credit_note" },
       );
     },
   };

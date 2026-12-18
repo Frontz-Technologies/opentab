@@ -51,14 +51,11 @@ const firstExpense = (targets: Target[]): ExpenseTarget | null => {
 
 /**
  * The card a review decision of a purchase raises, or null when it names no
- * expense (only waiting records). A credit note never gets a mismatch card: its
- * total and the expense's have opposite signs. A record with a review reason
- * never reaches this (`settleSourceReview` takes it).
+ * expense (only waiting records). A same document with other values is an
+ * `amount_mismatch` for an invoice and a credit note alike. A record with a
+ * review reason never reaches this (`settleSourceReview` takes it).
  */
-export function reviewFlagOf(
-  decision: Review,
-  row: Pick<InboundDocument, "kind">,
-): {
+export function reviewFlagOf(decision: Review): {
   kind: "possible_duplicate" | "amount_mismatch";
   target: ExpenseTarget;
   differences: Difference[];
@@ -70,10 +67,9 @@ export function reviewFlagOf(
   const differs =
     decision.reason === "values_differ" || decision.reason === "source_differs";
   return {
-    kind:
-      differs && row.kind !== "credit_note"
-        ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
-        : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+    kind: differs
+      ? DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH
+      : DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
     target,
     differences: decision.differences,
     reason: decision.reason,
@@ -201,7 +197,7 @@ async function flagDecision(
   hold: boolean,
 ): Promise<IngestOutcome | null> {
   if (decision.kind === "review") {
-    const flag = reviewFlagOf(decision, row);
+    const flag = reviewFlagOf(decision);
     if (!flag) return null;
     const id = await createFlag(orgId, flag.kind, flag.target, {
       ...docOf(row),
@@ -282,7 +278,7 @@ async function flagRefusal(
   decision: Review,
   plan: DraftPlan | null,
 ): Promise<IngestOutcome> {
-  const flag = reviewFlagOf(decision, row);
+  const flag = reviewFlagOf(decision);
   if (flag) {
     const id = await createFlag(orgId, flag.kind, flag.target, {
       ...docOf(row),

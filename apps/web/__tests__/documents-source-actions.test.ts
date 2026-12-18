@@ -179,6 +179,7 @@ describe("documents: create expense and ignore from a source record", () => {
       kind: "amount_mismatch",
       expenseId: target.id,
       inboundDocumentId: doc.id,
+      detailJson: { reason: "values_differ" },
     });
     expect(await createExpenseFromSourceRecord(orgId, doc.id)).toEqual({
       kind: "unsupported",
@@ -275,6 +276,7 @@ describe("documents: create expense and ignore from a source record", () => {
           kind,
           expenseId: target.id,
           inboundDocumentId: doc.id,
+          detailJson: { reason: "number_missing" },
         })
         .returning();
       return { doc, flag };
@@ -339,6 +341,7 @@ describe("documents: create expense and ignore from a source record", () => {
             kind,
             expenseId: target.id,
             inboundDocumentId: doc.id,
+            detailJson: { reason: "values_differ" },
           })),
         )
         .returning();
@@ -353,8 +356,8 @@ describe("documents: create expense and ignore from a source record", () => {
       expect((await rowOf(doc.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.UNMATCHED,
       );
-      expect(await resolveFlag(orgId, flags[1].id, "keep")).toEqual({
-        kind: "resolved",
+      expect(await resolveFlag(orgId, flags[1].id, "dismiss")).toEqual({
+        kind: "dismissed",
       });
       expect((await rowOf(doc.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.IGNORED,
@@ -427,7 +430,11 @@ describe("documents: create expense and ignore from a source record", () => {
         kind: "amount_mismatch",
         expenseId: target.id,
         inboundDocumentId: doc.id,
-        detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+        detailJson: {
+          reason: "values_differ",
+          documentAmount: "130.00",
+          canonicalAmount: "124.00",
+        },
       });
       const flagRow = (await listExceptions(orgId)).find(
         (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
@@ -439,6 +446,7 @@ describe("documents: create expense and ignore from a source record", () => {
         documentVat: null,
         canonicalVat: null,
         vatDiffers: false,
+        reason: "values_differ",
       });
     });
 
@@ -467,13 +475,13 @@ describe("documents: create expense and ignore from a source record", () => {
             kind: "source_review",
             expenseId: target.id,
             inboundDocumentId: withExpense.id,
-            detailJson: { documentAmount: "124.00" },
+            detailJson: { reason: "values_differ", documentAmount: "124.00" },
           },
           {
             orgId,
             kind: "source_review",
             inboundDocumentId: withoutExpense.id,
-            detailJson: { documentAmount: "124.00" },
+            detailJson: { reason: "values_differ", documentAmount: "124.00" },
           },
         ]);
         const rows = await describeExceptions(
@@ -508,7 +516,11 @@ describe("documents: create expense and ignore from a source record", () => {
         kind: "amount_mismatch",
         expenseId: target.id,
         inboundDocumentId: doc.id,
-        detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+        detailJson: {
+          reason: "values_differ",
+          documentAmount: "130.00",
+          canonicalAmount: "124.00",
+        },
       });
       const [row] = await describeExceptions(
         orgId,
@@ -530,19 +542,31 @@ describe("documents: create expense and ignore from a source record", () => {
           orgId,
           kind: "amount_mismatch",
           inboundDocumentId: docs[0].id,
-          detailJson: { documentVat: "24.00", canonicalVat: "0.00" },
+          detailJson: {
+            reason: "values_differ",
+            documentVat: "24.00",
+            canonicalVat: "0.00",
+          },
         },
         {
           orgId,
           kind: "number_conflict",
           inboundDocumentId: docs[1].id,
-          detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+          detailJson: {
+            reason: "values_differ",
+            documentAmount: "130.00",
+            canonicalAmount: "124.00",
+          },
         },
         {
           orgId,
           kind: "amount_mismatch",
           inboundDocumentId: docs[2].id,
-          detailJson: { documentAmount: "130.00", canonicalAmount: null },
+          detailJson: {
+            reason: "values_differ",
+            documentAmount: "130.00",
+            canonicalAmount: null,
+          },
         },
       ]);
       const rows = await describeExceptions(
@@ -587,7 +611,11 @@ describe("documents: create expense and ignore from a source record", () => {
         kind: "number_conflict",
         invoiceId: sale.id,
         inboundDocumentId: doc.id,
-        detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+        detailJson: {
+          reason: "values_differ",
+          documentAmount: "130.00",
+          canonicalAmount: "124.00",
+        },
       });
       const [row] = await describeExceptions(
         orgId,
@@ -613,20 +641,20 @@ describe("documents: create expense and ignore from a source record", () => {
             kind: "amount_mismatch",
             expenseId: eur.id,
             inboundDocumentId: usdDoc.id,
-            detailJson: detail,
+            detailJson: { reason: "values_differ", ...detail },
           },
           {
             orgId,
             kind: "amount_mismatch",
             expenseId: eur.id,
             inboundDocumentId: eurDoc.id,
-            detailJson: detail,
+            detailJson: { reason: "values_differ", ...detail },
           },
           {
             orgId,
             kind: "amount_mismatch",
             inboundDocumentId: noExpenseDoc.id,
-            detailJson: detail,
+            detailJson: { reason: "values_differ", ...detail },
           },
         ])
         .returning();
@@ -679,6 +707,7 @@ describe("documents: create expense and ignore from a source record", () => {
         expenseId: e.id,
         inboundDocumentId: doc.id,
         detailJson: {
+          reason: "values_differ",
           documentAmount: "130.00",
           canonicalAmount: "124.00",
           documentVat: "30.00",
@@ -710,6 +739,7 @@ describe("documents: create expense and ignore from a source record", () => {
         expenseId: e.id,
         inboundDocumentId: doc.id,
         detailJson: {
+          reason: "values_differ",
           documentAmount: "130.00",
           canonicalAmount: "124.00",
           documentVat: "30.00",
@@ -743,7 +773,11 @@ describe("documents: create expense and ignore from a source record", () => {
         orgId,
         kind: "number_conflict",
         inboundDocumentId: doc.id,
-        detailJson: { documentAmount: "50.00", canonicalAmount: null },
+        detailJson: {
+          reason: "values_differ",
+          documentAmount: "50.00",
+          canonicalAmount: null,
+        },
       });
       const [row] = await describeExceptions(
         orgId,
@@ -765,7 +799,11 @@ describe("documents: create expense and ignore from a source record", () => {
           kind: "amount_mismatch",
           expenseId: e.id,
           inboundDocumentId: doc.id,
-          detailJson: { documentAmount: "124.00", canonicalAmount: "124.00" },
+          detailJson: {
+            reason: "values_differ",
+            documentAmount: "124.00",
+            canonicalAmount: "124.00",
+          },
         })
         .returning();
       const [row] = await describeExceptions(
@@ -797,7 +835,11 @@ describe("documents: create expense and ignore from a source record", () => {
           kind: "amount_mismatch",
           expenseId: e.id,
           inboundDocumentId: doc.id,
-          detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+          detailJson: {
+            reason: "values_differ",
+            documentAmount: "130.00",
+            canonicalAmount: "124.00",
+          },
         })
         .returning();
       const [row] = await describeExceptions(
@@ -835,7 +877,11 @@ describe("documents: create expense and ignore from a source record", () => {
         kind: "amount_mismatch",
         expenseId: e.id,
         inboundDocumentId: doc.id,
-        detailJson: { documentAmount: "130.00", canonicalAmount: "0.00" },
+        detailJson: {
+          reason: "values_differ",
+          documentAmount: "130.00",
+          canonicalAmount: "0.00",
+        },
       });
       const [row] = await describeExceptions(
         orgId,
@@ -862,7 +908,11 @@ describe("documents: create expense and ignore from a source record", () => {
           kind: "amount_mismatch",
           expenseId: e.id,
           inboundDocumentId: doc.id,
-          detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+          detailJson: {
+            reason: "values_differ",
+            documentAmount: "130.00",
+            canonicalAmount: "124.00",
+          },
         });
       }
       const rows = await describeExceptions(
@@ -893,7 +943,11 @@ describe("documents: create expense and ignore from a source record", () => {
           kind: "amount_mismatch",
           expenseId: e.id,
           inboundDocumentId: doc.id,
-          detailJson: { documentAmount: "130.00", canonicalAmount: "124.00" },
+          detailJson: {
+            reason: "values_differ",
+            documentAmount: "130.00",
+            canonicalAmount: "124.00",
+          },
         });
       }
       const afterLink = Object.assign(vi.fn(), {
@@ -930,7 +984,7 @@ describe("documents: create expense and ignore from a source record", () => {
           kind: "amount_mismatch",
           expenseId: target.id,
           inboundDocumentId: doc.id,
-          detailJson: { documentVat, canonicalVat },
+          detailJson: { reason: "values_differ", documentVat, canonicalVat },
         });
         const flagRow = (await listExceptions(orgId)).find(
           (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,

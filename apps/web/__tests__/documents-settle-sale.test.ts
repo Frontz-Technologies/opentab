@@ -279,7 +279,7 @@ describe("settleSale: invoices", () => {
     await saleRow(db(), orgId, {
       sourceUid: "UID-Y",
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
-      ignoreReason: "kept_existing",
+      ignoreReason: "flag_dismissed",
       matchedInvoiceId: null,
     });
     const row = await saleRow(db(), orgId, { sourceUid: "UID-Y" });
@@ -409,9 +409,9 @@ describe("settleSale: invoices", () => {
     const row = await saleRow(db(), orgId);
     await settle(row);
     const [flag] = await flags();
-    const first = await resolveFlag(orgId, flag.id, "keep");
+    const first = await resolveFlag(orgId, flag.id, "dismiss");
     expect(first.kind).not.toBe("not_found");
-    expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
+    expect(await resolveFlag(orgId, flag.id, "dismiss")).toEqual({
       kind: "not_found",
     });
     expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);

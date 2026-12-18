@@ -265,7 +265,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
     };
   }
   if (decision.kind === "review") {
-    const flag = reviewFlagOf(decision, row);
+    const flag = reviewFlagOf(decision);
     // A review that names only waiting records books this one as new.
     return flag ? hold(d, flag.kind, flag.target, flag) : NEW;
   }
@@ -393,7 +393,7 @@ async function refuse(
 ): Promise<CreateFromSourceResult> {
   const { orgId, row } = d;
   const closeFlagId = d.options.closeFlagId;
-  const flag = reviewFlagOf(decision, row);
+  const flag = reviewFlagOf(decision);
   if (flag) {
     await createFlag(
       orgId,

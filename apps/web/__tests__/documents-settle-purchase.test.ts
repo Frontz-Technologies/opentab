@@ -410,7 +410,7 @@ describe("settlePurchase", () => {
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  it("S-10 a credit note of another amount is a possible_duplicate, never a mismatch", async () => {
+  it("S-10 a credit note of another amount is an amount_mismatch, like an invoice", async () => {
     const org = await newOrg();
     await creditExpense(org, "-40.00");
     const c = await creditRow(org);
@@ -418,7 +418,7 @@ describe("settlePurchase", () => {
     const flags = await db().select().from(documentFlags);
     const mine = flags.filter((f) => f.orgId === org);
     expect(mine).toHaveLength(1);
-    expect(mine[0].kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
+    expect(mine[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
     expect(mine[0].detailJson).toMatchObject({
       differences: [{ field: "amount", ours: "40.00", theirs: "50.00" }],
     });
@@ -778,7 +778,7 @@ describe("settlePurchase", () => {
       expect((await counts(org)).expenses).toBe(1);
     });
 
-    it("S-20c a credit note of another amount is a possible_duplicate on the first expense", async () => {
+    it("S-20c a credit note of another amount is an amount_mismatch on the first expense", async () => {
       const { org, e1, second, out } = await backstop(true, "60.00");
       expect(out.kind).toBe("flagged");
       const [flag] = await db()
@@ -786,7 +786,7 @@ describe("settlePurchase", () => {
         .from(documentFlags)
         .where(eq(documentFlags.orgId, org));
       expect(flag).toMatchObject({
-        kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+        kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
         expenseId: e1,
       });
       expect(flag.detailJson).toMatchObject({

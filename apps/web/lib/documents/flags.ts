@@ -1,15 +1,22 @@
-import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  notExists,
+  TransactionRollbackError,
+} from "drizzle-orm";
 import {
   contacts,
+  creditNotes,
   documentFlags,
   expenseItems,
   expenses,
   inboundDocuments,
+  invoices,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -25,6 +32,8 @@ import {
   type NotDraftableReason,
   type PrepareFromRow,
 } from "./draft-source-record";
+import { allowsAction } from "./card-actions";
+import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { linkDocumentToExpense, type Tx } from "./link";
 import type { Difference, FlagReason } from "./reconcile-types";
 import type { AfterLink } from "./missing-vat";
@@ -53,20 +62,16 @@ export type ResolveFlagResult =
   | { kind: "unsupported"; reason?: NotDraftableReason };
 
 /**
- * Keeping the existing record or dismissing the flag settles the source row
- * too, so it does not linger as an unprocessed record. The row is only
- * ignored once its last open flag is settled.
+ * Marking the card as done settles the source row too, so it does not linger
+ * as an unprocessed record. The row is only ignored once its last open flag
+ * is settled.
  */
-async function ignoreUnlinkedSource(
-  orgId: string,
-  inboundDocumentId: string,
-  action: "keep" | "dismiss",
-) {
+async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
   await db
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
-      ignoreReason: action === "keep" ? "kept_existing" : "flag_dismissed",
+      ignoreReason: "flag_dismissed",
       updatedAt: new Date(),
     })
     .where(
@@ -78,10 +83,6 @@ async function ignoreUnlinkedSource(
       ),
     );
 }
-
-/** A review card allows only "Mark as done" (`dismiss`), never `keep`. */
-const isKeepOnReview = (kind: string, action: FlagAction) =>
-  action === "keep" && kind === DOCUMENT_FLAG_KIND.SOURCE_REVIEW;
 
 /** "Not a duplicate": drafts the received record as its own expense. */
 async function resolveNotDuplicate(
@@ -123,17 +124,20 @@ async function resolveNotDuplicate(
 }
 
 /**
- * "It is a duplicate" and "Keep mine" on a mail file mean the file belongs to
- * the expense the flag names: the record is linked to it and its PDF attached,
- * once, with the amounts left as they are. One transaction: a second click,
- * a second tab or an expense that is gone changes nothing and is `not_found`.
- * The link takes the expense lock inside the org, so a file never reaches
- * another organisation's expense.
+ * "It is a duplicate" and "Keep mine" mean the record belongs to the expense
+ * the card is about, whatever its source: the record is linked to it and its file
+ * attached, once, with the amounts left as they are (method `entered`, so no
+ * amount lock). `afterLink` then fills what the expense lacks. One
+ * transaction: a second click, a second tab or an expense that is gone changes
+ * nothing and is `not_found`. A record linked elsewhere meanwhile can never
+ * link, so its card closes and nothing is linked. The link takes the expense
+ * lock inside the org, so a file never reaches another organisation's expense.
  */
-async function linkMailFile(
+async function linkRecordToExpense(
   orgId: string,
   flag: { id: string; expenseId: string; inboundDocumentId: string },
   status: string,
+  afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   const [doc] = await db
     .select()
@@ -155,7 +159,21 @@ async function linkMailFile(
         flag.expenseId,
         INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
       );
-      if (!linked) tx.rollback();
+      if (!linked) {
+        const [now] = await tx
+          .select({ status: inboundDocuments.status })
+          .from(inboundDocuments)
+          .where(
+            and(
+              eq(inboundDocuments.id, doc.id),
+              eq(inboundDocuments.orgId, orgId),
+            ),
+          );
+        // Still waiting: the expense is not ours or is gone, so the card stays.
+        if (now?.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) tx.rollback();
+        return false;
+      }
+      await afterLink?.(tx, doc, flag.expenseId);
       return true;
     })
     .catch((err: unknown) => {
@@ -168,14 +186,115 @@ async function linkMailFile(
   };
 }
 
-async function isMailFile(orgId: string, docId: string): Promise<boolean> {
-  const [doc] = await db
-    .select({ source: inboundDocuments.source })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
+/**
+ * What the flag's card is about, by the same rule the page uses to pick its
+ * buttons (`cardTarget`), over the documents that are in the org.
+ */
+async function loadCard(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+) {
+  const [row] = flag.inboundDocumentId
+    ? await db
+        .select({
+          direction: inboundDocuments.direction,
+          matchedExpenseId: inboundDocuments.matchedExpenseId,
+          matchedInvoiceId: inboundDocuments.matchedInvoiceId,
+          matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
+        })
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.id, flag.inboundDocumentId),
+            eq(inboundDocuments.orgId, orgId),
+          ),
+        )
+    : [];
+  const matched = matchedTargetOf(row);
+  const idsOf = (pick: (t: CardTarget) => string | null) =>
+    [pick(flag), pick(matched)].filter((id): id is string => id !== null);
+  const present = async (
+    table: typeof expenses | typeof invoices | typeof creditNotes,
+    ids: string[],
+  ) =>
+    new Set(
+      ids.length
+        ? (
+            await db
+              .select({ id: table.id })
+              .from(table)
+              .where(and(eq(table.orgId, orgId), inArray(table.id, ids)))
+          ).map((r) => r.id)
+        : [],
     );
-  return doc?.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
+  const [e, i, c] = await Promise.all([
+    present(
+      expenses,
+      idsOf((t) => t.expenseId),
+    ),
+    present(
+      invoices,
+      idsOf((t) => t.invoiceId),
+    ),
+    present(
+      creditNotes,
+      idsOf((t) => t.creditNoteId),
+    ),
+  ]);
+  return {
+    direction:
+      row?.direction === "sale" ? ("sale" as const) : ("purchase" as const),
+    target: cardTarget(flag, matched, {
+      expense: (id) => e.has(id),
+      invoice: (id) => i.has(id),
+      creditNote: (id) => c.has(id),
+    }),
+  };
+}
+
+/**
+ * The expense and record a "Keep mine" or "It is a duplicate" on this flag
+ * links, or null when it only closes the card. `several` names only the first
+ * of the documents that fit, so it never links.
+ */
+function linkTargetOf(
+  flag: typeof documentFlags.$inferSelect,
+  expenseId: string | null,
+) {
+  const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
+  const links =
+    flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
+    flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH;
+  return links && expenseId && flag.inboundDocumentId && reason !== "several"
+    ? {
+        id: flag.id,
+        expenseId,
+        inboundDocumentId: flag.inboundDocumentId,
+      }
+    : null;
+}
+
+/** Whether the one button table lets this action run on the flag's card. */
+function cardAllows(
+  flag: typeof documentFlags.$inferSelect,
+  card: Awaited<ReturnType<typeof loadCard>>,
+  action: FlagAction,
+): boolean {
+  const reason = (flag.detailJson as { reason?: unknown } | null)?.reason;
+  try {
+    return allowsAction(
+      {
+        flagKind: flag.kind,
+        reason: typeof reason === "string" ? reason : null,
+        direction: card.direction,
+        hasExpense: card.target.expenseId !== null,
+        canUseSource: true,
+      },
+      action,
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -213,27 +332,22 @@ async function closeAndFill(
 }
 
 /**
- * Settles one open flag. `use_source` only applies to `amount_mismatch`
- * flags (any other kind is `unsupported`, nothing changes) and replaces the
- * expense's lines with the record's and links the source row when it is not
- * linked yet, with method `manual` (see `overwriteWithSourceLines`); it is
- * `unsupported` when `prepareSourceOverwrite` refuses, `changed` when
- * the amounts differ from the ones the dialog showed, and `invalid` without
- * a user or those amounts.
- * `keep` leaves the expense untouched and resolves.
- * `not_duplicate` only applies to `possible_duplicate` flags: it books the
- * stored source record as its own expense and closes the flag in one step, and
- * is `unsupported` (flag stays open) when the record cannot be booked. It links
- * instead (`linked`) only to an expense of the same UID or MARK that already
- * holds the record's UID or MARK, never to the one on the card. A received credit
- * note is planned by `prepare`, the provider's plan (negative lines); any other
- * row is checked like every other draft (an issued credit note is
- * `unsupported`).
- * `dismiss` closes the flag without a decision. `keep` and `dismiss` also
- * set an unlinked source row to IGNORED once no other open flag points at
- * it. Reads and writes are scoped to `orgId`. `action` and `flagId` come from a caller and are checked at run
- * time: an unknown action is `unsupported` and changes nothing; an id that is
- * not a UUID is `not_found`.
+ * Settles one open flag with the action a button of its card runs. Any action
+ * `cardButtons` does not allow for the card is `unsupported` and changes
+ * nothing, and so is a review flag with no reason.
+ * - `use_source` ("Use myDATA values", `amount_mismatch`): replaces the
+ *   expense's lines with the record's and links the row with method `manual`
+ *   (see `overwriteWithSourceLines`); `unsupported` when
+ *   `prepareSourceOverwrite` refuses, `changed` when the amounts differ from
+ *   the dialog's, `invalid` without a user or those amounts.
+ * - `keep` ("Keep mine") and `dismiss` on a possible duplicate ("It is a
+ *   duplicate"): link the record to the card's expense, values untouched.
+ * - `not_duplicate` ("Not a duplicate"): books the record as its own expense
+ *   and closes the flag; `unsupported` (flag stays open) when it cannot be
+ *   booked; `linked` when an expense of the same UID or MARK already holds it.
+ * - `dismiss` ("Mark as done"): closes the flag and ignores an unlinked record
+ *   once no other open flag points at it.
+ * Scoped to `orgId`; a flagId that is not a UUID is `not_found`.
  */
 export async function resolveFlag(
   orgId: string,
@@ -254,11 +368,14 @@ export async function resolveFlag(
   if (!flag || flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
     return { kind: "not_found" };
   }
+  // The page shows buttons for the target it checked; judge the same one.
+  const card = await loadCard(orgId, flag);
+  if (flag.expenseId && !card.target.expenseId) flag.expenseId = null;
+
+  if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
   if (action === "not_duplicate")
     return resolveNotDuplicate(orgId, flag, afterLink, prepare);
-
-  if (isKeepOnReview(flag.kind, action)) return { kind: "unsupported" };
 
   const status =
     action === "dismiss"
@@ -274,29 +391,14 @@ export async function resolveFlag(
     });
   }
 
-  if (
-    (flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
-      flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) &&
-    flag.expenseId &&
-    flag.inboundDocumentId &&
-    (await isMailFile(orgId, flag.inboundDocumentId))
-  ) {
-    return linkMailFile(
-      orgId,
-      {
-        id: flag.id,
-        expenseId: flag.expenseId,
-        inboundDocumentId: flag.inboundDocumentId,
-      },
-      status,
-    );
-  }
+  const link = linkTargetOf(flag, card.target.expenseId);
+  if (link) return linkRecordToExpense(orgId, link, status, afterLink);
 
   if (!(await closeAndFill(orgId, flag, status, afterLink))) {
     return { kind: "not_found" };
   }
   if (flag.inboundDocumentId) {
-    await ignoreUnlinkedSource(orgId, flag.inboundDocumentId, action);
+    await ignoreUnlinkedSource(orgId, flag.inboundDocumentId);
   }
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
