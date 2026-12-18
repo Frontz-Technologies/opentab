@@ -91,7 +91,7 @@ describe("suggested_match card", () => {
       flagKind: "suggested_match",
       reason: "suggested",
       direction: "purchase",
-      hasExpense: true,
+      ownExpense: true,
       canUseSource: false,
     } as const;
     expect(cardButtons(card)).toEqual(["same_document", "different"]);

@@ -33,6 +33,7 @@ import { normalizeDocumentNumber, normalizeTaxId } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
 import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
+import { signedAmount } from "./signed-amount";
 import { windowOf } from "./sql-window";
 import { taxIdSql } from "./tax-id-sql";
 
@@ -235,7 +236,7 @@ async function loadFillable(
     if (
       id.number !== "" &&
       normalizeDocumentNumber(e.supplierInvoiceNumber ?? "") === id.number &&
-      Number(e.total).toFixed(2) === proposal.total &&
+      Number(e.total).toFixed(2) === signedAmount(id.docType, proposal.total) &&
       (await canFillMissingVat(db, orgId, e))
     ) {
       out.add(e.id);
