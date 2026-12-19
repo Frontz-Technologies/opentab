@@ -222,7 +222,6 @@ Each group is separated by a blank line. Prettier does not enforce this — it i
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
-import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import { db } from "@opentab/db";

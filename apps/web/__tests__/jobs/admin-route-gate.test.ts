@@ -5,23 +5,6 @@ const { getSessionMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@bull-board/api", () => ({
-  createBullBoard: vi.fn(() => ({
-    addQueue: vi.fn(),
-    setQueues: vi.fn(),
-  })),
-}));
-vi.mock("@bull-board/api/bullMQAdapter", () => ({
-  BullMQAdapter: vi.fn(),
-}));
-vi.mock("@bull-board/express", () => ({
-  ExpressAdapter: vi.fn().mockImplementation(() => ({
-    setBasePath: vi.fn(),
-    getRouter: vi.fn(
-      () => (_req: unknown, _res: unknown, next: () => void) => next(),
-    ),
-  })),
-}));
 vi.mock("@/lib/jobs/queues", () => ({
   getRegisteredQueues: () => [],
 }));
