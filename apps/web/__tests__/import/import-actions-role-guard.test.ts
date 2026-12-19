@@ -83,12 +83,14 @@ describe("commitImport / getSampleCsv role guard", () => {
     await expect(getSampleCsv("contacts")).rejects.toThrow(/Unauthorized/);
   });
 
-  it("getSampleCsv throws Forbidden for member sessions", async () => {
+  it("getSampleCsv returns forbidden for member sessions", async () => {
     getSessionMock.mockResolvedValue({
       org: { id: "o" },
       user: { id: "u" },
       role: "member",
     });
-    await expect(getSampleCsv("contacts")).rejects.toThrow(/Forbidden/);
+    await expect(getSampleCsv("contacts")).resolves.toMatchObject({
+      error: "forbidden",
+    });
   });
 });

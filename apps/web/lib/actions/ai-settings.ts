@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { aiSettings } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { encryptApiKey } from "@/lib/ai/encryption";
 import { createAiProvider } from "@/lib/ai/provider";
 import { createLogger } from "@/lib/logging";
@@ -94,7 +94,7 @@ function hostOf(url: string | null): string | null {
 
 export async function updateAiSettings(input: unknown) {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const orgId = principal.orgId;
   log.info("AI settings update started", { orgId });
@@ -202,9 +202,10 @@ export async function updateAiSettings(input: unknown) {
 
 export async function deleteApiKey(orgId: string) {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
   // Reject a caller-supplied orgId that differs from the session org.
-  if (orgId !== principal.orgId) throw new ForbiddenError();
+  if (orgId !== principal.orgId)
+    return { success: false as const, error: FORBIDDEN };
 
   await db
     .update(aiSettings)
@@ -224,8 +225,9 @@ export async function deleteApiKey(orgId: string) {
 
 export async function testAiConnection(orgId: string) {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
-  if (principal.orgId !== orgId) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
+  if (principal.orgId !== orgId)
+    return { success: false as const, error: FORBIDDEN };
 
   // Probe extraction first (OCR needs a working key); fall back to chat.
   const extraction = await getAiSettingsSecretResult(orgId, "extraction");
@@ -279,7 +281,15 @@ export async function testAiConnection(orgId: string) {
 export async function checkModelCapabilities(
   model: string,
   baseUrl?: string | null,
-): Promise<ModelCapabilities> {
-  if (!(await authorize("settings.manage"))) throw new ForbiddenError();
-  return getModelCapabilities(model, baseUrl);
+): Promise<
+  | { success: true; capabilities: ModelCapabilities }
+  | { success: false; error: typeof FORBIDDEN }
+> {
+  if (!(await authorize("settings.manage"))) {
+    return { success: false, error: FORBIDDEN };
+  }
+  return {
+    success: true,
+    capabilities: await getModelCapabilities(model, baseUrl),
+  };
 }

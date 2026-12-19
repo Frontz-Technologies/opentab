@@ -208,8 +208,12 @@ export function ImportWizard({ entityKey, entityLabel, fields }: WizardProps) {
   }
 
   async function handleSampleDownload() {
-    const csv = await getSampleCsv(entityKey);
-    const blob = new Blob([csv], { type: "text/csv" });
+    const sample = await getSampleCsv(entityKey);
+    if (!sample.success) {
+      toast.error(tCommon("noPermission"));
+      return;
+    }
+    const blob = new Blob([sample.csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

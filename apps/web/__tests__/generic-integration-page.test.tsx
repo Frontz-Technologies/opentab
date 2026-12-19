@@ -58,7 +58,17 @@ describe("generic integration settings page", () => {
     m.getSession.mockResolvedValue({
       org: { id: "o1", countryCode: "GR" },
       user: { name: "A", email: "a@example.com" },
+      role: "owner",
     });
+  });
+
+  it("sends a role without settings.manage back to the list", async () => {
+    m.getSession.mockResolvedValue({
+      org: { id: "o1", countryCode: "GR" },
+      user: { name: "A", email: "a@example.com" },
+      role: "accountant",
+    });
+    await expect(render("plain")).rejects.toThrow("NEXT_REDIRECT");
   });
 
   for (const slug of ["stub", "stub-page"]) {

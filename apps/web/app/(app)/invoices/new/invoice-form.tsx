@@ -183,11 +183,8 @@ export function InvoiceForm({
         if (result.success) {
           router.push("/invoices");
         } else {
-          setError(
-            isForbidden(result)
-              ? tCommon("noPermission")
-              : JSON.stringify(result.error),
-          );
+          if (isForbidden(result)) toast.error(tCommon("noPermission"));
+          else setError(JSON.stringify(result.error));
         }
       } catch (err) {
         if (err instanceof Error && /no rate available/i.test(err.message)) {

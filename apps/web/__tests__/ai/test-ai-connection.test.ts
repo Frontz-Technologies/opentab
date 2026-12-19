@@ -187,13 +187,17 @@ describe("testAiConnection", () => {
     "rejects the %s role",
     async (role) => {
       getSessionMock.mockResolvedValue(session(role));
-      await expect(testAiConnection("org-1")).rejects.toThrow("Forbidden");
+      await expect(testAiConnection("org-1")).resolves.toMatchObject({
+        error: "forbidden",
+      });
       expect(generateTextMock).not.toHaveBeenCalled();
     },
   );
 
   it("rejects another org's id", async () => {
-    await expect(testAiConnection("org-2")).rejects.toThrow("Forbidden");
+    await expect(testAiConnection("org-2")).resolves.toMatchObject({
+      error: "forbidden",
+    });
   });
 });
 

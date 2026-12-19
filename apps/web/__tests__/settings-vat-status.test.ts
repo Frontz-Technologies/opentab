@@ -101,9 +101,9 @@ describe("company settings: VAT status", () => {
 
   it("is refused for a member", async () => {
     as(orgA, "member");
-    await expect(updateCompanySettings(form("no"))).rejects.toThrow(
-      "Forbidden",
-    );
+    await expect(updateCompanySettings(form("no"))).resolves.toMatchObject({
+      error: "forbidden",
+    });
     expect(await setting(orgA)).toBe(true);
   });
 });

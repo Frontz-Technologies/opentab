@@ -2,12 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isForbidden } from "@/components/forms/is-forbidden";
-import {
-  ForbiddenError,
-  PERMISSIONS,
-  type Permission,
-  type Role,
-} from "@/lib/permissions";
+import { PERMISSIONS, type Permission, type Role } from "@/lib/permissions";
 import { ACTIONS, WRITE_ROUTES } from "./helpers/action-permissions";
 
 const state = vi.hoisted(() => ({
@@ -136,10 +131,6 @@ function isRefusal(value: unknown): boolean {
   return isForbidden(value);
 }
 
-function isForbiddenThrow(err: unknown): boolean {
-  return err instanceof ForbiddenError;
-}
-
 beforeEach(() => {
   state.touched.length = 0;
   state.enqueued.length = 0;
@@ -196,18 +187,9 @@ describe("a role without the permission is refused before anything is written", 
       const fn = (await load(file))[name] as (...args: unknown[]) => unknown;
       state.role = role;
 
-      let outcome: { threw: unknown } | { value: unknown };
-      try {
-        outcome = { value: await fn() };
-      } catch (err) {
-        outcome = { threw: err };
-      }
-
-      if ("threw" in outcome) {
-        expect(isForbiddenThrow(outcome.threw)).toBe(true);
-      } else {
-        expect(isRefusal(outcome.value)).toBe(true);
-      }
+      // A refused action returns the forbidden result; a throw would reach
+      // the screen as an error boundary.
+      expect(isRefusal(await fn())).toBe(true);
       expect(state.touched).toEqual([]);
       expect(state.enqueued).toEqual([]);
     },

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -85,11 +86,8 @@ export function ContactQuickCreateDialog({
       onSaved(out.contact);
       onOpenChange(false);
     } else {
-      setError(
-        isForbidden(out)
-          ? tCommon("noPermission")
-          : (out.error ?? "Save failed"),
-      );
+      if (isForbidden(out)) toast.error(tCommon("noPermission"));
+      else setError(out.error ?? "Save failed");
     }
   }
 

@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { authorize, FORBIDDEN, ForbiddenError } from "@/lib/permissions";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import {
   storeImportTempFile,
@@ -875,15 +875,24 @@ async function insertLineItemsForHeaderImport(
 
 // Server-rendered sample CSV — header row only, derived from the
 // descriptor's fields list. Required fields come first.
-export async function getSampleCsv(entityKey: string): Promise<string> {
-  if (!(await authorize("settings.manage"))) throw new ForbiddenError();
+export async function getSampleCsv(
+  entityKey: string,
+): Promise<
+  { success: true; csv: string } | { success: false; error: typeof FORBIDDEN }
+> {
+  if (!(await authorize("settings.manage"))) {
+    return { success: false, error: FORBIDDEN };
+  }
 
   const importer = getImporter(entityKey);
   const required = importer.fields.filter((f) => f.required).map((f) => f.name);
   const optional = importer.fields
     .filter((f) => !f.required)
     .map((f) => f.name);
-  return [...required, ...optional].join(",") + "\n";
+  return {
+    success: true,
+    csv: [...required, ...optional].join(",") + "\n",
+  };
 }
 
 export async function getAiSuggestions(

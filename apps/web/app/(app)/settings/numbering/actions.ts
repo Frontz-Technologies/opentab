@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoiceSequences, updateInvoiceNumberingSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -10,7 +10,7 @@ const log = createLogger("invoice-numbering");
 
 export async function updateInvoiceNumbering(formData: FormData) {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const orgId = principal.orgId;
 

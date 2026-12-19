@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
-import { authorize, ForbiddenError, authorizeSession } from "@/lib/permissions";
+import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
@@ -39,7 +39,7 @@ export async function saveIntegrationCredentials(
   formData: FormData,
 ) {
   const session = await authorizeSession("settings.manage");
-  if (!session) throw new ForbiddenError();
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) {
@@ -125,7 +125,7 @@ export async function saveIntegrationCredentials(
 
 export async function testIntegrationConnection(slug: string) {
   const session = await authorizeSession("settings.manage");
-  if (!session) throw new ForbiddenError();
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) return { success: false, error: "Integration not found" };
@@ -203,7 +203,7 @@ export async function testIntegrationConnection(slug: string) {
 
 export async function deleteIntegrationCredentials(slug: string) {
   const session = await authorizeSession("settings.manage");
-  if (!session) throw new ForbiddenError();
+  if (!session) return { success: false as const, error: FORBIDDEN };
 
   const match = findIntegrationBySlug(session.org.countryCode, slug);
   if (!match) return { success: false, error: "Integration not found" };

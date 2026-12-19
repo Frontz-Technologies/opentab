@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
-import { authorize, ForbiddenError } from "@/lib/permissions";
+import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -50,7 +50,7 @@ function grMydataFilter(orgId: string) {
 
 export async function saveMyDataCredentials(formData: FormData) {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const parsed = credentialsSchema.safeParse({
     aadeUserId: formData.get("aadeUserId"),
@@ -137,7 +137,7 @@ export async function saveMyDataCredentials(formData: FormData) {
 
 export async function testMyDataConnection() {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   const [cred] = await db
     .select()
@@ -190,7 +190,7 @@ export async function testMyDataConnection() {
 
 export async function deleteMyDataCredentials() {
   const principal = await authorize("settings.manage");
-  if (!principal) throw new ForbiddenError();
+  if (!principal) return { success: false as const, error: FORBIDDEN };
 
   await db
     .delete(countryIntegrationCredentials)

@@ -148,8 +148,8 @@ describe("company settings: VAT filing period", () => {
     expect(res.success).toBe(false);
     expect(await stored(orgA)).toEqual(before);
     as(orgA, "member");
-    await expect(updateCompanySettings(form("monthly"))).rejects.toThrow(
-      "Forbidden",
+    await expect(updateCompanySettings(form("monthly"))).resolves.toMatchObject(
+      { error: "forbidden" },
     );
   });
 
