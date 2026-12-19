@@ -1,6 +1,6 @@
 ---
 name: changing-db-schema
-description: Use when adding or changing database schema in OpenTab - a new table, column, index, foreign key, enum or any Drizzle schema edit under packages/db, including migrations, pushSchema() in test-utils, org-scoping (orgId) and the no-unscoped-org-query ESLint rule. Make sure to use this skill whenever a task touches packages/db/src/schema, mentions db:push, db:generate, db:migrate or migrations, or adds a table that holds per-organisation data, even if the user only says "add a field" or "store X".
+description: Use when adding or changing database schema in OpenTab - a new table, column, index, foreign key, enum or any Drizzle schema edit under packages/db, including migrations, test database, org-scoping (orgId) and the no-unscoped-org-query ESLint rule. Make sure to use this skill whenever a task touches packages/db/src/schema, mentions db:push, db:generate, db:migrate or migrations, or adds a table that holds per-organisation data, even if the user only says "add a field" or "store X".
 ---
 
 # Changing the DB schema
@@ -14,9 +14,9 @@ Schema lives in Drizzle (`packages/db/src/schema/`). Three other places must sta
 - Column, index or FK change: edit the existing table file.
 - Org-owned data (anything one organisation must not see of another's): add an `orgId` column with an FK to organisations, as the existing org tables do. Line/item tables inherit scope through their parent FK and carry no `orgId` of their own.
 
-## 2. Mirror it in `pushSchema()` (hand-maintained)
+## 2. Tests get it from the migration
 
-Unit tests run on PGlite, which is built from raw SQL in `pushSchema()` in `packages/db/src/test-utils.ts` - not from the Drizzle schema. Add the matching `CREATE TABLE` / `ALTER` / `CREATE INDEX` / enum statement there, with the same column names, types, defaults and FKs. Create tables in FK dependency order (parents first). If you skip this, tests fail with "relation does not exist" or silently test a different shape.
+Unit tests run on PGlite, which `createTestDb()` in `packages/db/src/test-utils.ts` builds by running `packages/db/migrations`, the same SQL deploys run. There is no hand-written DDL to mirror: generate the migration (step 3) before tests can see the change, or they fail with "relation does not exist". A test guards `test-utils.ts` against hand-written `CREATE TABLE`, `TYPE` and `INDEX`.
 
 ## 3. Apply to real databases
 
