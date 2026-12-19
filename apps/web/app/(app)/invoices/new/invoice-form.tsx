@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import type { Contact, Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
@@ -134,6 +135,8 @@ export function InvoiceForm({
       setContactId(result.contact.id);
       setShowCreateContact(false);
       resetCreateContactForm();
+    } else if (isForbidden(result)) {
+      toast.error(tCommon("noPermission"));
     }
     setIsCreatingContact(false);
   }
@@ -180,7 +183,11 @@ export function InvoiceForm({
         if (result.success) {
           router.push("/invoices");
         } else {
-          setError(JSON.stringify(result.error));
+          setError(
+            isForbidden(result)
+              ? tCommon("noPermission")
+              : JSON.stringify(result.error),
+          );
         }
       } catch (err) {
         if (err instanceof Error && /no rate available/i.test(err.message)) {

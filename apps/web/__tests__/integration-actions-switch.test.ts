@@ -21,6 +21,7 @@ import {
 const defaultSession = {
   org: { id: "org-1", taxId: null, countryCode: "GR" },
   user: { id: "user-1" },
+  role: "owner",
 };
 
 const refusal = [

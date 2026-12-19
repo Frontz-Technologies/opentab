@@ -62,7 +62,11 @@ describe("upsertUserPreferences", () => {
 
   beforeEach(async () => {
     await dbHolder.current.delete(userPreferences);
-    getSessionMock.mockResolvedValue({ user: { id: ME } });
+    getSessionMock.mockResolvedValue({
+      user: { id: ME },
+      org: { id: "o1" },
+      role: "owner",
+    });
   });
 
   const rows = () => dbHolder.current.select().from(userPreferences);

@@ -96,6 +96,7 @@ describe("myDATA sync actions", () => {
 
   function session(role: string) {
     m.getSession.mockResolvedValue({
+      user: { id: "u1" },
       role,
       org: { id: orgId, countryCode: "GR" },
     });
@@ -167,6 +168,7 @@ describe("myDATA sync actions", () => {
       await connect();
       const other = await seedOrg(db(), `sync-actions-other-${n}`);
       m.getSession.mockResolvedValue({
+        user: { id: "u1" },
         role: "owner",
         org: { id: other, countryCode: "GR" },
       });
@@ -362,11 +364,13 @@ describe("myDATA sync actions", () => {
       const other = await seedOrg(db(), `sync-actions-peer-${n}`);
       session("owner");
       m.getSession.mockResolvedValue({
+        user: { id: "u1" },
         role: "owner",
         org: { id: other, countryCode: "GR" },
       });
       await credentialActions.saveMyDataCredentials(form("2024-01-01"));
       m.getSession.mockResolvedValue({
+        user: { id: "u1" },
         role: "owner",
         org: { id: mine, countryCode: "GR" },
       });

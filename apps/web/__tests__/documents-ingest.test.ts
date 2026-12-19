@@ -530,7 +530,11 @@ describe("ingestSourceRecord", () => {
 
   it("deleteExpense marks the linked source row IGNORED before deleting", async () => {
     const orgC = await seedOrg(dbHolder.current, "ingest-action");
-    getSessionMock.mockResolvedValue({ org: { id: orgC } });
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgC },
+      role: "owner",
+    });
     const created = await ingestSourceRecord(
       orgC,
       sourceRecord({ externalRef: "MARK-ACT", counterpartyTaxId: "777777777" }),
@@ -550,7 +554,11 @@ describe("ingestSourceRecord", () => {
 
   it("deleting an expense with an open flag leaves the source row unprocessed and visible", async () => {
     const orgF = await seedOrg(dbHolder.current, "ingest-open-flag-delete");
-    getSessionMock.mockResolvedValue({ org: { id: orgF } });
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgF },
+      role: "owner",
+    });
     const expense = await seedExpense(dbHolder.current, orgF, {
       supplierInvoiceNumber: "OF1",
       contactVatNumber: "123456789",
@@ -580,7 +588,11 @@ describe("ingestSourceRecord", () => {
   });
 
   it("deleteExpense fails cleanly for an unknown id", async () => {
-    getSessionMock.mockResolvedValue({ org: { id: orgId } });
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgId },
+      role: "owner",
+    });
 
     const result = await deleteExpense("00000000-0000-4000-8000-000000000000");
 

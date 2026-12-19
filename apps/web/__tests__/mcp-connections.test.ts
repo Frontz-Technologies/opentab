@@ -90,6 +90,7 @@ describe("MCP connected apps", () => {
       getSessionMock.mockResolvedValue({
         user: { id: u.userId },
         role: "owner",
+        org: { id: "o1" },
       });
     sessionOf(a);
 
@@ -117,6 +118,7 @@ describe("MCP connected apps", () => {
     getSessionMock.mockResolvedValue({
       user: { id: member.userId },
       role: "owner",
+      org: { id: "o1" },
     });
     await disconnectApp({ clientId: CLIENT_ID, userId: b.userId });
     expect(await listConnections(db, b.userId)).toHaveLength(1);
@@ -134,9 +136,12 @@ describe("MCP connected apps", () => {
 
   it("refuses a missing session, bad input and the flag off", async () => {
     getSessionMock.mockResolvedValue(null);
-    expect((await disconnectApp({ clientId: CLIENT_ID })).ok).toBe(false);
+    await expect(disconnectApp({ clientId: CLIENT_ID })).rejects.toThrow(
+      "Unauthorized",
+    );
     getSessionMock.mockResolvedValue({
       user: { id: b.userId },
+      org: { id: "o1" },
       role: "accountant",
     });
     expect(await disconnectApp({ clientId: 42 })).toEqual({
@@ -158,6 +163,7 @@ describe("MCP connected apps", () => {
       .where(eq(orgMemberships.userId, d.userId));
     getSessionMock.mockResolvedValue({
       user: { id: d.userId },
+      org: { id: "o1" },
       role: "member",
     });
     expect(await listConnections(db, d.userId)).toHaveLength(1);

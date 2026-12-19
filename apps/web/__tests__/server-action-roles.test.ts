@@ -95,15 +95,8 @@ function actionFiles(): string[] {
     .sort();
 }
 
-const loaders = import.meta.glob<Record<string, unknown>>(
-  ["../app/**/*.{ts,tsx}", "../lib/**/*.{ts,tsx}"],
-  { eager: false },
-);
-
 function load(file: string): Promise<Record<string, unknown>> {
-  const loader = loaders[`../${file}`];
-  if (!loader) throw new Error(`cannot load ${file}`);
-  return loader();
+  return import(/* @vite-ignore */ `@/${file}`);
 }
 
 const ROLES: Role[] = ["owner", "admin", "member", "accountant"];

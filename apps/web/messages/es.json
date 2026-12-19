@@ -5,6 +5,7 @@
     "save": "Guardar cambios",
     "cancel": "Cancelar",
     "clear": "Limpiar",
+    "noPermission": "No tienes permiso para hacer esto.",
     "discard": "Descartar",
     "unsavedChangesTitle": "¿Descartar los cambios no guardados?",
     "unsavedChangesDescription": "Perderá todo lo que ha introducido en esta página. No se puede deshacer.",

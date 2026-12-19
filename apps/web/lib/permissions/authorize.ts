@@ -1,4 +1,3 @@
-import { getSession } from "@/lib/session";
 import { can, type Permission } from "./permissions";
 import type { Principal } from "./principal";
 
@@ -10,6 +9,9 @@ import type { Principal } from "./principal";
 export async function authorize(
   permission: Permission,
 ): Promise<Principal | null> {
+  // Loaded here, not at the top: the session module pulls in auth, which
+  // imports modules that use `can`, and a static import would be a cycle.
+  const { getSession } = await import("@/lib/session");
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   if (!can(session.role, permission)) return null;

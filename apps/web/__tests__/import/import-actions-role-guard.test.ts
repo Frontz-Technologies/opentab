@@ -45,39 +45,37 @@ describe("commitImport / getSampleCsv role guard", () => {
     expect(dbSpy).not.toHaveBeenCalled();
   });
 
-  it("commitImport throws Forbidden for member sessions", async () => {
+  it("commitImport is refused for member sessions", async () => {
     getSessionMock.mockResolvedValue({
       org: { id: "o" },
       user: { id: "u" },
       role: "member",
     });
-    await expect(
-      commitImport({
-        entityKey: "contacts",
-        importId: "tmp_x",
-        mapping: {},
-        skippedByUser: [],
-        autoCreateToggles: {},
-      }),
-    ).rejects.toThrow(/Forbidden/);
+    const result = await commitImport({
+      entityKey: "contacts",
+      importId: "tmp_x",
+      mapping: {},
+      skippedByUser: [],
+      autoCreateToggles: {},
+    });
+    expect(result).toMatchObject({ ok: false, error: "forbidden" });
     expect(dbSpy).not.toHaveBeenCalled();
   });
 
-  it("commitImport throws Forbidden for accountant sessions", async () => {
+  it("commitImport is refused for accountant sessions", async () => {
     getSessionMock.mockResolvedValue({
       org: { id: "o" },
       user: { id: "u" },
       role: "accountant",
     });
-    await expect(
-      commitImport({
-        entityKey: "contacts",
-        importId: "tmp_x",
-        mapping: {},
-        skippedByUser: [],
-        autoCreateToggles: {},
-      }),
-    ).rejects.toThrow(/Forbidden/);
+    const result = await commitImport({
+      entityKey: "contacts",
+      importId: "tmp_x",
+      mapping: {},
+      skippedByUser: [],
+      autoCreateToggles: {},
+    });
+    expect(result).toMatchObject({ ok: false, error: "forbidden" });
   });
 
   it("getSampleCsv throws Unauthorized when no session", async () => {

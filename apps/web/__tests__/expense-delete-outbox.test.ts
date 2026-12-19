@@ -69,7 +69,11 @@ afterAll(async () => {
 beforeEach(async () => {
   enqueueMock.mockReset();
   hook.duringDelete = null;
-  getSessionMock.mockResolvedValue({ org: { id: orgA }, role: "owner" });
+  getSessionMock.mockResolvedValue({
+    user: { id: "u1" },
+    org: { id: orgA },
+    role: "owner",
+  });
   await dbHolder.current.delete(jobOutbox);
 });
 
@@ -156,7 +160,11 @@ describe("deleteExpense outbox", () => {
   });
 
   it("another org's expense: not found, nothing changes", async () => {
-    getSessionMock.mockResolvedValue({ org: { id: orgB }, role: "owner" });
+    getSessionMock.mockResolvedValue({
+      user: { id: "u1" },
+      org: { id: orgB },
+      role: "owner",
+    });
     const expense = await seedExpense(db(), orgA);
     await attach(db(), expense.id, orgA, "a.pdf");
 

@@ -7,6 +7,7 @@ import type { CreditNote } from "@opentab/db/schema";
 import { CREDIT_NOTE_STATUS } from "@opentab/db/schema";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import {
   publishCreditNote,
   sendCreditNote,
@@ -18,6 +19,7 @@ import { creditRefusalMessage } from "../credit-refusal";
 
 export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
   const t = useTranslations("creditNotes");
+  const tCommon = useTranslations("common");
   const numberFormat = useNumberFormat();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -32,6 +34,10 @@ export function CreditNoteActions({ creditNote }: { creditNote: CreditNote }) {
     if (!confirm(confirmMessage)) return;
     startTransition(async () => {
       const result = await action(creditNote.id);
+      if (isForbidden(result)) {
+        toast.error(tCommon("noPermission"));
+        return;
+      }
       if (result.success && redirectTo) router.push(redirectTo);
       const refusal = result.success
         ? null

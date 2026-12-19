@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { Invoice } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
+import { isForbidden } from "@/components/forms/is-forbidden";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
@@ -150,6 +151,10 @@ export function CreditNoteForm({
     startTransition(async () => {
       try {
         const result = await createCreditNote(formData);
+        if (isForbidden(result)) {
+          toast.error(tCommon("noPermission"));
+          return;
+        }
         const refusal = result.success
           ? null
           : creditRefusalMessage(t, result.error, currencyCode, numberFormat);
