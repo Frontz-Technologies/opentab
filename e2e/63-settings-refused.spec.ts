@@ -18,7 +18,10 @@ for (const [path, button] of [
     await setTestUserRole("accountant", account.email);
     try {
       await page.getByRole("button", { name: button, exact: true }).click();
-      await expect(page.getByText(NO_PERMISSION)).toBeVisible();
+      // The shared toast, not a banner that can sit off-screen on a long form.
+      await expect(
+        page.locator("[data-sonner-toast]").filter({ hasText: NO_PERMISSION }),
+      ).toBeVisible();
     } finally {
       await setTestUserRole("owner", account.email);
     }
@@ -44,6 +47,7 @@ test("a role without settings.manage gets no editable organisation or myDATA for
     ).toHaveCount(0);
 
     await goReady(page, "/settings/integrations/mydata");
+    await expect(page.getByText(NO_PERMISSION)).toBeVisible();
     await expect(page.locator('input[name="subscriptionKey"]')).toHaveCount(0);
   } finally {
     await setTestUserRole("owner", account.email);

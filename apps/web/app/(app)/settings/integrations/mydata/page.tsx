@@ -23,6 +23,7 @@ export default async function MyDataIntegrationPage() {
 
   const t = await getTranslations("integrations.mydata");
   const tInt = await getTranslations("settingsIntegrations");
+  const tCommon = await getTranslations("common");
   const credentials = await getMyDataCredentialsStatus();
   const status = await getMyDataSyncStatus();
   const canManage = can(session.role, "settings.manage");
@@ -67,6 +68,14 @@ export default async function MyDataIntegrationPage() {
               currency={session.org.defaultCurrency}
             />
           </div>
+        )}
+        {!canManage && (
+          <p
+            role="status"
+            className="rounded-2xl bg-surface-container-low p-6 text-sm text-on-surface-variant"
+          >
+            {tCommon("noPermission")}
+          </p>
         )}
         {canManage && (
           <MyDataSettingsForm
