@@ -1,6 +1,6 @@
 {
-  "id": "46a4f2fb-3fd8-4ba8-b617-86059864397f",
-  "prevId": "c2680de9-6adc-40c7-b927-632dd3359d3e",
+  "id": "08488b8f-00c8-46f3-be89-11a73109a550",
+  "prevId": "77221e9a-2826-4fac-9a72-fa7bd9181ef4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5811,7 +5811,7 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid or \"organisation\".\"id\" in (select \"org_membership\".\"org_id\" from \"org_membership\" where \"org_membership\".\"user_id\" = nullif(current_setting('app.user_id', true), ''))",
+          "using": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid or \"organisation\".\"id\" in (select \"org_id\" from \"org_membership\" where \"user_id\" = nullif(current_setting('app.user_id', true), ''))",
           "withCheck": "\"organisation\".\"id\" = nullif(current_setting('app.org_id', true), '')::uuid"
         }
       },

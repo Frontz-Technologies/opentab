@@ -24,16 +24,12 @@ const rowOfOrg = (id: AnyPgColumn): SQL => sql`${id} = ${currentOrg}`;
  * context for the organisation the user belongs to (session and role lookups
  * run before the org is known). Writes need the org context.
  */
-export const organisationPolicies = (
-  id: AnyPgColumn,
-  membershipOrgId: AnyPgColumn,
-  membershipUserId: AnyPgColumn,
-) =>
+export const organisationPolicies = (id: AnyPgColumn) =>
   pgPolicy("org_isolation", {
     as: "permissive",
     for: "all",
     to: "public",
-    using: sql`${rowOfOrg(id)} or ${id} in (select ${membershipOrgId} from "org_membership" where ${membershipUserId} = ${currentUser})`,
+    using: sql`${rowOfOrg(id)} or ${id} in (select "org_id" from "org_membership" where "user_id" = ${currentUser})`,
     withCheck: rowOfOrg(id),
   });
 

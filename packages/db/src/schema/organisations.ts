@@ -8,7 +8,6 @@ import {
   timestamp,
   boolean,
 } from "drizzle-orm/pg-core";
-import { orgMemberships } from "./org-memberships";
 import { organisationPolicies } from "./tenancy";
 
 export const organisations = pgTable(
@@ -46,9 +45,7 @@ export const organisations = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (table) => [
-    organisationPolicies(table.id, orgMemberships.orgId, orgMemberships.userId),
-  ],
+  (table) => [organisationPolicies(table.id)],
 );
 
 export type Organisation = typeof organisations.$inferSelect;
